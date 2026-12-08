@@ -227,7 +227,7 @@
     "format_html_name": "HTML",
     "format_markdown_name": "Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML voor web",
+    "format_share_name": "Statische website",
     "export": "Exporteren",
     "choose_export_type": "Kies alstublieft eerst het exporttype",
     "preparing_export": "Voorbereiding op de export…",
@@ -247,7 +247,8 @@
     "format_xlsx_name": "Excel",
     "format_csv_name": "CSV",
     "csv_tooltip": "Een werkboek met meerdere bladen bewaren als een ZIP archief of een enkel CSV bestand per blad.",
-    "docx_tooltip": "Opent in Word, Google Docs en LibreOffice, behoudt de kleuren, tabellen, lijsten en afbeeldingen. Diagrammen en ingebedde nota's worden weggelaten."
+    "docx_tooltip": "Opent in Word, Google Docs en LibreOffice, behoudt de kleuren, tabellen, lijsten en afbeeldingen. Diagrammen en ingebedde nota's worden weggelaten.",
+    "format_docx_name": "Woord"
   },
   "help": {
     "title": "Cheatsheet",
@@ -622,14 +623,14 @@
     "launchbar_history_navigation": "<p>Met de knoppen Vorige en Volgende navigeer je door de navigatiegeschiedenis.</p><p>Deze Launchers zijn alleen actief in de desktopversie. In de serverversie worden ze genegeerd; daar kun je de standaard navigatieknoppen van je browser gebruiken.</p>",
     "share": "<p>Hier vind je alle gedeelde Notes.</p>",
     "system_state": "<p>Dit is een ingebouwde taakstatus die niet kan worden bewerkt of verwijderd.</p><p>Je kunt alleen de positie wijzigen. Die bepaalt de volgorde in de checkbox-werkbalk en bij het doorlopen van de statussen met het toetsenbord.</p>",
-    "launchbar_intro": "<p>Welkom in de Launchbar configuratie.</p><p>Je kan hier de volgende akties uitvoeren:</p><ul><li>Verplaats beschikbare launchers naar de verschillende lijsten (door ze in de launchbar te plaatsen) door ze te verslepen</li><li>Verplaats zichtbare launchers naar beschikbare lijst (verberg deze in de  launchbar) door ze te verslepen</li><li>Je kan items in de lijst herordenen door die te verslepen</li><li>Je kan nieuwe launchers aanmaken door een rechts-klik op de \"Zichtbare launchers\" folder.</li><li>Als je wil terugkeren naar de default opzet,  gebruik dan \"reset\" in het context menu.</li></ul>",
+    "launchbar_intro": "<p>Welkom in de Launchbar configuratie.</p><p>Je kan hier de volgende akties uitvoeren:</p><ul><li>Verplaats beschikbare launchers naar de verschillende lijsten (door ze in de launchbar te plaatsen) door ze te verslepen</li><li>Verplaats zichtbare launchers naar beschikbare lijst (verberg deze in de launchbar) door ze te verslepen</li><li>Je kan items in de lijst herordenen door die te verslepen</li><li>Je kan nieuwe launchers aanmaken door een rechts-klik op de \"Zichtbare launchers\" folder.</li><li>Als je wil terugkeren naar de default opzet, gebruik dan \"reset\" in het context menu.</li></ul>",
     "launchbar_note_launcher": "<p>Je kan de volgende attributen bepalen:</p><ol><li><code>doel</code> - nota welke moet laden bij het activeren van de launcher</li><li><code>hijsNota</code> - optioneel, zal de hijs nota veranderen voor het openen van de doelnota</li><li><code>toetsenbordShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de nota openen</li></ol><p>Launchbar toont de titel / het icoon van de launcher, wat niet noodzakelijk die van de doelnota reflecteert.</p>",
     "launchbar_script_launcher": "<p>Script launcher kan een script uitvoeren (code nota) gekoppeld via de <code>~script</code> relatie.</p><ol><li><code>script</code> - relatie tot de script nota welke moet uitgevoerd worden door de launcher activatie</li><li><code>keyboardShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de launcher activeren</li></ol><h4>Voorbeeld script</h4><pre>{{sample}}</pre>",
-    "launchbar_spacer": "<p>Spacer laat toe om launchers visueel te groeperen. Je kan die instellen via gepromote attributen:</p><ul>li><code>basisGrootte</code> - bepaalt de afmeting in pixels (als er genoeg plaats is)</li><li><code>groeiFactor</code> - zet op 0 als je wil dat de spacer van constante<code>basisGrootte</code> is, het zal groeien met een positieve waarde.</li></ul>",
+    "launchbar_spacer": "<p>Spacer laat toe om launchers visueel te groeperen. Je kan die instellen via gepromote attributen:</p><ul>li><code>basisGrootte</code> - bepaalt de afmeting in pixels (als er genoeg plaats is)</li><li><code>groeiFactor</code> - zet op 0 als je wil dat de spacer van constante <code>basisGrootte</code> is, het zal groeien met een positieve waarde.</li></ul>",
     "launchbar_widget_launcher": "<p>Bepaal de doel-widget nota in de gepromote attributen. Het widget zal gebruikt worden om het launchbar icoon weer te geven.</p><h4>Voorbeeld launchbar widget</h4><pre>{{sample}}</pre>",
-    "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata  inde opmaak van de nota. Enkel letters, cijfers, <code>-</code>  en <code>_</code> worden toegelaten.<p class=\"admonition waarschuwing\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status  of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven..</li></ul><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
+    "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata inde opmaak van de nota. Enkel letters, cijfers, <code>-</code> en <code>_</code> worden toegelaten.<p class=\"admonition waarschuwing\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven.</li></ul><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
     "task_states": "<p>Deze nota bevat de taak statussen beschikbaar voor to-do checkboxes in de tekst editor. Elke child nota geeft een enkele status weer.</p><p>Status can worden toegevoegd, aangepast, herordend, of verwijderd. Om een nieuwe status toe te voegen, maak een child nota aan en stel de gepromote attributen in.</p><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht na het herstarten van de toepassing.</p>",
-    "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door  gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>"
+    "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>"
   },
   "sort_child_notes": {
     "sort_children_by": "Onderliggende notities sorteren op...",
@@ -785,7 +786,7 @@
     "share_template": "Ingesloten JavaScript-notitie die als sjabloon wordt gebruikt om de gedeelde notitie weer te geven. Als deze ontbreekt, wordt het standaardsjabloon gebruikt. Overweeg het gebruik van 'share_hidden_from_tree'.",
     "share_favicon": "Favicon-notitie die op de gedeelde pagina wordt ingesteld. Meestal stel je deze in op de root van de gedeelde pagina en maak je ze overerfbaar. De favicon-notitie moet ook in de gedeelde boomstructuur staan. Overweeg het gebruik van 'share_hidden_from_tree'.",
     "is_owned_by_note": "is eigendom van notitie",
-    "other_notes_with_name": "Andere notities met  {{attributeType}} naam \"{{attributeName}}\"",
+    "other_notes_with_name": "Andere notities met {{attributeType}} naam \"{{attributeName}}\"",
     "other_notes_count_one": "{{count}} andere notitie",
     "other_notes_count_other": "{{count}} andere notities",
     "no_other_notes": "Alleen deze notitie",
@@ -890,7 +891,9 @@
     "board_card_redirect_to": "Wanneer een kaart op een bord wordt geopend, gaat dit rechtstreeks naar de notitie waarnaar de kaart verwijst, in plaats van de kaart zelf te openen.",
     "board_sort_columns": "Bepaalt voor bordcollecties de standaardvolgorde waarin de kaarten in de kolommen worden gesorteerd. Een kolom volgt deze volgorde tenzij er een eigen volgorde is ingesteld. Mogelijke waarden zijn <code>title</code>, <code>creationDate</code> of <code>attr:</code> gevolgd door de naam van een gepromoveerd attribuut.",
     "template_title_template": "Stel in op een template nota: standaard titel van notas gemaakt met de template, gebruik deze in plaats van de bovenliggende nota <code>#titleTemplate</code>. Evalueer als <code>#titleTemplate</code>, met de geinjecteerd <code>now</code> and <code>parentNote</code> variabelen, e.g. <code>Afspraak ${now.format('YYYY-MM-DD')}</code>.",
-    "calendar_hide_routine_events": "Verberg tijdgebonden gebeurtenissen die herhalen op {{days}} of meer dagen per week vanaf de Maan, Jaar en Lijst weergaven. Pas eender welke ingestelde waarde toe."
+    "calendar_hide_routine_events": "Verberg tijdgebonden gebeurtenissen die herhalen op {{days}} of meer dagen per week vanaf de Maan, Jaar en Lijst weergaven. Pas eender welke ingestelde waarde toe.",
+    "map_image_bounds": "De coordianten van een afbeeldingskaart boven-link en onder-rechts hoeken, als <code>x,y x,y</code>, b.v. <code>-512,-512 512,512</code>. Posities op de kaart worden gelezen en geschreven in deze coördinaten in plaats van als afbeeldingspixels.",
+    "docx_template": "Word document (een Bestand nota) waar de nota in wordt geschreven wanneer het naar een Word document wordt geexporteerd, het neemt de stijlen, koppen, voeten en pagina setup. Typisch wordt deze overerfbaar gemaakt."
   },
   "scroll_rail": {
     "show_highlights": "Higlights"
@@ -902,9 +905,10 @@
     "template_description": "Deze nota is een sjabloon. Notas gemaakt met de sjabloon nemen de attributen over, het wijzigen van de attributen verandert al deze notas.",
     "template_scope_global": "Overal beschikbaar",
     "template_scope_workspace": "Enkel binnen deze werkruimte",
-    "template_scope_workspace_unavailable": "Dit sjabloon is niet vervat in een werkruimte",
+    "template_scope_workspace_unavailable": "Dit sjabloon is niet vervat in een werkruimte.",
     "workspace_template": "Werkruimte sjabloon",
-    "template_properties": "Sjabloon eigenschappen..."
+    "template_properties": "Sjabloon eigenschappen...",
+    "read_only_temporarily_disabled_description": "Deze nota is momenteel wijzigbaar, maar is normaal gezien alleen-lezen. Deze nota zal opnieuw alleen-lezen worden zodra je naar een andere nota navigeert.\n\nKlik om opnieuw naar alleen-lezen te zetten."
   },
   "template_properties": {
     "title": "Sjabloon eigenschappen",
@@ -975,7 +979,7 @@
       "caption-for-the-video": "Bijtitel voor de video",
       "click-and-drag-to-resize-the-block-double-click-to-reset-to-the-default-size": "Klik en sleep om de afmeting van het blok te bepalen. Een dubbel-klik zet het terug naar de originele afmetingen.",
       "copy-address-url": "Kopieer adres (URL)",
-      "create-a-link-to-a-heading-or-anchor-belonging-to-the-current-note": "Maak een link naar een kop of anker toebehorend aan de huidige nota.",
+      "create-a-link-to-a-heading-or-anchor-belonging-to-the-current-note": "Maak een link naar een kop of anker toebehorend aan de huidige nota",
       "create-a-link-to-a-web-page-or-other-internet-resource": "Maak een link naar een web-pagina of een andere internet bron",
       "create-a-link-to-a-web-page-or-other-internet-resource-displayed-as-a-card": "Maak een link naar een web-pagina of een andere internet bron, toon als een kaart",
       "create-a-link-to-a-web-page-or-other-internet-resource-displayed-with-an-icon": "Maak een link naar een web-pagina of een andere internet bron, toon als een icoon",
@@ -1001,7 +1005,88 @@
       "default": "Standaard",
       "collapse-or-expand-the-section-of-a-heading": "In- of uitklappen van de sectie van een kop",
       "section-collapsed": "Ingeklapte sectie",
-      "section-expanded": "Uitgeklapte sectie"
+      "section-expanded": "Uitgeklapte sectie",
+      "a-widget-cannot-be-put-into-a-code-block": "Een widget kan niet in een block geplaatst worden",
+      "0-lines-yanked": "%0 regels verwijderd",
+      "0-lines-yanked-into-1": "%0 regels verwijderd naar \"%1",
+      "the-count-stopped-at-a-heading": "Het tellen is gestopt aan een kop",
+      "nothing-to-fold-here": "Niets om in te klappen hier",
+      "visual-block-mode-is-not-available-in-text-notes": "Visuele blok modus is niet beschikbaar in tekst notas",
+      "not-an-editor-command-0": "Geen editor commando: %0",
+      "type-the-name-of-an-editor-command-after-ck": "Typ de naam van een editor commando na :ck",
+      "the-editor-command-0-is-not-available-here": "Het editor commando %0 is hier niet beschikbaar",
+      "the-editor-command-0-failed": "Het editor commando %0 faalde",
+      "the-macro-called-itself-too-many-times": "De macro heeft zichzelf te veel aangeroepen",
+      "no-previous-regular-expression": "Geen voorgaande regular expression",
+      "invalid-regex-0": "Ongeldige regex: %0",
+      "trailing-characters-0": "Nalopende karakters: %0",
+      "argument-required": "Argument vereist",
+      "invalid-range": "Ongeldig bereik",
+      "nothing-to-discard-notes-are-saved-as-you-type": "Niets om weg te gooien: notas worden bewaard terwijl je typt",
+      "this-tab-cannot-be-closed": "Deze tab kan niet afgesloten worden",
+      "invalid-arguments-of-sort": "Ongeldige argumenten bij :sort",
+      "only-whole-paragraphs-of-one-kind-or-whole-list-items-can-be-sorted": "Enkel hele paragrafen van één typ of een volledige lijst items kunnen gesorteerd worden",
+      "yank-copy": "vewijder (kopij)",
+      "delete": "verwijder",
+      "change": "verander",
+      "indent-outdent": "inspringen, uitspringen",
+      "select-inside-around": "selecteer binnenin, rondom…",
+      "insert": "invoegen",
+      "select": "selecteren",
+      "undo": "ongedaan",
+      "search": "zoek",
+      "command": "commando",
+      "replace": "vervang",
+      "skip": "overslaan",
+      "all-the-rest": "al het andere",
+      "stop-here": "stop hier",
+      "this-one-then-stop": "deze, dan stoppen",
+      "cancel": "annuleer",
+      "breadcrumb": "broodkruimel",
+      "to-next-word": "het volgende woord",
+      "to-line-end": "tot einde regel",
+      "inside": "binnenin…",
+      "around": "rondom…",
+      "this-line": "deze regel",
+      "rest-of-the-word": "rest van de wereld",
+      "and-the-next-line": "en de volgende regel",
+      "to-next-block": "naar het volgende blok",
+      "to-the-end": "naar het einde",
+      "word": "woord",
+      "sentence": "zin",
+      "quoted-text": "gequoteerde tekst",
+      "parentheses": "aanhalingen",
+      "brackets": "haakjes",
+      "braces": "beugels",
+      "single-quoted-text": "enkele-quote tekst",
+      "word-with-punctuation": "woord met punctuatie",
+      "the-item-s-paragraphs": "paragrafen van het item",
+      "the-item-nested-items-too": "het item, ook ingebedde items",
+      "the-heading-line": "de kop regel",
+      "the-heading-and-its-section": "de kop en de sectie van de kop",
+      "its-paragraphs": "bijhorende paragrafen",
+      "the-whole-quote": "de hele quote",
+      "the-whole-admonition": "de hele opmerking",
+      "its-lines": "bijhorende regels",
+      "the-code-block": "de code blok",
+      "its-content": "bijhorende inhoud",
+      "the-title": "de titel",
+      "the-whole-block": "het hele blok",
+      "the-body": "de body-tekst",
+      "the-widget": "het widget",
+      "the-paragraph": "de paragraaf",
+      "first-line": "eerste regel",
+      "follow-the-link": "volg de link",
+      "screen-line-down-up": "scherm regel omlaag, omhoog",
+      "reselect": "herselecteren",
+      "insert-at-last-change": "invoegen als laatste wijziging",
+      "lower-upper-case": "kleine letters, hoofdletters…",
+      "toggle-case": "toggle lettersoort…",
+      "join-without-a-space": "samenvoegen zonder spatie",
+      "back-to-word-end": "terug naar woordeinde",
+      "insert-at-line-start": "invoegen vanaf start",
+      "search-this-word-part-of-a-word-too": "zoek dit woord, ook deel van een woord",
+      "collapse-or-expand": "inklappen of uitklappen"
     },
     "color-menu": {
       "text-color": "Tekst kleur",
@@ -1125,7 +1210,7 @@
     "badge_code_notes_tooltip": "Syntax highlighting beschikbaar voor code notas",
     "add_title": "Voeg een taal toe",
     "add_another_one": "Voeg een taal toe ({{count}} beschikbaar)",
-    "add_another_other": "Voeg een taal toe ({{count}} beschikbaar)",
+    "add_another_other": "Voeg talen toe ({{count}} beschikbaar)",
     "trilium_search_query": "Trilium Zoek Opdracht"
   },
   "content_language": {
@@ -1133,7 +1218,7 @@
     "add_first_one": "Voeg een taal toe ({{count}} beschikbaar)",
     "add_first_other": "Voeg een talen toe ({{count}} beschikbaar)",
     "add_another_one": "Voeg een taal toe ({{count}} beschikbaar)",
-    "add_another_other": "Voeg  talen toe ({{count}} beschikbaar)",
+    "add_another_other": "Voeg talen toe ({{count}} beschikbaar)",
     "remove": "Verwijder van de lijst"
   },
   "common": {
@@ -1180,7 +1265,8 @@
   "llm": {
     "tools": {
       "add_attribute": "Voeg attribuut toe"
-    }
+    },
+    "mcp_enabled_description": "Biedt een Model Context Protocol (MCP) endpoint aan opdat AI coding assistants (e.g. Claude Code, GitHub Copilot) jouw notas kunnen lezen en aanpassen. Elke opdracht moet geauthenticeerd worden door middel van een ETAPI token."
   },
   "launcher_button_context_menu": {
     "show_as_folder": "Toon als een folder",
@@ -1265,7 +1351,7 @@
   "editorfeatures": {
     "link_title_retrieval_enabled": "Automatisch titels ophalen voor tekst links",
     "link_title_retrieval_description": "In de link editor, vul een lege titel in of een tekst link met de titel van de web-pagina.",
-    "link_details_retrieval_enabled": "Automatisch de titel ophalen en een omschrijving van het icoon en de tekst link en kaarten.",
+    "link_details_retrieval_enabled": "Automatisch de titel ophalen en een omschrijving van het icoon en de tekst link en kaarten",
     "link_details_retrieval_description": "In de editor, vul een lege titel in of een omschrijving van het icoon & tekst link of een kaart met die van de web- pagina."
   },
   "media": {
@@ -1354,5 +1440,58 @@
     "note_title_style_description": "De kompacte titel toont zich enkele in de kop boven de nota, wat meer ruimte laat voor de inhoud. De aanmaak- en wijzingsdatum worden niet getoond.",
     "note_title_style_large": "Groot",
     "note_title_style_compact": "Kompact"
+  },
+  "protect_subtree": {
+    "protect_intro": "De volgend notas zullen versleuteld (beschermd) worden met jouw wachtwoord. De titels, inhoud, bijvoegsels en revisies kunnen dan enkel gelezen worden in een beschermde sessie.",
+    "unprotect_intro": "De volgende notas zullen niet versleuteld worden. De inhoud, bijvoegsels en revisies zullen bewaard worden zonder encryptie, ze kunnen door iedereen gelezen worden met toegang tot de database (of deze toepassing), backups of een sync server.",
+    "subtree": "elke onderliggende nota",
+    "untitled": "Beschermde nota",
+    "password": "Wachtwoord",
+    "password_description": "Het wachtwoord gebruikt om notas af te schermen."
+  },
+  "space_usage": {
+    "revisions_limit_required": "Overtollige snapshots kunnen enkel gewist worden eens een maximum aantal revisie snapshots per nota is ingesteld. Zonder limiet, telt geen snapshot als overtollig. Wil je nu een limiet instellen?"
+  },
+  "security": {
+    "standalone": {
+      "other_tab_hint": "Deze instellingen werden gewijzigd van de tab die eigenaar is van de database, dit betekent meestal de eerste Trilium tab die je opende. Sluit de andere tabs en herlaad deze pagina om de verandering door te voeren."
+    }
+  },
+  "geo-map": {
+    "tiles-url-description": "Het adres van een tegel, met {z}, {x} and {y} waar het zoom level en de positie van de tegel gaan. Een server met hoge-resolutie tegels kan een {r} toegekend worden, waar het een @2x verwacht.",
+    "image-too-large": "Deze afbeelding is {{width}} × {{height}} pixels. Sommige apparaten kunnen geen beelden weergeven groter dan {{limit}} pixels aan de lange zijde; de markeringen en vormen worden weergegeven, de afbeelding niet."
+  },
+  "electron_integration": {
+    "native-title-bar-description": "Voor Windows en macOS, de 'native title bar' behouden maakt dat de toepassing er meer compact uit ziet. Op Linux, zal de 'native title bar' behouden beter integreren met de rest van het systeem."
+  },
+  "sync_2": {
+    "unfinished_description": "De laatste sync van dit apparaat is niet volledig, bijgevolgd worden integriteit-checks overgeslagen tot een sync vervolledigd. Voer de sync server hierboven opnieuw in, of markeer dit apparaat als 'not syncing'."
+  },
+  "i18n": {
+    "default-content-language-description": "De taal waar notas in geschreven worden tenzij een werd ingesteld in de nota zelf, in de 'basis eigenschappen' sectie. Dit heeft invloed op features zoals rechts-naar-links aligneren en welke quote markering gegenereerd worden."
+  },
+  "add_label": {
+    "description": "Voeg het label toe aan elke nota, met de gegeven waarde of geen. Het wordt toegevoegd zelfs als de nota het label al heeft, de nota kan het dus tweemaal krijgen."
+  },
+  "automatic_replacements": {
+    "description": "Bepaalde karakter sequenties worden vervangen met het typografische symbool van wat ze voorstellen terwijl ze worden getypt. Vervangstukken worden niet toegepast binnen de code bloks of inline code, en geplakte tekst is niet geaffecteerd."
+  },
+  "web_view_setup": {
+    "disabled_description": "Dit web-view was geimporteerd van een externe bron. Om je te beschermen tegen phishing of destructieve content, laad de web-view niet automatisch. Je kan dat instellen als je bron vertrouwt."
+  },
+  "sidebar_help": {
+    "note_paths_cloning": "Een plaats toevoegen wordt klonen genoemd: niets wordt gekopieerd, een wijziging gemaakt onder één pad toont deze op alle locaties, een note pad verwijderen laat de note onder all andere.",
+    "highlights_what": "De passages die deze nota selecteerd door hun formattering. Dat is een groter net dan het lijkt: een eenvoudige vet- of cursief gedrukte tekst telt, niet enkel de tekst die je hebt highlighted."
+  },
+  "board_view": {
+    "existing-item-conflict": "Deze nota behoort al toe aan een ander bord dat volgens \"{{label}}\" groepeert. Het hier toevogen zal het naar een andere kolom op hetzelfde bord verplaatsen. Het toch toevoegen?"
+  },
+  "ocr": {
+    "pages_failed_one": "OCR faalt op pagina {{count}} , dus de tekst is afwezig. Het log bevat de oorzaak.",
+    "pages_failed_other": "OCR faal op pagina(s) {{count}} , dus de tekst is afwezig. Het log bevat de oorzaak."
+  },
+  "book": {
+    "archived_notes_hidden_one": "Een gearchiveerde nota werd hier gekopieerd maar blijft verborgen tot je \"Toon gearchiveerde notas\" aan zet..",
+    "archived_notes_hidden_other": "{{count}} gearchiveerde notas werden hier gekopieerd maar blijven verborgen tot je \"Toon gearchiveerde notas\" aan zet.."
   }
 }
