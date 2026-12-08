@@ -395,5 +395,11 @@
     "detail": "{{- path}}\n\nDit bestand kan een programma uitvoeren op deze computer. Open het bestand alleen als je de link zelf maakte of het bestand vertrouwt.",
     "cancel": "Annuleren",
     "open": "Openen"
+  },
+  "notion_import": {
+    "subpage-folders-disabled": "Deze Notion expert werd gemaakt zonder de \"Maak folder voor sub-paginas\" optie, de pagina hierarchie kan zodoende niet gereconstrueerd worden. Gelieve Notion opnieuw te exporteren met \"Maak folder voor sub-paginas\" aangezet en importeer vervolgens deze export."
+  },
+  "transcription": {
+    "save-locked": "Het transcript kan niet bewaard worden terwijl de beschermde sessie niet ongrendeld si. Het transcript wordt, zolang Trilium open blijft, bijgehouden en wordt bewaard zodra de beschermde sessie opnieuw wordt aangemeld."
   }
 }
