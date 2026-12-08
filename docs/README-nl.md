@@ -38,7 +38,7 @@ personal knowledge bases.
 
 ## Download
 - [Laatse release](https://github.com/TriliumNext/Trilium/releases/latest) -
-  stabiele versie, aangeraden voor meeste gebruikers
+  stabiele versie, aangeraden voor meeste gebruikers.
 - [Nachtige build](https://github.com/TriliumNext/Trilium/releases/tag/nightly)
   – unstabiele development versie, dagelijks geupdatet met de laatste functies
   en oplossingen.
