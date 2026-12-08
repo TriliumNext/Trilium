@@ -16,6 +16,7 @@
         "sync-from-server-failed": "Sync mislukt",
         "server-totp-token": "Eenmalig wachtwoord of herstel code (optioneel)",
         "totp-required": "Deze server vereist een eenmalig wachtwoord (OTP) of een herstel code.",
-        "wrong-totp": "Onjuist éénmalig wachtwoord (OTP) of  herstel code. Probeer opnieuw aub."
+        "wrong-totp": "Onjuist éénmalig wachtwoord (OTP) of herstel code. Probeer opnieuw aub.",
+        "backup-data-description": "In de stand-alone versie van Trilium Notes, worden backups 'on the spot' gemaakt en direct op het apparaat bewaard. Ze worden nergens anders bewaard, zorg dus dat je het bestand zeker hebt."
     }
 }
