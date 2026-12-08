@@ -1,7 +1,10 @@
 package org.triliumnotes.trilium.boox;
 
+import android.os.Build;
 import android.util.Log;
 import android.view.View;
+
+import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
 import java.lang.reflect.Method;
 
@@ -44,6 +47,11 @@ final class OnyxFirmware {
     private final int guMode;
 
     OnyxFirmware() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            // Android 9 and later hide these from reflection.
+            HiddenApiBypass.addHiddenApiExemptions(
+                    "Landroid/onyx/", "Landroid/view/View;->invalidate", "Landroid/view/View;->refreshScreen");
+        }
         Class<?> helper = findClass(HELPER_CLASS);
         setStrokeStyle = find(helper, "setStrokeStyle", int.class);
         setStrokeColor = find(helper, "setStrokeColor", int.class);

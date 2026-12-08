@@ -1,7 +1,7 @@
 ---
 name: developing-for-eink
 description: >-
-  Use when working on Trilium for an e-paper screen (Boox, Kaleido, e-ink monitors) — the E-ink mode of the Appearance settings (`eInkMode`, the `eink` body class, what it forces off), the `eink` theme and its stylesheet `apps/client/src/stylesheets/theme-eink.css` (white surfaces, black edges, solid secondary text, no shadows, blur or dimming), a control that reads as gray, dithered, smudged or invisible on the panel, a new surface that needs its e-ink look, the specificity traps of overriding the Next theme (variables set on elements, `style.css` after the theme, `!important`, `:where(:root)`), and the Boox firmware ink of handwriting notes (`boox_ink.ts`, `BooxInkPlugin` behind the `booxInk` Gradle property), including building it, its logs, and looking at the tablet over adb (screen recordings, a camera for the firmware ink, DevTools on the debug WebView with `scripts/webview-cdp.mjs`, reading the Onyx SDK and Boox's Notes app). Carries the measurements that bound what the web side can do about pen latency, so the dead ends are not retried.
+  Use when working on Trilium for an e-paper screen (Boox, Kaleido, e-ink monitors) — the E-ink mode of the Appearance settings (`eInkMode`, the `eink` body class, what it forces off), the `eink` theme and its stylesheet `apps/client/src/stylesheets/theme-eink.css` (white surfaces, black edges, solid secondary text, no shadows, blur or dimming), a control that reads as gray, dithered, smudged or invisible on the panel, a new surface that needs its e-ink look, the specificity traps of overriding the Next theme (variables set on elements, `style.css` after the theme, `!important`, `:where(:root)`), and the Boox firmware ink of handwriting notes (`boox_ink.ts`, `BooxInkPlugin` and `OnyxFirmware` in the mobile app), including building it, its logs, and looking at the tablet over adb (screen recordings, a camera for the firmware ink, DevTools on the debug WebView with `scripts/webview-cdp.mjs`, reading the firmware's methods, the Onyx SDK and Boox's Notes app). Carries the measurements that bound what the web side can do about pen latency, so the dead ends are not retried.
 ---
 
 # Developing for e-ink
@@ -203,27 +203,39 @@ What makes the pen feel right on a Boox is the firmware, below.
 
 ## Boox firmware ink
 
-The Onyx Pen SDK lets the firmware draw the wet stroke straight into the display controller,
-bypassing Android's input batching and the panel's normal refresh: about 20 ms instead of the
-150 to 300 ms of a canvas. Every fast Boox app uses it. Trilium's handwriting notes use it in the
-mobile app, through a Capacitor plugin.
+The Boox firmware can draw the wet stroke itself, straight into the display controller, bypassing
+Android's input batching and the panel's normal refresh: about 20 ms instead of the 150 to 300 ms
+of a canvas. Every fast Boox app uses it, most through the Onyx Pen SDK. Trilium's handwriting
+notes use it in the mobile app through a Capacitor plugin that calls the firmware directly.
 
 | Where | What |
 |---|---|
 | `apps/client/src/widgets/type_widgets/handwriting/boox_ink.ts` | `BooxInkBridge` sends the plugin, once per frame when something changed, the paper's rectangle, the controls over it to exclude, the pen's width, color and kind, and whether the pen writes right now (pen or highlighter tool, editable note, surface idle or drawing). `buildBooxInkConfig()` and `toHexColor()` are the pure parts, with a spec. |
 | `ink_surface.ts` | `onModeChange` and `getPenStyle()` exist for the bridge. |
-| `apps/mobile/android/app/src/boox/java/org/triliumnotes/trilium/boox/` | `BooxInkPlugin` (the Capacitor and SDK adapter: a transparent view over the WebView with a `TouchHelper` in firmware render mode), `BooxInkController` (when the firmware draws, reaching it only through a `Firmware` interface), `BooxInkConfig` (the page's data into device pixels, an opaque color and a stroke kind), `Box`. |
-| `app/src/boox_stub/` | What every other build compiles: no plugin registered. |
-| `app/src/testBoox/` | JVM tests of the controller and the config, 100% of their lines. |
+| `apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/boox/` | `OnyxFirmware` (the firmware's methods, by reflection), `BooxInkPlugin` (the Capacitor adapter: a transparent view over the WebView for the firmware to draw on, the firmware's call sequence, and a touch listener on the WebView that reports the pen's contacts and the box of what it wrote), `BooxInkController` (when the firmware draws, reaching it only through a `Firmware` interface), `BooxInkConfig` (the page's data into device pixels, an opaque color and a stroke kind), `Box`. |
+| `app/src/test/java/org/triliumnotes/trilium/boox/` | JVM tests of the controller, the config and the box, 100% of their lines. |
 
-The SDK is proprietary and binary-only (its POMs say BSD-3, its native renderer has no license
-at all) and comes from Onyx's Maven repository over plain HTTP, so it is linked only with
-`./gradlew … -PbooxInk=true`, which also compiles the Boox source set and the tests; the Play
-build never contains it. The pull-request workflow builds the Boox debug APK beside the regular
-one, `continue-on-error` so an outage of Onyx's repository cannot fail the build.
-`apps/mobile/README.md`, "Firmware ink on Boox tablets", has the commands; `adb logcat -s
-BooxInk` shows what the plugin configures and when the firmware draws. A sideloaded package
-installs disabled on Boox: `adb shell pm enable <id>`.
+**The app does not link the Onyx SDK**, which has no license, is served over plain HTTP and ships
+native libraries. For the firmware ink the SDK only forwards to static methods of
+`android.onyx.ViewUpdateHelper`, which the firmware adds to the framework, and `OnyxFirmware`
+calls those itself:
+
+| Step | Calls |
+|---|---|
+| open | `setStrokeStyle(0)`, `setScreenHandWritingPenState(1)` |
+| configure | `setStrokeStyle`, `setStrokeColor`, `setStrokeWidth`, `setScreenHandWritingRegionLimit(view, edges)`, `setScreenHandWritingRegionExclude(view, edges)` |
+| draw | `setScreenHandWritingPenState(2)`, then `setBrushRawDrawingEnabled(true)` and `setEraserRawDrawingEnabled(false, 5)` |
+| stop drawing | `enablePost(1)`, `setScreenHandWritingPenState(3)` |
+| close | the above, then `setScreenHandWritingPenState(0)` |
+| repaint | `View.invalidate(left, top, right, bottom, UI_GU_MODE)`, `View.refreshScreen(UI_GU_MODE)` |
+
+The plugin is in every build and `BooxInkPlugin.register()` registers it only when the device's
+manufacturer is Onyx and the firmware has the pen state and region methods, so the page sees no
+plugin anywhere else. It covers Qualcomm Boox devices; older Rockchip and i.MX ones have these
+methods on `View` instead, which nothing here reaches. `apps/mobile/README.md`, "Firmware ink on
+Boox tablets", has the commands; `adb logcat -s BooxInk` shows what the plugin configures, the
+pen's contacts and the handoffs. A sideloaded package installs disabled on Boox: `adb shell pm
+enable <id>`.
 
 Rules learned on the device (how they were found: `references/boox-device-work.md`):
 
@@ -231,9 +243,9 @@ Rules learned on the device (how they were found: `references/boox-device-work.m
   app; after writing in Boox's Notes, Trilium's strokes came out in that app's pen. The plugin
   keeps the last configuration and applies it again on resume, before raw drawing restarts.
 - **While raw drawing is on, the firmware holds the panel**, so the WebView's own repaints inside
-  the paper never show, and so does `EpdController.refreshScreenRegion`. The pen-up handoff does
+  the paper never show, and so does the SDK's `refreshScreenRegion`. The pen-up handoff does
   what a pan does: pauses raw drawing, invalidates the stroke's region with the GU waveform,
-  resumes 300 ms later. `EpdController.handwritingRepaint` was rejected: its waveform drops pale
+  resumes 300 ms later. The firmware's `handwritingRepaint` was rejected: its waveform drops pale
   colors, so a highlight only tinted the text under it.
 - **The firmware draws a translucent color as nothing.** The highlighter is the marker style with
   its opaque color, as Boox's own Notes does, and the firmware blends it over the ink.
@@ -250,10 +262,15 @@ Rules learned on the device (how they were found: `references/boox-device-work.m
 - **Colors differ between the firmware and the page.** The page's pixels pass through Boox's
   per-app color settings of the E-ink Center (saturation, brightness, gamma), the firmware's ink
   likely does not; compare the same color both ways before calling it a bug.
-- **An empty exclude list is ignored** by the SDK; the plugin passes an off-screen rectangle.
-- **The controller turns raw drawing off around every new region and look**, and the plugin keeps
-  `TouchHelper`'s own touch listener off (`setTouchListenerEnabled(false)`) so the WebView keeps
-  receiving the pen and saves the stroke; the firmware reads the digitizer itself.
+- **The exclusions are never sent empty.** The SDK skipped an empty list, which left the previous
+  exclusions in place, and whether the firmware clears them on an empty array is untested; the
+  plugin passes an off-screen rectangle.
+- **The controller turns raw drawing off around every new region and look.** The overlay takes no
+  touches and the listener on the WebView consumes none, so the WebView keeps receiving the pen
+  and saves the stroke; the firmware reads the digitizer itself.
+- **The pen-up handoff is timed from the WebView's events**: `refreshMs` after a stylus that wrote
+  lifts, over the box of its `MotionEvent`s (history included) grown by the stroke's width. A new
+  pen down cancels it and the box keeps growing until a handoff runs.
 - **Ruled out for the lag, do not retry**: the page's live drawing under the firmware ink (a build
   that skipped it changed nothing), the firmware's region, its input (a steady 350 points per
   second on the Go Color 7).

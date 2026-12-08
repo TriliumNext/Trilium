@@ -56,6 +56,12 @@ A note opens at the place and zoom at which it was last left.
 
 To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_, or turn it on in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. One finger then draws, and two fingers scroll and zoom. In the menu, the option only appears on devices with a touch screen. It applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
 
+### Writing on a Boox e-ink tablet
+
+In the mobile app on an Onyx Boox tablet, the tablet itself draws the stroke of the pen and of the highlighter while it is written, so the ink follows the pen as closely as in the tablet's own notes app. A moment after the pen lifts, the note draws the stroke in its place, which can change its look slightly.
+
+The tablet's ink shows well only over white, so turn on the E-ink mode (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Themes.md">Themes</a>), which makes the desk around the pages white.
+
 ### Writing with the left hand
 
 The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, turn on _Left-handed_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_ (<span class="tn-icon bx bx-cog"></span> _Handwriting settings_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar opens that page): the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.

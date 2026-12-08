@@ -113,7 +113,7 @@ final class BooxInkController {
     }
 
     private void apply(BooxInkConfig config) {
-        // The SDK takes a new region and look only while raw drawing is off.
+        // The firmware takes a new region and look only while raw drawing is off.
         if (open) firmware.setRawDrawingEnabled(false);
         firmware.apply(config);
         open = true;

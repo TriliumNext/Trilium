@@ -139,15 +139,6 @@ runs:
         TRILIUM_ANDROID_KEY_PASSWORD: ${{ inputs.key-password }}
       run: ./gradlew ${{ inputs.variant == 'debug' && 'assembleDebug' || 'assembleRelease' }} --no-daemon
 
-    # Onyx's Maven repository being down must not fail the regular build. Its coverage report
-    # replaces the one above with a superset: the same tests plus those of src/testBoox.
-    - name: Test and assemble the Boox APK
-      if: ${{ inputs.variant == 'debug' }}
-      continue-on-error: true
-      shell: bash
-      working-directory: apps/mobile/android
-      run: ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug -PbooxInk=true --no-daemon
-
     - name: Bundle for Google Play
       if: ${{ inputs.variant == 'stable' }}
       shell: bash

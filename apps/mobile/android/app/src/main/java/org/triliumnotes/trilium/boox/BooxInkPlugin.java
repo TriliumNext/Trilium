@@ -1,6 +1,7 @@
 package org.triliumnotes.trilium.boox;
 
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -9,6 +10,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebView;
 
+import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -32,7 +34,7 @@ import org.json.JSONObject;
 public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware {
 
     private static final String TAG = "BooxInk";
-    /** A rectangle off the screen: the firmware keeps the previous exclusions when given none. */
+    /** A rectangle off the screen, for a configuration without exclusions. */
     private static final int[] NO_EXCLUDE = {-2, -2, -1, -1};
 
     private final BooxInkController controller = new BooxInkController(this);
@@ -49,6 +51,15 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
     /** What the pen has written since the last handoff, in pixels of the WebView. */
     private Box written;
     private final Runnable handOffWritten = this::handOffWritten;
+
+    /**
+     * Registers the plugin on an Onyx device whose firmware draws the pen. The page finds it
+     * through {@code Capacitor.isPluginAvailable}.
+     */
+    public static void register(BridgeActivity activity) {
+        boolean onyx = "ONYX".equalsIgnoreCase(Build.MANUFACTURER) || "ONYX".equalsIgnoreCase(Build.BRAND);
+        if (onyx && new OnyxFirmware().canDraw()) activity.registerPlugin(BooxInkPlugin.class);
+    }
 
     @Override
     public void load() {

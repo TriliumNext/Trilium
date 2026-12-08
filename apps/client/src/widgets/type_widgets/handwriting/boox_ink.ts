@@ -52,7 +52,7 @@ const EXCLUDED_SELECTORS = ".handwriting-toolbar, .handwriting-rail, .handwritin
 let plugin: BooxInkPlugin | undefined | null;
 
 /**
- * The firmware ink plugin of the Boox build of the mobile app, which the shell registers on an Onyx
+ * The firmware ink plugin of the mobile app, which the shell registers on an Onyx
  * device only, or `undefined` elsewhere.
  */
 export function getBooxInkPlugin(): BooxInkPlugin | undefined {

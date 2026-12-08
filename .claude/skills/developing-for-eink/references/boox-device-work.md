@@ -3,37 +3,31 @@
 How to build, measure and look at the firmware ink on the device. The rules these methods produced
 are in `SKILL.md`; this file is the how.
 
-## Build and install the Boox APK
+## Build and install the APK
 
-The Onyx SDK is linked only with `-PbooxInk=true`. On NixOS there is no system JDK: take JDK 21 from
-nixpkgs and the Android SDK from Android Studio's location.
+The firmware ink is part of every build of the mobile app. On NixOS there is no system JDK: take
+JDK 21 from nixpkgs and the Android SDK from Android Studio's location.
 
 ```bash
 pnpm --filter @triliumnext/mobile sync           # only after a change to the web side
 cd apps/mobile/android
 export JAVA_HOME=$(nix-shell -p jdk21 --run 'echo $JAVA_HOME') ANDROID_HOME=$HOME/Android/Sdk
-./gradlew assembleDebug -PbooxInk=true --no-daemon            # app/build/outputs/apk/debug/app-boox-debug.apk
-./gradlew testDebugUnitTest --tests 'org.triliumnotes.trilium.boox.*' -PbooxInk=true --no-daemon
-adb install -r app/build/outputs/apk/debug/app-boox-debug.apk
+./gradlew assembleDebug --no-daemon                          # app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest --tests 'org.triliumnotes.trilium.boox.*' --no-daemon
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell pm enable org.triliumnotes.trilium.debug           # a sideloaded package installs disabled
 adb shell am start -n org.triliumnotes.trilium.debug/org.triliumnotes.trilium.MainActivity
 ```
 
 A change to the Java alone needs no `sync`. The debug build has its own application id and database,
-beside the nightly. A build that only reaches `assembleDebug` without `-PbooxInk` compiles the stubs of
-`src/boox_stub/` and has no firmware ink.
+beside the nightly.
 
-### Gradle traps the SDK brought, each fixed once
+### Traps, each fixed once
 
-- **Manifest merge**: the SDK's manifest sets `application@label`; the app's manifest carries
-  `tools:replace="android:label"`.
-- **Duplicate classes**: the SDK depends on the pre-AndroidX support library, whose classes AndroidX
-  has too; both SDK artifacts are added with `exclude group: "com.android.support"`.
-- **Three copies of `libc++_shared.so`** (pen, pennative, mmkv): `packaging.jniLibs.pickFirsts`.
-- **Permissions**: the SDK's base declares nine (Wi-Fi, Bluetooth, `DUMP`, overlay, storage); the
-  app's manifest removes them with `tools:node="remove"`. The firmware ink needs none.
-- **Hidden API**: the SDK reaches framework methods through reflection, which Android 9 and later
-  block; `TriliumApplication` in `src/boox/` calls `HiddenApiBypass.addHiddenApiExemptions("L")`.
+- **Hidden API**: the firmware's methods are hidden from reflection on Android 9 and later.
+  `OnyxFirmware` exempts `android.onyx.*` and `View`'s `invalidate` and `refreshScreen` with
+  `HiddenApiBypass`, and only on an Onyx device, where `BooxInkPlugin.register()` creates it. A
+  method that does not resolve logs `firmware method missing` once.
 - **Unit tests compile against `android.jar`**, where `org.json`'s `JSONException` is checked: wrap
   `new JSONObject(…)` in the tests. A field initializer's lambda cannot read a `final` field set in
   the constructor; use a method reference to a private method.
@@ -51,10 +45,12 @@ console lines; the debug build does. A recorder dies when the tablet leaves USB:
 
 Questions the log answers, and how:
 
-- **Did the firmware get the pen?** Time from a pen down to the next `stroke of N points`: the Go
-  Color 7 samples at a steady 350 points per second. A drop means the input path, not the panel.
-- **Was the pen inside the firmware's region?** Temporary logs that compare the SDK's
-  `TouchPoint.x`/`y` (public fields, pixels of the overlay) with the configured limit and exclusions.
+- **Did the WebView get the pen?** Every stylus contact logs `pen down writing=…` and `pen up`. The
+  firmware reads the digitizer itself, at a steady 350 points per second on the Go Color 7, which
+  no log of the app shows.
+- **Was the pen inside the firmware's region?** `pen down writing=` is whether the stylus came down on
+  the paper, off the exclusions; a temporary log of the `MotionEvent`'s `getX()`/`getY()` (pixels of
+  the WebView) compares it with the configured limit.
   The page's own `pointerdown`, logged to the console with `clientX * devicePixelRatio`, lands on the
   same pixel when the overlay lines up with the WebView.
 - **Was the firmware enabled?** The last `configured … enabled=` before the pen down.
@@ -98,11 +94,21 @@ note in the user's database. The user operates the app; these tools only observe
 
 ## Reading the SDK and Boox's own apps
 
-- **The SDK's AARs** come from `http://repo.boox.com/repository/maven-public/com/onyx/android/sdk/`
-  (`maven-metadata.xml` lists the versions). `scripts/classdump.mjs <file.class>…` prints a class's
-  public fields and methods without a JDK; `javap -c -p` from JDK 21 shows what a method calls.
-  On this tablet (`ro.board.platform` = `lito`) the SDK picks `SDMDevice`, and its
-  `refreshScreenRegion` and `handwritingRepaint` reflect into framework methods.
+- **The Onyx SDK** is not linked, but it is the reference for what the firmware offers and in what
+  order to call it. Its AARs come from
+  `http://repo.boox.com/repository/maven-public/com/onyx/android/sdk/` (`maven-metadata.xml` lists
+  the versions; `onyxsdk-pen` and `onyxsdk-device`). Decompile a `classes.jar` with jadx as below;
+  `scripts/classdump.mjs <file.class>…` prints a class's public fields and methods without a JDK.
+  What to read:
+  - `pen/touch/SFTouchRender` and `pen/EpdPenManager`: the sequence of the firmware render, which
+    `BooxInkPlugin` follows.
+  - `device/SDMDevice.createDevice()`: every method of `android.onyx.ViewUpdateHelper` and
+    `android.view.View` that the SDK reflects into, with its signature. `Device.detectDeviceIndex()`
+    picks that class for Qualcomm boards (`ro.board.platform` is `lito` on the Go Color 7); the
+    Rockchip and i.MX classes reach other methods, which `OnyxFirmware` does not cover.
+  - `pen/RawInputReader`: its native library only reads the pen from `/dev/input` to call the app
+    back, and takes no part in the drawing.
+  Take signatures and call order from it, never code: the SDK has no license.
 - **Boox's Notes app** is the reference for how the firmware is meant to be driven:
   `adb exec-out cat /system/app/knote2-release/knote2-release.apk > knote.apk`. Decompile only the
   dex files that matter, with a capped heap: the whole APK with eight jadx threads exhausted the

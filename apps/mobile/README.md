@@ -30,21 +30,17 @@ pnpm --filter @triliumnext/mobile open:android   # open Android Studio
 
 ## Firmware ink on Boox tablets
 
-A Boox e-ink tablet draws a pen stroke with far less lag when its firmware renders it, which only the
-proprietary Onyx Pen SDK reaches. `BooxInkPlugin` (`app/src/boox/`) does that for handwriting notes,
-and is compiled only into a build made with the `booxInk` Gradle property, since the SDK comes from
-Onyx's Maven repository over plain HTTP:
+A Boox e-ink tablet draws a pen stroke with far less lag when its firmware renders it.
+`BooxInkPlugin` (`app/src/main/java/org/triliumnotes/trilium/boox/`) does that for handwriting
+notes. It calls the methods that Onyx's firmware adds to the Android framework by reflection
+(`OnyxFirmware`), without Onyx's proprietary SDK, so it is part of every build and is registered
+only on an Onyx device whose firmware has those methods.
 
 ```bash
 cd apps/mobile/android
-./gradlew assembleDebug -PbooxInk=true      # app/build/outputs/apk/debug/app-boox-debug.apk
-./gradlew installDebug -PbooxInk=true       # onto the attached tablet
-adb logcat -s BooxInk                       # what the plugin configures and when the firmware draws
+./gradlew installDebug          # onto the attached tablet
+adb logcat -s BooxInk           # what the plugin configures, the pen's contacts and the handoffs
 ```
-
-Every other build compiles the stubs in `app/src/boox_stub/` instead and registers no plugin. The
-pull-request workflow builds the Boox debug APK as well, next to the regular one, in the
-`trilium-mobile-apk` artifact.
 
 ## How web requests reach the local server (Android vs iOS)
 
