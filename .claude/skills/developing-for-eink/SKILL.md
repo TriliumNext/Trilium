@@ -275,6 +275,52 @@ Rules learned on the device (how they were found: `references/boox-device-work.m
   that skipped it changed nothing), the firmware's region, its input (a steady 350 points per
   second on the Go Color 7).
 
+### Matching the firmware ink to the saved stroke
+
+The firmware ink and the page's stroke come from two renderers that share only a color, a base
+width and a style number, so a stroke changes its look at the handoff: the firmware's fountain pen
+has its own pressure curve and draws the raw points without antialiasing, where the page shapes the
+stroke with perfect-freehand (the note's sensitivity, tapering, `trimLiftOff()`). Nothing matches
+them yet. What is known, from a Go Color 7:
+
+- **Each firmware style has parameters**, read with `ViewUpdateHelper.getStrokeParameters(style)`
+  and set with `setStrokeParameters(style, float[])`. Their meaning is undocumented and untested;
+  changing them and looking at the panel is the way to learn it.
+
+  | Style | Name in the SDK | Parameters |
+  |---|---|---|
+  | 0 | pencil | none |
+  | 1 | fountain | `[0.3, 0.6]` |
+  | 2 | marker | `[1.0, 16.0]` |
+  | 3 | brush | none |
+  | 4 | charcoal | `[0.0, 3.0]` |
+  | 5 | dash | `[5.0, 9.0, 9.0, 0.0]` |
+  | 6 | charcoal v2 | `[0.0, 3.0]` |
+  | 7 | square pen | `[2.0, 10.0, 45.0, -1.0]` |
+
+- **The parameters are device-wide and a write does not always read back.** Setting each style to
+  the values of the table read back the same for styles 1, 2, 4, 6 and 7, but the dash style came
+  back as `[5.0, 5.0, 9.0, 9.0, 0.0]`, and `[9, 9, 0]` as `[9.0, 9.0, 9.0, 0.0]`: its first value
+  is not plain data. Leave styles other than the one under test alone, and expect a reboot of the
+  tablet to be the way back to the firmware's defaults (untested).
+- **Other methods of `ViewUpdateHelper` that bear on it**, none tried: `getMaxTouchPressure()` (the
+  digitizer's range, for fitting the page's curve to the firmware's),
+  `setPainterStyle(antiAlias, style, join, cap)`, `drawScreenHandWritingBitmap(Bitmap, Point)`
+  (a bitmap into the firmware's ink layer, which might let the page's stroke replace the firmware's
+  without a repaint) and `setScreenHandWritingRegionConfig(Rect, PenConfig[])`.
+- **The ways to bring them closer**, cheapest first: tune the fountain parameters; pick the pencil
+  style below some sensitivity instead of only at zero (`BooxInkConfig.parse()`); fit the page's
+  width curve to the firmware's when the plugin is active, which changes what a note saves.
+  Feeding the firmware the page's points (`moveTo`/`quadTo` with a width) would match exactly and
+  give back the latency, since those points come through Android's input, 33 ms old.
+- **The firmware ink cannot be captured on the device**, so a comparison needs a camera. An adb
+  screenshot taken while the firmware ink shows is pixel-identical to one taken after the handoff:
+  both hold the page's stroke. `ViewUpdateHelper.screenshot(int, String)`, with or without
+  `screenshotGrantPermission()`, wrote no file to `/sdcard`, the app's external files directory or
+  `/data/local/tmp`, and logged nothing; `savePenAttachedFB()` left no file either. Do not retry
+  them. To photograph the firmware ink, lengthen the handoff delay in a temporary build (8 s in
+  place of `refreshMs` was comfortable).
+
 The handwriting optimization Boox offers per app (a `drawViewKey` in its config, editable with
 OnyxMMKVEditor without root on firmware 4.x) does the same blindly for any app, inking over the
 whole WebView: a way to feel the latency before building, not a product.

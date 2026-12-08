@@ -65,6 +65,9 @@ Tag temporary logs (`[boox-debug]`) and remove them before committing.
 | `adb shell screenrecord --time-limit 180 /sdcard/r.mp4` | every frame the page renders, even those the panel never shows while raw drawing holds it | the firmware's ink |
 | a phone's camera | what the user sees: the firmware ink, its lag, artifacts | page frames the panel holds back |
 
+No method on the tablet captures the firmware's ink (`SKILL.md`, "Matching the firmware ink to the
+saved stroke", lists the ones that failed), so a before and after of the handoff is two photos.
+
 `adb shell settings put system show_touches 1` marks each touch in a recording (put it back to `0`;
 it is `null` by default). Stop a recording early with `adb shell pkill -INT screenrecord`, pull it
 with `adb exec-out cat /sdcard/r.mp4 > r.mp4` (`adb pull` silently wrote nothing once), and read it
