@@ -7,17 +7,18 @@ const style = { color: "#336699", width: 4.5, highlighter: false, pressure: true
 
 describe("buildBooxInkConfig", () => {
     it("enables the firmware only for a writing pen on an idle or drawing surface", () => {
-        const base = { paper, excluded: [], style, dpr: 2 };
+        const base = { paper, excluded: [], style, dpr: 2, covered: false };
         expect(buildBooxInkConfig({ ...base, active: true, mode: "idle" }).enabled).toBe(true);
         expect(buildBooxInkConfig({ ...base, active: true, mode: "draw" }).enabled).toBe(true);
         expect(buildBooxInkConfig({ ...base, active: true, mode: "pan" }).enabled).toBe(false);
         expect(buildBooxInkConfig({ ...base, active: true, mode: "erase" }).enabled).toBe(false);
         expect(buildBooxInkConfig({ ...base, active: false, mode: "idle" }).enabled).toBe(false);
+        expect(buildBooxInkConfig({ ...base, active: true, mode: "idle", covered: true }).enabled).toBe(false);
     });
 
     it("rounds the paper outward, pads and rounds the controls, and drops empty ones", () => {
         const config = buildBooxInkConfig({
-            active: true, mode: "idle", paper, dpr: 1.5, style,
+            active: true, covered: false, mode: "idle", paper, dpr: 1.5, style,
             excluded: [
                 { x: 50, y: 60, width: 100, height: 40 },
                 { x: 0, y: 0, width: 0, height: 20 }
@@ -30,7 +31,7 @@ describe("buildBooxInkConfig", () => {
     });
 
     it("describes the pen and the highlighter in opaque colors", () => {
-        const base = { active: true, mode: "idle" as const, paper, excluded: [], dpr: 1 };
+        const base = { active: true, mode: "idle" as const, paper, excluded: [], dpr: 1, covered: false };
         const pen = buildBooxInkConfig({ ...base, style });
         expect(pen.style).toEqual({
             width: 4.5, color: "#336699", highlighter: false, pressure: true

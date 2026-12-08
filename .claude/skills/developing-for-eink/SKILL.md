@@ -268,6 +268,12 @@ Rules learned on the device (how they were found: `references/boox-device-work.m
 - **The controller turns raw drawing off around every new region and look.** The overlay takes no
   touches and the listener on the WebView consumes none, so the WebView keeps receiving the pen
   and saves the stroke; the firmware reads the digitizer itself.
+- **What opens over the paper turns the firmware off**, since the exclusions only cover the
+  controls inside the widget. A dropdown's menu or panel and a dialog are in the page's body:
+  `BooxInkBridge` watches for `COVER_SELECTORS` and sends `enabled: false` while one matches. A
+  dialog of the WebView itself (the color picker of `<input type="color">`, a file chooser) is
+  another window, which the page cannot see: the plugin pauses the controller while the WebView's
+  window has no focus.
 - **The pen-up handoff is timed from the WebView's events**: `refreshMs` after a stylus that wrote
   lifts, over the box of its `MotionEvent`s (history included) grown by the stroke's width. A new
   pen down cancels it and the box keeps growing until a handoff runs.

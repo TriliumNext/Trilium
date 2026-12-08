@@ -49,6 +49,9 @@ const EXCLUDE_MARGIN = 8;
 const EXCLUDED_SELECTORS = ".handwriting-toolbar, .handwriting-rail, .handwriting-box-bar,"
     + " .handwriting-bottom-start, .handwriting-zoom, .handwriting-technical-info";
 
+/** What opens over the note and takes the pen: a menu or panel of a dropdown, or a dialog. */
+const COVER_SELECTORS = ".tn-dropdown-portal, .dropdown-menu.show, .modal.show";
+
 let plugin: BooxInkPlugin | undefined | null;
 
 /**
@@ -81,6 +84,7 @@ export class BooxInkBridge {
     private frame: number | undefined;
     private lastSent = "";
     private readonly resizeObserver: ResizeObserver;
+    private readonly coverObserver: MutationObserver;
     private readonly abort = new AbortController();
 
     /**
@@ -93,6 +97,10 @@ export class BooxInkBridge {
     ) {
         this.resizeObserver = new ResizeObserver(() => this.schedule());
         this.resizeObserver.observe(paper);
+        this.coverObserver = new MutationObserver(() => this.schedule());
+        this.coverObserver.observe(document.body, {
+            childList: true, subtree: true, attributes: true, attributeFilter: [ "class" ]
+        });
         const { signal } = this.abort;
         document.addEventListener("visibilitychange", () => this.schedule(), { signal });
         window.addEventListener("scroll", () => this.schedule(), { signal, capture: true });
@@ -112,6 +120,7 @@ export class BooxInkBridge {
     destroy() {
         if (this.frame !== undefined) cancelAnimationFrame(this.frame);
         this.resizeObserver.disconnect();
+        this.coverObserver.disconnect();
         this.abort.abort();
         this.plugin.stop().catch((e: unknown) => console.warn("Boox ink: stop failed", e));
     }
@@ -127,6 +136,7 @@ export class BooxInkBridge {
     private send() {
         const config = buildBooxInkConfig({
             active: this.active && document.visibilityState === "visible",
+            covered: document.querySelector(COVER_SELECTORS) !== null,
             mode: this.mode,
             paper: toCssRect(this.paper.getBoundingClientRect()),
             excluded: collectExcludedRects(this.container, this.surface.boxHost),
@@ -144,6 +154,8 @@ export class BooxInkBridge {
 
 interface BooxInkInput {
     active: boolean;
+    /** Whether a menu or a dialog is open over the note. */
+    covered: boolean;
     mode: SurfaceMode;
     paper: CssRect;
     excluded: CssRect[];
@@ -155,7 +167,7 @@ interface BooxInkInput {
 export function buildBooxInkConfig(input: BooxInkInput): BooxInkConfig {
     const { style } = input;
     return {
-        enabled: input.active && (input.mode === "idle" || input.mode === "draw"),
+        enabled: input.active && !input.covered && (input.mode === "idle" || input.mode === "draw"),
         limit: roundRect(input.paper),
         exclude: input.excluded
             .filter((rect) => rect.width > 0 && rect.height > 0)

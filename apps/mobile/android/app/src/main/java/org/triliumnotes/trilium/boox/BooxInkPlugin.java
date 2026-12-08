@@ -64,9 +64,20 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
     @Override
     public void load() {
         // Returning false leaves every event to the WebView.
-        getBridge().getWebView().setOnTouchListener((view, event) -> {
+        WebView webView = getBridge().getWebView();
+        webView.setOnTouchListener((view, event) -> {
             onPenEvent(event);
             return false;
+        });
+        // A dialog of the WebView, such as the color picker, takes the window's focus without
+        // pausing the activity.
+        webView.getViewTreeObserver().addOnWindowFocusChangeListener(focused -> {
+            Log.d(TAG, "window focus " + focused);
+            if (focused) {
+                controller.resume();
+            } else {
+                controller.pause();
+            }
         });
     }
 
