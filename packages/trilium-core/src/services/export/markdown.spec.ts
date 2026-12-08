@@ -69,6 +69,16 @@ describe("Markdown export", () => {
             .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
     });
 
+    it("joins touching inline elements of the same kind", () => {
+        expect(markdownExportService.toMarkdown("<p><em>a</em><em>b</em> and <code>c</code><code>d</code></p>"))
+            .toBe("_ab_ and `cd`");
+        expect(markdownExportService.toMarkdown("<p><strong>a</strong><strong>b</strong> <s>c</s><s>d</s></p>"))
+            .toBe("**ab** ~~cd~~");
+        // an element with attributes keeps its own delimiters
+        expect(markdownExportService.toMarkdown(`<p><code>a</code><code class="x">b</code></p>`))
+            .toBe("`a``b`");
+    });
+
     it("names an unknown language after the last part of its tag", () => {
         expect(markdownExportService.toMarkdown(`<pre><code class="language-text-x-madeup">x</code></pre>`))
             .toBe("```madeup\nx\n```");
