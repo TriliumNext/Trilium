@@ -150,7 +150,13 @@
     "note_paths_one": "{{count}} pad",
     "note_paths_other": "{{count}} paden",
     "note_paths_title": "Notitiepaden",
-    "code_note_switcher": "Verander de taalmodus"
+    "code_note_switcher": "Verander de taalmodus",
+    "cursor_line": "Ln: <Value />",
+    "cursor_column": "Kol: <Value />",
+    "cursor_selection": "Selectie: <Value />",
+    "cursor_line_title": "Huidige lijn",
+    "cursor_column_title": "Huidige kolom",
+    "cursor_selection_title": "Selectie lengte in karakters"
   },
   "attributes_panel": {
     "title": "Notitie-attributen"
@@ -227,7 +233,21 @@
     "preparing_export": "Voorbereiding op de export…",
     "export_in_progress_with_total": "{{progressCount}} notities geëxporteerd van de {{totalCount}}",
     "export_finished_successfully": "Het exporteren is succesvol voltooid.",
-    "format_pdf": "PDF – om af te drukken of te delen."
+    "format_pdf": "PDF – om af te drukken of te delen.",
+    "subtree_html_tooltip": "Tekst notes worden bewaard als HTML met behoud van alle formatering. Code, afbeeldingen en andere bestanden behouden hun formaat.",
+    "share_tooltip": "Een website die er uit zit zoals gedeelde notes, klaar om op elke web server gezet te worden.",
+    "opml_tooltip": "Een outline bestand met de titels en tekst van de notes. Afbeeldingen, code en bijvoegingen worden genegeerd.",
+    "single_html_tooltip": "Eén HTML bestand, met de afbeeldingen en bijvoegsels van de nota ingebed.",
+    "format_pdf_name": "PDF.…",
+    "export_as_pdf": "Exporteren als PDF…",
+    "format_original_name": "Origineel formaat",
+    "pdf_tooltip": "Open de print voorafdruk met Bewaren als PDF geselecteerd.",
+    "svg_tooltip": "Een vector afbeelding, scherp op elk formaat.",
+    "png_tooltip": "Een afbeelding als tweemaal de originele afmetingen op scherm.",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "Een werkboek met meerdere bladen bewaren als een ZIP archief of een enkel CSV bestand per blad.",
+    "docx_tooltip": "Opent in Word, Google Docs en LibreOffice, behoudt de kleuren, tabellen, lijsten en afbeeldingen. Diagrammen en ingebedde nota's worden weggelaten."
   },
   "help": {
     "title": "Cheatsheet",
@@ -601,7 +621,15 @@
     "launchbar_command_launcher": "<p>Je kunt de sneltoets voor deze Launcher instellen via Opties -&gt; Sneltoetsen.</p>",
     "launchbar_history_navigation": "<p>Met de knoppen Vorige en Volgende navigeer je door de navigatiegeschiedenis.</p><p>Deze Launchers zijn alleen actief in de desktopversie. In de serverversie worden ze genegeerd; daar kun je de standaard navigatieknoppen van je browser gebruiken.</p>",
     "share": "<p>Hier vind je alle gedeelde Notes.</p>",
-    "system_state": "<p>Dit is een ingebouwde taakstatus die niet kan worden bewerkt of verwijderd.</p><p>Je kunt alleen de positie wijzigen. Die bepaalt de volgorde in de checkbox-werkbalk en bij het doorlopen van de statussen met het toetsenbord.</p>"
+    "system_state": "<p>Dit is een ingebouwde taakstatus die niet kan worden bewerkt of verwijderd.</p><p>Je kunt alleen de positie wijzigen. Die bepaalt de volgorde in de checkbox-werkbalk en bij het doorlopen van de statussen met het toetsenbord.</p>",
+    "launchbar_intro": "<p>Welkom in de Launchbar configuratie.</p><p>Je kan hier de volgende akties uitvoeren:</p><ul><li>Verplaats beschikbare launchers naar de verschillende lijsten (door ze in de launchbar te plaatsen) door ze te verslepen</li><li>Verplaats zichtbare launchers naar beschikbare lijst (verberg deze in de  launchbar) door ze te verslepen</li><li>Je kan items in de lijst herordenen door die te verslepen</li><li>Je kan nieuwe launchers aanmaken door een rechts-klik op de \"Zichtbare launchers\" folder.</li><li>Als je wil terugkeren naar de default opzet,  gebruik dan \"reset\" in het context menu.</li></ul>",
+    "launchbar_note_launcher": "<p>Je kan de volgende attributen bepalen:</p><ol><li><code>doel</code> - nota welke moet laden bij het activeren van de launcher</li><li><code>hijsNota</code> - optioneel, zal de hijs nota veranderen voor het openen van de doelnota</li><li><code>toetsenbordShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de nota openen</li></ol><p>Launchbar toont de titel / het icoon van de launcher, wat niet noodzakelijk die van de doelnota reflecteert.</p>",
+    "launchbar_script_launcher": "<p>Script launcher kan een script uitvoeren (code nota) gekoppeld via de <code>~script</code> relatie.</p><ol><li><code>script</code> - relatie tot de script nota welke moet uitgevoerd worden door de launcher activatie</li><li><code>keyboardShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de launcher activeren</li></ol><h4>Voorbeeld script</h4><pre>{{sample}}</pre>",
+    "launchbar_spacer": "<p>Spacer laat toe om launchers visueel te groeperen. Je kan die instellen via gepromote attributen:</p><ul>li><code>basisGrootte</code> - bepaalt de afmeting in pixels (als er genoeg plaats is)</li><li><code>groeiFactor</code> - zet op 0 als je wil dat de spacer van constante<code>basisGrootte</code> is, het zal groeien met een positieve waarde.</li></ul>",
+    "launchbar_widget_launcher": "<p>Bepaal de doel-widget nota in de gepromote attributen. Het widget zal gebruikt worden om het launchbar icoon weer te geven.</p><h4>Voorbeeld launchbar widget</h4><pre>{{sample}}</pre>",
+    "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata  inde opmaak van de nota. Enkel letters, cijfers, <code>-</code>  en <code>_</code> worden toegelaten.<p class=\"admonition waarschuwing\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status  of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven..</li></ul><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
+    "task_states": "<p>Deze nota bevat de taak statussen beschikbaar voor to-do checkboxes in de tekst editor. Elke child nota geeft een enkele status weer.</p><p>Status can worden toegevoegd, aangepast, herordend, of verwijderd. Om een nieuwe status toe te voegen, maak een child nota aan en stel de gepromote attributen in.</p><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht na het herstarten van de toepassing.</p>",
+    "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door  gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>"
   },
   "sort_child_notes": {
     "sort_children_by": "Onderliggende notities sorteren op...",
@@ -860,9 +888,471 @@
     "board_show_inbox": "Toont voor bordcollecties de inboxkolom, met alle onderliggende notities die niet aan een bordkolom zijn toegewezen.",
     "board_hide_add_column": "Verbergt voor bordcollecties en de knop <em>Kolom toevoegen</em> na de laatste kolom. Via het contextmenu van het bord of een kolom kunnen nog steeds kolommen worden toegevoegd.",
     "board_card_redirect_to": "Wanneer een kaart op een bord wordt geopend, gaat dit rechtstreeks naar de notitie waarnaar de kaart verwijst, in plaats van de kaart zelf te openen.",
-    "board_sort_columns": "Bepaalt voor bordcollecties de standaardvolgorde waarin de kaarten in de kolommen worden gesorteerd. Een kolom volgt deze volgorde tenzij er een eigen volgorde is ingesteld. Mogelijke waarden zijn <code>title</code>, <code>creationDate</code> of <code>attr:</code> gevolgd door de naam van een gepromoveerd attribuut."
+    "board_sort_columns": "Bepaalt voor bordcollecties de standaardvolgorde waarin de kaarten in de kolommen worden gesorteerd. Een kolom volgt deze volgorde tenzij er een eigen volgorde is ingesteld. Mogelijke waarden zijn <code>title</code>, <code>creationDate</code> of <code>attr:</code> gevolgd door de naam van een gepromoveerd attribuut.",
+    "template_title_template": "Stel in op een template nota: standaard titel van notas gemaakt met de template, gebruik deze in plaats van de bovenliggende nota <code>#titleTemplate</code>. Evalueer als <code>#titleTemplate</code>, met de geinjecteerd <code>now</code> and <code>parentNote</code> variabelen, e.g. <code>Afspraak ${now.format('YYYY-MM-DD')}</code>.",
+    "calendar_hide_routine_events": "Verberg tijdgebonden gebeurtenissen die herhalen op {{days}} of meer dagen per week vanaf de Maan, Jaar en Lijst weergaven. Pas eender welke ingestelde waarde toe."
   },
   "scroll_rail": {
     "show_highlights": "Higlights"
+  },
+  "breadcrumb_badges": {
+    "read_only_locked": "Alleen-lezen",
+    "read_only_locked_description": "Deze nota is door Trilium aangemaakt en kan niet bewerkt worden.",
+    "template": "Sjabloon",
+    "template_description": "Deze nota is een sjabloon. Notas gemaakt met de sjabloon nemen de attributen over, het wijzigen van de attributen verandert al deze notas.",
+    "template_scope_global": "Overal beschikbaar",
+    "template_scope_workspace": "Enkel binnen deze werkruimte",
+    "template_scope_workspace_unavailable": "Dit sjabloon is niet vervat in een werkruimte",
+    "workspace_template": "Werkruimte sjabloon",
+    "template_properties": "Sjabloon eigenschappen..."
+  },
+  "template_properties": {
+    "title": "Sjabloon eigenschappen",
+    "title_template": "Standaard titel van nieuwe notas",
+    "title_template_description": "Kan de tijd van aanmaak (now) lezen en de nota waaronder het is aangemaakt (parentNote).",
+    "title_template_placeholder": "Afspraak ${now.format('YYYY-MM-DD')}",
+    "new_notes": "Nieuwe notas",
+    "default_parent": "Standaard locatie van de nieuwe notas",
+    "default_parent_description": "Waar ze geplaatst worden als er geen locatie gekozen werd, zoals wanneer aangemaakt door @-completion in een tekst nota.",
+    "default_parent_placeholder": "Waar ze aangemaakt worden"
+  },
+  "book_properties_config": {
+    "hide-routine-events": "Verberg routine gebeurtenissen",
+    "hide-routine-events-help": "Verberg geplande gebeurtenisse welk herhalen op {{days}} of meerdere dagen per week vanaf de Maand, Jaar en Lijst weergaven. De Dag en Week weergaven geven deze nog steeds weer."
+  },
+  "text-editor": {
+    "ck": {
+      "keystrokes-that-can-be-used-in-a-multicolumn-layout": "Toetsdrukken die gebruikt kunnen worden in een multi-kolom indeling",
+      "move-the-selected-content-to-the-column-on-the-left": "Verplaats de geselecteerde inhoud naar de kolom aan de linkerzijde",
+      "move-the-selected-content-to-the-column-on-the-right": "Verplaats de geselecteerde inhoud naar de kolom aan de rechterzijde",
+      "move-the-selected-content-to-the-first-column": "Verplaats de geselecteerde inhoud naar de rechter kolom",
+      "move-the-selected-content-to-the-last-column": "Verplaats de geselecteerde inhoud naar de laatste kolom",
+      "move-the-column-to-the-left": "Verplaats de kolom naar links",
+      "move-the-column-to-the-right": "Verplaats de kolom naar rechts",
+      "make-the-column-the-first-one": "Maak de kolom de eerste",
+      "make-the-column-the-last-one": "Maak de kolom de laatste",
+      "add-a-column-after-the-current-one": "Voeg een kolom toe na de huidige",
+      "add-a-column-before-the-current-one": "Voeg een kolom toe voor de huidige",
+      "keystrokes-that-can-be-used-in-a-tabs-block": "Toetsaanslagen die gebruikt kunnen worden in een tabs block",
+      "move-the-selected-content-to-the-tab-on-the-left": "Verplaats de geselecteerde inhoud naar de tab links",
+      "move-the-selected-content-to-the-tab-on-the-right": "Verplaats de geselecteerde inhoud naar de tab rechts",
+      "move-the-selected-content-to-the-first-tab": "Verplaats de geselecteerde inhoud naar de eerste tab",
+      "move-the-selected-content-to-the-last-tab": "Verplaats de geselecteerde inhoud naar de laatste tab",
+      "move-the-tab-to-the-left": "Verplaats de geselecteerde tab naar links",
+      "move-the-tab-to-the-right": "Verplaats de geselecteerde tab naar rechts",
+      "make-the-tab-the-first-one": "Maak de geselecteerde tab de eerste",
+      "make-the-tab-the-last-one": "Maak de geselecteerde tab de laatste",
+      "add-a-tab-after-the-current-one": "Voeg een tab toe na de huidige",
+      "add-a-tab-before-the-current-one": "Voeg een tab toe voor de huidige",
+      "scroll-to-the-previous-tabs": "Scroll naar de vorige tabs",
+      "scroll-to-the-next-tabs": "Scroll naar de volgende tabs",
+      "box-size-0": "Box afmeting: 0%",
+      "text-formatting": "Tekst formattering",
+      "block-type": "Block type",
+      "apply-formatting": "Formattering toepassen",
+      "camera": "Camera",
+      "move-up": "Verplaats omhoog",
+      "move-down": "Verplaats omlaag",
+      "image-position": "Positie van de afbeelding",
+      "list": "Lijst",
+      "list-type": "Lijst type",
+      "use-headers": "Gebruik koppen",
+      "header-columns": "Kop kolommen",
+      "header-rows": "Kop rijen",
+      "enter-a-whole-number-between-0-and-0": "Voeg een heel getal in tussen 0 en %0.",
+      "unknown-embed-widget": "onbekende ingebedde widget",
+      "new-child-note": "Nieuwe onderliggende nota",
+      "create-a-new-child-note": "Maak een onderliggende nota aan",
+      "create-a-new-child-note-and-insert-a-link-to-it": "Maak een onderliggende nota aan en voeg een link er naartoe in",
+      "open-note": "Open nota",
+      "open-attachment": "Open bijvoegsel",
+      "table-size": "Tabel afmetingen",
+      "table-headers": "Tabel koppen",
+      "jump-to-heading": "Spring naar de kop",
+      "jump-to-anchor": "Spring naar het anker",
+      "jump-to-block": "Spring naar de blok",
+      "box-position": "Box positie",
+      "caption-for-the-video": "Bijtitel voor de video",
+      "click-and-drag-to-resize-the-block-double-click-to-reset-to-the-default-size": "Klik en sleep om de afmeting van het blok te bepalen. Een dubbel-klik zet het terug naar de originele afmetingen.",
+      "copy-address-url": "Kopieer adres (URL)",
+      "create-a-link-to-a-heading-or-anchor-belonging-to-the-current-note": "Maak een link naar een kop of anker toebehorend aan de huidige nota.",
+      "create-a-link-to-a-web-page-or-other-internet-resource": "Maak een link naar een web-pagina of een andere internet bron",
+      "create-a-link-to-a-web-page-or-other-internet-resource-displayed-as-a-card": "Maak een link naar een web-pagina of een andere internet bron, toon als een kaart",
+      "create-a-link-to-a-web-page-or-other-internet-resource-displayed-with-an-icon": "Maak een link naar een web-pagina of een andere internet bron, toon als een icoon",
+      "create-a-link-to-another-trilium-note": "Maak een link naar andere Trilium nota",
+      "download": "Downloaden",
+      "icon-text": "Icoon & Tekst",
+      "link-to-a-heading-or-anchor": "Link naar een kop of anker",
+      "link-to-a-note-internal-link": "Link naar een nota (interne link)",
+      "link-to-a-web-page": "Link naar een web pagina",
+      "link-to-a-web-page-as-a-card": "Link naar een weg pagina (als een kaart)",
+      "link-to-a-web-page-with-icon": "Link naar een web pagina (als icoon)",
+      "open-link": "Link openen",
+      "display-as": "Weergeven als",
+      "caption-for-the-audio": "Bijtitel voor de audio",
+      "audio-video-embed": "Audio/Video ingebed",
+      "embed-a-youtube-video-or-an-audio-or-video-file-from-its-address": "Een YouTube video inbedden, of een audio of video bestand van het adres",
+      "add-new-tab": "Voeg een tab toe",
+      "copy-reference-to-this-tab": "Kopieer verwijzing naar deze tab",
+      "delete-tab": "Verwijder tab",
+      "delete-all-tabs": "Verwijder alle tabs",
+      "compact": "Kompact",
+      "resizable": "Hervormbaar",
+      "default": "Standaard",
+      "collapse-or-expand-the-section-of-a-heading": "In- of uitklappen van de sectie van een kop",
+      "section-collapsed": "Ingeklapte sectie",
+      "section-expanded": "Uitgeklapte sectie"
+    },
+    "color-menu": {
+      "text-color": "Tekst kleur",
+      "background-color": "Achtergrond kleur"
+    }
+  },
+  "mermaid": {
+    "syntax_help": "Mermaid syntax hulp",
+    "sample_event_modeling": "Gebeurtenis Modeleren",
+    "sample_use_case": "Use Case",
+    "sample_agentflow": "Agentflow"
+  },
+  "link_context_menu": {
+    "line_numbers": "Lijn getallen",
+    "line_numbers_auto": "Auto",
+    "line_numbers_on": "Aan",
+    "line_numbers_off": "Uit",
+    "line_numbers_auto_description": "Volg de globale instelling",
+    "include_position": "Positie",
+    "break_text": "Tekst afbreken",
+    "wrap_text": "Tekst omloop",
+    "align_left": "Links aligneren",
+    "align_center": "Centreren",
+    "align_right": "Rechts aligneren",
+    "open_externally": "Extern openen",
+    "delete": "Verwijder blok",
+    "copy_url": "Kopieer adres (URL)",
+    "display_as": "Weergeven als",
+    "edit": "Bewerk...",
+    "include_size_default": "Standaard"
+  },
+  "attribute_list_panel": {
+    "section_owned": "Beheerd",
+    "section_inherited": "Overgeërfd",
+    "section_definitions": "Definities",
+    "section_internal": "Intern",
+    "copy_one": "Kopieer attribuut",
+    "copy_other": "Kopieer {{count}} attributen",
+    "paste_one": "Plak attribuut",
+    "paste_other": "Plak {{count}} attributen",
+    "selected_one": "{{count}} selectie",
+    "selected_other": "{{count}} selecties",
+    "copied_one": "{{count}} attribuut gekopieerd",
+    "copied_other": "{{count}} attributen gekopieerd",
+    "pasted_one": "{{count}} attribuut geplakt",
+    "pasted_other": "{{count}} attributen geplakt",
+    "nothing_to_paste": "Het plakbord bevat geen attributen.",
+    "paste_failed": "Het plakbord kan geen attributen lezen: {{- message}}",
+    "delete_selection_one": "Verwijder attribuut",
+    "delete_selection_other": "Verwijder {{count}} attributen",
+    "delete_selection_confirm": "De {{count}} geselecteerde attributen verwijderen?",
+    "clear_clipboard": "Clipboard leegmaken",
+    "to_copy_one": "{{count}} attribuut te kopiëren",
+    "to_copy_other": "{{count}} attributen te kopiëren",
+    "select_all": "Selecteer alles"
+  },
+  "note_actions": {
+    "search_in_note_short": "Vindt",
+    "note_attachments_short": "Bijvoegsels",
+    "note_settings": "Nota instellingen"
+  },
+  "mobile_detail_menu": {
+    "insert_child_note_short": "Onderliggende nota",
+    "create_new_split_short": "Nieuwe splitsing",
+    "note_panel": "Nota paneel"
+  },
+  "hide_keyboard_button": {
+    "title": "Verberg toetsenbord",
+    "close_menu": "Sluit menu"
+  },
+  "book_properties": {
+    "search-preview": "Doorzoek de voorvertoning"
+  },
+  "limit": {
+    "max_results": "maximum resultaten"
+  },
+  "search_result": {
+    "show_more": "Toon meer",
+    "show_less": "Toon minder"
+  },
+  "code-editor-options": {
+    "line_numbers": "Lijst nummers"
+  },
+  "code_editor_context_menu": {
+    "transform": "Transformeer",
+    "sort_ascending": "Sorteer oplopend",
+    "sort_descending": "Sorteer aflopend",
+    "shuffle_lines": "Doorschud de lijnen",
+    "reverse_lines": "Draai de regelorde om",
+    "deduplicate_lines": "Kopieer regels",
+    "trim_leading": "Kop trimmen",
+    "trim_leading_tooltip": "Verwijder de spaties aan het begin van de regel",
+    "trim_trailing": "Achteraan trimmen",
+    "trim_trailing_tooltip": "Verwijder de spaties aan het einde van de regel",
+    "trim_both": "Beide trimmen",
+    "trim_both_tooltip": "Verwijder de spaties aan het begin en aan het einde van de regel",
+    "remove_blank_lines": "Verwijder blanco regels",
+    "to_uppercase": "Naar hoofdletters",
+    "to_lowercase": "Naar kleine letters",
+    "to_sentence_case": "Naar zinopmaak",
+    "to_title_case": "Naar titelopmaak",
+    "remove_diacritics": "Verwijder diakritische tekens"
+  },
+  "date_picker": {
+    "today": "Vandaag",
+    "tomorrow": "Morgen",
+    "next-week": "Volgende week",
+    "clear": "Wissen"
+  },
+  "left_pane_toggle": {
+    "peek_panel": "Toon het boom paneel",
+    "toggle": "Toon boom paneel"
+  },
+  "code_mime_types": {
+    "description": "De aangeboden talen wanneer je een taal kiest of een code nota of een code blok.",
+    "sort_alphabetically": "Sorteer alfabetisch",
+    "badge_code_blocks": "Code blokken",
+    "badge_code_notes": "Code notas",
+    "remove": "Verwijder van de lijst",
+    "badge_code_blocks_tooltip": "Syntax highlighting beschikbaar voor code blokken in de tekst notas",
+    "badge_code_notes_tooltip": "Syntax highlighting beschikbaar voor code notas",
+    "add_title": "Voeg een taal toe",
+    "add_another_one": "Voeg een taal toe ({{count}} beschikbaar)",
+    "add_another_other": "Voeg een taal toe ({{count}} beschikbaar)",
+    "trilium_search_query": "Trilium Zoek Opdracht"
+  },
+  "content_language": {
+    "add_title": "Voeg een taal toe",
+    "add_first_one": "Voeg een taal toe ({{count}} beschikbaar)",
+    "add_first_other": "Voeg een talen toe ({{count}} beschikbaar)",
+    "add_another_one": "Voeg een taal toe ({{count}} beschikbaar)",
+    "add_another_other": "Voeg  talen toe ({{count}} beschikbaar)",
+    "remove": "Verwijder van de lijst"
+  },
+  "common": {
+    "close": "Sluiten"
+  },
+  "global_menu": {
+    "theme": "Thema",
+    "fullscreen": "Volledig Scherm"
+  },
+  "note_tree": {
+    "show-all-notes": "Toon alle notas",
+    "back-to-tree": "Nota boom",
+    "display-density": "Weergave dichtheid",
+    "display-density-relaxed": "Ontspannen",
+    "display-density-dense": "Dichter"
+  },
+  "tab_row": {
+    "leave_full_screen": "Verlaat volledige scherm modus",
+    "add_new_tab_hint": "Rechts-klik of ingedrukt houden voor meer opties.",
+    "show_all_recent_changes": "Alle recente wijzigingen",
+    "recently_changed_notes": "Recent gewijzigde notas"
+  },
+  "table_view": {
+    "column-note-id": "Nota ID",
+    "column-title": "Titel",
+    "column-date-created": "Aangemaakt",
+    "column-date-modified": "Wijzigen",
+    "open-note": "Openen"
+  },
+  "attachment_list": {
+    "drop_files": "Drop bestanden om ze als bijvoegsel op te laten"
+  },
+  "protected_session": {
+    "locked_note_title": "Beschermd"
+  },
+  "tree-context-menu": {
+    "delete-short": "Verwijder",
+    "paste-into-tooltip_one": "Plak in deze nota\nDe nota zal geplakt worden als een kloon, dit betekent dat het exact dezelde nota is ( geen duplicaat), in meerdere plaatsen tegelijk.",
+    "paste-into-tooltip_other": "Plak in deze nota\nDe notas zullen geplakt worden als kloons, dit betekent dat ze exact dezelde notas zij ( geen duplicaten), in meerdere plaatsen tegelijk.",
+    "paste-after-tooltip_one": "Plak na deze nota\nDe nota zal geplakt worden als een kloon, dit betekent dat het exact dezelde nota is ( geen duplicaat), in meerdere plaatsen tegelijk.",
+    "paste-after-tooltip_other": "Plak na deze nota\nDe notas zullen geplakt worden als kloons, dit betekent dat ze exact dezelde notas zij ( geen duplicaten), in meerdere plaatsen tegelijk.",
+    "open": "Openen"
+  },
+  "llm": {
+    "tools": {
+      "add_attribute": "Voeg attribuut toe"
+    }
+  },
+  "launcher_button_context_menu": {
+    "show_as_folder": "Toon als een folder",
+    "open_mode": "Open modus",
+    "open_mode_current_tab": "Huidige tab",
+    "open_mode_new_tab": "Nieuw tab",
+    "open_mode_new_split": "Nieuwe splitsing",
+    "open_mode_new_window": "Nieuw venster",
+    "open_mode_quick_edit": "Snel bewerken"
+  },
+  "menu": {
+    "clear_filter": "Wis de filter"
+  },
+  "mobile_note_navigator": {
+    "current_note": "Deze nota",
+    "children_hidden": "Onderliggende notas worden verborgen in de boom",
+    "workspaces": "Werkruimten",
+    "bookmarks": "Bookmarks",
+    "forward": "Keer terug naar de nota",
+    "open": "Openen"
+  },
+  "search_engine": {
+    "engine_label": "Motor",
+    "none": "Geen",
+    "custom": "Aangepast",
+    "brave": "Brave",
+    "yandex": "Yandex"
+  },
+  "canvas": {
+    "thin_stroke": "Dunne pennestrook",
+    "thin_stroke_description": "Teken de pennestrook dunner, geschikt voor handschrift. Bestaande pennestroken behouden hun breedte.",
+    "no_tool": "Geen toepassing",
+    "zoom": "Vergroten",
+    "zoom_to_fit": "Vergroot om te passen"
+  },
+  "sort_selection": {
+    "sort_blocks": "Sorteer blokken",
+    "sort_list_items": "Sorteer lijst items",
+    "sort_rows": "Sorteer rijen",
+    "ascending": "Oplopend",
+    "descending": "Aflopend"
+  },
+  "presentation_view": {
+    "finish-editing": "Beëindig bewerken",
+    "new-slide": "Nieuwe slide",
+    "slide-sidebar": "Zijbalk verglijden",
+    "menu-edit-slide": "Bewerk verglijding",
+    "menu-new-slide-after": "Nieuwe verglijding hierna",
+    "menu-new-vertical-slide": "Nieuw verticale verglijding",
+    "menu-duplicate": "Duplicaat",
+    "menu-move-up": "Beweeg omhoog",
+    "menu-move-down": "Beweeg omlaag",
+    "menu-make-vertical": "Maak vertikale verglijding",
+    "menu-make-top-level": "Maak top-niveau verglijding",
+    "menu-delete": "Verwijder verglijding...",
+    "slide-background": "Verglijdt achtergrond",
+    "no-slides": "Deze presentatie heeft geen slides.",
+    "previous-slide": "Vorige slide",
+    "next-slide": "Volgende slide",
+    "slide-counter": "{{current}} / {{total}}"
+  },
+  "youtube_video": {
+    "title": "Media invoeren",
+    "button_insert": "Media invoeren",
+    "not_a_video": "Dit is geen web address.",
+    "insert_failed": "De media konden niet ingebed worden. Verifieer dat het adres ook dat is van een YouTube video, een audio of een video bestand, ook de verbinding. Probeer dan opnieuw.",
+    "description": "Voeg het adres van de video of audio toe om in te bedden: een YouTube video, of elk audio of video bestand dat kan bereikt worden via HTTP of HTTPS."
+  },
+  "open": {
+    "custom_failed": "De toepassing kiezen kon niet getoond worden.\n\nGebruik \"Extern openen\" om het bestand te openen in de standaard toepassing."
+  },
+  "watched_file_update_status": {
+    "title": "Bestand gewijzigd buiten Trilium",
+    "message": "Het extern geopende bestand werd gewaard om {{time}}. Het opladen wijzigd de inhoud in Trilium; de huidige versie wordt bewaard als een revisie."
+  },
+  "clipboard": {
+    "paste_failed": "Het clipboard kan niet gelezen worden."
+  },
+  "note_autocomplete": {
+    "suggestions": "Suggesties"
+  },
+  "editorfeatures": {
+    "link_title_retrieval_enabled": "Automatisch titels ophalen voor tekst links",
+    "link_title_retrieval_description": "In de link editor, vul een lege titel in of een tekst link met de titel van de web-pagina.",
+    "link_details_retrieval_enabled": "Automatisch de titel ophalen en een omschrijving van het icoon en de tekst link en kaarten.",
+    "link_details_retrieval_description": "In de editor, vul een lege titel in of een omschrijving van het icoon & tekst link of een kaart met die van de web- pagina."
+  },
+  "media": {
+    "external-unavailable": "De media konden niet afspelen. Het adres kan onbereikbaar zijn, of het formaat wordt niet ondersteund.",
+    "http-error": "HTTP {{status}}: <bold>{{name}}</bold>",
+    "http-status-names": {
+      "400": "Foute aanvraag",
+      "401": "Niet geauthorizeerd",
+      "403": "Verboden",
+      "404": "Niet gevonden",
+      "405": "Methode niet toegelaten",
+      "406": "Niet acceptabel",
+      "408": "Aanvraagperiode verstreken",
+      "410": "Weg",
+      "416": "Bereik niet afdoende",
+      "429": "Te veel aanvragen",
+      "451": "Onbereikbaar wegens wettelijke redenen",
+      "500": "Interne server fout",
+      "501": "Niet geimplementeerd",
+      "502": "Slechte gateway",
+      "503": "Dienst onbeschikbaar",
+      "504": "Gateway tijd-verstreken",
+      "client-error": "Client fout",
+      "server-error": "Server fout"
+    }
+  },
+  "link_embed": {
+    "play_audio": "Speel audio"
+  },
+  "note_tooltip": {
+    "jump-to-block": "Spring naar de blok",
+    "jump-to-heading": "Verspring naar de kop"
+  },
+  "block_reference": {
+    "copy_reference": "Kopieer verwijzing"
+  },
+  "block_handle_menu": {
+    "block_count_one": "{{count}} blok",
+    "block_count_other": "{{count}} blokken",
+    "insert_above": "Boven invoegen",
+    "insert_below": "Onder invoegen",
+    "insert_item_above": "Item boven invoegen",
+    "insert_item_below": "Item onder invoegen",
+    "insert_child_item": "Onderliggend item invoegen",
+    "cut": "Knip",
+    "copy": "Kopieer",
+    "delete": "Verwijder",
+    "types": {
+      "paragraph": "Paragraaf",
+      "heading": "Kop {{level}}",
+      "list_item": "Lijst item",
+      "todo_item": "To-do item",
+      "block_quote": "Blok quote",
+      "code_block": "Code blok",
+      "table": "Tabel",
+      "image": "Afbeelding",
+      "horizontal_line": "Horizontale lijn",
+      "page_break": "Pagina afbreking",
+      "admonition": "Opmerking",
+      "collapsible": "Inklapbaar blok",
+      "tabs": "Tabs",
+      "columns": "Kolom indeling",
+      "math": "Wiskundige vergelijking",
+      "footnotes": "Voetnotas",
+      "footnote": "Voetnota",
+      "included_note": "Bijgevoegde nota",
+      "excerpt": "Uittreksel",
+      "attachment": "Bijvoegsel",
+      "drawing": "Teken canvas",
+      "mermaid": "Mermaid diagram",
+      "video": "Video",
+      "audio": "Audio",
+      "link_preview": "Link voorafbeelding",
+      "embed": "Ingebed",
+      "block": "Blok"
+    },
+    "collapse_section": "Sectie inklappen",
+    "expand_section": "Sectie uitklappen"
+  },
+  "fonts": {
+    "installed-system-fonts": "Systeem lettertypes",
+    "family_draws_nothing": "{{family}} kan geen tekst afbeelden op dit toestel, dus het lettertype werd niet gewijzigd."
+  },
+  "theme": {
+    "note_title_style": "Nota titel",
+    "note_title_style_description": "De kompacte titel toont zich enkele in de kop boven de nota, wat meer ruimte laat voor de inhoud. De aanmaak- en wijzingsdatum worden niet getoond.",
+    "note_title_style_large": "Groot",
+    "note_title_style_compact": "Kompact"
   }
 }
