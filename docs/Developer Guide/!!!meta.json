@@ -3005,6 +3005,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "mPUQat2qFGEh",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "mPUQat2qFGEh"
+                            ],
+                            "title": "Interacting with notifications at the database level",
+                            "notePosition": 20,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "notifications-at-the-database-level",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-bell",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Interacting with notifications at the database level.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "EkzGQJhQgZsP",
                             "notePath": [
                                 "jdjRLhLV3TtI",
@@ -3012,7 +3046,7 @@
                                 "EkzGQJhQgZsP"
                             ],
                             "title": "Markdown references",
-                            "notePosition": 20,
+                            "notePosition": 30,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -3039,7 +3073,7 @@
                                 "Gntibtjmzi7e"
                             ],
                             "title": "Trilium Backup Container (.tnbackup) file format",
-                            "notePosition": 30,
+                            "notePosition": 40,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
