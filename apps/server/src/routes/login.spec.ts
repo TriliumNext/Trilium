@@ -497,6 +497,34 @@ describe("Login Route test", () => {
             expect(disconnectAllClients).toHaveBeenCalled();
         });
 
+        it("does not let a request that loaded a revoked session save it again", async () => {
+            const { revokeOtherSessions } = await import("./session_parser.js");
+            const save = (cookie: string, session: SessionData) => new Promise<void>((resolve) => {
+                sessionStore.set(sessionIdFromCookie(cookie), session, () => resolve());
+            });
+
+            const byPassword = await logIn();
+            const loadedByPassword = (await getSessionFromCookie(byPassword)).session;
+            cls.init(() => options.setOption("passwordVerificationHash", "changed-locally"));
+            cls.init(() => options.setOption("passwordVerificationHash", originalHash));
+
+            const kept = await logIn();
+            const revoked = await logIn();
+            const loadedRevoked = (await getSessionFromCookie(revoked)).session;
+            const loadedKept = (await getSessionFromCookie(kept)).session;
+            cls.init(() => revokeOtherSessions(sessionIdFromCookie(kept)));
+
+            for (const [ cookie, session ] of [
+                [ byPassword, loadedByPassword ], [ revoked, loadedRevoked ], [ kept, loadedKept ]
+            ] as const) {
+                expect(session).toBeTruthy();
+                await save(cookie, session as SessionData);
+            }
+            expect((await getSessionFromCookie(byPassword)).session).toBeFalsy();
+            expect((await getSessionFromCookie(revoked)).session).toBeFalsy();
+            expect((await getSessionFromCookie(kept)).session?.loggedIn).toBe(true);
+        });
+
         it("removes every session when a password change arrives by sync", async () => {
             const cookie = await logIn();
 
@@ -547,6 +575,12 @@ async function getSessionFromCookie(setCookieHeader: string) {
         session: await getSessionFromStore(sessionId),
         expiry: sessionStore.getSessionExpiry(sessionId)
     };
+}
+
+/** The session ID in the signed `trilium.sid` value of a `Set-Cookie` header. */
+function sessionIdFromCookie(setCookieHeader: string) {
+    const signed = setCookieHeader.match(/trilium.sid=(?<sessionId>[^;]+)/)?.[1] ?? "";
+    return decodeURIComponent(signed).slice(2).split(".")[0];
 }
 
 function getSessionFromStore(sessionId: string) {

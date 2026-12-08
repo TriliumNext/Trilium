@@ -14,6 +14,7 @@ vi.mock("../services/sql_init.js", () => ({
 vi.mock("../services/sql.js", () => ({
     default: {
         getValue: () => { if (mockState.throws) throw new Error("sql down"); return undefined; },
+        getColumn: () => [],
         upsert: () => { if (mockState.throws) throw new Error("sql down"); },
         execute: (query: string) => {
             if (mockState.throws) throw new Error("sql down");
@@ -107,7 +108,7 @@ describe("session cleanup and revocation", () => {
 
         // Without a messaging provider there are no clients to disconnect, but the sessions still go.
         changeLocally("options", "passwordVerificationHash", "hash-1");
-        expect(mockState.executed).toEqual([ "DELETE FROM sessions" ]);
+        expect(mockState.executed).toEqual([ "DELETE FROM sessions WHERE id IS NOT ?" ]);
 
         // The hash last seen, sent again by a repair of the options sector, logs nobody out.
         changeBySync("options", "passwordVerificationHash", "hash-1");
@@ -136,6 +137,6 @@ describe("session cleanup and revocation", () => {
             entityRow: { name: "passwordVerificationHash", value: "" }
         });
 
-        expect(mockState.executed).toContain("DELETE FROM sessions");
+        expect(mockState.executed).toContain("DELETE FROM sessions WHERE id IS NOT ?");
     });
 });

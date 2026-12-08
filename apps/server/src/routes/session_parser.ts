@@ -43,7 +43,9 @@ export class SQLiteSessionStore extends Store {
     }
 
     set(id: string, session: session.SessionData, callback?: (err?: any) => void): void {
-        if (!sqlInit.isDbInitialized()) {
+        // A request that loaded a session before it was revoked saves it when it ends; writing it
+        // would log the session in again.
+        if (!sqlInit.isDbInitialized() || revokedSessionIds.has(id)) {
             return callback?.();
         }
 
@@ -251,9 +253,16 @@ export function startSessionRevocationOnPasswordChange() {
     });
 }
 
+/**
+ * The sessions that `revokeAllSessions()` and `revokeOtherSessions()` deleted, which
+ * `SQLiteSessionStore.set()` never writes again. Session IDs are random, so the set only holds
+ * the sessions open at each revocation.
+ */
+const revokedSessionIds = new Set<string>();
+
 function revokeAllSessions() {
-    const result = sql.execute(/*sql*/`DELETE FROM sessions`);
-    getLog().info(`Password changed, logged out ${result.changes} session(s).`);
+    const count = deleteSessions(null);
+    getLog().info(`Password changed, logged out ${count} session(s).`);
 
     getHttpMessagingProvider()?.disconnectAllClients("password changed");
 }
@@ -263,11 +272,21 @@ function revokeAllSessions() {
  * off or replaced the TOTP secret: a session from before the change must not keep its access.
  */
 export function revokeOtherSessions(currentSessionId: string | undefined) {
-    const result = sql.execute(
-        /*sql*/`DELETE FROM sessions WHERE id IS NOT ?`, currentSessionId ?? null);
-    getLog().info(`Sign-in method changed, logged out ${result.changes} other session(s).`);
+    const count = deleteSessions(currentSessionId ?? null);
+    getLog().info(`Sign-in method changed, logged out ${count} other session(s).`);
 
     getHttpMessagingProvider()?.disconnectAllClients("sign-in method changed", currentSessionId);
+}
+
+/** Deletes every session but `keptSessionId` and records them in `revokedSessionIds`. */
+function deleteSessions(keptSessionId: string | null) {
+    const ids = sql.getColumn<string>(
+        /*sql*/`SELECT id FROM sessions WHERE id IS NOT ?`, [ keptSessionId ]);
+    for (const id of ids) {
+        revokedSessionIds.add(id);
+    }
+    sql.execute(/*sql*/`DELETE FROM sessions WHERE id IS NOT ?`, [ keptSessionId ]);
+    return ids.length;
 }
 
 function getHttpMessagingProvider() {
