@@ -434,6 +434,32 @@ describe("CanvasEmbedTools", () => {
         });
     });
 
+    it("fits the shapes above the properties of a narrow drawing", async () => {
+        const { embed, provider } = await mount();
+        const drawing = embed.querySelector<HTMLElement>(".excalidraw-container");
+        const root = drawing?.parentElement;
+        expect(drawing).not.toBeNull();
+        expect(root).not.toBeNull();
+        const properties = document.createElement("div");
+        properties.className = "App-menu__left";
+        root?.append(properties);
+        // An 800 × 400 drawing at 100, the properties a sheet across it from 240 down.
+        const place = (element: HTMLElement | null | undefined, rect: DOMRect) =>
+            element && vi.spyOn(element, "getBoundingClientRect").mockReturnValue(rect);
+        place(drawing, new DOMRect(100, 0, 800, 400));
+        place(properties, new DOMRect(100, 240, 800, 140));
+
+        api.setElements([ { type: "line", locked: false, x: 0, y: 0, width: 800, height: 400 } ]);
+        provider.execute("zoomToFit");
+        expect(api.updateScene).toHaveBeenLastCalledWith({
+            appState: {
+                zoom: { value: 0.6 },
+                scrollX: expect.closeTo(800 / 2 / 0.6 - 400),
+                scrollY: expect.closeTo(240 / 2 / 0.6 - 200)
+            }
+        });
+    });
+
     it("shows a chosen note in the middle of the view, but not the drawing's own", async () => {
         const { provider } = await mount();
         // The provider is the `CanvasTools` of the drawing.

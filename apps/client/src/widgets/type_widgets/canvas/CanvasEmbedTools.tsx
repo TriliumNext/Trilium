@@ -713,11 +713,12 @@ const PANEL_SELECTOR = ".default-sidebar, .App-menu__left";
 
 /**
  * The width that Excalidraw's panels cover at each side of the drawing in `root`, measured as
- * Excalidraw's `getEditorUIOffsets()` does. A panel that `useSidePanels()` placed beside the
- * drawing covers none.
+ * Excalidraw's `getEditorUIOffsets()` does. A panel across the middle of the drawing, such as the
+ * properties sheet of a narrow drawing, covers its bottom instead. A panel that `useSidePanels()`
+ * placed beside the drawing covers none.
  */
 function getCoveredSides(root: HTMLElement | null): CoveredSides {
-    const covered = { left: 0, right: 0 };
+    const covered = { left: 0, right: 0, bottom: 0 };
     const drawing = root?.querySelector(".excalidraw-container")?.getBoundingClientRect();
     if (!root || !drawing) return covered;
 
@@ -726,7 +727,9 @@ function getCoveredSides(root: HTMLElement | null): CoveredSides {
         const rect = panel.getBoundingClientRect();
         if (!rect.width) continue;
 
-        if ((rect.left + rect.right) / 2 > center) {
+        if (rect.left < center && rect.right > center) {
+            covered.bottom = Math.max(covered.bottom, drawing.bottom - rect.top);
+        } else if ((rect.left + rect.right) / 2 > center) {
             covered.right = Math.max(covered.right, drawing.right - rect.left);
         } else {
             covered.left = Math.max(covered.left, rect.right - drawing.left);
