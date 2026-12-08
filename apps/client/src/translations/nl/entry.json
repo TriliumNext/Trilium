@@ -9,6 +9,13 @@
         "description": "Voor je Trilium kan beginnen gebruiken via het web, moet je eerst een wachtwoord instellen. Je kan dan aanmelden met dit wachtwoord.",
         "password": "Wachtwoord",
         "password-confirmation": "Wachtwoord bevestiging",
-        "button": "Stel wachtwoord in"
+        "button": "Stel wachtwoord in",
+        "desktop-description": "De Trilium desktop toepassing heeft nog geen wachtwoord, dus kan niet geopend worden vanuit een browser. In de desktop toepassing, ga naar Opties -> Wachtwoord & Auth en stel een wacthwoord in, herlaad dan deze pagina om in te loggen."
+    },
+    "setup": {
+        "sync-from-server-failed": "Sync mislukt",
+        "server-totp-token": "Eenmalig wachtwoord of herstel code (optioneel)",
+        "totp-required": "Deze server vereist een eenmalig wachtwoord (OTP) of een herstel code.",
+        "wrong-totp": "Onjuist éénmalig wachtwoord (OTP) of  herstel code. Probeer opnieuw aub."
     }
 }
