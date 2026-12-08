@@ -1,4 +1,4 @@
-import type { TriliumNotification } from "@triliumnext/commons";
+import type { NotificationAlert, TriliumNotification } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ToastOptionsWithRequiredId } from "./toast.js";
@@ -15,10 +15,10 @@ const toasts = vi.hoisted(() => {
             const toast = shown.get(id);
             shown.delete(id);
             toast?.onRemove?.();
-        })
+        }),
+        showError: vi.fn()
     };
 });
-const actions = vi.hoisted(() => ({ runNotificationAction: vi.fn(async () => true) }));
 /**
  * The URL that `getAlertSoundUrl()` resolves to, the default sound's when unset, and the error
  * that it rejects with instead, when set.
@@ -28,7 +28,10 @@ const sounds = vi.hoisted(() => ({
 }));
 /** `t()` answers the key, and records the values that a call interpolates. */
 const i18n = vi.hoisted(() => ({ t: vi.fn((key: string, _values?: object) => key) }));
+/** The Silent switch and the sound alerts of the device, as the options and the feed give them. */
+const device = vi.hoisted(() => ({ isSilent: false, isSoundOn: true }));
 
+vi.mock("./notification_core_channels.js", () => import("../test/fake_notification_host.js"));
 vi.mock("./toast.js", () => ({ default: toasts }));
 vi.mock("./notification_sound.js", async (importOriginal) => {
     const actual = await importOriginal<typeof import("./notification_sound.js")>();
@@ -41,17 +44,12 @@ vi.mock("./notification_sound.js", async (importOriginal) => {
     return { ...actual, getAlertSoundUrl };
 });
 vi.mock("./i18n.js", () => i18n);
-vi.mock("./notification_display.js", async (importOriginal) => ({
-    ...await importOriginal<typeof import("./notification_display.js")>(),
-    runNotificationAction: actions.runNotificationAction
-}));
 
 import { buildNote } from "../test/easy-froca.js";
+import { fakeHost, fakePort } from "../test/fake_notification_host.js";
+import { bellShakes } from "../widgets/notifications/panel_channel.js";
 import froca from "./froca.js";
-import {
-    AlertClaims, type ClaimChannel, playSound, showAlert, showSummary, type TabState
-} from "./notification_alerts.js";
-import notificationStore from "./notifications.js";
+import { AlertClaims, type ClaimChannel, playSound, type TabState } from "./notification_alerts.js";
 import options from "./options.js";
 
 class FakeAudio {
@@ -111,34 +109,56 @@ function makeNotification(overrides: Partial<TriliumNotification> = {}): Trilium
     };
 }
 
-/** The copy of a notification that the store holds once sync makes it sensitive. */
+/** The object of a notification that the feed holds once sync makes it sensitive. */
 function asSensitive({ title: _title, description: _description, ...rest }: TriliumNotification) {
     return { ...rest, sensitive: true };
 }
 
-/** Shows the alert of `notification` in a focused tab, with the store holding it. */
+/** Puts the notifications in the feed, newest first, with the Silent switch of the device. */
+function setNotifications(...notifications: TriliumNotification[]) {
+    fakeHost.setFeed({ notifications, isSilent: device.isSilent });
+}
+
+/** Offers the alert of `notification` to the panel, with the feed holding it. */
 async function alertOf(notification: TriliumNotification) {
-    const others = notificationStore.notifications.value
+    const others = fakeHost.getFeed().notifications
         .filter(({ notificationId }) => notificationId !== notification.notificationId);
-    notificationStore.notifications.value = [ notification, ...others ];
-    vi.spyOn(notificationStore, "waitFor").mockResolvedValue(notification);
-    await showAlert(notification.notificationId);
+    setNotifications(notification, ...others);
+    await offer({ kind: "notification", notification, key: notification.notificationId });
+}
+
+/** An alert without the state of the device, which `offer()` adds. */
+type AlertBody =
+    | { kind: "notification"; notification: TriliumNotification; key: string }
+    | { kind: "summary"; category: "reminder"; count: number; key: string };
+
+/** Offers an alert of the device's state, and resolves once the panel presented it. */
+async function offer(body: AlertBody) {
+    const alert: NotificationAlert = {
+        ...body, isSilent: device.isSilent, isSoundOn: device.isSoundOn
+    };
+    await fakeHost.offer(alert);
+}
+
+/** Offers the summary of reminders that wait. */
+function summaryOf(key: string, count: number) {
+    return offer({ kind: "summary", category: "reminder", count, key });
 }
 
 /** The time of the last quiet alert. The next one comes a minute after it, or after now. */
 let quietAtMs = 0;
 
 /**
- * Shows the alert of `notification` with fake timers, later than every alert before it by more
+ * Offers the alert of `notification` with fake timers, later than every alert before it by more
  * than the sound's interval, so that the sound plays whatever the tests before played.
  */
 async function alertAfterQuiet(notification: TriliumNotification) {
     await afterQuiet(() => alertOf(notification));
 }
 
-/** Shows a summary of reminders as {@link alertAfterQuiet} shows an alert. */
-async function summaryAfterQuiet(id: string, count: number) {
-    await afterQuiet(() => showSummary(id, count));
+/** Offers a summary of reminders as {@link alertAfterQuiet} offers an alert. */
+async function summaryAfterQuiet(key: string, count: number) {
+    await afterQuiet(() => summaryOf(key, count));
 }
 
 async function afterQuiet(show: () => Promise<void>) {
@@ -165,20 +185,21 @@ beforeEach(() => {
     vi.stubGlobal("Audio", FakeAudio);
     vi.spyOn(document, "hasFocus").mockReturnValue(true);
     vi.spyOn(Math, "random").mockReturnValue(0);
-    vi.spyOn(options, "is").mockImplementation((name) => name === "notificationSoundEnabled");
+    device.isSilent = false;
+    device.isSoundOn = true;
+    vi.spyOn(options, "is").mockImplementation((name) =>
+        (name === "notificationSoundEnabled" ? device.isSoundOn : false));
     sounds.alertUrl = undefined;
     sounds.failure = undefined;
     toasts.showPersistent.mockClear();
     toasts.closePersistent.mockClear();
-    actions.runNotificationAction.mockClear();
 });
 
 afterEach(() => {
     for (const id of [ ...toasts.shown.keys() ]) {
         toasts.closePersistent(id);
     }
-    notificationStore.notifications.value = [];
-    notificationStore.actionHandlers.value = new Map();
+    fakeHost.reset();
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
@@ -264,7 +285,7 @@ describe("AlertClaims", () => {
     });
 });
 
-describe("showAlert", () => {
+describe("the alert of a notification", () => {
     it("unlocks the sound on a first pointer event, and rings the bell as it claims", async () => {
         document.dispatchEvent(new Event("pointerdown"));
         document.dispatchEvent(new Event("keydown"));
@@ -274,32 +295,31 @@ describe("showAlert", () => {
         expect(audio.src).toMatch(/notification-sound\.mp3/);
 
         vi.useFakeTimers();
-        const shakes = notificationStore.bellShakes.value;
+        const shakes = bellShakes.value;
         const alerting = alertOf(makeNotification());
         await vi.advanceTimersByTimeAsync(0);
         await alerting;
         expect(audio.play).toHaveBeenCalledOnce();
         expect(audio.currentTime).toBe(0);
-        expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
 
         // Alerts that come together ring the bell once.
         const together = alertOf(makeNotification());
         await vi.advanceTimersByTimeAsync(0);
         await together;
         expect(audio.play).toHaveBeenCalledOnce();
-        expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
         await vi.advanceTimersByTimeAsync(2000);
         const later = alertOf(makeNotification());
         await vi.advanceTimersByTimeAsync(0);
         await later;
         expect(audio.play).toHaveBeenCalledTimes(2);
-        expect(notificationStore.bellShakes.value).toBe(shakes + 2);
+        expect(bellShakes.value).toBe(shakes + 2);
         expect(FakeAudio.instances).toHaveLength(1);
     });
 
     it("shows a toast that opens the notification and marks it seen when closed", async () => {
         buildNote({ id: "noteAbc1", title: "Linked note" });
-        const markSeen = vi.spyOn(notificationStore, "markSeen").mockImplementation(() => {});
         const notification = makeNotification({
             description: "It took \u{202E}10 seconds", link: "#root/noteAbc1",
             attentionLevel: "high"
@@ -318,10 +338,10 @@ describe("showAlert", () => {
         const dismissToast = vi.fn();
         toast?.onClick?.({ dismissToast });
         expect(dismissToast).toHaveBeenCalled();
-        expect(actions.runNotificationAction).toHaveBeenCalledWith(notification, null);
+        expect(fakePort.invoke).toHaveBeenCalledWith(notification, null);
 
         toast?.onDismiss?.();
-        expect(markSeen).toHaveBeenCalledWith([ notification ]);
+        expect(fakePort.setState).toHaveBeenCalledWith([ notification ], "seen");
 
         // Without a description the title is the message; without a place there is no click.
         await alertOf(makeNotification({ category: "reminder", icon: undefined }));
@@ -340,7 +360,7 @@ describe("showAlert", () => {
         // Without a place, a click on the toast has nothing to run either.
         expect(lastToast()?.onClick).toBeUndefined();
 
-        notificationStore.registerActionHandler("spec:handler", () => {});
+        fakeHost.registerHandler("spec:handler");
         await alertOf(withActions);
         const toast = lastToast();
         expect(toast?.buttons?.map(({ text }) => text))
@@ -348,42 +368,65 @@ describe("showAlert", () => {
         const dismissToast = vi.fn();
         toast?.buttons?.[1].onClick({ dismissToast });
         expect(dismissToast).toHaveBeenCalled();
-        expect(actions.runNotificationAction).toHaveBeenCalledWith(withActions, buttons[1]);
+        expect(fakePort.invoke).toHaveBeenCalledWith(withActions,
+            { index: 1, id: "done", revision: "r" });
         toast?.onClick?.({ dismissToast });
-        expect(actions.runNotificationAction).toHaveBeenLastCalledWith(withActions, null);
+        expect(fakePort.invoke).toHaveBeenLastCalledWith(withActions, null);
     });
 
-    it("shows nothing for a notification no longer pending", async () => {
-        vi.useFakeTimers();
-        const shakes = notificationStore.bellShakes.value;
-        await alertAfterQuiet(makeNotification({ state: "seen" }));
-        vi.spyOn(notificationStore, "waitFor").mockResolvedValue(null);
-        await showAlert("missing");
+    it("says in a toast that a press failed", async () => {
+        fakeHost.registerHandler("spec:handler");
+        const notification = makeNotification({ handler: "spec:handler" });
+        await alertOf(notification);
+        fakePort.invoke.mockResolvedValueOnce({ outcome: "failed", code: "internal" });
 
-        expect(toasts.showPersistent).not.toHaveBeenCalled();
-        expect(notificationStore.bellShakes.value).toBe(shakes);
+        lastToast()?.onClick?.({ dismissToast: vi.fn() });
+        await vi.waitFor(() => expect(toasts.showError)
+            .toHaveBeenCalledExactlyOnceWith("notifications.handler-failed"));
     });
 
     it("shows no toast and plays no sound on a silent device, but shakes the bell", async () => {
         vi.useFakeTimers();
-        vi.mocked(options.is).mockReturnValue(true);
+        device.isSilent = true;
         const plays = countPlays();
-        const shakes = notificationStore.bellShakes.value;
+        const shakes = bellShakes.value;
         await alertAfterQuiet(makeNotification());
 
         expect(toasts.showPersistent).not.toHaveBeenCalled();
         expect(countPlays()).toBe(plays);
-        expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
 
         // Without sound alerts, a silent device shows nothing.
-        vi.mocked(options.is).mockImplementation((name) => name === "notificationsSilent");
+        device.isSoundOn = false;
         await alertAfterQuiet(makeNotification());
-        expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
     });
 
-    it("keeps three toasts, and closes one once its notification is read", async () => {
-        const shown = Array.from({ length: 4 }, () => makeNotification());
-        for (const notification of shown) {
+    it("plays nothing once the device turns silent during the claim among tabs", async () => {
+        vi.useFakeTimers();
+        vi.mocked(document.hasFocus).mockReturnValue(false);
+        vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+        const plays = countPlays();
+        const shakes = bellShakes.value;
+        const notification = makeNotification();
+
+        quietAtMs = Math.max(Date.now(), quietAtMs) + 60_000;
+        vi.setSystemTime(quietAtMs);
+        const alerting = alertOf(notification);
+        await vi.advanceTimersByTimeAsync(100);
+        // A hidden tab waits 300 ms before it claims; Silent turns on meanwhile.
+        fakeHost.setFeed({ notifications: [ notification ], isSilent: true });
+        await vi.advanceTimersByTimeAsync(300);
+        await alerting;
+
+        expect(lastToast()?.id).toBe(`notification-${notification.notificationId}`);
+        expect(countPlays()).toBe(plays);
+        expect(bellShakes.value).toBe(shakes + 1);
+    });
+
+    it("keeps three toasts, and closes one once its notification is read or gone", async () => {
+        const shown = Array.from({ length: 5 }, () => makeNotification());
+        for (const notification of shown.slice(0, 4)) {
             await alertOf(notification);
         }
 
@@ -391,12 +434,15 @@ describe("showAlert", () => {
         expect(toasts.closePersistent)
             .toHaveBeenCalledWith(`notification-${shown[0].notificationId}`);
 
-        notificationStore.notifications.value = [
-            { ...shown[1], state: "read" }, shown[2], { ...shown[3], state: "seen" }
-        ];
+        setNotifications({ ...shown[1], state: "read" }, shown[2], { ...shown[3], state: "seen" });
         expect([ ...toasts.shown.keys() ]).toEqual([
             `notification-${shown[2].notificationId}`, `notification-${shown[3].notificationId}`
         ]);
+
+        // A new generation of the ID, and a dismissal, close the toast too.
+        const raisedAgain = { ...shown[2], notificationId: shown[4].notificationId };
+        setNotifications(raisedAgain);
+        expect([ ...toasts.shown.keys() ]).toEqual([]);
     });
 
     it("shows only the public text once the notification turns sensitive", async () => {
@@ -406,24 +452,64 @@ describe("showAlert", () => {
         await alertOf(notification);
         expect(lastToast()).toMatchObject({ title: "Backup finished", message: "Call the bank" });
 
-        notificationStore.notifications.value = [ asSensitive(notification) ];
-        expect(lastToast()).toMatchObject({
+        setNotifications(asSensitive(notification));
+        await vi.waitFor(() => expect(lastToast()).toMatchObject({
             id: `notification-${notification.notificationId}`,
             title: "notifications.category-title.general",
             message: "notifications.enter-protected-session"
-        });
+        }));
     });
 
     it("shows the toast, without the sound or a shake, while sound alerts are off", async () => {
         vi.useFakeTimers();
-        vi.mocked(options.is).mockReturnValue(false);
+        device.isSoundOn = false;
         const plays = countPlays();
-        const shakes = notificationStore.bellShakes.value;
+        const shakes = bellShakes.value;
         await alertAfterQuiet(makeNotification());
 
         expect(lastToast()?.message).toBe("Backup finished");
         expect(countPlays()).toBe(plays);
-        expect(notificationStore.bellShakes.value).toBe(shakes);
+        expect(bellShakes.value).toBe(shakes);
+
+        // Sound alerts turned off between the offer and the claim among tabs ring nothing.
+        const notification = makeNotification();
+        setNotifications(notification);
+        await afterQuiet(() => fakeHost.offer({
+            kind: "notification", notification, key: notification.notificationId,
+            isSilent: false, isSoundOn: true
+        }).then(() => {}));
+        expect(countPlays()).toBe(plays);
+        expect(bellShakes.value).toBe(shakes);
+    });
+
+    it("leaves the toast and the sound to a channel that claimed them earlier", async () => {
+        vi.useFakeTimers();
+        const plays = countPlays();
+        const shakes = bellShakes.value;
+        const notification = makeNotification();
+        setNotifications(notification);
+        quietAtMs = Math.max(Date.now(), quietAtMs) + 60_000;
+        vi.setSystemTime(quietAtMs);
+
+        const claims = await fakeHost.offer({
+            kind: "notification", notification, key: notification.notificationId,
+            isSilent: false, isSoundOn: true
+        }, { isShown: true, isSounded: true });
+        expect(claims).toEqual([ { isShown: false, isSounded: false } ]);
+        expect(toasts.showPersistent).not.toHaveBeenCalled();
+        expect(countPlays()).toBe(plays);
+        expect(bellShakes.value).toBe(shakes);
+
+        // A channel that shows the alert without a sound leaves the sound to the panel.
+        const sounded = fakeHost.offer({
+            kind: "notification", notification, key: `${notification.notificationId}-again`,
+            isSilent: false, isSoundOn: true
+        }, { isShown: true });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(await sounded).toEqual([ { isShown: false, isSounded: true } ]);
+        expect(toasts.showPersistent).not.toHaveBeenCalled();
+        expect(countPlays()).toBe(plays + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
     });
 
     it("plays the custom sound, and the default one where it does not play", async () => {
@@ -443,18 +529,22 @@ describe("showAlert", () => {
 
         // A browser refuses every sound before the first gesture of the tab: the custom one stays,
         // and the bell still shakes.
-        const shakes = notificationStore.bellShakes.value;
+        const shakes = bellShakes.value;
         audio.play.mockRejectedValueOnce(namedError("NotAllowedError"));
         await alertAfterQuiet(makeNotification());
         expect(audio.src).toBe(customUrl);
         expect(FakeAudio.instances).toHaveLength(1);
-        expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+        expect(bellShakes.value).toBe(shakes + 1);
     });
 
-    it("builds the toast from the copy that the store holds after the note lookup", async () => {
+    it("builds the toast from the object that the feed holds after the note lookup", async () => {
         const notification = makeNotification({ description: "Call the bank", noteId: "noteAbc2" });
+        let isChanged = false;
         vi.spyOn(froca, "getNote").mockImplementation(async () => {
-            notificationStore.notifications.value = [ asSensitive(notification) ];
+            if (!isChanged) {
+                isChanged = true;
+                setNotifications(asSensitive(notification));
+            }
             return null;
         });
         await alertOf(notification);
@@ -465,17 +555,17 @@ describe("showAlert", () => {
     });
 
     it("shows no toast for a notification read or removed during the note lookup", async () => {
-        vi.mocked(options.is).mockReturnValue(false);
+        device.isSoundOn = false;
         const read = makeNotification({ noteId: "noteAbc3" });
         const getNote = vi.spyOn(froca, "getNote").mockImplementationOnce(async () => {
-            notificationStore.notifications.value = [ { ...read, state: "read" } ];
+            setNotifications({ ...read, state: "read" });
             return null;
         });
         await alertOf(read);
 
         const removed = makeNotification({ noteId: "noteAbc3" });
         getNote.mockImplementationOnce(async () => {
-            notificationStore.notifications.value = [];
+            setNotifications();
             return null;
         });
         await alertOf(removed);
@@ -485,12 +575,12 @@ describe("showAlert", () => {
     });
 });
 
-describe("showSummary", () => {
+describe("the summary of reminders", () => {
     it("shows one toast of the reminders that wait, and rings the bell once per summary",
         async () => {
             vi.useFakeTimers();
             const plays = countPlays();
-            const shakes = notificationStore.bellShakes.value;
+            const shakes = bellShakes.value;
             await summaryAfterQuiet("summary1", 3);
 
             const toast = lastToast();
@@ -502,7 +592,7 @@ describe("showSummary", () => {
             expect(toast?.timeout).toBeUndefined();
             expect(toast?.onClick).toBeUndefined();
             expect(countPlays()).toBe(plays + 1);
-            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+            expect(bellShakes.value).toBe(shakes + 1);
 
             // A later summary takes the place of the toast and rings again; one claimed already
             // rings nothing more.
@@ -511,25 +601,27 @@ describe("showSummary", () => {
             expect(countPlays()).toBe(plays + 2);
             await summaryAfterQuiet("summary2", 1);
             expect(countPlays()).toBe(plays + 2);
-            expect(notificationStore.bellShakes.value).toBe(shakes + 2);
+            expect(bellShakes.value).toBe(shakes + 2);
         });
 
     it("shows no toast on a silent device, and plays nothing while sound alerts are off",
         async () => {
             vi.useFakeTimers();
-            vi.mocked(options.is).mockReturnValue(true);
+            device.isSilent = true;
+            setNotifications();
             const plays = countPlays();
-            const shakes = notificationStore.bellShakes.value;
+            const shakes = bellShakes.value;
             await summaryAfterQuiet("summary3", 2);
             expect(toasts.showPersistent).not.toHaveBeenCalled();
             expect(countPlays()).toBe(plays);
-            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+            expect(bellShakes.value).toBe(shakes + 1);
 
-            vi.mocked(options.is).mockReturnValue(false);
+            device.isSilent = false;
+            device.isSoundOn = false;
             await summaryAfterQuiet("summary4", 2);
             expect(lastToast()?.id).toBe("reminder-summary");
             expect(countPlays()).toBe(plays);
-            expect(notificationStore.bellShakes.value).toBe(shakes + 1);
+            expect(bellShakes.value).toBe(shakes + 1);
         });
 });
 
@@ -558,7 +650,19 @@ describe("playSound", () => {
 });
 
 describe("the channel of the database", () => {
-    // `showAlert()` opens the channel once per module, so this test imports a module of its own.
+    /** Loads the modules again, so that the channel of the claims opens anew. */
+    async function loadPage() {
+        vi.resetModules();
+        // The mocked host is the fake host that the panel channel registers with.
+        const host = await import("./notification_core_channels.js") as unknown as
+            typeof import("../test/fake_notification_host.js");
+        await import("./notification_alerts.js");
+        const panel = await import("../widgets/notifications/panel_channel.js");
+        vi.spyOn((await import("./options.js")).default, "is")
+            .mockImplementation((name) => name === "notificationSoundEnabled");
+        return { host: host.fakeHost, panel };
+    }
+
     it("opens at the first alert with sound, and rings no bell where another tab claimed",
         async () => {
             const [ tab, otherTab ] = connectTabs(2);
@@ -568,22 +672,20 @@ describe("the channel of the database", () => {
             });
             vi.stubGlobal("BroadcastChannel", openChannel);
             window.glob.documentIdHash = "spec0hash";
-            vi.resetModules();
-            const page = await import("./notification_alerts.js");
-            const pageStore = (await import("./notifications.js")).default;
-            vi.spyOn((await import("./options.js")).default, "is")
-                .mockImplementation((name) => name === "notificationSoundEnabled");
+            const { host, panel } = await loadPage();
             // A hidden tab waits before it claims, and the focused one claims meanwhile.
             vi.mocked(document.hasFocus).mockReturnValue(false);
             vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
             const notification = makeNotification();
-            pageStore.notifications.value = [ notification ];
-            vi.spyOn(pageStore, "waitFor").mockResolvedValue(notification);
+            host.setFeed({ notifications: [ notification ] });
             const plays = countPlays();
 
             vi.useFakeTimers();
             try {
-                const alerting = page.showAlert(notification.notificationId);
+                const alerting = host.offer({
+                    kind: "notification", notification, key: notification.notificationId,
+                    isSilent: false, isSoundOn: true
+                });
                 await vi.advanceTimersByTimeAsync(100);
                 expect(openChannel).toHaveBeenCalledExactlyOnceWith(
                     "trilium-notification-alerts-spec0hash");
@@ -601,38 +703,37 @@ describe("the channel of the database", () => {
             expect(lastToast()?.id).toBe(`notification-${notification.notificationId}`);
             expect(posted).not.toHaveBeenCalled();
             expect(countPlays()).toBe(plays);
-            expect(pageStore.bellShakes.value).toBe(0);
+            expect(panel.bellShakes.value).toBe(0);
         });
 
-    it("lets the one tab that claims the id of a summary ring the bell for it", async () => {
+    it("lets the one tab that claims the key of a summary ring the bell for it", async () => {
         const [ tab, otherTab ] = connectTabs(2);
         const posted = vi.spyOn(tab, "postMessage");
         vi.stubGlobal("BroadcastChannel", vi.fn(function () {
             return tab;
         }));
         window.glob.documentIdHash = "spec0hash";
-        vi.resetModules();
-        const page = await import("./notification_alerts.js");
-        const pageStore = (await import("./notifications.js")).default;
-        vi.spyOn((await import("./options.js")).default, "is")
-            .mockImplementation((name) => name === "notificationSoundEnabled");
+        const { host, panel } = await loadPage();
         // Without a resources note, the sound is the default one.
         vi.spyOn((await import("./froca.js")).default, "getNote").mockResolvedValue(null);
         vi.mocked(document.hasFocus).mockReturnValue(false);
         vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
         const plays = countPlays();
+        const summary = (key: string) => host.offer({
+            kind: "summary", category: "reminder", count: 2, key, isSilent: false, isSoundOn: true
+        });
 
         vi.useFakeTimers();
         try {
             // Another tab claims the first summary while this hidden one waits.
-            const first = page.showSummary("summary5", 2);
+            const first = summary("summary5");
             await vi.advanceTimersByTimeAsync(100);
             otherTab.postMessage({ type: "claim", notificationId: "summary5" });
             await vi.advanceTimersByTimeAsync(300);
             await first;
             expect(countPlays()).toBe(plays);
 
-            const second = page.showSummary("summary6", 2);
+            const second = summary("summary6");
             await vi.advanceTimersByTimeAsync(400);
             await second;
         } finally {
@@ -644,6 +745,6 @@ describe("the channel of the database", () => {
         expect(posted).toHaveBeenCalledExactlyOnceWith(
             { type: "claim", notificationId: "summary6" });
         expect(countPlays()).toBe(plays + 1);
-        expect(pageStore.bellShakes.value).toBe(1);
+        expect(panel.bellShakes.value).toBe(1);
     });
 });

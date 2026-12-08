@@ -1,9 +1,11 @@
-import type { NotificationCounts, TriliumNotification } from "@triliumnext/commons";
+import type { TriliumNotification } from "@triliumnext/commons";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const launcherMenu = vi.hoisted(() => ({ show: vi.fn() }));
 
+vi.mock("../../services/notification_core_channels", () =>
+    import("../../test/fake_notification_host"));
 vi.mock("../../services/i18n", () => ({
     t: (key: string, values?: { count?: number }) =>
         (values?.count === undefined ? key : `${key}:${values.count}`)
@@ -23,14 +25,14 @@ vi.mock("../react/LazyComponent", async (importOriginal) => {
     return { ...lazy, preloadLazyModule: vi.fn(lazy.preloadLazyModule) };
 });
 
-import notificationStore from "../../services/notifications";
-import options from "../../services/options";
 import { buildNote } from "../../test/easy-froca";
+import { fakeHost } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
 import { preloadLazyModule } from "../react/LazyComponent";
 import BellIcon from "./BellIcon";
 import NotificationBell, { NotificationLauncher } from "./NotificationBell";
+import { shakeBell } from "./panel_channel";
 
 function withStates(...states: TriliumNotification["state"][]) {
     return states.map((state, index): TriliumNotification => ({
@@ -60,41 +62,29 @@ async function renderBell() {
 }
 
 afterEach(() => {
-    notificationStore.notifications.value = [];
-    notificationStore.transients.value = [];
-    notificationStore.isLoaded.value = false;
-    notificationStore.counts.value = null;
-    options.set("notificationsSilent", "false");
+    fakeHost.reset();
 });
 
 describe("NotificationBell", () => {
     it("counts pending notifications, and shows a dot while only unread ones remain", async () => {
-        notificationStore.isLoaded.value = true;
-        notificationStore.notifications.value = withStates("pending", "pending", "seen", "read");
+        fakeHost.setFeed({ notifications: withStates("pending", "pending", "seen", "read") });
         const bell = await renderBell();
 
         expect(bell.querySelector(".notification-bell-count")?.textContent).toBe("2");
         expect(bell.querySelector(".notification-bell-dot")).toBeNull();
         expect(bell.getAttribute("aria-label")).toBe("notifications.bell-label-pending:2");
 
-        await act(async () => {
-            notificationStore.notifications.value = withStates("seen", "read");
-        });
+        await act(async () => fakeHost.setFeed({ notifications: withStates("seen", "read") }));
         expect(bell.querySelector(".notification-bell-count")).toBeNull();
         expect(bell.querySelector(".notification-bell-dot")).not.toBeNull();
         expect(bell.getAttribute("aria-label")).toBe("notifications.title");
 
-        await act(async () => {
-            notificationStore.notifications.value = withStates("read");
-        });
+        await act(async () => fakeHost.setFeed({ notifications: withStates("read") }));
         expect(bell.querySelector(".notification-bell-dot")).toBeNull();
     });
 
     it("counts from the first page until the load is done, and caps the number", async () => {
-        const counts: NotificationCounts = {
-            total: 1200, pending: 150, unread: 400, live: 1200, dailyBudgetReached: []
-        };
-        notificationStore.counts.value = counts;
+        fakeHost.setFeed({ isComplete: false, pendingCount: 150, unreadCount: 400 });
         const bell = await renderBell();
 
         expect(bell.querySelector(".notification-bell-count")?.textContent).toBe("99+");
@@ -105,7 +95,7 @@ describe("NotificationBell", () => {
         expect(icon).not.toBeNull();
         expect(icon?.classList).not.toContain("is-silent");
 
-        options.set("notificationsSilent", "true");
+        fakeHost.setFeed({ isSilent: true });
         const silentIcon = (await renderBell()).querySelector("svg.bell-icon");
         expect(silentIcon?.classList).toContain("is-silent");
     });
@@ -115,23 +105,23 @@ describe("NotificationBell", () => {
         await renderBell();
         expect(getIconProps()).toMatchObject({ progress: -1, hasIndeterminateProgress: false });
 
-        await act(async () => {
-            notificationStore.notifications.value = withStates("read")
-                .map((notification) => ({ ...notification, progress: 0.5 }));
-            notificationStore.transients.value = [ {
+        await act(async () => fakeHost.setFeed({
+            notifications: withStates("read")
+                .map((notification) => ({ ...notification, progress: 0.5 })),
+            transients: [ {
                 id: "import", type: "transient", producer: "client",
                 createdAt: "2026-11-27 10:00:00.000Z", progress: -1
-            } ];
-        });
+            } ]
+        }));
         expect(getIconProps()).toMatchObject({ progress: 0.5, hasIndeterminateProgress: true });
     });
 
-    it("shakes its icon each time the store shakes the bell", async () => {
+    it("shakes its icon each time the channel shakes the bell", async () => {
         const icon = (await renderBell()).querySelector("svg.bell-icon");
         expect(icon).not.toBeNull();
         expect(icon?.classList).not.toContain("is-shaking");
 
-        await act(async () => notificationStore.shakeBell());
+        await act(async () => shakeBell());
         expect(icon?.classList).toContain("is-shaking");
     });
 
@@ -219,8 +209,7 @@ describe("NotificationLauncher", () => {
     }
 
     it("shows the bell's state over its icon, and offers the launch bar's menu", async () => {
-        notificationStore.isLoaded.value = true;
-        notificationStore.notifications.value = withStates("pending", "seen");
+        fakeHost.setFeed({ notifications: withStates("pending", "seen") });
         const launcher = await renderLauncher();
 
         const glyph = launcher.querySelector(".notification-bell-glyph");
@@ -238,7 +227,7 @@ describe("NotificationLauncher", () => {
             expect.anything()
         ));
 
-        options.set("notificationsSilent", "true");
+        fakeHost.setFeed({ isSilent: true });
         const silent = await renderLauncher();
         expect(silent.querySelector(".notification-bell-glyph svg.bell-icon.is-silent"))
             .not.toBeNull();

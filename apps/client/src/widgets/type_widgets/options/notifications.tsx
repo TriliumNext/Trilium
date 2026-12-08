@@ -25,13 +25,14 @@ import FormToggle from "../../react/FormToggle";
 import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
-import LazyComponent from "../../react/LazyComponent";
+import { WithLazyModule } from "../../react/LazyComponent";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
 /** What the file picker offers: the three formats that a custom sound can have. */
 const SOUND_FILE_TYPES = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.oga,.wav";
 /** The value of a time box, `HH:mm`, as `reminderAllDayTime` holds it. */
 const TIME_PATTERN = /^\d\d:\d\d$/;
+const loadChannelsCard = () => import("./notification_channels/ChannelsCard");
 
 export default function NotificationSettings() {
     return (
@@ -40,7 +41,9 @@ export default function NotificationSettings() {
             <CategorySettings />
             <AlertSettings />
             <ReminderSettings />
-            <LazyComponent loader={() => import("./notification_channels/ChannelsCard")} />
+            <WithLazyModule load={loadChannelsCard}>
+                {({ default: ChannelsCard }) => <ChannelsCard />}
+            </WithLazyModule>
         </>
     );
 }

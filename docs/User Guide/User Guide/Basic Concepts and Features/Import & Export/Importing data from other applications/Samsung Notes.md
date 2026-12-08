@@ -85,7 +85,7 @@ A note written on PDF files keeps the pages of the PDF instead of using an infin
 
 This also applies to a PDF that has not been written on yet.
 
-As in Samsung Notes, such a note stays light in a dark theme, since _Always light_ is turned on in the toolbar's menu.
+As in Samsung Notes, such a note stays light in a dark theme: it is imported with the `#alwaysLight` label, which _Always light_ in the toolbar's menu turns on and off.
 
 ## Limitations
 

@@ -181,8 +181,6 @@ export interface ImportedSheet {
 /** The parts of a handwriting note that an importer builds. */
 export interface ImportedHandwriting {
     paper: string;
-    /** Whether the note is drawn in light colors in a dark theme too, its PDF pages as they are (_Always light_). */
-    lightPaper?: boolean;
     /** The JSON of each `SerializedStroke`, in drawing order. */
     strokes: string[];
     images?: SerializedImage[];
@@ -197,7 +195,7 @@ export interface ImportedHandwriting {
  * the strokes, then the text boxes, which is how the client shows them. Positions and sizes are
  * rounded to the precision of a saved stroke. The images and the strokes are numbered for their `id`.
  */
-export function serializeImportedHandwriting({ paper, lightPaper, strokes, images = [], texts = [], sheets }: ImportedHandwriting) {
+export function serializeImportedHandwriting({ paper, strokes, images = [], texts = [], sheets }: ImportedHandwriting) {
     const round = (value: number) => Math.round(value * POSITION_SCALE) / POSITION_SCALE;
     const turn = (r: number | undefined) => {
         const degrees = r ? Math.round(r * 100) / 100 : 0;
@@ -218,7 +216,7 @@ export function serializeImportedHandwriting({ paper, lightPaper, strokes, image
     const isTurned = [ ...images, ...texts ].some(({ r }) => "r" in turn(r));
     const version = getSavedVersion(isTurned, crops.some(Boolean));
     const layout = sheets ? `"layout":"pages",${serializeSheets(sheets, round)}` : `"layout":"infinite"`;
-    return `{"version":${version},"paper":${JSON.stringify(paper)},${lightPaper ? `"lightPaper":true,` : ""}${layout},`
+    return `{"version":${version},"paper":${JSON.stringify(paper)},${layout},`
         + `"objects":[${objects.join(",")}]}`;
 }
 

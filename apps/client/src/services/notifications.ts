@@ -1,29 +1,34 @@
 /**
  * @module
  *
- * The notifications of this backend, as the bell and the panel show them: a signal store that loads
- * the view of `GET /api/notifications` in pages and follows the entity changes that
- * `froca_updater.ts` passes to it. It implements `NotificationApi` for frontend code, and has the
- * transient notifications of the `window` scope, which exist only in this window.
+ * The notifications of this backend as this window has them: a signal store that loads the view of
+ * `GET /api/notifications` in pages and follows the entity changes that `froca_updater.ts` passes
+ * to it. It implements `NotificationApi` for frontend code, has the transient notifications of the
+ * `window` scope, which exist only in this window, and tells the host of core channels of each
+ * publication.
  */
-import { computed, signal } from "@preact/signals";
+import { signal } from "@preact/signals";
 import type {
-    NotificationActionHandler, NotificationApi, NotificationCounts,
-    NotificationCreateResponse, NotificationDismissReason, NotificationErrorCode,
-    NotificationInput, NotificationListResponse, NotificationMarkKind, NotificationMarkRow,
-    NotificationMarkState, NotificationPatch, NotificationPrivateTextUpdate, NotificationRef,
+    CoreDismissReason, NotificationActionHandler, NotificationApi, NotificationClearResult,
+    NotificationCounts, NotificationCreateResponse, NotificationDismissReason,
+    NotificationDismissResponse, NotificationErrorCode, NotificationFilter, NotificationInput,
+    NotificationListResponse, NotificationMarkKind, NotificationMarkRow, NotificationMarkState,
+    NotificationPatch, NotificationPrivateTextUpdate, NotificationReach, NotificationRef,
     NotificationState, TransientNotification, TransientNotificationHandle,
     TransientNotificationInput, TransientNotificationOptions, TransientNotificationPutRequest,
     TriliumNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
-    checkTransientInput, getLinkPath, type HeldTransientNotification, isNoteId,
-    readTransientScope, splitTransientText, toTransientView, TransientNotificationSetters,
-    withoutCaptions
+    freezeNotification
+} from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import {
+    checkTransientInput, getLinkPath, type HeldTransientNotification, isNoteId, isReservedName,
+    matchesNotificationFilter, readTransientScope, splitTransientText, toTransientView,
+    TransientNotificationSetters, withoutCaptions
 } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
-    getEtapiTokenIdOfProducer, NOTIFICATION_ERROR_CODES, NOTIFICATION_PAGE_SIZE,
-    NOTIFICATION_SCRIPT_HEADER, TRANSIENT_NOTIFICATION_REFRESH_MS,
+    getEtapiTokenIdOfProducer, isBuiltInNotificationProducer, NOTIFICATION_ERROR_CODES,
+    NOTIFICATION_PAGE_SIZE, NOTIFICATION_SCRIPT_HEADER, TRANSIENT_NOTIFICATION_REFRESH_MS,
     WINDOW_TRANSIENT_NOTIFICATION_LIMIT
 } from "@triliumnext/commons/src/lib/notifications.js";
 import { compareText, readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
@@ -52,6 +57,16 @@ export const SILENT_REFUSALS = {
 type TransientNotificationsMessage = Extract<WebSocketMessage, { type: "transient-notifications" }>;
 type ForwardMessage = Extract<WebSocketMessage, { type: "notification-forward" }>;
 
+/** What the store published, which the host of core channels turns into a change of its feeds. */
+export interface StorePublication {
+    /** `load`: a load published a page or its view. `failed`: a load threw. */
+    cause: "load" | "live" | "failed";
+    /** Whether the view was published, rather than the transient notifications or a handler. */
+    isView: boolean;
+    /** What the failed load threw. */
+    error?: unknown;
+}
+
 /** A refusal of a notification route, by its code. */
 export class NotificationRequestError extends Error {
 
@@ -70,33 +85,17 @@ export class NotificationStore implements NotificationApi {
     readonly counts = signal<NotificationCounts | null>(null);
     /** Whether a load has finished, after which the store has the whole view. */
     readonly isLoaded = signal(false);
-    /** The pending notifications: from the counts of the first page until the load finishes. */
-    readonly pendingCount = computed(() => (this.isLoaded.value
-        ? this.countNotifications((state) => state === "pending")
-        : this.counts.value?.pending ?? 0));
-    /** The pending and the seen notifications, counted as {@link pendingCount} is. */
-    readonly unreadCount = computed(() => (this.isLoaded.value
-        ? this.countNotifications((state) => state !== "read")
-        : this.counts.value?.unread ?? 0));
     /** The transient notifications of the backend and of this window, oldest first. */
     readonly transients = signal<readonly TransientNotification[]>([]);
-    /**
-     * The highest progress of the notifications and the transient ones, or -1 when none has a
-     * progress from 0 to 1.
-     */
-    readonly progress = computed(() => Math.max(-1,
-        ...this.getProgresses().filter((progress) => progress >= 0)));
-    /** Whether a notification or a transient one has an indeterminate (negative) progress. */
-    readonly hasIndeterminateProgress = computed(() =>
-        this.getProgresses().some((progress) => progress < 0));
-    /** The handlers of actions by their names, which a component reads to show its buttons. */
+    /** The handlers of actions by their names. */
     readonly actionHandlers = signal<ReadonlyMap<string, NotificationActionHandler>>(new Map());
-    /** Counts the shakes of the bell in this tab. The bell icon shakes each time it grows. */
-    readonly bellShakes = signal(0);
 
     private view = new NotificationView();
     private load: ActiveLoad | null = null;
     private loadPromise: Promise<void> | null = null;
+    /** The code of the last load that failed, which a call reads while the view is not whole. */
+    private loadFailure: NotificationErrorCode = "internal";
+    private readonly publicationListeners = new Set<(publication: StorePublication) => void>();
     private isStarted = false;
     private readonly queuedStates = new Map<NotificationMarkState, Map<string, NotificationRef>>([
         [ "seen", new Map() ],
@@ -134,11 +133,7 @@ export class NotificationStore implements NotificationApi {
 
         this.isStarted = true;
         subscribeToMessages((message) => {
-            if (message.type === "notification-alert") {
-                this.showInAlerts(({ showAlert }) => showAlert(message.notificationId));
-            } else if (message.type === "reminder-summary") {
-                this.showInAlerts(({ showSummary }) => showSummary(message.id, message.count));
-            } else if (message.type === "notification-forward") {
+            if (message.type === "notification-forward") {
                 runForwardedDelivery(message);
             } else if (message.type === "transient-notifications") {
                 this.onTransientMessage(message);
@@ -240,49 +235,98 @@ export class NotificationStore implements NotificationApi {
         });
     }
 
-    /** Shakes the bell icon of this tab once. */
-    shakeBell() {
-        this.bellShakes.value++;
-    }
-
-    markSeen(notifications: Iterable<TriliumNotification>) {
-        this.queueState(notifications, "seen");
-    }
-
-    markRead(notifications: Iterable<TriliumNotification>) {
-        this.queueState(notifications, "read");
-    }
-
-    /** Marks every notification of the store as read, once the store has the whole view. */
-    async markAllAsRead() {
-        await this.whenLoaded();
-        this.markRead(this.notifications.value);
-        await this.flushStates();
+    /** Calls the listener after each publication of the view, the transient ones or a handler. */
+    subscribe(listener: (publication: StorePublication) => void) {
+        this.publicationListeners.add(listener);
+        return () => {
+            this.publicationListeners.delete(listener);
+        };
     }
 
     /**
-     * Dismisses every standard notification of the store, once the store has the whole view.
-     * Persistent ones stay: only their handler or "Dismiss anyway" closes them.
+     * Marks the generations of the refs. The view shows a mark at once, and the marks go to the
+     * backend half a second later, with the others of that time.
      */
-    async clearAll() {
-        await this.whenLoaded();
-        const cleared = this.notifications.value.filter(({ type }) => type === "standard");
-        if (cleared.length === 0) {
-            return;
+    setState(refs: Iterable<NotificationRef>, state: NotificationMarkState) {
+        this.queueState(refs, state);
+    }
+
+    /**
+     * Marks every notification that the filter selects and the reach takes, once the store has the
+     * whole view, and sends the marks at once.
+     *
+     * @returns their number, those marked already included.
+     * @throws NotificationRequestError with the code of the load, before any write, when the
+     *         store could not load the whole view.
+     */
+    async markSelection(
+        filter: NotificationFilter,
+        state: NotificationMarkState,
+        reach: NotificationReach = {}
+    ) {
+        const selected = (await this.select(filter, reach))
+            .filter((notification) => !reach.isBuiltInKept || !isBuiltInNotification(notification));
+        this.queueState(selected, state);
+        await this.flushStates();
+        return selected.length;
+    }
+
+    /**
+     * Dismisses the standard notifications that the filter selects and the reach takes, once the
+     * store has the whole view, and loads the view again after a dismissal: the warning that the
+     * instance is full reads the number of stored rows, which only the backend counts.
+     *
+     * @throws NotificationRequestError with the code of the load, before any write, when the
+     *         store could not load the whole view, and with the code of a failed request.
+     */
+    async dismissSelection(
+        filter: NotificationFilter,
+        reach: NotificationReach = {}
+    ): Promise<NotificationClearResult> {
+        const selected = await this.select(filter, reach);
+        const dismissed = selected.filter((notification) => notification.type === "standard"
+            && (!reach.isBuiltInKept || !isBuiltInNotification(notification)));
+        if (dismissed.length === 0) {
+            return { dismissed: 0, kept: selected.length };
         }
 
-        for (const { notificationId } of cleared) {
+        for (const { notificationId } of dismissed) {
             this.view.delete(notificationId);
             this.load?.next.delete(notificationId);
         }
         this.publish();
-        try {
-            await this.sendDismissal(cleared.map(toRef), "user");
-        } catch (e) {
-            reportFailure("dismiss", e);
-        }
-        // Loads the counts of the first page again: the number of live notifications changed.
+        const { refused } = await this.sendDismissalOrReload(dismissed.map(toRef), "user");
         await this.reload();
+        const kept = selected.length - dismissed.length + refused;
+        return { dismissed: dismissed.length - refused, kept };
+    }
+
+    /**
+     * Dismisses the generations of the refs. The view drops at once what the backend dismisses,
+     * which for `user` is the standard generations alone. A request that fails stops the
+     * dismissal: the requests before it are not undone, and the view loads again.
+     *
+     * @returns the persistent generations that `user` left, summed over the requests.
+     * @throws NotificationRequestError with the code of the failed request.
+     */
+    async dismissRefs(
+        refs: Iterable<NotificationRef>,
+        reason: CoreDismissReason
+    ): Promise<NotificationDismissResponse> {
+        const given = [ ...refs ];
+        let isDropped = false;
+        for (const ref of given) {
+            const shown = this.findShown(ref);
+            if (shown && (reason === "force" || shown.type === "standard")) {
+                this.view.delete(shown.notificationId);
+                this.load?.next.delete(shown.notificationId);
+                isDropped = true;
+            }
+        }
+        if (isDropped) {
+            this.publish();
+        }
+        return this.sendDismissalOrReload(given.map(toRef), reason);
     }
 
     /** Raises a notification. A script passes its note, which the raise records as its producer. */
@@ -372,20 +416,11 @@ export class NotificationStore implements NotificationApi {
         const handlers = new Map(this.actionHandlers.value);
         handlers.set(name, handler);
         this.actionHandlers.value = handlers;
+        this.announce({ cause: "live", isView: false });
     }
 
     getActionHandler(name: string) {
         return this.actionHandlers.value.get(name);
-    }
-
-    /** Dismisses a standard notification for the user: "Remove" on its card. */
-    remove(notification: TriliumNotification) {
-        return this.dismissShown([ notification ], "user");
-    }
-
-    /** Dismisses a persistent notification without its handler: "Dismiss anyway". */
-    dismissAnyway(notification: TriliumNotification) {
-        return this.dismissShown([ notification ], "force");
     }
 
     /** Sends the queued seen and read marks now. */
@@ -441,13 +476,13 @@ export class NotificationStore implements NotificationApi {
 
                 mergePage(load, page, this.shownMarks);
                 if (!after) {
-                    this.takeTransients(page);
+                    this.takeTransients(page, "load");
                 }
                 counts ??= page.counts ?? null;
                 if (isProgressive) {
                     this.view = load.next;
                     this.counts.value = counts;
-                    this.publish();
+                    this.publish("load");
                 }
                 after = page.next;
             } while (after);
@@ -455,10 +490,12 @@ export class NotificationStore implements NotificationApi {
             this.view = load.next;
             this.counts.value = counts;
             this.isLoaded.value = true;
-            this.publish();
+            this.publish("load");
         } catch (e) {
             if (this.load === load) {
                 reportFailure("load", e);
+                this.loadFailure = getErrorCode(e);
+                this.announce({ cause: "failed", isView: true, error: e });
             }
         } finally {
             if (this.load === load) {
@@ -467,20 +504,28 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    private queueState(notifications: Iterable<TriliumNotification>, state: NotificationMarkState) {
+    /**
+     * Queues the marks of the refs, each by the generation that the view shows or that the ref
+     * is. A ref of a generation that the store does not have is sent without showing anything.
+     */
+    private queueState(refs: Iterable<NotificationRef>, state: NotificationMarkState) {
         let isQueued = false;
-        for (const notification of notifications) {
-            if (STATE_RANK[notification.state] >= STATE_RANK[state]) {
+        for (const ref of refs) {
+            const known = this.findShown(ref) ?? (isStoredNotification(ref) ? ref : null);
+            if (known && STATE_RANK[known.state] >= STATE_RANK[state]) {
                 continue;
             }
 
-            // The view shows the mark at once, and its entity change confirms it later.
-            this.view.applyMark(notification.notificationId, state);
-            this.load?.next.applyMark(notification.notificationId, state);
-            this.shownMarks.set(notification.notificationId, state);
-            this.queuedStates.get(state)?.set(notification.notificationId, toRef(notification));
+            const key = known?.notificationId ?? `${ref.raisedAt} ${ref.id}`;
+            if (known) {
+                // The view shows the mark at once, and its entity change confirms it later.
+                this.view.applyMark(key, state);
+                this.load?.next.applyMark(key, state);
+                this.shownMarks.set(key, state);
+            }
+            this.queuedStates.get(state)?.set(key, toRef(ref));
             if (state === "read") {
-                this.queuedStates.get("seen")?.delete(notification.notificationId);
+                this.queuedStates.get("seen")?.delete(key);
             }
             isQueued = true;
         }
@@ -500,21 +545,42 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    /** Takes the notifications out of the view, and loads it again when the backend refuses. */
-    private async dismissShown(
-        notifications: TriliumNotification[],
+    /** The generation that the view shows for the ref, if it is the one that the ref names. */
+    private findShown(ref: NotificationRef) {
+        const shown = this.view.getCurrent(ref.id);
+        return shown?.raisedAt === ref.raisedAt ? shown : undefined;
+    }
+
+    /**
+     * The notifications of the whole view that match the filter and the producer of the reach.
+     *
+     * @throws NotificationRequestError with the code of the load when the store could not load
+     *         the whole view.
+     */
+    private async select(filter: NotificationFilter, reach: NotificationReach) {
+        await this.whenLoaded();
+        if (!this.isLoaded.value) {
+            throw new NotificationRequestError(this.loadFailure);
+        }
+        return this.notifications.value.filter((notification) =>
+            matchesNotificationFilter(notification, filter)
+            && (reach.producer === undefined || notification.producer === reach.producer));
+    }
+
+    /**
+     * Sends a dismissal. A request that fails is logged, the view loads again to show what the
+     * backend kept, and the code is thrown.
+     */
+    private async sendDismissalOrReload(
+        refs: NotificationRef[],
         reason: NotificationDismissReason
     ) {
-        for (const { notificationId } of notifications) {
-            this.view.delete(notificationId);
-            this.load?.next.delete(notificationId);
-        }
-        this.publish();
         try {
-            await this.sendDismissal(notifications.map(toRef), reason);
+            return await this.sendDismissal(refs, reason);
         } catch (e) {
             reportFailure("dismiss", e);
             await this.reload();
+            throw new NotificationRequestError(getErrorCode(e));
         }
     }
 
@@ -556,7 +622,7 @@ export class NotificationStore implements NotificationApi {
     }
 
     /** Takes the list of a first page, unless this client has applied newer messages. */
-    private takeTransients(page: NotificationListResponse) {
+    private takeTransients(page: NotificationListResponse, cause: StorePublication["cause"]) {
         const { transients, transientSeq } = page;
         if (!transients || transientSeq === undefined
             || (this.transientSeq !== null && transientSeq < this.transientSeq)) {
@@ -566,7 +632,7 @@ export class NotificationStore implements NotificationApi {
         this.transientById = new Map(transients.map((transient) =>
             [ transient.id, freezeNotification(transient) ]));
         this.transientSeq = transientSeq;
-        this.publishTransients();
+        this.publishTransients(cause);
         const held = this.heldTransientMessages.splice(0).sort((a, b) => a.seq - b.seq);
         for (const message of held) {
             this.applyTransientMessage(message);
@@ -586,7 +652,7 @@ export class NotificationStore implements NotificationApi {
                 "notifications");
             if (generation === this.transientGeneration) {
                 this.isFetchingTransients = false;
-                this.takeTransients(page);
+                this.takeTransients(page, "live");
             }
         } catch (e) {
             if (generation === this.transientGeneration) {
@@ -596,12 +662,13 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    private publishTransients() {
+    private publishTransients(cause: StorePublication["cause"] = "live") {
         const isSessionOpen = protectedSessionHolder.isProtectedSessionAvailable();
         const ofWindow = [ ...this.windowTransients.values() ].map((held) =>
             freezeNotification(toTransientView(held, isSessionOpen)));
         this.transients.value = [ ...this.transientById.values(), ...ofWindow ].sort((a, b) =>
             compareText(a.createdAt, b.createdAt) || compareText(a.id, b.id));
+        this.announce({ cause, isView: false });
     }
 
     /**
@@ -627,12 +694,19 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    private async sendDismissal(refs: NotificationRef[], reason: NotificationDismissReason) {
+    /** Sends a dismissal in requests of 200, and sums what the backend refused. */
+    private async sendDismissal(
+        refs: NotificationRef[],
+        reason: NotificationDismissReason
+    ): Promise<NotificationDismissResponse> {
+        let refused = 0;
         for (let start = 0; start < refs.length; start += NOTIFICATION_PAGE_SIZE) {
-            await server.postWithSilentErrors("notifications/dismiss", {
-                refs: refs.slice(start, start + NOTIFICATION_PAGE_SIZE), reason
-            });
+            const response = await server.postWithSilentErrors<NotificationDismissResponse>(
+                "notifications/dismiss",
+                { refs: refs.slice(start, start + NOTIFICATION_PAGE_SIZE), reason });
+            refused += response.refused ?? 0;
         }
+        return { refused };
     }
 
     /**
@@ -656,15 +730,6 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    /** Runs `show` with the alerts module, which loads at the first alert or summary. */
-    private showInAlerts(
-        show: (alerts: typeof import("./notification_alerts.js")) => Promise<void>
-    ) {
-        import("./notification_alerts.js")
-            .then(show)
-            .catch((e: unknown) => reportFailure("alert", e));
-    }
-
     /**
      * Asks the backend for the summary of the reminders that wait unannounced, which it sends to
      * every window as a `reminder-summary` message.
@@ -677,7 +742,7 @@ export class NotificationStore implements NotificationApi {
         }
     }
 
-    private publish() {
+    private publish(cause: StorePublication["cause"] = "live") {
         this.notifications.value = this.view.toArray();
         for (const [ notificationId, waiters ] of this.waiters) {
             const notification = this.view.get(notificationId);
@@ -687,17 +752,13 @@ export class NotificationStore implements NotificationApi {
                 }
             }
         }
+        this.announce({ cause, isView: true });
     }
 
-    private countNotifications(isCounted: (state: NotificationState) => boolean) {
-        return this.notifications.value.filter(({ state }) => isCounted(state)).length;
-    }
-
-    /** The progress of each notification and transient notification that has one. */
-    private getProgresses() {
-        return [ ...this.notifications.value, ...this.transients.value ]
-            .map(({ progress }) => progress)
-            .filter((progress) => progress !== undefined);
+    private announce(publication: StorePublication) {
+        for (const listener of [ ...this.publicationListeners ]) {
+            listener(publication);
+        }
     }
 
 }
@@ -1130,25 +1191,23 @@ function withoutPublicText(notification: TriliumNotification): TriliumNotificati
     return hidden;
 }
 
-/** Freezes a notification and its actions, so that a handler or a script cannot change them. */
-function freezeNotification<T extends TriliumNotification | TransientNotification>(
-    notification: T
-): T {
-    for (const action of notification.actions ?? []) {
-        Object.freeze(action);
-    }
-    Object.freeze(notification.actions);
-    Object.freeze(notification);
-    return notification;
-}
-
 /** The header that names the note of the frontend script behind a request, when one sends it. */
 function getScriptHeaders(scriptNoteId: string | undefined) {
     return scriptNoteId === undefined ? undefined : { [NOTIFICATION_SCRIPT_HEADER]: scriptNoteId };
 }
 
-function toRef({ id, raisedAt }: TriliumNotification): NotificationRef {
+function toRef({ id, raisedAt }: NotificationRef): NotificationRef {
     return { id, raisedAt };
+}
+
+/** Whether a ref is a stored notification, rather than a bare ref. */
+function isStoredNotification(ref: NotificationRef): ref is TriliumNotification {
+    return "notificationId" in ref;
+}
+
+/** Whether a notification has a reserved ID or a built-in producer, which a reach can keep. */
+function isBuiltInNotification({ id, producer }: TriliumNotification) {
+    return isReservedName(id) || isBuiltInNotificationProducer(producer);
 }
 
 /** The code of a refused request: the body of every refusal of a notification route is its code. */

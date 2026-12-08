@@ -1,6 +1,6 @@
 import { getContext } from "../context.js";
 import type LogService from "../log.js";
-import type { DatabaseProvider, Params, RunResult, Statement } from "./types.js";
+import type { DatabaseProvider, Params, RunResult, SetAsideDatabase, Statement } from "./types.js";
 
 const LOG_ALL_QUERIES = false;
 
@@ -479,6 +479,38 @@ export class SqlService {
             throw new Error("Database provider does not support serialization");
         }
         return this.dbConnection.serialize();
+    }
+
+    /**
+     * Puts the database aside and leaves none open, for {@link restore} to take back. A provider
+     * that can hand over its connection keeps the database open; any other one copies it with
+     * {@link serialize}.
+     *
+     * `better-sqlite3` frees what `serialize()` returns only on a later turn of the event loop, so
+     * copying the database in a synchronous loop holds every copy until the loop ends.
+     *
+     * Not safe to call inside a transaction.
+     */
+    setAside(): SetAsideDatabase {
+        this.statementCache = {};
+        const connection = this.dbConnection.releaseConnection?.();
+        return connection !== undefined ? { connection } : { bytes: this.serialize() };
+    }
+
+    /**
+     * Continues on a database that {@link setAside} returned, closing the one that is open.
+     *
+     * Not safe to call inside a transaction.
+     */
+    restore(database: SetAsideDatabase) {
+        this.statementCache = {};
+        if ("bytes" in database) {
+            this.dbConnection.loadFromBuffer(database.bytes);
+        } else if (this.dbConnection.adoptConnection) {
+            this.dbConnection.adoptConnection(database.connection);
+        } else {
+            throw new Error("Database provider cannot adopt a connection");
+        }
     }
 
     disableSlowQueryLogging<T>(cb: () => T) {

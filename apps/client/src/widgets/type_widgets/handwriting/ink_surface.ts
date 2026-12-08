@@ -501,7 +501,6 @@ export default class InkSurface {
         this.pages = new PageLayout(doc.sheets);
         this.pdf.retain(this.getPdfs());
         this.paper = doc.paper;
-        this.applyLightPaper(doc.lightPaper ?? false);
         this.layout = doc.layout;
         this.thumbnail.reset(doc.layout);
         this.pageCount = this.countPages();
@@ -534,7 +533,6 @@ export default class InkSurface {
     serialize() {
         return serializeInkDocument({
             paper: this.paper,
-            lightPaper: this.lightPaper,
             layout: this.layout,
             view: this.getCenterView(),
             strokes: this.strokes,
@@ -1054,18 +1052,20 @@ export default class InkSurface {
     }
 
     /**
-     * Draws the note in light colors in a dark theme too, or in the colors of the theme. The
-     * `light-paper` class gives the surface the colors of a light theme, which `redrawAll()` reads.
+     * Draws the note in light colors in a dark theme too, or in the colors of the theme, as the
+     * `#alwaysLight` label of the note says. The `light-paper` class gives the surface the colors
+     * of a light theme, which `redrawAll()` reads. The content does not change, but the thumbnail
+     * does, so the caller saves it when this returns `true`.
      */
     setLightPaper(lightPaper: boolean) {
-        if (lightPaper === this.lightPaper) return;
+        if (lightPaper === this.lightPaper) return false;
         this.applyLightPaper(lightPaper);
         this.thumbnail.invalidate();
         this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
         this.reportState();
-        this.options.onChange();
+        return true;
     }
 
     /** Undoes the last step, or while a crop is edited, leaves the image as it was before it. */

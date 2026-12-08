@@ -1,4 +1,6 @@
-import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+import {
+    type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+} from "@triliumnext/commons";
 import type { ReminderDismissResponse } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -17,7 +19,8 @@ import {
     readReminderDefinitions
 } from "../../test/reminder_cards.js";
 import { getContext } from "../context.js";
-import { getNotificationService } from "../notifications/index.js";
+import type { BackendNotificationPort } from "../notifications/core_channels.js";
+import { getNotificationService, registerCoreChannel } from "../notifications/index.js";
 import {
     formatUtcDateTime,
     getNotificationId,
@@ -72,6 +75,9 @@ const NOW = DUE + 20 * MINUTE;
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
 const UNKNOWN_ID = `${REMINDER_PRODUCER_NAME}:unknownReminder00001`;
 
+/** The core channels that a test connected, removed after it. */
+const removers: (() => void)[] = [];
+
 /** The form of a tag, without the key and the occurrence. */
 type TagForm =
     | { form: "due" }
@@ -97,6 +103,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    for (const remove of removers.splice(0)) {
+        remove();
+    }
     getNotificationService().stop();
     vi.useRealTimers();
     vi.restoreAllMocks();
@@ -878,6 +887,69 @@ describe("the answers of programs", () => {
     });
 });
 
+describe("a press of a card's button through a backend port", () => {
+    it("snoozes and dismisses through the answers, as the actor of the press", () => {
+        const person = connectPort("user");
+        const machine = connectPort("program");
+        const [ card ] = raise(createNote("2026-12-14 09:00 | Pressed"));
+        const shown = findShown(person, card);
+        expect(person.getActions(shown).map(({ id }) => id)).toEqual([ "snooze", "dismiss" ]);
+        expect(answer(() => person.invoke(shown, { index: 0, id: "snooze" },
+            { input: { duration: "1h" }, nowMs: NOW }))).toMatchObject({
+            outcome: "handled", result: { answer: "snoozed", occurrence: "2026-12-14T09:00" }
+        });
+        // The answer demoted the card, so the view shows another generation of it.
+        expect(answer(() => person.invoke(shown, { index: 1, id: "dismiss" }, { nowMs: NOW })))
+            .toEqual({ outcome: "stale" });
+
+        // A stored answer covers the card for a program, and not for a person.
+        const synced = createNote("2026-12-14 09:00 | Synced");
+        const [ covered ] = raise(synced);
+        getContext().init(() => writeState(synced.noteId, { key: keyOf(covered),
+            occurrence: "2026-12-14T09:00", kind: "snoozed", answeredMs: DUE,
+            untilMs: DUE + 11 * MINUTE, atMs: DUE + MINUTE }));
+        const ref = { id: covered.id, raisedAt: covered.raisedAt };
+        const dismiss = { index: 1, id: "dismiss", revision: findShown(machine, covered).revision };
+        const options = { nowMs: DUE + 2 * MINUTE };
+        expect(answer(() => machine.invoke(ref, dismiss, options))).toEqual({ outcome: "stale" });
+        expect(answer(() => person.invoke(ref, dismiss, options))).toMatchObject({
+            outcome: "handled", result: { answer: "dismissed" }
+        });
+    });
+
+    it("refuses a card synced without its buttons, another action and an input of another type",
+        () => {
+            const port = connectPort("user");
+            const note = createNote("2026-12-14 09:00");
+            const [ definition ] = definitionsOf(note);
+            const synced = saveCard(note, definition, DUE, "2026-12-14T09:00");
+            const shown = findShown(port, synced);
+            expect(port.getActions(shown)).toEqual([]);
+            expect(answer(() => port.invoke({ id: synced.id, raisedAt: synced.raisedAt },
+                { index: 0, id: "snooze", revision: shown.revision }, { nowMs: NOW })))
+                .toEqual({ outcome: "stale" });
+
+            const [ card ] = raise(createNote("2026-12-14 09:00 | Typed"));
+            expect(codeOf(() => port.invoke(findShown(port, card), { index: 0, id: "snooze" },
+                { input: { duration: 60 }, nowMs: NOW }))).toBe("invalid-input");
+
+            // A notification of the producer under the ID of a card, without the tag of one.
+            const id = `${REMINDER_PRODUCER_NAME}:pressedNotACard00001`;
+            getContext().init(() => getNotificationService().create({
+                id, title: "Not a card", handler: REMINDER_HANDLER,
+                actions: [ { id: "snooze", caption: "Snooze" }, { id: "later", caption: "Later" } ]
+            }, REMINDER_PRODUCER));
+            const foreign = getContext().init(() => port.find(id, { nowMs: NOW }));
+            if (!foreign) {
+                throw new Error("The view shows no generation of the notification.");
+            }
+            expect(answer(() => port.invoke(foreign, { index: 0, id: "snooze" }, { nowMs: NOW })))
+                .toEqual({ outcome: "not-found" });
+            expect(codeOf(() => port.invoke(foreign, { index: 1, id: "later" }, { nowMs: NOW })))
+                .toBe("invalid-input");
+        });
+});
+
 describe("readCard", () => {
     it("gives every field of a card that waits, and the defaults without the reminder", () => {
         const note = createNote("2026-12-14 09:00 snooze=5m askForReschedule | Read");
@@ -1540,6 +1612,27 @@ function pendingSnoozesAt(nowMs: number) {
 
 function user(nowMs: number): AnswerContext {
     return { source: "user", nowMs };
+}
+
+/** The port of a core channel of the actor, removed after the test. */
+function connectPort(actor: CoreChannelActor) {
+    const ports: BackendNotificationPort[] = [];
+    removers.push(registerCoreChannel({
+        id: `spec:${actor}`, actor, text: "public",
+        connect: (port) => {
+            ports.push(port);
+        }
+    }));
+    return ports[0];
+}
+
+/** The generation of a card that the view of a port shows now. */
+function findShown(port: BackendNotificationPort, card: BNotification) {
+    const shown = getContext().init(() => port.find(card.id, { nowMs: NOW }));
+    if (!shown) {
+        throw new Error("The view shows no generation of the card.");
+    }
+    return shown;
 }
 
 function program(nowMs: number): AnswerContext {

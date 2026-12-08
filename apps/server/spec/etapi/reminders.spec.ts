@@ -1,5 +1,6 @@
-import { cls, notifications, reminders } from "@triliumnext/core";
+import { cls, getLog, notifications, reminders } from "@triliumnext/core";
 import { findReminders } from "@triliumnext/core/src/services/reminders/api.js";
+import ReminderComparisonExp from "@triliumnext/core/src/services/search/expressions/reminder_comparison.js";
 import type { Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
@@ -79,6 +80,16 @@ describe("etapi/reminders", () => {
             expect(response.body, JSON.stringify(params)).toMatchObject({ status: 400, code });
         }
         await supertest(app).get("/etapi/reminders?range=TODAY").expect(401);
+    });
+
+    it("answers an error that is not a refusal of the query as a failure of the server", async () => {
+        vi.spyOn(ReminderComparisonExp.prototype, "execute").mockImplementation(() => {
+            throw new Error("The search failed");
+        });
+        vi.spyOn(getLog(), "error").mockImplementation(() => {});
+
+        const response = await query({ range: "TODAY" }).expect(500);
+        expect(response.body).toMatchObject({ code: "GENERIC", message: "The search failed" });
     });
 
     it("serves a token without a notification flag, and a read-only database", async () => {

@@ -75,6 +75,7 @@
 /packages/commons/src/lib/mermaid_config.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
+/packages/commons/src/lib/notification_core_channels.ts
 /packages/commons/src/lib/notification_rules.ts
 /packages/commons/src/lib/notifications.ts
 /packages/commons/src/lib/office.ts
@@ -170,6 +171,7 @@
 /src/services/note_autocomplete.ts
 /src/services/note_create.ts
 /src/services/note_presets.ts
+/src/services/notification_core_channels.ts
 /src/services/notifications.ts
 /src/services/oauth_status.ts
 /src/services/office_renderer.ts
@@ -314,6 +316,7 @@
 /src/widgets/notifications/BellIcon.tsx
 /src/widgets/notifications/NotificationBell.css
 /src/widgets/notifications/NotificationBell.tsx
+/src/widgets/notifications/panel_channel.ts
 /src/widgets/promoted_attribute_cells.ts
 /src/widgets/quick_search.css
 /src/widgets/quick_search.tsx
@@ -407,10 +410,13 @@ ws://*/
 ? /api/attachments/*/image/*
 ? /api/branches/*/expanded/*
 ? /api/notes/download/*
+? /api/options
 ? /api/search?searchString=%23workspace%20%23!template
 ? /api/tree?subTreeNoteId=*
 ? /api/tree?subTreeNoteId=root
+? /packages/commons/src/lib/font_css.ts
 ? /packages/commons/src/lib/note_type_ids.ts
+? /packages/commons/src/lib/options_interface.ts
 ? /repos/TriliumNext/Trilium/releases/latest
 ? /src/fonts/JetBrainsMono/JetBrainsMono-VariableFont_wght.woff2
 ? /src/services/note_save.ts

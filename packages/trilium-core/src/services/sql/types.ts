@@ -18,6 +18,9 @@ export interface RunResult {
     lastInsertRowid: number;
 }
 
+/** A database that `SqlService.setAside()` put aside: its open connection, or a copy of it. */
+export type SetAsideDatabase = { connection: unknown } | { bytes: Uint8Array };
+
 export interface DatabaseProvider {
     loadFromFile(path: string, isReadOnly: boolean): void;
     loadFromMemory(): void;
@@ -26,6 +29,17 @@ export interface DatabaseProvider {
     backup(destinationFile: string): void | Promise<void>;
     /** Serializes the database to a byte array, which `loadFromBuffer()` takes back. */
     serialize?(): Uint8Array;
+    /**
+     * Hands over the open connection and leaves the provider without one, until a `loadFrom*` or
+     * {@link adoptConnection} call gives it one again. Keeps several databases open at once
+     * without copying them.
+     *
+     * Optional - where it is missing, `SqlService.setAside()` copies the database with
+     * {@link serialize} instead.
+     */
+    releaseConnection?(): unknown;
+    /** Closes the open connection, if any, and continues on one that {@link releaseConnection} handed over. */
+    adoptConnection?(connection: unknown): void;
     /**
      * Releases the database file, leaving the provider with no connection until a `loadFrom*` call
      * gives it one again. Every later query fails until then, deliberately: it is the caller's job to

@@ -742,24 +742,26 @@ describe("ink surface input", () => {
         const stroke = createStroke({
             tool: "pen", color: "#004f8b", size: 3, simulatePressure: false, points: [ 10, 10, 0.5, 60, 10, 0.5 ], order: 0
         });
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [ stroke ] });
         fills.length = 0;
-        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [ stroke ], lightPaper: true });
+        expect(surface.setLightPaper(true)).toBe(true);
         expect(container.classList.contains("light-paper")).toBe(true);
         expect(fills).toEqual([ "#004f8b" ]);
         expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: true }));
+        // The `#alwaysLight` label holds it, so the content does not change.
+        expect(JSON.parse(surface.serialize())).not.toHaveProperty("lightPaper");
+        expect(onChange).not.toHaveBeenCalled();
+        expect(surface.setLightPaper(true)).toBe(false);
+
+        // Another document of the same note keeps it.
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [ stroke ] });
+        expect(container.classList.contains("light-paper")).toBe(true);
 
         fills.length = 0;
-        surface.setLightPaper(false);
+        expect(surface.setLightPaper(false)).toBe(true);
         expect(container.classList.contains("light-paper")).toBe(false);
         expect(fills).toEqual([ "#74c3ff" ]);
-        expect(JSON.parse(surface.serialize())).not.toHaveProperty("lightPaper");
-        expect(onChange).toHaveBeenCalledOnce();
         expect(onStateChange).toHaveBeenLastCalledWith(expect.objectContaining({ lightPaper: false }));
-
-        surface.setLightPaper(true);
-        expect(JSON.parse(surface.serialize())).toMatchObject({ lightPaper: true });
-        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
-        expect(container.classList.contains("light-paper")).toBe(false);
         style.remove();
     });
 

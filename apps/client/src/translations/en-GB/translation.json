@@ -13,7 +13,8 @@
     "color": "defines colour of the note in note tree, links etc. Use any valid CSS colour value like 'red' or #a13d5f",
     "color_type": "Colour",
     "calendar_slot_label_interval": "How often the timeslots of a calendar are labelled, as <code>HH:MM:SS</code>. Defaults to an hour.",
-    "slide_background": "The background of a slide, as a colour or as a CSS gradient."
+    "slide_background": "The background of a slide, as a colour or as a CSS gradient.",
+    "always_light": "Keeps the note's content in light colours in a dark theme too, while the rest of the window stays dark. Applies to canvas, spreadsheet and handwriting notes."
   },
   "mobile_detail_menu": {
     "error_unrecognized_command": "Unrecognised command {{command}}"

@@ -39,7 +39,10 @@ export function getById(id: string) {
     return cls.init(() => notifications.getNotificationService().getById(id));
 }
 
-/** Empties the four notification tables, their entity changes and their maps in Becca. */
+/**
+ * Empties the four notification tables, their entity changes and their maps in Becca, and drops
+ * the kept read of the view, which a deletion without an entity change leaves stale.
+ */
 export function clearNotifications() {
     cls.init(() => sql.transactional(() => {
         for (const table of NOTIFICATION_TABLES) {
@@ -51,6 +54,7 @@ export function clearNotifications() {
     becca.notificationMarks = {};
     becca.notificationPrivateTexts = {};
     becca.notificationChannelRecords = {};
+    notifications.getBackendNotificationHost().watcher.dropKeptView();
 }
 
 /**

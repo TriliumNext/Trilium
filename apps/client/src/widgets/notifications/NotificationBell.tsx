@@ -7,9 +7,8 @@ import { LaunchBarDropdownButton, type LauncherNoteProps } from "../launch_bar/l
 import { Badge } from "../react/Badge";
 import { type DropdownHandle, DropdownPanel } from "../react/Dropdown";
 import {
-    useBellShakes, useNotificationCount, useNotificationProgress
+    useBellShakes, useNotificationCount, useNotificationProgress, useNotificationSilent
 } from "../react/hooks/notifications";
-import { useTriliumOptionBool } from "../react/hooks/options";
 import { preloadLazyModule } from "../react/LazyComponent";
 import BellIcon from "./BellIcon";
 
@@ -71,7 +70,7 @@ function useBell() {
     const { pending, unread } = useNotificationCount();
     const { progress, hasIndeterminateProgress } = useNotificationProgress();
     const shakes = useBellShakes();
-    const [ isSilent ] = useTriliumOptionBool("notificationsSilent");
+    const [ isSilent ] = useNotificationSilent();
     const dropdownRef = useRef<DropdownHandle>(null);
     const [ panel, setPanel ] = useState<Awaited<ReturnType<typeof loadPanel>>>();
     const label = pending > 0

@@ -133,8 +133,8 @@
         }
 
         .notification-card-date .tn-icon {
-            vertical-align: -0.1em;
             margin-inline-end: 0.25em;
+            font-size: 0.875em;
         }
     }
 

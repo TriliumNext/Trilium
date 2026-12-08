@@ -188,6 +188,22 @@ describe("etapi/notifications, the answers to reminders", () => {
         await getReminder(card.id).expect(404);
     });
 
+    it("answers a card that sync brought without its handler and its buttons", async () => {
+        const { note, card } = raise("2026-12-14 09:00 | Synced");
+        const raisedAtMs = DUE + 5 * MINUTE;
+        syncInRow({ ...peerRow(card.id, raisedAtMs, REMINDER_PRODUCER_NAME, "Synced"),
+            tag: card.tag, noteId: note.noteId, category: "reminder", type: "persistent",
+            attentionLevel: "high" });
+        const shown = (await getNotification(card.id).expect(200)).body;
+        expect(shown).toMatchObject({ raisedAt: formatUtcDateTime(raisedAtMs) });
+        expect(shown).not.toHaveProperty("handler");
+        expect(shown).not.toHaveProperty("actions");
+
+        expect((await snooze(card.id, { raisedAt: shown.raisedAt }).expect(200)).body)
+            .toMatchObject({ answer: "snoozed", occurrence: "2026-12-14T09:00" });
+        expect(stateOf(note)).toContain(" snoozed ");
+    });
+
     it("refuses a body of another form before anything is read", async () => {
         const { card } = raise("2026-12-14 09:00 askForReschedule | Bodies");
         const { raisedAt } = card;

@@ -5,7 +5,7 @@ import {
     getAttachedFileMime, getContentFormat, getContentRendererGroup, getDrawingPictureTitle,
     getImageAttachmentTitle, getMimeIcon, getNoteContentType, getNoteFileExtension, getNoteIcon,
     HANDWRITING_MIME,
-    isFullWidthNoteType, isHandwritingNote,
+    isAlwaysLightNoteType, isFullWidthNoteType, isHandwritingNote,
     MAP_POSITION_ATTRIBUTE, MAP_SHAPE_ATTRIBUTE, MEETING_RECORDING_ICON, MEETING_RECORDING_LABEL,
     MERMAID_ATTACHMENT_MIME, NOTE_TYPE_ICONS, NOTE_TYPE_IMAGE_ATTACHMENTS, parseMindMapNoteLink,
     readDrawingFrame
@@ -396,6 +396,18 @@ describe("isFullWidthNoteType", () => {
         expect(isFullWidthNoteType("file", "application/zip")).toBe(false);
         expect(isFullWidthNoteType("file", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")).toBe(false);
         expect(isFullWidthNoteType("search", "")).toBe(false);
+    });
+});
+
+describe("isAlwaysLightNoteType", () => {
+    it("offers #alwaysLight to the types whose content adapts to a dark theme", () => {
+        expect(isAlwaysLightNoteType("canvas", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("spreadsheet", "application/json")).toBe(true);
+        expect(isAlwaysLightNoteType("code", HANDWRITING_MIME)).toBe(true);
+
+        expect(isAlwaysLightNoteType("code", "text/javascript")).toBe(false);
+        expect(isAlwaysLightNoteType("text", "text/html")).toBe(false);
+        expect(isAlwaysLightNoteType("mindMap", "application/json")).toBe(false);
     });
 });
 

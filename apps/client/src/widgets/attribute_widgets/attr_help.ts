@@ -108,6 +108,7 @@ export const ATTR_HELP: AttrHelpMap = {
         sortLocale: t("attribute_detail.sort_locale"),
         bottom: t("attribute_detail.bottom"),
         fullContentWidth: t("attribute_detail.full_content_width"),
+        alwaysLight: t("attribute_detail.always_light"),
         subtreeHidden: t("attribute_detail.subtree_hidden"),
         expanded: t("attribute_detail.expanded"),
         shareExternal: t("attribute_detail.share_external"),

@@ -1,6 +1,11 @@
-import type { NotificationFilter, TriliumNotification } from "@triliumnext/commons";
+import type {
+    NotificationFilter, TransientNotification, TriliumNotification
+} from "@triliumnext/commons";
 import { matchesNotificationFilter } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { getLog } from "@triliumnext/core";
+import {
+    BackendNotificationHost, type BackendNotificationPort, type HostService
+} from "@triliumnext/core/src/services/notifications/core_channels.js";
 import { EventEmitter } from "events";
 import type { Response } from "express";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -479,6 +484,112 @@ describe("NotificationWaits", () => {
             expect(errors).toHaveBeenCalledOnce();
             expect(vi.getTimerCount()).toBe(0);
         });
+
+    it("answers every request at the first deadline after the clock jumps past a moment",
+        async () => {
+            const { waits, commit } = createWaits();
+            const shown = notification();
+            const ahead = notification();
+            commit([
+                { notification: ahead, fromMs: START + 10 * SECOND }, { notification: shown }
+            ]);
+            const t0 = performance.now();
+            const version = versionOf([ shown ]);
+            const early = ask(waits, { version, waitSeconds: 1 });
+            const late = ask(waits, { version, waitSeconds: 30 });
+
+            vi.setSystemTime(START + 20 * SECOND);
+            await vi.advanceTimersByTimeAsync(SECOND);
+            expectList(early, [ ahead, shown ]);
+            expectList(late, [ ahead, shown ]);
+            expect(early.answeredAt).toBe(t0 + SECOND);
+            expect(late.answeredAt).toBe(t0 + SECOND);
+        });
+
+    it("checks no token at a wake of transient notifications, and refuses it at a wake of the view",
+        async () => {
+            const { waits, commit, refusals, changeTransients } = createWaits();
+            const shown = notification();
+            commit([ { notification: shown } ]);
+            const revoked = ask(waits, { version: versionOf([ shown ]), token: "revoked" });
+            refusals.set("revoked", eu.createPermissionError());
+
+            for (let index = 0; index < 10; index++) {
+                changeTransients();
+                await vi.advanceTimersByTimeAsync(300);
+            }
+            expect(revoked.headersSent).toBe(false);
+            commit([ { notification: shown } ]);
+            await vi.advanceTimersByTimeAsync(100);
+            expect(errorOf(revoked)).toMatchObject({ status: 403, code: "PERMISSION_DENIED" });
+        });
+
+    it("answers 500 to every request from one read when a burst whose read fails ends at a "
+        + "deadline, whichever timer fires first", async () => {
+        for (const isDeadlineFirst of [ true, false ]) {
+            const { waits, commit, service } = createWaits();
+            const shown = notification();
+            const added = notification();
+            commit([ { notification: shown } ]);
+            const errors = vi.spyOn(getLog(), "error");
+            const first = ask(waits, { version: versionOf([ shown ]), waitSeconds: 1 });
+            let second: FakeResponse;
+            if (isDeadlineFirst) {
+                await vi.advanceTimersByTimeAsync(800);
+                second = ask(waits, { version: versionOf([ shown ]), waitSeconds: 5 });
+                await vi.advanceTimersByTimeAsync(100);
+                commit([ { notification: added }, { notification: shown } ]);
+            } else {
+                // The request asked after the burst began sets the timer of its deadline again,
+                // after the timer of the watcher.
+                await vi.advanceTimersByTimeAsync(900);
+                commit([ { notification: added }, { notification: shown } ]);
+                await vi.advanceTimersByTimeAsync(50);
+                second = ask(waits, { version: versionOf([ added, shown ]), waitSeconds: 5 });
+                commit([ { notification: added }, { notification: shown } ]);
+            }
+            const reads = service.list.mock.calls.length;
+            service.list.mockImplementationOnce(() => {
+                throw new Error("specSecretMessage");
+            });
+
+            await vi.advanceTimersByTimeAsync(isDeadlineFirst ? 100 : 50);
+            const failure = { status: 500, code: "GENERIC", message: "internal" };
+            expect(errorOf(first), String(isDeadlineFirst)).toEqual(failure);
+            expect(errorOf(second), String(isDeadlineFirst)).toEqual(failure);
+            expect(service.list).toHaveBeenCalledTimes(reads + 1);
+            expect(errors).toHaveBeenCalledOnce();
+            errors.mockRestore();
+        }
+    });
+
+    it("keeps the list and the requests when a transient notification, Silent or the name of a "
+        + "token fails to read", async () => {
+        const { waits, commit, failing, changeTransients, port } = createWaits();
+        const shown = notification();
+        commit([ { notification: shown } ]);
+        const errors = vi.spyOn(getLog(), "error");
+        const waiting = ask(waits, { version: versionOf([ shown ]), waitSeconds: 5 });
+        const named = [ { ...shown, etapiTokenName: "Spec token" } ];
+        expect(port.getFeed().notifications).toEqual(named);
+
+        failing.add("transients").add("silent").add("token-name");
+        changeTransients();
+        await vi.advanceTimersByTimeAsync(SECOND);
+        expect(waiting.headersSent).toBe(false);
+        expectList(ask(waits, { version: versionOf([]) }), [ shown ]);
+        expect(port.getFeed().notifications).toEqual(named);
+        const logged = errors.mock.calls.map(([ line ]) => String(line));
+        for (const input of [ "transients", "silent", "token-name" ]) {
+            expect(logged).toContain(`Notification feed input ${input} failed: internal.`);
+        }
+        expect(JSON.stringify(errors.mock.calls)).not.toContain("specSecret");
+
+        const added = notification();
+        commit([ { notification: added }, { notification: shown } ]);
+        await vi.advanceTimersByTimeAsync(100);
+        expectList(waiting, [ added, shown ]);
+    });
 });
 
 /** A response that records its one answer. */
@@ -540,12 +651,22 @@ class FakeResponse extends EventEmitter {
     }
 }
 
-/** Waits with a fake service, whose view a test sets with `commit()`. */
+/**
+ * Waits over the port of a real host and watcher, on a fake service whose view a test sets with
+ * `commit()`. The inputs other than the view fail to read while `failing` names them.
+ */
 function createWaits() {
     let entries: FakeEntry[] = [];
     let seq = 1;
     const listeners = new Set<() => void>();
+    const transientListeners = new Set<() => void>();
     const refusals = new Map<string, Refusal>();
+    const failing = new Set<"transients" | "silent" | "token-name">();
+    const failIf = (input: "transients" | "silent" | "token-name") => {
+        if (failing.has(input)) {
+            throw new Error("specSecretInput");
+        }
+    };
     const service = {
         getViewStamp: vi.fn(({ nowMs = Date.now() }: { nowMs?: number } = {}) => {
             const ahead = entries.map(({ fromMs }) => fromMs ?? -Infinity)
@@ -560,25 +681,61 @@ function createWaits() {
         subscribeToChanges: vi.fn((listener: () => void) => {
             listeners.add(listener);
             return () => listeners.delete(listener);
-        })
+        }),
+        getStoredCount: () => entries.length,
+        listTransients: (): TransientNotification[] => {
+            failIf("transients");
+            return [];
+        },
+        subscribeToTransientChanges: (listener: () => void) => {
+            transientListeners.add(listener);
+            return () => transientListeners.delete(listener);
+        },
+        getDailyBudgets: () => ({ reached: [], nextChangeMs: null })
     };
     const callListeners = () => {
         for (const listener of [ ...listeners ]) {
             listener();
         }
     };
+    const host = new BackendNotificationHost({
+        getService: () => service as unknown as HostService,
+        isSilent: () => {
+            failIf("silent");
+            return false;
+        },
+        getEtapiTokenName: () => {
+            failIf("token-name");
+            return "Spec token";
+        },
+        subscribeToEntityEvents: () => {}
+    });
+    const ports: BackendNotificationPort[] = [];
+    host.register({
+        id: "trilium:etapi", actor: "program", text: "public",
+        connect: (port) => {
+            ports.push(port);
+        }
+    });
+    const [ port ] = ports;
     const waits = new NotificationWaits({
-        getService: () => service,
+        getPort: () => port,
         checkAccess: (authorization) => refusals.get(authorization ?? "") ?? null
     });
     return {
-        waits, service, refusals, listeners, callListeners,
+        waits, service, port, refusals, listeners, failing, callListeners,
         /** Sets the view as a committed change does, and calls the listeners unless held back. */
         commit(next: FakeEntry[], { isCalled = true } = {}) {
             entries = next;
             seq++;
             if (isCalled) {
                 callListeners();
+            }
+        },
+        /** Tells the watcher of a change of the transient notifications, as their message does. */
+        changeTransients() {
+            for (const listener of [ ...transientListeners ]) {
+                listener();
             }
         }
     };
