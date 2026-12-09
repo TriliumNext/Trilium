@@ -39,6 +39,10 @@ describe("mergeServiceLabel", () => {
             label("reminder:state", SNOOZED))).toBe("local");
         expect(mergeServiceLabel(label("reminder:activated", "all 2026-12-04T11:00:00.000Z"),
             label("reminder:activated", "all 2026-12-04T10:00:00.000Z"))).toBe("local");
+        expect(mergeServiceLabel(label("reminder:activated", "end 2026-12-04T10:00:00.000Z"),
+            label("reminder:activated", "end 2026-12-04T11:00:00.000Z"))).toBe("incoming");
+        expect(mergeServiceLabel(label("reminder:activated", "start 2026-12-04T11:00:00.000Z"),
+            label("reminder:activated", "start 2026-12-04T10:00:00.000Z"))).toBe("local");
     });
 
     it("lets a value that counts win over one that does not", () => {

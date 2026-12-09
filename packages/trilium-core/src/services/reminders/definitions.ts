@@ -7,9 +7,12 @@
  * 5.4). Every label is read through the walk of `label_walk.ts`, in the order of design 5.1.
  */
 
+import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
+    parseReminderDuration,
+    parseReminderNotice,
     type ReminderDuration,
-    parseReminderDuration
+    type ReminderNotice
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     checkEventDates,
@@ -20,7 +23,9 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
+    formatLocalDate,
     formatLocalDateTime,
+    MINUTES_PER_DAY,
     parseLocalTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
@@ -30,7 +35,9 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
     getReminderMode,
-    parseReminderShorthand
+    parseReminderPriority,
+    parseReminderShorthand,
+    type ReminderPriority
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
 import becca from "../../becca/becca.js";
@@ -54,6 +61,10 @@ export const MAX_REMINDERS_PER_KIND = 50;
 const DEFAULT_ALL_DAY_TIME = 9 * 60;
 /** The most last occurrences of counted rules that `lastOccurrences` keeps. */
 const LAST_OCCURRENCES_KEPT = 10_000;
+/** The labels of the lead times of the start: the new name, and its alias until the release. */
+const START_NOTICE_LABELS = [ "reminder:notifyBeforeStart", "reminder:notifyInAdvance" ];
+const END_NOTICE_LABELS = [ "reminder:notifyBeforeEnd" ];
+const NO_LEAD: ReminderDuration = { days: 0, minutes: 0 };
 
 /**
  * The last occurrences of rules with `COUNT`, which `getLastOccurrence()` steps to, by rule and
@@ -117,10 +128,28 @@ export interface ReminderDefinition {
     description: string | null;
     group: string | null;
     anchorId: string | null;
+    /** Whether the notification is about the start or the end of the event. */
+    edge: ReminderEdge;
+    /** The attention level of the card. */
+    priority: ReminderPriority;
+    /** Whether the source of the reminder gives a notification about the end. */
+    hasEndNotification: boolean;
+    /**
+     * The notices that the object of the reminder shows: those of a shorthand label as written,
+     * with an end that the event lacks as `off`; for the longhand, its own lead time on its edge
+     * and `off` on the other.
+     */
+    notices: ReminderNotices;
     /** Since when the reminder has applied to the note, in milliseconds. */
     effectiveSinceMs: number;
     /** A hash of the rows that define the reminder, with their dates (design 6.4). */
     revision: string;
+}
+
+/** The notices of the start and of the end, as a reminder object shows them. */
+export interface ReminderNotices {
+    start: ReminderNotice;
+    end: ReminderNotice;
 }
 
 /** Why a label defines no reminder: it cannot be read, or its rule is not supported yet. */
@@ -175,6 +204,10 @@ interface ParsedReminder {
     rule: SimpleRule | null;
     recurrence: string | null;
     leadTime: ReminderDuration;
+    edge: ReminderEdge;
+    priority: ReminderPriority;
+    hasEndNotification: boolean;
+    notices: ReminderNotices;
     snooze: ReminderDuration | null;
     asksForReschedule: boolean;
     tracksOngoingProgress: boolean;
@@ -300,7 +333,7 @@ function indexLabels(noteId: string, list: ReminderRow[]): NoteLabels {
 
 /**
  * The longhand reminders (design 5.2): an empty `#reminder` reaches the note and no
- * `#reminder=off` does, and the note has a start date. One reminder per lead time.
+ * `#reminder=off` does, and the note has a start date. One reminder per lead time of each edge.
  */
 function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedReminder[] {
     const flags = getLabels(labels, "reminder");
@@ -346,19 +379,40 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
         return [];
     }
 
+    let priority: ReminderPriority = "medium";
+    const priorityLabel = labels.first.get("reminder:priority");
+    if (priorityLabel?.attribute.value.trim()) {
+        const value = parseReminderPriority(priorityLabel.attribute.value);
+        if (!value) {
+            addFault(labels, faults, "unreadable", [ priorityLabel ]);
+            return [];
+        }
+        priority = value;
+    }
+
     const keyRows = [ ...dateRows, startTime, recurrence ]
+        .flatMap((row) => row?.rows ?? []);
+    // The key of the end reads the end date, and the end time only for a start with a time.
+    const endRows = [ endDate, checked.times.isAllDay ? null : endTime ]
         .flatMap((row) => row?.rows ?? []);
     const revisionRows = [
         ...[ startDate, startTime, endDate, endTime, recurrence ].flatMap((row) => row?.rows ?? []),
         ...flags,
         ...[ "reminder:snooze", "reminder:askForReschedule", "reminder:trackOngoingProgress",
-            "reminder:description" ].flatMap((name) => labels.first.get(name) ?? [])
+            "reminder:description", "reminder:priority" ]
+            .flatMap((name) => labels.first.get(name) ?? [])
     ].map(({ attribute }) => attribute);
+    const starts = readNoticeLabels(labels, faults, START_NOTICE_LABELS, NO_LEAD);
+    const ends = getEndAnchor(checked.times) === null
+        ? []
+        : readNoticeLabels(labels, faults, END_NOTICE_LABELS, null);
     const base = {
         dates: padTimes(dates),
         times: checked.times,
         rule,
         recurrence: recurrence?.value.trim() ?? null,
+        priority,
+        hasEndNotification: ends.length > 0,
         snooze,
         asksForReschedule: readFlag(labels, "reminder:askForReschedule"),
         tracksOngoingProgress: readFlag(labels, "reminder:trackOngoingProgress"),
@@ -368,31 +422,67 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
         shorthandValue: null
     };
 
-    const leadLabels = getLabels(labels, "reminder:notifyInAdvance")
-        .slice(0, MAX_REMINDERS_PER_KIND);
-    if (leadLabels.length === 0) {
-        return [ {
-            ...base, leadTime: { days: 0, minutes: 0 }, datedRows: [ ...keyRows, ...flags ],
-            revisionRows
-        } ];
-    }
-
-    const reminders: ParsedReminder[] = [];
-    for (const leadLabel of leadLabels) {
-        const leadTime = parseReminderDuration(leadLabel.attribute.value, "lead");
-        if (!leadTime) {
-            addFault(labels, faults, "unreadable", [ leadLabel ]);
-            continue;
-        }
-        reminders.push({
-            ...base, leadTime, datedRows: [ ...keyRows, leadLabel, ...flags ],
-            revisionRows: [ ...revisionRows, leadLabel.attribute ]
-        });
-    }
-    return reminders;
+    const toReminder = (edge: ReminderEdge, { leadTime, label }: LonghandNotice,
+        extraRows: ReminderRow[]): ParsedReminder => ({
+        ...base,
+        edge,
+        leadTime,
+        notices: edge === "start" ? { start: leadTime, end: "off" } : { start: "off", end: leadTime },
+        datedRows: [ ...keyRows, ...extraRows, ...(label ? [ label ] : []), ...flags ],
+        revisionRows: label ? [ ...revisionRows, label.attribute ] : revisionRows
+    });
+    return [
+        ...starts.map((notice) => toReminder("start", notice, [])),
+        ...ends.map((notice) => toReminder("end", notice, endRows))
+    ];
 }
 
-/** The shorthand reminders (design 5.3), of the `#reminder` labels that the note owns. */
+/** A lead time of one edge of the longhand, with its label, `null` for the default. */
+interface LonghandNotice {
+    leadTime: ReminderDuration;
+    label: ReminderRow | null;
+}
+
+/**
+ * The lead times of one edge of the longhand: one per label of `names` that reaches the note, of
+ * the first 50, or `fallback` without any label. An `off` among all of them gives none, and no
+ * other label of the edge is read.
+ */
+function readNoticeLabels(
+    labels: NoteLabels, faults: DefinitionFault[], names: string[],
+    fallback: ReminderDuration | null
+): LonghandNotice[] {
+    const rows = labels.list.filter(({ attribute }) =>
+        attribute.type === "label" && names.includes(attribute.name));
+    const notices = rows.map(({ attribute }) => readNotice(attribute.value));
+    if (notices.includes("off")) {
+        return [];
+    }
+    if (rows.length === 0) {
+        return fallback ? [ { leadTime: fallback, label: null } ] : [];
+    }
+
+    const result: LonghandNotice[] = [];
+    for (const [ index, label ] of rows.slice(0, MAX_REMINDERS_PER_KIND).entries()) {
+        const notice = notices[index];
+        if (notice === null || notice === "off") {
+            addFault(labels, faults, "unreadable", [ label ]);
+            continue;
+        }
+        result.push({ leadTime: notice, label });
+    }
+    return result;
+}
+
+/** The value of a notice label: empty reads as `on`. */
+function readNotice(value: string): ReminderNotice | null {
+    return value.trim() === "" ? NO_LEAD : parseReminderNotice(value);
+}
+
+/**
+ * The shorthand reminders (design 5.3), of the `#reminder` labels that the note owns: one per
+ * label for its start, unless it is `off`, and one for its end, if the event has one.
+ */
 function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedReminder[] {
     const own = labels.list.filter(({ attribute }) => attribute.noteId === labels.noteId
         && attribute.type === "label" && attribute.name === "reminder"
@@ -413,12 +503,19 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
         if ("fault" in checked) {
             continue;
         }
-        reminders.push({
+        const { notifyBeforeStart, notifyBeforeEnd } = reminder;
+        const endLead = notifyBeforeEnd !== "off" && getEndAnchor(checked.times) !== null
+            ? notifyBeforeEnd
+            : null;
+        const notices: ReminderNotices = { start: notifyBeforeStart, end: endLead ?? "off" };
+        const base = {
             dates: padTimes(reminder.dates),
             times: checked.times,
             rule: reminder.rule,
             recurrence: reminder.recurrence,
-            leadTime: reminder.notifyInAdvance ?? { days: 0, minutes: 0 },
+            priority: reminder.priority,
+            hasEndNotification: endLead !== null,
+            notices,
             snooze: reminder.snooze,
             asksForReschedule: reminder.asksForReschedule,
             tracksOngoingProgress: reminder.tracksOngoingProgress,
@@ -428,20 +525,42 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
             shorthandValue: label.attribute.value,
             datedRows: [ label ],
             revisionRows: [ label.attribute ]
-        });
+        };
+        if (notifyBeforeStart !== "off") {
+            reminders.push({ ...base, edge: "start", leadTime: notifyBeforeStart });
+        }
+        if (endLead) {
+            reminders.push({ ...base, edge: "end", leadTime: endLead });
+        }
     }
     return reminders;
+}
+
+/**
+ * The anchor of the end of an event, as the key of a notification about the end hashes it: the
+ * end, or the last day for a start without a time. `null` for an event without an end: its end
+ * does not come after its start, or its start has no time and it lasts one day.
+ */
+export function getEndAnchor({ start, end, isAllDay }: EventTimes): string | null {
+    if (end === null || end <= start) {
+        return null;
+    }
+    if (!isAllDay) {
+        return formatLocalDateTime(end, true);
+    }
+    const lastDay = getLastDay(end);
+    return lastDay > Math.floor(start / MINUTES_PER_DAY) ? formatLocalDate(lastDay) : null;
 }
 
 function toDefinition(
     labels: NoteLabels, reminder: ParsedReminder, settings: DefinitionSettings
 ): ReminderDefinition {
     const { noteId } = labels;
-    const { times, rule } = reminder;
+    const { times, rule, edge } = reminder;
     const start = formatLocalDateTime(times.start, !times.isAllDay);
     const key = getReminderKey({
         anchorId: reminder.anchorId, start, recurrence: reminder.recurrence,
-        leadTime: reminder.leadTime
+        leadTime: reminder.leadTime, end: edge === "end" ? getEndAnchor(times) : null
     });
     let lastOccurrence: number | undefined;
 
@@ -459,14 +578,18 @@ function toDefinition(
         schedule: {
             start: times.start,
             isAllDay: times.isAllDay,
-            end: times.end,
+            // A start without a time ends at the midnight after its last day, whatever its end time.
+            end: times.isAllDay && times.end !== null
+                ? (getLastDay(times.end) + 1) * MINUTES_PER_DAY
+                : times.end,
             rule,
             // Stepped to at the first read: a search reads it only for a range that can pass it.
             get lastOccurrence() {
                 lastOccurrence ??= rule ? lastOccurrences.get(rule, times.start) : times.start;
                 return lastOccurrence;
             },
-            leadTime: reminder.leadTime
+            leadTime: reminder.leadTime,
+            edge
         },
         recurrence: reminder.recurrence,
         snooze: reminder.snooze,
@@ -475,6 +598,10 @@ function toDefinition(
         description: reminder.description,
         group: labels.first.get("notificationGroup")?.attribute.value || null,
         anchorId: reminder.anchorId,
+        edge,
+        priority: reminder.priority,
+        hasEndNotification: reminder.hasEndNotification,
+        notices: reminder.notices,
         effectiveSinceMs: getEffectiveSince(labels, reminder),
         // Hashed when read, since only the answer routes read it.
         get revision() {
@@ -487,7 +614,8 @@ function toDefinition(
 /**
  * The newest date among the rows that make a reminder apply (design 6.1): its own rows, every
  * `template` and `inherit` relation of the walk, and the times of the activation records of its
- * kinds. A row's date is the date of the way that carried it first.
+ * kinds. A row's date is the date of the way that carried it first. A record of the kind `start`
+ * or `end` counts for the longhand notifications of that edge.
  */
 function getEffectiveSince(labels: NoteLabels, reminder: ParsedReminder) {
     const isLonghand = reminder.shorthandAttributeId === null;
@@ -503,6 +631,7 @@ function getEffectiveSince(labels: NoteLabels, reminder: ParsedReminder) {
             : null;
         const isCounted = record?.kind === "all"
             || (record?.kind === "longhand" && isLonghand)
+            || (record?.kind === reminder.edge && isLonghand)
             || (record?.kind === "self" && attribute.noteId === labels.noteId);
         if (record && isCounted) {
             sinceMs = Math.max(sinceMs, record.timeMs);
@@ -530,6 +659,11 @@ function readEventLabel(labels: NoteLabels, name: string) {
     }
     const stock = labels.first.get(name);
     return stock?.attribute.value ? { value: stock.attribute.value, rows: [ stock ] } : null;
+}
+
+/** The last day of an event whose start has no time, from its end: the day before that midnight. */
+function getLastDay(end: number) {
+    return Math.floor(end / MINUTES_PER_DAY) - 1;
 }
 
 /** The dates with the hour of each time in two digits. */

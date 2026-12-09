@@ -9,6 +9,11 @@ Each value has a spec with fixed inputs and fixed expected outputs (`identity.sp
 `tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `marks.spec.ts`, `schedule.spec.ts`,
 `label_order.spec.ts`); a change that fails one is a protocol change, not a spec to update.
 
+The Developer Guide publishes these values to other programs: _Interacting with reminders_ (the
+key, the IDs and the tags, with test values that `identity.spec.ts` fixes too) and _Reminders in
+the sync protocol_ (the three service labels, their computed IDs and their merge). A change of a
+value updates those pages in the same change.
+
 The schedule and the walk are contracts too: see
 [definitions-and-schedule.md](definitions-and-schedule.md).
 
@@ -16,7 +21,7 @@ The schedule and the walk are contracts too: see
 
 | What | Name |
 | --- | --- |
-| Grant labels | `reminder`, `reminder:notifyInAdvance`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`) |
+| Grant labels | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` (`REMINDER_GRANT_LABELS`) |
 | Service labels | `reminder:state`, `reminder:activated`, `reminder:mark` (`REMINDER_SERVICE_LABELS`; `STATE_LABEL`, `RECORD_LABEL`, `MARK_LABEL`) |
 | Producer | `{ kind: "built-in", name: "trilium:reminders" }` (`REMINDER_PRODUCER` in `payload.ts`) |
 | Handler and actions | `trilium:reminders` (`REMINDER_HANDLER`); `snooze`, `dismiss` (`REMINDER_ACTIONS`) |
@@ -38,12 +43,15 @@ The schedule and the walk are contracts too: see
 
 ## The key and the IDs
 
-`identity.ts`. Each is `hashedBlobId(JSON.stringify(array))`, 20 letters and digits, so no value
-can run into its neighbor:
+`identity.ts` (`getReminderKey()`, `getReminderNotificationId()`, `getStateAttributeId()`,
+`getActivationAttributeId()`, `getMarkAttributeId()`). Each is
+`hashedBlobId(JSON.stringify(array))`, 20 letters and digits, so no value can run into its
+neighbor:
 
 ```
 key             = first 12 characters of
-                  hash([ "v1", anchorId ?? "", start, rule, leadTime ])
+                  hash([ "v1", anchorId ?? "", start, rule, leadTime ])               edge start
+                  hash([ "v1", anchorId ?? "", start, rule, leadTime, "end", end ])   edge end
 notification ID = "trilium:reminders:" + hash([ "v1", noteId, key, zone, allDayTime ?? "" ])
 state ID        = hash([ "v1", "reminder:state", noteId, key ])
 record ID       = hash([ "v1", "reminder:activated", noteId, kind, isInheritable ])
@@ -55,20 +63,50 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
 | `anchorId` | as the shorthand's `anchorId=` gives it, `""` without one |
 | `start`, `occurrence` | `2026-12-16` or `2026-12-16T09:00`, as `formatLocalDateTime()` writes it: an hour typed with one digit gets its zero |
 | `rule` | the rule line trimmed and in upper case, `""` without one |
-| `leadTime` | as `formatReminderDuration()` writes it: `0m`, `1d`, `1d30m` |
+| `leadTime` | as `formatReminderDuration()` writes it: `0m`, `1d`, `1d30m`; `on` is `0m` |
+| `end` | the anchor of the end of the first occurrence, without the all-day time: `2027-03-16T11:30` for a start with a time, the last day `2027-03-18` for one without (`getEndAnchor()` of `definitions.ts`) |
 | `zone` | `reminderTimeZone` as stored |
 | `allDayTime` | `reminderAllDayTime` as stored, for a start without a time; `null` (hashed as `""`) for a start with one |
-| `kind`, `isInheritable` | `longhand`, `all` or `self`; a JSON boolean |
+| `kind`, `isInheritable` | `longhand`, `all`, `self`, `start` or `end`; a JSON boolean |
 | `line` | the nine base-36 digits of `formatTimeKey()` |
 | `mark` | `seen` or `read` |
 
 - **The key is what decides when a reminder notifies.** Editing the description, the snooze or
   the flags keeps it; editing the start, the rule, the lead time or the anchor makes a new
   reminder. The old key's state then stops counting, and its card is found without its reminder.
+  The priority is not in the key either: a change of it gives no new reminder and withdraws no
+  card.
+- **`1d` and `24h` are two reminders.** A day of a lead time is a calendar day in the reminder
+  zone and an hour is real time, so the two keys differ, and across a change of the clock the due
+  times differ by an hour. The fields of the methods of scripts count both as 1,440 minutes
+  (`reminderDurationToMinutes()`), so an object read back cannot tell them apart: the AI tools
+  mark a reminder whose lead time or snooze has a day or more in hours and minutes as not copyable
+  (`isCopyable`).
+- **`anchorId=` separates two reminders that would share a key**: two shorthand labels with one
+  start, rule and lead time, or a shorthand beside the longhand, which wins a shared key
+  ([definitions-and-schedule.md](definitions-and-schedule.md), "One reminder per key"). The fields
+  of the methods of scripts have no `anchorId`, though the `definition` text keeps it. The User
+  Guide leaves it out; the Developer Guide describes it.
+- **The key of the edge `end` hashes the end**, since the end decides when that notification
+  comes: an event made longer after its "Ends at" card was dismissed notifies again at its new end.
+  A change of the end leaves the key of the edge `start` as it is, and the keys of milestone 1 do
+  not move. The two arrays differ in length, so no definition of one edge has the key of the
+  other. Two ends with one anchor give one key: `2027-03-16 -> 2027-03-18` and
+  `2027-03-16 -> 2027-03-18 17:00` both hash `2027-03-18`. `identity.spec.ts` fixes
+  `9MjwJ3tk1lDC` for `2027-03-16T10:00` to `2027-03-16T11:30` without a lead time, and
+  `1I1UqiwnmF41` for `2027-01-01` to `2027-12-31` with `30d`.
+- **The occurrence that a tag and a state name is the start of the occurrence** for both edges, so
+  the notification ID, the tags and the IDs of the state and of the marks keep their formulas.
 - **The zone and the all-day time are in the notification ID**, as stored. Changing the zone gives
   every reminder a new ID, and changing the all-day time every reminder without a time: the old
   cards are withdrawn (a change of an option) and the occurrences raise under the new IDs. A value
   rewritten without a change of meaning (`9:00` for `09:00`) does the same.
+- **The due time depends on the time-zone data of the runtime** (Node's or the browser's). Where
+  the data of two devices differ, for example after a country changed its rules, they raise one
+  occurrence at two instants: two generations of one ID. After a sync the later one stays on every
+  device, a Dismiss of either covers the occurrence on both, and a snooze covers the other only
+  when it ends after it. `scenarios.spec.ts` (case 48) fixes this with `withOtherZoneData()`. No
+  rule can assume one `raisedAt` per occurrence across devices.
 - The notification ID has 38 characters, of the 100 that an ID can hold. The routes check
   `^trilium:reminders:[A-Za-z0-9]{20}$`.
 
@@ -181,6 +219,10 @@ pair, which goes by the date rule as before. A deletion on either side always go
 - The new date can lie ahead of this clock. Until the clock reaches it, the date rule lets every
   incoming change of the row win here, which changes nothing for the values, since steps 1 to 4
   decide by them.
+- **Every instance must end with the same value.** The rows are hashed like any attribute, so a
+  merge that leaves two instances with different values fails the content check of their sector:
+  sync sends the sector again, up to three times in a run (`MAX_SECTOR_RESYNC_ATTEMPTS` of
+  `sync.ts`), then reports a divergence that it cannot resolve.
 
 ## The activation record
 
@@ -189,16 +231,18 @@ position 0:
 
 ```
 value = kind " " time
-kind  = "longhand" | "all" | "self"
+kind  = "longhand" | "all" | "self" | "start" | "end"
 time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the row)
 ```
 
 | Removed row | Kind | Inheritable |
 | --- | --- | --- |
 | `#reminder=off` (any case, trimmed) | `longhand` | as the label |
+| `#reminder:notifyBeforeStart` or `#reminder:notifyInAdvance` whose value reads as `off` (class `start-off`) | `start` | as the label |
+| `#reminder:notifyBeforeEnd` whose value reads as `off` (class `end-off`) | `end` | as the label |
 | `#archived` | `all` | as the label |
 | `#template` | `self` | no |
-| `~template` or `~inherit` | what the old target gave its takers: `longhand` for an opt-out, `all` for `#archived`, the kind of an activation record that it brought (`self` left out); none when it gave none | when the relation was, or when an attribute of that kind that the target gave is |
+| `~template` or `~inherit` | what the old target gave its takers: `longhand` for an opt-out, `start` or `end` for an `off` of an edge, `all` for `#archived`, the kind of an activation record that it brought (`self` left out); none when it gave none | when the relation was, or when an attribute of that kind that the target gave is |
 | `~template` or `~inherit` to a target that the walk does not read | `all` | yes |
 
 - **A row is removed** when it was a live row of the table and the write leaves no row of the same
@@ -222,7 +266,18 @@ time  = YYYY-MM-DDTHH:mm:ss.SSSZ       (the date of the write that removed the r
 - **It throws only when the database fails.** A throw fails the caller's write, or the sync batch
   on every receiver of the row, again at every run.
 - **Where it counts** (`getEffectiveSince()` of `definitions.ts`): `all` for every reminder of the
-  notes it reaches, `longhand` for their longhand reminders, `self` only on its own note. Only a
+  notes it reaches, `longhand` for their longhand reminders of both edges, `start` and `end` for
+  their longhand reminders of that edge alone, `self` only on its own note. The record of one edge
+  must not date the other: a notification about the start that still waits would be dropped by
+  rule 1 when an `off` of the end goes. `identity.spec.ts` fixes the record IDs of the two new
+  kinds (`g0GQB3mCVxmMG4buTUK6` for `start`, inheritable, and `RRTSXXpYXKp8c1FRXOJX` for `end`,
+  not inheritable, on `johnSmith001`); those of the three older kinds do not move.
+- **The classes are apart** (`off`, `start-off`, `end-off`), so `isKept()` counts a rename from
+  one to another as a removal. A label edited from `off` to another value is the notice label of
+  the definition, so its new date is in `datedRows`; the record written all the same changes
+  nothing. A shorthand needs no record: its items are in its own label.
+- A build from before milestone 1.1 reads a record of the kind `start` or `end` as a value that
+  does not count (`parseActivationRecord()` returns `null`). Only a
   record under its computed ID on its own owner counts (`readActivationRecord()`).
 - **Sync merges records by their time** (`compareRecords()`: the later time, then the value as
   text), with the steps of the state merge. The date rule alone would let an instance that applied

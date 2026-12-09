@@ -9,6 +9,7 @@
  */
 
 import {
+    compareText,
     isReminderGrantLabel,
     isReminderServiceLabel,
     NOTIFICATION_LIVE_LIMIT,
@@ -86,8 +87,8 @@ import {
 import { isCardHeld, isReminderCategoryOff } from "./index.js";
 import { AnswerBudget } from "./limits.js";
 import { removeStateAndMarks } from "./marks.js";
-import { buildLiveCard, describeAnswer, REMINDER_PRODUCER } from "./payload.js";
-import { getReminderSchedule } from "./schedule.js";
+import { buildLiveCard, describeAnswer, REMINDER_PRODUCER, toLiveCard } from "./payload.js";
+import { getDueTime, getReminderSchedule } from "./schedule.js";
 import {
     formatReminderState,
     isCardCovered,
@@ -248,7 +249,9 @@ export function readCard(
         snooze: formatReminderDuration(readSnooze(found)),
         asksForReschedule: !!found && asksForReschedule(found),
         isEntryDate: found?.definition.shorthandAttributeId === null,
-        ...(found ? { start: toAnswerStart(found.definition.start) } : {}),
+        ...(found ? {
+            start: toAnswerStart(found.definition.start), notifyBefore: found.definition.edge
+        } : {}),
         zone: readStoredOption("reminderTimeZone")
     };
 }
@@ -759,25 +762,34 @@ function isSameTimes(actual: EventDates, expected: EventDates) {
 
 /**
  * Whether the reminders read over the planned labels keep what the note has: no fault that it does
- * not have now, as many longhand and shorthand reminders, and the answered reminder at the start.
+ * not have now, as many longhand and shorthand reminders, each reminder of the moved source with
+ * its edge and its lead time at the new start, and each key of another source with its owner.
  */
 function keepsReminders({ definition, note }: FoundReminder, after: NoteReminders, start: string) {
+    const source = definition.shorthandAttributeId;
     const isLonghand = ({ shorthandAttributeId }: ReminderDefinition) =>
         shorthandAttributeId === null;
     const countLonghand = (reminders: ReminderDefinition[]) => reminders.filter(isLonghand).length;
     const countFaults = (read: NoteReminders, code: string) =>
         read.faults.filter((fault) => fault.code === code).length;
+    const describe = ({ edge, schedule }: ReminderDefinition) =>
+        `${edge} ${formatReminderDuration(schedule.leadTime)}`;
 
-    const { leadTime } = definition.schedule;
-    const moved = after.reminders.find((reminder) => (definition.shorthandAttributeId === null
-        ? isLonghand(reminder) && reminder.schedule.leadTime.days === leadTime.days
-            && reminder.schedule.leadTime.minutes === leadTime.minutes
-        : reminder.shorthandAttributeId === definition.shorthandAttributeId));
+    const isMovedWhole = note.reminders
+        .filter(({ shorthandAttributeId }) => shorthandAttributeId === source)
+        .every((reminder) => after.reminders.some((moved) =>
+            moved.shorthandAttributeId === source && describe(moved) === describe(reminder)
+            && moved.start === start));
+    const owners = new Map(after.reminders.map(({ key, shorthandAttributeId }) =>
+        [ key, shorthandAttributeId ]));
+    const keepsOwners = note.reminders
+        .filter(({ shorthandAttributeId }) => shorthandAttributeId !== source)
+        .every(({ key, shorthandAttributeId }) => owners.get(key) === shorthandAttributeId);
     return [ "unreadable", "unsupported" ].every((code) =>
         countFaults(after, code) <= countFaults(note, code))
         && after.reminders.length === note.reminders.length
         && countLonghand(after.reminders) === countLonghand(note.reminders)
-        && moved?.start === start;
+        && isMovedWhole && keepsOwners;
 }
 
 /**
@@ -853,28 +865,46 @@ function describeReturn(
     if (occurrence === null) {
         return "";
     }
-    const { start, end, isAllDay } = definition.schedule;
-    return buildLiveCard({
+    return buildLiveCard(toLiveCard(definition, {
         id: definition.notificationId,
         raisedAtMs: answer.untilMs,
         tag: { form: "return", key: answer.key, occurrence: answer.occurrence, atMs: answer.atMs },
-        noteId: definition.noteId,
         note: readCardNote(definition.noteId),
-        description: definition.description,
-        group: definition.group,
-        occurrence,
-        durationMinutes: end === null ? null : end - start,
-        isAllDay
-    }, readTextSettings()).description;
+        occurrence
+    }), readTextSettings()).description;
 }
 
 /**
  * Whether a Dismiss takes a new date (design 6.4): the reminder has `askForReschedule` and does not
- * repeat, and the dates of a calendar entry are its own.
+ * repeat, the dates of a calendar entry are its own, and it is scheduled last in its source.
  */
-function asksForReschedule({ definition, list }: FoundReminder) {
+function asksForReschedule(found: FoundReminder) {
+    const { definition, list } = found;
     return definition.asksForReschedule && definition.recurrence === null
-        && (definition.shorthandAttributeId !== null || !hasSharedDates(definition.noteId, list));
+        && (definition.shorthandAttributeId !== null || !hasSharedDates(definition.noteId, list))
+        && isScheduledLast(found);
+}
+
+/**
+ * Whether a reminder is the one that its source schedules last, where the source notifies about
+ * the start and about the end: by the due time, then the end after the start, then the key. In a
+ * source of one edge, every reminder is.
+ */
+function isScheduledLast({ definition, note }: FoundReminder) {
+    const source = note.reminders.filter(({ shorthandAttributeId }) =>
+        shorthandAttributeId === definition.shorthandAttributeId);
+    if (source.every(({ edge }) => edge === definition.edge)) {
+        return true;
+    }
+    const context = {
+        zone: readZone(), allDayTime: readAllDayTime(readStoredOption("reminderAllDayTime"))
+    };
+    const dueOf = (reminder: ReminderDefinition) =>
+        getDueTime(reminder.schedule, reminder.schedule.start, context);
+    const isEnd = (reminder: ReminderDefinition) => Number(reminder.edge === "end");
+    const ordered = [ ...source ].sort((a, b) => dueOf(a) - dueOf(b) || isEnd(a) - isEnd(b)
+        || compareText(a.key, b.key));
+    return ordered[ordered.length - 1].key === definition.key;
 }
 
 /**

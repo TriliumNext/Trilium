@@ -17,6 +17,9 @@ export interface ReminderDuration {
 /** A lead time can be zero; a snooze lasts at least a minute. */
 export type ReminderDurationKind = "lead" | "snooze";
 
+/** When a notification about the start or the end comes: a lead time, or `off` for none. */
+export type ReminderNotice = "off" | ReminderDuration;
+
 /** The longest duration of either kind, in days. */
 export const REMINDER_DURATION_MAX_DAYS = 366;
 
@@ -79,6 +82,18 @@ export function parseReminderDuration(
         return null;
     }
     return { days, minutes };
+}
+
+/**
+ * Reads a notice: `on`, a lead time of zero, `off`, or a lead time. Letters in any case, trimmed.
+ * Returns `null` for any other text.
+ */
+export function parseReminderNotice(text: string): ReminderNotice | null {
+    const value = text.trim().toLowerCase();
+    if (value === "on") {
+        return { days: 0, minutes: 0 };
+    }
+    return value === "off" ? "off" : parseReminderDuration(value, "lead");
 }
 
 /** Writes a duration as days and minutes: `0m`, `1d`, `90m`, `1d30m`. */

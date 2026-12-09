@@ -1,7 +1,7 @@
 # Channel scripts: forwarding with a backend or a frontend script
 
 A script channel is a code note that owns `#notificationChannel`. Once the user enables it, Trilium
-runs it once for each `high` notification it forwards, with the notification in `api.notification`.
+runs it once for each notification it forwards, with the notification in `api.notification`.
 A backend channel runs on the server side of the forwarding instance; a frontend channel runs in
 the open windows of every device. The rules are in
 `packages/trilium-core/src/services/notifications/channels/` (`script_channels.ts`, `catalog.ts`,
@@ -9,9 +9,12 @@ the open windows of every device. The rules are in
 
 ## What a channel forwards, and when
 
-- **Only `high` notifications**, while they are current: not dismissed, not dated ahead, and less
-  than 23 hours past their `raisedAt`. The notices that channels raise about themselves are
-  `medium`, so they are never forwarded.
+- **Only `high` notifications and reminders**, while they are current: not dismissed, not dated
+  ahead, and less than 23 hours past their `raisedAt`. A reminder is a `persistent` notification
+  of the category `reminder`, forwarded at any level, from any producer (`isForwarded()` of
+  `forwarder.ts`). The entries that replace an answered reminder card and the reminder notices are
+  `standard` and `low`, so they are not forwarded. The notices that channels raise about
+  themselves are `medium` and `standard`, so they are never forwarded either.
 - A **delivery** is written for each such generation and each enabled channel: when the generation
   is stored or arrives by sync, when a channel is enabled, at start, and when forwarding resumes.
 - It is **due at `raisedAt` plus the channel's grace time**, and waits until sync has been quiet
@@ -59,7 +62,7 @@ dropped; an HTML child adds markup only.
 | `title` | always text: the notification's title, else its note's title (not for a sensitive notification or a protected note), else a generic title of the category, in the language of the instance that forwards |
 | `description` | absent when empty |
 | `category` | `general`, `reminder`, `security` or `softwareUpdate` |
-| `attentionLevel` | `high` |
+| `attentionLevel` | `high`, or for a reminder `low`, `medium` or `high` |
 | `raisedAt` | `YYYY-MM-DD HH:mm:ss.SSSZ` |
 | `noteId` | the notification's `noteId`; absent for a sensitive notification, and for one with only a `link` |
 
@@ -236,8 +239,8 @@ export default function ReceiverSettings({ settings, onChange }) {
 - With a grace time above zero, a notification that the user sees or reads in Trilium before the
   first attempt is skipped as `marked`. Zero sends at once, also what was seen or read. A mark
   through ETAPI counts the same.
-- **Enabling a channel forwards the recent backlog**: every `high` notification of the last 23
-  hours that is still shown gets a delivery. With a grace time above zero the seen and read ones
+- **Enabling a channel forwards the recent backlog**: every `high` notification and reminder of
+  the last 23 hours that is still shown gets a delivery. With a grace time above zero the seen and read ones
   end as marked and the unread ones go out, within the budget; with zero, all of them go out.
 - A notification raised with an old `raisedAt` is due at once, since its grace time already
   passed, or never, when it is older than 23 hours.
@@ -251,8 +254,8 @@ export default function ReceiverSettings({ settings, onChange }) {
   the in-app AI can neither read nor change a channel.
 - **Do not give a channel note `#run` labels or event relations.** They run it as an ordinary
   script too, where `api.notification` is `undefined`.
-- **Do not raise `high` notifications from a channel script**: each one is forwarded again,
-  through every channel. The budget slows such a loop; it does not stop it.
+- **Do not raise `high` notifications or persistent reminders from a channel script**: each one
+  is forwarded again, through every channel. The budget slows such a loop; it does not stop it.
 
 ## Example: a backend channel
 
@@ -313,6 +316,7 @@ new Notification(title, { body: description ?? "", tag: key });
   character outside `[A-Za-z0-9_]` is dropped, non-ASCII letters included.
 - **A channel that sends every notification twice** is usually a frontend channel open in two
   browser profiles or on two devices: use the key, or make it a backend channel.
-- **A channel that sends nothing**: check that the notification is `high`, its category is on,
+- **A channel that sends nothing**: check that the notification is `high` or a persistent
+  reminder, its category is on,
   its grace time passed without the user seeing it, the instance is not paused, and, for a
   backend channel, that this is the forwarding instance with backend scripting on.

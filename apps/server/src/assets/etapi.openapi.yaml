@@ -1741,8 +1741,9 @@ paths:
                   in: query
                   required: false
                   description: |
-                      set to 'true' to also find a reminder at the time at which its notification
-                      comes, which is earlier than its date for a reminder with a lead time
+                      set to 'true' to also find a reminder at the calculated time of each of its
+                      notifications: the start minus the lead time of the notification about the
+                      start, and the end minus the lead time of the notification about the end
                   schema:
                       type: boolean
                       default: false
@@ -2595,7 +2596,7 @@ components:
                     description: Plain text, which can have line breaks.
                 icon:
                     type: string
-                    description: An icon class. By default, the icon of the category.
+                    description: An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note.
                     example: bx bx-calendar
                 noteId:
                     $ref: "#/components/schemas/EntityId"
@@ -2619,7 +2620,7 @@ components:
                     type: string
                     enum: [low, medium, high]
                     default: medium
-                    description: low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it.
+                    description: low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level.
                 progress:
                     type: number
                     description: From 0 to 1. A negative value shows a moving bar.
@@ -2770,7 +2771,7 @@ components:
                     example: 10m
                 asksForReschedule:
                     type: boolean
-                    description: whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not
+                    description: whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one
                 isEntryDate:
                     type: boolean
                     description: whether the date is the one of a calendar entry, which a new start moves with all of its reminders
@@ -2779,6 +2780,10 @@ components:
                     description: the start of the reminder, left out while the instance does not have the reminder
                     pattern: '[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?'
                     example: 2026-12-14 09:00
+                notifyBefore:
+                    type: string
+                    enum: [start, end]
+                    description: whether the notification is about the start or the end of the event, left out while the instance does not have the reminder
                 zone:
                     type: string
                     description: the time zone of the reminders
@@ -2793,15 +2798,19 @@ components:
                         $ref: "#/components/schemas/Reminder"
         Reminder:
             type: object
-            description: a reminder of a note; a field that the reminder does not set is left out
-            required: [noteId, definition, startDate]
+            description: one notification of a reminder of a note, about its start or its end; a reminder that notifies about both is two of them. The fields are those of the label as written, without an option that the reminder ignores, and a field at its default is left out
+            required: [noteId, definition, notifyBefore, startDate]
             properties:
                 noteId:
                     $ref: "#/components/schemas/EntityId"
                 definition:
                     type: string
                     description: "the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value"
-                    example: "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist"
+                    example: "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist"
+                notifyBefore:
+                    type: string
+                    enum: [start, end]
+                    description: whether the notification is about the start or the end of the event
                 startDate:
                     type: string
                     description: the date of the reminder, as its label writes it; for a repeating reminder, its first date
@@ -2823,10 +2832,24 @@ components:
                 description:
                     type: string
                     description: the text of the notification
-                notifyInAdvanceMinutes:
-                    type: integer
-                    description: how many minutes before the start the notification comes; each 1,440 minutes count as one calendar day
+                notifyBeforeStartMinutes:
+                    oneOf:
+                        - type: integer
+                        - type: boolean
+                          enum: [false]
+                    description: how many minutes before the start the notification about the start comes, each 1,440 minutes counted as one calendar day; false for no notification about the start, left out for the start itself
                     example: 30
+                notifyBeforeEndMinutes:
+                    oneOf:
+                        - type: integer
+                        - type: boolean
+                          enum: [false]
+                    description: how many minutes before the end the notification about the end comes, 0 for the end itself; left out for no notification about the end
+                    example: 10
+                priority:
+                    type: string
+                    enum: [low, high]
+                    description: the attention level of the notifications, left out for medium
                 snoozeMinutes:
                     type: integer
                     description: how many minutes the Snooze button suggests
@@ -2853,11 +2876,11 @@ components:
                     example: "14:30"
                 notifyDate:
                     type: string
-                    description: the date on which the notification is calculated to come
+                    description: the date on which the notification of this result, about the start or the end, is calculated to come
                     example: "2027-03-16"
                 notifyTime:
                     type: string
-                    description: the time at which the notification is calculated to come
+                    description: the time at which the notification of this result is calculated to come
                     example: "14:00"
                 isDismissed:
                     type: boolean

@@ -124,7 +124,7 @@ This is a transient notification: it shows an operation while it runs, and it is
 | --- | --- |
 | `title` | The title. It can be left out when `noteId` is set: the title of the note shows instead. |
 | `description` | A longer text under the title. |
-| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the category. |
+| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the note when `noteId` or `link` is set, and the icon of the category otherwise. |
 | `noteId` | The note the notification is about. A click opens it. |
 | `link` | A place inside a note, as an internal link such as `#root/abc123?block=xyz`. Use it instead of `noteId`. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |
@@ -142,6 +142,8 @@ The attention level decides how loud a notification is:
 *   `low`: it only counts on the bell.
 *   `medium`: a toast for 10 seconds, and a sound.
 *   `high`: a toast with no timer, which closes when the user closes it or reads the notification, a sound, and the enabled <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward it.
+
+The channels also forward a persistent notification of the `reminder` category, whatever its attention level.
 
 The user's settings come first: _Silent_ pauses toasts and sounds, and _Sound alerts_ turns the sound off. Generally, keep `high` for what really needs attention, since it can reach the user's phone.
 
@@ -409,7 +411,7 @@ api.notifications.create({ title: "The report is ready" })
 
 ## Writing a channel script
 
-A channel script forwards high-priority notifications to a place of your choice. It is a JavaScript note with the `#notificationChannel` label, which the user enables in the settings (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>).
+A channel script forwards high-priority notifications and reminders to a place of your choice. It is a JavaScript note with the `#notificationChannel` label, which the user enables in the settings (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a>).
 
 Trilium runs the script once for each notification it forwards, with three extra fields in `api`:
 

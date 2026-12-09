@@ -4,6 +4,7 @@ import {
     formatReminderDuration,
     minutesToReminderDuration,
     parseReminderDuration,
+    parseReminderNotice,
     type ReminderDuration,
     reminderDurationToMinutes
 } from "./durations.js";
@@ -41,6 +42,22 @@ describe("parseReminderDuration", () => {
         expect(parseReminderDuration("0m", "lead")).toEqual({ days: 0, minutes: 0 });
         expect(parseReminderDuration("0m", "snooze")).toBeNull();
         expect(parseReminderDuration("1m", "snooze")).toEqual({ days: 0, minutes: 1 });
+    });
+});
+
+describe("parseReminderNotice", () => {
+    it("reads on as a lead time of zero, off, and a lead time, in any case and trimmed", () => {
+        expect(parseReminderNotice("on")).toEqual({ days: 0, minutes: 0 });
+        expect(parseReminderNotice("ON")).toEqual({ days: 0, minutes: 0 });
+        expect(parseReminderNotice(" Off ")).toBe("off");
+        expect(parseReminderNotice("0m")).toEqual({ days: 0, minutes: 0 });
+        expect(parseReminderNotice("1d12h")).toEqual({ days: 1, minutes: 720 });
+    });
+
+    it("refuses an empty text, the words of a flag, and a lead time past 366 days", () => {
+        for (const text of [ "", "  ", "true", "false", "yes", "no", "onn", "367d" ]) {
+            expect(parseReminderNotice(text), text).toBeNull();
+        }
     });
 });
 

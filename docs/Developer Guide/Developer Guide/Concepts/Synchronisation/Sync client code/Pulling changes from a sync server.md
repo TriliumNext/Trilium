@@ -408,7 +408,7 @@ The code comes from the example program of <a class="reference-link" href="../Sy
 
 1.  `TABLES` lists the tables that the program stores. A change of another table goes to `keepOtherChange()`, which keeps what the program needs from it.
 2.  The same `changeId` as the local entity change means that the change is already applied, so it is skipped.
-3.  `applyNotificationRules()` applies the rules of the notification tables that come before the dates. A client that stores other tables adds their rules here, such as the rules of the options and of the reminder labels.
+3.  `applyNotificationRules()` applies the rules of the notification tables that come before the dates. A client that stores other tables adds their rules here, such as the rules of the options and of the reminder labels, described in <a class="reference-link" href="../Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>.
 4.  The [later change wins](#the-later-change-wins). When the local change wins and differs, the program records it again. Its next push then sends it to the other devices.
 5.  The row is stored together with its entity change. An erased row is deleted.
 

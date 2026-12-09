@@ -1614,13 +1614,27 @@ describe("EditLinkBalloon", () => {
     });
 
     it("takes the focus from a modal around the editor", async () => {
-        renderInto(
+        const host = renderInto(
             <Modal className="host-modal" size="md" show onHidden={() => {}}><input /></Modal>
         );
+        const hostModal = document.querySelector(".host-modal");
+        if (!hostModal) throw new Error("The host modal did not render.");
+        const shown = new Promise((resolve) => {
+            hostModal.addEventListener("shown.bs.modal", resolve, { once: true });
+        });
         await vi.waitFor(() => expect(document.querySelector(".host-modal.show")).not.toBeNull());
 
         const form = await show({ target: "url" });
         expect(document.activeElement).toBe(form.querySelector(".edit-link-url input"));
+
+        // Bootstrap focuses the modal once it has opened, and `Modal` restores the focus once it
+        // has closed, so both run here rather than in a later test.
+        await shown;
+        const hidden = new Promise((resolve) => {
+            hostModal.addEventListener("hidden.bs.modal", resolve, { once: true });
+        });
+        await act(async () => render(null, host));
+        await hidden;
     });
 
     it("pastes the clipboard over the address, selects it and applies it", async () => {

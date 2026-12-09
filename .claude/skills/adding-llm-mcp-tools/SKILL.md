@@ -83,6 +83,8 @@ Skipping these lets the LLM corrupt protected or system notes. Apply in this ord
 
 `PROTECTED_SYSTEM_NOTES` lives in `helpers.ts:19` = `new Set(["root", "_hidden", "_share", "_lbRoot", "_globalNoteMap"])`. For attribute writes, also guard `attributeService.isAttributeDangerous(type, name)` and (for relations) a missing target note (`attribute_tools.ts:75`).
 
+The labels of reminders need more than `isAttributeDangerous()`, which covers the grant labels but not the service labels. Refuse a name for which `isReminderServiceLabel()` holds (`reminder:state`, `reminder:activated`, `reminder:mark`): only the reminder code writes them, and `BAttribute.save()` throws for them inside the tool's transaction. Save a grant label (`isReminderGrantLabel()`: `#reminder` and its parameters) disabled beside the active ones, as `set_attribute` does, and never delete one: a model arms and removes reminders only through `reminder_tools.ts`. Background: the `developing-reminders` skill, `references/guards.md`.
+
 **Mirror ETAPI's field choices, but never import its mappers.** A tool that returns a note should
 pick the same fields ETAPI's response does, so the two surfaces describe an entity the same way —
 but inline that mapping in the tool. This used to be a discipline; since the tools moved into

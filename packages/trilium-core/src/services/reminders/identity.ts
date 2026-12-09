@@ -17,8 +17,11 @@ import { hashedBlobId } from "../utils/index.js";
 
 const KEY_LENGTH = 12;
 
-/** What an activation record kept off (design 6.1). */
-export type ActivationKind = "longhand" | "all" | "self";
+/**
+ * What an activation record kept off (design 6.1). `start` and `end` are the longhand
+ * notifications of one edge, kept off by an `off` notice label.
+ */
+export type ActivationKind = "longhand" | "all" | "self" | "start" | "end";
 
 /** The mark of a withdrawn card that a mark label keeps (design 6.6). */
 export type ReminderMarkKind = "seen" | "read";
@@ -30,6 +33,11 @@ export interface ReminderKeyInput {
     /** The rule line as written, or `null`. */
     recurrence: string | null;
     leadTime: ReminderDuration;
+    /**
+     * The anchor of a notification about the end, `null` for one about the start:
+     * `YYYY-MM-DDTHH:mm`, or the last day `YYYY-MM-DD` for a start without a time.
+     */
+    end: string | null;
 }
 
 export interface ReminderNotificationIdInput {
@@ -41,13 +49,19 @@ export interface ReminderNotificationIdInput {
     allDayTime: string | null;
 }
 
-/** The key of a reminder: what decides when it notifies. 12 letters and digits. */
+/**
+ * The key of a reminder: what decides when it notifies. 12 letters and digits. A notification
+ * about the end also hashes its anchor, so its array is longer than that of any start.
+ */
 export function getReminderKey(
-    { anchorId, start, recurrence, leadTime }: ReminderKeyInput
+    { anchorId, start, recurrence, leadTime, end }: ReminderKeyInput
 ): string {
     const rule = recurrence?.trim().toUpperCase() ?? "";
-    return hash([ "v1", anchorId ?? "", start, rule, formatReminderDuration(leadTime) ])
-        .substring(0, KEY_LENGTH);
+    const values = [ "v1", anchorId ?? "", start, rule, formatReminderDuration(leadTime) ];
+    if (end !== null) {
+        values.push("end", end);
+    }
+    return hash(values).substring(0, KEY_LENGTH);
 }
 
 /** The ID of the notification of a reminder: `trilium:reminders:` and 20 letters and digits. */

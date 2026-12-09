@@ -2,8 +2,8 @@
 
 A **core channel** has the notifications of an instance as they are now: the view, the transient
 notifications, the counts and the progress. It follows every change, and it marks, dismisses and
-presses. A **plain channel** (webhook, email, script) forwards one `high` notification once, to a
-receiver outside Trilium. The two kinds stay side by side; this file is the first kind. The
+presses. A **plain channel** (webhook, email, script) forwards one `high` notification or
+reminder once, to a receiver outside Trilium. The two kinds stay side by side; this file is the first kind. The
 Developer Guide page _Core notification channels_ is the overview.
 
 Built in today: `trilium:panel` (the bell, the panel, the card, the toasts and the sound of a
@@ -222,9 +222,9 @@ they opened or answered. The default action marks read itself.
 ## `describe()` (window)
 
 `port.describe(notification)` resolves the text of the channel's scope (loading the note
-through froca), the icon, the buttons that a press runs with their `ActionRef` (revision
-included) and the caption each shows, and `isClickable`. The toast uses it; a surface not drawn
-by the panel's components does too.
+through froca), the icon (its own, its note's or its category's), the buttons that a press runs
+with their `ActionRef` (revision included) and the caption each shows, and `isClickable`. The
+toast uses it; a surface not drawn by the panel's components does too.
 
 ## Testing
 

@@ -24,7 +24,7 @@ import {
 import { formatDateTime } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
-import { useNote, useNoteProperty } from "../react/hooks/note";
+import { useNote, useNoteIcon, useNoteProperty } from "../react/hooks/note";
 import { useNotificationPort } from "../react/hooks/notifications";
 import Icon from "../react/Icon";
 import NoteLink from "../react/NoteLink";
@@ -114,6 +114,7 @@ function CardMain({ notification, time, onOpened, children }: CardMainProps) {
     const port = useNotificationPort();
     const note = useNote(getReferencedNoteId(notification), true);
     const noteTitle = useNoteProperty(note, "title");
+    const noteIcon = useNoteIcon(note);
     const { title, description } = getNotificationText(notification, noteTitle);
     const canClick = port.hasDefaultAction(notification);
 
@@ -140,7 +141,10 @@ function CardMain({ notification, time, onOpened, children }: CardMainProps) {
                 }
             } : undefined}
         >
-            <Icon className="notification-card-icon" icon={getNotificationIcon(notification)} />
+            <Icon
+                className="notification-card-icon"
+                icon={getNotificationIcon(notification, noteIcon)}
+            />
             <div className="notification-card-body">
                 <div className="notification-card-heading">
                     <span className="notification-card-title">{markBidiControls(title)}</span>

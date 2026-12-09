@@ -1,3 +1,4 @@
+import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     EVENT_TREE_FIXTURES
 } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
@@ -28,6 +29,7 @@ import {
     type ReminderDefinition
 } from "./definitions.js";
 import {
+    type ActivationKind,
     getActivationAttributeId,
     getReminderKey,
     getReminderNotificationId
@@ -106,7 +108,7 @@ describe("the longhand reminder", () => {
 
         const [ entry ] = read("entry").reminders;
         const key = getReminderKey({ anchorId: null, start: "2026-12-16T09:00",
-            recurrence: "rrule:FREQ=WEEKLY;INTERVAL=2", leadTime: NO_LEAD });
+            recurrence: "rrule:FREQ=WEEKLY;INTERVAL=2", leadTime: NO_LEAD, end: null });
         expect(entry).toMatchObject({
             noteId: "entry",
             key,
@@ -135,16 +137,16 @@ describe("the longhand reminder", () => {
 
     it("gives one reminder per lead time, and a fault for one that cannot be read", () => {
         calendar();
-        makeLabel("calendar", "reminder:notifyInAdvance", "1d", T0, { isInheritable: true });
+        makeLabel("calendar", "reminder:notifyBeforeStart", "1d", T0, { isInheritable: true });
         makeNote("entry", { parents: [ "calendar" ] });
         makeLabel("entry", "startDate", "2026-12-16", T0);
-        makeLabel("entry", "reminder:notifyInAdvance", "0m", T0);
-        makeLabel("entry", "reminder:notifyInAdvance", "2 hours", T1);
-        makeLabel("entry", "reminder:notifyInAdvance", "0m", T0);
+        makeLabel("entry", "reminder:notifyBeforeStart", "0m", T0);
+        makeLabel("entry", "reminder:notifyBeforeStart", "2 hours", T1);
+        makeLabel("entry", "reminder:notifyBeforeStart", "0m", T0);
         makeRelation("entry", "author", "calendar", T3);
         makeNote("plain", { parents: [ "calendar" ] });
         makeLabel("plain", "startDate", "2026-12-16", T0);
-        makeLabel("calendar", "reminder:notifyInAdvance", "soon", T2, { isInheritable: true });
+        makeLabel("calendar", "reminder:notifyBeforeStart", "soon", T2, { isInheritable: true });
 
         const { reminders, faults } = read("entry");
         expect(reminders.map(({ schedule }) => schedule.leadTime)).toEqual([
@@ -232,9 +234,9 @@ describe("shorthand reminders", () => {
         makeNote("parent");
         makeLabel("parent", "reminder", "2026-12-16 09:00", T0, { isInheritable: true });
         makeNote("child", { parents: [ "parent" ] });
-        makeLabel("child", "reminder", "2026-12-17T10:00 -> 11:00 notifyInAdvance=1h snooze=5m "
+        makeLabel("child", "reminder", "2026-12-17T10:00 -> 11:00 notifyBeforeStart=1h snooze=5m "
             + "anchorId=a1 askForReschedule trackOngoingProgress | Call", T0);
-        makeLabel("child", "reminder", "2026-12-17T10:00 notifyInAdvance=1h anchorId=a1", T0);
+        makeLabel("child", "reminder", "2026-12-17T10:00 notifyBeforeStart=1h anchorId=a1", T0);
 
         expect(read("parent").reminders).toHaveLength(1);
         const reminders = read("child").reminders;
@@ -287,6 +289,178 @@ describe("shorthand reminders", () => {
     });
 });
 
+describe("the notifications about the start and the end", () => {
+    it("gives the start at its time without a label, the end nothing, and one per label", () => {
+        calendar();
+        makeNote("entry", { parents: [ "calendar" ] });
+        meeting("entry");
+        expect(edges("entry")).toEqual([ "start 0m" ]);
+
+        makeLabel("entry", "reminder:notifyBeforeEnd", "on", T0);
+        makeLabel("entry", "reminder:notifyBeforeEnd", "10m", T0);
+        makeLabel("entry", "reminder:notifyBeforeStart", "1d", T0);
+        expect(edges("entry")).toEqual([ "start 1d", "end 0m", "end 10m" ]);
+    });
+
+    it("reads the alias and the new name as one list in the order of the walk", () => {
+        calendar();
+        makeLabel("calendar", "reminder:notifyInAdvance", "2d", T0, { isInheritable: true });
+        makeNote("entry", { parents: [ "calendar" ] });
+        makeLabel("entry", "startDate", "2027-03-16", T0);
+        makeLabel("entry", "reminder:notifyInAdvance", "1h", T0);
+        makeLabel("entry", "reminder:notifyBeforeStart", " ", T0);
+        makeLabel("entry", "reminder:notifyBeforeStart", "60m", T0);
+        expect(edges("entry")).toEqual([ "start 60m", "start 0m", "start 2d" ]);
+
+        makeNote("note");
+        makeLabel("note", "reminder", "2027-03-16 notifyInAdvance=1d", T0);
+        makeLabel("note", "reminder", "2027-03-16 notifyBeforeStart=1d | Other", T0);
+        expect(read("note").reminders.map(({ description }) => description)).toEqual([ null ]);
+    });
+
+    it("lets an off of an edge win wherever it comes from, and reads no other label of it", () => {
+        calendar();
+        makeLabel("calendar", "reminder:notifyBeforeEnd", "on", T0, { isInheritable: true });
+        makeNote("ownOff", { parents: [ "calendar" ] });
+        meeting("ownOff");
+        makeLabel("ownOff", "reminder:notifyBeforeEnd", "soon", T1);
+        makeLabel("ownOff", "reminder:notifyBeforeEnd", " OFF ", T0);
+        makeNote("offFirst", { parents: [ "calendar" ] });
+        meeting("offFirst");
+        makeLabel("offFirst", "reminder:notifyBeforeStart", "off", T0);
+        makeLabel("offFirst", "reminder:notifyBeforeStart", "1d", T0);
+        makeNote("folder", { parents: [ "calendar" ] });
+        makeLabel("folder", "reminder:notifyBeforeStart", "off", T0, { isInheritable: true });
+        makeNote("inheritedOff", { parents: [ "folder" ] });
+        meeting("inheritedOff");
+        makeLabel("inheritedOff", "reminder:notifyBeforeStart", "1d", T0);
+        makeNote("pastFifty", { parents: [ "calendar" ] });
+        makeLabel("pastFifty", "startDate", "2027-03-16", T0);
+        for (let minutes = 1; minutes <= MAX_REMINDERS_PER_KIND; minutes++) {
+            makeLabel("pastFifty", "reminder:notifyBeforeStart", `${minutes}m`, T0);
+        }
+        makeLabel("pastFifty", "reminder:notifyBeforeStart", "off", T0);
+
+        expect([ edges("ownOff"), read("ownOff").faults ]).toEqual([ [ "start 0m" ], [] ]);
+        expect(edges("offFirst")).toEqual([ "end 0m" ]);
+        expect(edges("inheritedOff")).toEqual([ "end 0m" ]);
+        expect(read("pastFifty")).toEqual({ reminders: [], faults: [], skipped: null });
+    });
+
+    it("reports a notice that does not read, and reads no label of the end without an end", () => {
+        calendar();
+        makeNote("entry", { parents: [ "calendar" ] });
+        meeting("entry");
+        makeLabel("entry", "reminder:notifyBeforeStart", "soon", T1);
+        makeLabel("entry", "reminder:notifyBeforeEnd", "true", T2);
+        makeLabel("entry", "reminder:notifyBeforeEnd", "5m", T0);
+        makeNote("noEnd", { parents: [ "calendar" ] });
+        makeLabel("noEnd", "startDate", "2027-03-16", T0);
+        makeLabel("noEnd", "startTime", "10:00", T0);
+        makeLabel("noEnd", "reminder:notifyBeforeEnd", "true", T0);
+        makeNote("none", { parents: [ "calendar" ] });
+        makeLabel("none", "startDate", "2027-03-16", T0);
+        makeLabel("none", "reminder:notifyBeforeStart", "off", T0);
+
+        expect(edges("entry")).toEqual([ "end 5m" ]);
+        expect(read("entry").faults).toEqual([
+            { code: "unreadable", writtenAtMs: T1 }, { code: "unreadable", writtenAtMs: T2 }
+        ]);
+        expect([ edges("noEnd"), read("noEnd").faults ]).toEqual([ [ "start 0m" ], [] ]);
+        expect(read("none")).toEqual({ reminders: [], faults: [], skipped: null });
+    });
+
+    it.each([
+        [ "2027-03-16 10:00", null, null ],
+        [ "2027-03-16 10:00 -> 11:30", "2027-03-16T11:30", "2027-03-16T11:30" ],
+        [ "2027-03-16 23:00 -> 01:00", "2027-03-17T01:00", "2027-03-17T01:00" ],
+        [ "2027-03-16 10:00 -> 2027-03-18", "2027-03-19T00:00", "2027-03-19T00:00" ],
+        [ "2027-03-16 10:00 -> 10:00", null, "2027-03-16T10:00" ],
+        [ "2027-03-16", null, "2027-03-17" ],
+        [ "2027-03-16 -> 2027-03-16", null, "2027-03-17" ],
+        [ "2027-03-16 -> 2027-03-18", "2027-03-18", "2027-03-19" ],
+        [ "2027-03-16 -> 2027-03-18 17:00", "2027-03-18", "2027-03-19" ],
+        [ "2027-03-16 -> 17:00", null, "2027-03-17" ]
+    ])("reads %s with the anchor of its end, and the end of both definitions",
+        (dates, anchor, end) => {
+            makeNote("note");
+            makeLabel("note", "reminder", `${dates} notifyBeforeEnd=on`, T0);
+            const reminders = read("note").reminders;
+            const keyOf = (endAnchor: string | null) => getReminderKey({ anchorId: null,
+                start: reminders[0].start, recurrence: null, leadTime: NO_LEAD, end: endAnchor });
+
+            expect(reminders.map(({ key }) => key))
+                .toEqual(anchor ? [ keyOf(null), keyOf(anchor) ] : [ keyOf(null) ]);
+            for (const { schedule } of reminders) {
+                expect(schedule.end).toBe(end === null ? null : local(end));
+            }
+        });
+
+    it("marks both definitions of a source that notifies about the end", () => {
+        const cases: [ string, string[] ][] = [
+            [ "2027-03-16 10:00 -> 11:00 notifyBeforeEnd=10m", [ "start true", "end true" ] ],
+            [ "2027-03-16 10:00 -> 11:00", [ "start false" ] ],
+            [ "2027-03-16 10:00 notifyBeforeEnd=10m", [ "start false" ] ],
+            [ "2027-03-16 10:00 -> 11:00 notifyBeforeStart=off notifyBeforeEnd", [ "end true" ] ],
+            [ "2027-03-16 10:00 -> 11:00 notifyBeforeStart=off", [] ]
+        ];
+        for (const [ index, [ value, expected ] ] of cases.entries()) {
+            makeNote(`note${index}`);
+            makeLabel(`note${index}`, "reminder", value, T0);
+            expect(read(`note${index}`).faults, value).toEqual([]);
+            expect(marks(`note${index}`), value).toEqual(expected);
+        }
+
+        calendar();
+        makeNote("trip", { parents: [ "calendar" ] });
+        makeLabel("trip", "startDate", "2027-03-20", T0);
+        makeLabel("trip", "endDate", "2027-03-27", T0);
+        makeLabel("trip", "reminder:notifyBeforeEnd", "on", T0);
+        expect(marks("trip")).toEqual([ "start true", "end true" ]);
+        expect(read("trip").reminders[1].key).toBe(getReminderKey({ anchorId: null,
+            start: "2027-03-20", recurrence: null, leadTime: NO_LEAD, end: "2027-03-27" }));
+    });
+
+    it("reads the priority of a shorthand, and the first one of the longhand", () => {
+        calendar();
+        makeLabel("calendar", "reminder:priority", "HIGH", T0, { isInheritable: true });
+        makeNote("inherited", { parents: [ "calendar" ] });
+        makeLabel("inherited", "startDate", "2027-03-16", T0);
+        makeLabel("inherited", "reminder", "2027-03-18 priority=low", T0);
+        makeNote("empty", { parents: [ "calendar" ] });
+        makeLabel("empty", "startDate", "2027-03-16", T0);
+        makeLabel("empty", "reminder:priority", "", T0);
+        makeNote("plain");
+        makeLabel("plain", "reminder", "2027-03-18", T0);
+        makeNote("bad", { parents: [ "calendar" ] });
+        makeLabel("bad", "startDate", "2027-03-16", T0);
+        makeLabel("bad", "reminder:priority", "urgent", T1);
+        makeLabel("bad", "reminder", "2027-03-18", T0);
+
+        expect(priorities("inherited")).toEqual([ "high", "low" ]);
+        expect(priorities("empty")).toEqual([ "medium" ]);
+        expect(priorities("plain")).toEqual([ "medium" ]);
+        const bad = read("bad");
+        expect(bad.faults).toEqual([ { code: "unreadable", writtenAtMs: T1 } ]);
+        expect(bad.reminders.map(({ start, priority }) => `${start} ${priority}`))
+            .toEqual([ "2027-03-18 medium" ]);
+    });
+
+    it("changes the revision and not the key with the priority", () => {
+        makeNote("note");
+        makeLabel("note", "startDate", "2027-03-16", T0);
+        makeLabel("note", "reminder", "", T0);
+        const priority = makeLabel("note", "reminder:priority", "low", T0);
+        const [ before ] = read("note").reminders;
+        const { key, revision } = before;
+
+        priority.value = "high";
+        const [ after ] = read("note").reminders;
+        expect([ after.key, after.priority ]).toEqual([ key, "high" ]);
+        expect(after.revision).not.toBe(revision);
+    });
+});
+
 describe("effectiveSince", () => {
     it("is the newest of the reminder's rows, each by the way that carried it first", () => {
         calendar(T1);
@@ -332,6 +506,40 @@ describe("effectiveSince", () => {
         // A record under another ID than the one computed for its owner counts for nothing.
         makeLabel("fromTemplate", "reminder:activated", `all ${iso(T3)}`, T0);
         expect(sinces("fromTemplate")).toEqual([ T2 ]);
+    });
+
+    it("dates a notification about the end by the rows of the end it reads", () => {
+        makeNote("timed");
+        makeLabel("timed", "reminder", "", T0);
+        makeLabel("timed", "startDate", "2027-03-16", T0);
+        makeLabel("timed", "startTime", "10:00", T0);
+        makeLabel("timed", "endTime", "11:00", T2);
+        makeLabel("timed", "reminder:notifyBeforeEnd", "on", T0);
+        makeNote("allDay");
+        makeLabel("allDay", "reminder", "", T0);
+        makeLabel("allDay", "startDate", "2027-03-16", T0);
+        makeLabel("allDay", "endDate", "2027-03-18", T1);
+        makeLabel("allDay", "endTime", "17:00", T3);
+        makeLabel("allDay", "reminder:notifyBeforeEnd", "on", T0);
+
+        expect(sinces("timed")).toEqual([ T0, T2 ]);
+        expect(sinces("allDay")).toEqual([ T0, T1 ]);
+    });
+
+    it("counts a record of an edge for the longhand of that edge alone", () => {
+        makeNote("entry");
+        makeLabel("entry", "reminder", "", T0);
+        meeting("entry");
+        makeLabel("entry", "reminder:notifyBeforeEnd", "on", T0);
+        makeLabel("entry", "reminder", "2027-03-18 10:00 -> 11:00 notifyBeforeEnd=on", T0);
+        expect(sinces("entry")).toEqual([ T0, T0, T0, T0 ]);
+
+        record("entry", "start", T1);
+        expect(sinces("entry")).toEqual([ T1, T0, T0, T0 ]);
+        record("entry", "end", T2);
+        expect(sinces("entry")).toEqual([ T1, T2, T0, T0 ]);
+        record("entry", "longhand", T3);
+        expect(sinces("entry")).toEqual([ T3, T3, T0, T0 ]);
     });
 });
 
@@ -468,13 +676,36 @@ function sinces(noteId: string) {
         effectiveSinceMs);
 }
 
+/** The edge and the lead time of each reminder of a note. */
+function edges(noteId: string) {
+    return read(noteId).reminders.map(({ edge, schedule }) =>
+        `${edge} ${formatReminderDuration(schedule.leadTime)}`);
+}
+
+/** The edge of each reminder of a note, and whether its source notifies about the end. */
+function marks(noteId: string) {
+    return read(noteId).reminders.map(({ edge, hasEndNotification }) =>
+        `${edge} ${hasEndNotification}`);
+}
+
+function priorities(noteId: string) {
+    return read(noteId).reminders.map(({ priority }) => priority);
+}
+
+/** The dates of a meeting from 10:00 to 11:30 on 16 March 2027. */
+function meeting(noteId: string) {
+    makeLabel(noteId, "startDate", "2027-03-16", T0);
+    makeLabel(noteId, "startTime", "10:00", T0);
+    makeLabel(noteId, "endTime", "11:30", T0);
+}
+
 /** A calendar under the root with the inheritable flag, its branch dated `dateMs`. */
 function calendar(dateMs = T0) {
     makeNote("calendar", { dateMs });
     makeLabel("calendar", "reminder", "", T0, { isInheritable: true });
 }
 
-function record(noteId: string, kind: "longhand" | "all" | "self", timeMs: number) {
+function record(noteId: string, kind: ActivationKind, timeMs: number) {
     return makeLabel(noteId, "reminder:activated", `${kind} ${iso(timeMs)}`, T0,
         { attributeId: getActivationAttributeId(noteId, kind, false) });
 }

@@ -345,6 +345,24 @@ describe("forwarding", () => {
         expect(getStatus(CHANNEL)?.runningSince).toBeUndefined();
     });
 
+    it("forwards a persistent reminder at every level, by its category", async () => {
+        await forwarder.start();
+        const card = { category: "reminder", type: "persistent" };
+        raise({ id: "scanned", title: "scanned", ...card, attentionLevel: "low" }, SCRIPT);
+        await enable(CHANNEL, { graceTime: 0, protectedNotes: "none" });
+        raise({ id: "stored", title: "stored", ...card, attentionLevel: "medium" });
+        raise({ id: "entry", title: "entry", category: "reminder", attentionLevel: "low" });
+        raise({ id: "notice", title: "notice", category: "reminder", attentionLevel: "medium" });
+        raise({ id: "general", title: "general", type: "persistent", attentionLevel: "medium" });
+        await forwarder.pauseFor("restore");
+        raise({ id: "resumed", title: "resumed", ...card, attentionLevel: "low" });
+        await forwarder.resume(true);
+
+        await vi.advanceTimersByTimeAsync(MINUTE);
+        expect(sentTitles().sort()).toEqual([ "resumed", "scanned", "stored" ]);
+        expect(deliveries()).toHaveLength(3);
+    });
+
     it("skips what was read in its grace time, and forwards it without grace time", async () => {
         await forwarder.start();
         await enable(CHANNEL, { graceTime: 60, protectedNotes: "none" });

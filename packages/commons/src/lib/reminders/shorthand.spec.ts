@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import type { ReminderNotice } from "./durations.js";
 import type { EventDates } from "./event_dates.js";
 import {
     formatReminderShorthand,
     getReminderMode,
+    parseReminderPriority,
     parseReminderShorthand,
     parseReminderStart,
+    type ReminderPriority,
     replaceShorthandDates,
     SHORTHAND_MAX_LENGTH,
     type ShorthandFields,
@@ -24,22 +27,23 @@ describe("getReminderMode", () => {
 describe("parseReminderShorthand", () => {
     it("reads the examples of the design", () => {
         expect(read("2026-12-16")).toMatchObject({
-            dates: dates("2026-12-16"), recurrence: null, rule: null, notifyInAdvance: null,
-            snooze: null, anchorId: null, asksForReschedule: false, tracksOngoingProgress: false,
-            description: null
+            dates: dates("2026-12-16"), recurrence: null, rule: null,
+            notifyBeforeStart: { days: 0, minutes: 0 }, notifyBeforeEnd: "off",
+            priority: "medium", snooze: null, anchorId: null, asksForReschedule: false,
+            tracksOngoingProgress: false, description: null
         });
         expect(read("2026-12-16 09:00 | Call the dentist")).toMatchObject({
             dates: dates("2026-12-16", "09:00"), description: "Call the dentist"
         });
-        expect(read("2026-12-16 09:00 -> 10:30 notifyInAdvance=1d")).toMatchObject({
+        expect(read("2026-12-16 09:00 -> 10:30 notifyBeforeStart=1d")).toMatchObject({
             dates: dates("2026-12-16", "09:00", null, "10:30"),
-            notifyInAdvance: { days: 1, minutes: 0 },
+            notifyBeforeStart: { days: 1, minutes: 0 },
             tokens: [
                 { kind: "start-date", from: 0, to: 10 },
                 { kind: "start-time", from: 11, to: 16 },
                 { kind: "arrow", from: 17, to: 19 },
                 { kind: "end-time", from: 20, to: 25 },
-                { kind: "property", from: 26, to: 44 }
+                { kind: "property", from: 26, to: 46 }
             ]
         });
         expect(read("2026-12-16 09:00 -> 2026-12-18 17:00 trackOngoingProgress")).toMatchObject({
@@ -53,28 +57,63 @@ describe("parseReminderShorthand", () => {
                 snooze: { days: 0, minutes: 10 },
                 description: "Stand-up"
             });
-        expect(read("2026-12-16T09:00 notifyInAdvance=14d anchorId=838489393 | A sample reminder"))
-            .toMatchObject({
-                dates: dates("2026-12-16", "09:00"),
-                notifyInAdvance: { days: 14, minutes: 0 },
-                anchorId: "838489393",
-                description: "A sample reminder",
-                tokens: [
-                    { kind: "start-date", from: 0, to: 16 },
-                    { kind: "property", from: 17, to: 36 },
-                    { kind: "property", from: 37, to: 55 }
-                ]
-            });
+        expect(read(
+            "2026-12-16T09:00 notifyBeforeStart=14d anchorId=838489393 | A sample reminder"
+        )).toMatchObject({
+            dates: dates("2026-12-16", "09:00"),
+            notifyBeforeStart: { days: 14, minutes: 0 },
+            anchorId: "838489393",
+            description: "A sample reminder",
+            tokens: [
+                { kind: "start-date", from: 0, to: 16 },
+                { kind: "property", from: 17, to: 38 },
+                { kind: "property", from: 39, to: 57 }
+            ]
+        });
     });
 
     it("takes both arrows, items in any order and names in any case", () => {
         expect(read("2026-12-16 09:00 → 10:30").dates)
             .toEqual(dates("2026-12-16", "09:00", null, "10:30"));
-        expect(read("2026-12-16 SNOOZE=5m askforreschedule NotifyInAdvance=2h")).toMatchObject({
+        expect(read("2026-12-16 SNOOZE=5m askforreschedule NotifyBeforeStart=2h")).toMatchObject({
             snooze: { days: 0, minutes: 5 },
             asksForReschedule: true,
-            notifyInAdvance: { days: 0, minutes: 120 }
+            notifyBeforeStart: { days: 0, minutes: 120 }
         });
+    });
+
+    it("reads the notices as on, off or a lead time, and a bare notice as on", () => {
+        expect(read("2026-12-16 10:00 -> 11:00 notifyBeforeStart=OFF notifyBeforeEnd=On"))
+            .toMatchObject({ notifyBeforeStart: "off", notifyBeforeEnd: { days: 0, minutes: 0 } });
+        expect(read("2026-12-16 notifyBeforeStart=on notifyBeforeEnd=1d10m")).toMatchObject({
+            notifyBeforeStart: { days: 0, minutes: 0 }, notifyBeforeEnd: { days: 1, minutes: 10 }
+        });
+        const bare = read("2026-12-16 10:00 -> 11:00 notifyBeforeEnd priority=HIGH");
+        expect(bare).toMatchObject({
+            notifyBeforeStart: { days: 0, minutes: 0 },
+            notifyBeforeEnd: { days: 0, minutes: 0 },
+            priority: "high"
+        });
+        expect(bare.tokens.slice(4)).toEqual([
+            { kind: "flag", from: 26, to: 41 },
+            { kind: "property", from: 42, to: 55 }
+        ]);
+        expect(read("2026-12-16 notifyBeforeStart notifyBeforeEnd=off").notifyBeforeStart)
+            .toEqual({ days: 0, minutes: 0 });
+        expect([ "low", " Medium", "high" ].map((level) =>
+            read(`2026-12-16 priority=${level.trim()}`).priority))
+            .toEqual([ "low", "medium", "high" ]);
+    });
+
+    it("reads the item of the alias as the notice of the start, and its bare word as unknown", () => {
+        expect(read("2026-12-16 NotifyInAdvance=1d").notifyBeforeStart)
+            .toEqual({ days: 1, minutes: 0 });
+        expect(read("2026-12-16 notifyInAdvance=off").notifyBeforeStart).toBe("off");
+        expect(read("2026-12-16 notifyInAdvance notifyBeforeStart=2d").notifyBeforeStart)
+            .toEqual({ days: 2, minutes: 0 });
+
+        const fields = pickFields(read("2026-12-16 09:00 notifyInAdvance=30m | Call"));
+        expect(formatReminderShorthand(fields)).toBe("2026-12-16 09:00 notifyBeforeStart=30m | Call");
     });
 
     it("keeps and ignores unknown properties and flags, the state words among them", () => {
@@ -85,9 +124,9 @@ describe("parseReminderShorthand", () => {
             [ "start-date", "property", "flag", "flag", "property", "property" ]);
 
         // Spaces split the tokens of a shorthand, so a duration has none.
-        const spaced = read("2026-12-16 notifyInAdvance=24h 30m");
-        expect(spaced.notifyInAdvance).toEqual({ days: 0, minutes: 1440 });
-        expect(spaced.tokens[2]).toEqual({ kind: "flag", from: 31, to: 34 });
+        const spaced = read("2026-12-16 notifyBeforeStart=24h 30m");
+        expect(spaced.notifyBeforeStart).toEqual({ days: 0, minutes: 1440 });
+        expect(spaced.tokens[2]).toEqual({ kind: "flag", from: 33, to: 36 });
     });
 
     it.each([
@@ -112,8 +151,22 @@ describe("parseReminderShorthand", () => {
         [ "a second date", "2026-12-16 09:00 2026-12-17", "misplaced", 17 ],
         [ "a property given twice", "2026-12-16 snooze=5m Snooze=10m", "duplicate", 21 ],
         [ "a flag given twice", "2026-12-16 askForReschedule ASKFORRESCHEDULE", "duplicate", 28 ],
-        [ "a lead time that is no duration", "2026-12-16 notifyInAdvance=1x",
+        [ "the alias beside the new name", "2026-12-16 notifyInAdvance=1d notifyBeforeStart=2d",
+            "duplicate", 30 ],
+        [ "a bare notice beside its item", "2026-12-16 notifyBeforeEnd notifyBeforeEnd=10m",
+            "duplicate", 27 ],
+        [ "a notice given twice", "2026-12-16 notifyBeforeEnd=on notifyBeforeEnd=off",
+            "duplicate", 30 ],
+        [ "a priority given twice", "2026-12-16 priority=low Priority=high", "duplicate", 24 ],
+        [ "a lead time that is no duration", "2026-12-16 notifyBeforeStart=1x",
             "invalid-duration", 11 ],
+        [ "a lead time under the alias that is no duration", "2026-12-16 notifyInAdvance=1x",
+            "invalid-duration", 11 ],
+        [ "a notice without a value", "2026-12-16 notifyBeforeEnd=", "invalid-duration", 11 ],
+        [ "a notice of a flag's word", "2026-12-16 notifyBeforeStart=true",
+            "invalid-duration", 11 ],
+        [ "a priority that is no level", "2026-12-16 priority=urgent", "invalid-priority", 11 ],
+        [ "a priority without a value", "2026-12-16 priority=", "invalid-priority", 11 ],
         [ "a snooze of no time", "2026-12-16 snooze=0m", "invalid-duration", 11 ],
         [ "an anchor with another character", "2026-12-16 anchorId=bad!", "invalid-anchor", 11 ],
         [ "an anchor too long", `2026-12-16 anchorId=${"a".repeat(33)}`, "invalid-anchor", 11 ],
@@ -152,9 +205,9 @@ describe("parseReminderShorthand", () => {
 
 describe("replaceShorthandDates", () => {
     it("changes the tokens of the dates alone", () => {
-        const value = "2026-12-16 09:00 -> 10:30  mystery=1  notifyInAdvance=1d | Call  me";
+        const value = "2026-12-16 09:00 -> 10:30  mystery=1  notifyBeforeStart=1d | Call  me";
         expect(rewrite(value, dates("2026-12-20", "10:15", null, "11:45")))
-            .toBe("2026-12-20 10:15 -> 11:45  mystery=1  notifyInAdvance=1d | Call  me");
+            .toBe("2026-12-20 10:15 -> 11:45  mystery=1  notifyBeforeStart=1d | Call  me");
         expect(rewrite("2026-12-16 09:00 -> 2026-12-18 17:00 trackOngoingProgress",
             dates("2026-12-20", "09:00", "2026-12-22", "17:00")))
             .toBe("2026-12-20 09:00 -> 2026-12-22 17:00 trackOngoingProgress");
@@ -183,31 +236,46 @@ describe("formatReminderShorthand", () => {
         expect(format({ dates: dates("2027-03-16") })).toBe("2027-03-16");
         expect(format({ dates: dates("2027-03-16", "14:30"), description: "Call the dentist" }))
             .toBe("2027-03-16 14:30 | Call the dentist");
-        expect(format({ dates: dates("2027-03-20"), notifyInAdvance: { days: 1, minutes: 0 },
+        expect(format({ dates: dates("2027-03-20"), notifyBeforeStart: { days: 1, minutes: 0 },
             description: "Send the report" }))
-            .toBe("2027-03-20 notifyInAdvance=1d | Send the report");
+            .toBe("2027-03-20 notifyBeforeStart=1d | Send the report");
         expect(format({ dates: dates("2027-03-16", "10:00", null, "11:30"),
-            notifyInAdvance: { days: 0, minutes: 10 } }))
-            .toBe("2027-03-16 10:00 -> 11:30 notifyInAdvance=10m");
+            notifyBeforeStart: { days: 0, minutes: 10 } }))
+            .toBe("2027-03-16 10:00 -> 11:30 notifyBeforeStart=10m");
         expect(format({
             dates: dates("2027-01-04", "08:45"), recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
-            notifyInAdvance: { days: 0, minutes: 60 }, snooze: { days: 0, minutes: 5 },
+            notifyBeforeStart: { days: 0, minutes: 60 }, snooze: { days: 0, minutes: 5 },
             description: "Stand-up meeting"
-        })).toBe("2027-01-04 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR notifyInAdvance=60m"
+        })).toBe("2027-01-04 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR notifyBeforeStart=60m"
             + " snooze=5m | Stand-up meeting");
-        expect(format({ dates: dates("2027-06-30"), notifyInAdvance: { days: 30, minutes: 0 },
+        expect(format({ dates: dates("2027-06-30"), notifyBeforeStart: { days: 30, minutes: 0 },
             asksForReschedule: true, description: "Renew the domain name" }))
-            .toBe("2027-06-30 notifyInAdvance=30d askForReschedule | Renew the domain name");
+            .toBe("2027-06-30 notifyBeforeStart=30d askForReschedule | Renew the domain name");
     });
 
     it("writes an end date with its time, both flags, and no item for a lead time of zero", () => {
         expect(format({ dates: dates("2027-03-16", "22:00", "2027-03-17", "02:00"),
-            notifyInAdvance: { days: 0, minutes: 0 }, snooze: { days: 1, minutes: 60 },
+            notifyBeforeStart: { days: 0, minutes: 0 }, snooze: { days: 1, minutes: 60 },
             asksForReschedule: true, tracksOngoingProgress: true }))
             .toBe("2027-03-16 22:00 -> 2027-03-17 02:00 snooze=1d60m askForReschedule"
                 + " trackOngoingProgress");
         expect(format({ dates: dates("2027-03-16", null, "2027-03-18") }))
             .toBe("2027-03-16 -> 2027-03-18");
+    });
+
+    it("writes the notices and the priority after the rule, and nothing for a default", () => {
+        expect(format({ dates: dates("2027-03-16", "10:00", null, "11:30"),
+            recurrence: "RRULE:FREQ=DAILY", notifyBeforeStart: "off",
+            notifyBeforeEnd: { days: 0, minutes: 0 }, priority: "high",
+            snooze: { days: 0, minutes: 5 } }))
+            .toBe("2027-03-16 10:00 -> 11:30 RRULE:FREQ=DAILY notifyBeforeStart=off"
+                + " notifyBeforeEnd=on priority=high snooze=5m");
+        expect(format({ dates: dates("2027-01-01", null, "2027-12-31"),
+            notifyBeforeEnd: { days: 30, minutes: 0 }, priority: "low" }))
+            .toBe("2027-01-01 -> 2027-12-31 notifyBeforeEnd=30d priority=low");
+        expect(format({ dates: dates("2027-03-16"), notifyBeforeStart: { days: 0, minutes: 0 },
+            notifyBeforeEnd: "off", priority: "medium" }))
+            .toBe("2027-03-16");
     });
 
     it("writes values that read back as their fields, for generated fields", () => {
@@ -219,8 +287,12 @@ describe("formatReminderShorthand", () => {
                 dates: dates(pick([ "2027-03-16", "0000-01-01", "9999-12-31" ]), startTime,
                     pick([ null, "2027-03-20" ]), startTime ? pick([ null, "08:00" ]) : null),
                 recurrence: pick([ null, "RRULE:FREQ=DAILY", "rrule:freq=weekly;byday=mo,fr" ]),
-                notifyInAdvance: pick([ null, { days: 0, minutes: 30 }, { days: 366, minutes: 0 },
+                notifyBeforeStart: pick<ReminderNotice>([ { days: 0, minutes: 0 }, "off",
+                    { days: 0, minutes: 30 }, { days: 366, minutes: 0 },
                     { days: 1, minutes: 1439 } ]),
+                notifyBeforeEnd: pick<ReminderNotice>([ "off", { days: 0, minutes: 0 },
+                    { days: 0, minutes: 10 } ]),
+                priority: pick<ReminderPriority>([ "low", "medium", "high" ]),
                 snooze: pick([ null, { days: 0, minutes: 1 }, { days: 2, minutes: 0 } ]),
                 asksForReschedule: pick([ true, false ]),
                 tracksOngoingProgress: pick([ true, false ]),
@@ -234,6 +306,16 @@ describe("formatReminderShorthand", () => {
                 continue;
             }
             expect(pickFields(result.reminder), value).toEqual(fields);
+        }
+    });
+});
+
+describe("parseReminderPriority", () => {
+    it("reads the three levels in any case and trimmed, and nothing else", () => {
+        expect([ "low", " MEDIUM ", "High" ].map(parseReminderPriority))
+            .toEqual([ "low", "medium", "high" ]);
+        for (const text of [ "", "urgent", "standard", "hi", "1" ]) {
+            expect(parseReminderPriority(text), text).toBeNull();
         }
     });
 });
@@ -272,20 +354,21 @@ function rewrite(value: string, newDates: EventDates) {
     return replaceShorthandDates(value, read(value), newDates);
 }
 
-/** Writes the fields given, the others at their empty value. */
+/** Writes the fields given, the others at their default. */
 function format(fields: Partial<ShorthandFields> & Pick<ShorthandFields, "dates">) {
     return formatReminderShorthand({
-        recurrence: null, notifyInAdvance: null, snooze: null, asksForReschedule: false,
-        tracksOngoingProgress: false, description: null, ...fields
+        recurrence: null, notifyBeforeStart: { days: 0, minutes: 0 }, notifyBeforeEnd: "off",
+        priority: "medium", snooze: null, asksForReschedule: false, tracksOngoingProgress: false,
+        description: null, ...fields
     });
 }
 
-/** The fields of a read reminder that the builder writes, a lead time of zero as none. */
+/** The fields of a read reminder that the builder writes. */
 function pickFields(reminder: ShorthandReminder): ShorthandFields {
-    const { dates: readDates, recurrence, notifyInAdvance, snooze, asksForReschedule,
-        tracksOngoingProgress, description } = reminder;
-    return { dates: readDates, recurrence, notifyInAdvance, snooze, asksForReschedule,
-        tracksOngoingProgress, description };
+    const { dates: readDates, recurrence, notifyBeforeStart, notifyBeforeEnd, priority, snooze,
+        asksForReschedule, tracksOngoingProgress, description } = reminder;
+    return { dates: readDates, recurrence, notifyBeforeStart, notifyBeforeEnd, priority, snooze,
+        asksForReschedule, tracksOngoingProgress, description };
 }
 
 function dates(
@@ -299,7 +382,8 @@ function dates(
 function createRandomValue(random: () => number) {
     const pieces = [
         "2026-12-16", "2026-02-30", "2026-12-16T09:00", "9:00", "09:00", "25:61", "->", "→",
-        "2026-12-18", "17:00", "notifyInAdvance=1d", "snooze=10m", "snooze=0m", "anchorId=a-1",
+        "2026-12-18", "17:00", "notifyInAdvance=1d", "notifyBeforeStart=off", "notifyBeforeEnd",
+        "notifyBeforeEnd=10m", "priority=high", "snooze=10m", "snooze=0m", "anchorId=a-1",
         "askForReschedule", "trackOngoingProgress", "RRULE:FREQ=DAILY", "RRULE:FREQ=HOURLY",
         "EXDATE:20261224", "status=x", "|", "Call", "=", ":", "", "\t", "x".repeat(40)
     ];

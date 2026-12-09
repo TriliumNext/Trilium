@@ -121,15 +121,22 @@ describe("getNotificationText", () => {
         }, "Dentist")).toBe("Dentist at 10\n\nCall first");
     });
 
-    it("takes the icon of the category", () => {
-        expect(getNotificationIcon(makeNotification("a", { icon: "bx bx-star" })))
+    it("takes its own icon, the icon of its note or the icon of its category", () => {
+        const noteIcon = "tn-icon bx bx-plus-medical";
+        expect(getNotificationIcon(makeNotification("a", { icon: "bx bx-star" }), noteIcon))
             .toBe("bx bx-star");
-        expect(getNotificationIcon(makeNotification("a", { category: "softwareUpdate" })))
+        expect(getNotificationIcon(makeNotification("a", { category: "reminder" }), noteIcon))
+            .toBe(noteIcon);
+        expect(getNotificationIcon(makeNotification("a", { category: "reminder" }), undefined))
+            .toBe("bx bx-alarm");
+        expect(getNotificationIcon(
+            makeNotification("a", { category: "softwareUpdate" }), undefined))
             .toBe("bx bx-download");
-        expect(getNotificationIcon(makeNotification("a", { category: "security" })))
+        expect(getNotificationIcon(makeNotification("a", { category: "security" }), undefined))
             .toBe("bx bx-shield-quarter");
         // A category that this client does not know, from a newer backend, takes the general icon.
-        expect(getNotificationIcon(makeNotification("a", { category: "future" as never })))
+        expect(getNotificationIcon(
+            makeNotification("a", { category: "future" as never }), undefined))
             .toBe("bx bx-bell");
     });
 
@@ -191,6 +198,14 @@ describe("describeNotification", () => {
             };
             expect(await describeNotification(transient, withoutButtons))
                 .toMatchObject({ actions: [] });
+
+            // Without an icon of its own, a notification shows the icon of its note.
+            const dentist = buildNote({ title: "Dentist", "#iconClass": "bx bx-plus-medical" });
+            const aboutDentist = makeNotification("d", { noteId: dentist.noteId });
+            expect(await describeNotification(aboutDentist, withoutButtons))
+                .toMatchObject({ icon: "tn-icon bx bx-plus-medical" });
+            expect(await describeNotification({ ...aboutDentist, icon: "bx bx-star" },
+                withoutButtons)).toMatchObject({ icon: "bx bx-star" });
         });
 
     it("keeps the title of a protected note and the private text out of the public scope",

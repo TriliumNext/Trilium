@@ -9,7 +9,7 @@ Trilium has two kinds of notification channel, which answer two different questi
 | --- | --- | --- |
 | Question | Whom to tell when nobody looked | What is there now, to show and to answer |
 | Examples | The webhook, the email channel, a code note with `#notificationChannel` | `trilium:panel` in each window, `trilium:etapi` on the server |
-| Notifications | `high` ones, once each, at most 23 hours after their `raisedAt` | The whole view and the transient notifications, with every change |
+| Notifications | `high` ones and the `persistent` ones of the category `reminder`, once each, at most 23 hours after their `raisedAt` | The whole view and the transient notifications, with every change |
 | Direction | One way, to a receiver outside Trilium | Both ways: it marks, dismisses and presses |
 | Created by | The user, as a synced record, or a script | Built-in code, when its runtime starts |
 | Text | Public | Public, or also the private text for the panel |

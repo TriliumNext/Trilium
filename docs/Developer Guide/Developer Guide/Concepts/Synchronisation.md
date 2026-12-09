@@ -284,7 +284,7 @@ The sync server answers with the entity changes that come after `lastEntityChang
 *   `deferBlobsOver=32768` asks for the blobs larger than 32 KiB without their content. After the run, the client downloads them with `GET /api/sync/blobs/:blobId`, four at a time, the smallest first. A device with a limit on the size of its blobs, such as the mobile app, sends `maxBlobContentSize` instead. It keeps such blobs without their content.
 *   With `contentAsText=1`, a blob whose content is valid UTF-8 comes as a string, and its record has `"contentEncoding": "utf8"`. Other content comes in Base64.
 *   `outstandingPullCount` estimates the number of entity changes that remain after this answer. The client shows it as the progress of the pull.
-*   `reminderHolds` lists the notes whose reminders the sync server holds back, until the devices that changed them complete their synchronization.
+*   `reminderHolds` lists the notes whose reminders the sync server holds back, until the devices that changed them complete their synchronization. For more information, see <a class="reference-link" href="Synchronisation/Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>.
 *   `logMarkerId` is a random value that appears in the logs of both instances, to pair their lines.
 
 <a class="reference-link" href="Synchronisation/Sync%20client%20code/Pulling%20changes%20from%20a%20sync%20server.md">Pulling changes from a sync server</a> shows a pull, and the rules of the next section, in five languages.
@@ -297,7 +297,7 @@ Trilium applies each pulled or pushed change by these rules:
 2.  A change of an unknown table is skipped.
 3.  A row of an option that the receiving device keeps for itself is refused.
 4.  The four tables of notifications have rules of their own, as described in <a class="reference-link" href="Synchronisation/Notifications%20in%20the%20sync%20protocol.md">Notifications in the sync protocol</a>. For example, a removed notification never comes back, whatever the dates.
-5.  Two rows of the reminder labels `reminder:state`, `reminder:activated` and `reminder:mark` are merged by their values.
+5.  Two rows of the reminder labels `reminder:state` and `reminder:activated` are merged by their values, as described in <a class="reference-link" href="Synchronisation/Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>.
 6.  For every other change, [the later change wins](#the-later-change-wins).
 7.  The row is stored together with its entity change, under the instance ID of the device that sent it. An erased row is deleted.
 
@@ -373,6 +373,10 @@ The title and the content of a protected note are stored encrypted, and so are t
 ## Notifications
 
 Since version 42 of the sync protocol, the notifications synchronize too, in four tables: `notifications`, `notification_marks`, `notification_private_texts` and `notification_channel_records`. Their rules differ from those of the other tables. A removed notification never comes back, whatever the dates, and a mark of a removed notification isn't stored. The `notification_deliveries` table doesn't synchronize. The rules that a sync client must follow for these tables are in <a class="reference-link" href="Synchronisation/Notifications%20in%20the%20sync%20protocol.md">Notifications in the sync protocol</a>.
+
+## Reminders
+
+Reminders add no table to the sync protocol. Every instance raises the notifications of reminders by itself. When the devices apply the same rules of the time zone, the copies of a notification have the same key, so they synchronize as one row. The answers are labels of the notes, and the sync merges two of these labels by their values. While a sync is incomplete, the instances raise no reminder for the notes that it changes. The rules that a sync client must follow for reminders are in <a class="reference-link" href="Synchronisation/Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>.
 
 ## Sync status
 

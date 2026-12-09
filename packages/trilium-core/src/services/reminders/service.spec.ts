@@ -120,7 +120,7 @@ describe("a reminder that comes due", () => {
         moveTo(DUE);
         const [ card ] = cardsOf(note);
         expect(card).toMatchObject({ raisedAt: formatUtcDateTime(DUE), type: "persistent",
-            attentionLevel: "high", category: "reminder", noteId: note.noteId });
+            attentionLevel: "medium", category: "reminder", noteId: note.noteId });
         expect(parseReminderTag(card.tag ?? "")?.form).toBe("due");
         expect(service.isHeld(card)).toBe(false);
         vi.advanceTimersByTime(0);
@@ -220,7 +220,7 @@ describe("an answer", () => {
             moveTo(NOW + 10 * MINUTE);
             const [ back ] = cardsOf(note);
             expect(back).toMatchObject({ raisedAt: formatUtcDateTime(NOW + 10 * MINUTE),
-                type: "persistent", attentionLevel: "high" });
+                type: "persistent", attentionLevel: "medium" });
             expect(parseReminderTag(back.tag ?? "")).toMatchObject({ form: "return", atMs: NOW });
             expect(service.isHeld(back)).toBe(false);
         });

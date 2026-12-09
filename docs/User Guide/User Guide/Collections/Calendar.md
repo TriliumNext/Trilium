@@ -273,7 +273,7 @@ The day and week views always show routine events. To show them everywhere again
 
 ## Reminders
 
-To be reminded of an event, just add the `#reminder` flag to its note. To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The notification comes at the start of the event. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+To be reminded of an event, add the `#reminder` flag to its note. To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The notification comes at the start of the event. To be notified at the end of the event too, also add `#reminder:notifyBeforeEnd=on`. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Customizing the slot duration and label interval
 

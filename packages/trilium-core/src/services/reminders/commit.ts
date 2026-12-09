@@ -40,7 +40,8 @@ import {
     describeAnswer,
     describeWithdrawal,
     REMINDER_PRODUCER,
-    type TextSettings
+    type TextSettings,
+    toLiveCard
 } from "./payload.js";
 import { getReminderSchedule, type ReminderSchedule, type ScheduleAnswer } from "./schedule.js";
 import {
@@ -297,19 +298,9 @@ class CommitWriter {
     private buildCard(
         definition: ReminderDefinition, raisedAtMs: number, tag: ReminderTag, occurrence: number
     ) {
-        const { start, end, isAllDay } = definition.schedule;
-        return buildLiveCard({
-            id: this.target.id,
-            raisedAtMs,
-            tag,
-            noteId: this.target.noteId,
-            note: this.read.note,
-            description: definition.description,
-            group: definition.group,
-            occurrence,
-            durationMinutes: end === null ? null : end - start,
-            isAllDay
-        }, this.env.settings.text);
+        return buildLiveCard(toLiveCard(definition, {
+            id: this.target.id, raisedAtMs, tag, note: this.read.note, occurrence
+        }), this.env.settings.text);
     }
 
     private replaceWithEntry(
