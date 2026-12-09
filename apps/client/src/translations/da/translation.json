@@ -61,11 +61,39 @@
     "note": "Note",
     "search_note": "Søg efter en note ud fra dens navn",
     "link_title": "Link titel",
-    "button_add_link": "Tilføj link",
+    "button_add_link": "Indsæt henvisning",
     "button_edit_link": "Gem link",
     "button_fix_link": "Ret link",
-    "web_link": "Weblink",
-    "url": "URL"
+    "web_link": "Internetside",
+    "url": "Adresse (URL)",
+    "invalid_url": "Dette er ikke en gyldig adresse (URL).",
+    "script_link_not_allowed": "Henvisninger der starter med {{scheme}} kan afvikle kode, så de er ikke tilladt.",
+    "display_as": "Vis som",
+    "display_plain": "Tekst",
+    "display_inline": "Ikon og tekst",
+    "display_card": "Kort",
+    "display_embed": "Indlejr",
+    "page_title": "Titel på internetsiden",
+    "title_from_url": "Svarer til adressen (URL)",
+    "title_from_note": "Hvis ikke angivet, vil altid spejle notens titel",
+    "description": "Beskrivelse",
+    "page_description": "Beskrivelse på internetsiden",
+    "anchors": "Overskrift / anker",
+    "target_anchor": "Ankre",
+    "headings": "Overskrifter",
+    "no_headings_or_anchors": "Denne note indeholder ingen overskrifter eller ankre.",
+    "title_from_heading": "Hvis ikke angivet, vil altid afspejle overskriftens tekst",
+    "retrieving_from_page": "Henter fra internetside ...",
+    "title_from_attachment": "Hvis ikke angivet, vil altid afspejle vedhæftningens titel",
+    "top_of_note": "Henvisning til noten (standard)",
+    "select_note_for_targets": "Vælg en note for at vise overskrifter og ankre du kan henvise til.",
+    "inspecting_note": "Inspektion af notestruktur",
+    "heading_reference_failed": "Kan ikke oprette reference til den angivne overskrift",
+    "link_to_heading": "Henvis til en overskrift",
+    "link_to_anchor": "Henvis til et anker",
+    "no_link_targets": "Der er ingen overskrifter og ankre tilgængelige at henvise til.",
+    "open_file_for_targets": "Åbn filen for at vise overskrifterne.",
+    "listing_changed": "Noten ændrede sig mens overskrifterne blev vist. Vælg overskriften igen."
   },
   "branch_prefix": {
     "edit_branch_prefix": "Rediger grenpræfiks",
@@ -149,18 +177,35 @@
   },
   "export": {
     "close": "Luk",
-    "export_type_subtree": "Denne note og alle efterkommere",
+    "export_type_subtree": "Denne note og undernoter",
     "export_type_single": "Kun denne note",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "OPML",
-    "format_share_name": "HTML til web",
+    "format_html_name": "Tekst som HTML",
+    "format_markdown_name": "Tekst som Markdown",
+    "format_opml_name": "OPML-dispostion",
+    "format_share_name": "Statisk hjemmeside",
     "export": "Eksportér",
     "choose_export_type": "Vælg først eksporttype",
     "preparing_export": "Forbereder eksport…",
     "export_in_progress_with_total": "{{progressCount}} af {{totalCount}} noter eksporteret",
     "export_finished_successfully": "Eksporten blev fuldført.",
-    "format_pdf": "PDF - til udskrivning eller deling."
+    "format_pdf": "PDF - til udskrivning eller deling.",
+    "format_docx_name": "Word",
+    "subtree_html_tooltip": "Tekstnoter gemmes som HTML med al deres formatering. Kode, billeder og andre filer bevarer deres eget format.",
+    "share_tooltip": "En hjemmeside der ligner delte noter, klar til placering på enhver internetserver.",
+    "opml_tooltip": "En dispositionsfil med titlerne og tekst for noterne. Billeder, kode og vedhæftninger udelades.",
+    "single_html_tooltip": "En HTML-fil, med notens billeder og vedhæftninger indlejret.",
+    "format_pdf_name": "PDF …",
+    "export_as_pdf": "Eksporter som PDF …",
+    "format_original_name": "Oprindeligt format",
+    "pdf_tooltip": "Åbner udskriftsforhåndsvisningen med Gem som PDF valgt.",
+    "svg_tooltip": "Et vektorbillede, skarpt i enhver størrelse.",
+    "png_tooltip": "Et billede på to gange sin størrelse på skærmen.",
+    "format_image_options_name": "Billede …",
+    "image_options_tooltip": "Åbner eksportdialogen for lærredet med muligheder som en mørk eller gennemsigtig baggrund og skalaen.",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "En arbejdsbog med flere ark hentet som et ZIP-arkiv med en CSV-fil per ark.",
+    "docx_tooltip": "Åbner i Word, Google Docs og LibreOffice, bevarer farver, tabeller, lister og billeder. Diagrammer og indlejrede noter udelades."
   },
   "doc_notes": {
     "hidden": "<p>Det skjulte træ bruges til at gemme forskellige data på programniveau, som det meste af tiden kan holdes skjulte for brugeren.</p><p>Sørg for, at du ved, hvad du gør. Forkerte ændringer i dette undertræ kan potentielt få programmet til at gå ned.</p>",
@@ -233,7 +278,8 @@
     "showSQLConsole": "vis SQL-konsollen",
     "other": "Andet",
     "quickSearch": "sæt fokus på kvicksøgefeltet",
-    "inPageSearch": "søg på siden"
+    "inPageSearch": "søg på siden",
+    "moveActiveTab": "flyt aktiv fane venstre/højre"
   },
   "import": {
     "importIntoNote": "Importér til note",
@@ -270,7 +316,8 @@
     "processing": "{{progress}} af {{total}} noter behandlet",
     "throttled": "Tjenesten begrænser antallet af forespørgsler; importen venter på at få adgang igen…",
     "throttled-with-total": "{{progress}} af {{total}} noter importeret — tjenesten begrænser antallet af forespørgsler, venter på at få adgang igen…",
-    "successful": "Importen blev fuldført."
+    "successful": "Importen blev fuldført.",
+    "drawingImportedAsHandwriting": "Importer RNote- og Xournal++-tegninger som håndskrevne noter fremfor som filer"
   },
   "file_upload": {
     "drop_or_browse_single": "Træk og slip en fil her, eller klik for at gennemse",
@@ -354,7 +401,14 @@
     "inserted_as_image": "Denne note er indsat som et billede.",
     "size_hint": "Størrelsen kan ændres senere.",
     "image_size_hint": "Billedet kan få ændret størrelse senere.",
-    "button_include": "Inkludér note"
+    "button_include": "Inkludér note",
+    "size_compact": "Kompakt",
+    "size_compact_description": "En enkelt række: titlen og handlingerne, eller kontrol af en lydfil.",
+    "size_resizable": "Kan ændre størrelse",
+    "size_resizable_description": "En boks der kan ændres til enhver størrelse.",
+    "missing_note": "Noten med id'et {{noteId}} mangler.",
+    "missing_attachment": "Vedhæftningen med id'et {{attachmentId}} mangler.",
+    "unknown_kind": "Dette indhold kræver en nyere version af Trilium."
   },
   "info": {
     "modalTitle": "Infobesked",
@@ -408,7 +462,8 @@
       "important": "Vigtigt",
       "caution": "Pas på",
       "warning": "Advarsel",
-      "todo": "Opgave: {{title}}"
+      "todo": "Opgave: {{title}}",
+      "aside": "Sidebemærkning"
     },
     "placeholders": {
       "math": "ligning",
@@ -416,8 +471,10 @@
       "collapsible_details": "Detaljer",
       "tab_title": "Faneblad {{number}}",
       "tab_content": "Indhold",
-      "table_column": "Kolonne {{number}}"
-    }
+      "table_column": "Kolonne {{number}}",
+      "aside": "Sidenote"
+    },
+    "aside": "Indsæt en tekstboks som hovedteksten omslutter"
   },
   "move_to": {
     "dialog_title": "Flyt noter til ...",
@@ -526,7 +583,9 @@
     "source_description_etapi": "Oprettet via External Trilium API",
     "source_description_llm": "Oprettet af AI-assistenten",
     "source_description_restore": "Gemt, før en tidligere revision blev gendannet",
-    "source_description_unknown": "Kilden er ikke tilgængelig"
+    "source_description_unknown": "Kilden er ikke tilgængelig",
+    "diff_too_large": "Denne revision varierer for meget fra den nuværende note for at fremhæve ændringerne.",
+    "source_description_draft": "Ej gemte ændringer, bevaret efter noten ændrede sig andre steder"
   },
   "sort_child_notes": {
     "sort_children_by": "Sortér undernoter efter...",
@@ -4871,5 +4930,12 @@
     "tomorrow": "I morgen",
     "next-week": "Næste uge",
     "clear": "Ryd"
+  },
+  "samsung_notes_import": {
+    "name": "Samsungnoter",
+    "description": "Fra .sdocx-filer",
+    "description_long": "I Samsungnoter, del eller gem en note som en »Samsung Notes-fil«, vælg så en eller flere .sdocx-filer her. Hver fil importeres som en separat note.",
+    "choose_file": "Samsung Notes-filer (.sdocx)",
+    "import": "Import"
   }
 }
