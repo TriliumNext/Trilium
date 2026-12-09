@@ -641,8 +641,8 @@ importers:
         specifier: ^0.3.207
         version: 0.3.334(@anthropic-ai/sdk@0.124.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
       '@hyzyla/pdfium':
-        specifier: 3.0.0
-        version: 3.0.0
+        specifier: 3.0.1
+        version: 3.0.1
       '@modelcontextprotocol/sdk':
         specifier: ^1.12.1
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -3004,8 +3004,8 @@ packages:
     resolution: {integrity: sha512-bV0Tgo9K4hfPCek+aMAn81RppFKv2ySDQeMoSZuvTASywNTnVJCArCZE2FWqpvIatKu7VMRLWlR1EazvVhDyhQ==}
     engines: {node: '>=18.18'}
 
-  '@hyzyla/pdfium@3.0.0':
-    resolution: {integrity: sha512-Hw7/Pc/y2f8ZYVNXxAvDiLAV0qJT4+e5HMwbMghra/s2RKXuuWYdR/8ohoD4YwQfTL5UzSNlTtP1LJHip7LiEQ==}
+  '@hyzyla/pdfium@3.0.1':
+    resolution: {integrity: sha512-/SyNGvZh/XVIKRrKtLpAzowo8nLKWXRz3bQ2yJxoHrYsvhkIuW1q2MlmvMqekMtfy7+eAHp5gOHlp2xwGj9niQ==}
     engines: {node: '>=22'}
 
   '@iconify/types@2.0.0':
@@ -13709,7 +13709,7 @@ snapshots:
 
   '@humanwhocodes/retry@0.4.3': {}
 
-  '@hyzyla/pdfium@3.0.0': {}
+  '@hyzyla/pdfium@3.0.1': {}
 
   '@iconify/types@2.0.0': {}
 
