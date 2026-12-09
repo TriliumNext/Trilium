@@ -961,7 +961,7 @@ Trilium does the same work for the rows of a push as for the rows that it pulls:
 *   **Housekeeping.** Trilium removes the generations that a newer or a removed generation covers, and the notifications whose note was deleted. It keeps at most 200 standard notifications. It runs when no batch of changes has arrived for 10 seconds, at the latest 2 minutes after the first one. It also runs when Trilium starts, and every hour.
 *   **Protected notes.** Trilium rewrites a notification about a protected note, or with a `sensitive` mark, whose `isSensitive` is `0`. It removes the title, the description, the progress label, the captions of the buttons and the parameters of the link. It then sets `isSensitive` to `1`, and writes a `sensitive` mark. Trilium also writes a `sensitive` mark for a notification whose `isSensitive` is `1`.
 *   **Toasts.** Trilium shows a toast in its open windows for a pending `medium` or `high` notification, raised during the last 10 minutes.
-*   **Notification channels.** The enabled notification channels can forward a `high` notification, up to 23 hours after its `raisedAt`. A channel waits for its grace time first, 5 minutes by default. If the notification has a seen or read mark when the grace time ends, the channel doesn't send it.
+*   **Notification channels.** The enabled notification channels can forward a `high` notification, or a `persistent` one of the category `reminder` at any level, up to 23 hours after its `raisedAt`. A channel waits for its grace time first, 5 minutes by default. If the notification has a seen or read mark when the grace time ends, the channel doesn't send it.
 
 The housekeeping and the rewrite write changes, which the client pulls at its next sync.
 

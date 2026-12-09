@@ -2620,7 +2620,7 @@ components:
                     type: string
                     enum: [low, medium, high]
                     default: medium
-                    description: low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it.
+                    description: low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level.
                 progress:
                     type: number
                     description: From 0 to 1. A negative value shows a moving bar.

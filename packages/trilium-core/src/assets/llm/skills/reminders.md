@@ -78,8 +78,8 @@ and #startTime=10:00.
   the startTime, or, without times, an endDate after the startDate. Without one, the call is
   refused.
 - Set priority only when the user names one. low shows no toast; medium, the default, shows a
-  toast for a few seconds; high shows a toast until it is closed, and the notification channels
-  forward it, such as to an email address.
+  toast for a few seconds; high shows a toast until it is closed. The notification channels
+  forward every reminder whatever its priority, such as to an email address.
 - Durations are whole minutes: 60 for an hour, 1440 for a day, 10080 for a week. Whole days count
   on the calendar: 1440 is the same time on the day before, also when the clock changes in
   between.

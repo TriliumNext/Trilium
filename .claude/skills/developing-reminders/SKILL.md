@@ -106,9 +106,12 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   earlier summary.
 - **The priority is the attention level.** `low` counts on the bell alone, and the summary leaves
   it out; `medium`, the default, adds a 10-second toast and the sound; `high` adds a toast that
-  stays and a send to the notification channels. Milestone 1.1 left the forwarder as it was, so
-  only a reminder with `priority=high` reaches a channel; a later change revisits how channels
-  forward reminders.
+  stays.
+- **Channels forward every reminder, whatever its priority.** The forwarder identifies a reminder
+  by its category: it takes a `persistent` notification of the category `reminder` at any level,
+  from any producer (`isForwarded()` of `forwarder.ts`). That is every live card, and none of the
+  entries (`dismissed`, `snoozed`, `withdrawn`) or the two notices, which are `standard` and
+  `low`. A card that comes back (`return`, `back`) is a new generation and goes out again.
 - **Reminders show inside Trilium.** They are no notifications of the operating system, and a host
   that does not run raises nothing: the mobile app and standalone show reminders only while they
   are open. The User Guide says so for the operating system and the mobile app.
@@ -240,7 +243,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/etapi/reminders.ts` | `GET /etapi/reminders`, over `findReminders()` |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |
 | `packages/trilium-core/src/services/sync_update.ts`, `sync.ts`, `routes/api/sync.ts` | The merges, the records of synced removals, `applyPullBatch()`, `applyPushBatch()`, the held list, the completion |
-| `packages/trilium-core/src/services/notifications/service.ts`, `channels/forwarder.ts` | `ProducerGate`, `releaseHeld()`, `whenOverBudget`; the `hold` outcome and the shares |
+| `packages/trilium-core/src/services/notifications/service.ts`, `channels/forwarder.ts` | `ProducerGate`, `releaseHeld()`, `whenOverBudget`; `isForwarded()`, the `hold` outcome and the shares |
 | `packages/trilium-core/src/test/reminder_instances.ts`, `reminder_fixtures.ts`, `reminder_cards.ts` | The multi-instance harness; Becca entities with dates for unit specs; notes and cards in the test database for the specs of the answers |
 | `apps/server/src/app.ts`, `apps/standalone/src/local-server-worker.ts` | `startReminders()` after `startNotifications()` |
 | `apps/server/src/etapi/attributes.ts`, `etapi/notes.ts`, `routes/api/sender.ts` | The ETAPI flag and the guards of the server-only writers |

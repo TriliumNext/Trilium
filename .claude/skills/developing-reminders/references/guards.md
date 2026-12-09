@@ -15,8 +15,9 @@ too. The grant checks of ETAPI, the imports and the LLM tools apply to labels on
   disables them (`disabled:` prefix), and the LLM tool `set_attribute` saves them disabled.
   `reminder`, `reminder:description` and `notificationGroup` have `hasUserValue`, so an
   anonymized database (`anonymization.ts`) scrubs their values as it scrubs a user's own labels.
-- **`reminder:priority` is a grant label too**: a `high` priority sends a reminder to the
-  notification channels, and `reminder:notifyBeforeEnd` adds a notification. A name added to
+- **`reminder:priority` is a grant label too**: a `high` priority keeps a toast on every device
+  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels
+  forward like any card. A name added to
   `REMINDER_GRANT_LABELS` is covered at every reader of the list (`isReminderGrantLabel()`,
   `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the AI, `planEntryWrites()`,
   `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`); the list takes only names of the

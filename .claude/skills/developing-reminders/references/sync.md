@@ -153,11 +153,12 @@ both run the new code:
 - **The priority is not in the key**, so for `priority=low` the older build computes the same key,
   notification ID and due time and raises that generation as `high`. Both builds write one row
   (the row's `notificationId` hashes the notification ID and the time of the generation) with two
-  levels, and sync keeps the later write. `onGenerationStored()` of `forwarder.ts` forwards a
-  `high` generation that an instance raises or that sync brings, so while one instance runs the
-  older build a `low` or `medium` reminder can reach a channel, and a sent message cannot be
-  taken back. The order of the upgrade limits it: the instance with the enabled channels first
-  (usually the sync server), then every other one.
+  levels, and sync keeps the later write, so the toast follows the build that wrote last. The
+  forwarder of this build takes the card at either level (`isForwarded()` of `forwarder.ts`). The
+  forwarder of an older build takes only `high` rows, so while the instance with the enabled
+  channels runs one, a card that the new build wrote as `low` or `medium` is not forwarded. The
+  order of the upgrade avoids it: the instance with the enabled channels first (usually the sync
+  server), then every other one.
 
 ## When you change sync
 

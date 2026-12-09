@@ -40,7 +40,7 @@ The other fields, such as `link`, `progress` and `actions`, work the same way as
 *   Raising a notification again with the same `id` replaces the old one with a new, unread notification.
 *   If several programs raise notifications, it is recommended to start the IDs of each program with its name, such as `backup:failed`. Otherwise, two programs might replace each other's notifications.
 *   A program might send the same request twice, for example after a network error. To make sure that the notification is stored only once, also send `raisedAt` with the time of the event, in the format shown in the next section.
-*   Use `high` only for what really needs attention. The enabled <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward such notifications, for example to your phone. A forwarded notification doesn't mention which program raised it, so it is recommended to name the program in the title or in the description.
+*   Use `high` only for what really needs attention. The enabled <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward such notifications, for example to your phone. They also forward a persistent notification of the `reminder` category, whatever its `attentionLevel`. A forwarded notification doesn't mention which program raised it, so it is recommended to name the program in the title or in the description.
 
 ## Reading notifications
 

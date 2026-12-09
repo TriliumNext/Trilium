@@ -19,7 +19,7 @@ A webhook sends each notification to a web address. Many push services accept th
 
 ## What gets forwarded
 
-*   Channels forward only high-priority notifications, such as Trilium's security notices and the <a class="reference-link" href="Reminders.md">Reminders</a> that have `priority=high`.
+*   Channels forward high-priority notifications, such as Trilium's security notices. They also forward all the <a class="reference-link" href="Reminders.md">Reminders</a>, whatever their priority.
 *   A channel waits for its grace time first, 5 minutes by default. If you see or read the notification in Trilium during that time, it isn't forwarded. Set the grace time to zero to skip the wait, even for notifications you've already seen.
 *   _Protected notes_ decides what a channel receives of a notification about a protected note: _Send nothing_ (the default) or _Send the public text_. The protected text and the note itself are never sent.
 *   If sending fails, Trilium tries again later, and the channel shows the last error.
@@ -73,7 +73,7 @@ The body template is the JSON that the webhook sends. Placeholders in its text v
 | `{{title}}` | The title. |
 | `{{description}}` | The description. |
 | `{{category}}` | The category: `general`, `reminder`, `security` or `softwareUpdate`. |
-| `{{attentionLevel}}` | The priority, `high`. |
+| `{{attentionLevel}}` | The priority: `high`, or for a reminder `low`, `medium` or `high`. |
 | `{{raisedAt}}` | The time of the notification, in UTC. |
 | `{{noteId}}` | The ID of the note the notification is about. |
 | `{{key}}` | An ID that stays the same when a send is tried again, so the receiver can skip repeats. |

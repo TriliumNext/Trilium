@@ -536,7 +536,7 @@ interface ReminderInput {
     notifyBeforeStartMinutes?: number | false;
     /** How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. */
     notifyBeforeEndMinutes?: number | false;
-    /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed and is forwarded by the notification channels. */
+    /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. */
     priority?: "low" | "medium" | "high";
     /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
     snoozeMinutes?: number;

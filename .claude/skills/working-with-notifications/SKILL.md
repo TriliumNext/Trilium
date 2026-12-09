@@ -7,7 +7,8 @@ description: Use when code, a script or an ETAPI client raises, changes, reads o
 
 The bell and its panel show notifications. A **stored notification** is a synced row that every
 device shows. A **transient notification** is a progress card that lives in the memory of one
-backend, or of one window. A **channel** forwards `high` notifications outside Trilium.
+backend, or of one window. A **channel** forwards `high` notifications and reminders outside
+Trilium.
 
 This skill is the consumer side: how a built-in feature, client code, a script or an ETAPI client
 raises, changes, reads and dismisses notifications, gives them buttons, shows progress, and how to
@@ -37,7 +38,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | sensitive | About a protected note, about a note that the instance lacks, or named so. Its text moves to an encrypted private text. |
 | producer | Who raised it: `trilium:<area>` (built in), `script:<noteId>` of a backend or a frontend script (of the render note that runs one), `client`, or `etapi:<etapiTokenId>` of an ETAPI token (`etapi` for a request without a token). Only the raise writes it. It decides the budgets, which a client counts per session, the reserved names, the built-in handlers and what an ETAPI token reaches. |
 | transient | A progress card, never stored, never synced. In the `shared` scope the backend keeps it and all its windows show it; in the `window` scope one window keeps and shows it. |
-| channel | Forwards `high` notifications: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
+| channel | Forwards `high` notifications, and `persistent` ones of the category `reminder` at any level: a code note with `#notificationChannel`, or a built-in type: `webhook` or `email`. |
 
 ## Pick the surface
 
@@ -113,9 +114,11 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 5. **`update()` changes the text, icon, progress and actions only.** `type`, `category`,
    `attentionLevel`, `noteId`, `link`, `tag` and `handler` need a new raise, and an icon or a
    progress bar cannot be removed. A patch with another field is accepted and the field ignored.
-6. **Only `high` notifications are forwarded**, and only within 23 hours of their `raisedAt`. The
-   grace time counts from `raisedAt`, not from the raise.
-   ([channel scripts](references/channel-scripts.md))
+6. **Only `high` notifications and reminders are forwarded**, and only within 23 hours of their
+   `raisedAt`. A reminder is a `persistent` notification of the category `reminder`, at any level
+   (`isForwarded()` of `forwarder.ts`): the category identifies it, whatever the producer, and the
+   `standard` entries and notices of that category stay out. The grace time counts from
+   `raisedAt`, not from the raise. ([channel scripts](references/channel-scripts.md))
 7. **Buttons show only where a handler of that name is registered**, window by window. A `trilium:`
    handler runs only for a notification with a `trilium:` ID from a built-in producer.
    ([action handlers](references/action-handlers.md))

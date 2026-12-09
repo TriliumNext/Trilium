@@ -94,6 +94,8 @@ The producer `trilium:reminders` also raises two notices, which have no `tag`:
 
 Both notices are `standard` and `low`. A generation of the producer `trilium:reminders` is a card or an entry only if its `tag` has the format described in [Generations of a card](#generations-of-a-card).
 
+The notification channels forward a notification of the level `high`, and a `persistent` notification of the category `reminder` at any level. They therefore forward every card, whatever the priority of its reminder, but no entry and no notice. A program that raises its own `persistent` notifications in the category `reminder` has them forwarded the same way.
+
 This card was due at 21:38 in Bucharest, as the internal API lists it:
 
 ```json

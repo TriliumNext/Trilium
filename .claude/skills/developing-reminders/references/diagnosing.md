@@ -38,11 +38,11 @@ A case that a spec can hold is reproduced in `scenarios.spec.ts` with `ReminderI
 
 | Cause | How to tell | Reference |
 | --- | --- | --- |
-| The priority | `low` counts on the bell alone; `medium`, the default, shows its toast for 10 seconds; only `high` keeps its toast and reaches the channels | [SKILL.md](../SKILL.md), "Decided behavior" |
+| The priority | `low` counts on the bell alone; `medium`, the default, shows its toast for 10 seconds; only `high` keeps its toast. The priority does not decide the channels | [SKILL.md](../SKILL.md), "Decided behavior" |
 | The card is held | `isHeld` in the ETAPI view: its note waits for a sync, the service has not read the note since a change, or the card has no reminder | [service.md](service.md), "Vouching and holds" |
 | A summary announced it | After a start, a wake or a reconnect, one toast counts the cards that wait, and a card that a summary counted gets no alert of its own | [answers-and-client.md](answers-and-client.md), "The client" |
 | The device is silent | `notificationsSilent`: no toast and no sound | `working-with-notifications` skill |
-| No channel sent it | A channel takes a `high` notification within 23 hours of its `raisedAt`, once the gate released it; a backend channel sends only from the instance without a sync server | `working-with-notifications` skill, rules 6 and 10 |
+| No channel sent it | A channel takes a live card at any level within 23 hours of its `raisedAt`, once the gate released it and unless it was seen or read within the grace time; a backend channel sends only from the instance without a sync server. An entry is never sent | `working-with-notifications` skill, rules 6 and 10 |
 
 ## Two cards for one occurrence
 

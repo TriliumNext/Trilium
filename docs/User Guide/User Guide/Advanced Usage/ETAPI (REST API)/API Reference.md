@@ -3569,7 +3569,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
 | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
-| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
 | `progressLabel` | `string` |
 | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |
@@ -6298,7 +6298,7 @@ A notification needs a title, a noteId or a link.
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
 | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
-| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. One of `low`, `medium`, `high`. |
+| `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
 | `progressLabel` | `string` |
 | `actions` | array of [`NotificationAction`](#schema-NotificationAction) |

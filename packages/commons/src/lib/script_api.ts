@@ -2174,8 +2174,8 @@ export interface ScriptReminderInput {
     notifyBeforeEndMinutes?: number | false;
     /**
      * How much attention the notifications ask for: `low` shows no toast, `medium`, the default,
-     * shows one for a few seconds, and `high` shows one until it is closed and is forwarded by the
-     * notification channels.
+     * shows one for a few seconds, and `high` shows one until it is closed. The notification
+     * channels forward them at every priority.
      */
     priority?: "low" | "medium" | "high";
     /**

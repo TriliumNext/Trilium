@@ -189,18 +189,18 @@ describe("a card that its service vouches for", () => {
         expect(sentKeys()).toEqual([ keyOf(card), keyOf(back) ]);
     });
 
-    it("is not sent at a priority below high, the medium of a reminder without one too",
-        async () => {
-            const high = createEntry();
-            const medium = createEntry("09:00", null);
-            const low = createEntry("09:00", "low");
-            await startWithChannel();
-            await moveTo(DUE + GRACE + STEP);
+    it("is sent at every priority, the medium of a reminder without one too", async () => {
+        const high = createEntry("09:00", "high");
+        const medium = createEntry();
+        const low = createEntry("09:00", "low");
+        await startWithChannel();
+        await moveTo(DUE + GRACE + STEP);
 
-            expect(sentKeys()).toEqual([ keyOf(cardOf(high)) ]);
-            expect([ cardOf(medium).attentionLevel, cardOf(low).attentionLevel ])
-                .toEqual([ "medium", "low" ]);
-        });
+        const cards = [ cardOf(high), cardOf(medium), cardOf(low) ];
+        expect(cards.map(({ attentionLevel }) => attentionLevel))
+            .toEqual([ "high", "medium", "low" ]);
+        expect(sentKeys().sort()).toEqual(cards.map(keyOf).sort());
+    });
 
     it("is not sent when it is raised more than 23 hours late, after a time without any "
         + "running instance", async () => {
@@ -677,9 +677,11 @@ async function moveTo(timeMs: number) {
     }
 }
 
-/** A calendar entry on 14 December, at 09:00 by default, that reminds by its own `#reminder`. */
-/** A calendar entry that reminds, `high` unless it is given another priority or none. */
-function createEntry(startTime = "09:00", priority: string | null = "high") {
+/**
+ * A calendar entry on 14 December, at 09:00 by default, that reminds by its own `#reminder`, at
+ * the default priority unless it is given one.
+ */
+function createEntry(startTime = "09:00", priority: string | null = null) {
     return createNote("Dentist", (note) => {
         note.setLabel("startDate", "2026-12-14");
         note.setLabel("startTime", startTime);

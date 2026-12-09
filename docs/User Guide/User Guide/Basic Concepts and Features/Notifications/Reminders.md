@@ -163,7 +163,9 @@ The `priority` option sets how much attention the notifications of a reminder as
 | --- | --- |
 | `low` | Appears only in the notification panel, without a toast and without a sound. |
 | `medium` | Shows a toast for 10 seconds, with a sound. This is the default. |
-| `high` | Shows a toast that stays on the screen until you close it. Enabled notification channels also forward it, for example by email. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>. |
+| `high` | Shows a toast that stays on the screen until you close it. |
+
+Enabled notification channels forward the notifications of a reminder whatever its priority, for example by email. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
 
 The priority is the same for both notifications of a reminder, the one about the start and the one about the end.
 
@@ -266,7 +268,7 @@ If other notes use the dates of the calendar event, _Dismiss_ doesn't ask for a 
 
 If Trilium was closed, or the computer was asleep, when a reminder came due, the reminder is shown the next time you open Trilium. Instead of a toast and a sound for each of them, a single toast says how many reminders are waiting. This toast doesn't count the reminders with the `low` priority. For a repeating reminder, only the latest date is shown.
 
-If you use a sync server, you can configure notification channels on it. The channels forward the reminders that have `priority=high`, for example by email, or as push notifications on your phone through a webhook, even while Trilium is closed on your devices. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
+If you use a sync server, you can configure notification channels on it. The channels forward all the reminders, for example by email, or as push notifications on your phone through a webhook, even while Trilium is closed on your devices. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
 
 A reminder that you add after its notification time appears in the notification panel right away, as long as the event hasn't started yet, or hasn't ended, if it has an end. For a reminder without a time, this works until the end of its day. For example, a reminder one day before an event that starts in a few hours appears at once.
 

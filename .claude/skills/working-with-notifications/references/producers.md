@@ -81,8 +81,9 @@ export function raiseCard(card: {
   and a dismissed one is not raised again. `card.tag` names the reminder and the occurrence
   (`formatReminderTag()`), which lets any instance read the card without its definition.
 - **The attention level is the reminder's priority** (`#reminder:priority`, or `priority=` in a
-  shorthand), `medium` by default. Channels forward only `high` notifications, so a reminder
-  reaches a channel only with `priority=high`.
+  shorthand), `medium` by default. It decides the toast and the sound, not the channels: a card
+  is `persistent` in the category `reminder`, so channels forward it at every level. The entries
+  and the notices of the producer are `standard`, and channels do not forward them.
 - **`whenOverBudget: "refuse"`** returns `overBudget` instead of queueing the raise. The queue
   writes a raise later as it was, without asking whether it still applies, and outside the
   caller's transaction; a feature that decides inside a transaction, or keeps its own retries,
@@ -224,8 +225,8 @@ api.notifications.create({
   a backend notification.
 - Backend scripts run only with `backendScriptingEnabled` on.
 - **A custom request handler opens the bell to the network.** A `#customRequestHandler` script that
-  raises notifications lets whoever reaches its URL raise them, and a `high` one goes on through
-  the channels to the user's phone. Check a secret of the request before raising.
+  raises notifications lets whoever reaches its URL raise them, and a `high` one or a persistent
+  reminder goes on through the channels to the user's phone. Check a secret of the request before raising.
 - **A scheduled script runs on every device** (`#run=hourly`, `#run=daily`). Either restrict it
   with `#runOnInstance`, or give the event the same `id` and `raisedAt` on every device so that
   they store one generation.
@@ -444,7 +445,7 @@ A `GET` reads every notification, Trilium's own too.
     of a reminder, compute its ID and answer it; a change of these routes updates it.
 - **A mark holds back a channel.** A notification that is marked or dismissed within the grace
   time of a channel is not forwarded, so a token that marks what it handled can hold back the
-  `high` notifications of other producers.
+  `high` notifications and the reminders of other producers.
 - **What a script and the card see.** The view of an ETAPI notification has
   `producer: "etapi:<etapiTokenId>"` and `etapiTokenName`, which `getEtapiTokenName()` of
   `store.ts` looks up at each read: the name in Becca, else in the row of a deleted token, and

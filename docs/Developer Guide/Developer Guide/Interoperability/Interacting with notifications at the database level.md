@@ -3339,7 +3339,7 @@ Steps 2, 6 and 7 used the `raise` command. It runs the checks, then writes the g
             connection.close()
     ```
 
-Use `high` only for what really needs attention. The enabled [notification channels](https://docs.triliumnotes.org/user-guide/concepts/notifications/channels) forward such notifications, for example to the user's phone. A forwarded notification doesn't mention the program, so it is recommended to name the program in the title or in the description.
+Use `high` only for what really needs attention. The enabled [notification channels](https://docs.triliumnotes.org/user-guide/concepts/notifications/channels) forward such notifications, for example to the user's phone. They also forward a `persistent` notification of the category `reminder`, whatever its `attentionLevel`. A forwarded notification doesn't mention the program, so it is recommended to name the program in the title or in the description.
 
 ## Changing a notification
 
@@ -3986,7 +3986,7 @@ When Trilium starts after a program wrote to the database:
 *   The panel shows the new notifications. Trilium shows no toast for them, because they were not raised while it was running.
 *   Trilium removes the generations that a newer or a removed generation covers, and the notifications whose note was deleted.
 *   Trilium keeps at most 200 standard notifications. When there are more, it removes the oldest ones, starting with the read ones. It doesn't remove a `high` notification during the 24 hours after its `raisedAt`, so more than 200 can remain. Persistent notifications don't count toward this limit.
-*   The enabled notification channels can forward a `high` notification, up to 23 hours after its `raisedAt`.
+*   The enabled notification channels can forward a `high` notification, or a `persistent` one of the category `reminder` at any level, up to 23 hours after its `raisedAt`.
 *   The other devices receive the changes at the next synchronization. A device shows a toast for a new notification only if it arrives within 10 minutes of its `raisedAt`.
 
 ## Reference
@@ -4255,7 +4255,7 @@ The row of step 2, shown in [The notifications table](#the-notifications-table),
 
 ### The tables of the notification channels
 
-[Notification channels](https://docs.triliumnotes.org/user-guide/concepts/notifications/channels) forward `high` notifications outside Trilium, for example by email. Only Trilium writes their two tables. A program can read them, for example to show what was sent.
+[Notification channels](https://docs.triliumnotes.org/user-guide/concepts/notifications/channels) forward `high` notifications and reminders outside Trilium, for example by email. Only Trilium writes their two tables. A program can read them, for example to show what was sent.
 
 #### notification\_channel\_records
 

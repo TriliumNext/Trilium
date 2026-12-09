@@ -36,7 +36,7 @@ New notifications can also pop up as a toast, with a sound:
 *   High-priority notifications show a toast with no timer. Close the toast or mark the notification as read to clear it. Enabled channels can also forward these notifications; see <a class="reference-link" href="Notifications/Notification%20channels.md">Notification channels</a>.
 *   Low-priority notifications only appear in the bell.
 
-The priority of a reminder is the one that you give it. Without one, a reminder shows a toast for a few seconds, like most notifications. For more information, see <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>.
+The priority of a reminder is the one that you give it. Without one, a reminder shows a toast for a few seconds, like most notifications. Enabled channels forward the reminders whatever their priority. For more information, see <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>.
 
 Clicking a toast works like clicking the notification in the list. The sound plays unless you turn off _Sound alerts_ in the settings, and the bell shakes as it plays.
 
