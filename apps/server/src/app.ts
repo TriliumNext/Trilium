@@ -28,6 +28,11 @@ import utils, { getResourceDir, isDev } from "./services/utils.js";
 // Allow serving assets even if the installation path contains a hidden (dot-prefixed) directory.
 const STATIC_OPTIONS: serveStatic.ServeStaticOptions = { dotfiles: "allow" };
 
+function isEtapiContentPut(req: { method?: string; url?: string }) {
+    const path = (req.url ?? "").split("?")[0];
+    return req.method === "PUT" && /^\/etapi\/(notes|attachments)\/[^/]+\/content$/.test(path);
+}
+
 export default async function buildApp() {
     const app = express();
 
@@ -89,6 +94,12 @@ export default async function buildApp() {
         })
     );
 
+    // ETAPI content uploads are raw note bodies: a JSON body (spreadsheet, canvas, code notes)
+    // must reach the handler as bytes, not as the object express.json() would parse it into.
+    app.use(express.raw({
+        type: (req) => isEtapiContentPut(req) && /\bjson\b/i.test(req.headers["content-type"] ?? ""),
+        limit: "500mb"
+    }));
     app.use(express.text({ limit: "500mb" }));
     app.use(express.json({ limit: "500mb" }));
     app.use(express.raw({ type: ["application/octet-stream", "application/zip"], limit: "500mb" }));
