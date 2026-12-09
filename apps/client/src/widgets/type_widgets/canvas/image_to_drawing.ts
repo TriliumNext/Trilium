@@ -75,7 +75,8 @@ async function savePicture(
     await saveDrawingPicture(drawing, content, { [file.id]: file });
 }
 
-async function fetchImage(src: string) {
+/** Fetches the image at `src`, refusing anything that is not an image the app accepts. */
+export async function fetchImage(src: string) {
     const response = await fetch(src);
     const image = await response.blob();
     if (!response.ok || !isAcceptedImageMime(image.type)) {
@@ -84,7 +85,8 @@ async function fetchImage(src: string) {
     return image;
 }
 
-async function getNaturalSize(image: Blob) {
+/** Reads the natural size of `image`, refusing one without any. */
+export async function getNaturalSize(image: Blob) {
     const url = URL.createObjectURL(image);
     try {
         const element = new Image();

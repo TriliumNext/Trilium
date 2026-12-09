@@ -464,11 +464,13 @@ describe("SqlService (real DB)", () => {
             sql.restore(spec);
             expect(hasTable()).toBe(false);
 
+            const specAgain = sql.setAside();
             sql.restore(copy);
             expect(hasTable()).toBe(true);
 
-            sql.restore(spec);
+            sql.restore(specAgain);
             expect(hasTable()).toBe(false);
+            expect(sql.getValue<number>("SELECT COUNT(*) FROM notes")).toBeGreaterThan(0);
         });
     });
 
