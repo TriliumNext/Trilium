@@ -740,13 +740,17 @@
   "reminders": {
     "snooze": "나중에 알림",
     "dismiss": "닫기",
-    "default-text": "미리 알림이 {{- start}}로 설정됨",
+    "default-text": "{{- start}}에 예정되어 있습니다.",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "{{- until}}까지 미리 알림 연기됨",
     "dismissed": "미리 알림이 닫혔습니다",
     "withdrawn": "이 미리 알림이 변경되었습니다",
     "fault-unreadable": "이 노트의 미리 알림을 읽을 수 없습니다",
     "fault-unsupported": "이 미리 알림의 반복 설정은 아직 지원되지 않습니다",
-    "more-due": "예정 시간이 된 미리 알림이 더 있습니다"
+    "more-due": "예정 시간이 된 미리 알림이 더 있습니다",
+    "starts-at": "{{- start}}에 시작합니다.",
+    "starts-on": "{{- start}}에 시작합니다.",
+    "ends-at": "{{- end}}에 종료합니다.",
+    "ends-on": "{{- end}}에 종료합니다."
   }
 }
