@@ -556,8 +556,8 @@ importers:
         version: link:../server
     devDependencies:
       '@ckeditor/ckeditor5-icons':
-        specifier: 49.1.0
-        version: 49.1.0
+        specifier: 49.2.0
+        version: 49.2.0
       '@fontsource/arimo':
         specifier: 5.3.0
         version: 5.3.0
@@ -1068,8 +1068,8 @@ importers:
   packages/ckeditor5:
     dependencies:
       '@ckeditor/ckeditor5-icons':
-        specifier: 49.1.0
-        version: 49.1.0
+        specifier: 49.2.0
+        version: 49.2.0
       '@replit/codemirror-vim-core':
         specifier: 0.1.0
         version: 0.1.0
@@ -1083,8 +1083,8 @@ importers:
         specifier: 2.1.4
         version: 2.1.4
       ckeditor5:
-        specifier: 49.1.0
-        version: 49.1.0(supports-color@7.2.0)
+        specifier: 49.2.0
+        version: 49.2.0(supports-color@7.2.0)
       mathlive:
         specifier: 0.111.4
         version: 0.111.4
@@ -1914,107 +1914,107 @@ packages:
   '@chevrotain/utils@13.2.0':
     resolution: {integrity: sha512-SzKYY68rseOrb9KILVzPsl6SjkQtdWw01SRGB5aCVI5kFcHltQsOYV3JB0Ffst72DgkvHCyDQ0NLwxtmCCf97Q==}
 
-  '@ckeditor/ckeditor5-adapter-ckfinder@49.1.0':
-    resolution: {integrity: sha512-0+5rGNXz3a4+0o+bgXXuWMdfd7bzJMg8L2TIr0YpP9lhN863SkgK/sijphNfarE11oR70JQClZ7j8KPLMu03IQ==}
+  '@ckeditor/ckeditor5-adapter-ckfinder@49.2.0':
+    resolution: {integrity: sha512-+ygweuNJTU5wmE5/U5TAsOPyiNhQUIBIh9nSvI3Rej+EztvhZUmziJIDATJuqo/SfEsVEIFKR2+gSKy/opvUZA==}
 
-  '@ckeditor/ckeditor5-alignment@49.1.0':
-    resolution: {integrity: sha512-RWqgkrAqWzNqziNaTSLWoe5TJHnOUUfgAkaJxanhB6aOuKpV2ql8i0bu53DNa7WtrgQ+Fi67DhT1X/fTQlgWPA==}
+  '@ckeditor/ckeditor5-alignment@49.2.0':
+    resolution: {integrity: sha512-de8eoTzqQkjuBJX3gd7y8LGm61NZpIcQp6GncQpYcBG7GgSJCl4lv9w+LdWTKoNwmgkf6RL6JGFvDYeiIfvz8Q==}
 
-  '@ckeditor/ckeditor5-autoformat@49.1.0':
-    resolution: {integrity: sha512-Key6PEm62NBBelvXzEzwl1EHcm13/WF54R89PRmdDaAssnQ8fE2EmZW93TtTZZA1FDrJb/Z70RiPqE3AUjio4A==}
+  '@ckeditor/ckeditor5-autoformat@49.2.0':
+    resolution: {integrity: sha512-9icwwM/FwZfKdrgEbKbk5FGlVqbLQLrFHp3sbgR8Nm1HrxUsY50h0/hs0apzAx7+FkcGpuV3ONzZ/s/6oBwiug==}
 
-  '@ckeditor/ckeditor5-autosave@49.1.0':
-    resolution: {integrity: sha512-+23Y3IQookAdX/OYFJc1JZbrfGZvxHto5EMgr8KEbCqJ0yH3BufLey/zL3TtgO8bAIZR7S2DstQHpgJKaP1Svw==}
+  '@ckeditor/ckeditor5-autosave@49.2.0':
+    resolution: {integrity: sha512-scR2zI/BLf6xFHQJoRXL/enqxWIwdm3SmIvy/cPTnoXmO5+OjW5DABwocnqWa+FWEsEaE+XY2Vh+VWgahOV9oA==}
 
-  '@ckeditor/ckeditor5-basic-styles@49.1.0':
-    resolution: {integrity: sha512-mGrh2U/GjX9a2ssFRvnnZyUk/HpeKC8gK6c5ayXxKxlb42oX6Z7mKr3Q4axqVWn8qEqxUd56QMbj4SPYu/mTNg==}
+  '@ckeditor/ckeditor5-basic-styles@49.2.0':
+    resolution: {integrity: sha512-I75PThFSivO0dqFRGUDML6No4r8hZMBtiNo2soIN2TNh3Uc6OlvwU/h4dvHTG5zz2e3mwC/jGhx2XHOoS/zaSw==}
 
-  '@ckeditor/ckeditor5-block-quote@49.1.0':
-    resolution: {integrity: sha512-CH6icdrQSrEd+akolwvmtEIvGnJ9yVZlzEVT9sVS0VPraBBWnZi9AhfupFBeosMiOAWHOAlag9iWgcLbMqiz1g==}
+  '@ckeditor/ckeditor5-block-quote@49.2.0':
+    resolution: {integrity: sha512-/NgLWMr0THaEJM8rVyckdgx2kFmbg4lp6o6dr23+gP89/bZGeNuprgNnHjBfqYPcIC5qdQmcWe38ttcSfYCqsA==}
 
-  '@ckeditor/ckeditor5-bookmark@49.1.0':
-    resolution: {integrity: sha512-5IoXP/eLEhgDCitG5TDGiBWpp080Fzy8K1R8oHD8L0mErH4G1YkMMdePD96qEY/iwCjsttJZlQodu3/9BJl2jg==}
+  '@ckeditor/ckeditor5-bookmark@49.2.0':
+    resolution: {integrity: sha512-2LklZ8cX1TRX60ivL/kFve7kfhAwW1T8MlhdbT3DTdODZAfh0lO68twFUIVnmff4u3nZWYVkcwbv8B6GySBjAA==}
 
-  '@ckeditor/ckeditor5-ckbox@49.1.0':
-    resolution: {integrity: sha512-FhIbo8tZN/5ccy4ore/H9hunVE/OxJnT9AskE9msaM0cXnTVf8rGCL5ajrgESVW+08KPQR9IgvbH6fWE/5nrdw==}
+  '@ckeditor/ckeditor5-ckbox@49.2.0':
+    resolution: {integrity: sha512-UClvVuWVGZsn+NcMRK4Yl1w2iZ0tdZXcyv8sX9NCuJN6u5VtYo12G4tKzp4CSJyR+Op2YIhqTAxHSgdWxQGZGw==}
 
-  '@ckeditor/ckeditor5-ckfinder@49.1.0':
-    resolution: {integrity: sha512-Ix7l5r88RVRjdWclmX1evlswh8Dv+QwTKyIjP2Hjwz5BfM+cTN6UMJdvInr6Ow7VZGi3dpC7aN1nPAbjDyezPw==}
+  '@ckeditor/ckeditor5-ckfinder@49.2.0':
+    resolution: {integrity: sha512-eZOkih8+GoLVwS0Jr247X4dPEYP+mk5SrBI5eoZbQlv/d9qMvYCG4y0oQd98JQEh4DdSSnD9U6wYTwfp1hxPwA==}
 
-  '@ckeditor/ckeditor5-clipboard@49.1.0':
-    resolution: {integrity: sha512-DfHblHh8FUQK8Ec3ZbaHfL3be3VHq+QHDHQ9ZOusssW9GkSw1+KYcROxa5989W01+yKFlCwp44FIm6XV7th+cA==}
+  '@ckeditor/ckeditor5-clipboard@49.2.0':
+    resolution: {integrity: sha512-S6SCsK9HBl26gdd94Ax8H/nLjHCKeKgfO9G1v/6yxHpI9u0i9KYu5RhxzKhXHinbnn5a0IzycaiVR3iBEvzZpQ==}
 
-  '@ckeditor/ckeditor5-cloud-services@49.1.0':
-    resolution: {integrity: sha512-nHTPrTHl+eaHXa9WFYDQ0pS3cgugxX8MYfOt3TdIx91/onUcy4M5hdGYgpgmsobIH7V/oHwbzBquAOEBH7rLnQ==}
+  '@ckeditor/ckeditor5-cloud-services@49.2.0':
+    resolution: {integrity: sha512-KVK2+HAGDjiKZIAbZ4URcf0pfcqR1oe6azmqGp944jqL3SvZZ+PI6NXI0bYKCsl71E688crl6Nb47D2bFPOELQ==}
 
-  '@ckeditor/ckeditor5-code-block@49.1.0':
-    resolution: {integrity: sha512-943qTpnvVRIDvrxSE3uy24aV34R2QCRaaKnMiOhfaHoQfpsoZtecmBe98bUGS5Em5kzg4/QReuLZjIpW5L/baw==}
+  '@ckeditor/ckeditor5-code-block@49.2.0':
+    resolution: {integrity: sha512-Pj50aHGgASdxYwxaMN+E5XgigMCOMLNs3yCeLdpNe2R6AvghDX3sKxDKmf1+jPxKi1uCouVqPqVS5P036kTj6g==}
 
-  '@ckeditor/ckeditor5-core@49.1.0':
-    resolution: {integrity: sha512-ZM+JTcDJBVCLSrgQGmMBBJPh11Ut8ysFTpO8GBS3etsTzmjZuA9woQJ077GQiQB2WfAqOh8PGDEQ3f6G1WoSsg==}
+  '@ckeditor/ckeditor5-core@49.2.0':
+    resolution: {integrity: sha512-yihUrpkK5RjFWbARFbIy9CqqbxPfBvOPqT+TQ0aFNmm40hVIBtU00UrZ2XuBQ+yYuc2N90sOzLhOuqfqMJBiFw==}
 
-  '@ckeditor/ckeditor5-easy-image@49.1.0':
-    resolution: {integrity: sha512-lrkSaXWBWrFDuH2Xw69O1EDIke+uWizhkpAwPEOoITUKRbzjMqspp+v45+7aqLepOhiuVhfRP1kY216tF5iGxQ==}
+  '@ckeditor/ckeditor5-easy-image@49.2.0':
+    resolution: {integrity: sha512-U7yN6p0PlIb1pHoRkAesJCg00Ub2G6s4zRpKVrW21a2QNKEe0M1toI2jYYqCDhKN04q1GBcrI5dmy3Ouq5MJxg==}
 
-  '@ckeditor/ckeditor5-editor-balloon@49.1.0':
-    resolution: {integrity: sha512-+nB7sVUetmNvCRDFrSWYqlwY7dQPITJOcj6WCCORbGBTQB975jtgf6ICwLZfbBNzZUR/gb3bVnuch1lgQljJGg==}
+  '@ckeditor/ckeditor5-editor-balloon@49.2.0':
+    resolution: {integrity: sha512-uUy4UwK3XCdoLKF6xPdqmSuM3N6asqi09OrGR0SvTXYIrNOgc+ZQ4/Ay8NZVRUjJRKpw+jSe3vBpX7SiV5XUXA==}
 
-  '@ckeditor/ckeditor5-editor-classic@49.1.0':
-    resolution: {integrity: sha512-bY3v9gIX/sDz1JPxrkOM7BpiUAR7TLMSQ89FsiVSdc9on1XmLhvVVGoEbZUhyB1vGZSYfoboD0coPLJQBJHTtw==}
+  '@ckeditor/ckeditor5-editor-classic@49.2.0':
+    resolution: {integrity: sha512-ZPV6KHLo3TLRuU5B+L1HcxPNdANTmEwvZshAkYVTqhSsrp18NswM2jivEC2Iy7YVy+owKXSJ//0LAK1ouEIS2w==}
 
-  '@ckeditor/ckeditor5-editor-decoupled@49.1.0':
-    resolution: {integrity: sha512-aWo0vSCkXMZKouxRUQeQjnrRnO1jxUNk/AG9xTGDonGskcau/O8Oxuw50f8cI72fnMWJKi6LG29OA+dUIRAMQg==}
+  '@ckeditor/ckeditor5-editor-decoupled@49.2.0':
+    resolution: {integrity: sha512-v2gSVjnuLrdDwYlZIlqV/kGc2saEWbSUrWVj+6T0ILlY0HhndgLXF4oAjXG7dTQ9e2bNbmAovmEV+v83HS5GQQ==}
 
-  '@ckeditor/ckeditor5-editor-inline@49.1.0':
-    resolution: {integrity: sha512-3TFLvzvYS6ASgjIrLNsjvgH4CSKi9EKxfdrKXVvfHl72KzGHuGeYeaQM5N5UPYqegQdRZjQOmaFvSGSyerOWhQ==}
+  '@ckeditor/ckeditor5-editor-inline@49.2.0':
+    resolution: {integrity: sha512-3JKoKhOq+eKuIrGAHnJLD+TFb7URWCqf9xv20H+b5pU5YHIp7c9BCTiX4RnOx/TeH94R8ayyWWFdQCERBXqrkg==}
 
-  '@ckeditor/ckeditor5-editor-multi-root@49.1.0':
-    resolution: {integrity: sha512-MBGz0JT0AsyShXe+uE1jS7vV2xpYe5vnzHJNy7GvenmKIEAlWm0OuUl1a1Zrj9LV1qNfo7rnxboG2ij+AD6JoA==}
+  '@ckeditor/ckeditor5-editor-multi-root@49.2.0':
+    resolution: {integrity: sha512-7Pe4riatcfaRUmOpBMXWyQDJpEJQwbH5w+9L0s4NEoBhtgEXagIYMMfdR5mkG2mzXf+V7AIQ2DsHK78REhPgNg==}
 
-  '@ckeditor/ckeditor5-emoji@49.1.0':
-    resolution: {integrity: sha512-Vzy7JmZ4tuhFyJsFiFuq6ZhWA043H734E1M4Ll5Nw8uNGj6SYDMv0822Uq4hQkPCpXM5APTYM+Z5nScAw7iVzQ==}
+  '@ckeditor/ckeditor5-emoji@49.2.0':
+    resolution: {integrity: sha512-Dtqh71y1rpXYD6E8HRV2EiaiVKs6KMlRjyscQwN+cQ4CNIRlYwlD3qy/tfD917REE6w14cWUd6SgnhPP1gU00Q==}
 
-  '@ckeditor/ckeditor5-engine@49.1.0':
-    resolution: {integrity: sha512-8LXUjaHBbqlaRRUCAhlGSRfRIqYH226kr0KU/cWRkI43XoT2BYZYerd9phFxgVin1Tz4kWJUUHUXkuSMjilUSA==}
+  '@ckeditor/ckeditor5-engine@49.2.0':
+    resolution: {integrity: sha512-yXiVwgu2ULWX8RNZYLXZCu3UDvoiyfFQc6KAUtYPoAZzszMID1AXmyCGdky/JgT4wKqqlVLtAGRSl690WNLzDA==}
 
-  '@ckeditor/ckeditor5-enter@49.1.0':
-    resolution: {integrity: sha512-tOMLceccgOcyP9d5xcXRMOfgoeM1mC2YnV0nucvO/I8cKN+UliWRkqGHW/fO513Ny7YUHE8fsMBKpyAQc8qspg==}
+  '@ckeditor/ckeditor5-enter@49.2.0':
+    resolution: {integrity: sha512-sOl3JM2FYg1nckTUxoNKJTOyZVA3QFFYK9X60rMbYQSiKZ6FRTQO0RAVh12h+VRZ+41ZbQWrwRCKNrX8oO2nvg==}
 
-  '@ckeditor/ckeditor5-essentials@49.1.0':
-    resolution: {integrity: sha512-+lUUKnQmiSZ5T0G42sY+5vhDIG2SN+U9w5LP88av6rXKlFJNFxv8nG/Xrcj5VCrHJMofC6NKmlvc241U2SHTZg==}
+  '@ckeditor/ckeditor5-essentials@49.2.0':
+    resolution: {integrity: sha512-bECFV2HGOSXodwMaSupUT5SAfTO75O7KHwMixLsdwec5wRIYinZpp3o79CWTVdHuVn8iKu4TrCp5rXQsodBEVg==}
 
-  '@ckeditor/ckeditor5-find-and-replace@49.1.0':
-    resolution: {integrity: sha512-Ta8bA70GrUp3e6z62AWG54RQ+msHSzv1sfP8brEkfpworlwY5vI4d5D5Lm8ja/J+Anls+Lu/0PWUm5pBy0RSlw==}
+  '@ckeditor/ckeditor5-find-and-replace@49.2.0':
+    resolution: {integrity: sha512-hqxOmy5iR3ebbRjhUNhnLXv6Cev9f75A6ECDk9KtUJ9mFqcZahDvu4yHpw+YWAOSgfgcuU+TK1DrqHLNjvPteQ==}
 
-  '@ckeditor/ckeditor5-font@49.1.0':
-    resolution: {integrity: sha512-2spjg4/Y9m91ypFZx76u9CPm48FGGeswwjPCgklFVh8CKlBnSEUCghqwDag3+TiNSk4GPH6TMOE3dpEnAjrAKA==}
+  '@ckeditor/ckeditor5-font@49.2.0':
+    resolution: {integrity: sha512-lBuE6iwaaBtH4cu7EyqStdMMGNiATZihcyZnkhCVfErOxawdUlWtpfCagTzTPEE/3Sg3MKZiwAniYwCcOc+aug==}
 
-  '@ckeditor/ckeditor5-fullscreen@49.1.0':
-    resolution: {integrity: sha512-/V38oS1jg2U6zw6wzopNVlL7U8vePBqQW0OWvlbjUSRGWvBFkewzdb2Be6msRJl5udad6oGjvRGYAAVh11XeLQ==}
+  '@ckeditor/ckeditor5-fullscreen@49.2.0':
+    resolution: {integrity: sha512-vSDqXG9Iqq2UU2mjJmuWIuwgbcw0YTvYeIgOpcW4tPQdX+dyKfQ8r9C/akpiG+/U05x0xZPBGz60u8b92Wf+gg==}
 
-  '@ckeditor/ckeditor5-heading@49.1.0':
-    resolution: {integrity: sha512-VfPv5PY0OHhJUWUZ7RU11UXIAk2OmvnGZBwCojYmFalHK1BOA6F1tZJk3SOHg10U8+GFKC34YoLNmsLOEmdKtw==}
+  '@ckeditor/ckeditor5-heading@49.2.0':
+    resolution: {integrity: sha512-oKnWqLqG21NTbCevs8QOhmDCBXqoyiMGWdt4TQU7zQb+OWU7aq9qLxCy0gjVEZ0GPWmvX+6tBv52iq/jYOb6qA==}
 
-  '@ckeditor/ckeditor5-highlight@49.1.0':
-    resolution: {integrity: sha512-CzW3ZRYnNrRrTaR/J6DMDTYvdPrHrSPkoCZcmkK/8GmIbA+EAPeQ5NNub20ULWYxb5clgRYGmtdo5sgNGHQCRg==}
+  '@ckeditor/ckeditor5-highlight@49.2.0':
+    resolution: {integrity: sha512-zLnE6VIPW6e+l5w/jdu9cDOADeZiyt1fn91Z5yp+UB8RT1qhkoeSH/VOceGjaG3vVtoTh4FFcvn7skLP7vaxXQ==}
 
-  '@ckeditor/ckeditor5-horizontal-line@49.1.0':
-    resolution: {integrity: sha512-917VoCxR+HqTCESECpG0yeWYwfYNj3j7TmnCERwZ8vRzkRnzQfTLxzhFqc/oQ3OXg54GezoX+JWsJ/y7CfxdmA==}
+  '@ckeditor/ckeditor5-horizontal-line@49.2.0':
+    resolution: {integrity: sha512-zqWfq3TLePf6VK8z7HzyhhIYprtrlua0TN+yKd2RB8agVMYoBfDsy1Te7/VTF/1Clyc4q25hycUWck6CmEjbmA==}
 
-  '@ckeditor/ckeditor5-html-embed@49.1.0':
-    resolution: {integrity: sha512-2MlWufcw9h1G5ood6pFRC1vcNKQEwgflRI+q5cLlAfFutD1yKs0hINCbXja/ddDQGOFFl9Ogdx8w+9NMsWcGog==}
+  '@ckeditor/ckeditor5-html-embed@49.2.0':
+    resolution: {integrity: sha512-UlTEIG9/d4g3ZLK91pRRI18MqxuTzDNH06pVt8lSnFBGdzzoYArfNRBcEwaO1s/0jDlLbJumwWBVsY4iDGKONQ==}
 
-  '@ckeditor/ckeditor5-html-support@49.1.0':
-    resolution: {integrity: sha512-JtzGBvl/oy8noE/W5F+EzU8h2WlXmTYqSfzvLcd20HVD8JUHt+/npv7Q6ttepRXg4WXHUU4roL1l4OTAL+XSeg==}
+  '@ckeditor/ckeditor5-html-support@49.2.0':
+    resolution: {integrity: sha512-2ScpF+iSc3muCzynjU/3OpwgHMdasOfPYI7421WiiMDs2LTCNwIqRedAMU61Vs5EjOhvpNIb5W0as2YAVZktDA==}
 
-  '@ckeditor/ckeditor5-icons@49.1.0':
-    resolution: {integrity: sha512-eb1A8PsrNg+wWvya9N8TSaTaFEnphxASW7fPbWwjPLpUIexen7UbcIUds6gnnRP3P0iE28ix/NwbfYQDtw6D9Q==}
+  '@ckeditor/ckeditor5-icons@49.2.0':
+    resolution: {integrity: sha512-cMC6VvpUmzmoRdzX2Ay8phBmwJDVKHQ6Q3OP0mDJm4o1XU/lie6bvfe0VxBaASajugXImDOlVMT9bPkWljm3Tw==}
 
-  '@ckeditor/ckeditor5-image@49.1.0':
-    resolution: {integrity: sha512-SjYhczUCdasPeRLTI3Hz0irNj+JdvnL+4LdDhMXjnUTlj0b/2fOnJSUql2IWft6tfAmp4rs7wkkI+Fzuo4E2rw==}
+  '@ckeditor/ckeditor5-image@49.2.0':
+    resolution: {integrity: sha512-vmH1QYuWZllCDIHKKX652rj2tPFs++HCklqFlEHep7F3cjnZkn/BvcEqEjjkf0E+FtDE0kOKCUe3NECEMRFsFw==}
 
-  '@ckeditor/ckeditor5-indent@49.1.0':
-    resolution: {integrity: sha512-bOfkXxdOqKV5DYmV5J9+koYE4OWjmcRg8jxMHEhOb54An21XApWwP4A60ijRMAmC/P3ZvooeJYowLriu47pFuA==}
+  '@ckeditor/ckeditor5-indent@49.2.0':
+    resolution: {integrity: sha512-5Jqx1H25VaQj/5vrE29AXVXY4sDhpN5sZHgDFuvth775FX9Bws91QTn3s5JjJf3fFQ48gGlyaA8e9ZN9jpiVJQ==}
 
   '@ckeditor/ckeditor5-inspector@5.0.4':
     resolution: {integrity: sha512-GVGXNQcA9ZJLC1Hv1p2ckHyGC7ttaFUF8k8SxCINhm1/4rlwDm7MDKaW7bFfRlNMhGsYcmtnmiB3LWJ7ryMF7g==}
@@ -2029,80 +2029,80 @@ packages:
       - react-rnd
       - redux
 
-  '@ckeditor/ckeditor5-language@49.1.0':
-    resolution: {integrity: sha512-qOc5zTlup3zj4Mo72+2Cn4/zt22ucwyIdqVSaCfx08yiBIAnakWm8TCAVeC9ELdwoyWwfz4WOCviZhHH9ArFIQ==}
+  '@ckeditor/ckeditor5-language@49.2.0':
+    resolution: {integrity: sha512-1762MZvE0jqfsMiyxXnR3zoxGg4lfToGdzGVCy9D6G3qo9wmvewMuQWcesHQfaJlUryXfPjZysYVCwH86+iA8w==}
 
-  '@ckeditor/ckeditor5-link@49.1.0':
-    resolution: {integrity: sha512-AUtYfMMe+/KqByszJkS16SrFmNRBWJpeg6c534GaV3zaQwl8MHL8pBZrvASgW4byzMg/yGTfKCWyUqXeDFhzsw==}
+  '@ckeditor/ckeditor5-link@49.2.0':
+    resolution: {integrity: sha512-rY1owgwNyceTbCnlZa1IM2D0bypb2P9pUi8fCSSsEW0sqHQRvg2N6/h9F0J5gdWBDZb5uEh59hc+eQCeUS6bzQ==}
 
-  '@ckeditor/ckeditor5-list@49.1.0':
-    resolution: {integrity: sha512-bsLWWJjTbUsVIgKK1XYeTRe2cZk3Ec3bWTzi5yxIncLwwzLXF/vcLIAYaafoE4jLYQ0yf++9bTQz9k0GINU6Xw==}
+  '@ckeditor/ckeditor5-list@49.2.0':
+    resolution: {integrity: sha512-XJ4cbA8LQSZuy5dVtDWlLjoAoyfrgRikezNyHoOQ/mB0ijpDtzJ1l7YFcJwg0TORsA3TzMtIXlyMN4JjetZhGQ==}
 
-  '@ckeditor/ckeditor5-markdown-gfm@49.1.0':
-    resolution: {integrity: sha512-Xww5r1IKiJxvl1DjI49n8sl4LbSUk5oUb9B4ncbzBTD8K2MlkvGU6umPxtLf9vPWTJt6gp6l+XjYNjlE945QJQ==}
+  '@ckeditor/ckeditor5-markdown-gfm@49.2.0':
+    resolution: {integrity: sha512-h/jVP6Ns2S1qiHIUsV7mGrlKwGkGEUTz3pwCAHrdFcc0FYHRcXB8YvdypMPAENanmU0hRma9Ncy160ehfDbUkw==}
 
-  '@ckeditor/ckeditor5-media-embed@49.1.0':
-    resolution: {integrity: sha512-Gh5Bg873O2aTZ17m/E1phxOlTP3r5Pfv/mJTrJen1BUcfDodZBgfm/ig3NgKakjFz24vVhNe39QRWwxTEgkVng==}
+  '@ckeditor/ckeditor5-media-embed@49.2.0':
+    resolution: {integrity: sha512-FXVytrrnVJ5T+sLZ4GVvO9SZtzRHMujOgnlJ/sYqPA99Ot7w2cGM4AhHpHD+3uDLzQjgt7UDC23QBFKzn68YEQ==}
 
-  '@ckeditor/ckeditor5-mention@49.1.0':
-    resolution: {integrity: sha512-z5/RSA+nav0dVGYbdaqYyGm4ziPMasbnJ00quAkLFtxzWq0FFdJIbJh6sQW2OhpHMcr48NEliBKMZKi/erImVw==}
+  '@ckeditor/ckeditor5-mention@49.2.0':
+    resolution: {integrity: sha512-Im7/ZKQHqRrfkxG5TpouC08c3Ccw1COMhvsg77f4koncyc0+6norPCHzGSDdi3Vmpxezg4bIgUs7DmmhqnxhDA==}
 
-  '@ckeditor/ckeditor5-minimap@49.1.0':
-    resolution: {integrity: sha512-0zmZ31YuTwZO4Pp7AcsstFyI4tAuddmtnNWZjHposOlzAE9IfoNF9HdBGH4Kx6NFxTAB6eP0hScqzFNEG78Igw==}
+  '@ckeditor/ckeditor5-minimap@49.2.0':
+    resolution: {integrity: sha512-4DMGsPSzTP/K8YU8mlUnBL3kkGHq63WLJJ0o6VAG8/noySXFo0NFaNcExRleVQLtuXu0rlbXN9bafvwLnHNAGw==}
 
-  '@ckeditor/ckeditor5-page-break@49.1.0':
-    resolution: {integrity: sha512-eCRU0BU3HD+WnOUeSRB19o2YDbhCAQH/22xHuiAqX209A9JngHMCnfdN0kUwB70INeYIMBpD++KDhzeO+FrYVA==}
+  '@ckeditor/ckeditor5-page-break@49.2.0':
+    resolution: {integrity: sha512-rB1lb7wEzEATJIAsXDK6yYFQKUCWYNH2Ml6CUh0PytX1go4gWiBeGwaJAmzVAbED5ub3mVOrmGZfWCpXH1/mDw==}
 
-  '@ckeditor/ckeditor5-paragraph@49.1.0':
-    resolution: {integrity: sha512-1u0hiWHJUy38ugwaVeAj6HCiTy3gXKdQZYW5kqJ5+gGhCapJ4PJsUu683cPXDCfqvcoJTyAcmvciJhA8qDxqLw==}
+  '@ckeditor/ckeditor5-paragraph@49.2.0':
+    resolution: {integrity: sha512-Rpp21PVALBuR5i8AH15fHVdl4VigzTarf2P7UjBkhAsCk9227j4CNsw1akT9nrpHLFqmOmkHu31vt5SXebVxUg==}
 
-  '@ckeditor/ckeditor5-paste-from-office@49.1.0':
-    resolution: {integrity: sha512-JePhzL64ecjNdtkgMcvEtqR22fL814gYJC6w7rxW8YGwtypyyQK54+yA245Cg0Zc04vZdhapnO5jc3QErEWupw==}
+  '@ckeditor/ckeditor5-paste-from-office@49.2.0':
+    resolution: {integrity: sha512-CqxD6kTSNGMJxbt8guVAzxzyNMwa4ou0GWlSPDijC+8WlQdGsZnpAgLA0CKFMPPy6jb9EbzIbd9CMR05Ve/Y4w==}
 
-  '@ckeditor/ckeditor5-remove-format@49.1.0':
-    resolution: {integrity: sha512-VJ6X7+3al8GxFZ7MczDfiuGGRT0LMtKlJ7HuWW1UNWwSpA/b6/0Oe6I6Ug+RdzUoOLdPttE/xq8IqvwRycbrYg==}
+  '@ckeditor/ckeditor5-remove-format@49.2.0':
+    resolution: {integrity: sha512-kOHoUlsCA6DXDFX7jMwHQsIY24myiU2gj7JADSvOYmVIoi/X+9B0vGTvPXmq/PBqh1Ia8kJMMkjpWf4KeGUXpw==}
 
-  '@ckeditor/ckeditor5-restricted-editing@49.1.0':
-    resolution: {integrity: sha512-bxXckvibKYb/OsWqfoW52ZkwVExpi7nYWIVZLE7kIg/7MZyxr25v5UeTIbGPuGILXb4AEPXF1wlhC59Jk4JgMg==}
+  '@ckeditor/ckeditor5-restricted-editing@49.2.0':
+    resolution: {integrity: sha512-PEU6OobcdQB5Ezzd+JQ4tKcxiqQ7IsryxCj3xXEibK+HCKmhrdRaQJUg/SWTVdQ3qWEH6ak8O57LFlJTX/nbeg==}
 
-  '@ckeditor/ckeditor5-select-all@49.1.0':
-    resolution: {integrity: sha512-T5VHcv4N0ZJLNLBH2OL4911UQ0Ycz5q9PBHijyoUXHQMzGLyCnjWqbeVlL9kjsPBx9BJM9QnMyb1Go6Di1Xqew==}
+  '@ckeditor/ckeditor5-select-all@49.2.0':
+    resolution: {integrity: sha512-T/JlDQGlS5WzyoaAknMmOhVAOsyddax2amjS5rKs64npr1WcwEBl8eBqRPKQUGfskRB7qkupjWQy6BxTbqG2+Q==}
 
-  '@ckeditor/ckeditor5-show-blocks@49.1.0':
-    resolution: {integrity: sha512-sO+LaV5c0/nzVpmRpKxwfkCoTTGHyPm72yy5wMF8MoPUG8/X3eRpBhnaFZtp1Zre9kF39S+nb97bhsJuxxyUdA==}
+  '@ckeditor/ckeditor5-show-blocks@49.2.0':
+    resolution: {integrity: sha512-m2l2RbY1bLG3NK7bUZQ6DheEE1EGZ5Nsb4IjjSC0/6xMHw0fK2ztTJylS1cs3EUE8rPKNk3TYUTC5xEJOe8WqA==}
 
-  '@ckeditor/ckeditor5-source-editing@49.1.0':
-    resolution: {integrity: sha512-pZRhZcndpfIHtKR7/khUgTVSdNEw1P/6fpRUSs2Oq7PyoB/laltznD6Y6GyRTdn21uS0bCll1Q9zHvNq8mFn4w==}
+  '@ckeditor/ckeditor5-source-editing@49.2.0':
+    resolution: {integrity: sha512-kpONO7HanlPHGtT+E9oMz9BiExKEnDhBfvhu2FkvUx5diZylqGaONvq30QzK0RPJpZJWLjyPXt6nVf/voltGdQ==}
 
-  '@ckeditor/ckeditor5-special-characters@49.1.0':
-    resolution: {integrity: sha512-Uno0L6oeuPvbZmrAPiooOc3i98Wwz5UyDNlmHu4mFr/EVk0Eycwo1T15R3/kjS3cq0N9MwDKxmUeGaY9gWVbRw==}
+  '@ckeditor/ckeditor5-special-characters@49.2.0':
+    resolution: {integrity: sha512-MJIjBW21NDMbkIWrfPbH94idjBU9Mtxsb0SUDcNo6h1fi14TisswLsoewPAMhbkhRovllQ+S/8DJIDJ6nBKC2w==}
 
-  '@ckeditor/ckeditor5-style@49.1.0':
-    resolution: {integrity: sha512-XAVK+WsTlrOP2Jr9BzedfHWQRibEuC94uRYX2V11+bLrYXxbvKlt7kdwuZsqyaatGAn+yJuZ37HSHJPnOMLJ+w==}
+  '@ckeditor/ckeditor5-style@49.2.0':
+    resolution: {integrity: sha512-OMvkEHZUcJ9QV8nYrDubN16yAisnOpq/sqHcWsMSaEe3Jzw0Cjq+oWlc0NNgUc6OsBLlNijZqDHzjksNwy5fbg==}
 
-  '@ckeditor/ckeditor5-table@49.1.0':
-    resolution: {integrity: sha512-lIeBglgneArEZinKTXd4i6Y7SIJ69W9H5vxtIYk/229v7SsmpQhuGtVnL6ACjkozXThanVk6Q+1071Vzj//UvQ==}
+  '@ckeditor/ckeditor5-table@49.2.0':
+    resolution: {integrity: sha512-kFj1AuoPhEr9Py06FD0GKLMqER/+OqewdR61LNspMzDjEl0mSTJ/Wa/rlLrtTwJChVSes82R1FcBKJozDZYkBg==}
 
-  '@ckeditor/ckeditor5-typing@49.1.0':
-    resolution: {integrity: sha512-azo19JghroUMZnW3pnWUWlaTYgFGnFU9yjprTqcdrw2Tj3y+lLO6O8mwPoJ8PCoP+qsUlmN+QXRMWyQ2S3P1gQ==}
+  '@ckeditor/ckeditor5-typing@49.2.0':
+    resolution: {integrity: sha512-vPs5pr3P/i7BKkID97ZT7CbgbJHFfHVagTayEOgSUrQMKZCXEo/EjPWYIIgTondIT/WDJF7oH5tihlqYEecUuA==}
 
-  '@ckeditor/ckeditor5-ui@49.1.0':
-    resolution: {integrity: sha512-Vpd//Tyk6eUZffNNqXkWllPStNhEiZMg30H1kRwoFou7WPfq+zYg5w711lvLyiOQ66S9gtmIYrnKhEmSBvSDUQ==}
+  '@ckeditor/ckeditor5-ui@49.2.0':
+    resolution: {integrity: sha512-ODBnZ5jaEgX2zQnNKC/xRjRpzIOB9NE8/kOXVaFcRtAcXhi6tYzTWlklyxBID5v6l0oyj7hW/UMlBVXLEgKgEw==}
 
-  '@ckeditor/ckeditor5-undo@49.1.0':
-    resolution: {integrity: sha512-wVuOuTHWAHs19DX1hLmAZYoJgJ3eMcYO+vObv2ysXMlVpBjrvUfL0XNiIU3R8+1ARAEPkFocSQVjtC8u88lj9A==}
+  '@ckeditor/ckeditor5-undo@49.2.0':
+    resolution: {integrity: sha512-7ZpVjFsAM1MKJ/aBtA6rKg4HDZYwuNqs6oMKPaQwYSS0Y0wUX78nNssnz+NHf6+DqCdmArYbP+Rrz4rQdCuvgw==}
 
-  '@ckeditor/ckeditor5-upload@49.1.0':
-    resolution: {integrity: sha512-SwnkBZ78UAO/+/6dN1tsFNO2RZ1nw7V8F7BS5p1fqHknZUj1nBVJyOeTuSLn3nEZLFMNkQsvED4tts7VuEk0Ug==}
+  '@ckeditor/ckeditor5-upload@49.2.0':
+    resolution: {integrity: sha512-ZRVQtju8kphhsvlApjadUv1D0+Pi5jBPPadua6g+4RmLZZOIGdrLwXF2HvLcMWe6MSF/y2sEaFpxPncNku86eg==}
 
-  '@ckeditor/ckeditor5-utils@49.1.0':
-    resolution: {integrity: sha512-mCXQNFBY+cm+SFI1q+syGDCmtmY+ZS+hfWRWKS7675wfzgMsSfmTOr0AUnHLKt6xbQ/psG94wsS3InUp+mLQlg==}
+  '@ckeditor/ckeditor5-utils@49.2.0':
+    resolution: {integrity: sha512-IKyhuSYLLVvRFLE46CeMZnQYWOK/DSJuYqJx4062PVEVLtuwVvVtAYdr0dFqcUh9iBy0XFVlifffp0TZUJroYA==}
 
-  '@ckeditor/ckeditor5-widget@49.1.0':
-    resolution: {integrity: sha512-DZxUqd5LE0VjnT2BJi4/w4psYVaVXKVIEgce6Upyi2UqYfpfNQ7Yfe83Skep5wopqhh8GikKKvCcnB/h8ZiHaw==}
+  '@ckeditor/ckeditor5-widget@49.2.0':
+    resolution: {integrity: sha512-phw5tJnKyMEuRQseNqajL+0KcUDIdglNwaGhPfZMI4m6evE9Dd2ijQsFCQlyR7ioLHczGsJ5X0rldJr8ng0QMg==}
 
-  '@ckeditor/ckeditor5-word-count@49.1.0':
-    resolution: {integrity: sha512-8uBaI/x9tHHJsoJp9SqaYbtDBMQyWVQvJfHClpUiC1yAI2f4QhuKuykGjGKgUMa73Ec8cRFcOOgVtdkV2rCS2A==}
+  '@ckeditor/ckeditor5-word-count@49.2.0':
+    resolution: {integrity: sha512-i+l2N1kjpJsYimaEnRQa/aCiBWIm/UyiKPiJqABw5C1UXINtdUWFW7pQ0EzkooFa9rj8v7JY4QrWt2c3dKFrJw==}
 
   '@codecov/bundler-plugin-core@2.0.1':
     resolution: {integrity: sha512-TkdKn/rEwZQ723M7DDUmHe5r0IJa23rUT4TAx5jXmg12wGZGAHGWWU7LKeQsYCsKdLMxK7bLaGk9M++4wSRD5w==}
@@ -6103,8 +6103,8 @@ packages:
   citty@0.2.2:
     resolution: {integrity: sha512-+6vJA3L98yv+IdfKGZHBNiGW5KHn22e/JwID0Strsz8h4S/csAu/OuICwxrg44k5MRiZHWIo8XXuJgQTriRP4w==}
 
-  ckeditor5@49.1.0:
-    resolution: {integrity: sha512-TUlrHhtOPoDbK4uUKAGKPPo2sbChmCs7zdKZ0psz70CLgqNbKNHMagejUjtNDRdMZ3yj/TPYnq0lvBMlAei6/A==}
+  ckeditor5@49.2.0:
+    resolution: {integrity: sha512-eHMOBIXmq+HPAs2Gv6ZdtMEqcx19cIq+H0YJxEwUAtuJC0X0SwY9KTbCGZazuO9/9OAtgEDqf48ihaLQCOX+CQ==}
 
   class-variance-authority@0.7.1:
     resolution: {integrity: sha512-Ka+9Trutv7G8M6WT6SeiRWz792K5qEqIGEGzXKhAE6xOWAY6pPH8U+9IY3oCMv6kqTmLsv7Xh/2w2RigkePMsg==}
@@ -11944,346 +11944,346 @@ snapshots:
 
   '@chevrotain/utils@13.2.0': {}
 
-  '@ckeditor/ckeditor5-adapter-ckfinder@49.1.0':
+  '@ckeditor/ckeditor5-adapter-ckfinder@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-alignment@49.1.0':
+  '@ckeditor/ckeditor5-alignment@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-autoformat@49.1.0':
+  '@ckeditor/ckeditor5-autoformat@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-heading': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-heading': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-autosave@49.1.0':
+  '@ckeditor/ckeditor5-autosave@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-basic-styles@49.1.0':
+  '@ckeditor/ckeditor5-basic-styles@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-block-quote@49.1.0':
+  '@ckeditor/ckeditor5-block-quote@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-bookmark@49.1.0':
+  '@ckeditor/ckeditor5-bookmark@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-link': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-link': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
 
-  '@ckeditor/ckeditor5-ckbox@49.1.0':
+  '@ckeditor/ckeditor5-ckbox@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-cloud-services': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-link': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-cloud-services': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-link': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       blurhash: 2.0.5
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-ckfinder@49.1.0':
+  '@ckeditor/ckeditor5-ckfinder@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-adapter-ckfinder': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-link': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-adapter-ckfinder': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-link': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-clipboard@49.1.0':
+  '@ckeditor/ckeditor5-clipboard@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-cloud-services@49.1.0':
+  '@ckeditor/ckeditor5-cloud-services@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-code-block@49.1.0':
+  '@ckeditor/ckeditor5-code-block@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-core@49.1.0':
+  '@ckeditor/ckeditor5-core@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-easy-image@49.1.0':
+  '@ckeditor/ckeditor5-easy-image@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-cloud-services': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-cloud-services': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-editor-balloon@49.1.0':
+  '@ckeditor/ckeditor5-editor-balloon@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-editor-classic@49.1.0':
+  '@ckeditor/ckeditor5-editor-classic@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-editor-decoupled@49.1.0':
+  '@ckeditor/ckeditor5-editor-decoupled@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-editor-inline@49.1.0':
+  '@ckeditor/ckeditor5-editor-inline@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-editor-multi-root@49.1.0':
+  '@ckeditor/ckeditor5-editor-multi-root@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-emoji@49.1.0':
+  '@ckeditor/ckeditor5-emoji@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-mention': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-mention': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
       fuzzysort: 3.1.0
 
-  '@ckeditor/ckeditor5-engine@49.1.0':
+  '@ckeditor/ckeditor5-engine@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-enter@49.1.0':
+  '@ckeditor/ckeditor5-enter@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-essentials@49.1.0':
+  '@ckeditor/ckeditor5-essentials@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-select-all': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-undo': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-select-all': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-undo': 49.2.0
 
-  '@ckeditor/ckeditor5-find-and-replace@49.1.0':
+  '@ckeditor/ckeditor5-find-and-replace@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-font@49.1.0':
+  '@ckeditor/ckeditor5-font@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-fullscreen@49.1.0':
+  '@ckeditor/ckeditor5-fullscreen@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-editor-classic': 49.1.0
-      '@ckeditor/ckeditor5-editor-decoupled': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-editor-classic': 49.2.0
+      '@ckeditor/ckeditor5-editor-decoupled': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-heading@49.1.0':
+  '@ckeditor/ckeditor5-heading@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-paragraph': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-paragraph': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-highlight@49.1.0':
+  '@ckeditor/ckeditor5-highlight@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-horizontal-line@49.1.0':
+  '@ckeditor/ckeditor5-horizontal-line@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
 
-  '@ckeditor/ckeditor5-html-embed@49.1.0':
+  '@ckeditor/ckeditor5-html-embed@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
 
-  '@ckeditor/ckeditor5-html-support@49.1.0':
+  '@ckeditor/ckeditor5-html-support@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-heading': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-list': 49.1.0
-      '@ckeditor/ckeditor5-remove-format': 49.1.0
-      '@ckeditor/ckeditor5-table': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-heading': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-list': 49.2.0
+      '@ckeditor/ckeditor5-remove-format': 49.2.0
+      '@ckeditor/ckeditor5-table': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-icons@49.1.0': {}
+  '@ckeditor/ckeditor5-icons@49.2.0': {}
 
-  '@ckeditor/ckeditor5-image@49.1.0':
+  '@ckeditor/ckeditor5-image@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-undo': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-undo': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-indent@49.1.0':
+  '@ckeditor/ckeditor5-indent@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-heading': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-list': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-heading': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-list': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
   '@ckeditor/ckeditor5-inspector@5.0.4': {}
 
-  '@ckeditor/ckeditor5-language@49.1.0':
+  '@ckeditor/ckeditor5-language@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-link@49.1.0':
+  '@ckeditor/ckeditor5-link@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-list@49.1.0':
+  '@ckeditor/ckeditor5-list@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-font': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-font': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-markdown-gfm@49.1.0(supports-color@7.2.0)':
+  '@ckeditor/ckeditor5-markdown-gfm@49.2.0(supports-color@7.2.0)':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       hast-util-from-dom: 5.0.1
       hast-util-to-html: 9.0.5
       hastscript: 9.0.1
@@ -12299,187 +12299,187 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@ckeditor/ckeditor5-media-embed@49.1.0':
+  '@ckeditor/ckeditor5-media-embed@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-undo': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-undo': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
 
-  '@ckeditor/ckeditor5-mention@49.1.0':
+  '@ckeditor/ckeditor5-mention@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-minimap@49.1.0':
+  '@ckeditor/ckeditor5-minimap@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-page-break@49.1.0':
+  '@ckeditor/ckeditor5-page-break@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
 
-  '@ckeditor/ckeditor5-paragraph@49.1.0':
+  '@ckeditor/ckeditor5-paragraph@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-paste-from-office@49.1.0':
+  '@ckeditor/ckeditor5-paste-from-office@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-remove-format@49.1.0':
+  '@ckeditor/ckeditor5-remove-format@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-restricted-editing@49.1.0':
+  '@ckeditor/ckeditor5-restricted-editing@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-select-all@49.1.0':
+  '@ckeditor/ckeditor5-select-all@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-show-blocks@49.1.0':
+  '@ckeditor/ckeditor5-show-blocks@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-source-editing@49.1.0':
+  '@ckeditor/ckeditor5-source-editing@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-special-characters@49.1.0':
+  '@ckeditor/ckeditor5-special-characters@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-style@49.1.0':
+  '@ckeditor/ckeditor5-style@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-html-support': 49.1.0
-      '@ckeditor/ckeditor5-list': 49.1.0
-      '@ckeditor/ckeditor5-table': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-html-support': 49.2.0
+      '@ckeditor/ckeditor5-list': 49.2.0
+      '@ckeditor/ckeditor5-table': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-table@49.1.0':
+  '@ckeditor/ckeditor5-table@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-typing@49.1.0':
+  '@ckeditor/ckeditor5-typing@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-ui@49.1.0':
+  '@ckeditor/ckeditor5-ui@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-editor-multi-root': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-editor-multi-root': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       '@types/color-convert': 2.0.4
       color-convert: 3.1.0
       color-parse: 2.0.2
       es-toolkit: 1.52.0
       vanilla-colorful: 0.7.2
 
-  '@ckeditor/ckeditor5-undo@49.1.0':
+  '@ckeditor/ckeditor5-undo@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-upload@49.1.0':
+  '@ckeditor/ckeditor5-upload@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
 
-  '@ckeditor/ckeditor5-utils@49.1.0':
+  '@ckeditor/ckeditor5-utils@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-ui': 49.1.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-widget@49.1.0':
+  '@ckeditor/ckeditor5-widget@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
-  '@ckeditor/ckeditor5-word-count@49.1.0':
+  '@ckeditor/ckeditor5-word-count@49.2.0':
     dependencies:
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
       es-toolkit: 1.52.0
 
   '@codecov/bundler-plugin-core@2.0.1':
@@ -17552,67 +17552,67 @@ snapshots:
 
   citty@0.2.2: {}
 
-  ckeditor5@49.1.0(supports-color@7.2.0):
+  ckeditor5@49.2.0(supports-color@7.2.0):
     dependencies:
-      '@ckeditor/ckeditor5-adapter-ckfinder': 49.1.0
-      '@ckeditor/ckeditor5-alignment': 49.1.0
-      '@ckeditor/ckeditor5-autoformat': 49.1.0
-      '@ckeditor/ckeditor5-autosave': 49.1.0
-      '@ckeditor/ckeditor5-basic-styles': 49.1.0
-      '@ckeditor/ckeditor5-block-quote': 49.1.0
-      '@ckeditor/ckeditor5-bookmark': 49.1.0
-      '@ckeditor/ckeditor5-ckbox': 49.1.0
-      '@ckeditor/ckeditor5-ckfinder': 49.1.0
-      '@ckeditor/ckeditor5-clipboard': 49.1.0
-      '@ckeditor/ckeditor5-cloud-services': 49.1.0
-      '@ckeditor/ckeditor5-code-block': 49.1.0
-      '@ckeditor/ckeditor5-core': 49.1.0
-      '@ckeditor/ckeditor5-easy-image': 49.1.0
-      '@ckeditor/ckeditor5-editor-balloon': 49.1.0
-      '@ckeditor/ckeditor5-editor-classic': 49.1.0
-      '@ckeditor/ckeditor5-editor-decoupled': 49.1.0
-      '@ckeditor/ckeditor5-editor-inline': 49.1.0
-      '@ckeditor/ckeditor5-editor-multi-root': 49.1.0
-      '@ckeditor/ckeditor5-emoji': 49.1.0
-      '@ckeditor/ckeditor5-engine': 49.1.0
-      '@ckeditor/ckeditor5-enter': 49.1.0
-      '@ckeditor/ckeditor5-essentials': 49.1.0
-      '@ckeditor/ckeditor5-find-and-replace': 49.1.0
-      '@ckeditor/ckeditor5-font': 49.1.0
-      '@ckeditor/ckeditor5-fullscreen': 49.1.0
-      '@ckeditor/ckeditor5-heading': 49.1.0
-      '@ckeditor/ckeditor5-highlight': 49.1.0
-      '@ckeditor/ckeditor5-horizontal-line': 49.1.0
-      '@ckeditor/ckeditor5-html-embed': 49.1.0
-      '@ckeditor/ckeditor5-html-support': 49.1.0
-      '@ckeditor/ckeditor5-icons': 49.1.0
-      '@ckeditor/ckeditor5-image': 49.1.0
-      '@ckeditor/ckeditor5-indent': 49.1.0
-      '@ckeditor/ckeditor5-language': 49.1.0
-      '@ckeditor/ckeditor5-link': 49.1.0
-      '@ckeditor/ckeditor5-list': 49.1.0
-      '@ckeditor/ckeditor5-markdown-gfm': 49.1.0(supports-color@7.2.0)
-      '@ckeditor/ckeditor5-media-embed': 49.1.0
-      '@ckeditor/ckeditor5-mention': 49.1.0
-      '@ckeditor/ckeditor5-minimap': 49.1.0
-      '@ckeditor/ckeditor5-page-break': 49.1.0
-      '@ckeditor/ckeditor5-paragraph': 49.1.0
-      '@ckeditor/ckeditor5-paste-from-office': 49.1.0
-      '@ckeditor/ckeditor5-remove-format': 49.1.0
-      '@ckeditor/ckeditor5-restricted-editing': 49.1.0
-      '@ckeditor/ckeditor5-select-all': 49.1.0
-      '@ckeditor/ckeditor5-show-blocks': 49.1.0
-      '@ckeditor/ckeditor5-source-editing': 49.1.0
-      '@ckeditor/ckeditor5-special-characters': 49.1.0
-      '@ckeditor/ckeditor5-style': 49.1.0
-      '@ckeditor/ckeditor5-table': 49.1.0
-      '@ckeditor/ckeditor5-typing': 49.1.0
-      '@ckeditor/ckeditor5-ui': 49.1.0
-      '@ckeditor/ckeditor5-undo': 49.1.0
-      '@ckeditor/ckeditor5-upload': 49.1.0
-      '@ckeditor/ckeditor5-utils': 49.1.0
-      '@ckeditor/ckeditor5-widget': 49.1.0
-      '@ckeditor/ckeditor5-word-count': 49.1.0
+      '@ckeditor/ckeditor5-adapter-ckfinder': 49.2.0
+      '@ckeditor/ckeditor5-alignment': 49.2.0
+      '@ckeditor/ckeditor5-autoformat': 49.2.0
+      '@ckeditor/ckeditor5-autosave': 49.2.0
+      '@ckeditor/ckeditor5-basic-styles': 49.2.0
+      '@ckeditor/ckeditor5-block-quote': 49.2.0
+      '@ckeditor/ckeditor5-bookmark': 49.2.0
+      '@ckeditor/ckeditor5-ckbox': 49.2.0
+      '@ckeditor/ckeditor5-ckfinder': 49.2.0
+      '@ckeditor/ckeditor5-clipboard': 49.2.0
+      '@ckeditor/ckeditor5-cloud-services': 49.2.0
+      '@ckeditor/ckeditor5-code-block': 49.2.0
+      '@ckeditor/ckeditor5-core': 49.2.0
+      '@ckeditor/ckeditor5-easy-image': 49.2.0
+      '@ckeditor/ckeditor5-editor-balloon': 49.2.0
+      '@ckeditor/ckeditor5-editor-classic': 49.2.0
+      '@ckeditor/ckeditor5-editor-decoupled': 49.2.0
+      '@ckeditor/ckeditor5-editor-inline': 49.2.0
+      '@ckeditor/ckeditor5-editor-multi-root': 49.2.0
+      '@ckeditor/ckeditor5-emoji': 49.2.0
+      '@ckeditor/ckeditor5-engine': 49.2.0
+      '@ckeditor/ckeditor5-enter': 49.2.0
+      '@ckeditor/ckeditor5-essentials': 49.2.0
+      '@ckeditor/ckeditor5-find-and-replace': 49.2.0
+      '@ckeditor/ckeditor5-font': 49.2.0
+      '@ckeditor/ckeditor5-fullscreen': 49.2.0
+      '@ckeditor/ckeditor5-heading': 49.2.0
+      '@ckeditor/ckeditor5-highlight': 49.2.0
+      '@ckeditor/ckeditor5-horizontal-line': 49.2.0
+      '@ckeditor/ckeditor5-html-embed': 49.2.0
+      '@ckeditor/ckeditor5-html-support': 49.2.0
+      '@ckeditor/ckeditor5-icons': 49.2.0
+      '@ckeditor/ckeditor5-image': 49.2.0
+      '@ckeditor/ckeditor5-indent': 49.2.0
+      '@ckeditor/ckeditor5-language': 49.2.0
+      '@ckeditor/ckeditor5-link': 49.2.0
+      '@ckeditor/ckeditor5-list': 49.2.0
+      '@ckeditor/ckeditor5-markdown-gfm': 49.2.0(supports-color@7.2.0)
+      '@ckeditor/ckeditor5-media-embed': 49.2.0
+      '@ckeditor/ckeditor5-mention': 49.2.0
+      '@ckeditor/ckeditor5-minimap': 49.2.0
+      '@ckeditor/ckeditor5-page-break': 49.2.0
+      '@ckeditor/ckeditor5-paragraph': 49.2.0
+      '@ckeditor/ckeditor5-paste-from-office': 49.2.0
+      '@ckeditor/ckeditor5-remove-format': 49.2.0
+      '@ckeditor/ckeditor5-restricted-editing': 49.2.0
+      '@ckeditor/ckeditor5-select-all': 49.2.0
+      '@ckeditor/ckeditor5-show-blocks': 49.2.0
+      '@ckeditor/ckeditor5-source-editing': 49.2.0
+      '@ckeditor/ckeditor5-special-characters': 49.2.0
+      '@ckeditor/ckeditor5-style': 49.2.0
+      '@ckeditor/ckeditor5-table': 49.2.0
+      '@ckeditor/ckeditor5-typing': 49.2.0
+      '@ckeditor/ckeditor5-ui': 49.2.0
+      '@ckeditor/ckeditor5-undo': 49.2.0
+      '@ckeditor/ckeditor5-upload': 49.2.0
+      '@ckeditor/ckeditor5-utils': 49.2.0
+      '@ckeditor/ckeditor5-widget': 49.2.0
+      '@ckeditor/ckeditor5-word-count': 49.2.0
     transitivePeerDependencies:
       - supports-color
 
