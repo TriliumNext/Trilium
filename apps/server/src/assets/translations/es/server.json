@@ -223,7 +223,11 @@
     "record-meeting-title": "Transcribir reunión",
     "transcription-title": "Transcripción",
     "resources-title": "Recursos descargados",
-    "plugins-title": "Complementos"
+    "plugins-title": "Complementos",
+    "handwriting-title": "Escritura a mano",
+    "notifications-title": "Notificaciones",
+    "resources-folder-title": "Recursos",
+    "notification-sound-title": "Sonido de notificación"
   },
   "notes": {
     "new-note": "Nueva nota",
@@ -453,7 +457,10 @@
     "db_not_initialized_server": "La base de datos no está inicializada. Visite la página de configuración — http://[your-server-host]:{{port}} — para consultar las instrucciones sobre cómo inicializar Trilium."
   },
   "password": {
-    "incorrect": "La contraseña que ha introducido es incorrecta."
+    "incorrect": "La contraseña que ha introducido es incorrecta.",
+    "change-data-key-unreadable": "No se puede leer la clave de las notas protegidas, por lo que no se ha cambiado la contraseña.",
+    "restore-refused": "Se eliminó la contraseña de esta base de conocimientos. Introduzca la contraseña que tenía.",
+    "session-data-key-unreadable": "La contraseña es correcta, pero no se puede leer la clave de las notas protegidas."
   },
   "script": {
     "wrong-environment": "No se puede ejecutar la nota \"{{- noteTitle}}\" ({{- noteId}}). Este es un script de {{- actualEnv}}, pero la ejecución se intentó en {{- expectedEnv}}."
@@ -466,7 +473,13 @@
       "misplaced-expression": "Expresión errónea o incompleta \"{{- token}}\"",
       "fulltext-after-expression": "\"{{- token}}\" no es una expresión válida. Para buscar texto, colóquelo antes de los filtros de atributos (por ejemplo, \"{{- token}} #label\" en lugar de \"#label {{- token}}\").",
       "unrecognized-expression": "Expresión no reconocida \"{{- token}}\"",
-      "regex-not-allowed": "El operador de expresión regular \"%=\" no está disponible aquí."
+      "regex-not-allowed": "El operador de expresión regular \"%=\" no está disponible aquí.",
+      "reminder-operator": "\"note.reminder\" solo se puede comparar con \"=\". Ejemplo: note.reminder = TODAY",
+      "reminder-date-missing": "Añada una fecha o un intervalo de fechas después de \"note.reminder =\". Ejemplo: note.reminder = TODAY",
+      "reminder-range": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "El intervalo \"{{- value}}\" termina antes de empezar.",
+      "reminder-not-available": "Aquí no se pueden buscar recordatorios.",
+      "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)"
     }
   },
   "note_conversion": {
@@ -635,5 +648,113 @@
   },
   "handwriting": {
     "annotation_title": "{{- title}} (anotaciones)"
+  },
+  "oauth_loopback": {
+    "page-title": "Inicio de sesión en Trilium",
+    "signed-in": "Ha iniciado sesión. Puede cerrar esta ventana y volver a Trilium.",
+    "declined": "Se ha rechazado el inicio de sesión. Puede cerrar esta ventana y volver a Trilium.",
+    "failed": "No se ha podido completar el inicio de sesión. Puede cerrar esta ventana y volver a intentarlo en Trilium.",
+    "declined-error": "Se ha rechazado el inicio de sesión.",
+    "failed-error": "No se ha podido completar el inicio de sesión.",
+    "expired-error": "El inicio de sesión no se completó en diez minutos. Inténtelo de nuevo.",
+    "cancelled-error": "Se ha cancelado el inicio de sesión."
+  },
+  "second_factor": {
+    "refused-wait": "Demasiados códigos incorrectos. Inténtelo de nuevo después de las {{time}}.",
+    "refused-step-ahead": "Se usó un código mientras el reloj del servidor iba adelantado. Los códigos volverán a funcionar después de las {{time}}.",
+    "refused-unreadable": "No se puede comprobar el segundo factor. Reinicie el servidor con TRILIUM_RESET_SECOND_FACTOR para eliminarlo.",
+    "refused-removed": "Se ha eliminado el segundo factor. Reinicie el servidor con TRILIUM_RESET_SECOND_FACTOR y envíe sus palabras como código.",
+    "download-refused": "Hasta que vuelva a configurarse el segundo factor, una descarga pide la contraseña y un código vigente."
+  },
+  "keyring": {
+    "locked-title": "No se pueden usar los secretos guardados",
+    "locked-description": "El llavero de {{- device}} está bloqueado, por lo que los webhooks y los scripts no pueden usar sus secretos. {{- reason}} El llavero está en las opciones avanzadas.",
+    "device-server": "el servidor",
+    "device-server-named": "el servidor {{- name}}",
+    "device-desktop": "la aplicación de escritorio",
+    "device-desktop-named": "la aplicación de escritorio {{- name}}",
+    "reason-key-missing": "Falta el archivo de clave keyring.json, pero la base de datos contiene secretos.",
+    "reason-key-unreadable": "No se puede leer el archivo de clave keyring.json.",
+    "reason-version-unsupported": "El archivo de clave procede de una versión más reciente de Trilium.",
+    "reason-kdf-unsupported": "El archivo de clave usa parámetros que esta versión de Trilium no admite.",
+    "reason-password-missing": "La clave está protegida con una contraseña, pero TRILIUM_KEYRING_PASSWORD no está definida.",
+    "reason-password-wrong": "La contraseña de TRILIUM_KEYRING_PASSWORD es incorrecta.",
+    "reason-password-weak": "La contraseña de TRILIUM_KEYRING_PASSWORD tiene menos de 8 caracteres.",
+    "reason-os-keyring": "El llavero del sistema operativo no puede abrir la clave.",
+    "reason-configuration": "Las variables de entorno del llavero entran en conflicto entre sí.",
+    "approval-title": "Un script necesita aprobación para usar sus secretos",
+    "approval-description": "El código actual del script no está aprobado en {{- device}}. Puede revisarlo y aprobarlo en las opciones avanzadas.",
+    "confirm-ticket": "Solicitud {{ticketId}}",
+    "confirm-approve-heading": "Aprobar el código de {{- owner}} para que use sus secretos en este dispositivo.",
+    "confirm-note": "Nota: {{- title}} ({{noteId}})",
+    "confirm-secrets": "Secretos: {{- names}}",
+    "confirm-no-secrets": "ninguno nombrado por una etiqueta #secret",
+    "confirm-digest": "Resumen criptográfico: {{digest}}",
+    "confirm-reset-heading": "Restablecer el llavero de este dispositivo.",
+    "confirm-reset-counts": "Secretos que se eliminarán: {{items}}. Aprobaciones que se eliminarán: {{approvals}}. También se elimina la clave.",
+    "confirm-reset-locked": "Esto elimina la clave y todos los secretos y aprobaciones.",
+    "confirm-summary-approve": "aprobar el código de {{- owner}}",
+    "confirm-summary-reset": "restablecer el llavero",
+    "confirm-console-heading": "Llavero: un cambio espera confirmación.",
+    "confirm-console-change": "Cambio:   {{- summary}}",
+    "confirm-console-review": "Revisión: {{- fileName}}",
+    "confirm-console-code": "Código:   {{code}}",
+    "native-title": "Confirmar un cambio en el llavero",
+    "native-cancel": "Cancelar",
+    "native-approve": "Aprobar",
+    "native-reset": "Restablecer",
+    "native-approve-message": "¿Aprobar este código para que use sus secretos en este dispositivo?",
+    "native-reset-message": "¿Restablecer el llavero de este dispositivo?",
+    "native-detail": "La ventana situada detrás de este cuadro de diálogo muestra qué hace este cambio (solicitud {{ticketId}}).\n\nSi no lo ha pedido usted, pulse Cancelar."
+  },
+  "notifications": {
+    "budget-toast": "Se han descartado notificaciones porque un script o un cliente ha generado demasiadas en poco tiempo.",
+    "full-toast": "No se pueden generar notificaciones nuevas mientras este dispositivo tenga tantas. Descarte algunas para dejar espacio.",
+    "startup-repair-title": "Se ha restaurado la configuración de este dispositivo",
+    "startup-repair-description": "Un equipo de sincronización había modificado ajustes que se mantienen en este dispositivo, y se han restaurado: {{- names}}. La configuración de inicio de sesión conserva el registro.",
+    "wrong-codes-title": "Códigos incorrectos del segundo factor",
+    "wrong-codes-description_one": "Se ha introducido {{count}} código incorrecto después de la contraseña correcta. Si no ha sido usted, cambie la contraseña.",
+    "wrong-codes-description_other": "Se han introducido {{count}} códigos incorrectos seguidos después de la contraseña correcta, por lo que ahora los códigos esperan antes de comprobarse. Si no ha sido usted, cambie la contraseña.",
+    "wrong-codes-description_many": "Se han introducido {{count}} códigos incorrectos seguidos después de la contraseña correcta, por lo que ahora los códigos esperan antes de comprobarse. Si no ha sido usted, cambie la contraseña.",
+    "channel-type-webhook": "Webhook",
+    "channel-type-email": "Correo electrónico",
+    "email-body": "Tiene una notificación nueva en Trilium:\n\nTítulo: {{title}}\nDescripción: {{description}}\nFecha: {{date}}",
+    "email-body-without-description": "Tiene una notificación nueva en Trilium:\n\nTítulo: {{title}}\nFecha: {{date}}",
+    "email-sign-in-page-title": "Inicio de sesión de Trilium",
+    "email-sign-in-page": "Vuelva a Trilium para comprobar si el inicio de sesión ha funcionado. Puede cerrar esta pestaña.",
+    "payload-title-general": "Notificación",
+    "payload-title-reminder": "Recordatorio",
+    "payload-title-security": "Aviso de seguridad",
+    "payload-title-softwareUpdate": "Actualización de software",
+    "channel-stopped-title": "Se ha detenido un canal de notificaciones",
+    "channel-disabled-description": "El canal «{{- title}}» se ha deshabilitado, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",
+    "channel-changed-description": "El canal «{{- title}}» ha cambiado desde que se habilitó, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",
+    "channel-record-description": "El registro de entregas de este dispositivo no contiene la habilitación del canal. Vuelva a habilitarlo o deshabilítelo en la configuración de notificaciones.",
+    "channel-scripting-description": "El canal «{{- title}}» se ejecuta en el backend y los scripts de backend están desactivados en este servidor, por lo que no reenviará ninguna notificación.",
+    "forwarding-paused-title": "Reenvío de notificaciones en pausa",
+    "forwarding-paused-description": "La base de datos se ha restaurado, movido o revertido, por lo que no se reenvía nada hasta que lo confirme en la configuración de notificaciones.",
+    "forwarding-record-title": "Reenvío de notificaciones detenido",
+    "forwarding-record-description": "No se puede leer el registro de entregas, por lo que no se reenvía nada hasta que se pueda. La configuración de notificaciones indica el archivo.",
+    "channel-address-description": "El canal «{{- title}}» está habilitado, pero este dispositivo no tiene ninguna dirección para él, por lo que no reenviará ninguna notificación. Introduzca una en la configuración de notificaciones.",
+    "channel-failing-title": "Un canal de notificaciones está fallando",
+    "channel-failing-description": "Las notificaciones no llegan a través del canal: se ha rechazado un inicio de sesión, ha fallado una conexión segura o todos los intentos han fallado durante una hora. La configuración de notificaciones muestra el último error.",
+    "channel-replaced-title": "Un canal de notificaciones tiene un destino nuevo",
+    "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones."
+  },
+  "reminders": {
+    "snooze": "Posponer",
+    "dismiss": "Descartar",
+    "default-text": "Recordatorio fijado para {{- start}}",
+    "default-text-with-end": "Recordatorio fijado de {{- start}} a {{- end}}",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "Pospuesto hasta {{- until}}",
+    "dismissed": "Descartado",
+    "withdrawn": "Este recordatorio ha cambiado",
+    "fault-unreadable": "No se ha podido leer un recordatorio de esta nota",
+    "fault-unsupported": "La recurrencia de un recordatorio de esta nota todavía no se admite",
+    "more-due": "Hay más recordatorios pendientes"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "Este archivo no es una nota de Samsung Notes. Exporte la nota desde Samsung Notes como «Archivo de Samsung Notes» (.sdocx) e importe ese archivo."
   }
 }
