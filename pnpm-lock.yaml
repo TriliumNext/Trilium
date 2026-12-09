@@ -1000,8 +1000,8 @@ importers:
   apps/web-clipper:
     dependencies:
       '@boxicons/js':
-        specifier: 1.0.1
-        version: 1.0.1
+        specifier: 3.0.0
+        version: 3.0.0
       defuddle:
         specifier: 0.19.13
         version: 0.19.13
@@ -1819,8 +1819,8 @@ packages:
   '@borewit/text-codec@0.2.3':
     resolution: {integrity: sha512-49CycTz1aAZmvFcwkeFyhud1HUmRIB5Tabf7ALV+VA4Iu85MTfz2cUwzPagMFAdVBvrWdkCxG67I30tUwwpKsw==}
 
-  '@boxicons/js@1.0.1':
-    resolution: {integrity: sha512-DY4Z4uggmU+iKVcgQBvTK05AtbRweMa3mWLLoPnWhjH7DWPeCdI9It7rHNEi3RlI0YQqWu6WCfo5aC7oETIWng==}
+  '@boxicons/js@3.0.0':
+    resolution: {integrity: sha512-8tAHGAD2hW9t5vHywDw42N3GdYmmZjJiZ7WzO3zUjGJDZt/tY9p5Ud+xt+cSkXaMazmJBOIm9jHZEkQnl8Ck5Q==}
 
   '@braintree/sanitize-url@6.0.2':
     resolution: {integrity: sha512-Tbsj02wXCbqGmzdnXNk0SOF19ChhRU70BsroIi4Pm6Ehp56in6vch94mfbdQ17DozxkL3BAVjbZ4Qc1a0HFRAg==}
@@ -11835,7 +11835,7 @@ snapshots:
 
   '@borewit/text-codec@0.2.3': {}
 
-  '@boxicons/js@1.0.1': {}
+  '@boxicons/js@3.0.0': {}
 
   '@braintree/sanitize-url@6.0.2': {}
 
