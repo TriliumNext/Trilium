@@ -920,7 +920,6 @@
     "notification_channel": "이 JavaScript 노트를 중요한 알림을 Trilium 외부로 전달하는 알림 채널로 지정합니다. <i>채널</i> 카드(<i>알림</i> 옵션)에서 활성화해야 스크립트가 실행됩니다.",
     "secret": "이 백엔드 스크립트가 <code>api.secrets</code> 호출에 사용할 비밀 정보의 이름을 지정합니다. <i>스크립트 비밀 정보</i> 카드에서 값을 설정하세요. 이 카드는 <i>고급</i> 옵션에 있습니다.",
     "reminder": "지정된 날짜에 알려 줍니다. 비워 두면 노트의 <code>#startDate</code> 및 <code>#startTime</code> 값을 사용하며, 캘린더에서 상속 가능하게 설정하면 모든 항목에 적용됩니다. <code>off</code> 값은 노트가 상속받은 미리 알림을 끕니다. 다른 값을 지정하면 별도의 미리 알림이 설정됩니다. 예: <code>2026-12-16 09:00 | Call the dentist</code>.",
-    "reminder_notify_in_advance": "미리 알림을 얼마나 일찍 받을지 지정합니다. 예: <code>1d</code> 또는 <code>1h30m</code>. 이 이름의 레이블을 추가할 때마다 미리 알림이 하나씩 추가됩니다.",
     "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
     "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",

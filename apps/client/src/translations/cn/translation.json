@@ -723,7 +723,6 @@
     "secret": "为这段后端脚本通过 <code>api.secrets</code> 使用的机密命名。你在 <i>高级</i> 选项的 <i>脚本的机密</i> 卡片中设置它的值。",
     "config_widget": "一篇前端笔记，其组件显示该通知渠道的设置。只有在你查看渠道之后主动请求时，启用渠道的对话框才会运行它。",
     "reminder": "在某个日期提醒你。留空时，它使用笔记的 <code>#startDate</code> 和 <code>#startTime</code>；在日历上设为可继承时，则对每个条目生效。<code>off</code> 会关闭笔记继承来的提醒。其他值则是一条它自己的提醒，例如 <code>2026-12-16 09:00 | 去看牙医</code>。",
-    "reminder_notify_in_advance": "提前多久提醒，例如 <code>1d</code> 表示提前一天，或 <code>1h30m</code>。该名称的每个标签都会增加一条提醒。",
     "reminder_snooze": "「稍后提醒」首先提供的延后时长，例如 <code>10m</code>。未设置时，「稍后提醒」会使用「通知」选项中设置的时长。",
     "reminder_ask_for_reschedule": "在你忽略提醒时询问新的日期。对重复的提醒无效，<code>false</code> 会关闭笔记继承来的该项设置。",
     "reminder_track_ongoing_progress": "用于显示某个事件已进行到何处。目前尚无效果。",

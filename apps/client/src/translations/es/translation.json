@@ -717,7 +717,6 @@
     "secret": "Da nombre a un secreto que este script de backend usa mediante <code>api.secrets</code>. Su valor se establece en la tarjeta <i>Secretos de los scripts</i> de las opciones <i>Avanzado</i>.",
     "config_widget": "Una nota de frontend cuyo componente muestra la configuración de este canal de notificaciones. El cuadro de diálogo que habilita el canal solo la ejecuta cuando usted lo pide, después de revisar el canal.",
     "reminder": "Le avisa en una fecha. Si se deja vacío, usa <code>#startDate</code> y <code>#startTime</code> de la nota y, si se hace heredable en un calendario, lo hace para cada entrada. <code>off</code> desactiva un recordatorio que la nota hereda. Cualquier otro valor es un recordatorio propio, como <code>2026-12-16 09:00 | Llamar al dentista</code>.",
-    "reminder_notify_in_advance": "Con cuánta antelación llega el recordatorio, como <code>1d</code> para un día antes o <code>1h30m</code>. Cada etiqueta con este nombre añade un recordatorio.",
     "reminder_snooze": "El intervalo que ofrece primero «Posponer», como <code>10m</code>. Sin él, «Posponer» ofrece el intervalo establecido en las opciones de Notificaciones.",
     "reminder_ask_for_reschedule": "Pide una nueva fecha cuando usted descarta el recordatorio. No tiene efecto en un recordatorio que se repite, y <code>false</code> desactiva uno que la nota hereda.",
     "reminder_track_ongoing_progress": "Pensado para mostrar cuánto ha avanzado un evento. Todavía no tiene ningún efecto.",
