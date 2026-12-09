@@ -71,6 +71,17 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps escaped markers in a level one heading as text through a round trip", () => {
+        for (const [ html, expected ] of [
+            [ "<h1>2024.</h1>", "<h2>2024.</h2>" ],
+            [ "<h1>1. Introduction</h1>", "<h2>1. Introduction</h2>" ],
+            [ "<h1>+</h1>", "<h2>+</h2>" ]
+        ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(expected);
+        }
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage

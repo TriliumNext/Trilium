@@ -214,6 +214,17 @@ function getNormalizedMimeFromMarkdownLanguage(language: string | undefined): st
     return MIME_TYPE_AUTO;
 }
 
+/**
+ * Removes Markdown backslash escapes (`2024\\.` -> `2024.`) from raw text, leaving code spans as they are,
+ * since backslash escapes don't apply inside them.
+ */
+function unescapeMarkdown(text: string): string {
+    return text
+        .split(/(`+[^`]*`+)/)
+        .map((part, index) => (index % 2 === 1 ? part : part.replace(/\\([!-/:-@[-`{-~])/g, "$1")))
+        .join("");
+}
+
 /** Decodes HTML entities in heading text; supplied by each {@link demoteHeadings} caller. */
 export type EntityDecoder = (str: string) => string;
 
@@ -551,8 +562,8 @@ export class CustomMarkdownRenderer extends Renderer {
     override heading(data: Tokens.Heading): string {
         const attributes = getBlockAttributes(data);
         if (data.depth === 1) {
-            // An H1 is written from its raw text, so its markers are taken out here.
-            return `<h1${attributes}>${stripBlockMarkers(data.text)}</h1>`;
+            // An H1 is written from its raw text, so its markers and backslash escapes are taken out here.
+            return `<h1${attributes}>${unescapeMarkdown(stripBlockMarkers(data.text))}</h1>`;
         }
         return withAttributes(super.heading(data).trimEnd(), attributes);
     }
