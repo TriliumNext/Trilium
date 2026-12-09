@@ -47,7 +47,7 @@ interface FrontendApi {
     createReminder(noteId: string, reminder: ReminderInput): Promise<Reminder>;
     /** Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. */
     searchForReminders(range: string, params?: ReminderSearchParams): Promise<Reminder[]>;
-    /** Returns the reminders of a note, or an empty array if it has none. */
+    /** Returns the reminders of a note, one object for each notification, or an empty array if it has none. */
     getReminders(noteId: string): Promise<Reminder[]>;
     /** Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it, or by its definition, and resolves once the change has reached this window. */
     removeReminder(target: string | Reminder): Promise<boolean>;
@@ -532,8 +532,12 @@ interface ReminderInput {
     recurrence?: string;
     /** The text of the notification. */
     description?: string;
-    /** How many minutes before the start the notification comes. */
-    notifyInAdvanceMinutes?: number;
+    /** How many minutes before the start the notification about the start comes. */
+    notifyBeforeStartMinutes?: number | false;
+    /** How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. */
+    notifyBeforeEndMinutes?: number | false;
+    /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed and is forwarded by the notification channels. */
+    priority?: "low" | "medium" | "high";
     /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. */
@@ -542,10 +546,12 @@ interface ReminderInput {
     trackOngoingProgress?: boolean;
 }
 
-/** A reminder of a note. */
+/** One notification of a reminder of a note: a reminder that notifies about the start and about the end is two of them. */
 interface Reminder extends ReminderInput {
     /** The ID of the note that reminds. */
     noteId: string;
+    /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
+    notifyBefore: "start" | "end";
     /** The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. */
     definition: string;
     /** The occurrence that `api.searchForReminders()` found. */
@@ -556,7 +562,7 @@ interface Reminder extends ReminderInput {
 interface ReminderSearchParams {
     /** Whether to return dismissed occurrences. */
     includeDismissed?: boolean;
-    /** Whether to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with `notifyInAdvanceMinutes`. */
+    /** Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. */
     includeAdvanceNotification?: boolean;
     /** The ID of a note to search under. */
     ancestorNoteId?: string;
@@ -750,9 +756,9 @@ interface ReminderOccurrence {
     date: string;
     /** The start time of the occurrence, as `HH:mm`. */
     time?: string;
-    /** The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
+    /** The date on which the notification of this result, about the start or the end, is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
     notifyDate: string;
-    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    /** The time at which the notification of this result is calculated to come, as `HH:mm`. */
     notifyTime: string;
     /** Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. */
     isDismissed: boolean;

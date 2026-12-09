@@ -75,8 +75,10 @@ the walk:
 | Label | Read |
 | --- | --- |
 | `#startDate`, `#startTime`, `#endDate`, `#endTime`, `#recurrence` | the first label of the name that `#calendar:<name>` names when that label has a value, else the stock name; only a value counts |
-| `#reminder:notifyInAdvance` | every label that reaches the note, up to 50: one reminder per lead time; without any, one reminder with a lead time of `0m` |
+| `#reminder:notifyBeforeStart`, `#reminder:notifyInAdvance` (its alias) | as one list in the order of the walk, the first 50: one reminder of the edge `start` per notice; without any, one at the start (`0m`) |
+| `#reminder:notifyBeforeEnd` | the same for the edge `end`, but without any, none; read only for an event with an end (below), so a value that does not read is no fault on an event without one |
 | `#reminder:snooze` | the first; a value that is no snooze duration is a fault, and the note has no longhand |
+| `#reminder:priority` | the first; `low`, `medium` or `high` in any case, empty as not set (`medium`); another value is a fault, and the note has no longhand |
 | `#reminder:askForReschedule`, `#reminder:trackOngoingProgress` | the first: present with any value but `false` |
 | `#reminder:description`, `#notificationGroup` | the first, when not empty (the group also for shorthands) |
 
@@ -84,14 +86,37 @@ the walk:
   the definition, and its label into the revision that a reschedule checks; nothing else uses it
   yet: it is the place of a later milestone's progress bar.
 - The dates go through `checkEventDates()` (below); a fault is `unreadable`. A `#recurrence` that
-  `parseSimpleRule()` refuses is `unsupported`. A lead time that does not read is a fault of that
-  lead time alone.
-- One reminder per key: two lead times that format alike (`1h30m`, `90m`) are one reminder.
+  `parseSimpleRule()` refuses is `unsupported`. A notice that does not read is a fault of that
+  notification alone.
+- **`off` wins inside an edge** as `#reminder=off` wins for the whole longhand: an `off` among the
+  labels of an edge, from wherever it comes and at any place in the walk, gives that edge no
+  reminder, and the other labels of the edge are not read. So a calendar can give every event a
+  notification about the end and one event opts out with its own `#reminder:notifyBeforeEnd=off`;
+  an event cannot switch on an edge that its calendar switches off, but a shorthand on it can.
+  Removing such an `off` writes an activation record of the kind `start` or `end` (the classes
+  `start-off` and `end-off` of `activation.ts`; see [contracts.md](contracts.md)).
+- A longhand without a notification time (the start `off`, no end) defines nothing and is no
+  fault.
+- One reminder per key: two lead times that format alike (`1h30m`, `90m`) are one reminder, and
+  a label under the alias and one under the new name with one lead time are one reminder.
+- **The rows of a definition.** The notice label is in `datedRows` and `revisionRows`. A
+  definition of the edge `end` also has, in `datedRows`, the rows of the end that its key reads:
+  the end date, and the end time when the start has a time, so an end written after it has passed
+  raises no card. The first `#reminder:priority` joins the `revisionRows` of every longhand
+  definition. A shorthand keeps `[ label ]` for both lists.
+- **One source, one priority**: the notifications about the start and about the end of a source
+  share its priority, its description, its snooze and its group. The priority is the
+  `attentionLevel` of the live card (the entries and the notices stay `standard` and `low`), and
+  it is not in the key: a card that waits keeps the level it was raised with, and the labels count
+  for the next raise.
 
 ## The shorthand
 
-A `#reminder` that the note **owns**, with any other value, defines one reminder; up to 50 per
-note. A shorthand that reaches the note from a parent or a template defines nothing there.
+A `#reminder` that the note **owns**, with any other value, defines up to two reminders: one of
+the edge `start`, unless `notifyBeforeStart` is `off`, and one of the edge `end`, when
+`notifyBeforeEnd` is not `off` and the event has an end (below). Up to 50 labels per note, so up
+to 100 shorthand reminders. A label that gives neither defines nothing and is no fault. A shorthand
+that reaches the note from a parent or a template defines nothing there.
 
 ```
 value = start [ arrow end ] { item } [ "|" description ]
@@ -99,16 +124,32 @@ start = date [ time ] | date "T" time        date = YYYY-MM-DD, time = H:mm or H
 arrow = "->" | "→"
 end   = date [ time ] | time
 item  = "RRULE:" ... | "EXDATE:" ... | "RDATE:" ... | "EXRULE:" ...
-      | "notifyInAdvance=" duration | "snooze=" duration | "anchorId=" [A-Za-z0-9_-]{1,32}
-      | "askForReschedule" | "trackOngoingProgress" | an unknown name, kept for a later version
+      | "notifyBeforeStart=" notice | "notifyInAdvance=" notice | "notifyBeforeEnd=" notice
+      | "priority=" priority | "snooze=" duration | "anchorId=" [A-Za-z0-9_-]{1,32}
+      | "notifyBeforeStart" | "notifyBeforeEnd" | "askForReschedule" | "trackOngoingProgress"
+      | an unknown name, kept for a later version
+notice   = "on" | "off" | duration     ; any case, trimmed; "on" is 0m
+priority = "low" | "medium" | "high"   ; any case, trimmed
 ```
+
+- `notifyInAdvance` is the alias of `notifyBeforeStart` (`ALIASES` of `shorthand.ts`), read until
+  it goes, written by nothing. A bare `notifyBeforeStart` or `notifyBeforeEnd` reads as `on`.
+  Without the items, `ShorthandReminder` has `notifyBeforeStart` `0m`, `notifyBeforeEnd` `off`
+  and `priority` `medium`.
+- An item twice is `duplicate`; the alias counts as `notifyBeforeStart` and the bare word as its
+  item, so `notifyInAdvance=1d notifyBeforeStart=2d` and `notifyBeforeEnd notifyBeforeEnd=10m` are
+  both `duplicate`. An empty value (`notifyBeforeEnd=`) is `invalid-duration`.
+- `formatReminderShorthand()` writes the three items in one form, after the rule and before
+  `snooze=`: `notifyBeforeStart=off` or `=<duration>` and nothing for `on`; `notifyBeforeEnd=on`
+  or `=<duration>` and nothing for `off`; `priority=low` or `=high` and nothing for `medium`. It
+  never writes the alias.
 
 - `parseReminderShorthand()` reads in one pass, splits at spaces, tabs and line breaks before the
   first `|`, never throws, and answers the reminder with the position of each token
   (`ShorthandToken`), or a fault with its position. Names are read in any case.
 - Faults: `too-long` (over 1,000 characters), `no-start`, `invalid-date`, `invalid-time`,
   `invalid-end`, `end-before-start`, `misplaced` (a date, a time or an arrow among the items),
-  `duplicate` (a known item twice), `invalid-duration`, `invalid-anchor`, `unsupported-rule` (any
+  `duplicate` (a known item twice), `invalid-duration`, `invalid-priority`, `invalid-anchor`, `unsupported-rule` (any
   rule line other than one simple `RRULE:`). `unsupported-rule` gives the `unsupported` fault of
   the note; the others give `unreadable`.
 - **A rule needs its `RRULE:` prefix.** In a shorthand, `FREQ=DAILY` alone is an unknown item,
@@ -128,6 +169,9 @@ each unit once, in any order, with or without spaces between the pairs (`1d`, `2
 days; a snooze lasts at least a minute, a lead time can be `0m`. Days are calendar days in the
 reminder zone, kept apart from the minutes. `formatReminderDuration()` writes days and minutes
 only (`1d30m`, `90m`), the form that the key hashes.
+
+`parseReminderNotice(text)` reads a notice: `on` is the lead time `0m`, `off` is `"off"`, and
+anything else is a lead duration, or `null`. `true`, `false`, `yes` and `no` are no notices.
 
 ## Recurrence
 
@@ -168,6 +212,27 @@ from the periods before it; `false` means only the last occurrence can tell. The
   clearing a date writes both. `hasSharedDates()` of `answers.ts` reads it.
 - `moveEventDates()` moves the start and the end by the same distance.
 
+## When an event has an end
+
+A reminder of the edge `end` needs an event with an end, which **is an end after the start**,
+with `EventTimes` of `checkEventDates()`:
+
+- A start with a time: `end !== null && end > start`.
+- A start without a time: its last day comes after its first day. The last day is
+  `Math.floor(end / MINUTES_PER_DAY) - 1`: the end date as written, or the day of the start.
+
+A start without a time uses no end time: `2027-03-16 -> 2027-03-18` and
+`2027-03-16 -> 2027-03-18 17:00` both end on 18 March, and `2027-03-16 -> 17:00` has no end.
+`2027-03-16 -> 2027-03-16` is one day and has none either. `getEndAnchor(times)` of
+`definitions.ts` gives the anchor that the key hashes (the date and time of the end, or the last
+day), or `null`; the methods of scripts read the same test for `no-end`.
+
+`applyEndRules()` still adds the end time to the midnight that ends the last day, because the
+calendar draws with it. The end time must not count for a reminder, so `toDefinition()` gives
+`schedule.end` of a start without a time the midnight after the last day,
+`(lastDay + 1) * MINUTES_PER_DAY`, in the definitions of both edges: rule 1, rule 7 and the span
+of the search read it.
+
 ## The zone and the all-day time
 
 `zone.ts`. `getReminderZone(name)` keeps one `ReminderZone` per name, or answers `null` for an
@@ -194,20 +259,31 @@ all-day time, the answer, `effectiveSince` and now:
    which is due at `until` instead.
 3. The current occurrence is the latest one left whose due time has come. Of two occurrences due
    at one instant, where a zone skipped a date, it is the later one.
-4. Its `raisedAt` is its due time: the start at the all-day time for a whole day, minus the lead
-   time, its days on the local clock and then its minutes.
+4. Its `raisedAt` is its due time: the anchor of the occurrence minus the lead time, its days on
+   the local clock and then its minutes. The anchor is `getAnchorOffset(definition, allDayTime)`
+   local minutes after the start of the occurrence: for the edge `start` (or no end), `0`, or the
+   all-day time for a whole day; for the edge `end`, `end - start` for a timed start, and for a
+   whole day the all-day time of the last day, `lastDay * MINUTES_PER_DAY - start + allDayTime`.
+   `getDueTime(definition, occurrence, { zone, allDayTime })` gives the due time of one
+   occurrence, which the reschedule compares.
 5. The next wake is the earliest due time ahead that can change the current occurrence: the next
    occurrence, or the `until` of a snooze that has not ended.
 6. A reminder with nothing current and nothing ahead is finished.
 7. A finished reminder whose last occurrence has ended is over. The service keeps such a reminder
    only for its card: its state decides no raise.
 
-- **The end of an occurrence**: its end when the event has one (a whole day always has one), else
-  its start. So a timed occurrence without an end, added after its start, is never raised, and
+- **The end of an occurrence**: its end when the event has one (a whole day always has one, at the
+  midnight after its last day), else its start. It is about the event, not the notification, so
+  `getEnd()` and `getLastEnd()` of `Series` keep `timeOfDay`.
+- **For the edge `end`**: a label written after the end raises no card, and one written during
+  the event raises the card of the end when it is due. A reminder about the end that came due
+  while Trilium was closed is raised late, as one of the start is; when both came due, both cards
+  come. A lead time longer than the event puts the notification about the end before the start,
+  which nothing forbids. So a timed occurrence without an end, added after its start, is never raised, and
   one with an end is raised until the end.
 - **`effectiveSince`** (`getEffectiveSince()`): the newest date among the rows of the reminder
   (for the longhand: its start date, start time and rule labels with their `#calendar:` renames,
-  its lead time label, and every `#reminder` label that reaches the note, a shorthand one too;
+  its notice label, the end date and time for the edge `end`, and every `#reminder` label that reaches the note, a shorthand one too;
   for a shorthand: its own label), every `template` and `inherit` relation of the walk, and the
   times of the activation records that count for it. Each row counts by the date of the way
   that carried it first. So adding a reminder, a template or a parent never raises occurrences
@@ -235,8 +311,12 @@ all-day time, the answer, `effectiveSince` and now:
   time alone is on the date of the start, or on the day after when it comes before the start.
 - **A match** (`matchesRange()` of `schedule.ts`): an occurrence matches when its span
   `[start, start + length)` overlaps the range, the end excluded and a length of one minute at
-  least, or when its advance time lies in the range: the start, at the all-day time for a whole
-  day, minus the lead time, on the wall clock. The scheduler can ring at another minute on the
+  least, or when its advance time lies in the range: the anchor of the definition (`getAnchorOffset()`)
+  minus the lead time, on the wall clock. The edge `start` matches by its advance time only with
+  a lead time above zero, since a notification at the start lies in the span; the edge `end`
+  always does, since the span excludes the end, so `note.reminder = 2027-03-16 11:30` finds a
+  meeting from 10:00 to 11:30 that notifies at its end. The advance time is not the due time,
+  which counts the minutes of a lead time as real time: the two differ across a clock change. The scheduler can ring at another minute on the
   night of a clock change; the search answers the calculation that the User Guide describes.
   All occurrences have the same length and the same distance to their advance time, so two
   windows of starts decide, whatever the length of the range. `matchesRange()` asks
@@ -271,4 +351,5 @@ finds as well as what the service raises (see [checklists.md](checklists.md)).
   goes once the note has no fault.
 - More reminders due than slots: the notice `trilium:reminders:more`, raised while more reminders
   wait at the cap than slots are free, dismissed when that ends.
-- A reminder past the limits (50 lead times, 50 shorthands) is left out without a notice.
+- A reminder past the limits (50 notices per edge, 50 shorthand labels) is left out without a
+  notice.

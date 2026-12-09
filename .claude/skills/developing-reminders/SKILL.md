@@ -7,10 +7,13 @@ description: Use when changing, debugging or reviewing Trilium's reminders, the 
 
 A **reminder** is a notification that a note's labels define. `#reminder` on a calendar entry
 reminds at the entry's start (the **longhand**); `#reminder="2027-03-16 14:30 | Call the dentist"`
-defines one in its own value (a **shorthand**). Every instance (server, desktop, standalone,
+defines one in its own value (a **shorthand**). A reminder notifies about the start of its event,
+about its end, or about both: each notification time is a definition of its own, with its **edge**
+`start` or `end`. Every instance (server, desktop, standalone,
 mobile) raises the card by itself, with the same ID and the same `raisedAt`, so the instances agree
-without talking to each other and a device offline still reminds. The card is a persistent `high`
-notification with _Snooze_ and _Dismiss_. An answer writes a **state label** on the note, which
+without talking to each other and a device offline still reminds. The card is a persistent
+notification with _Snooze_ and _Dismiss_, at the attention level that the reminder's `priority`
+gives, `medium` by default. An answer writes a **state label** on the note, which
 sync merges by its value. Until the service of an instance has read a card's reminder and vouches
 for it, the card is **held**: no alert, no channel send.
 
@@ -19,8 +22,9 @@ reaches. To raise, read or forward notifications as a consumer, load `working-wi
 the reminder producer is one of its built-in producers.
 
 What the user sees is in the User Guide: `Basic Concepts and Features/Notifications/Reminders.md`,
-with the reminder parts of the _Notifications_, _Calendar_, _Labels_ and AI pages. The ten label
-help entries (`REMINDERS_HELP_PAGE` in `attr_help.ts`) and the settings card (its own `helpPage`)
+with the reminder parts of the _Notifications_, _Calendar_, _Labels_ and AI pages. The thirteen label
+help entries (`REMINDERS_HELP_PAGE` in `attr_help.ts`; twelve once the alias
+`reminder:notifyInAdvance` goes) and the settings card (its own `helpPage`)
 open that page. A change of behavior updates them in the same change (writing-documentation
 skill).
 
@@ -28,9 +32,10 @@ skill).
 
 | Term | Meaning |
 | --- | --- |
-| longhand | An empty `#reminder` that reaches a note with a start date (`#startDate`, or the label that `#calendar:startDate` names): one reminder per `#reminder:notifyInAdvance`, at most 50, or one without them. A `#reminder=off` that reaches the note switches it off. |
-| shorthand | A `#reminder` that the note owns, with a value other than empty or `off`: one reminder per label, at most 50. |
-| key | 12 letters and digits: a hash of the anchor, the start, the rule and the lead time. Another key is another reminder; the old one's state stops counting. |
+| longhand | An empty `#reminder` that reaches a note with a start date (`#startDate`, or the label that `#calendar:startDate` names). The start: one reminder per `#reminder:notifyBeforeStart` (or its alias `#reminder:notifyInAdvance`), at most 50, or one at the start without them. The end, for an event that has one: one reminder per `#reminder:notifyBeforeEnd`, at most 50, or none. An `off` among the labels of an edge switches that edge off; a `#reminder=off` that reaches the note switches the whole longhand off. |
+| shorthand | A `#reminder` that the note owns, with a value other than empty or `off`, at most 50 labels. A label gives a reminder of the start unless `notifyBeforeStart=off`, and one of the end when `notifyBeforeEnd` is not `off` and the event has an end, so up to 100 per note. A label that gives neither defines nothing and is no fault. |
+| key | 12 letters and digits: a hash of the anchor, the start, the rule and the lead time, and for the edge `end` also `"end"` and the anchor of the end. Another key is another reminder; the old one's state stops counting. |
+| edge | `start` or `end`: which notification of its source a definition is. One source (a label or the longhand) can have both; the priority, the description and the snooze are the source's. |
 | occurrence | One date of a reminder, `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm` on the wall clock of the reminder zone. |
 | notification ID | `trilium:reminders:` and 20 letters and digits: a hash of the note, the key, the zone and, for a start without a time, the all-day time. One per reminder. |
 | card | A stored generation of the reminder producer whose tag `parseReminderTag()` reads. **Live** forms: `due`, `return` (back from a snooze), `back` (back after a withdrawal). **Entries**: `dismissed`, `snoozed`, `withdrawn`. |
@@ -43,7 +48,7 @@ skill).
 | hold | A card that the service does not vouch for. The notification service asks the gate before an alert and a channel send. |
 | activation record | `#reminder:activated`, written when a row that kept reminders off goes (`#reminder=off`, `#archived`, `#template`, a `template` or `inherit` relation that brought one), so an occurrence that ended meanwhile is not raised. |
 | `effectiveSince` | The newest date among the rows that make a reminder apply. An occurrence that ended before it is not raised, unless a snooze names it. |
-| slot | One of 100 per instance, held by a reminder with a live card or a pending snooze. |
+| slot | One of 100 per instance, held by a reminder with a live card or a pending snooze. A source that notifies about the start and the end is two reminders and can hold two. |
 | pace | At most 20 raises a minute that the service starts by itself. |
 | wait | A note that a sync changed raises nothing, and none of its cards is vouched for, until that sync is complete. |
 
@@ -51,8 +56,8 @@ skill).
 
 These were chosen by the maintainer. Do not re-propose them; change them only on request.
 
-- **The label is the grant.** Whoever can write a grant label (`#reminder`, the five `reminder:`
-  parameters, `#notificationGroup`) can raise a notification. They are marked `isDangerous`, ETAPI
+- **The label is the grant.** Whoever can write a grant label (`#reminder`, the eight `reminder:`
+  parameters with the alias `notifyInAdvance`, `#notificationGroup`) can raise a notification. They are marked `isDangerous`, ETAPI
   asks `notifications:write` for them, Safe import disables them, and the attribute tools of the
   AI save them disabled and delete none; the reminder tools write them through the primitives.
   The internal routes do not ask: a request of the client is the user's.
@@ -64,7 +69,9 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 - **The state leaves the definition.** An answer never edits the user's labels (except the
   reschedule that the user asked for): it writes `#reminder:state`, which the editor hides.
 - **`off` wins.** Any `#reminder=off` that reaches a note switches its longhand off, whatever the
-  order. Every other one-value label is read in the order of the walk (design 5.1), never in
+  order. Inside an edge it is the same: an `off` among the labels of `reminder:notifyBeforeStart`
+  (with its alias) or of `reminder:notifyBeforeEnd`, from wherever it comes, switches that edge
+  off, so one event can opt out of what its calendar gives. Every other one-value label is read in the order of the walk (design 5.1), never in
   Becca's or Froca's order.
 - **Recurrence is the calendar's.** Only the rules that the calendar's _Repeats_ editor writes,
   with the `RRULE:` prefix, computed directly. `rrule` stays a reference in a client spec. A rule
@@ -81,7 +88,8 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 - **Protected notes.** The card's description and its title with the group are private text. The
   labels stay readable, and the group and the date reach channels that send public text.
 - **The summary alert.** After a start, a wake or a reconnect, one toast counts the reminders that
-  wait and that this instance announced neither by an alert nor by an earlier summary.
+  wait, whose card is not `low`, and that this instance announced neither by an alert nor by an
+  earlier summary.
 - **Limits.** 100 slots and 20 raises a minute per instance, first values. Past the cap the
   reminders wait in the order of their due times, and a notice says so.
 - **The zone is a synced option that a client sets.** Nothing is raised before it is set.
@@ -103,8 +111,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 - **A 200 counts on every device**, also where the list keeps no entry; a later 404 for the ID says
   nothing about that answer.
 - **The search by reminder date** (`note.reminder = <range>`) finds an occurrence by its span,
-  the end excluded, and by its advance times, the date and time minus the lead time on the wall
-  clock, not the minute at which the scheduler rings. `TODAY`, `NOW` and a time alone follow the
+  the end excluded, and by its advance times, the anchor (the start, or the end for the edge `end`) minus the lead
+  time on the wall clock, not the minute at which the scheduler rings. A reminder of the start
+  matches by its advance time only with a lead time above zero; one of the end always does, since
+  the span excludes the end. `TODAY`, `NOW` and a time alone follow the
   process clock, not the reminder zone; both ends take relative dates, and an end with a time
   alone takes the date of the start. It reads the reminders of `readNoteReminders()`: no
   answers, no `effectiveSince`, nothing on archived notes. Share pages refuse it.
@@ -170,25 +180,25 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | Path | Holds |
 | --- | --- |
 | `packages/commons/src/lib/reminders/local_time.ts` | Dates as day numbers, local times as minutes since 1970 on the wall clock; parsing and formatting |
-| `packages/commons/src/lib/reminders/durations.ts` | `parseReminderDuration()` for a lead time or a snooze, `formatReminderDuration()`, the limits |
-| `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `replaceShorthandDates()` |
+| `packages/commons/src/lib/reminders/durations.ts` | `parseReminderDuration()` for a lead time or a snooze, `parseReminderNotice()` for `on`, `off` or a lead time, `formatReminderDuration()`, the limits |
+| `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `parseReminderPriority()`, `replaceShorthandDates()`, the alias `notifyInAdvance` |
 | `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, `isSurelyWithinCount()`, the bounds |
 | `packages/commons/src/lib/reminders/event_dates.ts` | `EVENT_LABELS`, `readEventLabels()`, `normalizeEventDates()`, `checkEventDates()`, `planEventDateWrites()`, `moveEventDates()` |
 | `packages/commons/src/lib/reminders/label_order.ts` | `walkAttributes()`, `createWalkPass()`, `createLabelReader()`, the group limits |
 | `packages/commons/src/lib/reminders/event_date_fixtures.ts` | Date and tree fixtures that the commons, core and calendar specs share |
 | `packages/commons/src/lib/reminders/api.ts` | The bodies, answers and `ReminderErrorCode` of the routes |
-| `packages/commons/src/lib/builtin_attributes.ts` | The ten entries, `REMINDER_GRANT_LABELS`, `REMINDER_SERVICE_LABELS`, `isReminderGrantLabel()`, `isReminderServiceLabel()` |
+| `packages/commons/src/lib/builtin_attributes.ts` | The thirteen entries (twelve once the alias goes), `REMINDER_GRANT_LABELS`, `REMINDER_SERVICE_LABELS`, `isReminderGrantLabel()`, `isReminderServiceLabel()` |
 | `packages/commons/src/lib/notifications.ts` | `REMINDER_PRODUCER_NAME`, `REMINDER_HANDLER`, `REMINDER_ACTIONS` |
 | `packages/trilium-core/src/services/reminders/index.ts` | `initReminders()`, `startReminders()`, `getReminderService()`, `isCardHeld()`, `mergeServiceLabel()`, `isReminderCategoryOff()` |
 | `.../reminders/hooks.ts` | The rules that `BAttribute` and sync call, `NO_REMINDER_RULES`; imports nothing |
 | `.../reminders/identity.ts`, `tags.ts` | Key, notification ID, computed attribute IDs; the six tag forms |
 | `.../reminders/state.ts`, `activation.ts`, `marks.ts` | The three service labels, `saveServiceLabel()`, `recordRemoval()` |
-| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()`, `matchesRange()` of the search |
-| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()`, `lastOccurrences` |
+| `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()`, `getAnchorOffset()`, `getDueTime()`, `matchesRange()` of the search |
+| `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()`, `getEndAnchor()`, `lastOccurrences` |
 | `.../reminders/candidates.ts`, `limits.ts` | `CandidateQueue`, `WakeQueue`, `LabelReach`: the candidates and what a change marks; slots, parking, the pace |
 | `packages/trilium-core/src/services/search/services/reminder_range.ts`, `search/expressions/reminder_comparison.ts` | The search by reminder date: `parseReminderRange()`, `joinOperandTokens()`, `usesReminderProperty()`; `ReminderQueryState`, `ReminderComparisonExp` |
 | `packages/commons/src/lib/search_syntax.ts`, codemirror `trilium_search_highlighter.ts`, `trilium_search_lint.ts`, client `search/search_completions.ts` | The search editor: `readSearchPath()`, `blankSearchQuotes()`, `REMINDER_SEARCH_OPERATORS`; the arrow and the dates coloured; the rule of `=`; the values of a range |
-| `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise |
+| `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise (`toLiveCard()`) |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
 | `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `listPendingSnoozes()` and `readRaiseOutlook()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |

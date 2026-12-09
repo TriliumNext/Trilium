@@ -63,18 +63,22 @@ describe("the views of the reminder tools", () => {
             results: [
                 found("report", "2026-12-15", "09:00", DAY, "Send the report", "2026-12-14 09:00"),
                 found("library", "2026-12-20", undefined, HOURS_24, undefined, "2026-12-19 09:00"),
-                found("dentist", "2026-12-15", "15:00", undefined, "Call the dentist")
+                found("dentist", "2026-12-15", "15:00", undefined, "Call the dentist"),
+                { ...found("meeting", "2026-12-15", "10:00", undefined, "Stand-up",
+                    "2026-12-15 11:30"), notifyBefore: "end" }
             ]
         })));
         expect(view?.summary).toBe("(5 reminders)");
         const rows = rowsOf(view);
-        expect(rows.map(({ facts }) => facts)).toEqual([ "2026-12-15 09:00 · 1 day before",
-            "2026-12-20 · 24 hours before", "2026-12-15 15:00" ]);
+        expect(rows.map(({ facts }) => facts)).toEqual([ "2026-12-15 09:00 · 1 day before the start",
+            "2026-12-20 · 24 hours before the start", "2026-12-15 15:00",
+            "2026-12-15 10:00 · At the end" ]);
         expect(rows.map(({ notifies }) => notifies))
-            .toEqual([ "Notifies 2026-12-14 09:00", "Notifies 2026-12-19 09:00", undefined ]);
+            .toEqual([ "Notifies 2026-12-14 09:00", "Notifies 2026-12-19 09:00", undefined,
+                "Notifies 2026-12-15 11:30" ]);
         expect(rows.map(({ preview }) => preview))
-            .toEqual([ "Send the report", undefined, "Call the dentist" ]);
-        expect(rows.map(({ note }) => note)).toEqual([ "report", "library", "dentist" ]);
+            .toEqual([ "Send the report", undefined, "Call the dentist", "Stand-up" ]);
+        expect(rows.map(({ note }) => note)).toEqual([ "report", "library", "dentist", "meeting" ]);
         expect(host?.querySelector(".llm-chat-reminder-notifies .tn-icon")).not.toBeNull();
 
         expect(getToolCallView(call("search_reminders", JSON.stringify({ totalCount: 0,
@@ -86,18 +90,27 @@ describe("the views of the reminder tools", () => {
             noteId: "offsite",
             reminders: [
                 { noteId: "offsite", startDate: "2027-03-16", startTime: "10:00",
-                    followsEvent: true, notifyInAdvance: { days: 1, minutes: 120 } },
+                    followsEvent: true, notifyBefore: "start",
+                    leadTime: { days: 1, minutes: 120 }, priority: "high" },
                 { noteId: "offsite", startDate: "2027-03-16", startTime: "10:00",
-                    followsEvent: true, notifyInAdvance: { days: 0, minutes: 90 } },
+                    followsEvent: true, notifyBefore: "end", leadTime: { days: 0, minutes: 90 },
+                    priority: "high" },
+                { noteId: "offsite", startDate: "2027-03-16", startTime: "10:00",
+                    followsEvent: true, notifyBefore: "end", priority: "high" },
                 { noteId: "offsite", startDate: "2027-03-10", followsEvent: false,
-                    description: "Pack" }
+                    notifyBefore: "start", priority: "low", description: "Pack" },
+                { noteId: "offsite", startDate: "2027-03-11", followsEvent: false,
+                    notifyBefore: "start", priority: "medium" }
             ]
         })));
-        expect(view?.summary).toBe("(3 reminders)");
+        expect(view?.summary).toBe("(5 reminders)");
         expect(rowsOf(view).map(({ facts }) => facts)).toEqual([
-            "2027-03-16 10:00 · 1 day and 2 hours before · Moves with the event",
-            "2027-03-16 10:00 · 90 minutes before · Moves with the event",
-            "2027-03-10" ]);
+            "2027-03-16 10:00 · 1 day and 2 hours before the start · Moves with the event · "
+                + "High priority",
+            "2027-03-16 10:00 · 90 minutes before the end · Moves with the event · High priority",
+            "2027-03-16 10:00 · At the end · Moves with the event · High priority",
+            "2027-03-10 · Low priority",
+            "2027-03-11" ]);
     });
 
     it("list the cards that wait and the snoozes, with the end of each snooze", () => {
@@ -117,18 +130,18 @@ describe("the views of the reminder tools", () => {
 
     it("show the reminder that a creating call writes, while it waits and after it", () => {
         const input = { noteId: "offsite", startDate: "2026-12-07", startTime: "09:00",
-            notifyInAdvanceMinutes: 1440, recurrence: "RRULE:FREQ=WEEKLY",
+            notifyBeforeStartMinutes: 1440, priority: "high", recurrence: "RRULE:FREQ=WEEKLY",
             description: "Team offsite on Friday 11 December, 10:00" };
         expect(cardOf(getReminderToolView(call("create_reminder", undefined, input)))).toEqual([
-            "2026-12-07 09:00 · 1 day before", "RRULE:FREQ=WEEKLY",
+            "2026-12-07 09:00 · 1 day before the start · High priority", "RRULE:FREQ=WEEKLY",
             "Team offsite on Friday 11 December, 10:00" ]);
 
         // After the call, from the result, with the reason of each outlook but scheduled.
         const result = { success: true, noteId: "offsite", startDate: "2026-12-07",
-            notifyInAdvance: HOURS_24, notifyInAdvanceMinutes: 1440 };
+            notifyBefore: "start", leadTime: HOURS_24, notifyBeforeStartMinutes: 1440 };
         expect(cardOf(getReminderToolView(call("create_reminder",
             JSON.stringify({ ...result, outlook: "scheduled" }), input))))
-            .toEqual([ "2026-12-07 · 24 hours before" ]);
+            .toEqual([ "2026-12-07 · 24 hours before the start" ]);
         const reasons = [ "waiting", "dismissed", "past", "reminders-off", "no-time-zone" ]
             .map((outlook) => cardOf(getReminderToolView(call("create_reminder",
                 JSON.stringify({ ...result, outlook }), input))).at(-1));
@@ -139,17 +152,45 @@ describe("the views of the reminder tools", () => {
             "It won't show until a time zone is set for reminders." ]);
     });
 
-    it("show the lead time of an event's reminder, and the reminders that it turns on", () => {
-        const input = { noteId: "ion", notifyInAdvanceMinutes: 60,
-            alsoTurnOn: [ DAY, HOURS_24, { days: "one" } ] };
+    it("show each notification of a reminder that notifies twice, after it the reason of its outlook",
+        () => {
+            const input = { noteId: "meeting", startDate: "2026-12-14", startTime: "10:00",
+                endTime: "11:00", notifyBeforeStartMinutes: false, notifyBeforeEndMinutes: 10 };
+            expect(cardOf(getReminderToolView(call("create_reminder", undefined, input))))
+                .toEqual([ "2026-12-14 10:00 · 10 minutes before the end" ]);
+
+            const both = { success: true, noteId: "meeting", startDate: "2026-12-14",
+                startTime: "10:00", endTime: "11:00", notifyBefore: "start",
+                notifyBeforeEndMinutes: 0, priority: "low" };
+            expect(cardOf(getReminderToolView(call("create_reminder", JSON.stringify({ ...both,
+                outlook: "dismissed", endOutlook: "scheduled" }), input)))).toEqual([
+                "2026-12-14 10:00 · Low priority", "At the start",
+                "It won't show: you dismissed this date already.", "At the end" ]);
+            expect(cardOf(getReminderToolView(call("create_reminder", JSON.stringify({ ...both,
+                notifyBeforeStartMinutes: 30, leadTime: { days: 0, minutes: 30 },
+                outlook: "scheduled", endOutlook: "past" }), input)))).toEqual([
+                "2026-12-14 10:00 · Low priority", "30 minutes before the start", "At the end",
+                "It won't show: its time has passed." ]);
+        });
+
+    it("show the notification of an event's reminder, and the reminders that it turns on", () => {
+        const input = { noteId: "ion", minutes: 60,
+            alsoTurnOn: [ { notifyBefore: "start", ...DAY }, { notifyBefore: "end", ...HOURS_24 },
+                DAY, { notifyBefore: "start", days: "one" } ] };
         expect(cardOf(getReminderToolView(call("create_event_reminder", undefined, input))))
-            .toEqual([ "1 hour before", "Also turns on: 1 day before, 24 hours before" ]);
+            .toEqual([ "1 hour before the start",
+                "Also turns on: 1 day before the start, 24 hours before the end" ]);
         expect(cardOf(getReminderToolView(call("create_event_reminder", undefined,
-            { noteId: "ion", alsoTurnOn: [ { days: 0, minutes: 0 } ] }))))
-            .toEqual([ "At the start", "Also turns on: At the start" ]);
+            { noteId: "ion", notifyBefore: "end",
+                alsoTurnOn: [ { notifyBefore: "start", days: 0, minutes: 0 } ] }))))
+            .toEqual([ "At the end", "Also turns on: At the start" ]);
         expect(cardOf(getReminderToolView(call("create_event_reminder",
             JSON.stringify({ success: true, noteId: "ion", outlook: "scheduled" }),
             { noteId: "ion" })))).toEqual([ "At the start" ]);
+        expect(cardOf(getReminderToolView(call("create_event_reminder",
+            JSON.stringify({ success: true, noteId: "ion", notifyBefore: "end",
+                leadTime: HOURS_24, outlook: "waiting" }), { noteId: "ion" }))))
+            .toEqual([ "24 hours before the end", "Its notification is already waiting." ]);
     });
 
     it("show the new date of a Dismiss, with its time when it has one", () => {
@@ -170,9 +211,9 @@ function call(toolName: string, result: string | undefined,
 
 /** A result of a search, found at its occurrence with the calculated time of its notification. */
 function found(noteId: string, date: string, time: string | undefined,
-    notifyInAdvance: object | undefined, description: string | undefined, notifies?: string) {
+    leadTime: object | undefined, description: string | undefined, notifies?: string) {
     const [ notifyDate, notifyTime ] = (notifies ?? `${date} ${time}`).split(" ");
-    return { noteId, startDate: date, notifyInAdvance, description,
+    return { noteId, startDate: date, notifyBefore: "start", leadTime, description,
         occurrence: { date, time, notifyDate, notifyTime, isDismissed: false } };
 }
 

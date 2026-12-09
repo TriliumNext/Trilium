@@ -1498,17 +1498,24 @@ export interface FrontendApi {
     searchForNote(searchString: string): Promise<ScriptFNote | null>;
     /**
      * Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached
-     * this window. A reminder with the same date, time, repetition and advance notice replaces the
-     * one that the note has.
+     * this window. A reminder of the note with the same date, time and repetition that notifies
+     * at one of the same times is changed instead. The object returned is the notification about
+     * the start, or the one about the end for a reminder without a notification about the start.
      *
      * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
-     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
-     *     note takes through a `template` or `inherit` relation.
+     *     `no-end` for a notification about the end of an event without one, `no-notification`
+     *     for a reminder whose two notifications are `false`, `already-defined` for a
+     *     notification that another reminder of the note gives, `too-long` for a label value of
+     *     more than 1,000 characters, which a copy of a long label can reach, `note-not-found`,
+     *     `note-archived`, or `shared-labels` for a note whose labels another note takes
+     *     through a `template` or `inherit` relation.
      */
     createReminder(noteId: string, reminder: ScriptReminderInput): Promise<ScriptReminder>;
     /**
      * Returns the reminders that have a date in a range, each with the occurrence that was found:
      * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     * A reminder that notifies about the start and about the end is two results, one for each
+     * notification.
      *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
      *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search. `TODAY` and
@@ -1519,8 +1526,9 @@ export interface FrontendApi {
         range: string, params?: ScriptReminderSearchParams
     ): Promise<ScriptReminder[]>;
     /**
-     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
-     * same date, time, repetition and advance notice, only the first gives a reminder.
+     * Returns the reminders of a note, one object for each notification, or an empty array if it
+     * has none. Of two labels that give a notification with the same date, time, repetition and
+     * time of the notification, only the first gives it.
      */
     getReminders(noteId: string): Promise<ScriptReminder[]>;
     /**
@@ -2151,11 +2159,25 @@ export interface ScriptReminderInput {
      */
     description?: string;
     /**
-     * How many minutes before the start the notification comes. Each 1,440 minutes count as one
-     * calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366
-     * days.
+     * How many minutes before the start the notification about the start comes. Each 1,440 minutes
+     * count as one calendar day, so 1,440 is the same time on the day before. At most 527,040,
+     * which is 366 days. `0`, the default, is the start itself, and `false` gives no notification
+     * about the start.
      */
-    notifyInAdvanceMinutes?: number;
+    notifyBeforeStartMinutes?: number | false;
+    /**
+     * How many minutes before the end a notification about the end comes, counted as
+     * `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no
+     * notification about the end. Only an event with an end takes it: with an end time after the
+     * start, or, without times, with an end date after the start date.
+     */
+    notifyBeforeEndMinutes?: number | false;
+    /**
+     * How much attention the notifications ask for: `low` shows no toast, `medium`, the default,
+     * shows one for a few seconds, and `high` shows one until it is closed and is forwarded by the
+     * notification channels.
+     */
+    priority?: "low" | "medium" | "high";
     /**
      * How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button
      * suggests the _Default snooze_ setting.
@@ -2180,11 +2202,11 @@ export interface ScriptReminderOccurrence {
     /** The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. */
     time?: string;
     /**
-     * The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed
-     * year as `date` has it.
+     * The date on which the notification of this result, about the start or the end, is
+     * calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it.
      */
     notifyDate: string;
-    /** The time at which the notification is calculated to come, as `HH:mm`. */
+    /** The time at which the notification of this result is calculated to come, as `HH:mm`. */
     notifyTime: string;
     /**
      * Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier
@@ -2194,12 +2216,16 @@ export interface ScriptReminderOccurrence {
 }
 
 /**
- * A reminder of a note. A field that the reminder does not set is absent, and `endDate` and
- * `endTime` are present only where the label writes them.
+ * One notification of a reminder of a note: a reminder that notifies about the start and about
+ * the end is two of them. The fields are those of the label as written, without an option that
+ * the reminder ignores. A field at its default is absent, and `endDate` and `endTime` are present
+ * only where the label writes them.
  */
 export interface ScriptReminder extends ScriptReminderInput {
     /** The ID of the note that reminds. */
     noteId: string;
+    /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
+    notifyBefore: "start" | "end";
     /**
      * The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar
      * entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value.
@@ -2215,8 +2241,9 @@ export interface ScriptReminderSearchParams {
     /** Whether to return dismissed occurrences. Defaults to `false`. */
     includeDismissed?: boolean;
     /**
-     * Whether to also find a reminder at the time at which its notification comes, which is
-     * earlier than its date for a reminder with `notifyInAdvanceMinutes`. Defaults to `false`.
+     * Whether to also find a reminder at the calculated time of each of its notifications: the
+     * start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. Defaults
+     * to `false`.
      */
     includeAdvanceNotification?: boolean;
     /** The ID of a note to search under. */
@@ -3448,20 +3475,28 @@ export interface BackendApi {
      */
     searchForNote(query: string, searchParams?: ScriptSearchParams): ScriptBNote | null;
     /**
-     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder with the same
-     * date, time, repetition and advance notice replaces the one that the note has.
+     * Gives a note a reminder, as a `#reminder` label, and returns it. A reminder of the note
+     * with the same date, time and repetition that notifies at one of the same times is changed
+     * instead. The object returned is the notification about the start, or the one about the end
+     * for a reminder without a notification about the start.
      *
      * A custom request handler that creates reminders lets whoever can reach its URL put
      * notifications on every device.
      *
      * @throws Error whose message is a code, such as `invalid-date`, `unsupported-rule`,
-     *     `note-not-found`, `note-archived`, or `shared-labels` for a note whose labels another
-     *     note takes through a `template` or `inherit` relation.
+     *     `no-end` for a notification about the end of an event without one, `no-notification`
+     *     for a reminder whose two notifications are `false`, `already-defined` for a
+     *     notification that another reminder of the note gives, `too-long` for a label value of
+     *     more than 1,000 characters, which a copy of a long label can reach, `note-not-found`,
+     *     `note-archived`, or `shared-labels` for a note whose labels another note takes
+     *     through a `template` or `inherit` relation.
      */
     createReminder(noteId: string, reminder: ScriptReminderInput): ScriptReminder;
     /**
      * Returns the reminders that have a date in a range, each with the occurrence that was found:
      * the earliest one, which can be still going on. For a later start, use `params.startsAfter`.
+     * A reminder that notifies about the start and about the end is two results, one for each
+     * notification.
      *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
      *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search.
@@ -3469,8 +3504,9 @@ export interface BackendApi {
      */
     searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];
     /**
-     * Returns the reminders of a note, or an empty array if it has none. Of two labels with the
-     * same date, time, repetition and advance notice, only the first gives a reminder.
+     * Returns the reminders of a note, one object for each notification, or an empty array if it
+     * has none. Of two labels that give a notification with the same date, time, repetition and
+     * time of the notification, only the first gives it.
      */
     getReminders(noteId: string): ScriptReminder[];
     /**

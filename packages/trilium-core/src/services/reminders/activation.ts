@@ -1,14 +1,15 @@
 /**
  * @module
  *
- * Activation records (design 6.1). `#reminder=off`, `#archived`, `#template` and a `template` or
- * `inherit` relation that brings one of them keep reminders off. Removing such a row switches
- * them on, so the removal writes `#reminder:activated="<kind> <time>"` on the row's owner, and an
- * occurrence that ended while the row stood is not raised once it is gone.
+ * Activation records (design 6.1). `#reminder=off`, `#archived`, `#template`, a notice label of
+ * one edge with `off`, and a `template` or `inherit` relation that brings one of them keep
+ * reminders off. Removing such a row switches them on, so the removal writes
+ * `#reminder:activated="<kind> <time>"` on the row's owner, and an occurrence that ended while
+ * the row stood is not raised once it is gone.
  *
  * ```
  * value = kind " " time
- * kind  = "longhand" | "all" | "self"
+ * kind  = "longhand" | "all" | "self" | "start" | "end"
  * time  = YYYY-MM-DD "T" HH:mm:ss.SSS "Z"
  * ```
  */
@@ -19,6 +20,7 @@ import {
     type WalkAttribute,
     type WalkNote
 } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { getReminderMode } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
 import becca from "../../becca/becca.js";
@@ -47,10 +49,13 @@ interface ViewAttribute extends WalkAttribute {
     noteId: string;
 }
 
-/** What a row of the table of design 6.1 is. */
-type BlockingClass = "off" | "archived" | "template" | "relation";
+/**
+ * What a row of the table of design 6.1 is. `start-off` and `end-off` are the notice labels of
+ * one edge with `off`, apart so that a rename from one to the other is a removal.
+ */
+type BlockingClass = "off" | "archived" | "template" | "relation" | "start-off" | "end-off";
 
-const RECORD = /^(longhand|all|self) (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
+const RECORD = /^(longhand|all|self|start|end) (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/;
 
 /**
  * Records a removal that switches reminders on. A row is removed when it was a row of the table
@@ -87,6 +92,10 @@ export function getBlockingKinds(row: StoredAttributeRow, deleteId: string | nul
     switch (getBlockingClass(row)) {
         case "off":
             return [ { kind: "longhand", isInheritable } ];
+        case "start-off":
+            return [ { kind: "start", isInheritable } ];
+        case "end-off":
+            return [ { kind: "end", isInheritable } ];
         case "archived":
             return [ { kind: "all", isInheritable } ];
         case "template":
@@ -126,6 +135,11 @@ function getBlockingClass(
     switch (row.name) {
         case "reminder":
             return getReminderMode(row.value ?? "") === "off" ? "off" : null;
+        case "reminder:notifyBeforeStart":
+        case "reminder:notifyInAdvance":
+            return parseReminderNotice(row.value ?? "") === "off" ? "start-off" : null;
+        case "reminder:notifyBeforeEnd":
+            return parseReminderNotice(row.value ?? "") === "off" ? "end-off" : null;
         case "archived":
             return "archived";
         case "template":
@@ -170,6 +184,10 @@ function getCarriedKind(attribute: ViewAttribute): ActivationKind | null {
     switch (getBlockingClass(attribute)) {
         case "off":
             return "longhand";
+        case "start-off":
+            return "start";
+        case "end-off":
+            return "end";
         case "archived":
             return "all";
         case null:

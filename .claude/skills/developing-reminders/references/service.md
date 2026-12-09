@@ -231,7 +231,8 @@ when its writes outnumber what is left (`pace`).
 instance announced, cut to the stored ones at every write. `onAlerted()` adds the generation of an
 alert that reached a client, and `isAnnounced()` keeps a generation from alerting once a summary
 counted it. `announce()` counts the generations of the category `reminder` (of any producer) that
-are current, pending, `high`, not held and not announced, however old; records them; and sends
+are current, pending, not `low` (a `medium` reminder announces nothing else), not held and not
+announced, however old; records them; and sends
 `reminder-summary` to every client. With the category off it does nothing.
 
 ## Protected notes

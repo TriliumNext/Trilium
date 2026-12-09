@@ -81,13 +81,13 @@ export default class ReminderAnnouncements {
     }
 
     /**
-     * The generations of the category `reminder` that are current, pending and `high`, held by no
-     * gate and not announced yet, however old.
+     * The generations of the category `reminder` that are current, pending and above `low`, held
+     * by no gate and not announced yet, however old. A `low` card never alerts.
      */
     private findUnannounced(nowMs: number) {
         return resolveView(store.getStoredNotifications(), store.getViewContext(nowMs))
             .filter(({ row, state }) => row.category === "reminder"
-                && row.attentionLevel === "high" && state === "pending"
+                && row.attentionLevel !== "low" && state === "pending"
                 && !this.announced.has(row.notificationId)
                 && !this.deps.notifications.isHeld(row))
             .map(({ row }) => row.notificationId);

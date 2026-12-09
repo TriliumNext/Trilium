@@ -42,28 +42,49 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
 A longhand label, a shorthand item, or both.
 
 - [ ] commons `builtin_attributes.ts`: an entry with `isDangerous`, `hasUserValue` when its value
-      is the user's text, and the name in `REMINDER_GRANT_LABELS`. The predicates, the guards,
-      the wait's list of read labels and the editor's hiding follow from the list.
-- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS`, `readKnownItem()`, a field of
-      `ShorthandReminder`, a fault code when its value can be wrong.
+      is the user's text, `valueType` (`select` with `selectOptions` for a fixed set, so the
+      attribute editor offers them), and the name in `REMINDER_GRANT_LABELS`. The predicates, the
+      guards, the wait's list of read labels, the editor's hiding and `LONGHAND_PARAMETERS` of
+      `api.ts` (which `removeLonghand()` deletes) follow from the list.
+      `builtin_attributes.spec.ts` fixes the number of grant labels.
+- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS` (in lower case), `ALIASES` for an
+      old name, `readKnownItem()`, a field of `ShorthandReminder` with its default and of
+      `ShorthandFields`, a fault code when its value can be wrong, and its place in the order of
+      `formatReminderShorthand()`, which writes nothing for the default. A value grammar that two
+      places read (`parseReminderNotice()`, `parseReminderPriority()`) lives in commons.
 - [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in
-      `revisionRows`) and the shorthand; a field of `ReminderDefinition`.
+      `revisionRows`, and in `datedRows` when it decides a due time) and the shorthand; a field of
+      `ReminderDefinition`. A value that switches something off needs a class of
+      `getBlockingClass()` and a kind of activation record (`activation.ts`, `identity.ts`), or a
+      notification is raised late for an event that ended under it.
 - [ ] If it decides when the reminder notifies, it belongs in the key: a protocol change (above).
       If it only changes the card, the next generation shows it and the card already raised
       stays as it is.
-- [ ] `payload.ts` when the card shows it; `server.json` for its text.
+- [ ] `payload.ts` when the card shows it (`toLiveCard()` for a field of `LiveCard`); `server.json`
+      for its text. `summary.ts` when it changes what the summary counts.
 - [ ] The AI tools (`reminder_tools.ts`): a field of `create_reminder`'s schema when a model may
-      set it, and `isCopyable` false for a reminder whose label the fields cannot write back.
+      set it, the field of `toToolReminder()`, and `isCopyable` false for a reminder whose label
+      the fields cannot write back; the rules of the sheet `assets/llm/skills/reminders.md` (and
+      `search_syntax.md` when the search reads it); the chat's `ReminderToolViews.tsx` with its
+      `llm_chat.reminder_*` keys.
 - [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description
       (`attribute_tools.ts`): keep it true.
 - [ ] The methods of scripts: the builder `formatReminderShorthand()` (with its read-back in
-      `isSameFields()` of `services/reminders/api.ts`), the object `ReminderInfo` of commons
-      `reminders/api.ts` with its projection `toReminderInfo()`, the declarations of
-      `script_api.ts`, and the `Reminder` schema of `etapi.openapi.yaml`.
+      `isSameFields()` of `services/reminders/api.ts`), `INPUT_FIELDS` and `readFields()` there
+      (a read-only field in `READ_ONLY_FIELDS`), `ReminderFields` and `ReminderInfo` of commons
+      `reminders/api.ts` with the projection `toReminderInfo()` (left out at its default), a new
+      refusal in `REMINDER_API_ERROR_CODES` with its status in `routes/api/reminders.ts` and its
+      sentence in `reminder_tools.ts`, `ScriptReminderInput` and `ScriptReminder` with the
+      comments of the methods in both declarations of `script_api.ts`, and the `Reminder` schema
+      of `etapi.openapi.yaml`. The generated API pages follow at `docs.mjs sync`.
 - [ ] Specs: the grammar with its faults, the definition, the guard cases, a scenario when sync or
       an answer is involved.
+- [ ] Docs: the table of options of the _Reminders_ page, and the _Search_, ETAPI, _Calendar_ and
+      AI pages where they name the parameters.
+- [ ] A rename keeps the old name read until the release, in the registry (so the guards still
+      cover it, and it has a help entry) and in `ALIASES`, written by nothing.
 
 ## A new service label
 

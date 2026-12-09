@@ -4,7 +4,7 @@ Two groups of labels are guarded, each by one predicate of `builtin_attributes.t
 
 | Group | Names | Predicate | Why |
 | --- | --- | --- | --- |
-| **Grant labels** | `reminder`, `reminder:notifyInAdvance`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
+| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
 | **Service labels** | `reminder:state`, `reminder:activated`, `reminder:mark` | `isReminderServiceLabel()` | Only the reminder code writes them, under computed IDs. A forged state silences a reminder, a forged record hides an occurrence. |
 
 Both predicates read a name trimmed, in lower case and without its leading `child:` prefixes,
@@ -15,6 +15,12 @@ too. The grant checks of ETAPI, the imports and the LLM tools apply to labels on
   disables them (`disabled:` prefix), and the LLM tool `set_attribute` saves them disabled.
   `reminder`, `reminder:description` and `notificationGroup` have `hasUserValue`, so an
   anonymized database (`anonymization.ts`) scrubs their values as it scrubs a user's own labels.
+- **`reminder:priority` is a grant label too**: a `high` priority sends a reminder to the
+  notification channels, and `reminder:notifyBeforeEnd` adds a notification. A name added to
+  `REMINDER_GRANT_LABELS` is covered at every reader of the list (`isReminderGrantLabel()`,
+  `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the AI, `planEntryWrites()`,
+  `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`); the list takes only names of the
+  registry, which is why the alias keeps its entry until it goes.
 - **The internal routes do not ask about grant labels.** A request of the client is the user's.
 - **A grant label behind `child:` stays allowed.** It is how a calendar gives its entries a
   reminder (`#child:reminder`), and Safe import disables it already.

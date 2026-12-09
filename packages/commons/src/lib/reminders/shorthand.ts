@@ -8,10 +8,13 @@
  * value from the fields of a reminder.
  */
 
+import { NOTIFICATION_ATTENTION_LEVELS, type NotificationAttentionLevel } from "../notifications.js";
 import {
     formatReminderDuration,
     parseReminderDuration,
-    type ReminderDuration
+    parseReminderNotice,
+    type ReminderDuration,
+    type ReminderNotice
 } from "./durations.js";
 import { checkEventDates, type EventDates } from "./event_dates.js";
 import { parseExistingDate, parseLocalTime } from "./local_time.js";
@@ -19,6 +22,9 @@ import { parseSimpleRule, type SimpleRule } from "./recurrence_rules.js";
 
 /** The longest value of a shorthand, in characters. */
 export const SHORTHAND_MAX_LENGTH = 1000;
+
+/** The priority of a reminder: the attention level of its notifications. */
+export type ReminderPriority = NotificationAttentionLevel;
 
 export type ShorthandTokenKind =
     | "start-date" | "start-time" | "arrow" | "end-date" | "end-time"
@@ -38,7 +44,12 @@ export interface ShorthandReminder {
     /** The rule line as written, or `null`. */
     recurrence: string | null;
     rule: SimpleRule | null;
-    notifyInAdvance: ReminderDuration | null;
+    /** A lead time of zero without the item. */
+    notifyBeforeStart: ReminderNotice;
+    /** `off` without the item. */
+    notifyBeforeEnd: ReminderNotice;
+    /** `medium` without the item. */
+    priority: ReminderPriority;
     snooze: ReminderDuration | null;
     anchorId: string | null;
     asksForReschedule: boolean;
@@ -55,7 +66,7 @@ export interface ShorthandReminder {
 export type ShorthandFault =
     | "too-long" | "no-start" | "invalid-date" | "invalid-time" | "invalid-end"
     | "end-before-start" | "misplaced" | "duplicate" | "invalid-duration" | "invalid-anchor"
-    | "unsupported-rule";
+    | "invalid-priority" | "unsupported-rule";
 
 export interface ShorthandFaultResult {
     fault: ShorthandFault;
@@ -66,8 +77,9 @@ export interface ShorthandFaultResult {
 export type ShorthandResult = { reminder: ShorthandReminder } | ShorthandFaultResult;
 
 /** The fields that `formatReminderShorthand()` writes. */
-export type ShorthandFields = Pick<ShorthandReminder, "dates" | "recurrence" | "notifyInAdvance"
-    | "snooze" | "asksForReschedule" | "tracksOngoingProgress" | "description">;
+export type ShorthandFields = Pick<ShorthandReminder, "dates" | "recurrence" | "notifyBeforeStart"
+    | "notifyBeforeEnd" | "priority" | "snooze" | "asksForReschedule" | "tracksOngoingProgress"
+    | "description">;
 
 /** A token of the value: its text and where it lies. */
 interface Span {
@@ -78,8 +90,14 @@ interface Span {
 
 const ARROWS = new Set([ "->", "→" ]);
 const RULE_NAMES = new Set([ "RRULE", "EXDATE", "RDATE", "EXRULE" ]);
-const PROPERTIES = new Set([ "notifyinadvance", "snooze", "anchorid" ]);
-const FLAGS = new Set([ "askforreschedule", "trackongoingprogress" ]);
+const PROPERTIES = new Set([
+    "notifybeforestart", "notifyinadvance", "notifybeforeend", "priority", "snooze", "anchorid"
+]);
+const FLAGS = new Set([
+    "notifybeforestart", "notifybeforeend", "askforreschedule", "trackongoingprogress"
+]);
+/** Names read as another name: the alias of `notifyBeforeStart`, removed before the release. */
+const ALIASES = new Map([ [ "notifyinadvance", "notifybeforestart" ] ]);
 const DATE_SHAPE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_SHAPE = /^\d{1,2}:\d{2}$/;
 const JOINED_SHAPE = /^\d{4}-\d{2}-\d{2}T\d{1,2}:\d{2}$/;
@@ -112,7 +130,9 @@ export function parseReminderShorthand(value: string): ShorthandResult {
         dates,
         recurrence: null,
         rule: null,
-        notifyInAdvance: null,
+        notifyBeforeStart: { days: 0, minutes: 0 },
+        notifyBeforeEnd: "off",
+        priority: "medium",
         snooze: null,
         anchorId: null,
         asksForReschedule: false,
@@ -168,12 +188,12 @@ export function parseReminderShorthand(value: string): ShorthandResult {
 
 /**
  * Writes a shorthand value from its fields, in one order and with one space between its parts:
- * the start, the end after an arrow, the rule, `notifyInAdvance=`, `snooze=`, the two flags and
- * the description after a bar. A lead time of zero writes no item. The fields are written as
- * given, so the caller checks them first.
+ * the start, the end after an arrow, the rule, `notifyBeforeStart=`, `notifyBeforeEnd=`,
+ * `priority=`, `snooze=`, the two flags and the description after a bar. A default writes no
+ * item. The fields are written as given, so the caller checks them first.
  */
 export function formatReminderShorthand(fields: ShorthandFields): string {
-    const { dates, notifyInAdvance, snooze } = fields;
+    const { dates, notifyBeforeStart, notifyBeforeEnd, priority, snooze } = fields;
     const parts = [ dates.startDate ];
     if (dates.startTime) {
         parts.push(dates.startTime);
@@ -185,8 +205,14 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
     if (fields.recurrence) {
         parts.push(fields.recurrence);
     }
-    if (notifyInAdvance && (notifyInAdvance.days > 0 || notifyInAdvance.minutes > 0)) {
-        parts.push(`notifyInAdvance=${formatReminderDuration(notifyInAdvance)}`);
+    if (notifyBeforeStart === "off" || !isZero(notifyBeforeStart)) {
+        parts.push(`notifyBeforeStart=${formatNotice(notifyBeforeStart)}`);
+    }
+    if (notifyBeforeEnd !== "off") {
+        parts.push(`notifyBeforeEnd=${formatNotice(notifyBeforeEnd)}`);
+    }
+    if (priority !== "medium") {
+        parts.push(`priority=${priority}`);
     }
     if (snooze) {
         parts.push(`snooze=${formatReminderDuration(snooze)}`);
@@ -201,6 +227,12 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
         parts.push("|", fields.description);
     }
     return parts.join(" ");
+}
+
+/** Reads a priority: `low`, `medium` or `high`, in any case and trimmed. `null` for other text. */
+export function parseReminderPriority(text: string): ReminderPriority | null {
+    const value = text.trim().toLowerCase();
+    return NOTIFICATION_ATTENTION_LEVELS.find((level) => level === value) ?? null;
 }
 
 /**
@@ -325,26 +357,46 @@ function readItem(
     }
 
     const equals = text.indexOf("=");
-    const name = (equals < 0 ? text : text.substring(0, equals)).toLowerCase();
+    const written = (equals < 0 ? text : text.substring(0, equals)).toLowerCase();
     reminder.tokens.push({ kind: equals < 0 ? "flag" : "property", from: span.from, to: span.to });
-    if (!(equals < 0 ? FLAGS : PROPERTIES).has(name)) {
+    if (!(equals < 0 ? FLAGS : PROPERTIES).has(written)) {
         // Unknown names are kept for a later version.
         return null;
     }
+    const name = ALIASES.get(written) ?? written;
     if (names.has(name)) {
         return "duplicate";
     }
     names.add(name);
-    return readKnownItem(name, text.substring(equals + 1), reminder);
+    // A bare notice reads as `on`.
+    return readKnownItem(name, equals < 0 ? "on" : text.substring(equals + 1), reminder);
 }
 
 function readKnownItem(
     name: string, value: string, reminder: ShorthandReminder
 ): ShorthandFault | null {
     switch (name) {
-        case "notifyinadvance":
-            reminder.notifyInAdvance = parseReminderDuration(value, "lead");
-            return reminder.notifyInAdvance ? null : "invalid-duration";
+        case "notifybeforestart":
+        case "notifybeforeend": {
+            const notice = parseReminderNotice(value);
+            if (!notice) {
+                return "invalid-duration";
+            }
+            if (name === "notifybeforestart") {
+                reminder.notifyBeforeStart = notice;
+            } else {
+                reminder.notifyBeforeEnd = notice;
+            }
+            return null;
+        }
+        case "priority": {
+            const priority = parseReminderPriority(value);
+            if (!priority) {
+                return "invalid-priority";
+            }
+            reminder.priority = priority;
+            return null;
+        }
         case "snooze":
             reminder.snooze = parseReminderDuration(value, "snooze");
             return reminder.snooze ? null : "invalid-duration";
@@ -387,4 +439,16 @@ function fault(code: ShorthandFault, position: number): ShorthandFaultResult {
 
 function replaceRange(text: string, from: number, to: number, replacement: string) {
     return text.substring(0, from) + replacement + text.substring(to);
+}
+
+function isZero({ days, minutes }: ReminderDuration) {
+    return days === 0 && minutes === 0;
+}
+
+/** A notice as an item writes it: `off`, `on` for a lead time of zero, or the lead time. */
+function formatNotice(notice: ReminderNotice) {
+    if (notice === "off") {
+        return "off";
+    }
+    return isZero(notice) ? "on" : formatReminderDuration(notice);
 }

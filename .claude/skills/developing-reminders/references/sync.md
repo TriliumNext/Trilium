@@ -132,6 +132,28 @@ query parameter, and answers the completion with 404. What that costs:
   client's push;
 - an older version's script that renames an opt-out in place leaves no record.
 
+### Builds from before milestone 1.1
+
+Milestone 1.1 (the notifications about the end, `notifyBeforeStart`, `notifyBeforeEnd`,
+`priority`) is in no release either, so it bumps nothing; only two nightly builds can differ, until
+both run the new code:
+
+- An older build ignores the new items as unknown words and does not read the new labels, so for
+  a label that uses them each build computes other reminders and raises its own cards. It reads a
+  record of the kind `start` or `end` as one that does not count.
+- For a start without a time, the end time no longer counts (see
+  [definitions-and-schedule.md](definitions-and-schedule.md)): for `2027-03-16 -> 2027-03-18 17:00`,
+  a `#reminder` added between midnight and 17:00 on 19 March raises the late card of the start on
+  an older build, and nothing on the new one.
+- **The priority is not in the key**, so for `priority=low` the older build computes the same key,
+  notification ID and due time and raises that generation as `high`. Both builds write one row
+  (the row's `notificationId` hashes the notification ID and the time of the generation) with two
+  levels, and sync keeps the later write. `onGenerationStored()` of `forwarder.ts` forwards a
+  `high` generation that an instance raises or that sync brings, so while one instance runs the
+  older build a `low` or `medium` reminder can reach a channel, and a sent message cannot be
+  taken back. The order of the upgrade limits it: the instance with the enabled channels first
+  (usually the sync server), then every other one.
+
 ## When you change sync
 
 - `updateNormalEntity()` must read the local row of `attributes` and `branches` before it writes

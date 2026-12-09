@@ -46,12 +46,47 @@ holds equal to the commons types.
 
 | Primitive | Does |
 | --- | --- |
-| `createReminder(noteId, fields)` | Checks each field by its grammar, builds the value with `formatReminderShorthand()` of commons, reads it back (`too-long`, else `internal`), reads the note (a `SkipReason` as `note-*`), then rewrites the label that defines the reminder with the same key or adds a label after the note's own attributes. Reads the note again over the planned rows: `already-defined` before `reminder-limit` |
+| `createReminder(noteId, fields)` | Checks each field by its grammar (`no-end` for `notifyBeforeEndMinutes` on dates without an end, `no-notification` with both notices `false`), builds the value with `formatReminderShorthand()` of commons, reads it back (`too-long`, else `internal`), reads the note (a `SkipReason` as `note-*`), then rewrites the label that owns the keys of the value or adds a label after the note's own attributes (below). Reads the note again over the planned rows: `already-defined` before `reminder-limit`. Returns the first definition of the label, the edge `start` when it has one |
 | `findReminders(range, params)` | A `ReminderComparisonExp` with `ReminderQueryOptions` under `applySearchContext()` of `parse.ts`, on one `ReminderQueryState`, so `NOW` names one minute and a note is read once. The comparison keeps the occurrence of each reminder (`getFound()`), from `findOccurrenceInRange()` of `schedule.ts`, which `matchesRange()` asks too |
 | `listReminders(noteId)` | `readNoteReminders()`, projected |
 | `removeReminder(definition)` | A shorthand definition deletes the owned labels of its exact value; a longhand one deletes the owned, not inheritable labels of the longhand and adds `#reminder=off` where an empty `#reminder` still reaches the note |
-| `toReminderInfo(definition, occurrence?)` | The one projection, from `dates` and `shorthandValue` of `ReminderDefinition` |
+| `toReminderInfo(definition, occurrence?)` | The one projection, from `dates` and `shorthandValue` of `ReminderDefinition`: one object per definition, so a reminder with both notifications is two, told apart by `notifyBefore` |
 
+- **The fields**: `notifyBeforeStartMinutes` and `notifyBeforeEndMinutes`, a whole number of
+  minutes (each 1,440 a calendar day) or `false`, `0` meaning `on`; `priority`, `low`, `medium`
+  or `high`. Without them: at the start, no end, `medium`. `notifyInAdvanceMinutes` has no
+  alias: an unknown field is `invalid-input`. `notifyBefore` is in `READ_ONLY_FIELDS`, so an
+  object that was read is still a valid input.
+- **A read object has the fields of the label as written, without an option it ignores.** A
+  shorthand leaves out `notifyBeforeStartMinutes` for `0` and `notifyBeforeEndMinutes` for `false`
+  or for an event without an end; the longhand puts the lead time of each object's own label in
+  the field of its edge (an object of the end has `notifyBeforeStartMinutes: false`); `priority`
+  is left out for `medium`. An edge of a label whose key another source owns gives that label no
+  object, but stays in the fields of its other object. `compareFound()` orders two objects of one
+  occurrence and one definition by the edge, `start` first, before the lead time.
+- **The owners of the keys** (`readKeys()`, `findOwners()`): every key that the value gives
+  alone, one or two, and their owners among the note's reminders, read before any plan. The call
+  is `already-defined` when the keys have two owners (two labels, or a label and the longhand),
+  when the one owner is the longhand, or when the one owner is a label of which another source
+  owns a key. Otherwise the one owner is the label that the call rewrites, so adding the end to a
+  reminder or switching its start off writes into its label; without an owner the call adds a
+  label. `onlyIfNew` and `updates` test that reminder. A value without a key in common with a
+  reminder of the note is another reminder: a change from the start to the end adds a label, and
+  with `updates` is `reminder-changed`. After the plan, the label must own every key of its value,
+  else `reminder-limit`. `checkRaised()` refuses a program's reminder as `date-passed` when none
+  of its definitions would ever show.
+- **The event's own reminder** (`createEventReminder()`, internal): `{ notifyBefore?, minutes?,
+  alsoTurnOn? }`, `start` and `0` when left out. It deletes the entry's own `#reminder=off` and
+  its own `off` labels of the edge asked for (an `off` of that edge from another note is
+  `reminder-off`); the edge `start` writes `#reminder:notifyBeforeStart` (`on` to keep the
+  start), the edge `end` is `no-end` without an end and writes `#reminder:notifyBeforeEnd`.
+  `checkEventReminders()` counts the 50 labels per edge and keeps the owner of every key that a
+  shorthand owned (`already-defined`); `alsoTurnOn` and `other-reminders-off` name
+  `{ notifyBefore, days, minutes }`. The priority is no field: one label serves every reminder of
+  the event.
+- `removeReminder()` takes every notification time of a definition text. `LONGHAND_PARAMETERS`
+  is the names of `REMINDER_GRANT_LABELS` that start with `reminder:`, so `removeLonghand()`
+  deletes every parameter, the alias included.
 - **Every check comes before the first write.** `read-only` first (`config.General.readOnly`, also
   for a call that writes nothing), then the fields, the note, `shared-labels`
   (`isTakenAsTemplate()`, or an inheritable label on a note with a child) and `calendar-labels`
@@ -130,7 +165,7 @@ the commit counts:
 - **The view** (`readCard()`): the shown generation, `isWaiting` for a live card that no stored
   state covers, `answer` and `until` from `getAnswer()` of `commit.ts` and only for the
   generation's own occurrence, `isHeld` from `isCardHeld()`, and from the definition `snooze`,
-  `asksForReschedule`, `isEntryDate` and `start`, left out without one. `null` where the view
+  `asksForReschedule`, `isEntryDate`, `start` and `notifyBefore`, left out without one. `null` where the view
   shows no card of a reminder.
 - **Reschedule** (`rescheduleReminder()`): the client's second step, with the reference of the
   offer, which names the note. Refused as `stale` unless the note still gives the ID, its
@@ -145,15 +180,25 @@ the commit counts:
   - the planned labels give back the dates that `moveEventDates()` moved, as `checkEventDates()`
     reads them;
   - the note's reminders, read again over the planned labels (`applyPlannedWrites()`, then
-    `readRemindersFrom()` of `definitions.ts`), have no fault that the note lacks now, as many
-    longhand and shorthand reminders, and the answered reminder at the new start.
+    `readRemindersFrom()` of `definitions.ts`), have no fault that the note lacks now, and
+    `keepsReminders()` holds: every definition of the moved source has one after the move with
+    the same edge and lead time at the new start (`isMovedWhole()`), and every key that another
+    source owns keeps that owner (`keepsOwners()`). The count alone would miss a move that takes
+    a key and brings another back, and the first condition refuses a new date that takes the end
+    from the event.
 
   `applyPlannedWrites()` models `writeNewStart()`, one write after the other: a value on the first
   owned label of its name or on a new label after the note's own ones, `null` removing the owned
   labels of the name. Keep the two in step.
-- **Which reminders take a new date** (`asksForReschedule()`): those with `askForReschedule` and
-  no recurrence, and for a calendar entry only one whose dates are its own (`hasSharedDates()`):
-  no `template` or `inherit` relation names the note, and a note with a child owns no inheritable
+- **Which reminders take a new date** (`asksForReschedule()`): those with `askForReschedule`, no
+  recurrence, and scheduled last in their source (`isScheduledLast()`). A source of one edge
+  offers it on every card. Of a source with both edges, only the definition due last does: the
+  definitions of its `shorthandAttributeId` ordered by `getDueTime()` of the occurrence, then
+  `end` after `start`, then the key as text. Every other card of such a source has
+  `asksForReschedule` false, offers no `reschedule`, and a Dismiss with `start` is
+  `no-reschedule`. The rule reads labels, no state, so every instance names the same definition;
+  a snooze does not move the prompt. For a calendar entry, only one whose dates are its own
+  (`hasSharedDates()`) takes a new date: no `template` or `inherit` relation names the note, and a note with a child owns no inheritable
   label under a name of `listEventDateWriteNames()`, read over the note's walk, since a
   `#calendar:` label can reach it from an ancestor. A move writes the answered note alone; the
   rule keeps other notes' dates, and refuses some notes whose children own their dates.
@@ -171,10 +216,17 @@ the commit counts:
 | --- | --- |
 | `id`, `raisedAt`, `tag`, `noteId` | the notification ID, the due time, the tag, the note |
 | `title` | `<group>: <note title>` (`reminders.group-title`) with a `#notificationGroup`; none without one, so the card shows the note's current title |
-| `description` | `#reminder:description` or the shorthand's text after `|`, else the default text: "Reminder set to <start>" or "... until <end>" |
-| `category`, `type`, `attentionLevel` | `reminder`, `persistent`, `high` |
+| `description` | `#reminder:description` or the shorthand's text after `|`, else the default text. For a source that also notifies about the end (`hasEndNotification`), the default text, a line break and the description, so the two cards of one event read apart |
+| `category`, `type`, `attentionLevel` | `reminder`, `persistent`, the definition's `priority` (`medium` by default) |
 | `handler`, `actions` | `trilium:reminders`; `snooze` (`bx bx-alarm-snooze`), `dismiss` (`bx bx-check`) |
 
+- **The default text** (`getDefaultText()`, `reminders.*` of `server.json`): `default-text`,
+  "Scheduled for <start>.", for the start of a source without an end notification; `starts-at` or
+  `starts-on` (a start without a time) for the start of one with it; `ends-at` or `ends-on` for
+  the end, the last day for an event without times. It names the time of the event, not that of
+  the notification. `toLiveCard()` fills the fields of a `LiveCard` that come from a definition
+  (`edge`, `hasEndNotification`, `priority`) for both callers, `buildCard()` of `commit.ts`
+  and `describeReturn()` of `answers.ts`.
 - **A protected note's card**: the public title is the group alone (none without a group), the
   public description the default text; `protectedTitle` (the group with the title, while the
   title can be read) and `protectedDescription` hold the rest. The labels themselves stay
@@ -186,6 +238,9 @@ the commit counts:
   when that is another day.
 - The text is written by the instance that raises, in its language, from the server catalogue
   (`reminders.*` of `server.json`).
+- **The priority** is not in the key: a card that waits keeps the level that it was raised with,
+  and the labels count for the next raise (the next occurrence, a return from a snooze or after a
+  withdrawal).
 - **Entries** (`buildEntry()`): `standard`, `low`, no buttons, the card's title; "Dismissed",
   "Snoozed until <time in the reminder zone>" or "This reminder changed".
 
@@ -198,7 +253,7 @@ the commit counts:
 | `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
 | `services/notifications.ts`, `notification_alerts.ts` | the summary request and its toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
-| `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the ten help entries (`REMINDERS_HELP_PAGE`); the switch that leaves grant labels alone |
+| `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set, and
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
@@ -222,7 +277,8 @@ the commit counts:
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help
   button to the _Reminders_ page.
 - **The summary**: after the first load of the store and after the reload of each reconnect, the
-  client posts `reminders/summary`. Every window shows one persistent toast for a
+  client posts `reminders/summary`, which counts the waiting cards that are not `low`
+  (`findUnannounced()` of `summary.ts`). Every window shows one persistent toast for a
   `reminder-summary` message (id `reminder-summary`, which a later summary replaces), unless the
   device is silent. While the notification sound is on, one tab of the browser profile claims the
   message's `id` through `AlertClaims` and rings the bell. `subscribeToReconnect()` fires only

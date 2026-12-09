@@ -189,6 +189,19 @@ describe("a card that its service vouches for", () => {
         expect(sentKeys()).toEqual([ keyOf(card), keyOf(back) ]);
     });
 
+    it("is not sent at a priority below high, the medium of a reminder without one too",
+        async () => {
+            const high = createEntry();
+            const medium = createEntry("09:00", null);
+            const low = createEntry("09:00", "low");
+            await startWithChannel();
+            await moveTo(DUE + GRACE + STEP);
+
+            expect(sentKeys()).toEqual([ keyOf(cardOf(high)) ]);
+            expect([ cardOf(medium).attentionLevel, cardOf(low).attentionLevel ])
+                .toEqual([ "medium", "low" ]);
+        });
+
     it("is not sent when it is raised more than 23 hours late, after a time without any "
         + "running instance", async () => {
         hasSyncServer = false;
@@ -541,7 +554,7 @@ describe("a protected reminder", () => {
                 expect(sentKeys()).toEqual([ keyOf(card) ]);
                 const [ { payload } ] = sends;
                 expect(payload).toMatchObject({ title: "Health" });
-                expect(payload.description).toMatch(/^Reminder set to /u);
+                expect(payload.description).toMatch(/^Scheduled for /u);
                 expect(payload.noteId).toBeUndefined();
                 expect(JSON.stringify(payload)).not.toMatch(/dentist/iu);
             } finally {
@@ -665,11 +678,15 @@ async function moveTo(timeMs: number) {
 }
 
 /** A calendar entry on 14 December, at 09:00 by default, that reminds by its own `#reminder`. */
-function createEntry(startTime = "09:00") {
+/** A calendar entry that reminds, `high` unless it is given another priority or none. */
+function createEntry(startTime = "09:00", priority: string | null = "high") {
     return createNote("Dentist", (note) => {
         note.setLabel("startDate", "2026-12-14");
         note.setLabel("startTime", startTime);
         note.setLabel("reminder:description", "Call the dentist");
+        if (priority !== null) {
+            note.setLabel("reminder:priority", priority);
+        }
         note.setLabel("reminder", "");
     });
 }

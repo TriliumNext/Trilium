@@ -4648,9 +4648,10 @@ Returns what an answer to the notification of a reminder needs: whether it waits
     | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
     | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
-    | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
+    | `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
     | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
     | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+    | `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
     | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
 
     </div>
@@ -4670,6 +4671,7 @@ Returns what an answer to the notification of a reminder needs: whether it waits
         "asksForReschedule": true,
         "isEntryDate": true,
         "start": "2026-12-14 09:00",
+        "notifyBefore": "start",
         "zone": "Europe/Bucharest"
     }
     ```
@@ -5379,7 +5381,7 @@ Returns the reminders that have an occurrence in a range of dates, each with the
 | --- | --- |
 | `range`  <br>_required_ | `string`  <br>a date (`2027-03-16`), a date and a time, a time, a month, a year or a relative date (`TODAY+6`), alone or two joined by an arrow (`TODAY -> TODAY+6`); `TODAY` and `NOW` follow the clock of the server |
 | `includeDismissed` | `boolean`  <br>set to 'true' to include the occurrences that were dismissed |
-| `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with a lead time |
+| `includeAdvanceNotification` | `boolean`  <br>set to 'true' to also find a reminder at the calculated time of each of its notifications: the start minus the lead time of the notification about the start, and the end minus the lead time of the notification about the end |
 | `startsAfter` | `string`  <br>only an occurrence that starts after this date or time counts, such as `NOW` for the next start of each reminder; a date counts until its end |
 | `ancestorNoteId` | [`EntityId`](#schema-EntityId)  <br>search only in the subtree of this note. By default the whole tree is searched. |
 | `ancestorDepth` | `string`  <br>how deep under the ancestor the notes can lie, such as `eq1` or `lt4` |
@@ -5408,14 +5410,17 @@ Returns the reminders that have an occurrence in a range of dates, each with the
         "results": [
             {
                 "noteId": "evnnmvHTCgIn",
-                "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
+                "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist",
+                "notifyBefore": "start",
                 "startDate": "2027-03-16",
                 "startTime": "14:30",
                 "endDate": "string",
                 "endTime": "string",
                 "recurrence": "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
                 "description": "string",
-                "notifyInAdvanceMinutes": 30,
+                "notifyBeforeStartMinutes": 30,
+                "notifyBeforeEndMinutes": 10,
+                "priority": "low",
                 "snoozeMinutes": 0,
                 "askForReschedule": true,
                 "trackOngoingProgress": true,
@@ -6358,9 +6363,10 @@ A stored notification. The text of a notification about a protected note is priv
 | `until` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `isHeld`  <br>_required_ | `boolean`  <br>whether the instance holds the notification back from toasts and channels |
 | `snooze`  <br>_required_ | `string`  <br>the duration of a snooze without one, in days and minutes |
-| `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not |
+| `asksForReschedule`  <br>_required_ | `boolean`  <br>whether a dismissal takes a new start, which a reminder that repeats or a calendar entry whose dates other notes read does not; for a reminder that notifies about the start and about the end, only the notification that is scheduled last takes one |
 | `isEntryDate`  <br>_required_ | `boolean`  <br>whether the date is the one of a calendar entry, which a new start moves with all of its reminders |
 | `start` | `string`  <br>the start of the reminder, left out while the instance does not have the reminder. Matches `[0-9]{4}-[0-9]{2}-[0-9]{2}( [0-9]{2}:[0-9]{2})?`. |
+| `notifyBefore` | `string`  <br>whether the notification is about the start or the end of the event, left out while the instance does not have the reminder. One of `start`, `end`. |
 | `zone`  <br>_required_ | `string`  <br>the time zone of the reminders |
 
 ### <a id="schema-ReminderSearchResponse"></a>`ReminderSearchResponse`
@@ -6371,19 +6377,22 @@ A stored notification. The text of a notification about a protected note is priv
 
 ### <a id="schema-Reminder"></a>`Reminder`
 
-a reminder of a note; a field that the reminder does not set is left out
+one notification of a reminder of a note, about its start or its end; a reminder that notifies about both is two of them. The fields are those of the label as written, without an option that the reminder ignores, and a field at its default is left out
 
 | Property | Description |
 | --- | --- |
 | `noteId`  <br>_required_ | [`EntityId`](#schema-EntityId) |
 | `definition`  <br>_required_ | `string`  <br>the labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value |
+| `notifyBefore`  <br>_required_ | `string`  <br>whether the notification is about the start or the end of the event. One of `start`, `end`. |
 | `startDate`  <br>_required_ | `string`  <br>the date of the reminder, as its label writes it; for a repeating reminder, its first date |
 | `startTime` | `string`  <br>the time of the reminder; without it, the reminder comes at the time of the All-day reminders setting |
 | `endDate` | `string`  <br>the last day of the event, where the label writes one |
 | `endTime` | `string`  <br>the time at which the event ends, where the label writes one |
 | `recurrence` | `string`  <br>the rule that repeats the reminder |
 | `description` | `string`  <br>the text of the notification |
-| `notifyInAdvanceMinutes` | `integer`  <br>how many minutes before the start the notification comes; each 1,440 minutes count as one calendar day |
+| `notifyBeforeStartMinutes` | `integer \| boolean`  <br>how many minutes before the start the notification about the start comes, each 1,440 minutes counted as one calendar day; false for no notification about the start, left out for the start itself |
+| `notifyBeforeEndMinutes` | `integer \| boolean`  <br>how many minutes before the end the notification about the end comes, 0 for the end itself; left out for no notification about the end |
+| `priority` | `string`  <br>the attention level of the notifications, left out for medium. One of `low`, `high`. |
 | `snoozeMinutes` | `integer`  <br>how many minutes the Snooze button suggests |
 | `askForReschedule` | `boolean`  <br>whether Dismiss asks for a new date |
 | `trackOngoingProgress` | `boolean`  <br>whether the reminder shows the progress of an ongoing event, which has no effect yet |
@@ -6397,8 +6406,8 @@ the occurrence of a reminder that the search found, on the wall clock of the rem
 | --- | --- |
 | `date`  <br>_required_ | `string`  <br>the start date of the occurrence; a year outside 0000 to 9999 has a sign and six digits |
 | `time` | `string`  <br>the start time of the occurrence, left out for a reminder without a time |
-| `notifyDate`  <br>_required_ | `string`  <br>the date on which the notification is calculated to come |
-| `notifyTime`  <br>_required_ | `string`  <br>the time at which the notification is calculated to come |
+| `notifyDate`  <br>_required_ | `string`  <br>the date on which the notification of this result, about the start or the end, is calculated to come |
+| `notifyTime`  <br>_required_ | `string`  <br>the time at which the notification of this result is calculated to come |
 | `isDismissed`  <br>_required_ | `boolean`  <br>whether the last answer of the reminder covers the occurrence |
 
 ### <a id="schema-SnoozeReminder"></a>`SnoozeReminder`
