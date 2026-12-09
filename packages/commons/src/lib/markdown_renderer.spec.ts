@@ -196,6 +196,11 @@ describe("renderToHtml", () => {
             expect(html).toBe("<h2>B</h2>");
         });
 
+        it("removes backslash escapes from an <h1> outside code spans", () => {
+            const html = render("# 2024\\. \\*x\\* `a\\.b`", "X", { demoteH1: false });
+            expect(html).toBe("<h1>2024. *x* `a\\.b`</h1>");
+        });
+
         it("keeps the first <h1> as-is when demoteH1 is false", () => {
             const html = render("# A\n\nbody", "X", { demoteH1: false });
             expect(html).toBe("<h1>A</h1><p>body</p>");
