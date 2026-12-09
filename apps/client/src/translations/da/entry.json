@@ -6,7 +6,11 @@
         "password": "Kodeord",
         "password-confirmation": "Bekræft kodeord",
         "button": "Angiv kodeord",
-        "password-too-short": "Kodeordet skal være mindst {{length}} tegn langt."
+        "password-too-short": "Kodeordet skal være mindst {{length}} tegn langt.",
+        "restore-description": "Adgangskoden for denne vidensbase blev fjernet, men dets beskyttede noter er stadig låst med denne kode. Indtast adgangskoden, den havde, som så bliver adgangskoden igen.",
+        "restore-refused": "Dette er ikke adgangskoden denne vidensbase havde.",
+        "refused": "Adgangskoden blev ikke accepteret.",
+        "desktop-description": "Dette Trilium-skrivebordsprogram har endnu ikke en adgangskode, så det kan ikke åbnes fra en browser. I skrivebordsprogrammet, gå til Indstillinger → Adgangskode og godkendelse og angiv en adgangskode, indlæs så denne side og log ind."
     },
     "setup": {
         "heading": "Kom i gang med Trilium",
@@ -147,7 +151,8 @@
         "restore-stage-swapping": "Sætter den på plads",
         "restore-stage-migrating": "Åbner databasen",
         "restore-do-not-close": "Luk ikke dette vindue.",
-        "backup-saved-to": "Sikkerhedskopien er gemt i {{- location}}. Tryk på \"Fuldfør\" for at vende tilbage til programmet."
+        "backup-saved-to": "Sikkerhedskopien er gemt i {{- location}}. Tryk på \"Fuldfør\" for at vende tilbage til programmet.",
+        "unlock-no-password": "Denne vidensbase har ingen adgangskode, så intet låser opsætningen op over netværket. Genstart Trilium for at returnere til programmet."
     },
     "login": {
         "heading": "Log ind i Trilium Notes",
@@ -163,6 +168,10 @@
         "sign_in_with_sso": "Log ind med {{ssoIssuerName}}",
         "sso-wrong-account": "Den konto er ikke den, der er knyttet til denne Trilium-instans. Log ind med den knyttede konto.",
         "sso-not-enrolled": "Single sign-on er ikke sat op endnu. Log ind med dit kodeord først, og knyt derefter din konto i indstillingerne.",
-        "sso-connection-failed": "Kunne ikke få forbindelse til godkendelsesudbyderen. Prøv igen, eller tjek serverloggen for detaljer."
+        "sso-connection-failed": "Kunne ikke få forbindelse til godkendelsesudbyderen. Prøv igen, eller tjek serverloggen for detaljer.",
+        "totp-wait": "For mange forkerte koder. Prøv igen efter {{time}}.",
+        "totp-step-ahead": "En kode blev brugt mens serveruret var foran. Koder fungerer igen efter {{time}}.",
+        "factor-unreadable": "Den anden faktor kan ikke tjekkes på denne server. For at fjerne den, genstart serveren med variablen TRILIUM_RESET_SECOND_FACTOR.",
+        "factor-removed": "Den anden faktor blev fjernet. Genstart serveren med variablen TRILIUM_RESET_SECOND_FACTOR og indtast dens ord som koden, indtil en nye anden faktor er indstillet."
     }
 }
