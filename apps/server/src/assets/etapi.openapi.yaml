@@ -2596,7 +2596,7 @@ components:
                     description: Plain text, which can have line breaks.
                 icon:
                     type: string
-                    description: An icon class. By default, the icon of the category.
+                    description: An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note.
                     example: bx bx-calendar
                 noteId:
                     $ref: "#/components/schemas/EntityId"

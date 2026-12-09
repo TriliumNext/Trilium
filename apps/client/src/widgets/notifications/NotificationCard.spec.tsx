@@ -125,16 +125,27 @@ describe("NotificationCard", () => {
         expect(card.querySelector(".notification-card-source")).toBeNull();
     });
 
-    it("shows the title of its note when it has none, and marks bidi characters", async () => {
-        const note = buildNote({ title: "Dentist" });
-        const card = await renderCard(makeNotification({
-            title: undefined, noteId: note.noteId, description: "Due \u{202E}today"
-        }));
-        await vi.waitFor(() => expect(card.querySelector(".notification-card-title")?.textContent)
-            .toBe("Dentist"));
-        expect(card.querySelector(".notification-card-description")?.textContent)
-            .toBe("Due [U+202E]today");
-    });
+    it("shows the title and the icon of its note when it has none, and marks bidi characters",
+        async () => {
+            const note = buildNote({ title: "Dentist", "#iconClass": "bx bx-plus-medical" });
+            const card = await renderCard(makeNotification({
+                title: undefined, noteId: note.noteId, description: "Due \u{202E}today",
+                category: "reminder"
+            }));
+            await vi.waitFor(() => expect(card.querySelector(".notification-card-title")
+                ?.textContent).toBe("Dentist"));
+            expect(card.querySelector(".notification-card-icon")?.classList)
+                .toContain("bx-plus-medical");
+            expect(card.querySelector(".notification-card-description")?.textContent)
+                .toBe("Due [U+202E]today");
+
+            const withIcon = await renderCard(makeNotification({
+                noteId: note.noteId, icon: "bx bx-check"
+            }));
+            const icon = withIcon.querySelector(".notification-card-icon");
+            expect(icon?.classList).toContain("bx-check");
+            expect(icon?.classList).not.toContain("bx-plus-medical");
+        });
 
     it("opens its place on a click, and its dot marks it read", async () => {
         const onOpened = vi.fn();

@@ -1054,7 +1054,10 @@ export interface ScriptNotificationInput {
      */
     protectedTitle?: string;
     protectedDescription?: string;
-    /** An icon class, `bx` prefix included. Without one, the icon of the category shows. */
+    /**
+     * An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link`
+     * shows, or the icon of the category when there is no note.
+     */
     icon?: string;
     /**
      * The note that the notification is about. A notification about a protected note is

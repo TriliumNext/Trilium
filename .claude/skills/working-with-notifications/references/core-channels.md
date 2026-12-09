@@ -222,9 +222,9 @@ they opened or answered. The default action marks read itself.
 ## `describe()` (window)
 
 `port.describe(notification)` resolves the text of the channel's scope (loading the note
-through froca), the icon, the buttons that a press runs with their `ActionRef` (revision
-included) and the caption each shows, and `isClickable`. The toast uses it; a surface not drawn
-by the panel's components does too.
+through froca), the icon (its own, its note's or its category's), the buttons that a press runs
+with their `ActionRef` (revision included) and the caption each shows, and `isClickable`. The
+toast uses it; a surface not drawn by the panel's components does too.
 
 ## Testing
 

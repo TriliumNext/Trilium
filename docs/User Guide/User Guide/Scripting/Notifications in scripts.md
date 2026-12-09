@@ -124,7 +124,7 @@ This is a transient notification: it shows an operation while it runs, and it is
 | --- | --- |
 | `title` | The title. It can be left out when `noteId` is set: the title of the note shows instead. |
 | `description` | A longer text under the title. |
-| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the category. |
+| `icon` | An icon class, such as `bx bx-calendar`. By default, the icon of the note when `noteId` or `link` is set, and the icon of the category otherwise. |
 | `noteId` | The note the notification is about. A click opens it. |
 | `link` | A place inside a note, as an internal link such as `#root/abc123?block=xyz`. Use it instead of `noteId`. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |

@@ -1523,7 +1523,7 @@ Every text is plain text: no HTML is rendered from it. `id` and `tag` are stored
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
 | `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
@@ -1547,7 +1547,7 @@ A stored notification, as `api.notifications` gives it.
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
 | `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
@@ -1644,7 +1644,7 @@ A transient notification, as an action handler gets it.
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
 | `progressLabel`  <br>_optional_ | `string` |

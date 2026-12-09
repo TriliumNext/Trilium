@@ -3563,7 +3563,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
 | `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
 | `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
 | `description` | `string`  <br>Plain text, which can have line breaks. |
-| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note. |
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
@@ -6292,7 +6292,7 @@ A notification needs a title, a noteId or a link.
 | `id` | [`NotificationId`](#schema-NotificationId)  <br>Your own id for the notification, to read, change or dismiss it later, other than `.` and `..`. Without it, an id is generated. |
 | `title` | `string`  <br>One line of plain text. Without it, the title of the note of noteId shows. |
 | `description` | `string`  <br>Plain text, which can have line breaks. |
-| `icon` | `string`  <br>An icon class. By default, the icon of the category. |
+| `icon` | `string`  <br>An icon class. By default, the icon of the note of noteId or link, or the icon of the category when there is no note. |
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |

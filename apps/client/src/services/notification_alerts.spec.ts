@@ -319,7 +319,7 @@ describe("the alert of a notification", () => {
     });
 
     it("shows a toast that opens the notification and marks it seen when closed", async () => {
-        buildNote({ id: "noteAbc1", title: "Linked note" });
+        buildNote({ id: "noteAbc1", title: "Linked note", "#iconClass": "bx bx-archive" });
         const notification = makeNotification({
             description: "It took \u{202E}10 seconds", link: "#root/noteAbc1",
             attentionLevel: "high"
@@ -329,7 +329,7 @@ describe("the alert of a notification", () => {
         const toast = lastToast();
         expect(toast).toMatchObject({
             id: `notification-${notification.notificationId}`,
-            icon: "bx bx-bell",
+            icon: "tn-icon bx bx-archive",
             title: "Backup finished",
             message: "It took [U+202E]10 seconds",
             timeout: undefined
