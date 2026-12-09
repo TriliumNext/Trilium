@@ -58,7 +58,7 @@
   "devDependencies": {
     "@ckeditor/ckeditor5-inspector": "5.0.4",
     "@codecov/vite-plugin": "2.0.1",
-    "@prefresh/vite": "4.0.1",
+    "@prefresh/vite": "4.0.2",
     "@types/bootstrap": "5.2.11",
     "@types/jquery": "4.0.1",
     "@types/reveal.js": "5.2.2",
