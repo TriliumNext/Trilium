@@ -277,6 +277,17 @@ describe("getEventLabelReaders", () => {
         expect([ readInherited("startTime"), readInherited("endTime") ]).toEqual([ "09:00", null ]);
     });
 
+    it("passes over a template that Froca has not loaded, as Froca does", () => {
+        const note = buildNote({ id: "unloadedEntry", title: "Entry", "#startDate": "2026-12-16",
+            "~template": "notLoaded01" });
+        noteAttributeCache.invalidate();
+
+        expect(walkAttributes(toWalkNote(note))?.map(({ name }) => name))
+            .toEqual([ "startDate", "template" ]);
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), readInherited("startDate") ]).toEqual([ "2026-12-16", null ]);
+    });
+
     it("reads Froca for a note that takes from a group of templates past its limits", async () => {
         const ringIds = Array.from({ length: 51 }, (_, index) => `ring${index}`);
         for (const [ index, ringId ] of ringIds.entries()) {

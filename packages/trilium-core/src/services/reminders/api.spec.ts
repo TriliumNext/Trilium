@@ -23,7 +23,8 @@ import {
     listReminders,
     ReminderApiError,
     type ReminderWriteContext,
-    removeReminder
+    removeReminder,
+    sharesNotification
 } from "./api.js";
 import { readNoteReminders } from "./definitions.js";
 import { getReminderSchedule } from "./schedule.js";
@@ -1080,6 +1081,17 @@ describe("the notifications that another reminder of the note gives", () => {
         // A key that the longhand owns.
         const entry = createNote([ ...MEETING, [ "reminder", "" ] ]);
         expect(refusalOf(() => createReminder(entry, both))).toBe("already-defined");
+    });
+
+    it("tells which label shares a notification, and that no longhand does", () => {
+        const noteId = createNote([ [ "reminder", startOnly ], [ "reminder", later ] ]);
+        const entry = createNote([ ...MEETING, [ "reminder", "" ] ]);
+        const shares = [ noteId, entry ]
+            .flatMap((id) => readNoteReminders(id, SETTINGS).reminders)
+            .map((reminder) => `${reminder.edge} ${reminder.shorthandValue ?? "longhand"} `
+                + String(run(() => sharesNotification(reminder))));
+        expect(shares).toEqual([ `start ${startOnly} false`, `end ${later} true`,
+            "start longhand false" ]);
     });
 
     it("passes a key that a rewritten label gives up to a later label that has it", () => {

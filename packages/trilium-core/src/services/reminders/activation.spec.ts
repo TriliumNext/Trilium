@@ -237,6 +237,8 @@ describe("the activation record of a removed template relation", () => {
             { type: "relation", name: "inherit" },
             { type: "label", name: "plain", value: "off" },
             { type: "label", name: "reminder" },
+            { type: "label", name: "reminder:notifyBeforeStart" },
+            { type: "label", name: "reminder:notifyBeforeEnd" },
             { type: "bogus", name: "reminder", value: "off" }
         ] as StoredAttributeRow[]) {
             expect(getBlockingKinds(row, null), JSON.stringify(row)).toEqual([]);

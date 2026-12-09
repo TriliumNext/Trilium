@@ -1,5 +1,5 @@
 import {
-    type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+    compareText, type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import type { ReminderDismissResponse } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
@@ -1117,6 +1117,33 @@ describe("the new date of a reminder that notifies about the start and the end",
         expect(definitionsOf(note).map(({ start }) => start))
             .toEqual(keys.map(() => "2026-12-20T10:00"));
         expect(keys.map((key) => readState(note.noteId, key))).toEqual(keys.map(() => null));
+    });
+
+    it("is offered by the greater key of two lead times of the start due at one time", () => {
+        // Without a change of the clock, `1d` and `24h` are due at one time under two keys.
+        // The end is due first.
+        const note = createLabeled([ ...MEETING, [ "reminder:notifyBeforeStart", "1d" ],
+            [ "reminder:notifyBeforeStart", "24h" ], [ "reminder:notifyBeforeEnd", "2d" ] ]);
+        const cards = raise(note, LATE);
+        expect(cards.map((card) => describeCardOf(note, card)).sort())
+            .toEqual([ "end 2d", "start 1440m", "start 1d" ]);
+        const [ lower, greater ] = definitionsOf(note)
+            .filter(({ edge }) => edge === "start")
+            .sort((a, b) => compareText(a.key, b.key))
+            .map(({ notificationId }) => cards.find(({ id }) => id === notificationId));
+        const dayBefore = formatUtcDateTime(Date.UTC(2026, 11, 13, 8, 0, 0));
+        expect([ lower?.raisedAt, greater?.raisedAt ]).toEqual([ dayBefore, dayBefore ]);
+
+        for (const card of cards) {
+            expect(readCard(card.id, { nowMs: LATE })?.asksForReschedule,
+                describeCardOf(note, card)).toBe(card === greater);
+        }
+        const before = tableState();
+        expect(codeOf(() => dismissCard(refOf(lower), { start: "2026-12-20 10:00" },
+            program(LATE)))).toBe("no-reschedule");
+        expect(tableState()).toEqual(before);
+        expect(answer(() => dismissCard(refOf(greater), {}, user(LATE))).reschedule)
+            .toBeDefined();
     });
 
     it("refuses a move that takes a key from another source, whatever the counts", () => {

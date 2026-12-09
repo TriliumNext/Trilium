@@ -38,12 +38,17 @@ afterEach(unmount);
 describe("the views of the reminder tools", () => {
     it("fall back to the bare line for a result or input that they cannot read", () => {
         const unreadable = [
+            call("search_reminders", undefined),
             call("search_reminders", "not json"),
             call("search_reminders", "{}"),
+            call("search_reminders", JSON.stringify({ results: [ { noteId: "n" } ] })),
             call("get_note_reminders", JSON.stringify({ reminders: [ { noteId: 1 } ] })),
+            call("get_note_reminders", JSON.stringify({ reminders: [ null ] })),
             call("get_pending_reminders", JSON.stringify({ waiting: [], snoozed: [ { noteId: "n",
                 date: "2026-12-14" } ] })),
             call("get_pending_reminders", JSON.stringify({ waiting: "none", snoozed: [] })),
+            call("get_pending_reminders", JSON.stringify({ waiting: [ null ], snoozed: [] })),
+            call("get_pending_reminders", JSON.stringify({ waiting: [], snoozed: [ null ] })),
             call("create_reminder", "[]", { noteId: "n" }),
             call("create_reminder", undefined, { noteId: "n" }),
             call("dismiss_reminder", undefined, { id: "x", raisedAt: "y" })
@@ -187,6 +192,8 @@ describe("the views of the reminder tools", () => {
         expect(cardOf(getReminderToolView(call("create_event_reminder",
             JSON.stringify({ success: true, noteId: "ion", outlook: "scheduled" }),
             { noteId: "ion" })))).toEqual([ "At the start" ]);
+        expect(cardOf(getReminderToolView(call("create_event_reminder", undefined,
+            { noteId: "ion", minutes: null })))).toEqual([ "At the start" ]);
         expect(cardOf(getReminderToolView(call("create_event_reminder",
             JSON.stringify({ success: true, noteId: "ion", notifyBefore: "end",
                 leadTime: HOURS_24, outlook: "waiting" }), { noteId: "ion" }))))
