@@ -64,6 +64,13 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps a paragraph that is only a list or heading marker as text through a round trip", () => {
+        for (const html of [ "<p>2024.</p>", "<p>1)</p>", "<p>+</p>", "<p>#</p>", "<p>###</p>", "<p>a<br>1.</p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage
