@@ -196,7 +196,9 @@
     "format_xlsx_name": "Excel",
     "format_csv_name": "CSV",
     "csv_tooltip": "包含多个工作表的工作簿会下载为一个 ZIP 压缩包，每个工作表对应一个 CSV 文件。",
-    "docx_tooltip": "可在 Word、Google Docs 和 LibreOffice 中打开，保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。"
+    "docx_tooltip": "可在 Word、Google Docs 和 LibreOffice 中打开，保留颜色、表格、列表和图片。图表和嵌入笔记不会包含在内。",
+    "format_image_options_name": "图片…",
+    "image_options_tooltip": "打开画布的导出对话框，可选择深色或透明背景以及缩放比例。"
   },
   "doc_notes": {
     "hidden": "<p>隐藏树用于记录各种应用程序级数据，这些数据大部分时间可以对用户视图隐藏。</p><p>请确保您知道自己在做什么。此子树中的错误更改可能会导致应用程序崩溃。</p>",
@@ -5396,7 +5398,37 @@
     "thin_stroke_description": "绘制更细的笔触，适合手写。已绘制的笔触保持原有宽度。",
     "no_tool": "无工具",
     "zoom": "缩放",
-    "zoom_to_fit": "适应窗口"
+    "zoom_to_fit": "适应窗口",
+    "background_transparent": "透明",
+    "hints": {
+      "tools": "工具",
+      "history": "撤销与重做",
+      "all_shortcuts": "Excalidraw 的全部快捷键"
+    },
+    "insert": "插入",
+    "library_browser": {
+      "title": "素材库",
+      "search": "搜索素材库",
+      "add": "添加",
+      "added": "已添加",
+      "by": "由 <authors></authors> 提供",
+      "no_results": "没有素材库匹配该搜索。",
+      "load_failed": "无法加载素材库。请检查与 libraries.excalidraw.com 的连接，然后重试。",
+      "add_failed": "无法添加该素材库。",
+      "retry": "重试",
+      "source": "来自 <Link>libraries.excalidraw.com</Link>，素材库在此共享和发布。",
+      "downloads_one": "{{formatted}} download",
+      "downloads_other": "{{formatted}} 次下载",
+      "created": "创建于 {{date}}",
+      "updated": "更新于 {{date}}"
+    },
+    "insert_image": "图片…",
+    "insert_note": "笔记…",
+    "insert_note_title": "在画布上显示一篇笔记",
+    "insert_note_self": "画布无法显示自身。",
+    "insert_note_link": "链接到笔记…",
+    "insert_note_link_title": "链接到一篇笔记",
+    "insert_note_link_ok": "链接"
   },
   "sort_selection": {
     "sort_blocks": "排序块",
