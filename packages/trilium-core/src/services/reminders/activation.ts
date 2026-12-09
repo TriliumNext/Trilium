@@ -15,12 +15,12 @@
  */
 
 import { type BranchRow, compareText } from "@triliumnext/commons";
+import { parseReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import {
     walkAttributes,
     type WalkAttribute,
     type WalkNote
 } from "@triliumnext/commons/src/lib/reminders/label_order.js";
-import { parseReminderNotice } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { getReminderMode } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
 import becca from "../../becca/becca.js";
