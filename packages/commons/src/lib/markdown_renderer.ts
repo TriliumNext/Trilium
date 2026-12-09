@@ -551,7 +551,7 @@ export class CustomMarkdownRenderer extends Renderer {
     override heading(data: Tokens.Heading): string {
         const attributes = getBlockAttributes(data);
         if (data.depth === 1) {
-            // An H1 is written from its raw text, so its markers and backslash escapes are taken out here.
+            // `heading` renders H1 from raw text after removing block markers and Markdown escapes.
             return `<h1${attributes}>${unescapeMarkdown(stripBlockMarkers(data.text))}</h1>`;
         }
         return withAttributes(super.heading(data).trimEnd(), attributes);
