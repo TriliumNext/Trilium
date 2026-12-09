@@ -923,7 +923,10 @@
     "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
     "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",
-    "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다."
+    "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다.",
+    "reminder_notify_before_start": "시작 알림을 받을 시점을 설정합니다. 시작 시점은 <code>on</code> 값을 사용합니다. 미리 받으려면 <code>1d</code> 또는 <code>1h30m</code>, 받지 않으려면 <code>off</code> 값으로 설정합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
+    "reminder_priority": "미리 알림 우선순위는 <code>low</code>, <code>medium</code> 또는 <code>high</code>. 기본값은 <code>medium</code>.",
+    "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -2697,12 +2700,12 @@
     "permission_mode_dont_ask_description": "변경 작업을 포함한 모든 작업을 확인 없이 자동 실행",
     "allowed_tools_count_other": "도구 {{count}}개",
     "reminder_two_parts": "{{first}} 및 {{second}}",
-    "reminder_before": "{{duration}} 전",
+    "reminder_before": "시작 {{duration}} 전",
     "reminder_at_start": "시작 시",
     "reminder_follows_event": "일정 날짜에 따라 변경",
     "reminder_also_turns_on": "함께 활성화: {{reminders}}",
     "reminder_notifies": "알림 시각: {{time}}",
-    "reminder_notifies_calculated": "날짜와 사전 알림 시간을 기준으로 계산됩니다. 그사이 시계가 변경되면 알림이 한 시간 빠르거나 늦을 수 있습니다.",
+    "reminder_notifies_calculated": "일정 날짜와 미리 알릴 시간을 기준으로 계산합니다. 그사이 시계가 바뀌면 알림이 한 시간 일찍 또는 늦게 올 수 있습니다.",
     "reminder_snoozed_until": "{{time}}까지 미룸",
     "reminder_new_date": "새 날짜: {{date}}",
     "reminder_outlook_waiting": "알림이 이미 대기 중입니다.",
@@ -2717,7 +2720,11 @@
     "reminder_hours_one": "{{count}} hour",
     "reminder_hours_other": "{{count}}시간",
     "reminder_minutes_one": "{{count}} minute",
-    "reminder_minutes_other": "{{count}}분"
+    "reminder_minutes_other": "{{count}}분",
+    "reminder_at_end": "종료 시",
+    "reminder_priority_low": "낮은 우선순위",
+    "reminder_before_end": "종료 {{duration}} 전",
+    "reminder_priority_high": "높은 우선순위"
   },
   "sidebar_chat": {
     "title": "AI 채팅",
