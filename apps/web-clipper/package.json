@@ -24,7 +24,7 @@
     "wxt": "0.21.5"
   },
   "dependencies": {
-    "@boxicons/js": "1.0.1",
+    "@boxicons/js": "3.0.0",
     "defuddle": "0.19.13",
     "preact": "11.3.0"
   }
