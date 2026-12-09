@@ -264,7 +264,7 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
 | `notifyBefore` | `start` or `end`: whether the notification is about the start or about the end of the event. |
 | `isEntryDate` | `true` if the date belongs to a calendar event. A new date then moves the event and all of its reminders. |
 | `answer`, `until` | For a reminder that was already answered: `snoozed` with the time when it comes back, or `dismissed`. |
-| `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. |
+| `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. A reminder that was answered always has `true`. |
 
 *   The answers apply to all devices, the same as pressing the buttons.
 *   Usually the notification stays in the list as a read entry that says how it was answered. If the _Reminders_ category is turned off, the notification is removed instead. The answer still counts, but a later request for this notification will find nothing.

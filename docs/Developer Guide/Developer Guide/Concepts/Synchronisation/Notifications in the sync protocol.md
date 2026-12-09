@@ -981,6 +981,7 @@ Two things differ from that page:
 ## See also
 
 *   <a class="reference-link" href="../../Interoperability/Interacting%20with%20notifications%20at%20the%20database%20level.md">Interacting with notifications at the database level</a>, for the tables, the keys, the hashes and the rules of a raise.
+*   <a class="reference-link" href="Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>, for the cards of reminders and the labels of their answers.
 *   <a class="reference-link" href="../Synchronisation.md">Synchronisation</a>, for the sync protocol.
 *   <a class="reference-link" href="Sync%20client%20code.md">Sync client code</a>, for the code of the rest of a sync client.
 *   <a class="reference-link" href="Content%20hashing.md">Content hashing</a> and <a class="reference-link" href="Entity%20change%20tombstones.md">Entity change tombstones</a>.

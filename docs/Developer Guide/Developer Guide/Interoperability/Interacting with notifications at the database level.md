@@ -7458,3 +7458,4 @@ This program has all the functions of this page, in each language. The walkthrou
 *   [Notifications through ETAPI](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications), in the User Guide, for programs that talk to a running Trilium.
 *   <a class="reference-link" href="../Concepts/Core%20notification%20channels.md">Core notification channels</a>, for how the panel and ETAPI follow the notifications inside Trilium.
 *   <a class="reference-link" href="../Concepts/Synchronisation.md">Synchronisation</a>, for how the entity changes travel between devices.
+*   <a class="reference-link" href="Interacting%20with%20reminders.md">Interacting with reminders</a>, for the notifications of reminders, their tags and their answers.
