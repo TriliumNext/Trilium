@@ -524,7 +524,7 @@ describe("a snooze that ends", () => {
         for (const instance of [ server, desktop ]) {
             expect(cardsOf(instance, noteId).at(-1), instance.name).toEqual(back);
             expect(rowOf(instance, back), instance.name).toMatchObject({ type: "persistent",
-                attentionLevel: "high", handler: REMINDER_HANDLER,
+                attentionLevel: "medium", handler: REMINDER_HANDLER,
                 actions: [ "snooze", "dismiss" ] });
             expect(isHeldOn(instance, noteId), instance.name).toBe(false);
             expect(alertsOf(instance), instance.name).toContain(back?.notificationId);
@@ -1160,7 +1160,7 @@ describe("a card that came back from a newer Snooze", () => {
         settle([ server ]);
         expect(cardsOfId(server, noteId, card.id).at(-1)).toEqual(back);
         expect(instances.getServices(server).reminders.isHeld(cardOrThrow(back))).toBe(false);
-        expect(rowOf(server, back)).toMatchObject({ type: "persistent", attentionLevel: "high",
+        expect(rowOf(server, back)).toMatchObject({ type: "persistent", attentionLevel: "medium",
             handler: REMINDER_HANDLER, actions: [ "snooze", "dismiss" ] });
         expect(statesOf(server, noteId).map(parseState).map(({ kind }) => kind))
             .toEqual([ "dismissed" ]);
@@ -1236,7 +1236,7 @@ describe("a card withdrawn and brought back often", () => {
                 tag: { form: "back", key, occurrence: "2026-12-14T09:00", atMs: null, lineMs: DUE },
                 note: { isProtected: false, title: "Dentist" },
                 occurrence: parseLocalDateTime("2026-12-14T09:00") ?? 0, durationMinutes: null,
-                isAllDay: false
+                isAllDay: false, edge: "start", hasEndNotification: false, priority: "medium"
             }, { locale: "en", zone: ZONE }), REMINDER_PRODUCER);
             notifications.setState([ { id: card.id, raisedAt: formatUtcDateTime(DUE + 998) } ],
                 "seen");
@@ -1671,6 +1671,139 @@ describe("the methods of scripts", () => {
         expect(returned).toMatchObject({ form: "return", raisedAt: formatUtcDateTime(untilMs) });
         expect(rowOf(server, returned)?.description).toBe("Second");
     });
+});
+
+describe("a reminder that notifies about the start and about the end", () => {
+    const START_DUE = "2026-12-14 07:00:00.000Z";
+    const END_DUE = "2026-12-14 08:00:00.000Z";
+    /** Noon on 17 December in the zone, the day after an event of 14 to 16 December. */
+    const NEXT_NOON = Date.UTC(2026, 11, 17, 10, 0, 0);
+
+    it("raises the same two generations on two instances, and an answer to one leaves the other",
+        () => {
+            const desktop = instances.create("desktop");
+            const noteId = startWith([ desktop ], "2026-12-14 09:00 -> 10:00 notifyBeforeEnd=on");
+            endFirstSyncWait([ server, desktop ]);
+
+            moveTo(DUE + HOUR, [ server, desktop ]);
+            const raised = cardsOf(server, noteId);
+            expect(raised.map(({ raisedAt }) => raisedAt).sort()).toEqual([ START_DUE, END_DUE ]);
+            expect(new Set(raised.map(({ id }) => id)).size).toBe(2);
+            expect(cardsOf(desktop, noteId)).toEqual(raised);
+
+            const end = raised.find(({ raisedAt }) => raisedAt === END_DUE);
+            answerOn(desktop, (context) => dismissCard(refOf(end), {}, context));
+            instances.converge(desktop);
+            settle([ server, desktop ]);
+            for (const instance of [ server, desktop ]) {
+                expect(liveCardsOf(instance, noteId).map(({ raisedAt }) => raisedAt), instance.name)
+                    .toEqual([ START_DUE ]);
+            }
+        });
+
+    it.each([
+        [ "its own off of the end", "end", [ START_DUE ] ],
+        [ "its own off of the start", "start", [ END_DUE ] ],
+        [ "an inheritable off of the end of its calendar", "calendar", [ START_DUE ] ],
+        [ "a template that carries an off of the end", "template", [ START_DUE ] ]
+    ])("raises the waiting card of the other edge alone, when %s goes after the event", (
+        _case, removed, expected
+    ) => {
+        const entry = instances.run(server, () => {
+            const calendar = createChild("root", "Calendar");
+            calendar.addLabel("reminder", "", true);
+            const note = createChild(calendar.noteId, "Meeting");
+            note.setLabel("startDate", "2026-12-14");
+            note.setLabel("startTime", "09:00");
+            note.setLabel("endTime", "10:00");
+            if (removed === "start") {
+                note.addLabel("reminder:notifyBeforeStart", "off");
+            } else if (removed === "calendar") {
+                calendar.addLabel("reminder:notifyBeforeEnd", "off", true);
+            } else if (removed === "template") {
+                const template = createChild("root", "Template");
+                template.addLabel("reminder:notifyBeforeEnd", "off");
+                note.addRelation("template", template.noteId);
+            }
+            note.addLabel("reminder:notifyBeforeEnd", removed === "end" ? "off" : "on");
+            if (removed === "end") {
+                calendar.addLabel("reminder:notifyBeforeEnd", "on", true);
+            }
+            return note.noteId;
+        });
+
+        // Trilium is closed while the event runs, and the opt-out goes at noon.
+        instances.advance(DUE + 3 * HOUR - START);
+        instances.run(server, () => {
+            const note = becca.getNoteOrThrow(entry);
+            const calendarId = note.getParentNotes()[0].noteId;
+            const label = {
+                end: () => note.getOwnedLabels("reminder:notifyBeforeEnd")[0],
+                start: () => note.getOwnedLabels("reminder:notifyBeforeStart")[0],
+                calendar: () => becca.getNoteOrThrow(calendarId)
+                    .getOwnedLabels("reminder:notifyBeforeEnd")[0],
+                template: () => note.getOwnedRelations("template")[0]
+            }[removed]();
+            label.markAsDeleted();
+        });
+        instances.startServices(server);
+        endFirstSyncWait([ server ]);
+
+        expect(cardsOf(server, entry).map(({ raisedAt }) => raisedAt)).toEqual(expected);
+    });
+
+    it("keeps the dismissal of the end over a new end time, and raises a new end date", () => {
+        const value = "notifyBeforeStart=off notifyBeforeEnd=on";
+        const noteId = startWith([], `2026-12-14 -> 2026-12-16 ${value}`);
+        endFirstSyncWait([ server ]);
+        const endDue = Date.UTC(2026, 11, 16, 7, 0, 0);
+        moveTo(endDue, [ server ]);
+        const [ card ] = cardsOf(server, noteId);
+        expect(card).toMatchObject({ form: "due", raisedAt: "2026-12-16 07:00:00.000Z" });
+        moveTo(endDue + MINUTE, [ server ]);
+        answerOn(server, (context) => dismissCard(refOf(card), {}, context));
+
+        instances.run(server, () => setReminder(noteId, `2026-12-14 -> 2026-12-16 17:00 ${value}`));
+        moveTo(endDue + HOUR, [ server ]);
+        expect(liveCardsOf(server, noteId)).toEqual([]);
+
+        instances.run(server, () => setReminder(noteId, `2026-12-14 -> 2026-12-17 ${value}`));
+        moveTo(Date.UTC(2026, 11, 17, 7, 0, 0), [ server ]);
+        expect(liveCardsOf(server, noteId).map(({ raisedAt }) => raisedAt))
+            .toEqual([ "2026-12-17 07:00:00.000Z" ]);
+    });
+
+    it.each([ "", " 17:00" ])(
+        "raises nothing for an event of whole days ending '-> 2026-12-16%s', enabled the day after",
+        (endTime) => {
+            const entry = instances.run(server, () => {
+                const calendar = createChild("root", "Calendar");
+                calendar.addLabel("reminder", "", true);
+                calendar.addLabel("reminder:notifyBeforeEnd", "on", true);
+                const note = createChild(calendar.noteId, "Trip");
+                note.setLabel("startDate", "2026-12-14");
+                note.setLabel("endDate", "2026-12-16");
+                if (endTime) {
+                    note.setLabel("endTime", endTime.trim());
+                }
+                note.addLabel("reminder:notifyBeforeStart", "off");
+                note.addLabel("reminder:notifyBeforeEnd", "off");
+                return note.noteId;
+            });
+            instances.startServices(server);
+            endFirstSyncWait([ server ]);
+
+            moveTo(NEXT_NOON, [ server ]);
+            const dates = `2026-12-14 -> 2026-12-16${endTime}`;
+            const added = createNote(server, "Added", `${dates} notifyBeforeStart=off notifyBeforeEnd`);
+            const start = createNote(server, "Start", dates);
+            instances.run(server, () => removeLabels(entry, "reminder:notifyBeforeEnd", "off"));
+            settle([ server ]);
+
+            for (const noteId of [ entry, added, start ]) {
+                expect(cardsOf(server, noteId)).toEqual([]);
+            }
+        });
 });
 
 /** Moves the clock to a time and lets each instance run what came due. */

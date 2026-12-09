@@ -115,7 +115,7 @@ describe("get_reminder_settings", () => {
 describe("search_reminders", () => {
     it("gives the reminders of a range, without those of excluded notes", () => {
         const report = createNote([ [ "reminder",
-            "2026-12-15 09:00 notifyInAdvance=12h | Send the weekly report" ] ],
+            "2026-12-15 09:00 notifyBeforeStart=12h | Send the weekly report" ] ],
         { title: "Report" });
         const dentist = createNote([ [ "reminder", "2026-12-15 15:00 | Call the dentist" ] ],
             { title: "Dentist" });
@@ -127,17 +127,18 @@ describe("search_reminders", () => {
             totalCount: 2,
             results: [ {
                 noteId: report, title: "Report",
-                definition: `reminder:${report}@2026-12-15 09:00 notifyInAdvance=12h | `
+                definition: `reminder:${report}@2026-12-15 09:00 notifyBeforeStart=12h | `
                     + "Send the weekly report",
-                followsEvent: false, isCopyable: true, startDate: "2026-12-15",
-                startTime: "09:00", description: "Send the weekly report",
-                notifyInAdvanceMinutes: 720, notifyInAdvance: { days: 0, minutes: 720 },
+                followsEvent: false, isCopyable: true, notifyBefore: "start",
+                startDate: "2026-12-15", startTime: "09:00", description: "Send the weekly report",
+                notifyBeforeStartMinutes: 720, leadTime: { days: 0, minutes: 720 },
                 occurrence: { date: "2026-12-15", time: "09:00", notifyDate: "2026-12-14",
                     notifyTime: "21:00", isDismissed: false }
             }, {
                 noteId: dentist, title: "Dentist",
                 definition: `reminder:${dentist}@2026-12-15 15:00 | Call the dentist`,
-                followsEvent: false, isCopyable: true, startDate: "2026-12-15",
+                followsEvent: false, isCopyable: true, notifyBefore: "start",
+                startDate: "2026-12-15",
                 startTime: "15:00", description: "Call the dentist",
                 occurrence: { date: "2026-12-15", time: "15:00", notifyDate: "2026-12-15",
                     notifyTime: "15:00", isDismissed: false }
@@ -172,13 +173,13 @@ describe("search_reminders", () => {
 describe("get_note_reminders", () => {
     it("lists an event's own reminders first, and tells 1d from 24h", () => {
         const event = createNote([ [ "startDate", "2027-03-16" ], [ "startTime", "10:00" ],
-            [ "reminder", "" ], [ "reminder:notifyInAdvance", "1d" ],
-            [ "reminder:notifyInAdvance", "24h" ], [ "reminder", "2027-03-10 09:00 | Pack" ] ],
+            [ "reminder", "" ], [ "reminder:notifyBeforeStart", "1d" ],
+            [ "reminder:notifyBeforeStart", "24h" ], [ "reminder", "2027-03-10 09:00 | Pack" ] ],
         { title: "Offsite" });
         const result = call("get_note_reminders", { noteId: event });
         expect(result).toMatchObject({ noteId: event, title: "Offsite" });
         expect(result.reminders.map((reminder: ToolResult) => [ reminder.definition,
-            reminder.followsEvent, reminder.notifyInAdvanceMinutes, reminder.notifyInAdvance ]))
+            reminder.followsEvent, reminder.notifyBeforeStartMinutes, reminder.leadTime ]))
             .toEqual([ [ `reminder:${event}`, true, 1440, { days: 1, minutes: 0 } ],
                 [ `reminder:${event}`, true, 1440, { days: 0, minutes: 1440 } ],
                 [ `reminder:${event}@2027-03-10 09:00 | Pack`, false, undefined, undefined ] ]);
@@ -192,9 +193,9 @@ describe("get_note_reminders", () => {
     });
 
     it("says which reminders create_reminder writes back as they are", () => {
-        const copyable = [ "2027-03-16 notifyInAdvance=1d | A", "2027-03-16 10:00 notifyInAdvance=90m | B",
-            "2027-03-17 notifyInAdvance=1d2h snooze=10m | C" ];
-        const kept = [ "2027-03-18 notifyInAdvance=24h | D", "2027-03-19 snooze=24h | E",
+        const copyable = [ "2027-03-16 notifyBeforeStart=1d | A", "2027-03-16 10:00 notifyBeforeStart=90m | B",
+            "2027-03-17 notifyBeforeStart=1d2h snooze=10m | C" ];
+        const kept = [ "2027-03-18 notifyBeforeStart=24h | D", "2027-03-19 snooze=24h | E",
             "2027-03-20 anchorId=a1 | F", "2027-03-21 trackOngoingProgress | G" ];
         const noteId = createNote([ ...copyable, ...kept ].map((value) =>
             [ "reminder", value ] as const));
@@ -213,14 +214,14 @@ describe("get_note_reminders", () => {
         }
         expect(withoutText(call("get_note_reminders", { noteId }).reminders))
             .toEqual(withoutText(reminders));
-        expect(reminderValues(noteId)[2]).toBe("2027-03-17 notifyInAdvance=1d120m snooze=10m | C");
+        expect(reminderValues(noteId)[2]).toBe("2027-03-17 notifyBeforeStart=1d120m snooze=10m | C");
 
         // The fields of a lead time of 24h give a reminder a day before, under another key.
         expect(call("create_reminder", { noteId, ...fieldsOf(reminders[3]) }))
-            .toMatchObject({ success: true, notifyInAdvance: { days: 1, minutes: 0 } });
+            .toMatchObject({ success: true, leadTime: { days: 1, minutes: 0 } });
         expect(reminderValues(noteId)).toEqual([ ...copyable.slice(0, 2),
-            "2027-03-17 notifyInAdvance=1d120m snooze=10m | C", ...kept,
-            "2027-03-18 notifyInAdvance=1d | D" ]);
+            "2027-03-17 notifyBeforeStart=1d120m snooze=10m | C", ...kept,
+            "2027-03-18 notifyBeforeStart=1d | D" ]);
     });
 });
 
@@ -248,8 +249,8 @@ describe("get_pending_reminders", () => {
                 areRemindersOn: true,
                 waiting: [ { id: dentistCard.id, raisedAt: "2026-12-14 07:00:00.000Z",
                     noteId: dentist.noteId, title: "Dentist", description: "Call the dentist",
-                    date: "2026-12-14", time: "09:00", followsEvent: false,
-                    asksForReschedule: false, snoozeMinutes: 10 } ],
+                    date: "2026-12-14", time: "09:00", notifyBefore: "start",
+                    followsEvent: false, asksForReschedule: false, snoozeMinutes: 10 } ],
                 snoozed: [ { noteId: bill.noteId, title: "Bill", description: "Pay the bill",
                     date: "2026-12-14", time: "09:00", until: "2026-12-14 10:20" } ]
             });
@@ -271,7 +272,7 @@ describe("get_pending_reminders", () => {
         secret.isProtected = true;
         try {
             const [ secretCard ] = raise(secret);
-            const defaultText = expect.stringMatching(/^Reminder set to Dec 14, 2026/u);
+            const defaultText = expect.stringMatching(/^Scheduled for Dec 14, 2026/u);
             expect(call("get_pending_reminders").waiting).toMatchObject([
                 { title: "[protected]", description: defaultText } ]);
             answer(() => snoozeCard(refOf(secretCard), { duration: "1h" }, user()));
@@ -290,7 +291,7 @@ describe("create_reminder", () => {
         const created = call("create_reminder", { noteId, ...fields });
         expect(created).toEqual({ success: true, noteId, title: "Car",
             definition: `reminder:${noteId}@2026-12-20 10:00 | Car service`, followsEvent: false,
-            isCopyable: true, ...fields, outlook: "scheduled" });
+            isCopyable: true, notifyBefore: "start", ...fields, outlook: "scheduled" });
         const before = tableState();
         expect(call("create_reminder", { noteId, ...fields })).toEqual(created);
         expect(tableState()).toEqual(before);
@@ -307,13 +308,13 @@ describe("create_reminder", () => {
 
     it("tells a dismissed date, a card that waits and a time gone from one ahead", () => {
         // A day before 20 December, dismissed at 10:05 on 19 December in the zone.
-        const service = createCardNote("2026-12-20 10:00 notifyInAdvance=1d | Car service", "Car");
+        const service = createCardNote("2026-12-20 10:00 notifyBeforeStart=1d | Car service", "Car");
         const raisedAtMs = Date.UTC(2026, 11, 19, 8, 0);
         const [ card ] = raise(service, raisedAtMs);
         answer(() => dismissCard(refOf(card), {}, user(raisedAtMs + 5 * MINUTE)));
         vi.setSystemTime(raisedAtMs + 6 * MINUTE);
         const fields = { noteId: service.noteId, startDate: "2026-12-20", startTime: "10:00",
-            notifyInAdvanceMinutes: 1440 };
+            notifyBeforeStartMinutes: 1440 };
         expect(call("create_reminder", { ...fields, description: "Car service" }))
             .toMatchObject({ success: true, outlook: "dismissed" });
         expect(call("create_reminder", { ...fields, description: "Service the car" }))
@@ -419,7 +420,7 @@ describe("create_reminder", () => {
             const archived = createNote([ [ "archived", "" ] ]);
             expect(call("create_reminder", { noteId: entry, startDate: "2027-01-01" }))
                 .toMatchObject({ code: "already-defined", error: expect.stringContaining(
-                    "The event's own reminder already comes at this date") });
+                    "Another reminder of the note, the event's own or one of another label") });
             expect(call("create_reminder", { noteId: archived, startDate: "2027-01-01" }))
                 .toEqual({ code: "note-archived",
                     error: "The note is archived, and such a note does not remind." });
@@ -436,38 +437,41 @@ describe("create_reminder", () => {
 describe("create_event_reminder", () => {
     it("asks before it turns on what an opt-out hid, then lists the event's reminders", () => {
         const birthdays = createNote([ [ "reminder", "", true ],
-            [ "reminder:notifyInAdvance", "1d", true ] ], { title: "Birthdays" });
+            [ "reminder:notifyBeforeStart", "1d", true ] ], { title: "Birthdays" });
         const ion = createNote([ [ "startDate", "2027-05-02" ],
             [ "recurrence", "RRULE:FREQ=YEARLY" ], [ "reminder", "off" ],
             [ "reminder", "2027-04-30 | Buy a gift" ] ], { parentNoteId: birthdays, title: "Ion" });
-        expect(call("create_event_reminder", { noteId: ion, notifyInAdvanceMinutes: 60 }))
+        expect(call("create_event_reminder", { noteId: ion, minutes: 60 }))
             .toEqual({ code: "other-reminders-off", error: "This call would also turn on the "
-                + "event's reminder 1 day before (counted on the calendar), which is off now, as "
-                + "#reminder=off on the event can keep it. Ask the user. If they agree, call "
-                + "again with alsoTurnOn [{\"days\":1,\"minutes\":0}]." });
+                + "event's reminder 1 day before the start (counted on the calendar), which is "
+                + "off now, as #reminder=off on the event can keep it. Ask the user. If they "
+                + "agree, call again with alsoTurnOn "
+                + "[{\"notifyBefore\":\"start\",\"days\":1,\"minutes\":0}]." });
 
-        const created = call("create_event_reminder", { noteId: ion, notifyInAdvanceMinutes: 60,
-            alsoTurnOn: [ { days: 1, minutes: 0 } ] });
+        const created = call("create_event_reminder", { noteId: ion, minutes: 60,
+            alsoTurnOn: [ { notifyBefore: "start", days: 1, minutes: 0 } ] });
         expect(created).toMatchObject({ success: true, noteId: ion, title: "Ion",
             definition: `reminder:${ion}`, followsEvent: true, isCopyable: false,
-            notifyInAdvanceMinutes: 60, notifyInAdvance: { days: 0, minutes: 60 },
-            outlook: "scheduled" });
+            notifyBefore: "start", notifyBeforeStartMinutes: 60,
+            leadTime: { days: 0, minutes: 60 }, outlook: "scheduled" });
         expect(created.eventReminders.map((reminder: ToolResult) =>
-            [ reminder.followsEvent, reminder.notifyInAdvance ]))
+            [ reminder.followsEvent, reminder.leadTime ]))
             .toEqual([ [ true, { days: 0, minutes: 60 } ], [ true, { days: 1, minutes: 0 } ] ]);
 
         // Several of them, in words and as pairs.
         const offsite = createNote([ [ "startDate", "2027-03-29" ], [ "reminder", "" ],
-            [ "reminder:notifyInAdvance", "1d" ], [ "reminder:notifyInAdvance", "0m" ],
-            [ "reminder:notifyInAdvance", "24h" ], [ "reminder:notifyInAdvance", "2h30m" ],
+            [ "reminder:notifyBeforeStart", "1d" ], [ "reminder:notifyBeforeStart", "0m" ],
+            [ "reminder:notifyBeforeStart", "24h" ], [ "reminder:notifyBeforeStart", "2h30m" ],
             [ "reminder", "off" ] ]);
-        expect(call("create_event_reminder", { noteId: offsite, notifyInAdvanceMinutes: 60 })
-            .error).toBe("This call would also turn on the event's reminders 1 day before "
-            + "(counted on the calendar), at the start, 24 hours before and 150 minutes before, "
-            + "which are off now, as #reminder=off on the event can keep it. Ask the user. If "
-            + "they agree, call again with alsoTurnOn [{\"days\":1,\"minutes\":0},"
-            + "{\"days\":0,\"minutes\":0},{\"days\":0,\"minutes\":1440},"
-            + "{\"days\":0,\"minutes\":150}].");
+        expect(call("create_event_reminder", { noteId: offsite, minutes: 60 }).error)
+            .toBe("This call would also turn on the event's reminders 1 day before the start "
+            + "(counted on the calendar), at the start, 24 hours before the start and 150 "
+            + "minutes before the start, which are off now, as #reminder=off on the event can "
+            + "keep it. Ask the user. If they agree, call again with alsoTurnOn "
+            + "[{\"notifyBefore\":\"start\",\"days\":1,\"minutes\":0},"
+            + "{\"notifyBefore\":\"start\",\"days\":0,\"minutes\":0},"
+            + "{\"notifyBefore\":\"start\",\"days\":0,\"minutes\":1440},"
+            + "{\"notifyBefore\":\"start\",\"days\":0,\"minutes\":150}].");
     });
 
     it("refuses, as a program, an event that has passed", () => {
@@ -489,8 +493,8 @@ describe("create_event_reminder", () => {
             code: "unsupported-rule", error: "The event repeats by a rule that reminders do not "
                 + "support, so it cannot remind." });
         const taken = createNote([ [ "startDate", "2026-12-20" ], [ "startTime", "10:00" ],
-            [ "reminder", "2026-12-20 10:00 notifyInAdvance=60m" ] ]);
-        expect(call("create_event_reminder", { noteId: taken, notifyInAdvanceMinutes: 60 }))
+            [ "reminder", "2026-12-20 10:00 notifyBeforeStart=60m" ] ]);
+        expect(call("create_event_reminder", { noteId: taken, minutes: 60 }))
             .toMatchObject({ code: "already-defined",
                 error: expect.stringContaining("would lose its place to it") });
 
@@ -629,13 +633,13 @@ describe("dismiss_reminder", () => {
                 date: "2026-12-14", time: "09:00" });
 
         const passport = createCardNote(
-            "2026-12-14 09:00 notifyInAdvance=30m snooze=15m askForReschedule | Renew", "Passport");
+            "2026-12-14 09:00 notifyBeforeStart=30m snooze=15m askForReschedule | Renew", "Passport");
         const [ card ] = raise(passport);
         expect(call("dismiss_reminder", { id: card.id, raisedAt: card.raisedAt,
             newStartDate: "2036-11-30" })).toMatchObject({ success: true, answer: "dismissed",
             newStart: "2036-11-30" });
         expect(reminderValues(passport.noteId))
-            .toEqual([ "2036-11-30 notifyInAdvance=30m snooze=15m askForReschedule | Renew" ]);
+            .toEqual([ "2036-11-30 notifyBeforeStart=30m snooze=15m askForReschedule | Renew" ]);
 
         const visa = createCardNote("2026-12-14 09:00 askForReschedule | Visa", "Visa");
         const [ visaCard ] = raise(visa);
@@ -653,6 +657,8 @@ describe("dismiss_reminder", () => {
         expect(call("dismiss_reminder", { id: card.id, raisedAt: card.raisedAt,
             newStartDate: "2026-12-18", newStartTime: "12:00" })).toEqual({ code: "moves-event",
             error: expect.stringContaining("a new date would move the event") });
+        expect(call("dismiss_reminder", { id: card.id, raisedAt: card.raisedAt,
+            newStartDate: "2026-12-18" }).error).toContain("and its endOutlook too");
         expect(tableState()).toEqual(before);
         expect(becca.getNoteOrThrow(event).getLabelValue("startDate")).toBe("2026-12-14");
         expect(readState(event, keyOf(card))).toBeNull();
@@ -686,6 +692,123 @@ describe("dismiss_reminder", () => {
             asking.isProtected = false;
         }
         expect(tableState()).toEqual(before);
+    });
+});
+
+describe("the notifications about the start and the end", () => {
+    const meeting = { startDate: "2026-12-14", startTime: "10:00", endTime: "11:00" };
+
+    it("take both notices and the priority in the schemas of the two creating tools", () => {
+        const schemaOf = (name: string) =>
+            [ ...reminderTools ].find(([ toolName ]) => toolName === name)?.[1].inputSchema;
+        const fields = { noteId: "n", startDate: "2027-01-01", notifyBeforeStartMinutes: false,
+            notifyBeforeEndMinutes: 10, priority: "high" };
+        expect(schemaOf("create_reminder")?.parse(fields)).toEqual(fields);
+        expect(schemaOf("create_reminder")?.safeParse({ ...fields, priority: "urgent" }).success)
+            .toBe(false);
+        const event = { noteId: "n", notifyBefore: "end", minutes: 10,
+            alsoTurnOn: [ { notifyBefore: "start", days: 0, minutes: 0 } ] };
+        expect(schemaOf("create_event_reminder")?.parse(event)).toEqual(event);
+        expect(schemaOf("create_event_reminder")?.safeParse({ ...event,
+            alsoTurnOn: [ { days: 0, minutes: 0 } ] }).success).toBe(false);
+    });
+
+    it("give each result its edge, its lead time and its priority, and outlooks of both", () => {
+        const noteId = createNote([], { title: "Meeting" });
+        const startOnly = call("create_reminder", { noteId, ...meeting, priority: "low" });
+        expect(startOnly).toMatchObject({ success: true, notifyBefore: "start", priority: "low",
+            outlook: "scheduled" });
+        expect(startOnly).not.toHaveProperty("endOutlook");
+        expect(startOnly.leadTime).toBeUndefined();
+
+        const both = call("create_reminder", { noteId, ...meeting, priority: "low",
+            notifyBeforeEndMinutes: 10 });
+        expect(both).toMatchObject({ notifyBefore: "start", notifyBeforeEndMinutes: 10,
+            outlook: "scheduled", endOutlook: "scheduled" });
+        const listed = call("get_note_reminders", { noteId }).reminders as ToolResult[];
+        expect(listed.map(({ notifyBefore, leadTime, priority }) =>
+            [ notifyBefore, leadTime, priority ])).toEqual([ [ "start", undefined, "low" ],
+            [ "end", { days: 0, minutes: 10 }, "low" ] ]);
+
+        const other = createNote();
+        const endOnly = call("create_reminder", { noteId: other, ...meeting,
+            notifyBeforeStartMinutes: false, notifyBeforeEndMinutes: 0 });
+        expect(endOnly).toMatchObject({ notifyBefore: "end", outlook: "scheduled" });
+        expect(endOnly).not.toHaveProperty("endOutlook");
+        expect(endOnly).not.toHaveProperty("priority");
+    });
+
+    it("say that the start was dismissed when the call adds an end that will come", () => {
+        const note = createCardNote("2026-12-14 10:00 -> 11:00 | Stand-up", "Stand-up");
+        const startMs = Date.UTC(2026, 11, 14, 8, 0);
+        const [ card ] = raise(note, startMs);
+        answer(() => dismissCard(refOf(card), {}, user(startMs + 5 * MINUTE)));
+        vi.setSystemTime(startMs + 30 * MINUTE);
+        expect(call("create_reminder", { noteId: note.noteId, ...meeting,
+            description: "Stand-up", notifyBeforeEndMinutes: 0 })).toMatchObject({
+            success: true, outlook: "dismissed", endOutlook: "scheduled" });
+    });
+
+    it("list the waiting cards with what each is about", () => {
+        const note = createCardNote("2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on", "Stand-up");
+        raise(note, Date.UTC(2026, 11, 14, 9, 5));
+        vi.setSystemTime(Date.UTC(2026, 11, 14, 9, 5));
+        expect((call("get_pending_reminders").waiting as ToolResult[])
+            .map(({ notifyBefore }) => notifyBefore).sort()).toEqual([ "end", "start" ]);
+    });
+
+    it("mark a reminder copyable by its lead times, an ignored item and a shared notification",
+        () => {
+            const noteId = createNote([ [ "reminder", "2027-03-16 notifyBeforeStart=1d | A" ],
+                [ "reminder", "2027-03-16 10:00 -> 11:00 notifyBeforeEnd=24h | B" ],
+                [ "reminder", "2027-03-16 11:30 notifyBeforeEnd=10m | C" ] ]);
+            const reminders = call("get_note_reminders", { noteId }).reminders as ToolResult[];
+            expect(reminders.map(({ description, notifyBefore, isCopyable }) =>
+                [ description, notifyBefore, isCopyable ])).toEqual([ [ "A", "start", true ],
+                [ "B", "start", false ], [ "B", "end", false ], [ "C", "start", true ] ]);
+            expect(reminders[3]).not.toHaveProperty("notifyBeforeEndMinutes");
+            expect(call("create_reminder", { noteId, ...fieldsOf(reminders[3]),
+                updates: reminders[3].definition })).toMatchObject({ success: true });
+            expect(reminderValues(noteId)[2]).toBe("2027-03-16 11:30 | C");
+
+            // A label whose end an earlier label of the same meeting owns.
+            const dates = "2027-03-16 10:00 -> 11:00";
+            const shared = createNote([
+                [ "reminder", `${dates} notifyBeforeStart=off notifyBeforeEnd=on | End` ],
+                [ "reminder", `${dates} notifyBeforeEnd=on | Later` ] ]);
+            const [ , later ] = call("get_note_reminders", { noteId: shared })
+                .reminders as ToolResult[];
+            expect(later).toMatchObject({ notifyBefore: "start", isCopyable: false,
+                notifyBeforeEndMinutes: 0 });
+            const change = { noteId: shared, ...fieldsOf(later), description: "Changed",
+                updates: later.definition };
+            expect(call("create_reminder", change)).toMatchObject({ code: "already-defined",
+                error: expect.stringContaining("tell the user to change them by hand") });
+            getContext().init(() => becca.getNoteOrThrow(shared).getOwnedLabels("reminder")[0]
+                .markAsDeleted());
+            expect(call("create_reminder", change)).toMatchObject({ success: true,
+                notifyBeforeEndMinutes: 0, endOutlook: "scheduled" });
+            expect(reminderValues(shared)).toEqual([ `${dates} notifyBeforeEnd=on | Changed` ]);
+        });
+
+    it("mark a label that a copy writes past 1,000 characters as not copyable", () => {
+        const heads: [ string, boolean ][] = [
+            [ "2027-03-16 notifyInAdvance=1d | ", false ],
+            [ "2027-03-16 10:00 -> 11:00 notifyBeforeEnd | ", false ],
+            [ "2027-03-16 9:00 | ", false ],
+            [ "2027-03-16 10:00 → 11:00 | ", false ],
+            [ "2027-03-16 notifyBeforeStart=1h | ", false ],
+            [ "2027-03-16 |", false ]
+        ];
+        const fill = (head: string, length: number) => head + "x".repeat(length - head.length);
+        const values = [ ...heads.map(([ head ]) => fill(head, 1000)),
+            fill("2027-03-16 notifyInAdvance=1d | ", 998) ];
+        const copyable = values.map((value) => {
+            const noteId = createNote([ [ "reminder", value ] ]);
+            const [ first ] = call("get_note_reminders", { noteId }).reminders as ToolResult[];
+            return first.isCopyable;
+        });
+        expect(copyable).toEqual([ ...heads.map(([ , isCopyable ]) => isCopyable), true ]);
     });
 });
 
@@ -729,7 +852,7 @@ describe("the transactions", () => {
         const before = tableState();
         const logged = vi.spyOn(getLog(), "error").mockImplementation(() => {});
         failOnCall(BAttribute.prototype, "save", 2);
-        expect(() => call("create_event_reminder", { noteId: event, notifyInAdvanceMinutes: 60 }))
+        expect(() => call("create_event_reminder", { noteId: event, minutes: 60 }))
             .toThrow("injected");
         vi.mocked(BAttribute.prototype.save).mockRestore();
         expect(tableState()).toEqual(before);
@@ -828,9 +951,11 @@ function answer<T>(run: () => T): T {
 /** The fields of a reminder that `create_reminder` takes. */
 function fieldsOf(reminder: ToolResult) {
     const { startDate, startTime, endDate, endTime, recurrence, description,
-        notifyInAdvanceMinutes, snoozeMinutes, askForReschedule } = reminder;
+        notifyBeforeStartMinutes, notifyBeforeEndMinutes, priority, snoozeMinutes,
+        askForReschedule } = reminder;
     return { startDate, startTime, endDate, endTime, recurrence, description,
-        notifyInAdvanceMinutes, snoozeMinutes, askForReschedule };
+        notifyBeforeStartMinutes, notifyBeforeEndMinutes, priority, snoozeMinutes,
+        askForReschedule };
 }
 
 /** The values of the `#reminder` labels that a note owns, in their order. */

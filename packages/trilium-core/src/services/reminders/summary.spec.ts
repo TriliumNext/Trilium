@@ -55,13 +55,14 @@ afterEach(() => {
 });
 
 describe("the summary of reminders", () => {
-    it("counts the shown, pending, high reminders that no gate holds, however old", () => {
+    it("counts the shown, pending reminders above low that no gate holds, however old", () => {
         const counted = [
             raise("trilium:reminders:old", NOW - 30 * DAY),
             raise("trilium:reminders:fresh", NOW),
             // The view shows a generation up to an hour ahead, as a clock ahead raises it.
             raise("trilium:reminders:ahead", NOW + 30 * MINUTE),
-            raise("spec-script-reminder", NOW - DAY, { producer: SCRIPT })
+            raise("spec-script-reminder", NOW - DAY, { producer: SCRIPT }),
+            raise("trilium:reminders:medium", NOW - DAY, { attentionLevel: "medium" })
         ];
         raise("trilium:reminders:held", NOW - DAY);
         held.add("trilium:reminders:held");
@@ -70,9 +71,9 @@ describe("the summary of reminders", () => {
         raise("trilium:reminders:low", NOW - DAY, { attentionLevel: "low" });
         raise("trilium:reminders:general", NOW - DAY, { category: "general" });
 
-        expect(announce()).toBe(4);
+        expect(announce()).toBe(5);
         expect(summaries()).toEqual([
-            { type: "reminder-summary", id: expect.stringMatching(/^\w{16}$/u), count: 4 }
+            { type: "reminder-summary", id: expect.stringMatching(/^\w{16}$/u), count: 5 }
         ]);
         expect(record).toEqual(new Set(counted));
         // The summary writes no mark: seen and read stay the user's.

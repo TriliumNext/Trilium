@@ -199,7 +199,7 @@ These properties can be accessed via the `note.` prefix, e.g., `note.type = code
 The search also finds:
 
 *   A repeating reminder, on every date on which it repeats.
-*   A reminder with `notifyInAdvance`, on its own date and at its calculated advance time: the date and time of the reminder minus `notifyInAdvance`.
+*   A reminder with `notifyBeforeStart` or `notifyBeforeEnd`, on its own date and at the calculated advance time of each of its notifications: the date and time of the start minus `notifyBeforeStart`, and the date and time of the end minus `notifyBeforeEnd`.
 *   An event that lasts several days, on each of its days.
 
 A date can be written in these forms:

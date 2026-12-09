@@ -85,15 +85,15 @@ The `api` global available inside **frontend** script notes (`application/javasc
         </tr>
         <tr>
             <td><code>createReminder</code></td>
-            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Promise&lt;Reminder&gt;</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it once the change has reached this window. A reminder with the same date, time, repetition and advance notice replaces the one that the note has.</p></td>
+            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Promise&lt;Reminder&gt;</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it once the change has reached this window. A reminder of the note with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p></td>
         </tr>
         <tr>
             <td><code>searchForReminders</code></td>
-            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search. <code>TODAY</code> and <code>NOW</code> follow the clock of the server.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search. <code>TODAY</code> and <code>NOW</code> follow the clock of the server.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getReminders</code></td>
-            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders of a note, or an empty array if it has none. Of two labels with the same date, time, repetition and advance notice, only the first gives a reminder.</p></td>
+            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders of a note, one object for each notification, or an empty array if it has none. Of two labels that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
         </tr>
         <tr>
             <td><code>removeReminder</code></td>
@@ -1289,14 +1289,16 @@ The fields of a reminder, as `api.createReminder()` takes them.
 | `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
 | `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
 | `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
-| `notifyInAdvanceMinutes`  <br>_optional_ | `number`  <br>How many minutes before the start the notification comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. |
+| `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
+| `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
+| `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
 | `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
 | `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
 
 ### <a id="type-Reminder"></a>`Reminder`
 
-A reminder of a note. A field that the reminder does not set is absent, and `endDate` and `endTime` are present only where the label writes them.
+One notification of a reminder of a note: a reminder that notifies about the start and about the end is two of them. The fields are those of the label as written, without an option that the reminder ignores. A field at its default is absent, and `endDate` and `endTime` are present only where the label writes them.
 
 | Property | Description |
 | --- | --- |
@@ -1306,11 +1308,14 @@ A reminder of a note. A field that the reminder does not set is absent, and `end
 | `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
 | `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
 | `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
-| `notifyInAdvanceMinutes`  <br>_optional_ | `number`  <br>How many minutes before the start the notification comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. |
+| `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
+| `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
+| `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
 | `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
 | `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
 | `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
 | `noteId` | `string`  <br>The ID of the note that reminds. |
+| `notifyBefore` | `"start" \| "end"`  <br>Whether the notification is about the start or the end. `api.createReminder()` ignores it. |
 | `definition` | `string`  <br>The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. It changes when the label changes, so do not store it. |
 | `occurrence`  <br>_optional_ | [`ReminderOccurrence`](#type-ReminderOccurrence)  <br>The occurrence that `api.searchForReminders()` found. Absent in every other result. |
 
@@ -1321,7 +1326,7 @@ Options of `api.searchForReminders()`.
 | Property | Description |
 | --- | --- |
 | `includeDismissed`  <br>_optional_ | `boolean`  <br>Whether to return dismissed occurrences. Defaults to `false`. |
-| `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the time at which its notification comes, which is earlier than its date for a reminder with `notifyInAdvanceMinutes`. Defaults to `false`. |
+| `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. Defaults to `false`. |
 | `ancestorNoteId`  <br>_optional_ | `string`  <br>The ID of a note to search under. |
 | `ancestorDepth`  <br>_optional_ | `string`  <br>How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. |
 | `ignoreHoistedNote`  <br>_optional_ | `boolean`  <br>Whether to search the whole tree while a note is hoisted. Defaults to `true`. |
@@ -1489,8 +1494,8 @@ What `api.searchForReminders()` found of a reminder.
 | --- | --- |
 | `date` | `string`  <br>The start date of the occurrence, as `YYYY-MM-DD`. A year outside 0000 to 9999 has a sign and six digits, such as `+010000-01-01`. |
 | `time`  <br>_optional_ | `string`  <br>The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. |
-| `notifyDate` | `string`  <br>The date on which the notification is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. |
-| `notifyTime` | `string`  <br>The time at which the notification is calculated to come, as `HH:mm`. |
+| `notifyDate` | `string`  <br>The date on which the notification of this result, about the start or the end, is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. |
+| `notifyTime` | `string`  <br>The time at which the notification of this result is calculated to come, as `HH:mm`. |
 | `isDismissed` | `boolean`  <br>Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. |
 
 ### <a id="type-CreateAttribute"></a>`CreateAttribute`
@@ -1518,7 +1523,7 @@ Every text is plain text: no HTML is rendered from it. `id` and `tag` are stored
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
 | `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
@@ -1542,7 +1547,7 @@ A stored notification, as `api.notifications` gives it.
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
 | `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
@@ -1639,7 +1644,7 @@ A transient notification, as an action handler gets it.
 | `description`  <br>_optional_ | `string` |
 | `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
 | `protectedDescription`  <br>_optional_ | `string` |
-| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the category shows. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
 | `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
 | `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
 | `progressLabel`  <br>_optional_ | `string` |

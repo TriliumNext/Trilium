@@ -23,6 +23,11 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
 - [ ] The search by reminder date reads the same definitions and occurrences: run
       `reminder_comparison.spec.ts`, and the `matchesRange` cases of the schedule spec when the
       spans, the lead times or the ends of rules change.
+- [ ] Update the Developer Guide pages that publish it, under
+      `docs/Developer Guide/Developer Guide/`: `Interoperability/Interacting with reminders.md`
+      (the key and the IDs with their test values, the tags, the card) and
+      `Concepts/Synchronisation/Reminders in the sync protocol.md` (the service labels, their
+      merge, the holds). Their test values are those of `identity.spec.ts`: change both together.
 
 ## A change of the definitions, the walk or the candidates
 
@@ -42,28 +47,49 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
 A longhand label, a shorthand item, or both.
 
 - [ ] commons `builtin_attributes.ts`: an entry with `isDangerous`, `hasUserValue` when its value
-      is the user's text, and the name in `REMINDER_GRANT_LABELS`. The predicates, the guards,
-      the wait's list of read labels and the editor's hiding follow from the list.
-- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS`, `readKnownItem()`, a field of
-      `ShorthandReminder`, a fault code when its value can be wrong.
+      is the user's text, `valueType` (`select` with `selectOptions` for a fixed set, so the
+      attribute editor offers them), and the name in `REMINDER_GRANT_LABELS`. The predicates, the
+      guards, the wait's list of read labels, the editor's hiding and `LONGHAND_PARAMETERS` of
+      `api.ts` (which `removeLonghand()` deletes) follow from the list.
+      `builtin_attributes.spec.ts` fixes the number of grant labels.
+- [ ] commons `shorthand.ts`: the name in `PROPERTIES` or `FLAGS` (in lower case), `ALIASES` for an
+      old name, `readKnownItem()`, a field of `ShorthandReminder` with its default and of
+      `ShorthandFields`, a fault code when its value can be wrong, and its place in the order of
+      `formatReminderShorthand()`, which writes nothing for the default. A value grammar that two
+      places read (`parseReminderNotice()`, `parseReminderPriority()`) lives in commons.
 - [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in
-      `revisionRows`) and the shorthand; a field of `ReminderDefinition`.
+      `revisionRows`, and in `datedRows` when it decides a due time) and the shorthand; a field of
+      `ReminderDefinition`. A value that switches something off needs a class of
+      `getBlockingClass()` and a kind of activation record (`activation.ts`, `identity.ts`), or a
+      notification is raised late for an event that ended under it.
 - [ ] If it decides when the reminder notifies, it belongs in the key: a protocol change (above).
       If it only changes the card, the next generation shows it and the card already raised
       stays as it is.
-- [ ] `payload.ts` when the card shows it; `server.json` for its text.
+- [ ] `payload.ts` when the card shows it (`toLiveCard()` for a field of `LiveCard`); `server.json`
+      for its text. `summary.ts` when it changes what the summary counts.
 - [ ] The AI tools (`reminder_tools.ts`): a field of `create_reminder`'s schema when a model may
-      set it, and `isCopyable` false for a reminder whose label the fields cannot write back.
+      set it, the field of `toToolReminder()`, and `isCopyable` false for a reminder whose label
+      the fields cannot write back; the rules of the sheet `assets/llm/skills/reminders.md` (and
+      `search_syntax.md` when the search reads it); the chat's `ReminderToolViews.tsx` with its
+      `llm_chat.reminder_*` keys.
 - [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description
       (`attribute_tools.ts`): keep it true.
 - [ ] The methods of scripts: the builder `formatReminderShorthand()` (with its read-back in
-      `isSameFields()` of `services/reminders/api.ts`), the object `ReminderInfo` of commons
-      `reminders/api.ts` with its projection `toReminderInfo()`, the declarations of
-      `script_api.ts`, and the `Reminder` schema of `etapi.openapi.yaml`.
+      `isSameFields()` of `services/reminders/api.ts`), `INPUT_FIELDS` and `readFields()` there
+      (a read-only field in `READ_ONLY_FIELDS`), `ReminderFields` and `ReminderInfo` of commons
+      `reminders/api.ts` with the projection `toReminderInfo()` (left out at its default), a new
+      refusal in `REMINDER_API_ERROR_CODES` with its status in `routes/api/reminders.ts` and its
+      sentence in `reminder_tools.ts`, `ScriptReminderInput` and `ScriptReminder` with the
+      comments of the methods in both declarations of `script_api.ts`, and the `Reminder` schema
+      of `etapi.openapi.yaml`. The generated API pages follow at `docs.mjs sync`.
 - [ ] Specs: the grammar with its faults, the definition, the guard cases, a scenario when sync or
       an answer is involved.
+- [ ] Docs: the table of options of the _Reminders_ page, and the _Search_, ETAPI, _Calendar_ and
+      AI pages where they name the parameters.
+- [ ] A rename keeps the old name read until the release, in the registry (so the guards still
+      cover it, and it has a help entry) and in `ALIASES`, written by nothing.
 
 ## A new service label
 
@@ -79,8 +105,12 @@ A longhand label, a shorthand item, or both.
 ## A new device record
 
 - [ ] `OptionDefinitions` in commons `options_interface.ts`.
-- [ ] `defaultOptions` with `isSynced: false`, and the name in `DEVICE_OPTIONS`
-      (`options_init.ts`); `options_init.spec.ts` holds the two lists equal.
+- [ ] `defaultOptions` with `isSynced: false`, and the name in
+      `DEVICE_OPTIONS_TAKING_THEIR_DEFAULT` (`options_init.ts`), which `DEVICE_OPTIONS` spreads, or
+      an entry of `DEVICE_OPTIONS` with the value that a start writes.
+      `repairPlantedDeviceOptions()` then resets a row that a peer stored as synced;
+      `options_init.spec.ts` checks that every option that is not synced is a device option, and
+      that a planted record of reminders is emptied.
 - [ ] `createNotSyncedOption()` in `initNotSyncedOptions()`: a database made for sync writes its
       records before `initStartupOptions()` first runs, and `requireRow()` throws without the row.
 - [ ] Read and write it in `local_records.ts`, by statement, never through `setOption()`. Append
@@ -121,6 +151,20 @@ See [guards.md](guards.md), "Adding a writer of attributes".
 - [ ] A write that the service starts counts against the pace (`result.raises`).
 - [ ] A row of `decide.spec.ts`, and a case where a missing input writes nothing: no row writes
       because an input is missing that can still come (a state, a card, a converged sync).
+
+## A change of an answer, a route or the results
+
+- [ ] Every caller answers through `answers.ts`: the internal routes, ETAPI's routes, the AI tools
+      and `answerPress()`. A new action, or a new input of a press, is a case of `answerPress()`
+      and of its spec in `answers.spec.ts`.
+- [ ] Every check comes before the first write, and nothing awaits: an AI tool and a backend press
+      run synchronously.
+- [ ] The internal `snooze` and `dismiss` routes drop the outcome, and ETAPI maps it to a code;
+      other programs rely on both.
+- [ ] The Developer Guide page `Interoperability/Interacting with reminders.md` documents the
+      bodies, answers and codes of the internal routes and of ETAPI, the parameters, fields and
+      order of the search results, and the `definition` text: update it in the same change, and
+      `etapi.openapi.yaml` for ETAPI.
 
 ## A change of the gate or the forwarder
 

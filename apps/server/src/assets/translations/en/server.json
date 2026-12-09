@@ -743,8 +743,11 @@
   "reminders": {
     "snooze": "Snooze",
     "dismiss": "Dismiss",
-    "default-text": "Reminder set to {{- start}}",
-    "default-text-with-end": "Reminder set to {{- start}} until {{- end}}",
+    "default-text": "Scheduled for {{- start}}.",
+    "starts-at": "Starts at {{- start}}.",
+    "starts-on": "Starts on {{- start}}.",
+    "ends-at": "Ends at {{- end}}.",
+    "ends-on": "Ends on {{- end}}.",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "Snoozed until {{- until}}",
     "dismissed": "Dismissed",

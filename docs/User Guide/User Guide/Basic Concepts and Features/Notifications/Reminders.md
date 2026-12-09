@@ -1,11 +1,11 @@
 # Reminders
-A reminder shows a notification at a date and time that you set on a note, for example for an appointment, a deadline or a birthday.
+A reminder shows a notification at a date and time that you set on a note, for example for an appointment, a deadline or a birthday. For an event that has an end, a reminder can also show a notification about the end.
 
 The notification appears in the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, and a toast with a sound also displays it. It stays in the panel until you answer it. Each of your devices shows the reminders by itself, so they also work offline. For more information about notifications, see <a class="reference-link" href="../Notifications.md">Notifications</a>.
 
 ## Creating a reminder
 
-For a calendar event, where `#startDate` is defined, just add the `#reminder` flag. The notification then comes at the start of the event.
+For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event.
 
 For other notes, specify the date in the label:
 
@@ -34,11 +34,13 @@ Only the date is required. Every other part can be left out.
 *   **Time**: the time in 24-hour format, such as `09:00` or `17:30`. A reminder without a time is shown at 09:00, which can be changed in the settings.
 *   **End**: the end of the event, after an arrow, such as `-> 10:30`, or `-> 2027-03-18 17:00` for an end on another day. The arrow can also be written as `→`.
 *   **Options**: words that change how the reminder works, separated by spaces. See the table below.
-*   **Description**: the text after the `|` character, which becomes the text of the notification. Without a description, the notification shows the date and the time of the reminder, and its end, if it has one.
+*   **Description**: the text after the `|` character, which becomes the text of the notification. Without a description, the notification shows the date and the time of the reminder.
 
 | Option | Example | Description |
 | --- | --- | --- |
-| `notifyInAdvance` | `notifyInAdvance=1d` | Shows the notification earlier, by the given duration. |
+| `notifyBeforeStart` | `notifyBeforeStart=1d` | Shows the notification about the start earlier, by the given duration. With `off`, the start has no notification. |
+| `notifyBeforeEnd` | `notifyBeforeEnd=on` | Adds a notification about the end of the event: at the end with `on`, or earlier, by the given duration. |
+| `priority` | `priority=high` | How much attention the notification asks for: `low`, `medium` or `high`. See _Priority_ below. |
 | `snooze` | `snooze=30m` | The duration that the _Snooze_ button suggests. Without it, the _Default snooze_ from the settings is suggested. |
 | `askForReschedule` | `askForReschedule` | Asks for a new date after you press _Dismiss_. See _Moving a reminder to a new date_ below. |
 | `RRULE:` | `RRULE:FREQ=WEEKLY` | Repeats the reminder. See _Repeating reminders_ below. |
@@ -64,26 +66,34 @@ To be reminded at 14:30, with a description:
 To be reminded at 14:00, half an hour before an appointment:
 
 ```
-#reminder="2027-03-16 14:30 notifyInAdvance=30m | Dentist appointment"
+#reminder="2027-03-16 14:30 notifyBeforeStart=30m | Dentist appointment"
 ```
 
 To be reminded at 09:00 on the day before a deadline:
 
 ```
-#reminder="2027-03-20 notifyInAdvance=1d | Send the report"
+#reminder="2027-03-20 notifyBeforeStart=1d | Send the report"
 ```
 
-To be reminded at 09:50 of a meeting from 10:00 to 11:30, with both times in the notification:
+To be reminded at 09:50 of a meeting from 10:00 to 11:30, and again when it ends:
 
 ```
-#reminder="2027-03-16 10:00 -> 11:30 notifyInAdvance=10m"
+#reminder="2027-03-16 10:00 -> 11:30 notifyBeforeStart=10m notifyBeforeEnd=on"
 ```
+
+To be reminded 30 days before the end of a subscription, and not at its start:
+
+```
+#reminder="2027-01-01 -> 2027-12-31 notifyBeforeStart=off notifyBeforeEnd=30d | Renew the subscription"
+```
+
+This reminder shows its notification on 1 December 2027, at 09:00.
 
 To be reminded of a concert on the evening before, and again 90 minutes before:
 
 ```
-#reminder="2027-03-18 20:00 notifyInAdvance=1d | Concert tomorrow evening"
-#reminder="2027-03-18 20:00 notifyInAdvance=1h30m | Leave for the concert"
+#reminder="2027-03-18 20:00 notifyBeforeStart=1d | Concert tomorrow evening"
+#reminder="2027-03-18 20:00 notifyBeforeStart=1h30m | Leave for the concert"
 ```
 
 To be reminded every Monday, Wednesday and Friday at 08:45, with _Snooze_ suggesting 5 minutes:
@@ -95,23 +105,71 @@ To be reminded every Monday, Wednesday and Friday at 08:45, with _Snooze_ sugges
 To be reminded every year on 7 March at 09:00, a week before a birthday:
 
 ```
-#reminder="1990-03-14 RRULE:FREQ=YEARLY notifyInAdvance=7d | Buy a gift for John"
+#reminder="1990-03-14 RRULE:FREQ=YEARLY notifyBeforeStart=7d | Buy a gift for John"
 ```
 
 To be reminded 30 days before a domain name expires, and asked for the next expiration date after _Dismiss_:
 
 ```
-#reminder="2027-06-30 notifyInAdvance=30d askForReschedule | Renew the domain name"
+#reminder="2027-06-30 notifyBeforeStart=30d askForReschedule | Renew the domain name"
+```
+
+To be reminded with a toast that stays on the screen until you close it:
+
+```
+#reminder="2027-03-16 08:00 priority=high | Take the medication"
 ```
 
 To put a word before the title of the notification, add the `#notificationGroup` label. On a note titled “Electricity”, these labels show the notification _Bills: Electricity_ on 22 March, at 09:00:
 
 ```
-#reminder="2027-03-25 notifyInAdvance=3d | Pay the electricity bill"
+#reminder="2027-03-25 notifyBeforeStart=3d | Pay the electricity bill"
 #notificationGroup=Bills
 ```
 
 To give the same group to all the notes under a parent note, add `#notificationGroup(inheritable)=Bills` to the parent instead.
+
+## Notifications for the start and the end
+
+One reminder can show two notifications for an event: one about its start and one about its end. The `notifyBeforeStart` and `notifyBeforeEnd` options take the same values:
+
+| Value | Notification |
+| --- | --- |
+| `on` | At the start of the event, or at its end. |
+| A duration, such as `10m` or `1d` | Earlier, by that duration. |
+| `off` | No notification. |
+
+Without `notifyBeforeStart`, the notification about the start comes at the start of the event. The end has no notification unless you add `notifyBeforeEnd`. If both options are `off`, the reminder shows no notification.
+
+`notifyBeforeEnd` works only for an event that has an end: the part after the arrow, or the `#endDate` or `#endTime` label of a calendar event. For an event without an end, Trilium ignores this option. When the start has no time, the event needs an end date after its start date, and Trilium doesn't use a time in the end. It then counts the notification about the end from 09:00 on the last day of the event, the time at which a reminder without a time is shown.
+
+Without a description, the text of a notification says what it is about:
+
+| The reminder notifies about | Notification | Text |
+| --- | --- | --- |
+| The start only | About the start | _Scheduled for Mar 16, 2027, 10:00 AM._ |
+| The start and the end | About the start | _Starts at Mar 16, 2027, 10:00 AM._ |
+| The start and the end, or the end only | About the end | _Ends at Mar 16, 2027, 11:30 AM._ |
+
+When the reminder has no time, the text has the date only, such as _Ends on Dec 31, 2027._ The format of the date follows <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Language & Region_ → _Date & number format_.
+
+With a description, a reminder that notifies only about the start shows the description alone. If the reminder also notifies about the end, each notification shows the text from the table first, and then the description, so that you can tell the two notifications apart.
+
+## Priority
+
+The `priority` option sets how much attention the notifications of a reminder ask for:
+
+| Priority | Notification |
+| --- | --- |
+| `low` | Appears only in the notification panel, without a toast and without a sound. |
+| `medium` | Shows a toast for 10 seconds, with a sound. This is the default. |
+| `high` | Shows a toast that stays on the screen until you close it. |
+
+Enabled notification channels forward the notifications of a reminder whatever its priority, for example by email. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
+
+The priority is the same for both notifications of a reminder, the one about the start and the one about the end.
+
+If you change the priority while a notification of the reminder is waiting for an answer, that notification keeps its priority. The new priority applies from the next notification of the reminder.
 
 ## Repeating reminders
 
@@ -148,7 +206,9 @@ The options of such a reminder are labels of their own:
 
 | Label | Description |
 | --- | --- |
-| `#reminder:notifyInAdvance` | Shows the notification earlier, such as `1d` for one day before. To be reminded more than once, add this label several times, such as `7d` and `0m` for a week before and at the start. |
+| `#reminder:notifyBeforeStart` | When the notification about the start comes: `on` for the start itself, a duration such as `1d` for one day before, or `off` for no notification. To be notified more than once, add this label several times, such as `7d` and `on` for a week before and at the start. |
+| `#reminder:notifyBeforeEnd` | Adds a notification about the end of the event: `on` for the end itself, or a duration before it. This label can also be added several times. |
+| `#reminder:priority` | The priority of the notifications: `low`, `medium` or `high`. |
 | `#reminder:snooze` | The duration that the _Snooze_ button suggests. |
 | `#reminder:askForReschedule` | Asks for a new date after you press _Dismiss_. The new date moves the event. |
 | `#reminder:description` | The text of the notification. |
@@ -159,7 +219,7 @@ To make every event of a calendar remind, add the labels to the calendar note an
 
 ```
 #reminder(inheritable)
-#reminder:notifyInAdvance(inheritable)=1d
+#reminder:notifyBeforeStart(inheritable)=1d
 #notificationGroup(inheritable)=Birthday
 ```
 
@@ -168,6 +228,8 @@ An event “John Smith” on 14 March that repeats every year then shows the not
 Events that are already over when you add `#reminder` don't remind, so adding it to an existing calendar doesn't show notifications for its past events.
 
 To stop a single event from reminding, add `#reminder=off` to its note.
+
+To skip only one of the two notifications of a single event, add `#reminder:notifyBeforeStart=off` or `#reminder:notifyBeforeEnd=off` to its note. An `off` label takes effect wherever it is: if the calendar has one, a duration on the note of the event doesn't enable that notification again.
 
 ## When a reminder is due
 
@@ -178,7 +240,9 @@ When a reminder is due, its notification shows the title of the note and the des
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
 
-Other programs can also answer reminders, see <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.
+If a reminder notifies about the start and about the end, it shows two notifications. Each of them has its own buttons, and answering one of them doesn't answer the other.
+
+Other programs can also answer reminders, see <a class="reference-link" href="../../Advanced%20Usage/ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.
 
 To open the note, click the notification. This doesn't answer the reminder, so the notification keeps its buttons.
 
@@ -190,25 +254,27 @@ For a protected note, the notification hides the title of the note and the descr
 
 With the `askForReschedule` option, Trilium asks for a new date after you press _Dismiss_. Enter the date as in the label, such as `2028-06-30`, with a time if needed. Trilium writes the new date into the label, and the reminder comes again at that date. To leave the reminder dismissed, close the prompt instead.
 
+When a reminder notifies about the start and about the end, Trilium asks for the new date only after you dismiss the notification that is scheduled last. This is usually the notification about the end. Snoozing a notification doesn't change which one asks. The new date is the new start of the event, and the end moves by the same amount. The other notification doesn't come back if it is snoozed at that time, because the new date makes the reminder a new one.
+
 If the reminder can't be moved to that date, Trilium says so and asks for another one. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Keeping the date that the prompt shows leaves the reminder dismissed, the same as closing the prompt.
 
 This is useful for keeping track of expiration dates, such as those of a domain name or of a document like a passport. When the reminder comes, renew it, and then press _Dismiss_. The prompt asks you for the new expiration date, so you don't have to edit the note yourself.
 
-For a calendar event, the new date moves the event too, with the other reminders that use its date. A repeating reminder doesn't ask for a new date, since its next date is already set.
+For a calendar event, the new date moves the event too, with the other reminders that use its date. A repeating reminder doesn't ask for a new date, because its next date is already set.
 
 If other notes use the dates of the calendar event, _Dismiss_ doesn't ask for a new date, because the new date would move those notes too. This is the case when the event has child notes and keeps its dates in inheritable labels, or when another note uses the event with the `template` or `inherit` relation. To move the event and those notes, change its dates in the calendar or in its attributes.
 
 ### Reminders that came due while Trilium was closed
 
-If Trilium was closed, or the computer was asleep, when a reminder came due, the reminder is shown the next time you open Trilium. Instead of a toast and a sound for each of them, a single toast says how many reminders are waiting. For a repeating reminder, only the latest date is shown.
+If Trilium was closed, or the computer was asleep, when a reminder came due, the reminder is shown the next time you open Trilium. Instead of a toast and a sound for each of them, a single toast says how many reminders are waiting. This toast doesn't count the reminders with the `low` priority. For a repeating reminder, only the latest date is shown.
 
-If you use a sync server, you can set up notification channels on it, so that reminders reach you by email, or as push notifications on your phone through a webhook, even while Trilium is closed on your devices. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
+If you use a sync server, you can configure notification channels on it. The channels forward all the reminders, for example by email, or as push notifications on your phone through a webhook, even while Trilium is closed on your devices. For more information, see <a class="reference-link" href="Notification%20channels.md">Notification channels</a>.
 
 A reminder that you add after its notification time appears in the notification panel right away, as long as the event hasn't started yet, or hasn't ended, if it has an end. For a reminder without a time, this works until the end of its day. For example, a reminder one day before an event that starts in a few hours appears at once.
 
 ## Changing or removing a reminder
 
-Trilium treats a reminder as a new one when you change its date, its time, its repetition or its advance notice, so an earlier _Snooze_ or _Dismiss_ no longer applies to it. If the old reminder was waiting for an answer, its notification is replaced by an entry that says _This reminder changed_.
+Trilium treats a reminder as a new one when you change its date, its time, its repetition, or the time of its notification with `notifyBeforeStart` or `notifyBeforeEnd`. An earlier _Snooze_ or _Dismiss_ then no longer applies to it. For the notification about the end, this also happens when you change the end of the event. If the old reminder was waiting for an answer, its notification is replaced by an entry that says _This reminder changed_.
 
 The same entry appears when you remove a reminder, archive its note, or change the time zone in the settings.
 
@@ -232,13 +298,13 @@ const reminder = api.createReminder(api.currentNote.noteId, {
     startDate: "2027-03-16",
     startTime: "14:30",
     description: "Dentist appointment",
-    notifyInAdvanceMinutes: 30
+    notifyBeforeStartMinutes: 30
 });
 
 api.log("Created: " + reminder.definition);
 ```
 
-The note gets the label `#reminder="2027-03-16 14:30 notifyInAdvance=30m | Dentist appointment"`. If the note already has a reminder with the same date, time, repetition and advance notice, that reminder is changed instead of adding a second one.
+The note gets the label `#reminder="2027-03-16 14:30 notifyBeforeStart=30m | Dentist appointment"`. If the note already has a reminder with the same date, time and repetition that notifies at one of the same times, that reminder is changed instead of adding a second one.
 
 The fields of a reminder are:
 
@@ -249,7 +315,9 @@ The fields of a reminder are:
 | `endDate`, `endTime` | The end of the event. |
 | `recurrence` | The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. |
 | `description` | The text of the notification. |
-| `notifyInAdvanceMinutes` | How many minutes earlier the notification comes. 1,440 minutes are one day, so `1440` means the same time on the day before. |
+| `notifyBeforeStartMinutes` | How many minutes before the start the notification comes. The default is `0`, the start itself. `false` skips this notification. 1,440 minutes are one day, so `1440` means the same time on the day before. |
+| `notifyBeforeEndMinutes` | How many minutes before the end the notification about the end comes, with `0` for the end itself. The default is `false`, which means no notification about the end. The reminder needs an end. |
+| `priority` | `"low"`, `"medium"` or `"high"`. The default is `"medium"`. |
 | `snoozeMinutes` | How many minutes the _Snooze_ button suggests. |
 | `askForReschedule` | `true` to ask for a new date after _Dismiss_. |
 | `trackOngoingProgress` | It has no effect yet. A later version of Trilium will use it. |
@@ -265,10 +333,10 @@ for (const reminder of reminders) {
 }
 ```
 
-The range is written the same way as `note.reminder` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. The options are:
+The range is written the same way as `note.reminder` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. A reminder that notifies about the start and about the end appears twice, once for each notification. The `notifyBefore` field of a result is `"start"` or `"end"`. The options are:
 
 *   `includeDismissed: true` also returns a date that was already dismissed.
-*   `includeAdvanceNotification: true` also finds a reminder at the time of its notification, which is earlier than its date when it has `notifyInAdvanceMinutes`.
+*   `includeAdvanceNotification: true` also finds a reminder at the calculated time of its notification: the start minus `notifyBeforeStartMinutes`, or the end minus `notifyBeforeEndMinutes`.
 *   `startsAfter` returns, for each reminder, the first date that starts after the given time. For example, `startsAfter: "NOW"` returns the next date of each reminder, and skips an event that has already started. `NOW` and `TODAY` follow the clock of the device that runs the script, which is the server when you open Trilium in a browser from a server.
 
 To remove every reminder of the current note from a backend script:
@@ -301,11 +369,11 @@ To change the settings of reminders, go to <a class="reference-link" href="../UI
 *   _All-day reminders_: the time at which a reminder without a time is shown. The default is 09:00.
 *   _Default snooze_: the duration that the _Snooze_ button suggests, when the reminder doesn't set its own. The default is 10 minutes.
 
-To turn off all reminders, turn off _Reminders_ in the _Notification categories_ card. When you turn it on again, the reminders that came due meanwhile appear in the notification panel.
+To disable all reminders, disable _Reminders_ in the _Notification categories_ card. When you enable it again, the reminders that came due meanwhile appear in the notification panel.
 
 ## Reminders in the AI chat
 
-When _Note access_ is on, you can ask the AI chat to remind you of something, to list your reminders, to snooze or dismiss the reminders that wait, or to remove a reminder. Before each change, the chat asks for your approval, unless its permission mode lets the change run without asking. For more information, see <a class="reference-link" href="../../AI.md">AI</a>.
+When _Note access_ is on, you can ask the AI chat to remind you of something, to list your reminders, to snooze or dismiss the reminders that wait, or to remove a reminder. You can also ask for a notification at the end of an event, or for a priority. Before each change, the chat asks for your approval, unless its permission mode lets the change run without asking. For more information, see <a class="reference-link" href="../../AI.md">AI</a>.
 
 For a calendar event, the AI tells two kinds of requests apart:
 
@@ -321,10 +389,10 @@ Anything that can add labels to your notes can also add reminders, such as a scr
 *   An import with _Safe import_ on saves the reminder labels of the archive as disabled, with the `disabled:` prefix, such as `#disabled:reminder` (see <a class="reference-link" href="../Active%20content.md">Active content</a>). However, notes imported into a calendar that reminds will remind like its other events.
 *   A reminder label that an AI model sets as an attribute is also saved as disabled. To create or remove a reminder, the AI uses its reminder tools instead, as described in _Reminders in the AI chat_ above.
 
-To turn on a disabled reminder, edit its label and remove the `disabled:` prefix.
+To enable a disabled reminder, edit its label and remove the `disabled:` prefix.
 
 ## Limitations
 
 *   Reminders are shown inside Trilium, not as notifications of the operating system. On the mobile app, they are shown only while the app is open.
-*   Up to 100 reminders can wait for an answer in the notification panel at the same time, including the snoozed ones. This doesn't limit how many reminders you can create. When more are due, Trilium shows the notification _More reminders are due_. To see the others, dismiss some of the reminders in the panel.
+*   Up to 100 reminders can wait for an answer in the notification panel at the same time, including the snoozed ones. A reminder that notifies about the start and about the end counts twice while both of its notifications wait. This doesn't limit how many reminders you can create. When more are due, Trilium shows the notification _More reminders are due_. To see the others, dismiss some of the reminders in the panel.
 *   [Archived notes](../Notes/Archived%20Notes.md) and [templates](../../Advanced%20Usage/Templates.md) with the `#template` label don't remind.

@@ -15,7 +15,8 @@ const BIRTHDAY: ReminderKeyInput = {
     anchorId: null,
     start: "2026-12-14T09:00",
     recurrence: "RRULE:FREQ=WEEKLY",
-    leadTime: { days: 1, minutes: 0 }
+    leadTime: { days: 1, minutes: 0 },
+    end: null
 };
 
 describe("the identity of a reminder", () => {
@@ -69,5 +70,31 @@ describe("the identity of a reminder", () => {
         expect(hour).not.toBe(key);
         expect(getReminderKey({ ...BIRTHDAY, recurrence: "" }))
             .toBe(getReminderKey({ ...BIRTHDAY, recurrence: null }));
+    });
+
+    it("gives the key of a notification about the end fixed values, apart from the start", () => {
+        const meeting: ReminderKeyInput = {
+            anchorId: null, start: "2027-03-16T10:00", recurrence: null,
+            leadTime: { days: 0, minutes: 0 }, end: "2027-03-16T11:30"
+        };
+        expect(getReminderKey(meeting)).toBe("9MjwJ3tk1lDC");
+        expect(getReminderKey({ ...BIRTHDAY, end: "2026-12-14T10:00" })).toBe("HTXXopNQJpWE");
+        expect(getReminderKey({
+            anchorId: null, start: "2027-01-01", recurrence: null,
+            leadTime: { days: 30, minutes: 0 }, end: "2027-12-31"
+        })).toBe("1I1UqiwnmF41");
+
+        // Another end gives another key of the end; the start passes no end and keeps its key.
+        expect(getReminderKey({ ...meeting, end: "2027-03-16T12:00" })).not.toBe("9MjwJ3tk1lDC");
+        expect(getReminderKey({ ...meeting, end: null })).not.toBe("9MjwJ3tk1lDC");
+        expect(getReminderKey({ ...BIRTHDAY, end: null })).toBe("Ti1BW4YRgX2k");
+    });
+
+    it("gives fixed attribute IDs to the records of the two edges", () => {
+        expect([
+            getActivationAttributeId("johnSmith001", "start", true),
+            getActivationAttributeId("johnSmith001", "end", false),
+            getActivationAttributeId("johnSmith001", "longhand", true)
+        ]).toEqual([ "g0GQB3mCVxmMG4buTUK6", "RRTSXXpYXKp8c1FRXOJX", "yk6TbAwluyhq8PmPaUka" ]);
     });
 });

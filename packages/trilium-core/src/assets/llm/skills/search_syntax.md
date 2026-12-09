@@ -38,7 +38,7 @@ Access via `note.` prefix: noteId, title, type, mime, content, rawContent, dateC
 - `note.reminder = TODAY -> TODAY+6` — a range of dates, both ends included; `→` also works as the arrow, and both ends take NOW+-seconds, TODAY+-days, MONTH+-months, YEAR+-years
 - `note.reminder = 2027-03-16 22:00 -> 02:00` — an end with a time alone is on the date of the start, or on the next day when it comes before the start
 - `#todo and not(note.reminder = TODAY)` — to leave dates out, put `not()` AFTER another condition: a query that starts with `not(` is read as full text
-- Only `=` works with `note.reminder`; another operator or a date that cannot be read finds no notes and reports an error. A repeating reminder matches on each of its dates, and one with `notifyInAdvance` also at its date and time minus the advance notice
+- Only `=` works with `note.reminder`; another operator or a date that cannot be read finds no notes and reports an error. A repeating reminder matches on each of its dates, and a reminder also matches at the calculated time of each of its notifications: its start minus `notifyBeforeStart`, and its end minus `notifyBeforeEnd`, on the clock
 
 ## Boolean logic
 - AND: `#book AND #fantasy` (implicit between adjacent expressions)

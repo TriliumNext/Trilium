@@ -61,11 +61,14 @@ describe("the labels of reminders", () => {
             .filter((attr) => attr.type === "label")
             .map((attr) => [ attr.name, attr ]));
 
-        expect(REMINDER_GRANT_LABELS).toHaveLength(7);
+        expect(REMINDER_GRANT_LABELS).toHaveLength(10);
         expect(REMINDER_SERVICE_LABELS).toHaveLength(3);
         for (const name of REMINDER_GRANT_LABELS) {
             expect(labels.get(name)?.isDangerous, name).toBe(true);
         }
+        expect(REMINDER_GRANT_LABELS).toEqual(expect.arrayContaining([ "reminder:notifyBeforeStart",
+            "reminder:notifyBeforeEnd", "reminder:priority", "reminder:notifyInAdvance" ]));
+        expect(labels.get("reminder:priority")?.selectOptions).toEqual([ "low", "medium", "high" ]);
         for (const name of REMINDER_SERVICE_LABELS) {
             expect(labels.has(name), name).toBe(true);
             expect(labels.get(name)?.isDangerous, name).toBeUndefined();

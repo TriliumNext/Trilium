@@ -2,6 +2,7 @@ import { cls, getLog, notifications, reminders } from "@triliumnext/core";
 import { findReminders } from "@triliumnext/core/src/services/reminders/api.js";
 import ReminderComparisonExp from "@triliumnext/core/src/services/search/expressions/reminder_comparison.js";
 import type { Application } from "express";
+import { load } from "js-yaml";
 import supertest from "supertest";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -26,7 +27,7 @@ describe("etapi/reminders", () => {
         reminders.setReminderService(null);
 
         // A program creates a reminder by writing its label.
-        dentistId = await createReminderNote("2031-03-16 14:30 notifyInAdvance=30m | Dentist");
+        dentistId = await createReminderNote("2031-03-16 14:30 notifyBeforeStart=30m | Dentist");
         dailyId = await createReminderNote("2031-03-10 09:00 RRULE:FREQ=DAILY");
     });
 
@@ -41,13 +42,14 @@ describe("etapi/reminders", () => {
         const ours = ofOurNotes(response.body.results);
         expect(ours).toEqual([
             { noteId: dailyId, definition: `reminder:${dailyId}@2031-03-10 09:00 RRULE:FREQ=DAILY`,
-                startDate: "2031-03-10", startTime: "09:00", recurrence: "RRULE:FREQ=DAILY",
+                notifyBefore: "start", startDate: "2031-03-10", startTime: "09:00", recurrence: "RRULE:FREQ=DAILY",
                 occurrence: { date: "2031-03-16", time: "09:00", notifyDate: "2031-03-16",
                     notifyTime: "09:00", isDismissed: false } },
             { noteId: dentistId,
-                definition: `reminder:${dentistId}@2031-03-16 14:30 notifyInAdvance=30m | Dentist`,
-                startDate: "2031-03-16", startTime: "14:30", description: "Dentist",
-                notifyInAdvanceMinutes: 30, occurrence: { date: "2031-03-16", time: "14:30",
+                definition: `reminder:${dentistId}@2031-03-16 14:30 notifyBeforeStart=30m | Dentist`,
+                notifyBefore: "start", startDate: "2031-03-16", startTime: "14:30",
+                description: "Dentist", notifyBeforeStartMinutes: 30,
+                occurrence: { date: "2031-03-16", time: "14:30",
                     notifyDate: "2031-03-16", notifyTime: "14:00", isDismissed: false } }
         ]);
 
@@ -62,6 +64,39 @@ describe("etapi/reminders", () => {
         expect(ofOurNotes(ordered.body.results).map(({ occurrence }) => occurrence?.date))
             .toEqual([ "2031-03-17" ]);
     });
+
+    it("gives a reminder of both notifications as two results, with the fields of the schema",
+        async () => {
+            const value = "2031-04-16 10:00 -> 11:30 notifyBeforeEnd=10m priority=high | Review";
+            const reviewId = await createReminderNote(value);
+            const response = await query({ range: "2031-04-16" }).expect(200);
+            const review = response.body.results.filter(({ noteId }: { noteId: string }) =>
+                noteId === reviewId);
+            const fields = { noteId: reviewId, definition: `reminder:${reviewId}@${value}`,
+                startDate: "2031-04-16", startTime: "10:00", endTime: "11:30",
+                description: "Review", notifyBeforeEndMinutes: 10, priority: "high" };
+            expect(review).toEqual([
+                { ...fields, notifyBefore: "start", occurrence: { date: "2031-04-16",
+                    time: "10:00", notifyDate: "2031-04-16", notifyTime: "10:00",
+                    isDismissed: false } },
+                { ...fields, notifyBefore: "end", occurrence: { date: "2031-04-16",
+                    time: "10:00", notifyDate: "2031-04-16", notifyTime: "11:20",
+                    isDismissed: false } }
+            ]);
+
+            const yaml = (await supertest(app).get("/etapi/etapi.openapi.yaml").expect(200)).text;
+            const schemas = (load(yaml) as {
+                components: { schemas: Record<string, { required: string[];
+                    properties: Record<string, unknown> }> };
+            }).components.schemas;
+            for (const result of review) {
+                const keys = Object.keys(result);
+                expect(keys.filter((key) => !(key in schemas.Reminder.properties))).toEqual([]);
+                expect(schemas.Reminder.required.filter((key) => !keys.includes(key))).toEqual([]);
+                expect(Object.keys(result.occurrence)
+                    .filter((key) => !(key in schemas.ReminderOccurrence.properties))).toEqual([]);
+            }
+        });
 
     it("refuses a range that is missing or does not read, and a wrong parameter", async () => {
         const cases: [ Record<string, string>, string ][] = [

@@ -961,7 +961,7 @@ Trilium does the same work for the rows of a push as for the rows that it pulls:
 *   **Housekeeping.** Trilium removes the generations that a newer or a removed generation covers, and the notifications whose note was deleted. It keeps at most 200 standard notifications. It runs when no batch of changes has arrived for 10 seconds, at the latest 2 minutes after the first one. It also runs when Trilium starts, and every hour.
 *   **Protected notes.** Trilium rewrites a notification about a protected note, or with a `sensitive` mark, whose `isSensitive` is `0`. It removes the title, the description, the progress label, the captions of the buttons and the parameters of the link. It then sets `isSensitive` to `1`, and writes a `sensitive` mark. Trilium also writes a `sensitive` mark for a notification whose `isSensitive` is `1`.
 *   **Toasts.** Trilium shows a toast in its open windows for a pending `medium` or `high` notification, raised during the last 10 minutes.
-*   **Notification channels.** The enabled notification channels can forward a `high` notification, up to 23 hours after its `raisedAt`. A channel waits for its grace time first, 5 minutes by default. If the notification has a seen or read mark when the grace time ends, the channel doesn't send it.
+*   **Notification channels.** The enabled notification channels can forward a `high` notification, or a `persistent` one of the category `reminder` at any level, up to 23 hours after its `raisedAt`. A channel waits for its grace time first, 5 minutes by default. If the notification has a seen or read mark when the grace time ends, the channel doesn't send it.
 
 The housekeeping and the rewrite write changes, which the client pulls at its next sync.
 
@@ -981,6 +981,7 @@ Two things differ from that page:
 ## See also
 
 *   <a class="reference-link" href="../../Interoperability/Interacting%20with%20notifications%20at%20the%20database%20level.md">Interacting with notifications at the database level</a>, for the tables, the keys, the hashes and the rules of a raise.
+*   <a class="reference-link" href="Reminders%20in%20the%20sync%20protocol.md">Reminders in the sync protocol</a>, for the cards of reminders and the labels of their answers.
 *   <a class="reference-link" href="../Synchronisation.md">Synchronisation</a>, for the sync protocol.
 *   <a class="reference-link" href="Sync%20client%20code.md">Sync client code</a>, for the code of the rest of a sync client.
 *   <a class="reference-link" href="Content%20hashing.md">Content hashing</a> and <a class="reference-link" href="Entity%20change%20tombstones.md">Entity change tombstones</a>.

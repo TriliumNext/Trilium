@@ -1,3 +1,4 @@
+import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { EVENT_DATE_FIXTURES } from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import {
@@ -18,6 +19,8 @@ import { describe, expect, it } from "vitest";
 
 import {
     findOccurrenceInRange,
+    getAnchorOffset,
+    getDueTime,
     getReminderSchedule,
     matchesRange,
     type OccurrenceQuery,
@@ -158,7 +161,7 @@ describe("getReminderSchedule", () => {
                 const { start, end, isAllDay } = checked.times;
                 const event: ScheduleDefinition = {
                     start, end, isAllDay, rule: null, lastOccurrence: start,
-                    leadTime: { days: 0, minutes: 0 }
+                    leadTime: { days: 0, minutes: 0 }, edge: "start"
                 };
                 const timeOfDay = isAllDay ? ALL_DAY_TIME : 0;
                 const drawnStart = zone.toInstant(local(fixture.start) + timeOfDay);
@@ -221,6 +224,91 @@ describe("getReminderSchedule", () => {
             "2026-12-15T09:00 @ 2026-12-15T07:00:00.000Z",
             "2026-12-16T09:00 @ 2026-12-16T07:00:00.000Z"
         ]);
+    });
+});
+
+describe("getAnchorOffset", () => {
+    it("counts from the start, the end, or the all-day time of the first or the last day", () => {
+        const offsetOf = (reminder: ScheduleDefinition) => getAnchorOffset(reminder, ALL_DAY_TIME);
+        expect(offsetOf(definition("2027-03-16T10:00", { end: "2027-03-16T11:30" }))).toBe(0);
+        expect(offsetOf(definition("2027-03-16T10:00", { end: "2027-03-16T11:30", edge: "end" })))
+            .toBe(90);
+        expect(offsetOf(definition("2027-03-16"))).toBe(ALL_DAY_TIME);
+        expect(offsetOf(definition("2027-03-16", { end: "2027-03-19", edge: "end" })))
+            .toBe(2 * MINUTES_PER_DAY + ALL_DAY_TIME);
+        expect(offsetOf(definition("2027-03-16T10:00", { edge: "end" }))).toBe(0);
+    });
+});
+
+describe("the notification about the end", () => {
+    describe.each([ "Europe/Bucharest", "America/New_York" ])("in %s", (zoneName) => {
+        const zone = zoneOf(zoneName);
+        const at = (text: string) => new Date(zone.toInstant(local(text))).toISOString();
+        const dueOf = (reminder: ScheduleDefinition, occurrence: string) => new Date(getDueTime(
+            reminder, local(occurrence), { zone, allDayTime: ALL_DAY_TIME })).toISOString();
+        const meeting = definition("2027-03-16T10:00", { end: "2027-03-16T11:30", edge: "end" });
+
+        it("is due at the end minus the lead time, the time at which the schedule raises it", () => {
+            expect(dueOf(meeting, "2027-03-16T10:00")).toBe(at("2027-03-16T11:30"));
+            expect(describeSchedule(schedule(meeting, zone, { now: at("2027-03-16T11:29") })))
+                .toEqual([ "none", at("2027-03-16T11:30") ]);
+            expect(describeSchedule(schedule(meeting, zone, { now: at("2027-03-16T11:30") })))
+                .toEqual([ `2027-03-16T10:00 @ ${at("2027-03-16T11:30")}`, "none" ]);
+
+            const early = definition("2027-03-16T10:00",
+                { end: "2027-03-16T11:30", edge: "end", lead: "10m" });
+            expect(dueOf(early, "2027-03-16T10:00")).toBe(at("2027-03-16T11:20"));
+            const night = definition("2027-03-16T23:00", { end: "2027-03-17T01:00", edge: "end" });
+            expect(dueOf(night, "2027-03-16T23:00")).toBe(at("2027-03-17T01:00"));
+            expect(dueOf({ ...meeting, edge: "start" }, "2027-03-16T10:00"))
+                .toBe(at("2027-03-16T10:00"));
+        });
+
+        it("is due at the all-day time of the last day of an event without times", () => {
+            const range = definition("2027-03-16", { end: "2027-03-19", edge: "end" });
+            expect(dueOf(range, "2027-03-16")).toBe(at("2027-03-18T09:00"));
+            // An end time after the last day moves nothing; one day more does.
+            const endTime = definition("2027-03-16", { end: "2027-03-19T17:00", edge: "end" });
+            expect(dueOf(endTime, "2027-03-16")).toBe(at("2027-03-18T09:00"));
+            const longer = definition("2027-03-16", { end: "2027-03-20", edge: "end" });
+            expect(dueOf(longer, "2027-03-16")).toBe(at("2027-03-19T09:00"));
+
+            const subscription = definition("2027-01-01",
+                { end: "2028-01-01", edge: "end", lead: "30d" });
+            expect(dueOf(subscription, "2027-01-01")).toBe(at("2027-12-01T09:00"));
+        });
+
+        it("raises the card of a label written during the event, and none after it", () => {
+            const now = at("2027-03-16T11:40");
+            expect(describeSchedule(schedule(meeting, zone,
+                { now, effectiveSince: at("2027-03-16T11:00") })))
+                .toEqual([ `2027-03-16T10:00 @ ${at("2027-03-16T11:30")}`, "none" ]);
+            expect(describeSchedule(schedule(meeting, zone,
+                { now, effectiveSince: at("2027-03-16T11:35") })))
+                .toEqual([ "none", "none" ]);
+        });
+
+        it("gives the latest due occurrence of a repeating event, also one due before its start", () => {
+            const daily = definition("2027-03-16T10:00",
+                { end: "2027-03-16T11:00", rule: "RRULE:FREQ=DAILY", edge: "end" });
+            expect(describeSchedule(schedule(daily, zone, { now: at("2027-03-18T10:30") })))
+                .toEqual([ `2027-03-17T10:00 @ ${at("2027-03-17T11:00")}`, at("2027-03-18T11:00") ]);
+
+            const before = definition("2027-03-16T10:00",
+                { end: "2027-03-16T11:00", rule: "RRULE:FREQ=DAILY", edge: "end", lead: "2h" });
+            expect(describeSchedule(schedule(before, zone, { now: at("2027-03-18T09:30") })))
+                .toEqual([ `2027-03-18T10:00 @ ${at("2027-03-18T09:00")}`, at("2027-03-19T09:00") ]);
+        });
+    });
+
+    it("counts the days of a lead time on the local clock and its hours as real time", () => {
+        // Bucharest moves its clock from 03:00 to 04:00 on 28 March 2027.
+        const dueOf = (lead: string) => new Date(getDueTime(
+            definition("2027-03-20", { end: "2027-03-29", edge: "end", lead }),
+            local("2027-03-20"), { zone: BUCHAREST, allDayTime: ALL_DAY_TIME })).toISOString();
+        expect(dueOf("0m")).toBe("2027-03-28T06:00:00.000Z");
+        expect(dueOf("1d")).toBe("2027-03-27T07:00:00.000Z");
+        expect(dueOf("24h")).toBe("2027-03-27T06:00:00.000Z");
     });
 });
 
@@ -411,7 +499,8 @@ describe("matchesRange", () => {
                     reads++;
                     return Infinity;
                 },
-                leadTime: { days: 0, minutes: 0 }
+                leadTime: { days: 0, minutes: 0 },
+                edge: "start"
             };
             expect(matchesRange(reminder, ALL_DAY_TIME, rangeOf("2027-01"))).toBe(true);
             expect(findOccurrenceInRange(reminder, ALL_DAY_TIME, rangeOf("2027-01"),
@@ -450,6 +539,32 @@ describe("findOccurrenceInRange", () => {
             { byAdvanceTime: false, cutoff: local("2027-03-16T09:01") })).toBeNull();
         expect(find(definition("2027-03-20", { lead: "1d" }), "2027-03-19", byBoth))
             .toBe("2027-03-20");
+    });
+
+    it("finds a notification about the end by its advance time, with a lead time or without", () => {
+        const meeting = definition("2027-03-16T10:00", { end: "2027-03-16T11:30", edge: "end" });
+        expect(find(meeting, "2027-03-16T11:30", byBoth)).toBe("2027-03-16T10:00");
+        expect(find(meeting, "2027-03-16T11:30", bySpan)).toBeNull();
+        expect(find({ ...meeting, edge: "start" }, "2027-03-16T11:30", byBoth)).toBeNull();
+
+        const early = definition("2027-03-16T10:00",
+            { end: "2027-03-16T11:30", edge: "end", lead: "3h" });
+        expect(find(early, "2027-03-16T08:30", byBoth)).toBe("2027-03-16T10:00");
+        expect(find(early, "2027-03-16T08:30", bySpan)).toBeNull();
+
+        const range = definition("2027-03-16", { end: "2027-03-19", edge: "end", lead: "5d" });
+        expect(find(range, "2027-03-13", byBoth)).toBe("2027-03-16");
+        expect(find(range, "2027-03-19", byBoth)).toBeNull();
+    });
+
+    it("finds the advance time on the wall clock, where the due time counts real minutes", () => {
+        // In Bucharest, 03:00 to 04:00 on 28 March 2027 does not exist.
+        const early = definition("2027-03-28T04:30",
+            { end: "2027-03-28T05:30", edge: "end", lead: "3h" });
+        expect(find(early, "2027-03-28T02:30", byBoth)).toBe("2027-03-28T04:30");
+        expect(getDueTime(early, local("2027-03-28T04:30"),
+            { zone: BUCHAREST, allDayTime: ALL_DAY_TIME }))
+            .toBe(BUCHAREST.toInstant(local("2027-03-28T01:30")));
     });
 
     it("leaves out a candidate past the end of its series", () => {
@@ -495,6 +610,7 @@ interface DefinitionOptions {
     rule?: string;
     end?: string;
     lead?: string;
+    edge?: ReminderEdge;
 }
 
 interface ScheduleOptions {
@@ -505,7 +621,7 @@ interface ScheduleOptions {
 
 /** A definition as the service builds it: a whole day ends at the next midnight. */
 function definition(
-    start: string, { rule, end, lead = "0m" }: DefinitionOptions = {}
+    start: string, { rule, end, lead = "0m", edge = "start" }: DefinitionOptions = {}
 ): ScheduleDefinition {
     const startTime = local(start);
     const isAllDay = !start.includes("T");
@@ -525,7 +641,8 @@ function definition(
         end: endTime,
         rule: simpleRule,
         lastOccurrence: simpleRule ? getLastOccurrence(simpleRule, startTime) : startTime,
-        leadTime
+        leadTime,
+        edge
     };
 }
 

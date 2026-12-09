@@ -100,9 +100,17 @@ export function getNotificationMessage(
     return markBidiControls(description ? `${title}\n\n${description}` : title);
 }
 
-/** The icon of a notification: its own, or the one of its category. */
-export function getNotificationIcon(notification: ShownNotification) {
-    return notification.icon ?? getCategoryIcon(getCategory(notification));
+/**
+ * The icon of a notification: its own, the icon of the note that it refers to, or the icon of its
+ * category.
+ *
+ * @param noteIcon the icon of the note that the notification refers to, from froca.
+ */
+export function getNotificationIcon(
+    notification: ShownNotification,
+    noteIcon: string | undefined
+) {
+    return notification.icon ?? noteIcon ?? getCategoryIcon(getCategory(notification));
 }
 
 /** The icon of a category, or the general one for a category that this client does not know. */
@@ -122,9 +130,10 @@ export function getActionCaption(action: NotificationAction, index: number) {
 }
 
 /**
- * What a surface shows of a notification in a text scope: the text, with the title of its note,
- * which froca loads, the icon, the buttons with their refs and captions, and whether a click does
- * something. The text has no hint: a surface adds its own where `isPrivateTextHidden` is set.
+ * What a surface shows of a notification in a text scope: the text and the icon, with the title and
+ * the icon of its note, which froca loads, the buttons with their refs and captions, and whether a
+ * click does something. The text has no hint: a surface adds its own where `isPrivateTextHidden` is
+ * set.
  */
 export async function describeNotification(
     notification: ShownNotification,
@@ -142,7 +151,7 @@ export async function describeNotification(
     const revision = notification.type === "transient" ? undefined : notification.revision;
     return {
         ...text,
-        icon: getNotificationIcon(notification),
+        icon: getNotificationIcon(notification, note?.getIcon()),
         actions: actions.map((action, index) => ({
             ref: revision === undefined
                 ? { index, id: action.id }

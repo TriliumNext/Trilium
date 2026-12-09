@@ -6,9 +6,12 @@
  * reminder object of scripts and ETAPI, and the definition that names the labels of a reminder.
  */
 
-import { getReminderMode } from "./shorthand.js";
+import { getReminderMode, type ReminderPriority } from "./shorthand.js";
 
 const DEFINITION_PREFIX = "reminder:";
+
+/** What a notification of a reminder is about: the start or the end of its event. */
+export type ReminderEdge = "start" | "end";
 
 /** `GET /api/reminders/notification/:id`: what the prompts of a card need. */
 export interface ReminderPromptInfo {
@@ -91,6 +94,8 @@ export interface ReminderCardInfo {
     isEntryDate: boolean;
     /** The start, `YYYY-MM-DD [HH:mm]`, left out while this instance lacks the reminder. */
     start?: string;
+    /** What the card is about, left out while this instance lacks the reminder. */
+    notifyBefore?: ReminderEdge;
     /** The reminder zone, in which `occurrence` and `start` are written. */
     zone: string;
 }
@@ -137,7 +142,12 @@ export interface ReminderFields {
     /** One rule line with its `RRULE:` prefix. */
     recurrence?: string;
     description?: string;
-    notifyInAdvanceMinutes?: number;
+    /** Minutes before the start: `0` at the start, the default, and `false` for no notification. */
+    notifyBeforeStartMinutes?: number | false;
+    /** Minutes before the end: `0` at the end, and `false`, the default, for no notification. */
+    notifyBeforeEndMinutes?: number | false;
+    /** The attention level of the notifications, `medium` by default. */
+    priority?: ReminderPriority;
     snoozeMinutes?: number;
     askForReschedule?: boolean;
     trackOngoingProgress?: boolean;
@@ -149,16 +159,25 @@ export interface ReminderOccurrenceInfo {
     date: string;
     /** The start time, `HH:mm`; absent for a reminder without a time. */
     time?: string;
-    /** The date of the advance time: the start, minus the lead time. */
+    /**
+     * The date at which the notification is calculated to come: the start, or the end for a
+     * notification about the end, minus the lead time, on the wall clock.
+     */
     notifyDate: string;
     notifyTime: string;
     /** Whether the last answer of the reminder covers the occurrence. */
     isDismissed: boolean;
 }
 
-/** A reminder of a note. A field that the reminder does not set is absent. */
+/**
+ * One notification of a reminder of a note, about the start or the end. The fields are those of
+ * its label as written, without an option that the reminder ignores; a field at its default is
+ * absent.
+ */
 export interface ReminderInfo extends ReminderFields {
     noteId: string;
+    /** What the notification is about. Read only: `createReminder()` ignores it. */
+    notifyBefore: ReminderEdge;
     /** The labels that define the reminder: see `formatReminderDefinition()`. */
     definition: string;
     /** What a query found; absent in every other result. */
@@ -204,8 +223,10 @@ export interface ReminderRemoveResponse {
 /**
  * Why a method of reminders refused. `note-*` are the reasons why a note takes no reminders,
  * `shared-labels` a write of a label that reaches another note, `calendar-labels` a write that
- * moves the dates of a calendar entry, and `internal` a defect. The codes from `date-passed` on
- * come only from the checks of programs and of `createEventReminder()`.
+ * moves the dates of a calendar entry, `no-end` a notification about the end of an event without
+ * one, `no-notification` a reminder whose two notifications are off, and `internal` a defect. The
+ * codes from `date-passed` to `reminder-changed` come only from the checks of programs and of
+ * `createEventReminder()`.
  */
 export const REMINDER_API_ERROR_CODES = [
     "invalid-input", "invalid-date", "invalid-time", "end-before-start", "invalid-duration",
@@ -213,7 +234,7 @@ export const REMINDER_API_ERROR_CODES = [
     "note-hidden", "note-unreadable", "already-defined", "reminder-limit", "shared-labels",
     "calendar-labels", "invalid-range", "internal", "read-only", "not-initialized",
     "date-passed", "no-start-date", "reminder-off", "event-unreadable", "other-reminders-off",
-    "reminder-exists", "reminder-changed"
+    "reminder-exists", "reminder-changed", "no-end", "no-notification"
 ] as const;
 
 export type ReminderApiErrorCode = typeof REMINDER_API_ERROR_CODES[number];

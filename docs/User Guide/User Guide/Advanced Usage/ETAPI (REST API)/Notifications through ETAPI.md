@@ -40,7 +40,7 @@ The other fields, such as `link`, `progress` and `actions`, work the same way as
 *   Raising a notification again with the same `id` replaces the old one with a new, unread notification.
 *   If several programs raise notifications, it is recommended to start the IDs of each program with its name, such as `backup:failed`. Otherwise, two programs might replace each other's notifications.
 *   A program might send the same request twice, for example after a network error. To make sure that the notification is stored only once, also send `raisedAt` with the time of the event, in the format shown in the next section.
-*   Use `high` only for what really needs attention. The enabled <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward such notifications, for example to your phone. A forwarded notification doesn't mention which program raised it, so it is recommended to name the program in the title or in the description.
+*   Use `high` only for what really needs attention. The enabled <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">Notification channels</a> forward such notifications, for example to your phone. They also forward a persistent notification of the `reminder` category, whatever its `attentionLevel`. A forwarded notification doesn't mention which program raised it, so it is recommended to name the program in the title or in the description.
 
 ## Reading notifications
 
@@ -146,11 +146,12 @@ curl -G "$SERVER/etapi/reminders" \
     "results": [
         {
             "noteId": "aBcDeFgHiJkL",
-            "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
+            "definition": "reminder:aBcDeFgHiJkL@2027-03-16 14:30 notifyBeforeStart=30m | Dentist",
+            "notifyBefore": "start",
             "startDate": "2027-03-16",
             "startTime": "14:30",
             "description": "Dentist",
-            "notifyInAdvanceMinutes": 30,
+            "notifyBeforeStartMinutes": 30,
             "occurrence": {
                 "date": "2027-03-16",
                 "time": "14:30",
@@ -165,7 +166,7 @@ curl -G "$SERVER/etapi/reminders" \
 
 *   The range is written the same way as `note.reminder` in the search, such as `2027-03-16`, `2027-03` or `TODAY -> TODAY+6`. `TODAY` and `NOW` follow the clock of the server.
 *   `--data-urlencode` encodes the arrow and the `+` sign. A `+` that is sent as it is arrives as a space.
-*   Each result is a reminder with the same fields as in scripts, and with the date that was found in `occurrence`. For the fields and the options `includeAdvanceNotification` and `startsAfter`, see the _Reminders in scripts_ section of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+*   Each result is a reminder with the same fields as in scripts, and with the date that was found in `occurrence`. A reminder that notifies about the start and about the end of its event is returned as two results, one for each notification, and `notifyBefore` is `start` or `end`. Each result has the calculated date and time of its own notification in `occurrence.notifyDate` and `occurrence.notifyTime`. For the fields and the options `includeAdvanceNotification` and `startsAfter`, see the _Reminders in scripts_ section of <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 *   The parameters `ancestorNoteId`, `ancestorDepth`, `orderBy`, `orderDirection` and `limit` work as in the search for notes. `limit` counts reminders, not notes.
 
 A program creates a reminder by adding a `#reminder` label to a note with `POST /etapi/attributes`, and removes it by deleting that label.
@@ -227,6 +228,7 @@ curl -X POST "$SERVER/etapi/notifications/$ID/dismiss" \
 *   The new date must be in the future, and the reminder must be able to take it. For example, a calendar event whose start and end dates are kept in the same label can't be moved so that it ends on another day. If the date is refused, the reminder is not dismissed, so the program can ask for another date.
 *   If `start` is the date that the reminder already has, the reminder is only dismissed, and the answer has no `start`.
 *   A repeating reminder, or one without `askForReschedule`, doesn't accept `start`. Neither does a calendar event whose dates other notes also use: one that has child notes and keeps its dates in inheritable labels, or one that another note uses with the `template` or `inherit` relation. A new date would move those notes too. Right after the reminder was changed, for example when its date was edited, `start` is refused too until Trilium has updated the notification. Read the reminder again: if it still waits, it can be dismissed without a new date.
+*   For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts `start`, which is usually the one about the end. A snooze of the other one doesn't change this. To check a notification, read its `asksForReschedule`.
 
 ### Reading a reminder
 
@@ -247,6 +249,7 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
     "snooze": "10m",
     "asksForReschedule": true,
     "isEntryDate": false,
+    "notifyBefore": "start",
     "start": "2026-12-14 09:00",
     "zone": "Europe/Bucharest"
 }
@@ -256,11 +259,12 @@ curl "$SERVER/etapi/notifications/$ID/reminder" -H "Authorization: $TOKEN"
 | --- | --- |
 | `isWaiting` | `true` if the reminder waits for an answer. It can be `false` while the list still shows the buttons, when an answer from another device has just arrived. |
 | `snooze` | The duration used when a snooze request has no `duration`. |
-| `asksForReschedule` | `true` if a dismiss request accepts `start`. |
+| `asksForReschedule` | `true` if a dismiss request accepts `start`. For a reminder that notifies about the start and about the end, only the notification that is scheduled last accepts it. |
 | `start` | The current date of the reminder. |
+| `notifyBefore` | `start` or `end`: whether the notification is about the start or about the end of the event. |
 | `isEntryDate` | `true` if the date belongs to a calendar event. A new date then moves the event and all of its reminders. |
 | `answer`, `until` | For a reminder that was already answered: `snoozed` with the time when it comes back, or `dismissed`. |
-| `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. |
+| `isHeld` | `true` while Trilium holds the reminder back from toasts and notification channels, for example in the middle of a sync. A reminder that was answered always has `true`. |
 
 *   The answers apply to all devices, the same as pressing the buttons.
 *   Usually the notification stays in the list as a read entry that says how it was answered. If the _Reminders_ category is turned off, the notification is removed instead. The answer still counts, but a later request for this notification will find nothing.

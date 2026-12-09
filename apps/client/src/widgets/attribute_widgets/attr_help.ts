@@ -214,9 +214,21 @@ export const ATTR_HELP: AttrHelpMap = {
         "presentation:theme": t("attribute_detail.presentation_theme"),
         "slide:background": t("attribute_detail.slide_background"),
         reminder: { description: t("attribute_detail.reminder"), helpPage: REMINDERS_HELP_PAGE },
-        "reminder:notifyInAdvance": {
-            description: t("attribute_detail.reminder_notify_in_advance"),
+        "reminder:notifyBeforeStart": {
+            description: t("attribute_detail.reminder_notify_before_start"),
             helpPage: REMINDERS_HELP_PAGE
+        },
+        // The old name of `reminder:notifyBeforeStart`, read until the release.
+        "reminder:notifyInAdvance": {
+            description: t("attribute_detail.reminder_notify_before_start"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:notifyBeforeEnd": {
+            description: t("attribute_detail.reminder_notify_before_end"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:priority": {
+            description: t("attribute_detail.reminder_priority"), helpPage: REMINDERS_HELP_PAGE
         },
         "reminder:snooze": {
             description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE

@@ -12,6 +12,7 @@ export interface ToastNoteReference {
 
 export interface ToastOptions {
     id?: string;
+    /** A boxicons name, such as `trash`, or a list of classes, such as `bx bx-trash`. */
     icon: string;
     title?: string;
     message: string;
