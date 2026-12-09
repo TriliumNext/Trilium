@@ -741,7 +741,6 @@
     "snooze": "スヌーズ",
     "dismiss": "閉じる",
     "default-text": "リマインダーを設定 {{- start}}",
-    "default-text-with-end": "リマインダーを設定 {{- start}} 〜 {{- end}}",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "{{- until}} までスヌーズ中",
     "dismissed": "解除済み",

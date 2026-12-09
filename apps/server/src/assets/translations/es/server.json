@@ -745,7 +745,6 @@
     "snooze": "Posponer",
     "dismiss": "Descartar",
     "default-text": "Recordatorio fijado para {{- start}}",
-    "default-text-with-end": "Recordatorio fijado de {{- start}} a {{- end}}",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "Pospuesto hasta {{- until}}",
     "dismissed": "Descartado",

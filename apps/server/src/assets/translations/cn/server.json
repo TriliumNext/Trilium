@@ -741,7 +741,6 @@
     "snooze": "稍后提醒",
     "dismiss": "忽略",
     "default-text": "提醒设为 {{- start}}",
-    "default-text-with-end": "提醒设为 {{- start}} 至 {{- end}}",
     "group-title": "{{- group}}：{{- title}}",
     "snoozed-until": "稍后提醒至 {{- until}}",
     "dismissed": "已忽略",

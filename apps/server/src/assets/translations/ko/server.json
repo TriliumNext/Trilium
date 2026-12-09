@@ -741,7 +741,6 @@
     "snooze": "나중에 알림",
     "dismiss": "닫기",
     "default-text": "미리 알림이 {{- start}}로 설정됨",
-    "default-text-with-end": "{{- start}}부터 {{- end}}까지 미리 알림이 설정됨",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "{{- until}}까지 미리 알림 연기됨",
     "dismissed": "미리 알림이 닫혔습니다",
