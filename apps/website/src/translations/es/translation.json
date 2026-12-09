@@ -8,7 +8,8 @@
         "nightly_title": "Pruebe la versión nocturna",
         "nightly_subtitle": "Se compila cada día a partir de la rama principal e incluye las funciones y correcciones más recientes antes de su publicación. El instalador de una versión nocturna sustituye a su instalación estable y abre las mismas notas. Si una versión nocturna modifica la base de datos, para volver a la versión estable tendrá que restaurar una copia de seguridad.",
         "nightly_all_downloads": "Todas las descargas nocturnas",
-        "nightly_learn_more": "Acerca de las versiones nocturnas"
+        "nightly_learn_more": "Acerca de las versiones nocturnas",
+        "mobile_title": "Instale la aplicación móvil"
     },
     "hero_section": {
         "title": "Haga crecer su base de conocimiento personal.",
@@ -36,7 +37,7 @@
         "revisions_title": "Revisiones de notas",
         "revisions_content": "Las notas se guardan automáticamente en segundo plano y las revisiones permiten revisarlas o deshacer cambios accidentales. También se pueden crear revisiones manualmente cuando se necesite.",
         "sync_title": "Sincronización",
-        "sync_content": "Use una instancia propia o en la nube para sincronizar fácilmente sus notas entre varios dispositivos y acceder a ellas desde el móvil mediante una PWA.",
+        "sync_content": "Use una instancia propia o en la nube para sincronizar fácilmente sus notas entre varios dispositivos, incluida la aplicación para Android, y acceder a ellas desde cualquier navegador web.",
         "protected_notes_title": "Notas protegidas",
         "protected_notes_content": "Proteja la información personal sensible cifrando las notas y bloqueándolas tras una sesión protegida con contraseña.",
         "search_title": "Búsqueda y navegación rápida",
@@ -78,7 +79,7 @@
         "spreadsheet_title": "Hoja de cálculo",
         "spreadsheet_description": "Una hoja de cálculo completa para datos tabulares, con fórmulas, formato condicional, validación de datos, ordenación y filtrado. Importe y exporte archivos Excel (.xlsx) y CSV.",
         "handwriting_title": "Escritura a mano",
-        "handwriting_description": "Escriba a mano con un bolígrafo digital o un lápiz óptico, sobre papel rayado, cuadriculado o de puntos, o en un lienzo sin límites, con tinta sensible a la presión, un rotulador y formas que se enderezan solas. Escriba sobre las páginas de un PDF e importe sus páginas de OneNote, RNote y Xournal++."
+        "handwriting_description": "Escriba a mano con un bolígrafo digital o un lápiz óptico, sobre papel rayado, cuadriculado o de puntos, o en un lienzo sin límites, con tinta sensible a la presión, un rotulador y formas que se enderezan solas. Escriba sobre las páginas de un PDF e importe sus páginas de OneNote, Samsung Notes, RNote y Xournal++."
     },
     "collections": {
         "calendar_title": "Calendario",
@@ -99,7 +100,7 @@
     "faq": {
         "title": "Preguntas frecuentes",
         "mobile_question": "¿Existe una aplicación móvil?",
-        "mobile_answer": "Actualmente no hay una aplicación móvil oficial. Sin embargo, si se dispone de una instancia en un servidor, se puede acceder desde un navegador web e incluso instalarla como PWA. Para Android, existe una aplicación no oficial llamada TriliumDroid que funciona incluso sin conexión (igual que un cliente de escritorio).",
+        "mobile_answer": "Sí, en Android: la aplicación está en <0>Google Play</0>. Conserva una copia completa de sus notas en el teléfono, funciona sin conexión y se sincroniza con su servidor. También tenemos previsto publicarla para iOS. Mientras tanto, en otros dispositivos, abra su servidor en un navegador web e instálelo como PWA.",
         "database_question": "¿Dónde se almacenan los datos?",
         "database_answer": "Todas las notas se almacenan en una base de datos SQLite dentro de la carpeta de la aplicación. Trilium utiliza una base de datos en lugar de archivos de texto plano por motivos de rendimiento y porque algunas funciones, como los clones (la misma nota en varios lugares del árbol), serían mucho más difíciles de implementar. Para localizar la carpeta de la aplicación, basta con abrir la ventana «Acerca de».",
         "server_question": "¿Es necesario un servidor para usar Trilium?",
@@ -263,7 +264,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "Samsung Notes"
     },
     "ai_integration": {
         "title": "IA bajo sus condiciones",
@@ -299,5 +301,11 @@
         "server_title": "Servidor",
         "server_description": "La compilación más reciente del servidor, como imagen de Docker o como paquete para Linux.",
         "server_quick_start": "Para ejecutarlo con Docker:"
+    },
+    "download_helper_mobile_android": {
+        "title": "Android",
+        "description": "Conserva una copia completa de sus notas en el teléfono, funciona sin conexión y se sincroniza con un servidor de la misma versión.",
+        "download_google_play": "Disponible en Google Play",
+        "download_apk": "Descargar APK (.apk)"
     }
 }
