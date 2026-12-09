@@ -23,6 +23,11 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
 - [ ] The search by reminder date reads the same definitions and occurrences: run
       `reminder_comparison.spec.ts`, and the `matchesRange` cases of the schedule spec when the
       spans, the lead times or the ends of rules change.
+- [ ] Update the Developer Guide pages that publish it, under
+      `docs/Developer Guide/Developer Guide/`: `Interoperability/Interacting with reminders.md`
+      (the key and the IDs with their test values, the tags, the card) and
+      `Concepts/Synchronisation/Reminders in the sync protocol.md` (the service labels, their
+      merge, the holds). Their test values are those of `identity.spec.ts`: change both together.
 
 ## A change of the definitions, the walk or the candidates
 
@@ -100,8 +105,12 @@ A longhand label, a shorthand item, or both.
 ## A new device record
 
 - [ ] `OptionDefinitions` in commons `options_interface.ts`.
-- [ ] `defaultOptions` with `isSynced: false`, and the name in `DEVICE_OPTIONS`
-      (`options_init.ts`); `options_init.spec.ts` holds the two lists equal.
+- [ ] `defaultOptions` with `isSynced: false`, and the name in
+      `DEVICE_OPTIONS_TAKING_THEIR_DEFAULT` (`options_init.ts`), which `DEVICE_OPTIONS` spreads, or
+      an entry of `DEVICE_OPTIONS` with the value that a start writes.
+      `repairPlantedDeviceOptions()` then resets a row that a peer stored as synced;
+      `options_init.spec.ts` checks that every option that is not synced is a device option, and
+      that a planted record of reminders is emptied.
 - [ ] `createNotSyncedOption()` in `initNotSyncedOptions()`: a database made for sync writes its
       records before `initStartupOptions()` first runs, and `requireRow()` throws without the row.
 - [ ] Read and write it in `local_records.ts`, by statement, never through `setOption()`. Append
@@ -142,6 +151,20 @@ See [guards.md](guards.md), "Adding a writer of attributes".
 - [ ] A write that the service starts counts against the pace (`result.raises`).
 - [ ] A row of `decide.spec.ts`, and a case where a missing input writes nothing: no row writes
       because an input is missing that can still come (a state, a card, a converged sync).
+
+## A change of an answer, a route or the results
+
+- [ ] Every caller answers through `answers.ts`: the internal routes, ETAPI's routes, the AI tools
+      and `answerPress()`. A new action, or a new input of a press, is a case of `answerPress()`
+      and of its spec in `answers.spec.ts`.
+- [ ] Every check comes before the first write, and nothing awaits: an AI tool and a backend press
+      run synchronously.
+- [ ] The internal `snooze` and `dismiss` routes drop the outcome, and ETAPI maps it to a code;
+      other programs rely on both.
+- [ ] The Developer Guide page `Interoperability/Interacting with reminders.md` documents the
+      bodies, answers and codes of the internal routes and of ETAPI, the parameters, fields and
+      order of the search results, and the `definition` text: update it in the same change, and
+      `etapi.openapi.yaml` for ETAPI.
 
 ## A change of the gate or the forwarder
 

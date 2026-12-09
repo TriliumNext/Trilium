@@ -1,6 +1,6 @@
 ---
 name: developing-reminders
-description: Use when changing, debugging or reviewing Trilium's reminders, the notifications that the `#reminder` label raises. Covers the definitions (the longhand `#reminder` on a calendar entry, `#reminder=off`, the `reminder:*` parameters, `#notificationGroup`, the shorthand value `<start> [-> <end>] [items] [| description]`), the shared rules in `packages/commons/src/lib/reminders/` that the calendar uses too (durations, shorthand, recurrence rules, event dates, the label walk and its order), the reminder service in `packages/trilium-core/src/services/reminders/` (the schedule, candidates, the commit with `decide()`, slots and the pace, holds and the gate, withdrawals, the summary alert, the notices), the labels that only the reminder code writes (`#reminder:state`, `#reminder:activated`, `#reminder:mark`) and their merge in sync, the wait for a complete sync (`reminderHolds` in a pull, `POST /api/sync/converged`, `SYNC_CONVERGED`), the answers to a card (`snoozeCard()`, `dismissCard()` with a new date, `readCard()`) and their adapters, the routes under `/api/reminders/` and the ETAPI routes `/etapi/notifications/{id}/reminder`, `.../snooze` and `.../dismiss`, the client's Snooze and Dismiss handler, the time zone and the settings card. Also load it before changing code that writes attributes from outside input (an attribute route, an import, ETAPI, the sender routes, an LLM tool, a bulk action), `BAttribute.save()` or `markAsDeleted()`, `updateNormalEntity()` or the pull and push of sync, the calendar's reading and writing of dates, or the gate and the shares of the notification service and the forwarder: each of these is part of the reminder contract. Explains which values are part of the sync protocol, the multi-instance harness (`ReminderInstances`), the specs and the traps.
+description: Use when changing, debugging or reviewing Trilium's reminders, the notifications that `#reminder` labels raise, or when a reminder does not fire, fires twice or fires late. Covers the longhand on a calendar entry and the shorthand value, the `reminder:*` parameters (`notifyBeforeStart`, `notifyBeforeEnd`, `priority`, `snooze`), the rules in `packages/commons/src/lib/reminders/` that the calendar shares, the reminder service in `packages/trilium-core/src/services/reminders/`, the labels that only the reminder code writes (`#reminder:state`, `#reminder:activated`, `#reminder:mark`) and their merge in sync, the wait for a complete sync (`reminderHolds`, `POST /api/sync/converged`), Snooze and Dismiss through `/api/reminders/`, ETAPI, a press or the AI tools, the search by reminder date (`note.reminder`), the methods of scripts (`api.createReminder()`, `api.searchForReminders()`) and `GET /etapi/reminders`, the time zone and the settings card. Also load it before changing code that writes attributes from outside input (an importer, an attribute route, ETAPI, an LLM tool, a bulk action), `BAttribute.save()`, the pull and push of sync, the calendar's dates, or the gate and the forwarder of notifications: each is part of the reminder contract, which the Developer Guide publishes to other programs.
 ---
 
 # Developing reminders
@@ -9,24 +9,33 @@ A **reminder** is a notification that a note's labels define. `#reminder` on a c
 reminds at the entry's start (the **longhand**); `#reminder="2027-03-16 14:30 | Call the dentist"`
 defines one in its own value (a **shorthand**). A reminder notifies about the start of its event,
 about its end, or about both: each notification time is a definition of its own, with its **edge**
-`start` or `end`. Every instance (server, desktop, standalone,
-mobile) raises the card by itself, with the same ID and the same `raisedAt`, so the instances agree
-without talking to each other and a device offline still reminds. The card is a persistent
-notification with _Snooze_ and _Dismiss_, at the attention level that the reminder's `priority`
-gives, `medium` by default. An answer writes a **state label** on the note, which
-sync merges by its value. Until the service of an instance has read a card's reminder and vouches
-for it, the card is **held**: no alert, no channel send.
+`start` or `end`. Every instance (server, desktop, standalone, mobile) raises the card by itself,
+with the same ID and, where the time-zone data of their runtimes agree, the same `raisedAt`, so the
+instances agree without talking to each other and a device offline still reminds. The card is a
+persistent notification with _Snooze_ and _Dismiss_, at the attention level that the reminder's
+`priority` gives, `medium` by default. An answer writes a **state label** on the note, which sync
+merges by its value. Until the service of an instance has read a card's reminder and vouches for
+it, the card is **held**: no alert, no channel send.
 
 This skill is for changing the reminder code itself and the code around it that the contract
 reaches. To raise, read or forward notifications as a consumer, load `working-with-notifications`;
 the reminder producer is one of its built-in producers.
 
 What the user sees is in the User Guide: `Basic Concepts and Features/Notifications/Reminders.md`,
-with the reminder parts of the _Notifications_, _Calendar_, _Labels_ and AI pages. The thirteen label
-help entries (`REMINDERS_HELP_PAGE` in `attr_help.ts`; twelve once the alias
-`reminder:notifyInAdvance` goes) and the settings card (its own `helpPage`)
-open that page. A change of behavior updates them in the same change (writing-documentation
-skill).
+with the reminder parts of the _Notifications_, _Notification channels_, _Calendar_, _Labels_,
+_Search_, AI, ETAPI and scripting pages (`docs.mjs impact "reminder"` of the writing-documentation
+skill lists them). The thirteen label help entries (`REMINDERS_HELP_PAGE` in `attr_help.ts`; twelve
+once the alias `reminder:notifyInAdvance` goes) and the settings card (its own `helpPage`) open the
+_Reminders_ page. A change of behavior updates them in the same change.
+
+What other programs rely on is in the Developer Guide, under
+`docs/Developer Guide/Developer Guide/`: `Interoperability/Interacting with reminders.md` (the
+cards, their tags, the answers, the search results, the recipe of the IDs with test values) and
+`Concepts/Synchronisation/Reminders in the sync protocol.md` (the service labels, their merge, the
+holds). ETAPI clients use them, and so do programs that pull through the sync protocol and call the
+internal routes with a session, such as the Trinote iOS app. A change of a contract, of a route's
+body, answer or code, or of the fields of a result updates those pages in the same change
+([checklists](references/checklists.md)).
 
 ## The model
 
@@ -66,6 +75,11 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   as `date-passed`, a call that would turn on other reminders of an event than the one asked for
   needs them in `alsoTurnOn`, and a Dismiss never takes a new date for an event's own reminder
   (`moves-event`), since that date would move the event.
+- **The AI reads no excluded note.** The reminder tools look up every note through `getLlmNote()`,
+  so a note with `#excludeFromLlm`, own or inherited, or a note of a notification channel reads as
+  missing. A visible note's reminder can still carry dates, lead times, a priority or a text that
+  it inherits from an excluded note, such as the calendar of an event; the AI's _Privacy_ page says
+  so.
 - **The state leaves the definition.** An answer never edits the user's labels (except the
   reschedule that the user asked for): it writes `#reminder:state`, which the editor hides.
 - **`off` wins.** Any `#reminder=off` that reaches a note switches its longhand off, whatever the
@@ -90,13 +104,22 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 - **The summary alert.** After a start, a wake or a reconnect, one toast counts the reminders that
   wait, whose card is not `low`, and that this instance announced neither by an alert nor by an
   earlier summary.
+- **The priority is the attention level.** `low` counts on the bell alone, and the summary leaves
+  it out; `medium`, the default, adds a 10-second toast and the sound; `high` adds a toast that
+  stays and a send to the notification channels. Milestone 1.1 left the forwarder as it was, so
+  only a reminder with `priority=high` reaches a channel; a later change revisits how channels
+  forward reminders.
+- **Reminders show inside Trilium.** They are no notifications of the operating system, and a host
+  that does not run raises nothing: the mobile app and standalone show reminders only while they
+  are open. The User Guide says so for the operating system and the mobile app.
 - **Limits.** 100 slots and 20 raises a minute per instance, first values. Past the cap the
   reminders wait in the order of their due times, and a notice says so.
 - **The zone is a synced option that a client sets.** Nothing is raised before it is set.
 - **Milestone 1 adds no table, no migration and no `SYNC_VERSION` bump.** Everything that two
   versions must compute alike is fixed by specs instead (see "Contracts").
 - **Every answer goes through the primitives of `answers.ts`.** The internal routes answer as
-  `source: "user"`, ETAPI and the AI tools as `source: "program"`. Every lookup takes the
+  `source: "user"`, ETAPI and the AI tools as `source: "program"`, and a press of a button through
+  a backend port (`answerPress()`) as the actor of that port. Every lookup takes the
   generation that the view shows. For a program, a card that a stored answer covers is
   answered already, and programs give at most 10 answers a minute together, none while the
   producer's budget is used up. A program names the generation by `raisedAt`, and needs both
@@ -117,7 +140,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   the span excludes the end. `TODAY`, `NOW` and a time alone follow the
   process clock, not the reminder zone; both ends take relative dates, and an end with a time
   alone takes the date of the start. It reads the reminders of `readNoteReminders()`: no
-  answers, no `effectiveSince`, nothing on archived notes. Share pages refuse it.
+  answers, no `effectiveSince`, nothing on archived notes. Share pages refuse it. The methods of
+  scripts and `GET /etapi/reminders` run the same comparison with options, and there an occurrence
+  that the last answer covers does not count unless `includeDismissed` is set
+  ([answers and client](references/answers-and-client.md)).
 
 ## Pick the reference
 
@@ -128,8 +154,9 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | The service: events, the timer, candidates, the commit, holds, limits, start and wake, the summary | [service](references/service.md) |
 | Sync: the merges, the records of synced removals, the wait, older versions | [sync](references/sync.md) |
 | A writer of attributes, an import, ETAPI, an LLM tool, the share | [guards](references/guards.md) |
-| Snooze, Dismiss, a new date, the view of a card, the internal and ETAPI routes, the client handler, the settings, the summary toast | [answers and client](references/answers-and-client.md) |
+| Snooze, Dismiss, a new date, a press, the view of a card, the internal and ETAPI routes, the methods of scripts and their search, the client handler, the settings, the summary toast | [answers and client](references/answers-and-client.md) |
 | Specs, the harness, benchmarks, red runs | [testing](references/testing.md) |
+| A reminder that does not fire, fires twice or fires late, and the tools that show why | [diagnosing](references/diagnosing.md) |
 | What else a change must touch | [checklists](references/checklists.md) |
 
 ## Rules that bite
@@ -174,6 +201,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
     the schedule specs run under two zones. CI runs in UTC.
 13. **Core specs run twice**, under the server and the standalone runners.
     ([testing](references/testing.md))
+14. **The first label of a name is the walk's first, also for a write.** Becca's lists keep the
+    order of loading. Code that rewrites the first owned label of a name sorts the labels with
+    `byPositionAndId()` of `label_order.ts` first, as `writeNewStart()` does: in Becca's order a new
+    date can land on a label that the walk reads second, and the reminder keeps its old date.
 
 ## Where the code is
 
@@ -186,12 +217,12 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `packages/commons/src/lib/reminders/event_dates.ts` | `EVENT_LABELS`, `readEventLabels()`, `normalizeEventDates()`, `checkEventDates()`, `planEventDateWrites()`, `moveEventDates()` |
 | `packages/commons/src/lib/reminders/label_order.ts` | `walkAttributes()`, `createWalkPass()`, `createLabelReader()`, the group limits |
 | `packages/commons/src/lib/reminders/event_date_fixtures.ts` | Date and tree fixtures that the commons, core and calendar specs share |
-| `packages/commons/src/lib/reminders/api.ts` | The bodies, answers and `ReminderErrorCode` of the routes |
+| `packages/commons/src/lib/reminders/api.ts` | The bodies, answers and `ReminderErrorCode` of the routes; the `definition` text of a reminder (`formatReminderDefinition()`, `parseReminderDefinition()`) |
 | `packages/commons/src/lib/builtin_attributes.ts` | The thirteen entries (twelve once the alias goes), `REMINDER_GRANT_LABELS`, `REMINDER_SERVICE_LABELS`, `isReminderGrantLabel()`, `isReminderServiceLabel()` |
 | `packages/commons/src/lib/notifications.ts` | `REMINDER_PRODUCER_NAME`, `REMINDER_HANDLER`, `REMINDER_ACTIONS` |
-| `packages/trilium-core/src/services/reminders/index.ts` | `initReminders()`, `startReminders()`, `getReminderService()`, `isCardHeld()`, `mergeServiceLabel()`, `isReminderCategoryOff()` |
+| `packages/trilium-core/src/services/reminders/index.ts` | `initReminders()` (the rules of `hooks.ts`, the gate, `answerPress()` as the backend handler of `trilium:reminders`), `startReminders()`, `getReminderService()`, `isCardHeld()`, `mergeServiceLabel()`, `isReminderCategoryOff()` |
 | `.../reminders/hooks.ts` | The rules that `BAttribute` and sync call, `NO_REMINDER_RULES`; imports nothing |
-| `.../reminders/identity.ts`, `tags.ts` | Key, notification ID, computed attribute IDs; the six tag forms |
+| `.../reminders/identity.ts`, `tags.ts` | `getReminderKey()`, `getReminderNotificationId()`, the computed attribute IDs (`getStateAttributeId()`, `getActivationAttributeId()`, `getMarkAttributeId()`); the six tag forms (`formatReminderTag()`, `parseReminderTag()`) |
 | `.../reminders/state.ts`, `activation.ts`, `marks.ts` | The three service labels, `saveServiceLabel()`, `recordRemoval()` |
 | `.../reminders/zone.ts`, `schedule.ts` | `ReminderZone`, `getReminderZone()`; `getReminderSchedule()`, `getAnchorOffset()`, `getDueTime()`, `matchesRange()` of the search |
 | `.../reminders/label_walk.ts`, `definitions.ts` | The walk over Becca with the date of each way; `readNoteReminders()`, `getEndAnchor()`, `lastOccurrences` |
@@ -201,9 +232,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise (`toLiveCard()`) |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
-| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, the plan of a new date; `listPendingSnoozes()` and `readRaiseOutlook()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
+| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, `answerPress()` for a press through a backend port, the plan of a new date; `listPendingSnoozes()` and `readRaiseOutlook()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
 | `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError`; for programs, the entry variants `createReminderEntry()` (with `ReminderWriteContext`: the `date-passed` check, `onlyIfNew`, `updates`), `findReminderEntries()` and `listReminderEntries()`, and `createEventReminder()`, the inverse of the removal of the longhand |
-| `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` |
+| `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` and the chat's views in `apps/client/src/widgets/type_widgets/llm_chat/ReminderToolViews.tsx` |
+| `apps/client/src/services/frontend_script_api.ts`, `packages/trilium-core/src/services/backend_script_api.ts`, commons `script_api.ts` | `api.createReminder()`, `api.searchForReminders()`, `api.getReminders()` and `api.removeReminder()` over `createReminder()`, `findReminders()`, `listReminders()` and `removeReminder()`; the public declarations |
 | `packages/trilium-core/src/routes/api/reminders.ts` | The routes of the answers and of the methods, and their codes |
 | `apps/server/src/etapi/reminders.ts` | `GET /etapi/reminders`, over `findReminders()` |
 | `packages/trilium-core/src/becca/entities/battribute.ts` | `REMINDER_WRITE`, the backstop, records and marks from `save()` and `markAsDeleted()` |
@@ -216,7 +248,8 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
 | `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`; `handleReminderAction()` with the prompts |
-| `apps/client/src/services/notifications.ts`, `notification_alerts.ts` | The summary request, `showSummary()` |
+| `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
+| `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
 | `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules |
 
@@ -239,8 +272,20 @@ the references of this skill restate what binds. The design's sections, for orie
 | 8.1 to 8.4 | Sync: the date rule, the writes, the cases, what can still go wrong |
 | 9 | What the notification system and sync provide for reminders |
 
+The plan's section 3 gives the contracts in the form that the code takes. Its sections, as the
+comments cite them:
+
+| Plan | Topic | Reference |
+| --- | --- | --- |
+| 3.1 to 3.6 | Names; the key and the IDs; the tags; the state label and its merge; the activation record; the mark label | [contracts](references/contracts.md) |
+| 3.7 | The gate, and the raise that is not queued | [service](references/service.md) |
+| 3.8 | The wait for a complete sync | [sync](references/sync.md) |
+| 3.9 | Where the labels are guarded | [guards](references/guards.md) |
+| 3.10 | The summary alert | [service](references/service.md), [answers and client](references/answers-and-client.md) |
+
 Related skills: `working-with-notifications` (the producer side, the gate's callers, channels),
 `evolving-the-data-model` (a change that does need a migration), `adding-internal-api-route` (the
 route wrappers), `building-client-ui` (the settings card), `measure-startup-requests` (the
 reminder lines of the startup allowlists), `writing-unit-tests` (both core runners, fixtures),
-`working-with-translations` (the `reminders` groups of both catalogues).
+`working-with-translations` (the `reminders` groups of both catalogues), `writing-importers` and
+`adding-llm-mcp-tools` (writers of attributes that the guards reach).

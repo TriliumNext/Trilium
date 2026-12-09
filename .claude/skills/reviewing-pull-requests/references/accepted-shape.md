@@ -174,6 +174,7 @@ written beside the codebase rather than in it. Run them in the verify worktree
 | no `localStorage` / secure-context crypto in the client | `grep -E 'localStorage\|sessionStorage\|crypto\.randomUUID\|crypto\.subtle'` on added lines |
 | safe-area insets via the custom property | added `env(safe-area-inset` without `var(--safe-area` |
 | new option: whitelist + default + control | a key added in `options_interface.ts` ⇒ the same diff touches `routes/api/options.ts` (`ALLOWED_OPTIONS`), `options_init.ts`, an options pane and the English catalogue |
+| attribute names from outside input keep the reminder guards | `git diff -U0 $R -- '*/services/import/*' '*/etapi/*' '*/routes/*' '*/llm/tools/*' ':!*.spec.*' \| grep '^+' \| grep -E '\.(addLabel\|setLabel\|addAttribute\|addRelation)\(\|new BAttribute\('`; for each hit whose name comes from a request, a file or a model, the name goes through `addImportedAttribute()` or `importedAttributeName()`, or the code checks `isReminderServiceLabel()` and `isReminderGrantLabel()` (`developing-reminders` skill, `references/guards.md`) |
 | core has no Node built-ins or `process.env` | `git diff -U0 $R -- 'packages/trilium-core/src/**' \| grep '^+' \| grep -E 'process\.env\|from "(node:)?(fs\|path\|os\|crypto\|child_process\|url)"'` |
 | server assets never via `import.meta.url` / `__dirname` | added lines under `apps/server/src` |
 | the client never imports core | `git diff --name-only $R -- 'apps/client/**' \| xargs grep -l '@triliumnext/core'` is empty |

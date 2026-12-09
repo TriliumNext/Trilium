@@ -10,9 +10,14 @@ the pure `decide()` (`decide.ts`). The two notices and its two device records it
 | | `initReminders()` | `startReminders()` |
 | --- | --- | --- |
 | Called by | `initializeCore()`, on every host | `buildApp()` of the server (the desktop app goes through it) and `local-server-worker.ts` of standalone, after `startNotifications()` |
-| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` | builds the one `ReminderService` of the app and calls `start()` |
+| Does | fills the rules of `hooks.ts`, subscribes the sync wait and the event forwarding, registers the gate of `trilium:reminders` and `answerPress()` as its backend handler of actions | builds the one `ReminderService` of the app and calls `start()` |
 | Skipped | never | on a server set read-only (`[General] readOnly`), and at a second call |
 
+- **Where it runs.** In the process that opens the database: the server, the desktop app (through
+  `buildApp()`), and the worker of standalone, which only the tab that owns the database starts; a
+  tab promoted after it starts the service again in its own worker. A browser that opens a server
+  runs none. Nothing raises while the host is stopped, so the mobile app shows reminders only while
+  it is open.
 - **Records, merges and holds work without the service.** `BAttribute` and sync call the rules of
   `hooks.ts` from `initializeCore()` on, so an instance whose service has not started (a new
   device before its first converged sync, a read-only server) still records removals and merges
@@ -231,8 +236,8 @@ when its writes outnumber what is left (`pace`).
 instance announced, cut to the stored ones at every write. `onAlerted()` adds the generation of an
 alert that reached a client, and `isAnnounced()` keeps a generation from alerting once a summary
 counted it. `announce()` counts the generations of the category `reminder` (of any producer) that
-are current, pending, not `low` (a `medium` reminder announces nothing else), not held and not
-announced, however old; records them; and sends
+are current, pending, above `low` (a `low` card never alerts), not held and not announced, however
+old; records them; and sends
 `reminder-summary` to every client. With the category off it does nothing.
 
 ## Protected notes

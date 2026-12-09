@@ -36,6 +36,15 @@ known `code` as `internal`. ETAPI maps the outcomes and these codes to `REMINDER
 (`REMINDER_REFUSALS`), listed in the `errors-and-limits.md` of the `working-with-notifications`
 skill.
 
+- **The internal `snooze` and `dismiss` routes drop the outcome.** `not-found` and `not-waiting`
+  answer 204 and `{}` as an answer does, so their caller cannot tell whether its answer counted;
+  `reschedule` refuses with `stale` instead. ETAPI maps the two outcomes to 404
+  `REMINDER_NOT_FOUND` and 409 `REMINDER_NOT_WAITING`.
+- **Other programs call the internal routes too**, with a session and a CSRF token. The Developer
+  Guide page _Interacting with reminders_ documents the bodies, answers and codes of the answer
+  routes and of `POST /api/reminders/search`, and how they differ from ETAPI. A change of them
+  updates that page.
+
 ## The methods of scripts
 
 `services/reminders/api.ts` holds the four primitives that scripts, the internal routes and ETAPI
@@ -101,6 +110,23 @@ holds equal to the commons types.
   Becca when the context held one or when forced, and reads the highest entity change ID again. The
   rollback hooks of the server (`core_init.ts`) and the desktop app (`main.ts`) call it; that of
   standalone does nothing.
+- **The search of the methods** (`findReminders()`, `readQueryParams()`): `includeDismissed` lets
+  an occurrence count that the last answer covers (without it, `queryReminders()` reads the state
+  of each key and starts after the answered occurrence), `includeAdvanceNotification` also matches
+  by the advance time, and `startsAfter` gives each reminder its first occurrence that starts after
+  the last minute of that date or time, `NOW` on the process clock. `ancestorNoteId`,
+  `ancestorDepth` and `ignoreHoistedNote` work as for notes; archived notes come in and have no
+  reminders. `limit` counts results, and `0` is no limit.
+- **One result per definition**, with its earliest occurrence in the range that counts: a daily
+  reminder appears once in a week, and the two notifications of an event are two results whose
+  occurrences can differ. `compareFound()` orders them by the start of the occurrence, a reminder
+  without a time first on its day, then by note ID, definition text, edge (`start` first) and lead
+  time; `orderDirection` turns that order around, and `orderBy` orders by a property of the notes
+  instead, the results of one note together.
+- **The definition text** (`formatReminderDefinition()`, `parseReminderDefinition()` of commons
+  `reminders/api.ts`): `reminder:<noteId>` for the longhand, `reminder:<noteId>@<value>` for the
+  note's `#reminder` labels with that exact value. Both notifications of a reminder share it,
+  `removeReminder()` takes it, and it changes with the label.
 
 | Route | Body | Answer |
 | --- | --- | --- |
@@ -118,14 +144,14 @@ write. ETAPI asks no notification flag: it reads what every token reads through 
 
 ## What an answer does
 
-`answers.ts` holds the one way to answer a card, for every caller: the internal routes, ETAPI and
-the AI tools. A caller passes values: a `CardRef` (`{ id, raisedAtMs }`, from `toCardRef()`), the
-options of the answer, and an `AnswerContext` with `nowMs`, `notifications` and the required
-`source`, `user` or `program`. An outcome comes back: `answered` with a `ReminderAnswerResult`,
-`not-found` or `not-waiting`. A refusal that the caller can correct throws `ReminderAnswerError`.
-Every check comes before the first write, and nothing awaits, since an AI tool that writes must
-run synchronously. **An answer needs no definition**: the tag of the card names the key and the
-occurrence.
+`answers.ts` holds the one way to answer a card, for every caller: the internal routes, ETAPI, the
+AI tools and a press through a backend port. A caller passes values: a `CardRef`
+(`{ id, raisedAtMs }`, from `toCardRef()`), the options of the answer, and an `AnswerContext` with
+`nowMs`, `notifications` and the required `source`, `user` or `program`. An outcome comes back:
+`answered` with a `ReminderAnswerResult`, `not-found` or `not-waiting`. A refusal that the caller
+can correct throws `ReminderAnswerError`. Every check comes before the first write, and nothing
+awaits, since an AI tool that writes must run synchronously. **An answer needs no definition**:
+the tag of the card names the key and the occurrence.
 
 Two reads of the module serve the AI tools, and read the facts of a notification ID through
 `readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they count as
@@ -164,7 +190,8 @@ the commit counts:
   erased and no entry is written. The answer counts either way.
 - **The view** (`readCard()`): the shown generation, `isWaiting` for a live card that no stored
   state covers, `answer` and `until` from `getAnswer()` of `commit.ts` and only for the
-  generation's own occurrence, `isHeld` from `isCardHeld()`, and from the definition `snooze`,
+  generation's own occurrence, `isHeld` from `isCardHeld()` (true for every entry, since the
+  service vouches for live cards alone), and from the definition `snooze`,
   `asksForReschedule`, `isEntryDate`, `start` and `notifyBefore`, left out without one. `null` where the view
   shows no card of a reminder.
 - **Reschedule** (`rescheduleReminder()`): the client's second step, with the reference of the
@@ -172,6 +199,13 @@ the commit counts:
   definition has the `revision` that the offer named (a hash of the defining rows with their
   dates), it still takes a new date, and the state still holds the dismissal of that generation.
   Then the steps of a Dismiss with `start`.
+- **A press** (`answerPress()`): the backend handler of `trilium:reminders`, which
+  `initReminders()` registers with `registerActionHandler()`. A backend core channel that presses
+  _Snooze_ or _Dismiss_ (`invokeBackendAction()`) reaches it, with `input.duration` or
+  `input.start` as text and the actor of the channel as `source`. `answered` becomes `handled`,
+  `not-waiting` becomes `stale`, and `not-found` stays; another action, or an input that is no
+  text, is `invalid-input`. No backend port presses a reminder's button yet: ETAPI answers through
+  its own routes, and a window runs its own handler ("The client", below).
 - **The plan of a new start** (`planNewStart()`), refused as `date-unwritable` unless all three
   hold:
   - for a calendar entry, no write of `planEventDateWrites()` (with `skipsUnchanged`) names a grant
@@ -188,8 +222,8 @@ the commit counts:
     from the event.
 
   `applyPlannedWrites()` models `writeNewStart()`, one write after the other: a value on the first
-  owned label of its name or on a new label after the note's own ones, `null` removing the owned
-  labels of the name. Keep the two in step.
+  owned label of its name, in the order of `byPositionAndId()`, or on a new label after the note's
+  own ones, `null` removing the owned labels of the name. Keep the two in step.
 - **Which reminders take a new date** (`asksForReschedule()`): those with `askForReschedule`, no
   recurrence, and scheduled last in their source (`isScheduledLast()`). A source of one edge
   offers it on every card. Of a source with both edges, only the definition due last does: the
@@ -251,7 +285,8 @@ the commit counts:
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
 | `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have |
 | `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
-| `services/notifications.ts`, `notification_alerts.ts` | the summary request and its toast |
+| `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
+| `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
@@ -259,10 +294,11 @@ the commit counts:
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
   allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`. A
   new import into either from a module that loads at start shows in `pnpm dev:check-startup`.
-- **The handler never sees the default click.** `runNotificationAction()` opens a click on a
-  reminder card or toast through `openNotification()` itself, which marks the generation read and
-  answers nothing, and returns `true`, so the panel closes as for a card without a handler. Only
-  Snooze and Dismiss reach `handleReminderAction()`.
+- **The handler never sees the default click.** `runPress()` of `notification_presses.ts` opens a
+  click on a reminder card or toast through `openNotification()` itself, also with the handler
+  registered, which marks the generation read and answers nothing, and returns the outcome
+  `opened`, as for a card without a handler. Only Snooze and Dismiss reach
+  `handleReminderAction()`.
 - **Snooze**: `GET` the prompt info, then the prompt with the offered delay; an answer that
   `parseReminderDuration(answer, "snooze")` refuses shows a toast and opens the prompt again with
   the typed text; then `POST` snooze. The route checks again.
@@ -277,9 +313,12 @@ the commit counts:
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help
   button to the _Reminders_ page.
 - **The summary**: after the first load of the store and after the reload of each reconnect, the
-  client posts `reminders/summary`, which counts the waiting cards that are not `low`
-  (`findUnannounced()` of `summary.ts`). Every window shows one persistent toast for a
-  `reminder-summary` message (id `reminder-summary`, which a later summary replaces), unless the
-  device is silent. While the notification sound is on, one tab of the browser profile claims the
-  message's `id` through `AlertClaims` and rings the bell. `subscribeToReconnect()` fires only
-  over a WebSocket, so the desktop app and standalone ask once per load.
+  client posts `reminders/summary`; the backend counts the waiting cards that are not `low`
+  (`findUnannounced()` of `summary.ts`) and sends `reminder-summary` to every window. Each window's
+  host offers the message to its core channels as an alert of kind `summary`, keyed by its `id`,
+  one turn each by `alertRank` (`offerAlert()` of `notification_core_channels.ts`), as it offers
+  the alert of a notification. The panel's turn (`panel_channel.ts`) shows one persistent toast
+  (id `reminder-summary`, which a later summary replaces) unless the device is silent or an
+  earlier channel showed it, and rings the bell while the sound is on; one tab of the browser
+  profile claims the ring through `AlertClaims`. `subscribeToReconnect()` fires only over a
+  WebSocket, so the desktop app and standalone ask once per load.

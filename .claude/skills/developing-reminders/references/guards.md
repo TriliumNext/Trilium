@@ -53,7 +53,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | `createNewNote()` with `attributes`, `copyChildAttributes()` (`child:`), the duplicate of a note (`notes.ts`) | | Dropped |
 | `bulk_actions.ts` | | The label actions skip them, as target and as new name; the relation actions meet the backstop |
 | `routes/api/board.ts`, the rename of a board column | | Skipped |
-| `importedAttributeName()` of `import/utils.ts`, which every importer calls | `disabled:` with Safe import, and for an import whose data has `canSetReminders: false` (set by the ETAPI ZIP import and the sender routes; the Notion and Anytype importers pass only `safeImport`) | `null`: dropped, whoever imports |
+| `importedAttributeName()` of `import/utils.ts`, and `addImportedAttribute()` over it, which every importer calls for a name that comes from its data (ZIP, ENEX, Notion, Anytype, Obsidian, the sender routes); a name that the importer chooses itself (`iconClass`, `color`) needs neither | `disabled:` with Safe import, and for an import whose data has `canSetReminders: false` (set by the ETAPI ZIP import and the sender routes; the Notion and Anytype importers pass only `safeImport`) | `null`: dropped, whoever imports |
 | The ZIP importer (`import/zip.ts`) | | Builds each attribute from type, name, value, position and `isInheritable` alone, never from an `attributeId` in the archive |
 | The ZIP export (`export/zip.ts`) | | Left out of the metadata |
 | ETAPI `POST`, `PATCH` and `DELETE` of an attribute (`apps/server/src/etapi/attributes.ts`) | 403 `PERMISSION_DENIED` without `notifications:write` | 400 `ATTRIBUTE_RESERVED_NAME` |
@@ -100,3 +100,7 @@ given:
 3. Add a case for each group to its spec, and a row to the table above.
 4. A writer that only copies a note's own rows (a duplicate, a restore) keeps service labels out,
    except a restore, which puts back the rows that the reminder code wrote.
+
+An importer does steps 1 and 2 by passing each name from its data through `addImportedAttribute()`
+with the import's rules (`taskContext.data`), as the writing-importers skill says. An AI tool that
+writes attributes follows `attribute_tools.ts` (adding-llm-mcp-tools skill).

@@ -2,7 +2,8 @@
 
 Cards are ordinary notifications: their rows, marks and private texts sync as the notification
 system syncs them, and two instances that raise one occurrence write one generation (same ID,
-same `raisedAt`). What sync does for reminders on top of that:
+same `raisedAt`), where their time-zone data agree ([contracts.md](contracts.md)). What sync does
+for reminders on top of that:
 
 1. It merges the state labels and the activation records by their values
    ([contracts.md](contracts.md), "The merge in sync").
@@ -13,6 +14,10 @@ same `raisedAt`). What sync does for reminders on top of that:
 
 All four run through the rules of `hooks.ts` from `initializeCore()` on, whether the reminder
 service runs or not.
+
+The Developer Guide page _Reminders in the sync protocol_ describes them for programs that sync
+with Trilium: the service labels and their merge, the wait, `reminderHolds` with
+`reminderHoldsVersion`, and `POST /api/sync/converged`. A change of any of them updates that page.
 
 ## Where in the code
 
@@ -164,5 +169,7 @@ both run the new code:
   changes, or a list that drops a hold is lost.
 - A merge, a record or a hold that throws fails the batch, on every receiver, at every run. They
   throw only when the database fails.
+- A merge must leave every instance with the same value, or the content check of the sector fails
+  at every run ([contracts.md](contracts.md), "The merge in sync").
 - `takeHeldList()` and `releasePush()` write inside a transaction; the route wraps the release in
   one.

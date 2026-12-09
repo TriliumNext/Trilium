@@ -9,6 +9,11 @@ Each value has a spec with fixed inputs and fixed expected outputs (`identity.sp
 `tags.spec.ts`, `state.spec.ts`, `activation.spec.ts`, `marks.spec.ts`, `schedule.spec.ts`,
 `label_order.spec.ts`); a change that fails one is a protocol change, not a spec to update.
 
+The Developer Guide publishes these values to other programs: _Interacting with reminders_ (the
+key, the IDs and the tags, with test values that `identity.spec.ts` fixes too) and _Reminders in
+the sync protocol_ (the three service labels, their computed IDs and their merge). A change of a
+value updates those pages in the same change.
+
 The schedule and the walk are contracts too: see
 [definitions-and-schedule.md](definitions-and-schedule.md).
 
@@ -38,8 +43,10 @@ The schedule and the walk are contracts too: see
 
 ## The key and the IDs
 
-`identity.ts`. Each is `hashedBlobId(JSON.stringify(array))`, 20 letters and digits, so no value
-can run into its neighbor:
+`identity.ts` (`getReminderKey()`, `getReminderNotificationId()`, `getStateAttributeId()`,
+`getActivationAttributeId()`, `getMarkAttributeId()`). Each is
+`hashedBlobId(JSON.stringify(array))`, 20 letters and digits, so no value can run into its
+neighbor:
 
 ```
 key             = first 12 characters of
@@ -69,6 +76,17 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
   reminder. The old key's state then stops counting, and its card is found without its reminder.
   The priority is not in the key either: a change of it gives no new reminder and withdraws no
   card.
+- **`1d` and `24h` are two reminders.** A day of a lead time is a calendar day in the reminder
+  zone and an hour is real time, so the two keys differ, and across a change of the clock the due
+  times differ by an hour. The fields of the methods of scripts count both as 1,440 minutes
+  (`reminderDurationToMinutes()`), so an object read back cannot tell them apart: the AI tools
+  mark a reminder whose lead time or snooze has a day or more in hours and minutes as not copyable
+  (`isCopyable`).
+- **`anchorId=` separates two reminders that would share a key**: two shorthand labels with one
+  start, rule and lead time, or a shorthand beside the longhand, which wins a shared key
+  ([definitions-and-schedule.md](definitions-and-schedule.md), "One reminder per key"). The fields
+  of the methods of scripts have no `anchorId`, though the `definition` text keeps it. The User
+  Guide leaves it out; the Developer Guide describes it.
 - **The key of the edge `end` hashes the end**, since the end decides when that notification
   comes: an event made longer after its "Ends at" card was dismissed notifies again at its new end.
   A change of the end leaves the key of the edge `start` as it is, and the keys of milestone 1 do
@@ -83,6 +101,12 @@ mark ID         = hash([ "v1", "reminder:mark", noteId, key, occurrence, line, m
   every reminder a new ID, and changing the all-day time every reminder without a time: the old
   cards are withdrawn (a change of an option) and the occurrences raise under the new IDs. A value
   rewritten without a change of meaning (`9:00` for `09:00`) does the same.
+- **The due time depends on the time-zone data of the runtime** (Node's or the browser's). Where
+  the data of two devices differ, for example after a country changed its rules, they raise one
+  occurrence at two instants: two generations of one ID. After a sync the later one stays on every
+  device, a Dismiss of either covers the occurrence on both, and a snooze covers the other only
+  when it ends after it. `scenarios.spec.ts` (case 48) fixes this with `withOtherZoneData()`. No
+  rule can assume one `raisedAt` per occurrence across devices.
 - The notification ID has 38 characters, of the 100 that an ID can hold. The routes check
   `^trilium:reminders:[A-Za-z0-9]{20}$`.
 
@@ -195,6 +219,10 @@ pair, which goes by the date rule as before. A deletion on either side always go
 - The new date can lie ahead of this clock. Until the clock reaches it, the date rule lets every
   incoming change of the row win here, which changes nothing for the values, since steps 1 to 4
   decide by them.
+- **Every instance must end with the same value.** The rows are hashed like any attribute, so a
+  merge that leaves two instances with different values fails the content check of their sector:
+  sync sends the sector again, up to three times in a run (`MAX_SECTOR_RESYNC_ATTEMPTS` of
+  `sync.ts`), then reports a divergence that it cannot resolve.
 
 ## The activation record
 

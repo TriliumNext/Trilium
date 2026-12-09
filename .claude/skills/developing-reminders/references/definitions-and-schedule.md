@@ -161,6 +161,18 @@ priority = "low" | "medium" | "high"   ; any case, trimmed
 - An unknown item is kept, so a value that a later version understands still defines a reminder
   here, without the item.
 
+## One reminder per key
+
+`readRemindersFrom()` reads the longhand first, then the note's own shorthand labels in the order
+of the walk, and keeps the first definition of each key. A shorthand notification with the key of
+a longhand one is therefore dropped, and the longhand's description, priority and snooze count.
+The other notification of the same label still counts when its key differs. Beside the longhand
+of a meeting on 16 March 2027 from 09:00 to 10:00, the label
+`#reminder="2027-03-16 09:00 -> 11:00 notifyBeforeEnd"` keeps its notification about the end and
+loses the one about the start. `anchorId=` gives a label other keys. The methods of scripts refuse
+a write that would take a key from another source (`already-defined`), and a read object of such a
+label keeps the dropped edge in its fields ([answers-and-client.md](answers-and-client.md)).
+
 ## Durations
 
 `parseReminderDuration(text, "lead" | "snooze")`: pairs of a whole number and `d`, `h` or `m`,
