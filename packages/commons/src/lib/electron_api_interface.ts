@@ -994,6 +994,7 @@ export interface ElectronNotificationsApi {
     /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
     sendIcon(requestId: string, dataUrl: string | null): void;
 
+    /** The state of the system notifications on this device, which the settings show. */
     getStatus(): Promise<SystemNotificationStatus>;
 
     /** Shows a system notification with a fixed text. */

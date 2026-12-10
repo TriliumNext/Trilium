@@ -182,16 +182,16 @@ presentAlert(alert, offer) {
 
 - A turn ends at the first of: the claim, the end of `presentAlert()` (return, promise or throw),
   one second. After it, `claim()` returns false and `offer.signal` aborts.
-- A claim is final, and it is all the channel does for the alert. A display that fails after it is
-  logged by the channel's ID; the alert is not offered again.
+- In a window, a claim is final, and it is all the channel does for the alert. A display that fails
+  after it is logged by the channel's ID; the alert is not offered again. A backend channel ends
+  its claim instead (below).
 - `offer.earlier` is what the channels before claimed, merged.
 - Before displaying, read the generation from the feed again and display nothing once it left or
   is no longer pending; read `isSilent` again right before a sound.
 - `isSilent` and `isSoundOn` bind every channel.
-- A surface that several windows share (the system's notification center) asks one arbiter (the
-  main process, a service worker) during its turn, claims what the arbiter answered, and tells the
-  arbiter once the claim was accepted. The arbiter displays at the first accepted claim of a `key`,
-  never without one; a window whose answer came late shows the panel's toast.
+- A surface that every window of an application shares (the system's notification center) is a
+  backend channel, as `trilium:desktop` is: the backend offers the alert to it once, and its claim
+  reaches every window with the message. No window claims for it.
 
 The panel claims at the start of its turn: the toast unless an earlier channel claimed `isShown`,
 the ring unless one claimed `isSounded` (`AlertClaims` then picks the tab that rings, which reads
@@ -260,8 +260,9 @@ const later = await port.invoke({ id, raisedAt }, { index: 1, id: "apply", revis
   code: the handler threw, or its result was refused). The host reports; the channel tells the
   user its own way (the panel's toast `notifications.handler-failed`).
 - A window looks a ref up once `whenComplete()` settled, and a transient notification by its ID.
-- A host runs the handlers of its own runtime, and a press never crosses runtimes: a window runs
-  `registerActionHandler()` of its store; a backend runs backend handlers:
+- A host runs the handlers of its own runtime, and never passes a press to another one (the relay
+  of `trilium:desktop`, above, is outside the hosts): a window runs `registerActionHandler()` of
+  its store; a backend runs backend handlers:
 
 ```ts
 registerActionHandler("trilium:reminders", (request) => {
@@ -312,6 +313,11 @@ toast uses it; a surface not drawn by the panel's components does too.
 - **The long poll**: `notification_waits.spec.ts` runs the real host and watcher on the fake
   service it builds, so the access checks, the 500 of a failed read and the deadlines run through
   the port.
+- **`trilium:desktop`**: the specs next to each module of `apps/desktop/src/services/
+  system_notifications/` mock `electron`. `channel.spec.ts` has a `FakeNotification` class that
+  records its options and emits the events a spec asks for, fake windows, and `process.platform`
+  set per case with `Object.defineProperty()`. The companion's spec is
+  `apps/client/src/services/desktop_notifications.spec.ts`.
 
 ## Traps
 

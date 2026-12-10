@@ -201,6 +201,7 @@ In the list, the notification links to the script note that raised it. Backend s
 *   A handler runs for every notification that names it, including the notifications raised by other scripts or by other programs. Before a handler changes a note, it is recommended to check `notification.producer`. It is `script:` followed by the ID of the note of a backend script, `client` for a frontend script, or `etapi:` followed by the ID of an ETAPI token.
 *   If the handler throws an error, the notification stays as it was, a toast says that the action failed, and the error is in the browser console.
 *   If the notification changed while the handler ran, for example on another device, a returned update is dropped. A returned dismissal removes only the notification the handler received, not one raised again in the meantime.
+*   In the desktop application, [system notifications](../Basic%20Concepts%20and%20Features/Notifications.md) don't show the buttons of scripts, so the user presses them in the list. A click on the system notification still runs the handler, as a click on the notification does.
 
 ## Manipulating notes
 

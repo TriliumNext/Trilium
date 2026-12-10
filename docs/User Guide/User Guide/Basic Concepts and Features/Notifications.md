@@ -26,7 +26,7 @@ To remove one anyway, right-click it, select <span class="tn-icon bx bx-x-circle
 
 ## Operations in progress
 
-An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses. While an operation can't tell how far along it is, a highlight runs around the bell's outline.
+An operation that takes a while can show its progress at the top of the list, for example a script that processes many notes. These notifications show no toast, and they disappear when the operation ends. Until then, the bell fills up from the bottom as the operation progresses. While an operation can't tell how far along it is, a highlight runs around the bell's outline. In the desktop application, the Trilium icon in the taskbar of Windows or in the Dock of macOS shows the progress too.
 
 ## Toasts and sound
 
@@ -44,13 +44,38 @@ To pause toasts and sounds, turn on _Silent_ at the top of the list. Notificatio
 
 Reminders that came due while Trilium was closed don't show a toast each. A single toast says how many are waiting.
 
+## System notifications
+
+In the desktop application, new notifications can pop up as notifications of the operating system instead of toasts. These system notifications also appear while Trilium is minimized or hidden in the tray.
+
+To turn them on, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_ and turn on _System notifications_ in the _Alerts_ card. They are off by default. This setting applies only to the desktop application where you change it. To see what a system notification looks like, press the <span class="tn-icon bx bx-send"></span> button next to the switch. It shows a test notification, even while the switch is off.
+
+A system notification shows the category of the notification, such as _Reminder_ or _Security notice_, with a hint to open Trilium for the details. It never shows the title or the description of the notification, so none of your text can stay in the history of the operating system, even after a crash or a power cut.
+
+*   Clicking a system notification opens Trilium and works like clicking the notification in the list.
+*   A reminder keeps its _Snooze_ and _Dismiss_ buttons. Pressing one of them opens Trilium, which can then ask for more, for example how long to snooze. The buttons of notifications from scripts appear only in the list.
+*   A system notification closes when you read or remove the notification in Trilium, also on another device.
+*   On Windows, a high-priority notification stays on the screen until you close it.
+*   _Silent_ pauses system notifications too, and _Sound alerts_ turns off their sound.
+*   While a Trilium window is on the screen, Trilium plays its sound as usual. While all its windows are minimized or hidden, the operating system plays its own sound instead.
+
+If the operating system refuses a notification, for example because notifications are turned off for Trilium in the system settings, Trilium shows a toast instead. For the next 10 minutes, new notifications pop up as toasts, and the _System notifications_ setting shows the error.
+
+System notifications have these limitations:
+
+*   They aren't available on macOS or in the Flatpak version.
+*   On Windows, only the installed version of Trilium can show them. The `.zip` archive and the portable version can't.
+*   On Linux, a high-priority notification disappears from the screen after a few seconds, like the others.
+*   GNOME and KDE play no sound for system notifications, so new notifications are silent while all Trilium windows are minimized or hidden.
+*   On KDE Plasma, a notification whose banner has disappeared stays in the history of the system, even after you read it in Trilium.
+
 ## Configuration
 
-To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_. These settings apply to all your devices.
+To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_. These settings apply to all your devices, except _System notifications_.
 
 ### Sound
 
-_Sound alerts_ plays a sound with each toast and shakes the bell. To hear the sound, press the <span class="tn-icon bx bx-bell"></span> button next to the switch. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
+_Sound alerts_ plays a sound with each toast or system notification and shakes the bell. To hear the sound, press the <span class="tn-icon bx bx-bell"></span> button next to the switch. To use a sound of your own, press _Browse..._ under _Custom sound_ and choose an MP3, OGG or WAV file of up to 1 MiB.
 
 ### Categories
 
