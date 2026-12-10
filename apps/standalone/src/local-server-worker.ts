@@ -120,6 +120,7 @@ let router: BrowserRouter | null = null;
 let initPromise: Promise<void> | null = null;
 let initError: Error | null = null;
 let queryString = "";
+let workerEnv: Record<string, string> = {};
 let useNativeHttp = false;
 
 /**
@@ -331,7 +332,7 @@ async function initialize(): Promise<void> {
                 zipExportProviderFactory: (await import("./lightweight/zip_export_provider_factory.js")).standaloneZipExportProviderFactory,
                 messaging: messagingProvider!,
                 request: useNativeHttp ? new BridgedRequestProvider() : new FetchRequestProvider(),
-                platform: new StandalonePlatformProvider(queryString),
+                platform: new StandalonePlatformProvider(queryString, workerEnv),
                 log: logService,
                 backup: new StandaloneBackupService(coreModule!.options),
                 translations: translationProvider,
@@ -686,6 +687,7 @@ self.onmessage = async (event) => {
 
     if (msg.type === "INIT") {
         queryString = msg.queryString || "";
+        workerEnv = msg.env ?? {};
         useNativeHttp = msg.useNativeHttp || false;
         adoptSecurityPort(msg.securityPort);
         if (!initReceived) {

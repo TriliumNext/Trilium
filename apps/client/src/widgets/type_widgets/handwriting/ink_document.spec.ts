@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
     AUTO_COLOR, buildStrokePoints, createImage, createStroke, getPiecePoints, getStrokeOutline, getStrokePath,
-    getStrokeSvgPath,
+    getStrokePaint, getStrokeSvgPath,
     getTurnedBounds, getUncroppedRect, hasObjects, type InkDocument, isPointInImage,
     outlineStrokePoints, PageLayout, parseInkDocument, serializeInkDocument, serializeStroke, splitStroke,
     type Stroke, StrokeBuilder, strokeHitsSegment, StrokeIndex, trimLiftOff, trimPrediction
@@ -633,6 +633,15 @@ describe("ink document", () => {
         expect(index.query({ minX: -1e9, minY: -1e9, maxX: 1e9, maxY: 1e9 })).toEqual([ small ]);
         index.clear();
         expect(index.query({ minX: 0, minY: 0, maxX: 50, maxY: 50 })).toEqual([]);
+    });
+});
+
+describe("getStrokePaint", () => {
+    it("lays a highlighter at half opacity, with darken on light paper and lighten on dark", () => {
+        expect(getStrokePaint("pen", false)).toEqual({ opacity: 1, blend: "normal" });
+        expect(getStrokePaint("pen", true)).toEqual({ opacity: 1, blend: "normal" });
+        expect(getStrokePaint("highlighter", false)).toEqual({ opacity: 0.5, blend: "darken" });
+        expect(getStrokePaint("highlighter", true)).toEqual({ opacity: 0.5, blend: "lighten" });
     });
 });
 

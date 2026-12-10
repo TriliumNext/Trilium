@@ -21,7 +21,9 @@ export default class StandalonePlatformProvider implements PlatformProvider {
 
     private envMap: Record<string, string> = {};
 
-    constructor(queryString: string) {
+    /** `env` holds variables the page sets for the worker, such as `TRILIUM_EINK_DEVICE`. */
+    constructor(queryString: string, env: Record<string, string> = {}) {
+        this.envMap = { ...env };
         const params = new URLSearchParams(queryString);
         for (const [queryKey, envKey] of Object.entries(QUERY_TO_ENV)) {
             if (params.has(queryKey)) {

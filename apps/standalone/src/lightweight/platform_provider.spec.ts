@@ -42,6 +42,12 @@ describe("StandalonePlatformProvider", () => {
         expect(provider.getEnv("TRILIUM_START_NOTE_ID")).toBe("abc123");
     });
 
+    it("reports the variables the page set, next to those of the query", () => {
+        const provider = new StandalonePlatformProvider("?safeMode", { TRILIUM_EINK_DEVICE: "true" });
+        expect(provider.getEnv("TRILIUM_EINK_DEVICE")).toBe("true");
+        expect(provider.getEnv("TRILIUM_SAFE_MODE")).toBe("true");
+    });
+
     it("defaults a valueless query flag to \"true\"", () => {
         const provider = new StandalonePlatformProvider("?safeMode");
         expect(provider.getEnv("TRILIUM_SAFE_MODE")).toBe("true");
