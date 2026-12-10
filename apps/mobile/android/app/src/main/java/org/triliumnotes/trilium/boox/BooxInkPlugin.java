@@ -298,7 +298,6 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
         if (region == null || config == null) return;
         WebView webView = getBridge().getWebView();
         int margin = (int) Math.ceil(config.width);
-        Log.d(TAG, "pen-up refresh " + region);
         controller.handOff(region.growWithin(margin, webView.getWidth(), webView.getHeight()),
                 webView.getWidth(), webView.getHeight());
     }

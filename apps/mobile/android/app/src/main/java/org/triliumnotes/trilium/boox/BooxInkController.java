@@ -165,7 +165,6 @@ final class BooxInkController {
             resumeOnPenUp = true;
             return;
         }
-        firmware.log("handoff ended: " + describe());
         if (enabled && !paused) firmware.setRawDrawingEnabled(true);
     }
 

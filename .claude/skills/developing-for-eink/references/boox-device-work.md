@@ -39,8 +39,8 @@ adb logcat -c; adb logcat -v time -s BooxInk:V Capacitor/Console:V AndroidRuntim
 ```
 
 `BooxInk` holds each configuration (the paper's rectangle in device pixels, the excluded rectangles,
-width, style, color, whether enabled), pen down and up, the stroke's point count, the pen-up refresh
-and the repainted region. `Capacitor/Console` is the page's console. A release build forwards no
+width, style, color, whether enabled), pen down and up, the region each handoff repaints, and the
+controller's decisions that leave the firmware off. `Capacitor/Console` is the page's console. A release build forwards no
 console lines; the debug build does. A recorder dies when the tablet leaves USB: restart it.
 
 Questions the log answers, and how:
