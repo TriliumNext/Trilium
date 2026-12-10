@@ -62,6 +62,8 @@ In the mobile app on an Onyx Boox tablet, the tablet itself draws the stroke of 
 
 The tablet's ink shows well only over white, so turn on the E-ink mode (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Themes.md">Themes</a>), which makes the desk around the pages white.
 
+The tablet's page-turn buttons go to the previous and next page, as <kbd>Page Up</kbd> and <kbd>Page Down</kbd> do, instead of changing the volume.
+
 ### Writing with the left hand
 
 The rails that set the color, the thickness and the way to erase sit on the left side of the note, away from a right hand. To write with the left hand, turn on _Left-handed_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_ (<span class="tn-icon bx bx-cog"></span> _Handwriting settings_ in the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar opens that page): the rails then move to the right side, so the hand does not cover them, and their tooltips open toward the middle of the note. The setting applies to every device.

@@ -1,7 +1,6 @@
 package org.triliumnotes.trilium.boox;
 
 import android.graphics.Color;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -57,8 +56,7 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
      * through {@code Capacitor.isPluginAvailable}.
      */
     public static void register(BridgeActivity activity) {
-        boolean onyx = "ONYX".equalsIgnoreCase(Build.MANUFACTURER) || "ONYX".equalsIgnoreCase(Build.BRAND);
-        if (onyx && new OnyxFirmware().canDraw()) activity.registerPlugin(BooxInkPlugin.class);
+        if (OnyxDevice.isOnyx() && new OnyxFirmware().canDraw()) activity.registerPlugin(BooxInkPlugin.class);
     }
 
     @Override

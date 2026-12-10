@@ -3,6 +3,7 @@ package org.triliumnotes.trilium;
 import android.content.res.Configuration;
 import android.graphics.Color;
 import android.os.Bundle;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -17,8 +18,11 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import com.getcapacitor.BridgeActivity;
 
 import org.triliumnotes.trilium.boox.BooxInkPlugin;
+import org.triliumnotes.trilium.boox.OnyxDevice;
 
 public class MainActivity extends BridgeActivity {
+
+    private final boolean isOnyx = OnyxDevice.isOnyx();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -34,6 +38,12 @@ public class MainActivity extends BridgeActivity {
         forwardInsetsToWebView();
         applySystemBarsAppearance();
         handleBackInPage();
+    }
+
+    /** On a Boox tablet, the page-turn buttons turn pages instead of changing the volume. */
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        return super.dispatchKeyEvent(isOnyx ? OnyxDevice.toPageKey(event) : event);
     }
 
     @Override
