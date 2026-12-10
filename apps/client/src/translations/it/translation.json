@@ -184,35 +184,19 @@
   },
   "export": {
     "close": "Chiudi",
-    "export_note_title": "Esporta la nota",
     "export": "Esporta",
     "choose_export_type": "Scegli prima il tipo di esportazione, per favore",
     "export_finished_successfully": "Esportazione terminata con successo.",
     "format_pdf": "PDF- allo scopo di stampa o esportazione.",
     "export_type_subtree": "Questa nota e tutti i suoi discendenti",
     "export_type_single": "Solo questa nota",
-    "what_to_export": "Cosa esportare",
-    "format": "Formato",
     "format_html_name": "HTML",
-    "format_html_description": "Mantiene tutta la formattazione",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Mantiene gran parte della formattazione",
     "format_opml_name": "OPML",
-    "format_opml_description": "Formato di struttura con contenuto HTML",
     "format_share_name": "HTML per il web",
-    "format_share_description": "Sito statico pubblicabile che utilizza il tema \"shared-notes\"",
-    "recommended": "Consigliato",
-    "result_subtree_html": "Un archivio ZIP in cui le note di testo vengono salvate in formato HTML. Il codice, le immagini e gli altri file mantengono il loro formato originale.",
-    "result_subtree_markdown": "Un archivio ZIP in cui le note di testo vengono salvate in formato Markdown. Il codice, le immagini e gli altri file mantengono il loro formato originale.",
-    "result_share": "Un archivio ZIP contenente un sito web statico pronto per la pubblicazione che utilizza il tema \"shared-notes\".",
-    "result_opml": "Un unico file OPML in formato struttura. Sono inclusi i titoli e il testo delle note; non sono invece incluse immagini, file di codice e allegati.",
-    "result_single_html": "Un unico file HTML. Le immagini e gli allegati sono incorporati al suo interno.",
-    "result_single_markdown": "Un singolo file Markdown (.md).",
     "preparing_export": "Preparazione per l'esportazione…",
     "export_in_progress_with_total": "Sono state esportate {{progressCount}} note su {{totalCount}}",
-    "format_docx_name": "Documento Word",
-    "format_docx_description": "Si apre in Word, Google Docs e LibreOffice",
-    "result_single_docx": "Un documento Word (.docx) che conserva colori, tabelle, elenchi e immagini. I diagrammi e le note incorporate vengono esclusi."
+    "format_docx_name": "Documento Word"
   },
   "password_not_set": {
     "body1": "Le note protette sono crittografate utilizzando una password utente, ma la password non è stata ancora impostata.",
@@ -539,7 +523,6 @@
     "paste-into": "Incolla in",
     "paste-after": "Incolla dopo",
     "duplicate": "Duplicato",
-    "export": "Esporta...",
     "import-into-note": "Importa nella nota...",
     "apply-bulk-actions": "Applica azioni in blocco...",
     "converted-to-attachments_one": "{{count}} nota è stata convertita in allegato.",
@@ -1763,7 +1746,6 @@
     "open_note_externally_title": "Il file verrà aperto in un'applicazione esterna e monitorato per eventuali modifiche. Potrai quindi caricare la versione modificata su Trilium.",
     "open_note_custom": "Inizia con...",
     "import_files": "Importa file...",
-    "export_note": "Esporta note...",
     "delete_note": "Elimina nota...",
     "save_revision": "Salva la revisione",
     "convert_into_attachment_failed": "Conversione della nota '{{title}}' fallita.",
@@ -1773,9 +1755,6 @@
     "open_note_on_server": "Apri una nota sul server",
     "view_revisions": "Revisioni...",
     "advanced": "Avanzato",
-    "export_as_image": "Esporta come immagine",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vector)",
     "note_map": "Mappa",
     "view_ocr_text": "Visualizza il testo OCR",
     "word_wrap": "Rientro automatico",
@@ -2164,7 +2143,7 @@
   "native_title_bar": {
     "title": "Barra del titolo nativa (richiede il riavvio dell'app)",
     "enabled": "abilitato",
-    "disabled": "disabile"
+    "disabled": "disattivata"
   },
   "theme": {
     "title": "Interfaccia utente",
@@ -2487,12 +2466,6 @@
     "note_is_editable": "La nota è modificabile se non è troppo lunga.",
     "note_is_read_only": "La nota è di sola lettura, ma può essere modificata cliccando su un pulsante.",
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
-  },
-  "note-map": {
-    "button-link-map_one": "Mappa dei collegamenti",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mappa degli alberi"
   },
   "note_types": {
     "text": "Testo",
@@ -2899,8 +2872,6 @@
   },
   "command_palette": {
     "tree-action-name": "Albero: {{name}}",
-    "export_note_title": "Nota di esportazione",
-    "export_note_description": "Esporta la nota corrente",
     "show_attachments_title": "Mostra allegati",
     "show_attachments_description": "Visualizza gli allegati delle note",
     "search_notes_title": "Cerca note",
@@ -3447,9 +3418,9 @@
     "attachment_model_cannot_read_file": "{{- model}} non è in grado di leggere i PDF.",
     "attachment_refused": "\"{{name}}\" non è stato collegato. {{- reason}}",
     "remove_unreadable_attachments": "Rimuovi gli allegati {{- model}} non può essere letto",
-    "tools": "Utensili",
+    "tools": "Strumenti",
     "note_tools_description": "Cerca, leggi e modifica i tuoi appunti",
-    "web_search_disabled": "Disabile",
+    "web_search_disabled": "Disattivata",
     "web_search_builtin": "Utilizza la funzione di ricerca integrata del modello",
     "manage_search_providers": "Gestire i fornitori di ricerca…",
     "web_search_builtin_unsupported": "Questo modello non dispone di una funzione di ricerca web integrata. Scegli un motore di ricerca esterno.",
@@ -3872,8 +3843,6 @@
   },
   "spreadsheet": {
     "read-only": "Questa nota è di sola lettura.",
-    "export-xlsx": "Esporta in Excel (.xlsx)",
-    "export-csv": "Esporta in CSV (.csv)",
     "export-failed": "Non è stato possibile esportare il foglio Excel.",
     "export-csv-failed": "Non è stato possibile esportare il foglio di calcolo in formato CSV."
   },
@@ -5098,7 +5067,7 @@
     "single_quotes": "virgolette singole",
     "single_quotes_description": "Lo stesso vale per un apostrofo dritto, che la maggior parte delle convenzioni riserva a una citazione annidata all'interno di un'altra.",
     "quotes_auto": "In base al linguaggio del contenuto della nota",
-    "quotes_off": "Disabile",
+    "quotes_off": "Disattivato",
     "punctuation": "Punteggiatura",
     "punctuation_description": "Sostituisce ... con i puntini di sospensione (…), e -- e --- racchiusi tra spazi con un trattino medio (–) e un trattino lungo (—).",
     "math": "Simboli matematici",
@@ -5632,12 +5601,6 @@
     "eraser_partial": "Cancellare parti dei tratti",
     "finger_drawing": "Disegno con le dita",
     "pressure_sensitivity": "Sensibilità alla pressione",
-    "pressure_off": "Spento",
-    "pressure_low": "Basso",
-    "pressure_normal": "Normale",
-    "pressure_high": "Alto",
-    "pressure_maximum": "Massimo",
-    "pressure_custom": "Personalizzato",
     "undo": "Annulla",
     "redo": "Ripeti",
     "zoom_to_fit": "Adatta all'area visualizzata"

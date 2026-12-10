@@ -181,7 +181,6 @@
     "table_points_to": "Aponta para (excluída)"
   },
   "export": {
-    "export_note_title": "Exportar nota",
     "close": "Fechar",
     "export_type_subtree": "Esta nota e todos os seus descendentes",
     "export_type_single": "Apenas esta nota, sem seus descendentes",
@@ -189,23 +188,10 @@
     "choose_export_type": "Por favor, escolha primeiro o tipo de exportação",
     "export_finished_successfully": "Exportação concluída com sucesso.",
     "format_pdf": "PDF – para impressão ou compartilhamento.",
-    "what_to_export": "O que exportar",
-    "format": "Formato",
     "format_html_name": "HTML",
-    "format_html_description": "Mantém toda a formatação",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Preserva a maior parte da formatação",
     "format_opml_name": "OPML",
-    "format_opml_description": "Formato de tópicos com conteúdo HTML",
     "format_share_name": "HTML para web",
-    "format_share_description": "Site estático publicável usando o tema de notas compartilhadas",
-    "recommended": "Recomendado",
-    "result_subtree_html": "Um arquivo ZIP onde as notas de texto são salvas como HTML. Código, imagens e outros arquivos mantêm seu formato original.",
-    "result_subtree_markdown": "Um arquivo ZIP onde as notas de texto são salvas como Markdown. Código, imagens e outros arquivos mantêm seu formato original.",
-    "result_share": "Um arquivo ZIP contendo um site estático publicável que usa o tema de notas compartilhadas.",
-    "result_opml": "Um único arquivo de tópicos OPML. Títulos e texto das notas são incluídos; imagens, arquivos de código e anexos não.",
-    "result_single_html": "Um único arquivo HTML. Imagens e anexos são incorporados a ele.",
-    "result_single_markdown": "Um único arquivo Markdown (.md).",
     "preparing_export": "Preparando para exportar…",
     "export_in_progress_with_total": "Exportadas {{progressCount}} notas de {{totalCount}}"
   },
@@ -803,12 +789,6 @@
     "note_is_read_only": "A nota é somente leitura, mas pode ser editada com um clique no botão.",
     "note_is_always_editable": "A nota é sempre editável, independentemente do seu tamanho."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa de Links",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa em Árvore"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir em uma nova aba",
     "open-in-a-new-split": "Abrir em um novo painel dividido",
@@ -834,7 +814,6 @@
     "paste-into": "Colar em",
     "paste-after": "Colar depois",
     "duplicate": "Duplicar",
-    "export": "Exportar",
     "import-into-note": "Importar na nota",
     "apply-bulk-actions": "Aplicar ações em massa",
     "converted-to-attachments_one": "{{count}} nota foi convertida em anexos.",
@@ -855,8 +834,6 @@
     "search_history_description": "Visualizar buscas anteriores",
     "configure_launch_bar_title": "Configurar Barra de Execução",
     "tree-action-name": "Árvore: {{name}}",
-    "export_note_title": "Exportar Nota",
-    "export_note_description": "Exportar a nota atual",
     "show_attachments_title": "Exibir Anexos",
     "show_attachments_description": "Exibir anexos da nota",
     "search_notes_title": "Buscar Notas",
@@ -1020,7 +997,6 @@
     "open_note_externally": "Abrir nota externamente",
     "open_note_custom": "Abrir nota de forma customizada",
     "import_files": "Importar arquivos",
-    "export_note": "Exportar nota",
     "delete_note": "Excluir nota",
     "save_revision": "Salvar revisão",
     "convert_into_attachment_failed": "A conversão da nota '{{title}}' falhou.",
@@ -1031,9 +1007,6 @@
     "open_note_on_server": "Abrir nota no servidor",
     "view_revisions": "Revisões da nota…",
     "advanced": "Avançado",
-    "export_as_image": "Exportar como imagem",
-    "export_as_image_png": "PNG (rasterizado)",
-    "export_as_image_svg": "SVG (vetorial)",
     "note_map": "Mapa de notas",
     "word_wrap_on": "Ligado",
     "word_wrap_off": "Desligado",
@@ -2965,8 +2938,6 @@
   },
   "spreadsheet": {
     "read-only": "Esta nota é somente para leitura.",
-    "export-xlsx": "Exportar para Excel (.xlsx)",
-    "export-csv": "Exportar para CSV (.csv)",
     "export-failed": "Falha ao exportar a planilha para Excel.",
     "export-csv-failed": "Falha ao exportar a planilha para CSV."
   },

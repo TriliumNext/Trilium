@@ -101,7 +101,6 @@
     "cancel": "Cancelar"
   },
   "export": {
-    "export_note_title": "Exportar nota",
     "close": "Fechar",
     "export_type_subtree": "Esta nota e todos os seus descendentes",
     "export_type_single": "Apenas esta nota, sem os seus descendentes",
@@ -583,7 +582,6 @@
     "open_note_externally_title": "O ficheiro será aberto numa aplicação externa e monitorado por alterações. Depois poderá enviar a versão modificada de volta para o Trilium.",
     "open_note_custom": "Abrir nota de forma customizada",
     "import_files": "Importar ficheiros",
-    "export_note": "Exportar nota",
     "delete_note": "Apagar nota",
     "save_revision": "Gravar revisão",
     "convert_into_attachment_failed": "A conversão da nota '{{title}}' falhou.",
@@ -591,12 +589,9 @@
     "convert_into_attachment_prompt": "Tem certeza que quer converter a nota '{{title}}' num anexo da nota pai?",
     "print_pdf": "Exportar como PDF…",
     "open_note_on_server": "Abrir nota no servidor",
-    "export_as_image": "Exportar como imagem",
     "note_map": "Mapa de notas",
     "advanced": "Avançadas",
-    "view_revisions": "Revisões da nota...",
-    "export_as_image_svg": "SVG (vectorial)",
-    "export_as_image_png": "PNG (matricial)"
+    "view_revisions": "Revisões da nota..."
   },
   "onclick_button": {
     "no_click_handler": "Componente de botão '{{componentId}}' não possui manipulador de clique definido"
@@ -1226,12 +1221,6 @@
     "note_is_read_only": "A nota é somente leitura, mas pode ser editada com um clique no botão.",
     "note_is_always_editable": "A nota é sempre editável, independentemente do seu tamanho."
   },
-  "note-map": {
-    "button-link-map_one": "Mapa de Ligações",
-    "button-link-map_many": "",
-    "button-link-map_other": "",
-    "button-tree-map": "Mapa em Árvore"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "Abrir numa nova guia",
     "open-in-a-new-split": "Abrir num novo painel dividido",
@@ -1257,7 +1246,6 @@
     "paste-into": "Colar em",
     "paste-after": "Colar depois",
     "duplicate": "Duplicar",
-    "export": "Exportar",
     "import-into-note": "Importar na nota",
     "apply-bulk-actions": "Aplicar ações em massa",
     "converted-to-attachments_one": "{{count}} notas foram convertidas em anexos.",
@@ -1660,8 +1648,6 @@
   },
   "command_palette": {
     "tree-action-name": "Árvore: {{name}}",
-    "export_note_title": "Exportar Nota",
-    "export_note_description": "Exportar a nota atual",
     "show_attachments_title": "Exibir Anexos",
     "show_attachments_description": "Exibir anexos da nota",
     "search_notes_title": "Pesquisar Notas",

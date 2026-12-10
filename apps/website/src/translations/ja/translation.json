@@ -8,7 +8,8 @@
         "nightly_title": "ナイトリービルドを試す",
         "nightly_subtitle": "メインブランチから毎日ビルドされるバージョンで、リリース前の最新機能や修正が含まれています。ナイトリービルドのインストーラーを実行すると、既存の安定版が置き換えられますが、ノートのデータはそのまま引き継がれます。ナイトリービルドによってデータベースに変更が加えられた場合、安定版に戻すにはバックアップからの復元が必要となります。",
         "nightly_all_downloads": "ナイトリービルドのダウンロード一覧",
-        "nightly_learn_more": "ナイトリービルドについて"
+        "nightly_learn_more": "ナイトリービルドについて",
+        "mobile_title": "モバイルアプリをインストール"
     },
     "hero_section": {
         "title": "自分だけのナレッジベースを構築しましょう。",
@@ -36,7 +37,7 @@
         "revisions_title": "ノートの変更履歴",
         "revisions_content": "ノートは定期的にバックグラウンドで保存され、変更履歴は確認や誤って変更してしまった部分を元に戻すために使用できます。また、変更履歴はいつでも作成することができます。",
         "sync_title": "同期",
-        "sync_content": "セルフホスト型またはクラウド インスタンスを使用すると、複数のデバイス間でノートを簡単に同期し、PWA を使用してモバイルからアクセスできます。",
+        "sync_content": "セルフホスト型またはクラウド上のインスタンスを利用することで、Android アプリを含む複数のデバイス間でノートを簡単に同期でき、どのWeb ブラウザからでもアクセスできるようになります。",
         "protected_notes_title": "保護されたノート",
         "protected_notes_content": "ノートを暗号化し、パスワードで保護されたセッションでロックすることで、機密性の高い個人情報を保護します。",
         "search_title": "検索とクイックナビゲーション",
@@ -78,7 +79,7 @@
         "spreadsheet_title": "スプレッドシート",
         "spreadsheet_description": "数式、条件付き書式設定、データ検証、並べ替え、フィルタリング機能を備えた、表形式データ用の高機能スプレッドシート。Excel（.xlsx）ファイルと CSV ファイルのインポートおよびエクスポートに対応しています。",
         "handwriting_title": "手書き",
-        "handwriting_description": "ペンやスタイラスを使って、罫線・方眼・ドット方眼の用紙、あるいは制限のないキャンバス上に手書きできます。筆圧に対応したインク、蛍光ペン、描いた図形を自動的に整える機能も備わっています。PDF のページ上に直接書き込んだり、OneNote、RNote、Xournal++ からページをインポートしたりすることも可能です。"
+        "handwriting_description": "ペンやスタイラスを使って、罫線・方眼・ドット方眼の用紙、あるいは制限のないキャンバス上に手書きできます。筆圧に対応したインク、蛍光ペン、描いた図形を自動的に整える機能も備わっています。PDF のページ上に直接書き込んだり、OneNote、Samsung Notes、RNote、Xournal++ からページをインポートしたりすることも可能です。"
     },
     "collections": {
         "calendar_title": "カレンダー",
@@ -99,7 +100,7 @@
     "faq": {
         "title": "よくある質問",
         "mobile_question": "モバイルアプリケーションはありますか？",
-        "mobile_answer": "現在、公式モバイルアプリケーションはありません。ただし、サーバーインスタンスをお持ちの場合は、web ブラウザからアクセスでき、PWAとしてインストールすることもできます。Android 向けには、オフラインでも動作する TriliumDroid という非公式アプリケーションがあります（デスクトップクライアントと同様です）。",
+        "mobile_answer": "はい、Android 版があります。アプリは <0>Google Play</0> で公開されています。スマートフォン内にノートの完全なコピーを保存してオフラインで動作し、サーバーと同期します。iOS 版の公開も計画中です。それまでの間、その他のデバイスでは Web ブラウザでサーバーを開き、PWA としてインストールしてご利用ください。",
         "database_question": "データはどこに保存されますか？",
         "database_answer": "すべてのノートは、アプリケーションフォルダ内の SQLite データベースに保存されます。Trilium がプレーンテキストファイルではなくデータベースを使用する理由は2つあります。1つはパフォーマンスの向上、もう1つはツリー内の複数の場所に同じノートを配置するなどの機能の実装が、データベースを使用しないと非常に困難になるためです。アプリケーションフォルダの場所は、「バージョン情報」ウィンドウで確認できます。",
         "server_question": "Trilium を使用するにはサーバーが必要ですか？",
@@ -263,7 +264,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "Samsung Notes"
     },
     "ai_integration": {
         "title": "あなたの条件に合わせた AI",
@@ -299,5 +301,11 @@
         "server_title": "サーバー",
         "server_description": "Docker イメージまたは Linux パッケージ形式の最新サーバー版ビルドです。",
         "server_quick_start": "Docker で実行する場合:"
+    },
+    "download_helper_mobile_android": {
+        "title": "Android",
+        "description": "スマートフォン内にノートの完全なコピーを保存してオフラインで動作し、同じバージョンのサーバーと同期します。",
+        "download_google_play": "Google Play で入手",
+        "download_apk": "APK をダウンロード (.apk)"
     }
 }
