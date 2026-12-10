@@ -1,10 +1,12 @@
+import type { ElectronApi, SystemNotificationStatus } from "@triliumnext/commons";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
     upload: vi.fn(async (_file: File) => {}),
     reset: vi.fn(async () => {}),
-    showError: vi.fn()
+    showError: vi.fn(),
+    isElectron: vi.fn(() => false)
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -17,6 +19,10 @@ vi.mock("../../../services/notification_sound", () => ({
 }));
 vi.mock("../../../services/toast", () => ({
     default: { showError: mocks.showError, showMessage: vi.fn() }
+}));
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../../services/utils")>(),
+    isElectron: () => mocks.isElectron()
 }));
 vi.mock("./components/OptionsPageHeader", () => ({
     default: () => <div className="header-stub" />
@@ -262,6 +268,132 @@ describe("the alerts card", () => {
             expect(mocks.showError.mock.calls, name)
                 .toEqual(isReported ? [ [ "notification_settings.sound_play_failed" ] ] : []);
         }
+    });
+});
+
+describe("the system notifications", () => {
+    let api: Record<"getStatus" | "sendTest", MockInstance>;
+
+    beforeEach(() => {
+        mocks.isElectron.mockReturnValue(true);
+        options.set("systemNotifications", "default");
+        api = {
+            getStatus: vi.fn(async (): Promise<SystemNotificationStatus> =>
+                ({ isOnByDefault: false })),
+            sendTest: vi.fn(async () => "shown")
+        };
+        window.electronApi = { notifications: api } as unknown as ElectronApi;
+    });
+
+    afterEach(() => {
+        mocks.isElectron.mockReturnValue(false);
+        delete window.electronApi;
+    });
+
+    function row(page: HTMLElement) {
+        const option = toggleOf(page, "system-notifications").closest(".tn-card-option");
+        if (!(option instanceof HTMLElement)) {
+            throw new Error("No row of the system notifications");
+        }
+        return option;
+    }
+
+    function testSend(page: HTMLElement) {
+        const send = row(page).querySelector(".tn-card-option-actions > button");
+        if (!(send instanceof HTMLButtonElement)) {
+            throw new Error("No button sends a test notification");
+        }
+        return send;
+    }
+
+    it("has no switch in a browser", async () => {
+        mocks.isElectron.mockReturnValue(false);
+        const page = await open();
+        expect(page.querySelector("input[id^='system-notifications-']")).toBeNull();
+        expect(api.getStatus).not.toHaveBeenCalled();
+    });
+
+    it("switches them on and off, from the value of the option and the default", async () => {
+        const page = await open();
+        const toggle = toggleOf(page, "system-notifications");
+        expect(toggle.checked).toBe(false);
+        expect(toggle.disabled).toBe(false);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_description");
+
+        await flip(toggle);
+        expect(save).toHaveBeenLastCalledWith("systemNotifications", "on");
+        await flip(toggle);
+        expect(save).toHaveBeenLastCalledWith("systemNotifications", "off");
+
+        api.getStatus.mockResolvedValue({ isOnByDefault: true });
+        expect(toggleOf(await open(), "system-notifications").checked).toBe(true);
+    });
+
+    it("reads the state again once a change is saved, as the system can lack support", async () => {
+        const page = await open();
+        let finishSave = () => {};
+        save.mockImplementationOnce(() => new Promise((resolve) => {
+            finishSave = () => resolve(undefined);
+        }));
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, unavailableReason: "unsupported" });
+        await flip(toggleOf(page, "system-notifications"));
+        expect(api.getStatus).toHaveBeenCalledTimes(1);
+        await act(async () => {
+            finishSave();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.getStatus).toHaveBeenCalledTimes(2);
+        expect(toggleOf(page, "system-notifications").disabled).toBe(true);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_unavailable_unsupported");
+    });
+
+    it("turns the switch off and says why where the device cannot show them", async () => {
+        options.set("systemNotifications", "on");
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, unavailableReason: "portable" });
+        const page = await open();
+        const toggle = toggleOf(page, "system-notifications");
+        expect(toggle.checked).toBe(false);
+        expect(toggle.disabled).toBe(true);
+        expect(testSend(page).disabled).toBe(true);
+        expect(row(page).querySelector(".tn-card-option-description")?.textContent)
+            .toBe("notification_settings.system_notifications_unavailable_portable");
+    });
+
+    it("keeps the switch off while the main process does not answer", async () => {
+        api.getStatus.mockRejectedValue(new Error("No handler registered"));
+        const page = await open();
+        expect(toggleOf(page, "system-notifications").disabled).toBe(true);
+        expect(testSend(page).disabled).toBe(true);
+    });
+
+    it("shows a test notification, then the failure that it found", async () => {
+        const page = await open();
+        expect(row(page).querySelector(".form-field-error")).toBeNull();
+        api.getStatus.mockResolvedValue({ isOnByDefault: false, failure: "refused" });
+        let finish = () => {};
+        api.sendTest.mockImplementationOnce(() => new Promise((resolve) => {
+            finish = () => resolve("refused");
+        }));
+        await act(async () => testSend(page).click());
+        expect(testSend(page).disabled).toBe(true);
+        await act(async () => {
+            finish();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.sendTest).toHaveBeenCalledTimes(1);
+        expect(testSend(page).disabled).toBe(false);
+        expect(row(page).querySelector(".form-field-error")?.textContent)
+            .toBe("notification_settings.system_notifications_failure_refused");
+
+        api.sendTest.mockRejectedValueOnce(new Error("No handler registered"));
+        await act(async () => {
+            testSend(page).click();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+        expect(api.getStatus).toHaveBeenCalledTimes(3);
+        expect(testSend(page).disabled).toBe(false);
     });
 });
 

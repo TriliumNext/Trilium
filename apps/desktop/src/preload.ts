@@ -1,4 +1,5 @@
 import type {
+    ActionOutcome,
     BackupPassphraseChange,
     BackupPassphraseStatus,
     ElectronApi,
@@ -6,7 +7,10 @@ import type {
     NativeDirectoryPickResult,
     NativeImportOptions,
     OneNoteLoginResult,
+    RelayedPress,
     RendererStartupMetric,
+    SystemNotificationStatus,
+    SystemNotificationTestOutcome,
     TranscriptionState,
     TranscriptSource
 } from "@triliumnext/commons";
@@ -280,6 +284,26 @@ contextBridge.exposeInMainWorld("electronApi", {
                 callback(source, level);
             ipcRenderer.on("transcription-level", listener);
             return () => ipcRenderer.removeListener("transcription-level", listener);
+        }
+    },
+
+    notifications: {
+        reportState(state: { handlers: string[] }) {
+            ipcRenderer.send("notification-surface-state", state);
+        },
+        onPress(callback: (press: RelayedPress) => void) {
+            const listener = (_event: unknown, press: RelayedPress) => callback(press);
+            ipcRenderer.on("notification-press", listener);
+            return () => ipcRenderer.removeListener("notification-press", listener);
+        },
+        reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]) {
+            ipcRenderer.send("notification-press-result", pressId, outcome);
+        },
+        getStatus(): Promise<SystemNotificationStatus> {
+            return ipcRenderer.invoke("notification-surface-status");
+        },
+        sendTest(): Promise<SystemNotificationTestOutcome> {
+            return ipcRenderer.invoke("notification-surface-test");
         }
     },
 

@@ -16,7 +16,9 @@ const mocks = vi.hoisted(() => ({
     loadReminders: vi.fn(),
     ensureReminderZone: vi.fn(async () => {}),
     loadReminderActions: vi.fn(),
-    handleReminderAction: vi.fn(async (_context: unknown) => {})
+    handleReminderAction: vi.fn(async (_context: unknown) => {}),
+    loadDesktopNotifications: vi.fn(),
+    startDesktopNotifications: vi.fn()
 }));
 
 vi.mock("../services/glob.js", () => ({ default: { setupGlobs: mocks.setupGlobs } }));
@@ -58,6 +60,10 @@ vi.mock("../services/reminders.js", () => {
 vi.mock("../services/reminder_actions.js", () => {
     mocks.loadReminderActions();
     return { handleReminderAction: mocks.handleReminderAction };
+});
+vi.mock("../services/desktop_notifications.js", () => {
+    mocks.loadDesktopNotifications();
+    return { startDesktopNotifications: mocks.startDesktopNotifications };
 });
 vi.mock("../services/keyboard_actions.js", async (importOriginal) => ({
     default: {
@@ -208,5 +214,24 @@ describe("startAppAroundLayout", () => {
         mocks.isElectron.mockReturnValue(false);
 
         expect(appContext.children).toContain(zoomComponent);
+    });
+
+    it("starts the system notifications in a window of the desktop app only", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([]);
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        await startAppAroundLayout(document.createElement("div"));
+        await vi.dynamicImportSettled();
+        expect(mocks.startDesktopNotifications).not.toHaveBeenCalled();
+
+        mocks.isElectron.mockReturnValue(true);
+        await startAppAroundLayout(document.createElement("div"));
+        await vi.waitFor(() => expect(mocks.startDesktopNotifications).toHaveBeenCalledOnce());
+        mocks.startDesktopNotifications.mockImplementationOnce(() => {
+            throw new Error("no API");
+        });
+        await startAppAroundLayout(document.createElement("div"));
+        mocks.isElectron.mockReturnValue(false);
+        await vi.waitFor(() => expect(consoleError).toHaveBeenCalledWith(
+            "Could not start the system notifications.", expect.any(Error)));
     });
 });

@@ -8,6 +8,7 @@
  *
  * @packageDocumentation
  */
+import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -903,6 +904,81 @@ export interface ElectronTranscriptionApi {
     onLevel(callback: (source: TranscriptSource, level: number) => void): () => void;
 }
 
+/** Why the desktop application cannot show system notifications on this device. */
+export type SystemNotificationUnavailableReason =
+    /** macOS, where a notification that Trilium closes can still appear. */
+    | "platform"
+    /** The portable build on Windows, which must not leave a Start menu entry behind. */
+    | "portable"
+    /** A build on Windows that the installer did not install, such as the zip build. */
+    | "not-installed"
+    /** The Flatpak build. */
+    | "flatpak"
+    /** The system has no support for notifications. */
+    | "unsupported";
+
+/** Why the system did not show a notification. */
+export type SystemNotificationFailure =
+    /** The system refused it, as when the notifications of Trilium are turned off. */
+    | "refused"
+    /** The system did not answer within three seconds. */
+    | "no-answer"
+    /** Electron could not create or show it. */
+    | "error";
+
+/** The state of the system notifications of the desktop application. */
+export interface SystemNotificationStatus {
+    /** Why this device cannot show system notifications. Absent when it can. */
+    unavailableReason?: SystemNotificationUnavailableReason;
+    /** Whether the value `default` of the option `systemNotifications` turns them on. */
+    isOnByDefault: boolean;
+    /** The last display that failed, until a later one succeeds. */
+    failure?: SystemNotificationFailure;
+}
+
+/** The result of the test notification of the settings. */
+export type SystemNotificationTestOutcome =
+    | "shown"
+    | SystemNotificationFailure
+    /** The device cannot show system notifications. */
+    | "unavailable"
+    /** The last test has not ended yet. */
+    | "busy";
+
+/** A press on a system notification, which the main process passes to one window to run. */
+export interface RelayedPress {
+    pressId: string;
+    /** The generation that the system notification showed. */
+    id: string;
+    raisedAt: string;
+    /** The button that was pressed, or `null` for a click. */
+    action: ActionRef | null;
+}
+
+/**
+ * The system notifications of the desktop application. The main process shows them, and a window
+ * runs their presses.
+ */
+export interface ElectronNotificationsApi {
+    /** Tells the main process which handlers this window has. The first call starts the presses. */
+    reportState(state: { handlers: string[] }): void;
+
+    /**
+     * Subscribes to the presses that the main process passes to this window.
+     *
+     * @returns A function that removes the listener.
+     */
+    onPress(callback: (press: RelayedPress) => void): () => void;
+
+    /** Reports what a press passed by {@link onPress} did. */
+    reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
+
+    getStatus(): Promise<SystemNotificationStatus>;
+
+    /** Shows a system notification with a fixed text. */
+    sendTest(): Promise<SystemNotificationTestOutcome>;
+}
+
 /**
  * The complete surface exposed to the renderer as `window.electronApi` via
  * `contextBridge`. The renderer must access Electron-only functionality through
@@ -951,4 +1027,6 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
+    /** System notifications: their state, a test, and the presses that a window runs. */
+    notifications: ElectronNotificationsApi;
 }

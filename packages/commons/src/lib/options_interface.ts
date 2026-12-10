@@ -455,6 +455,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     notificationDisabledCategories: string;
     /** Silences the toasts and the sound of notifications on this device. */
     notificationsSilent: boolean;
+    /**
+     * Device option: whether the desktop application shows alerts as system notifications. The
+     * value `default` follows the default of the system.
+     */
+    systemNotifications: "on" | "off" | "default";
     /** The IANA zone of reminders, such as `Europe/Bucharest`. Empty until a client sets it. */
     reminderTimeZone: string;
     /** When a reminder whose start has no time is due, as `HH:mm`. */

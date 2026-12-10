@@ -697,7 +697,13 @@
     "channel-failing-title": "A notification channel is failing",
     "channel-failing-description": "Notifications are not getting through the channel: a sign-in was refused, a secure connection failed, or every try failed for an hour. The notification settings show the last error.",
     "channel-replaced-title": "A notification channel has a new destination",
-    "channel-replaced-description": "The channel \"{{- title}}\" now forwards notifications to a new destination. If you did not change it, check the channel in the notification settings."
+    "channel-replaced-description": "The channel \"{{- title}}\" now forwards notifications to a new destination. If you did not change it, check the channel in the notification settings.",
+    "system-hint": "Open Trilium to see the details.",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "{{count}} reminders are waiting",
+    "system-close": "Close",
+    "system-test-title": "Test notification",
+    "system-test-description": "Trilium shows its alerts like this."
   },
   "keyring": {
     "locked-title": "Stored secrets cannot be used",

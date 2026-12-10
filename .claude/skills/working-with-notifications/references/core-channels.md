@@ -7,8 +7,13 @@ reminder once, to a receiver outside Trilium. The two kinds stay side by side; t
 Developer Guide page _Core notification channels_ is the overview.
 
 Built in today: `trilium:panel` (the bell, the panel, the card, the toasts and the sound of a
-window) and `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals). A native surface
-(the desktop's system notifications, a browser's, the phone's) would be a third.
+window), `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals), and
+`trilium:desktop`, the system notifications of the desktop application, a backend channel in its
+main process. Its companion `trilium:desktop-companion` runs in each window: it reports the
+handlers of the window and runs the clicks that the main process passes to it. The system
+notification shows no text of a notification, only the title of its category and a hint, so that
+nothing private stays in the system's history after a crash. A browser's or the phone's
+notifications would be other surfaces.
 
 ## The pieces
 
@@ -23,6 +28,8 @@ window) and `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals).
 | Feed of a backend | `packages/trilium-core/src/services/notifications/feed_watcher.ts` (`FeedWatcher`) |
 | Backend handlers | `packages/trilium-core/src/services/notifications/actions.ts` (`registerActionHandler()`) |
 | `trilium:etapi` | `apps/server/src/etapi/notifications.ts`, with `notification_waits.ts` |
+| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the XML of a toast), `press_relay.ts` (the window of a click) |
+| `trilium:desktop-companion` | `apps/client/src/services/desktop_notifications.ts`, loaded by `app_startup.ts` in the desktop application |
 
 Only built-in code registers a channel. Scripts and plugins have no API for it, on purpose: the
 contract is not script API.

@@ -5805,7 +5805,7 @@
   "notification_settings": {
     "alerts_title": "Alerts",
     "sound": "Sound alerts",
-    "sound_description": "Plays a sound with the toast of a notification, on every device. To silence one device, turn on Silent in the notification panel.",
+    "sound_description": "Plays a sound with the alert of a notification, on every device. To silence one device, turn on Silent in the notification panel.",
     "custom_sound": "Custom sound",
     "custom_sound_description": "An MP3, OGG or WAV file of up to {{size}} that plays instead of the default sound.",
     "browse": "Browse...",
@@ -5835,7 +5835,18 @@
     "reminder_all_day_time_invalid": "Enter a time.",
     "reminder_default_snooze": "Default snooze",
     "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
-    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d."
+    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",
+    "system_notifications": "System notifications",
+    "system_notifications_description": "Shows alerts as system notifications, also while Trilium is in the tray. They show the category of a notification, never its text.",
+    "test_system_notification": "Show a test notification",
+    "system_notifications_unavailable_platform": "System notifications aren't available on macOS.",
+    "system_notifications_unavailable_portable": "The portable version can't show system notifications.",
+    "system_notifications_unavailable_not-installed": "Only the installed version of Trilium can show system notifications.",
+    "system_notifications_unavailable_flatpak": "The Flatpak version can't show system notifications.",
+    "system_notifications_unavailable_unsupported": "This system can't show notifications.",
+    "system_notifications_failure_refused": "The system refused the last notification, so alerts show in Trilium for a while. Check that notifications are on for Trilium in the system settings.",
+    "system_notifications_failure_no-answer": "The system didn't respond to the last notification, so alerts show in Trilium for a while.",
+    "system_notifications_failure_error": "The last notification couldn't be shown, so alerts show in Trilium for a while."
   },
   "notification_channels": {
     "title": "Channels",

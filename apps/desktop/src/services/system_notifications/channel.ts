@@ -1,0 +1,614 @@
+/**
+ * @module
+ *
+ * The core channel `trilium:desktop`: the main process shows the alerts of notifications as system
+ * notifications, also while every window is hidden. The channel claims an alert in its turn, shows
+ * it after the turn, and ends the claim: it confirms it once the system showed the notification,
+ * and releases it when the system did not, so that the windows show their toast. It then follows
+ * the feed, and closes a system notification once its notification is read, removed or replaced.
+ */
+import type {
+    ActionOutcome, NotificationAlert, NotificationFeed, NotificationFeedChange,
+    SystemNotificationFailure, SystemNotificationStatus, SystemNotificationTestOutcome,
+    SystemNotificationUnavailableReason
+} from "@triliumnext/commons";
+import { canRunHandler } from "@triliumnext/commons";
+import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
+import { cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
+import type {
+    BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
+} from "@triliumnext/core/src/services/notifications/core_channels.js";
+import { getNotificationErrorCode } from "@triliumnext/core/src/services/notifications/model.js";
+import electron from "electron";
+import fs from "fs";
+import path from "path";
+
+import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
+import windowService from "../window.js";
+import {
+    isSamePresentation, type Presentation, presentNotification, presentSummary, presentTest,
+    toNativeOptions
+} from "./presentation.js";
+import { NativeNotification } from "./presenter.js";
+import { PressRelay } from "./press_relay.js";
+
+export const DESKTOP_CHANNEL_ID = "trilium:desktop";
+/** After a display that failed, the channel claims nothing for this long. */
+export const PAUSE_MS = 10 * 60 * 1000;
+/** The channel claims at most {@link RATE_LIMIT} alerts in this time. */
+export const RATE_WINDOW_MS = 10_000;
+export const RATE_LIMIT = 5;
+/** A notification shows again at most once in this time. */
+export const THROTTLE_MS = 3000;
+/** The system notifications that the channel keeps at most. The oldest closes beyond them. */
+export const RECORD_LIMIT = 20;
+/** What the value `default` of the option means: off, since no text of a notification shows. */
+const IS_ON_BY_DEFAULT = false;
+const MAX_HANDLER_NAMES = 50;
+const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
+    "opened", "handled", "no-handler", "not-found", "stale", "failed"
+]);
+
+/** A claim of `isShown` that the channel made in a turn. */
+interface Claim {
+    key: string;
+    /** When the channel claimed, on the clock of `performance.now()`. */
+    claimedAtMs: number;
+    /** When the host counts the claim as released, on the same clock. */
+    settlesAtMs: number;
+    isSilent: boolean;
+}
+
+/** The generation of a notification, or `null` for the summary of the reminders. */
+type Target = { id: string; raisedAt: string } | null;
+
+/** The system notification of a notification or of the summary, from before its first `show()`. */
+interface NotificationRecord {
+    key: string;
+    port: BackendNotificationPort;
+    target: Target;
+    /** The handler of the notification, when a window can run it. */
+    handler?: string;
+    /** The claim of the alert until the first presentation ends it. */
+    claim: Claim | null;
+    /** The newest presentation that did not fail. */
+    presentation: Presentation;
+    /** The object that the system shows, with its presentation. */
+    current: { object: NativeNotification; presentation: Presentation } | null;
+    /** The object of a newer presentation, until the system shows it. */
+    next: NativeNotification | null;
+    /** The number of presentations so far, which their native IDs count. */
+    count: number;
+    /** When the last presentation was shown, on the clock of `performance.now()`. */
+    shownAtMs: number;
+    timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+export class DesktopNotificationChannel implements BackendNotificationChannel {
+
+    readonly id = DESKTOP_CHANNEL_ID;
+    readonly actor = "user";
+    readonly text = "public";
+    readonly alertRank = 100;
+
+    private port: BackendNotificationPort | null = null;
+    /** The records by their key, oldest first. */
+    private readonly records = new Map<string, NotificationRecord>();
+    /** The claims of the last {@link RATE_WINDOW_MS}. */
+    private readonly recentClaims = new Set<Claim>();
+    private pausedUntilMs = -Infinity;
+    private failure: SystemNotificationFailure | undefined;
+    /** What `electron.Notification.isSupported()` answered, once asked. */
+    private isSupported: boolean | undefined;
+    private unsubscribe: (() => void) | null = null;
+    private testObject: NativeNotification | null = null;
+    private isTestRunning = false;
+    private testCount = 0;
+
+    constructor(
+        /** Why this device cannot show system notifications, from the checks before Electron. */
+        private readonly unavailableReason: SystemNotificationUnavailableReason | undefined,
+        private readonly relay: Pick<PressRelay, "relay">
+    ) {}
+
+    connect(port: BackendNotificationPort) {
+        this.port = port;
+        this.checkSupport();
+        return () => {
+            this.closeAll();
+            this.port = null;
+        };
+    }
+
+    presentAlert(alert: NotificationAlert, offer: BackendAlertOffer) {
+        if (alert.isSilent || offer.earlier.isShown || !this.isEnabled() || this.isPaused()
+            || this.isRateReached()) {
+            return;
+        }
+
+        // A hidden window plays no sound, so the system plays it while no window is on screen.
+        const isSounded = alert.isSoundOn && !hasWindowOnScreen();
+        if (!offer.claim({ isShown: true, isSounded })) {
+            return;
+        }
+        const claim: Claim = {
+            key: alert.key,
+            claimedAtMs: performance.now(),
+            settlesAtMs: offer.settlesAtMs,
+            isSilent: !isSounded
+        };
+        this.recentClaims.add(claim);
+        queueMicrotask(() => this.guard("display", () => this.display(alert, claim)));
+    }
+
+    /** The state that the settings show. */
+    getStatus(): SystemNotificationStatus {
+        return {
+            unavailableReason: this.getUnavailableReason(this.isOptionOn()),
+            isOnByDefault: IS_ON_BY_DEFAULT,
+            failure: this.failure
+        };
+    }
+
+    /** Shows the test notification of the settings, and resolves to how it ended. */
+    runTest(): Promise<SystemNotificationTestOutcome> {
+        if (this.getUnavailableReason(true)) {
+            return Promise.resolve("unavailable");
+        }
+        if (this.isTestRunning) {
+            return Promise.resolve("busy");
+        }
+
+        this.isTestRunning = true;
+        this.testObject?.close();
+        this.testCount++;
+        return new Promise((resolve) => {
+            const end = (outcome: SystemNotificationTestOutcome) => {
+                this.isTestRunning = false;
+                resolve(outcome);
+            };
+            this.testObject = new NativeNotification(toNativeOptions(presentTest(), {
+                nativeId: `test.${this.testCount}`, isSilent: true, platform: process.platform
+            }), {
+                onShown: () => {
+                    this.recordSuccess();
+                    end("shown");
+                },
+                onFailed: (failure) => {
+                    this.recordFailure(failure);
+                    end(failure);
+                },
+                onClick: () => {},
+                onClose: () => {}
+            });
+            this.testObject.show();
+        });
+    }
+
+    /** Follows a change of the option: off closes every system notification. */
+    onOptionChanged() {
+        if (this.isOptionOn()) {
+            this.checkSupport();
+        } else {
+            this.closeAll();
+        }
+    }
+
+    /** Closes every system notification, as the application quits. */
+    end() {
+        this.closeAll();
+        this.testObject?.close();
+    }
+
+    /** Shows a claimed alert, after the turn, from a new read of the public view. */
+    private display(alert: NotificationAlert, claim: Claim) {
+        const port = this.port;
+        if (!port) {
+            return;
+        }
+
+        const found = alert.kind === "notification"
+            ? readNotification(port, alert.notification.id, claim.key)
+            : readSummary(port, alert.count);
+        if (!found) {
+            // Withdrawn: the claim gives its place back, and the channel does not pause.
+            port.releaseAlert(claim.key);
+            this.recentClaims.delete(claim);
+            return;
+        }
+        if (performance.now() >= claim.settlesAtMs) {
+            return;
+        }
+
+        if (!found.target) {
+            for (const record of [ ...this.records.values() ]) {
+                if (!record.target) {
+                    this.closeRecord(record);
+                }
+            }
+        }
+        const record: NotificationRecord = {
+            key: claim.key,
+            port,
+            target: found.target,
+            handler: found.handler,
+            claim,
+            presentation: found.presentation,
+            current: null,
+            next: null,
+            count: 0,
+            shownAtMs: 0,
+            timer: undefined
+        };
+        this.addRecord(record);
+        this.showPresentation(record, found.presentation, claim.isSilent);
+    }
+
+    /** Shows a presentation of a record. Only the first one can make a sound. */
+    private showPresentation(
+        record: NotificationRecord,
+        presentation: Presentation,
+        isSilent: boolean
+    ) {
+        record.count++;
+        record.shownAtMs = performance.now();
+        record.presentation = presentation;
+        const object: NativeNotification = new NativeNotification(toNativeOptions(presentation, {
+            nativeId: `${record.key}.${record.count}`,
+            isSilent,
+            platform: process.platform
+        }), {
+            onShown: () => this.guard("shown", () => this.onShown(record, object, presentation)),
+            onFailed: (failure) => this.guard("failed", () => this.onFailed(record, failure)),
+            onClick: () => this.guard("click", () => this.onClick(record)),
+            onClose: (isByUser) => this.guard("close", () => this.onClose(record, isByUser))
+        });
+        record.next = object;
+        object.show();
+    }
+
+    /** The system showed a presentation: it ends the claim, and replaces the older one. */
+    private onShown(record: NotificationRecord, object: NativeNotification, shown: Presentation) {
+        const { claim } = record;
+        if (claim) {
+            record.claim = null;
+            // False when the claim had ended: the windows showed the toast in its place.
+            if (!record.port.confirmAlert(claim.key)) {
+                this.deleteRecord(record);
+                return;
+            }
+            this.recordSuccess();
+        }
+        record.current?.object.close();
+        record.current = { object, presentation: shown };
+        record.next = null;
+    }
+
+    private onFailed(record: NotificationRecord, failure: SystemNotificationFailure) {
+        record.next = null;
+        this.recordFailure(failure);
+        if (record.claim) {
+            record.port.releaseAlert(record.claim.key);
+            record.claim = null;
+        }
+        // A presentation that replaced another one leaves the older one on screen.
+        if (record.current) {
+            record.presentation = record.current.presentation;
+        } else {
+            this.deleteRecord(record);
+        }
+    }
+
+    /** Electron destroyed the clicked notification, and a window runs the click. */
+    private onClick(record: NotificationRecord) {
+        this.deleteRecord(record);
+        this.relay.relay({ target: record.target, handler: record.handler });
+    }
+
+    /** A notification that the user closed counts as seen. One that timed out stays. */
+    private onClose(record: NotificationRecord, isByUser: boolean) {
+        if (!isByUser) {
+            return;
+        }
+
+        this.deleteRecord(record);
+        if (record.target) {
+            record.port.setState([ record.target ], "seen");
+        }
+    }
+
+    /** Closes the records whose notification left, and shows the others again if they changed. */
+    private followFeed({ feed, cause }: NotificationFeedChange) {
+        if (cause === "failed") {
+            return;
+        }
+
+        for (const record of [ ...this.records.values() ]) {
+            const { target } = record;
+            if (!target) {
+                if (!hasPendingReminder(feed)) {
+                    this.closeRecord(record);
+                }
+                continue;
+            }
+
+            const notification = feed.notifications.find(({ id }) => id === target.id);
+            if (notification?.raisedAt !== target.raisedAt || notification.state === "read") {
+                this.closeRecord(record);
+                continue;
+            }
+            if (!isSamePresentation(record.presentation, presentNotification(notification))) {
+                this.scheduleRefresh(record, target, 0);
+            }
+        }
+    }
+
+    /** Shows a notification again with its new presentation, at most once in the throttle time. */
+    private scheduleRefresh(
+        record: NotificationRecord,
+        target: NonNullable<Target>,
+        delayMs: number
+    ) {
+        if (record.timer) {
+            return;
+        }
+
+        const waitMs = Math.max(delayMs, record.shownAtMs + THROTTLE_MS - performance.now());
+        record.timer = setTimeout(() => this.guard("refresh", () => {
+            record.timer = undefined;
+            this.refresh(record, target);
+        }), waitMs);
+    }
+
+    private refresh(record: NotificationRecord, target: NonNullable<Target>) {
+        // The system has not shown the last presentation yet: try again after the throttle.
+        if (record.next) {
+            this.scheduleRefresh(record, target, THROTTLE_MS);
+            return;
+        }
+
+        const notification = record.port.find(target.id);
+        if (notification?.raisedAt !== target.raisedAt || notification.state === "read") {
+            this.closeRecord(record);
+            return;
+        }
+        const presentation = presentNotification(notification);
+        if (!isSamePresentation(record.presentation, presentation)) {
+            this.showPresentation(record, presentation, true);
+        }
+    }
+
+    private addRecord(record: NotificationRecord) {
+        const [ oldest ] = this.records.values();
+        if (oldest && this.records.size >= RECORD_LIMIT) {
+            this.closeRecord(oldest);
+        }
+        this.records.set(record.key, record);
+        this.unsubscribe ??= record.port.subscribe((change) =>
+            this.guard("feed", () => this.followFeed(change)));
+    }
+
+    /** Closes a record. A claim that has not ended is withdrawn: the windows show the toast. */
+    private closeRecord(record: NotificationRecord) {
+        if (record.claim) {
+            record.port.releaseAlert(record.claim.key);
+            this.recentClaims.delete(record.claim);
+            record.claim = null;
+        }
+        this.deleteRecord(record);
+    }
+
+    private deleteRecord(record: NotificationRecord) {
+        clearTimeout(record.timer);
+        record.current?.object.close();
+        record.next?.close();
+        this.records.delete(record.key);
+        if (this.records.size === 0) {
+            this.unsubscribe?.();
+            this.unsubscribe = null;
+        }
+    }
+
+    private closeAll() {
+        for (const record of [ ...this.records.values() ]) {
+            this.closeRecord(record);
+        }
+    }
+
+    private isEnabled() {
+        return this.isOptionOn() && !this.getUnavailableReason(true);
+    }
+
+    private isOptionOn() {
+        const value = options.getOptionOrNull("systemNotifications");
+        return value === "on" || (value !== "off" && IS_ON_BY_DEFAULT);
+    }
+
+    /**
+     * Why this device cannot show system notifications.
+     *
+     * @param isSupportChecked asks Electron whether the system has notifications, which writes
+     *        a Start menu entry on Windows, so it is asked only while the option is on.
+     */
+    private getUnavailableReason(isSupportChecked: boolean) {
+        if (this.unavailableReason) {
+            return this.unavailableReason;
+        }
+        if (isSupportChecked) {
+            this.isSupported ??= electron.Notification.isSupported();
+        }
+        return this.isSupported === false ? "unsupported" : undefined;
+    }
+
+    /** Asks Electron for its support outside a turn, while the option is on. */
+    private checkSupport() {
+        this.getUnavailableReason(this.isOptionOn());
+    }
+
+    private isPaused() {
+        return performance.now() < this.pausedUntilMs;
+    }
+
+    private isRateReached() {
+        const nowMs = performance.now();
+        for (const claim of this.recentClaims) {
+            if (nowMs - claim.claimedAtMs >= RATE_WINDOW_MS) {
+                this.recentClaims.delete(claim);
+            }
+        }
+        return this.recentClaims.size >= RATE_LIMIT;
+    }
+
+    private recordSuccess() {
+        this.failure = undefined;
+        this.pausedUntilMs = -Infinity;
+    }
+
+    private recordFailure(failure: SystemNotificationFailure) {
+        this.failure = failure;
+        this.pausedUntilMs = performance.now() + PAUSE_MS;
+        getLog().info(`System notifications: the system did not show a notification: ${failure}.`);
+    }
+
+    /** Runs a step of the channel in a CLS context, and logs a throw by the step and a code. */
+    private guard(step: string, run: () => void) {
+        try {
+            cls.init(run);
+        } catch (e) {
+            getLog().error(`System notifications: the step ${step} failed: `
+                + `${getNotificationErrorCode(e)}.`);
+        }
+    }
+
+}
+
+/**
+ * Registers the IPC handlers of the system notifications, and the channel `trilium:desktop` once
+ * Electron and the database are ready.
+ */
+export function setupSystemNotifications() {
+    const relay = new PressRelay(windowService);
+    const channel = new DesktopNotificationChannel(getStaticUnavailableReason(), relay);
+
+    electron.ipcMain.on("notification-surface-state", (event, state: unknown) => {
+        try {
+            const handlers = readHandlerNames(state);
+            const window = electron.BrowserWindow.fromWebContents(event.sender);
+            if (handlers && window) {
+                relay.report(event.sender, window, handlers);
+            }
+        } catch (e) {
+            logFailure("notification-surface-state", e);
+        }
+    });
+    electron.ipcMain.on("notification-press-result",
+        (event, pressId: unknown, outcome: unknown) => {
+            try {
+                if (typeof pressId === "string" && isPressOutcome(outcome)) {
+                    relay.settle(event.sender.id, pressId, outcome);
+                }
+            } catch (e) {
+                logFailure("notification-press-result", e);
+            }
+        });
+    electron.ipcMain.handle("notification-surface-status", () => channel.getStatus());
+    electron.ipcMain.handle("notification-surface-test", () => channel.runTest());
+
+    electron.app.on("before-quit", () => {
+        channel.end();
+        relay.dispose();
+    });
+    events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
+        if (entityName === "options" && entity.name === "systemNotifications") {
+            try {
+                channel.onOptionChanged();
+            } catch (e) {
+                logFailure("option", e);
+            }
+        }
+    });
+
+    void electron.app.whenReady()
+        .then(() => sql_init.dbReady)
+        .then(() => notifications.registerCoreChannel(channel))
+        .catch(() => getLog().error("System notifications: the channel did not start."));
+}
+
+/**
+ * Why this device cannot show system notifications, from the checks that need no
+ * `electron.Notification`. On Windows, Electron writes a Start menu entry at its first use, which a
+ * portable build must not leave, and which a build that the installer did not install takes over
+ * from the installed one. `TRILIUM_SYSTEM_NOTIFICATIONS=1` skips both checks, for development.
+ */
+export function getStaticUnavailableReason(
+    env: NodeJS.ProcessEnv = process.env,
+    platform: NodeJS.Platform = process.platform
+): SystemNotificationUnavailableReason | undefined {
+    if (platform === "darwin") {
+        return "platform";
+    }
+    if (env.FLATPAK_ID) {
+        return "flatpak";
+    }
+    if (platform === "win32" && env.TRILIUM_SYSTEM_NOTIFICATIONS !== "1") {
+        if (env.TRILIUM_ELECTRON_DATA_DIR) {
+            return "portable";
+        }
+        if (!fs.existsSync(path.resolve(path.dirname(process.execPath), "..", "Update.exe"))) {
+            return "not-installed";
+        }
+    }
+    return undefined;
+}
+
+/** The current generation of a notification while it is pending, as the system shows it. */
+function readNotification(port: BackendNotificationPort, id: string, notificationId: string) {
+    const notification = port.find(id);
+    if (notification?.notificationId !== notificationId || notification.state !== "pending") {
+        return null;
+    }
+    return {
+        target: { id, raisedAt: notification.raisedAt },
+        handler: canRunHandler(notification) ? notification.handler : undefined,
+        presentation: presentNotification(notification)
+    };
+}
+
+/** The summary of the reminders while one waits. */
+function readSummary(port: BackendNotificationPort, count: number) {
+    return hasPendingReminder(port.getFeed())
+        ? { target: null, handler: undefined, presentation: presentSummary(count) }
+        : null;
+}
+
+/** Whether a window of the application is on screen: visible and not minimized. */
+function hasWindowOnScreen() {
+    return electron.BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()
+        && window.isVisible() && !window.isMinimized()
+        && isTriliumAppShellUrl(window.webContents.getURL()));
+}
+
+/** Whether a reminder above `low` waits, which a summary counts. */
+function hasPendingReminder({ notifications }: NotificationFeed) {
+    return notifications.some(({ category, state, attentionLevel }) =>
+        category === "reminder" && state === "pending" && attentionLevel !== "low");
+}
+
+/** The handler names of a report of a window, or `null` for a report of another form. */
+function readHandlerNames(state: unknown): string[] | null {
+    const handlers: unknown = typeof state === "object" && state !== null
+        ? (state as { handlers?: unknown }).handlers
+        : undefined;
+    return Array.isArray(handlers) && handlers.length <= MAX_HANDLER_NAMES
+        && handlers.every(isToken)
+        ? handlers
+        : null;
+}
+
+function isPressOutcome(value: unknown): value is ActionOutcome["outcome"] {
+    return typeof value === "string" && PRESS_OUTCOMES.has(value);
+}
+
+function logFailure(step: string, error: unknown) {
+    getLog().error(`System notifications: ${step} failed: ${getNotificationErrorCode(error)}.`);
+}

@@ -785,4 +785,40 @@ describe("preload script", () => {
             expect(ipcRendererListeners.has("transcription-level")).toBe(false);
         });
     });
+
+    describe("notifications", () => {
+        const notifications = () => getGroup("notifications");
+
+        it("sends the state and a press result, and invokes the status and the test", async () => {
+            const state = { handlers: [ "trilium:reminders" ] };
+            notifications().reportState(state);
+            notifications().reportPressResult("press-1", "handled");
+            await notifications().getStatus();
+            await notifications().sendTest();
+            expect(ipcRendererSent).toEqual([
+                { channel: "notification-surface-state", args: [ state ] },
+                { channel: "notification-press-result", args: [ "press-1", "handled" ] }
+            ]);
+            expect(ipcRendererInvoked).toEqual([
+                { channel: "notification-surface-status", args: [] },
+                { channel: "notification-surface-test", args: [] }
+            ]);
+        });
+
+        it("onPress relays each press until unsubscribed", () => {
+            const callback = vi.fn();
+            const unsubscribe = notifications().onPress(callback);
+
+            const listeners = ipcRendererListeners.get("notification-press") ?? [];
+            expect(listeners).toHaveLength(1);
+            const press = {
+                pressId: "press-1", id: "a", raisedAt: "2026-12-10 10:00:00.000Z", action: null
+            };
+            listeners[0]({}, press);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(press);
+
+            unsubscribe();
+            expect(ipcRendererListeners.has("notification-press")).toBe(false);
+        });
+    });
 });

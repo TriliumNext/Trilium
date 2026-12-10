@@ -1,5 +1,6 @@
 import "./notifications.css";
 
+import type { SystemNotificationStatus } from "@triliumnext/commons";
 import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
@@ -13,7 +14,7 @@ import {
 } from "../../../services/notification_sound";
 import { NotificationRequestError } from "../../../services/notifications";
 import toast from "../../../services/toast";
-import { formatSize } from "../../../services/utils";
+import { formatSize, isElectron } from "../../../services/utils";
 import BellIcon from "../../notifications/BellIcon";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
@@ -95,7 +96,60 @@ function AlertSettings() {
             >
                 <FormToggle currentValue={isSoundEnabled} onChange={setIsSoundEnabled} />
             </OptionCardSection>
+            {isElectron() && <SystemNotificationsSection />}
         </Card>
+    );
+}
+
+/** The switch of the system notifications of the desktop application, and their test. */
+function SystemNotificationsSection() {
+    const [ value, setValue ] = useTriliumOption("systemNotifications");
+    const [ status, setStatus ] = useState<SystemNotificationStatus>();
+    const [ isTesting, setIsTesting ] = useState(false);
+
+    useEffect(() => {
+        void readSystemNotificationStatus().then(setStatus);
+    }, []);
+
+    async function change(isOn: boolean) {
+        await setValue(isOn ? "on" : "off");
+        // Once the option is on, the main process asks the system whether it has notifications.
+        setStatus(await readSystemNotificationStatus());
+    }
+
+    async function test() {
+        setIsTesting(true);
+        await window.electronApi?.notifications.sendTest().catch(() => undefined);
+        setStatus(await readSystemNotificationStatus());
+        setIsTesting(false);
+    }
+
+    const reason = status?.unavailableReason;
+    const isOn = value === "on" || (value !== "off" && !!status?.isOnByDefault);
+    return (
+        <OptionCardSection
+            name="system-notifications"
+            label={t("notification_settings.system_notifications")}
+            description={reason
+                ? t(`notification_settings.system_notifications_unavailable_${reason}`)
+                : t("notification_settings.system_notifications_description")}
+            error={status?.failure
+                && t(`notification_settings.system_notifications_failure_${status.failure}`)}
+            actions={(
+                <ActionButton
+                    icon="bx bx-send"
+                    text={t("notification_settings.test_system_notification")}
+                    disabled={!status || !!reason || isTesting}
+                    onClick={test}
+                />
+            )}
+        >
+            <FormToggle
+                currentValue={isOn && !reason}
+                disabled={!status || !!reason}
+                onChange={(isChecked) => void change(isChecked)}
+            />
+        </OptionCardSection>
     );
 }
 
@@ -290,6 +344,15 @@ function useDisabledCategories(): [
         const others = disabled.filter((name) => name !== category);
         void setValue(JSON.stringify(isOff ? [ ...others, category ] : others));
     } ];
+}
+
+/** The state of the system notifications, or `undefined` when the main process does not answer. */
+async function readSystemNotificationStatus() {
+    try {
+        return await window.electronApi?.notifications.getStatus();
+    } catch {
+        return undefined;
+    }
 }
 
 function parseCategories(value: string): string[] {
