@@ -740,13 +740,17 @@
   "reminders": {
     "snooze": "稍后提醒",
     "dismiss": "忽略",
-    "default-text": "提醒设为 {{- start}}",
+    "default-text": "安排在 {{- start}}。",
     "group-title": "{{- group}}：{{- title}}",
     "snoozed-until": "稍后提醒至 {{- until}}",
     "dismissed": "已忽略",
     "withdrawn": "这条提醒已改动",
     "fault-unreadable": "这篇笔记的某条提醒无法读取",
     "fault-unsupported": "这篇笔记某条提醒的重复规则尚不支持",
-    "more-due": "还有更多提醒已到期"
+    "more-due": "还有更多提醒已到期",
+    "starts-at": "开始于 {{- start}}。",
+    "starts-on": "自 {{- start}} 起。",
+    "ends-at": "结束于 {{- end}}。",
+    "ends-on": "至 {{- end}} 止。"
   }
 }
