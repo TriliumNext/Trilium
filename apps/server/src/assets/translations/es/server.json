@@ -744,14 +744,18 @@
   "reminders": {
     "snooze": "Posponer",
     "dismiss": "Descartar",
-    "default-text": "Recordatorio fijado para {{- start}}",
+    "default-text": "Programado para {{- start}}.",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "Pospuesto hasta {{- until}}",
     "dismissed": "Descartado",
     "withdrawn": "Este recordatorio ha cambiado",
     "fault-unreadable": "No se ha podido leer un recordatorio de esta nota",
     "fault-unsupported": "La recurrencia de un recordatorio de esta nota todavía no se admite",
-    "more-due": "Hay más recordatorios pendientes"
+    "more-due": "Hay más recordatorios pendientes",
+    "starts-at": "Comienza a las {{- start}}.",
+    "starts-on": "Comienza el {{- start}}.",
+    "ends-at": "Termina a las {{- end}}.",
+    "ends-on": "Termina el {{- end}}."
   },
   "samsung_notes_import": {
     "not-a-note": "Este archivo no es una nota de Samsung Notes. Exporte la nota desde Samsung Notes como «Archivo de Samsung Notes» (.sdocx) e importe ese archivo."
