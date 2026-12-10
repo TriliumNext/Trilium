@@ -14,7 +14,12 @@ handlers of the window and runs the clicks and the buttons that the main process
 system notification shows no text of a notification, only the title of its category and a hint, so
 that nothing private stays in the system's history after a crash. It shows the buttons of a
 built-in handler alone, whose captions are Trilium's own; a script's buttons stay in the panel. A
-browser's or the phone's notifications would be other surfaces.
+progress shows as a bar on Windows and as a line of the text elsewhere. Windows, GNOME and KDE
+show the banner of a notification that shows again, so there a change of the progress alone does
+not show it again (`isProgressFollowed()`). The channel follows the feed from its connection to
+its end, also with its option off, and shows the feed's progress, transient notifications
+included, on the taskbar of each window (the Dock on macOS). A browser's or the phone's
+notifications would be other surfaces.
 
 ## The pieces
 
@@ -29,7 +34,7 @@ browser's or the phone's notifications would be other surfaces.
 | Feed of a backend | `packages/trilium-core/src/services/notifications/feed_watcher.ts` (`FeedWatcher`) |
 | Backend handlers | `packages/trilium-core/src/services/notifications/actions.ts` (`registerActionHandler()`) |
 | `trilium:etapi` | `apps/server/src/etapi/notifications.ts`, with `notification_waits.ts` |
-| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the buttons and their digest, the XML of a toast and its arguments), `press_relay.ts` (the window of a press, the handler names of the windows, `PressGate`) |
+| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option, the progress on the taskbar), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the progress, the buttons and their digest, the XML of a toast and its arguments), `press_relay.ts` (the window of a press, the handler names of the windows, `PressGate`) |
 | `trilium:desktop-companion` | `apps/client/src/services/desktop_notifications.ts`, loaded by `app_startup.ts` in the desktop application |
 
 Only built-in code registers a channel. Scripts and plugins have no API for it, on purpose: the

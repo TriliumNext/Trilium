@@ -701,6 +701,8 @@
     "system-hint": "Open Trilium to see the details.",
     "system-summary_one": "{{count}} reminder is waiting",
     "system-summary_other": "{{count}} reminders are waiting",
+    "system-progress": "{{percentage}}% complete",
+    "system-in-progress": "In progress",
     "system-close": "Close",
     "system-test-title": "Test notification",
     "system-test-description": "Trilium shows its alerts like this."

@@ -1,10 +1,11 @@
 import type { TriliumNotification } from "@triliumnext/commons";
+import { withServerTexts } from "@triliumnext/core/src/test/translations.js";
 import { describe, expect, it } from "vitest";
 
 import {
-    buildToastXml, escapeXml, getButtons, getButtonsDigest, isSamePresentation,
-    parseToastArguments, type Presentation, type PresentedButton, presentNotification,
-    presentSummary, presentTest, toNativeOptions
+    buildToastXml, escapeXml, getButtons, getButtonsDigest, isProgressFollowed,
+    isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
+    presentNotification, presentSummary, presentTest, toNativeOptions
 } from "./presentation.js";
 
 /** Text of a notification that no system notification may show, public or private. */
@@ -68,8 +69,16 @@ describe("presentation", () => {
         expect(presentNotification(notification({ category: "reminder" }), hasEveryHandler))
             .toEqual({
                 title: "Reminder", body: "Open Trilium to see the details.",
-                isPersistent: false, buttons: [], revision: "r1"
+                isPersistent: false, buttons: [], progress: 50, revision: "r1"
             });
+    });
+
+    it("shows the progress in whole percent, and -1 for one without a known end", () => {
+        const progressOf = (progress?: number) =>
+            presentNotification(notification({ progress }), hasEveryHandler).progress;
+        expect([ 0, 0.29, 0.454, 0.455, 1, -0.5, -1 ].map(progressOf))
+            .toEqual([ 0, 29, 45, 46, 100, -1, -1 ]);
+        expect(progressOf(undefined)).toBeUndefined();
     });
 
     it("keeps a high notification and the summary on screen, and counts the reminders", () => {
@@ -109,12 +118,31 @@ describe("presentation", () => {
     });
 
     it("compares the parts that show, and not the revision", () => {
-        const a = presentation({ buttons: buttons(1), revision: "r1" });
-        expect(isSamePresentation(a, { ...a, revision: "r2" })).toBe(true);
-        expect(isSamePresentation(a, { ...a, title: "U" })).toBe(false);
-        expect(isSamePresentation(a, { ...a, body: "C" })).toBe(false);
-        expect(isSamePresentation(a, { ...a, isPersistent: true })).toBe(false);
-        expect(isSamePresentation(a, { ...a, buttons: [] })).toBe(false);
+        const a = presentation({ buttons: buttons(1), progress: 40, revision: "r1" });
+        for (const isProgressCompared of [ true, false ]) {
+            const isSame = (b: Presentation) => isSamePresentation(a, b, isProgressCompared);
+            expect(isSame({ ...a, revision: "r2" })).toBe(true);
+            expect(isSame({ ...a, title: "U" })).toBe(false);
+            expect(isSame({ ...a, body: "C" })).toBe(false);
+            expect(isSame({ ...a, isPersistent: true })).toBe(false);
+            expect(isSame({ ...a, buttons: [] })).toBe(false);
+            expect(isSame({ ...a, progress: 40 })).toBe(true);
+            // Where the progress is not followed, a notification keeps its first progress.
+            for (const progress of [ 41, -1, undefined ]) {
+                expect(isSame({ ...a, progress })).toBe(!isProgressCompared);
+            }
+        }
+    });
+
+    it("follows the progress except where a notification that shows again shows its banner", () => {
+        expect(isProgressFollowed("win32", { XDG_CURRENT_DESKTOP: "XFCE" })).toBe(false);
+        for (const desktop of [ "GNOME", "ubuntu:GNOME", "KDE", "kde" ]) {
+            expect(isProgressFollowed("linux", { XDG_CURRENT_DESKTOP: desktop })).toBe(false);
+        }
+        for (const desktop of [ "XFCE", "X-Cinnamon", "GNOME-Flashback", "", undefined ]) {
+            expect(isProgressFollowed("linux", { XDG_CURRENT_DESKTOP: desktop })).toBe(true);
+        }
+        expect(isProgressFollowed("darwin", { XDG_CURRENT_DESKTOP: "GNOME" })).toBe(true);
     });
 
     it("digests the index, the ID and the caption of each button", () => {
@@ -138,6 +166,18 @@ describe("presentation", () => {
         });
     });
 
+    it("gives Linux the progress as a line of the text, never the label of the producer", () => {
+        const context = { nativeId: "n.1", isSilent: true, platform: "linux" } as const;
+        const bodyOf = (progress: number) =>
+            toNativeOptions(presentation({ progress }), context).body;
+        expect(bodyOf(45)).toBe("B\n45% complete");
+        expect(bodyOf(0)).toBe("B\n0% complete");
+        expect(bodyOf(-1)).toBe("B\nIn progress");
+        const shown = presentNotification(notification({ progress: 0.2 }), hasEveryHandler);
+        expect(toNativeOptions(shown, context).body)
+            .toBe("Open Trilium to see the details.\n20% complete");
+    });
+
     it("gives Windows the XML of a toast, with the tag in the launch arguments", () => {
         const medium = presentation({ title: "Reminder", body: "Open it." });
         expect(toNativeOptions(medium, { nativeId: "n.1", isSilent: true, platform: "win32" }))
@@ -154,6 +194,18 @@ describe("presentation", () => {
             + "<text>Reminder</text><text>Open it.</text></binding></visual>"
             + "<actions><action activationType=\"system\" arguments=\"dismiss\" content=\"Close\"/>"
             + "</actions></toast>");
+    });
+
+    it("gives a Windows toast a progress bar, whose percentage Windows writes itself", () => {
+        const progressOf = (progress: number) =>
+            /<progress [^>]*\/>/.exec(buildToastXml(presentation({ progress }), "n.1", true))?.[0];
+        expect(buildToastXml(presentation({ progress: 45 }), "n.1", true)).toContain(
+            "<text>T</text><text>B</text><progress value=\"0.45\" status=\"In progress\"/>"
+            + "</binding>");
+        expect(progressOf(0)).toBe("<progress value=\"0\" status=\"In progress\"/>");
+        expect(progressOf(100)).toBe("<progress value=\"1\" status=\"In progress\"/>");
+        expect(progressOf(-1)).toBe("<progress value=\"indeterminate\" status=\"In progress\"/>");
+        expect(buildToastXml(presentation(), "n.1", true)).not.toContain("<progress");
     });
 
     it("writes each button with its place, the tag and the digest, and Close last", () => {
@@ -204,5 +256,12 @@ describe("presentation", () => {
             { index: 0, id: "a", caption: "Snooze & \"stop\" <now>\u{1}" } ] }), "t.1", false);
         expect(translated).toContain(
             "content=\"Snooze &amp; &quot;stop&quot; &lt;now&gt;\"");
+    });
+
+    it("escapes the translated status of a progress bar", async () => {
+        const xml = await withServerTexts(
+            { "notifications.system-in-progress": "Busy & \"<now>\"\u{1}" },
+            () => buildToastXml(presentation({ progress: -1 }), "t.1", false));
+        expect(xml).toContain("status=\"Busy &amp; &quot;&lt;now&gt;&quot;\"");
     });
 });

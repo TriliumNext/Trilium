@@ -1,7 +1,8 @@
 import type {
     AlertPresentation, NotificationAlert, NotificationFeed, NotificationFeedChange,
-    TriliumNotification
+    TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
+import { summarizeFeed } from "@triliumnext/commons";
 import type {
     BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
@@ -23,6 +24,7 @@ interface FakeWindow {
     isDestroyed(): boolean;
     isVisible(): boolean;
     isMinimized(): boolean;
+    setProgressBar: ReturnType<typeof vi.fn>;
     webContents: { getURL(): string };
 }
 
@@ -137,7 +139,7 @@ vi.mock("./presentation.js", async (importOriginal) => {
     return { ...actual, presentNotification: vi.fn(actual.presentNotification) };
 });
 
-import type { ActivationArguments } from "electron";
+import type { ActivationArguments, BrowserWindow } from "electron";
 
 import {
     DesktopNotificationChannel, getStaticUnavailableReason, PAUSE_MS, RATE_LIMIT, RATE_WINDOW_MS,
@@ -189,11 +191,22 @@ function summaryAlert(key: string, count = 2): NotificationAlert {
     return { kind: "summary", category: "reminder", count, key, isSilent: false, isSoundOn: true };
 }
 
-function toFeed(notifications: TriliumNotification[]): NotificationFeed {
+/** A progress card of a running operation. */
+function transient(progress: number): TransientNotification {
+    sequence++;
     return {
-        notifications, transients: [], pendingCount: 0, unreadCount: 0, progress: -1,
-        hasIndeterminateProgress: false, isComplete: true,
-        limits: { isFull: false, dailyBudgetReached: [] }, isSilent: false
+        id: `t${sequence}`, type: "transient", producer: "trilium:import", title: "Importing",
+        createdAt: RAISED_AT, progress
+    };
+}
+
+function toFeed(
+    notifications: TriliumNotification[],
+    transients: TransientNotification[] = []
+): NotificationFeed {
+    return {
+        notifications, transients, ...summarizeFeed({ notifications, transients }),
+        isComplete: true, limits: { isFull: false, dailyBudgetReached: [] }, isSilent: false
     };
 }
 
@@ -202,7 +215,7 @@ function fakePort(notifications: TriliumNotification[] = []) {
     let feed = toFeed(notifications);
     const listeners = new Set<(change: NotificationFeedChange) => void>();
     const spies = {
-        getFeed: () => feed,
+        getFeed: vi.fn(() => feed),
         find: vi.fn((id: string) => feed.notifications.find((shown) => shown.id === id) ?? null),
         subscribe: vi.fn((listener: (change: NotificationFeedChange) => void) => {
             listeners.add(listener);
@@ -216,8 +229,12 @@ function fakePort(notifications: TriliumNotification[] = []) {
         port: spies as unknown as BackendNotificationPort,
         spies,
         listeners,
-        setFeed(next: TriliumNotification[], cause: NotificationFeedChange["cause"] = "live") {
-            feed = toFeed(next);
+        setFeed(
+            next: TriliumNotification[],
+            cause: NotificationFeedChange["cause"] = "live",
+            transients: TransientNotification[] = []
+        ) {
+            feed = toFeed(next, transients);
             for (const listener of [ ...listeners ]) {
                 listener({
                     feed, cause, isViewWake: true, notifications: [], transients: [],
@@ -318,12 +335,20 @@ function showNative(instance = native()) {
     vi.advanceTimersByTime(FAILED_GRACE_MS);
 }
 
-function appWindow(state: Partial<Omit<FakeWindow, "webContents">> & { url?: string } = {}) {
+function appWindow(
+    state: Partial<Omit<FakeWindow, "webContents" | "setProgressBar">> & { url?: string } = {}
+): FakeWindow {
     return {
         isDestroyed: () => false, isVisible: () => true, isMinimized: () => false,
         ...state,
+        setProgressBar: vi.fn(),
         webContents: { getURL: () => state.url ?? APP_URL }
     };
+}
+
+/** The values that the channel gave the progress bar of a window. */
+function progressOf(window: FakeWindow) {
+    return window.setProgressBar.mock.calls.map(([ value ]) => value as number);
 }
 
 describe("DesktopNotificationChannel", () => {
@@ -543,7 +568,7 @@ describe("DesktopNotificationChannel", () => {
     describe("feed", () => {
         it("closes a notification once it is read, removed or replaced", async () => {
             const [ read, removed, replaced ] = [ notification(), notification(), notification() ];
-            const { channel, spies, setFeed, listeners } = connect([ read, removed, replaced ]);
+            const { channel, spies, setFeed } = connect([ read, removed, replaced ]);
             for (const shown of [ read, removed, replaced ]) {
                 offer(channel, alertOf(shown));
             }
@@ -558,8 +583,37 @@ describe("DesktopNotificationChannel", () => {
             expect(h.natives.map(({ close }) => close.mock.calls.length)).toEqual([ 0, 0, 0 ]);
             setFeed([ { ...read, state: "read" }, { ...replaced, raisedAt: "x" } ]);
             expect(h.natives.map(({ close }) => close.mock.calls.length)).toEqual([ 1, 1, 1 ]);
-            expect(listeners.size).toBe(0);
             expect(spies.releaseAlert).not.toHaveBeenCalled();
+        });
+
+        it("follows the feed from its connection to its end, whatever the option", () => {
+            const on = connect();
+            h.options.systemNotifications = "off";
+            on.channel.onOptionChanged();
+            expect(on.listeners.size).toBe(1);
+            on.channel.end();
+            expect(on.listeners.size).toBe(0);
+
+            h.isSupported.mockReturnValue(false);
+            for (const following of [ connect([], "default"), connect() ]) {
+                expect(following.spies.subscribe).toHaveBeenCalledTimes(1);
+                expect(following.listeners.size).toBe(1);
+                if (typeof following.remove === "function") {
+                    following.remove();
+                }
+                expect(following.listeners.size).toBe(0);
+            }
+        });
+
+        it("withdraws an alert claimed just before the option turned off", async () => {
+            const shown = notification();
+            const { channel, spies } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            h.options.systemNotifications = "off";
+            channel.onOptionChanged();
+            await flush();
+            expect(h.natives).toHaveLength(0);
+            expect(spies.releaseAlert).toHaveBeenCalledExactlyOnceWith(shown.notificationId);
         });
 
         it("closes a notification in flight at its show event, and withdraws its claim",
@@ -694,6 +748,185 @@ describe("DesktopNotificationChannel", () => {
             }
             expect(native(0).close).toHaveBeenCalledTimes(1);
             expect(native(1).close).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("progress", () => {
+        afterEach(() => {
+            vi.unstubAllEnvs();
+        });
+
+        it("shows the progress of a stored notification, as a bar on Windows", async () => {
+            const shown = notification({ progress: 0.45 });
+            const linux = connect([ shown ]);
+            offer(linux.channel, alertOf(shown));
+            await flush();
+            expect(native().options.body).toBe("Open Trilium to see the details.\n45% complete");
+
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            const windows = connect([ shown ]);
+            offer(windows.channel, alertOf(shown));
+            await flush();
+            expect(native().options.toastXml)
+                .toContain("<progress value=\"0.45\" status=\"In progress\"/>");
+        });
+
+        it("keeps the first progress where the banner comes back, with its buttons current",
+            async () => {
+                vi.stubEnv("XDG_CURRENT_DESKTOP", "ubuntu:GNOME");
+                const [ window ] = h.windows;
+                const shown = card({ progress: 0.2 });
+                const { channel, relay, spies, setFeed } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                expect(native().options.body).toContain("20% complete");
+
+                spies.find.mockClear();
+                setFeed([ { ...shown, progress: 0.6, revision: "r2" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(1);
+                expect(spies.find).not.toHaveBeenCalled();
+                expect(progressOf(window)).toEqual([ 0.2, 0.6 ]);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: { id: shown.id, raisedAt: RAISED_AT }, handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r2" }
+                });
+            });
+
+        it("shows nothing again for a refresh that reads a newer progress than the feed",
+            async () => {
+                vi.stubEnv("XDG_CURRENT_DESKTOP", "KDE");
+                const shown = card({ progress: 0.2 });
+                const { channel, relay, spies, setFeed } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                setFeed([ { ...shown, attentionLevel: "high" } ]);
+                spies.find.mockReturnValueOnce({ ...shown, progress: 0.9, revision: "r3" });
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(1);
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: { id: shown.id, raisedAt: RAISED_AT }, handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r3" }
+                });
+            });
+
+        it("shows the current progress on Windows when another part changes", async () => {
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            vi.stubEnv("XDG_CURRENT_DESKTOP", "XFCE");
+            const shown = notification({ progress: 0.2 });
+            const { channel, setFeed } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            showNative();
+            setFeed([ { ...shown, progress: -1 } ]);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(h.natives).toHaveLength(1);
+
+            setFeed([ { ...shown, progress: 0.7, attentionLevel: "high" } ]);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(h.natives).toHaveLength(2);
+            expect(native().options.toastXml).toContain("<progress value=\"0.7\"");
+        });
+
+        it("follows each change of the progress on other systems, under the throttle",
+            async () => {
+                vi.stubEnv("XDG_CURRENT_DESKTOP", "XFCE");
+                const shown = notification({ progress: 0.2 });
+                const { channel, setFeed } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                setFeed([ { ...shown, progress: 0.204 } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(1);
+
+                setFeed([ { ...shown, progress: -1 } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(2);
+                expect(native().options).toMatchObject({
+                    body: "Open Trilium to see the details.\nIn progress", silent: true
+                });
+            });
+
+        it("shows the progress of the feed on the taskbar of each window of the application",
+            () => {
+                const [ app, capture, closed ] = [ appWindow(),
+                    appWindow({ url: "file:///trilium/capture.html" }),
+                    appWindow({ isDestroyed: () => true }) ];
+                h.windows = [ app, capture, closed ];
+                const { setFeed } = connect([ notification({ progress: 0.3 }) ]);
+                setFeed([], "live", [ transient(-1) ]);
+                setFeed([ notification({ progress: 0.6 }) ], "live", [ transient(-1) ]);
+                setFeed([ notification({ progress: 0.6 }) ], "live", [ transient(0.2) ]);
+                setFeed([], "live", [ transient(0.333) ]);
+                setFeed([], "live", [ transient(0.334) ]);
+                setFeed([], "live", [ transient(0.004) ]);
+                setFeed([], "failed", [ transient(0.5) ]);
+                expect(progressOf(app)).toEqual([ 0.3, 2, 0.6, 0.33, -1 ]);
+                expect(progressOf(capture)).toEqual([]);
+                expect(progressOf(closed)).toEqual([]);
+                // A progress card never alerts, so it shows no system notification.
+                expect(h.natives).toHaveLength(0);
+            });
+
+        it("shows the progress whatever the option, and sets it on a window that shows", () => {
+            const [ app ] = h.windows;
+            const { channel, setFeed } = connect([ notification({ progress: 0.3 }) ], "default");
+            const showOn = (window: FakeWindow) =>
+                channel.showProgressOn(window as unknown as BrowserWindow);
+            h.options.systemNotifications = "off";
+            channel.onOptionChanged();
+            setFeed([ notification({ progress: 0.5 }) ]);
+            const [ shown, closed ] = [ appWindow(), appWindow({ isDestroyed: () => true }) ];
+            showOn(shown);
+            showOn(closed);
+            expect(progressOf(app)).toEqual([ 0.3, 0.5 ]);
+            expect(progressOf(shown)).toEqual([ 0.5 ]);
+            expect(progressOf(closed)).toEqual([]);
+            channel.end();
+            expect(progressOf(app)).toEqual([ 0.3, 0.5, -1 ]);
+
+            // The Dock of macOS shows it too, where system notifications are unavailable.
+            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay);
+            const remove = unavailable.connect(fakePort([ notification({ progress: 0.7 }) ]).port);
+            expect(progressOf(app).at(-1)).toBe(0.7);
+            if (typeof remove === "function") {
+                remove();
+            }
+            expect(progressOf(app).at(-1)).toBe(-1);
+        });
+
+        it("removes the progress of the last window of the application as it closes", () => {
+            const [ first, second ] = [ appWindow(), appWindow() ];
+            const capture = appWindow({ url: "file:///trilium/capture.html" });
+            h.windows = [ first, second, capture ];
+            const { channel } = connect([ notification({ progress: 0.3 }) ]);
+            const close = (window: FakeWindow) =>
+                channel.removeProgressOnClose(window as unknown as BrowserWindow);
+            close(first);
+            h.windows = [ second, capture ];
+            close(second);
+            expect(progressOf(first)).toEqual([ 0.3 ]);
+            expect(progressOf(second)).toEqual([ 0.3, -1 ]);
+            expect(progressOf(capture)).toEqual([]);
+        });
+
+        it("logs a read of the feed that throws, and still follows the feed", () => {
+            h.options.systemNotifications = "on";
+            const channel = new DesktopNotificationChannel(undefined, fakeRelay().relay);
+            const fake = fakePort();
+            fake.spies.getFeed.mockImplementationOnce(() => {
+                throw new Error("broken");
+            });
+            expect(() => channel.connect(fake.port)).not.toThrow();
+            expect(h.log.error).toHaveBeenCalledWith(
+                "System notifications: the step progress failed: internal.");
+            fake.setFeed([ notification({ progress: 0.4 }) ]);
+            expect(progressOf(h.windows[0])).toEqual([ 0.4 ]);
         });
     });
 
@@ -1120,19 +1353,20 @@ describe("DesktopNotificationChannel", () => {
             expect(spies.releaseAlert).toHaveBeenCalledExactlyOnceWith(inFlight.notificationId);
         });
 
-        it("closes every system notification and the test at the end", async () => {
-            const shown = notification();
-            const { channel } = connect([ shown ]);
-            channel.end();
-            offer(channel, alertOf(shown));
-            await flush();
-            showNative();
-            void channel.runTest();
-            showNative();
-            channel.end();
-            expect(native(0).close).toHaveBeenCalledTimes(1);
-            expect(native(1).close).toHaveBeenCalledTimes(1);
-        });
+        it("closes every system notification and the test at the end, and claims no more",
+            async () => {
+                const shown = notification();
+                const { channel } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                void channel.runTest();
+                showNative();
+                channel.end();
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                expect(native(1).close).toHaveBeenCalledTimes(1);
+                expect(offer(channel, alertOf(notification()))).toBeNull();
+            });
 
         it("tells the settings why the surface is unavailable", () => {
             expect(new DesktopNotificationChannel("portable", fakeRelay().relay).getStatus())
@@ -1283,6 +1517,28 @@ describe("setupSystemNotifications", () => {
         });
         listener({ entityName: "options", entity: { name: "systemNotifications" } });
         expect(h.log.error).toHaveBeenCalledWith("System notifications: option failed: internal.");
+    });
+
+    it("sets the progress as a window shows and as the last one closes", () => {
+        const show = vi.spyOn(DesktopNotificationChannel.prototype, "showProgressOn")
+            .mockImplementation(() => {});
+        const close = vi.spyOn(DesktopNotificationChannel.prototype, "removeProgressOnClose")
+            .mockImplementation(() => {
+                throw new Error("destroyed");
+            });
+        setupSystemNotifications();
+        const listeners = new Map<string, Listener>();
+        const window = {
+            on: (event: string, listener: Listener) => listeners.set(event, listener)
+        };
+        h.appOn.get("browser-window-created")?.({}, window);
+        listeners.get("show")?.();
+        expect(show).toHaveBeenCalledExactlyOnceWith(window);
+        expect(h.log.error).not.toHaveBeenCalled();
+        listeners.get("close")?.();
+        expect(close).toHaveBeenCalledExactlyOnceWith(window);
+        expect(h.log.error).toHaveBeenCalledWith(
+            "System notifications: progress failed: internal.");
     });
 });
 

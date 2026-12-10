@@ -4,9 +4,10 @@
  * The core channel `trilium:desktop`: the main process shows the alerts of notifications as system
  * notifications, also while every window is hidden. The channel claims an alert in its turn, shows
  * it after the turn, and ends the claim: it confirms it once the system showed the notification,
- * and releases it when the system did not, so that the windows show their toast. It then follows
- * the feed, and closes a system notification once its notification is read, removed or replaced.
- * A click or a button goes to a window, which runs it as a press on the card in the panel.
+ * and releases it when the system did not, so that the windows show their toast. It follows the
+ * feed: it closes a system notification once its notification is read, removed or replaced, and
+ * shows the progress of the feed on the taskbar, also while its option is off. A click or a button
+ * goes to a window, which runs it as a press on the card in the panel.
  */
 import type {
     ActionOutcome, NotificationAlert, NotificationFeed, NotificationFeedChange,
@@ -21,16 +22,16 @@ import type {
     BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
 import { getNotificationErrorCode } from "@triliumnext/core/src/services/notifications/model.js";
-import electron, { type ActivationArguments } from "electron";
+import electron, { type ActivationArguments, type BrowserWindow } from "electron";
 import fs from "fs";
 import path from "path";
 
 import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
 import {
-    getButtons, getButtonsDigest, isSamePresentation, parseToastArguments, type Presentation,
-    type PresentedButton, presentNotification, presentSummary, presentTest, type ToastActivation,
-    toNativeOptions
+    getButtons, getButtonsDigest, isProgressFollowed, isSamePresentation, parseToastArguments,
+    type Presentation, type PresentedButton, presentNotification, presentSummary, presentTest,
+    type ToastActivation, toNativeOptions
 } from "./presentation.js";
 import { NativeNotification } from "./presenter.js";
 import { type Press, PressGate, PressRelay } from "./press_relay.js";
@@ -53,6 +54,8 @@ const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
 ]);
 /** Every window registers these handlers before its companion reports, so they always count. */
 const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set([ REMINDER_HANDLER ]);
+/** Electron shows a value above 1 as a progress without a known end. Linux shows nothing then. */
+const INDETERMINATE_PROGRESS = 2;
 
 /** What the channel needs of the relay of presses. */
 export type ChannelRelay = Pick<PressRelay,
@@ -112,6 +115,10 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     /** Whether Electron passes the presses on toasts to {@link onActivation}. */
     private isActivationStarted = false;
     private unsubscribe: (() => void) | null = null;
+    /** The value of the progress bar of each window on the taskbar, -1 for none. */
+    private taskbarProgress = -1;
+    /** Whether a change of the progress alone shows a notification again on this system. */
+    private readonly isProgressCompared = isProgressFollowed(process.platform, process.env);
     private testObject: NativeNotification | null = null;
     private isTestRunning = false;
     private testCount = 0;
@@ -132,15 +139,15 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     connect(port: BackendNotificationPort) {
         this.port = port;
         this.checkSupport();
-        return () => {
-            this.closeAll();
-            this.port = null;
-        };
+        this.unsubscribe = port.subscribe((change) =>
+            this.guard("feed", () => this.followFeed(change)));
+        this.guard("progress", () => this.showProgress(port.getFeed()));
+        return () => this.stop();
     }
 
     presentAlert(alert: NotificationAlert, offer: BackendAlertOffer) {
-        if (alert.isSilent || offer.earlier.isShown || !this.isEnabled() || this.isPaused()
-            || this.isRateReached()) {
+        if (alert.isSilent || offer.earlier.isShown || !this.port || !this.isEnabled()
+            || this.isPaused() || this.isRateReached()) {
             return;
         }
 
@@ -213,11 +220,30 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
     }
 
-    /** Closes every system notification, as the application quits. */
+    /** Closes every system notification and removes the progress, as the application quits. */
     end() {
-        this.closeAll();
+        this.stop();
         this.testObject?.close();
         this.gate.dispose();
+    }
+
+    /** Sets the progress bar of a window of the application. A window that shows again needs it. */
+    showProgressOn(window: BrowserWindow) {
+        if (isAppWindow(window)) {
+            window.setProgressBar(this.taskbarProgress);
+        }
+    }
+
+    /**
+     * Removes the progress from the last window of the application as it closes: macOS keeps the
+     * progress on the Dock without a window.
+     */
+    removeProgressOnClose(window: BrowserWindow) {
+        const isLast = electron.BrowserWindow.getAllWindows()
+            .every((other) => other === window || !isAppWindow(other));
+        if (isLast) {
+            window.setProgressBar(-1);
+        }
     }
 
     /** Shows a claimed alert, after the turn, from a new read of the public view. */
@@ -227,9 +253,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             return;
         }
 
-        const found = alert.kind === "notification"
-            ? readNotification(port, alert.notification.id, claim.key, this.hasHandler)
-            : readSummary(port, alert.count);
+        const found = this.isEnabled() ? this.readAlert(port, alert, claim.key) : null;
         if (!found) {
             // Withdrawn: the claim gives its place back, and the channel does not pause.
             port.releaseAlert(claim.key);
@@ -262,6 +286,13 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         };
         this.addRecord(record);
         this.showPresentation(record, found.presentation, claim.isSilent);
+    }
+
+    /** What a claimed alert shows now, or `null` when it left. */
+    private readAlert(port: BackendNotificationPort, alert: NotificationAlert, key: string) {
+        return alert.kind === "notification"
+            ? readNotification(port, alert.notification.id, key, this.hasHandler)
+            : readSummary(port, alert.count);
     }
 
     /** Shows a presentation of a record. Only the first one can make a sound. */
@@ -400,12 +431,16 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
     }
 
-    /** Closes the records whose notification left, and shows the others again if they changed. */
+    /**
+     * Shows the progress of the feed, closes the records whose notification left, and shows the
+     * others again if they changed.
+     */
     private followFeed({ feed, cause }: NotificationFeedChange) {
         if (cause === "failed") {
             return;
         }
 
+        this.showProgress(feed);
         for (const record of [ ...this.records.values() ]) {
             const { target } = record;
             if (!target) {
@@ -421,8 +456,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 continue;
             }
             const presentation = presentNotification(notification, this.hasHandler);
-            if (isSamePresentation(record.presentation, presentation)) {
-                takeRevision(record, presentation);
+            if (isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
+                takeRevision(record, presentation, this.isProgressCompared);
             } else {
                 this.scheduleRefresh(record, target, 0);
             }
@@ -459,8 +494,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             return;
         }
         const presentation = presentNotification(notification, this.hasHandler);
-        if (isSamePresentation(record.presentation, presentation)) {
-            takeRevision(record, presentation);
+        if (isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
+            takeRevision(record, presentation, this.isProgressCompared);
         } else {
             this.showPresentation(record, presentation, true);
         }
@@ -472,8 +507,6 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.closeRecord(oldest);
         }
         this.records.set(record.key, record);
-        this.unsubscribe ??= record.port.subscribe((change) =>
-            this.guard("feed", () => this.followFeed(change)));
     }
 
     /** Closes a record. A claim that has not ended is withdrawn: the windows show the toast. */
@@ -491,15 +524,38 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         record.current?.object.close();
         record.next?.close();
         this.records.delete(record.key);
-        if (this.records.size === 0) {
-            this.unsubscribe?.();
-            this.unsubscribe = null;
-        }
     }
 
     private closeAll() {
         for (const record of [ ...this.records.values() ]) {
             this.closeRecord(record);
+        }
+    }
+
+    /** Closes every system notification, stops following the feed and removes the progress. */
+    private stop() {
+        this.closeAll();
+        this.port = null;
+        this.unsubscribe?.();
+        this.unsubscribe = null;
+        this.guard("progress", () => this.showProgress(null));
+    }
+
+    /**
+     * Shows the progress of the feed on the taskbar of each window: the highest known progress,
+     * else a progress without a known end.
+     *
+     * @param feed `null` removes the progress.
+     */
+    private showProgress(feed: NotificationFeed | null) {
+        const progress = feed ? toTaskbarProgress(feed) : -1;
+        if (progress === this.taskbarProgress) {
+            return;
+        }
+
+        this.taskbarProgress = progress;
+        for (const window of electron.BrowserWindow.getAllWindows()) {
+            this.showProgressOn(window);
         }
     }
 
@@ -627,6 +683,12 @@ export function setupSystemNotifications() {
         channel.end();
         relay.dispose();
     });
+    electron.app.on("browser-window-created", (_event, window) => {
+        // A window gets its taskbar button when it shows, so it gets the progress then.
+        window.on("show", () => runLogged("progress", () => channel.showProgressOn(window)));
+        window.on("close", () => runLogged("progress",
+            () => channel.removeProgressOnClose(window)));
+    });
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
         if (entityName === "options" && entity.name === "systemNotifications") {
             try {
@@ -719,10 +781,16 @@ function toPress(
 /**
  * Gives a record the revision of a presentation that shows the same. The shown object takes it
  * too when it shows that presentation, so that its buttons stay current.
+ *
+ * @param isProgressCompared whether a presentation with another progress shows something else.
  */
-function takeRevision(record: NotificationRecord, presentation: Presentation) {
+function takeRevision(
+    record: NotificationRecord,
+    presentation: Presentation,
+    isProgressCompared: boolean
+) {
     const { current } = record;
-    if (current && isSamePresentation(current.presentation, presentation)) {
+    if (current && isSamePresentation(current.presentation, presentation, isProgressCompared)) {
         record.current = { object: current.object, presentation };
     }
     record.presentation = presentation;
@@ -737,9 +805,24 @@ function readSummary(port: BackendNotificationPort, count: number) {
 
 /** Whether a window of the application is on screen: visible and not minimized. */
 function hasWindowOnScreen() {
-    return electron.BrowserWindow.getAllWindows().some((window) => !window.isDestroyed()
-        && window.isVisible() && !window.isMinimized()
-        && isTriliumAppShellUrl(window.webContents.getURL()));
+    return electron.BrowserWindow.getAllWindows().some((window) => isAppWindow(window)
+        && window.isVisible() && !window.isMinimized());
+}
+
+/** Whether a window shows the application, and not another page such as a capture window. */
+function isAppWindow(window: BrowserWindow) {
+    return !window.isDestroyed() && isTriliumAppShellUrl(window.webContents.getURL());
+}
+
+/** The value of a progress bar on the taskbar for the progress of a feed, -1 for none. */
+function toTaskbarProgress({
+    progress, hasIndeterminateProgress
+}: Pick<NotificationFeed, "progress" | "hasIndeterminateProgress">) {
+    const percentage = Math.round(progress * 100);
+    if (percentage > 0) {
+        return percentage / 100;
+    }
+    return hasIndeterminateProgress ? INDETERMINATE_PROGRESS : -1;
 }
 
 /** Whether a reminder above `low` waits, which a summary counts. */
@@ -765,4 +848,13 @@ function isPressOutcome(value: unknown): value is ActionOutcome["outcome"] {
 
 function logFailure(step: string, error: unknown) {
     getLog().error(`System notifications: ${step} failed: ${getNotificationErrorCode(error)}.`);
+}
+
+/** Runs a listener of an Electron event, and logs a throw by the step and a code. */
+function runLogged(step: string, run: () => void) {
+    try {
+        run();
+    } catch (e) {
+        logFailure(step, e);
+    }
 }

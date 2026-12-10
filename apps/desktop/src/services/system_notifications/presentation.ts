@@ -2,9 +2,9 @@
  * @module
  *
  * What a system notification shows, and the options of `electron.Notification` that show it. A
- * system notification shows no text of a notification: the title of its category with a hint, or
- * the number of the reminders that wait. Only a built-in handler adds buttons, with Trilium's own
- * captions.
+ * system notification shows no text of a notification: the title of its category with a hint and
+ * the percentage of its progress, or the number of the reminders that wait. Only a built-in handler
+ * adds buttons, with Trilium's own captions.
  */
 import type { NotificationCategory, TriliumNotification } from "@triliumnext/commons";
 import { canRunHandler } from "@triliumnext/commons";
@@ -28,6 +28,8 @@ export interface Presentation {
     /** Whether it stays on screen where the system allows it. */
     isPersistent: boolean;
     buttons: PresentedButton[];
+    /** The progress in whole percent from 0 to 100, or -1 for a progress without a known end. */
+    progress?: number;
     /** The revision of the generation, which a press of a button names. */
     revision?: string;
 }
@@ -55,7 +57,7 @@ export interface ToastActivation {
 
 /** The fields of a notification that its presentation reads. */
 export type PresentedNotification = Pick<TriliumNotification, "id" | "producer" | "handler"
-    | "actions" | "revision" | "category" | "attentionLevel">;
+    | "actions" | "revision" | "category" | "attentionLevel" | "progress">;
 
 /** The characters that XML 1.0 does not allow, also when escaped. */
 const INVALID_XML = /[\u{0}-\u{8}\u{B}\u{C}\u{E}-\u{1F}\u{D800}-\u{DFFF}\u{FFFE}\u{FFFF}]/gu;
@@ -66,7 +68,8 @@ const NATIVE_ID = /^(.+)\.(\d{1,9})$/;
 const DIGEST = /^[0-9a-f]{16}$/;
 
 /**
- * A stored notification: the title of its category and a hint. A `high` one stays on screen.
+ * A stored notification: the title of its category, a hint and its progress. A `high` one stays on
+ * screen.
  *
  * @param hasHandler whether a window can run the handler of that name, which adds the buttons.
  */
@@ -80,6 +83,7 @@ export function presentNotification(
         body: t("notifications.system-hint"),
         isPersistent: notification.attentionLevel === "high",
         buttons: handler && hasHandler(handler) ? getButtons(notification) : [],
+        progress: toPercentage(notification.progress),
         revision: notification.revision
     };
 }
@@ -122,10 +126,31 @@ export function getButtons(notification: PresentedNotification): PresentedButton
     return buttons;
 }
 
-/** Whether two presentations show the same. The revision does not show. */
-export function isSamePresentation(a: Presentation, b: Presentation) {
+/**
+ * Whether two presentations show the same. The revision does not show.
+ *
+ * @param isProgressCompared whether the progress counts, see {@link isProgressFollowed}.
+ */
+export function isSamePresentation(
+    a: Presentation,
+    b: Presentation,
+    isProgressCompared: boolean
+) {
     return a.title === b.title && a.body === b.body && a.isPersistent === b.isPersistent
+        && (!isProgressCompared || a.progress === b.progress)
         && getButtonsDigest(a.buttons) === getButtonsDigest(b.buttons);
+}
+
+/**
+ * Whether a change of the progress alone shows a system notification again. Windows, GNOME and KDE
+ * show the banner of a notification that shows again, so there it keeps its first progress.
+ */
+export function isProgressFollowed(platform: NodeJS.Platform, env: NodeJS.ProcessEnv) {
+    if (platform === "win32") {
+        return false;
+    }
+    const desktops = (env.XDG_CURRENT_DESKTOP ?? "").toUpperCase().split(":");
+    return platform !== "linux" || !(desktops.includes("GNOME") || desktops.includes("KDE"));
 }
 
 /** A hash of the index, ID and caption of each button, which the arguments of a toast name. */
@@ -144,10 +169,11 @@ export function toNativeOptions(
         return { id: nativeId, toastXml: buildToastXml(presentation, nativeId, isSilent) };
     }
 
-    const { title, body, buttons } = presentation;
+    const { title, body, buttons, progress } = presentation;
     const actions = buttons.map(({ caption }) => ({ type: "button" as const, text: caption }));
     return {
-        id: nativeId, title, body, silent: isSilent,
+        id: nativeId, title, silent: isSilent,
+        body: progress === undefined ? body : `${body}\n${getProgressLine(progress)}`,
         ...actions.length > 0 ? { actions } : {}
     };
 }
@@ -158,7 +184,7 @@ export function toNativeOptions(
  * system action _Close_ after the buttons while fewer than five show.
  */
 export function buildToastXml(
-    { title, body, isPersistent, buttons }: Presentation,
+    { title, body, isPersistent, buttons, progress }: Presentation,
     nativeId: string,
     isSilent: boolean
 ) {
@@ -173,9 +199,10 @@ export function buildToastXml(
     const scenario = isPersistent ? " scenario=\"reminder\"" : "";
     const actionsXml = actions.length > 0 ? `<actions>${actions.join("")}</actions>` : "";
     const audio = isSilent ? "<audio silent=\"true\"/>" : "";
+    const progressXml = progress === undefined ? "" : buildProgressXml(progress);
     return `<toast launch="${escapeXml(`type=click&tag=${nativeId}`)}"${scenario}>`
         + "<visual><binding template=\"ToastGeneric\">"
-        + `<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text>`
+        + `<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text>${progressXml}`
         + `</binding></visual>${actionsXml}${audio}</toast>`;
 }
 
@@ -217,4 +244,26 @@ export function escapeXml(value: string) {
 
 function getCategoryTitle(category: NotificationCategory) {
     return t(`notifications.payload-title-${category}`);
+}
+
+/** A progress from 0 to 1 in whole percent, or -1 for a negative one, which has no known end. */
+function toPercentage(progress: number | undefined) {
+    if (progress === undefined) {
+        return undefined;
+    }
+    return progress < 0 ? -1 : Math.round(progress * 100);
+}
+
+/** The line of the progress in the text of a notification. */
+function getProgressLine(progress: number) {
+    return progress < 0
+        ? t("notifications.system-in-progress")
+        : t("notifications.system-progress", { percentage: progress });
+}
+
+/** The progress bar of a toast. Windows writes the percentage beside the bar. */
+function buildProgressXml(progress: number) {
+    const value = progress < 0 ? "indeterminate" : String(progress / 100);
+    const status = escapeXml(t("notifications.system-in-progress"));
+    return `<progress value="${value}" status="${status}"/>`;
 }
