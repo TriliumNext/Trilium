@@ -1659,6 +1659,25 @@ describe("DesktopNotificationChannel", () => {
                 });
             });
 
+        it("checks an activation of a toast closed as it became sensitive against its buttons",
+            async () => {
+                addNote("note1");
+                const shown = card({ noteId: "note1" });
+                const { channel, relay, setHandlers, setFeed } = connect([ shown ]);
+                setHandlers([ "trilium:reminders" ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                expect(h.natives).toHaveLength(1);
+                activation()(buttonArgs(`${shown.notificationId}.1`, 0, shown));
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r1" }
+                });
+            });
+
         it("checks an activation of a replacement against its own buttons before its grace ends",
             async () => {
                 const shown = card();
