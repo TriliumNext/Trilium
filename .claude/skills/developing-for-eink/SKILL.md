@@ -26,8 +26,9 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   `hasBackgroundEffects()` in `apps/desktop/src/services/window.ts` and the page flag in
   `apps/server/src/routes/index.ts` both read the option.
 - **Before login**: the setup, password and login pages load no options, so `appearance.ts`
-  never runs there. The bootstrap still reports the `eink` theme, and `setBodyAttributes()` in
-  `index.ts` sets `eink` and the three `*-disabled` classes from it. The pages' look is the
+  never runs there. The bootstrap still reports the `eink` theme (before setup, on a detected
+  device only), and `setBodyAttributes()` in `index.ts` sets `eink` and the three `*-disabled`
+  classes from it, with or without a database. The pages' look is the
   `&.setup` block of the theme: no gradient, the card framed, the primary button black, the
   switch framed. Setup.css nests `body:not(.electron) &`, so an override needs
   `&:not(.electron)` to outrank it.
@@ -37,12 +38,12 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
 
 **Detection, mobile app only.** On a device where the shell registered the `BooxInk` plugin
 (Onyx, with the firmware pen methods: below), standalone's `main.ts` sets `TRILIUM_EINK_DEVICE`
-for the worker through `setWorkerEnv()`, and the default of `eInkMode` in `options_init.ts` reads
-it. A default only fills a missing row, so it applies to a new database (and to a row planted by a
+for the worker through `setWorkerEnv()`, and core reads it with `isEInkDevice()`
+(`utils/index.ts`): the default of `eInkMode` in `options_init.ts`, and the theme
+`bootstrap_utils.ts` reports before the database exists, so the setup page is in e-ink too. A default only fills a missing row, so it applies to a new database (and to a row planted by a
 peer), never to an existing one, and turning the mode off sticks. A browser gets no detection:
 Boox devices are not identifiable from the user agent and no media query reports the panel, so
-there the user flips the switch once per device. The setup page, which runs before the database
-exists, is not in e-ink.
+there the user flips the switch once per device.
 
 ## The theme
 

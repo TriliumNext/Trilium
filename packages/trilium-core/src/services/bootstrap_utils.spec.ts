@@ -67,6 +67,12 @@ describe("bootstrap_utils (real DB)", () => {
         expect(typeof items.iconPackCss).toBe("string");
     });
 
+    it("shows the e-ink theme before the DB is initialized on an e-ink device", () => {
+        vi.spyOn(getPlatform(), "getEnv")
+            .mockImplementation((key) => (key === "TRILIUM_EINK_DEVICE" ? "true" : undefined));
+        expect(getSharedBootstrapItems(ASSET_PATH, false).theme).toBe("eink");
+    });
+
     it("flags syncInProgress for a not-yet-initialized DB only when the schema already exists", () => {
         const schemaSpy = vi.spyOn(sqlInit, "schemaExists");
         try {
