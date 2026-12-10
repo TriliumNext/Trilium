@@ -527,7 +527,7 @@ function describePr(pr, allOpen) {
     if (files.some((f) => /options_interface\.ts|options_init\.ts|routes\/api\/options\.ts/.test(f.path))) fl.push("options");
     if (files.some((f) => /apps\/server\/src\/etapi\//.test(f.path))) fl.push("etapi");
     if (files.some((f) => /services\/(sync|entity_changes)|sync_/.test(f.path))) fl.push("sync");
-    if (mix["i18n-locale"].files) fl.push("locales(weblate-owned)");
+    if (mix["i18n-locale"].files) fl.push("locales");
     if (mix["docs-generated"].files && !mix.docs.files) fl.push("generated-docs-only");
     if (mix.docs.files && !mix["docs-generated"].files) fl.push("docs-unsynced");
     if (files.some((f) => f.changeType === "ADDED" && f.kind === "prod")) fl.push(`new-files:${files.filter((f) => f.changeType === "ADDED" && f.kind === "prod").length}`);

@@ -1,11 +1,11 @@
 ---
 name: working-with-translations
-description: Use when adding, finding, changing, reading or auditing a UI string in Trilium — "is there already a key for X?", "add a translation key", "what does <key> say?", "what does this button say in German?", "has this string been translated yet?", "which catalogue does this go in?", "any unused or misspelled keys?". Covers the three English catalogues (client / entry / server) and the routing rule that decides which one a key belongs to, and includes i18n.mjs to look a key up across all 39 locales, so neither the 226 KB catalogue nor a locale file ever has to be read or hand-edited. Writes English only. For deliberately filling in a lagging locale (Romanian is behind, bring a locale to 100%), use the translating-locales skill instead.
+description: Use when adding, finding, changing, reading or auditing a UI string in Trilium — "is there already a key for X?", "add a translation key", "what does <key> say?", "what does this button say in German?", "has this string been translated yet?", "which catalogue does this go in?", "any unused or misspelled keys?", and fixing a broken translation (a lost placeholder, broken HTML, a translated attribute name) or triaging the review findings on a Weblate PR. Covers the three English catalogues (client / entry / server) and the routing rule that decides which one a key belongs to, and includes i18n.mjs to look a key up across all 39 locales, so neither the 226 KB catalogue nor a locale file ever has to be read or hand-edited. Writes English only. For deliberately filling in a lagging locale (Romanian is behind, bring a locale to 100%), use the translating-locales skill instead.
 ---
 
 # Working with Trilium's English UI strings
 
-Trilium's UI is localized with **i18next**. English is the source of truth and the only catalogue you edit by hand — the other ~38 locales belong to Weblate. This skill is the everyday case: you are building or changing a feature and need to add a string, find one that already exists, or check that nothing dangles.
+Trilium's UI is localized with **i18next**. English is the source of truth and the only catalogue feature work edits — the other ~38 locales are translated in Weblate. A broken translation is the exception: fix it in the repo (see [Fixing a broken translation](#fixing-a-broken-translation)). This skill is the everyday case: you are building or changing a feature and need to add a string, find one that already exists, or check that nothing dangles.
 
 Every mechanical step is [i18n.mjs](i18n.mjs).
 
@@ -47,12 +47,31 @@ Use it to answer "what does this button say in German?", "has this been translat
 
 **This tool never writes a non-English file.** `add` takes a *catalogue* (`client` / `entry` / `server`),
 not a locale, so `add ro …` is rejected outright — there is no path by which it can touch a
-Weblate-owned file. Editing a locale is the translating-locales skill's `merge`, and even then only
-for a deliberate maintainer pass.
+locale file. Editing a locale is the translating-locales skill's `merge` (filling a lagging locale)
+or a direct fix of a broken string (below).
 
 Changing an **English** string does not update the ~38 existing translations, which then read as
 translations of text that no longer exists — `show --locales` makes that visible. Weblate flags them
 for review on its next pull; you don't hand-edit them.
+
+## Fixing a broken translation
+
+A translation that breaks something — a lost `{{var}}` or `%0` placeholder, malformed HTML, an
+attribute name, CSS class or other code token inside `<code>` translated, or plainly wrong
+advice — is fixed **in the repo**, by editing the locale file and committing it. Weblate uses the
+GitHub pull-request push method, so the repo is authoritative: Weblate imports the fix on its next
+pull and does not overwrite it. Never tell the user to fix it "in Weblate instead". The mechanism
+is in the translating-locales skill, "How Weblate sync works here".
+
+A string that arrives broken in an open `Translations update from Hosted Weblate` PR is fixed on
+that PR's branch: it lives on Weblate's fork, but maintainers can push to it
+(`gh pr view N --json maintainerCanModify`), so `gh pr checkout N`, commit the fix, push. Fixing
+the same key on `main` instead conflicts with the pending change. This is how Greptile's findings
+on a Weblate PR get handled: triage them, fix the real ones on the branch, merge.
+
+A locale that is not in `LOCALES` (`packages/commons/src/lib/i18n.ts`) is not selectable and is
+skipped by `apps/client/src/services/i18n.spec.ts`, so a broken string there passes CI and reaches
+no user yet — still worth fixing, but not a merge blocker.
 
 ## Which catalogue does a key go in?
 

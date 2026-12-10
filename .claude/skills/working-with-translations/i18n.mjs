@@ -18,8 +18,9 @@
  * than the question is worth. `find` and `show` exist so nothing ever has to. `add` exists
  * because hand-editing needs the right file, the right nesting and no reformatting.
  *
- * This tool only ever writes `en/` — the other ~38 locales belong to Weblate. To fill a
- * lagging locale, use the translating-locales skill instead.
+ * This tool only ever writes `en/` — the other ~38 locales are translated in Weblate. To fill a
+ * lagging locale, use the translating-locales skill; to fix a broken translation, edit the
+ * locale file in the repo (SKILL.md, "Fixing a broken translation").
  */
 import fs from "node:fs";
 import path from "node:path";
