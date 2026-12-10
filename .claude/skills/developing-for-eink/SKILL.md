@@ -29,8 +29,8 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   never runs there. The bootstrap still reports the `eink` theme (before setup, on a detected
   device only), and `setBodyAttributes()` in `index.ts` sets `eink` and the three `*-disabled`
   classes from it, with or without a database. The pages' look is the
-  `&.setup` block of the theme: no gradient, the card framed, the primary button black, the
-  switch framed. Setup.css nests `body:not(.electron) &`, so an override needs
+  `&.setup` block of the theme: no gradient, the card framed, the
+  switch framed; buttons and list rows follow the app-wide rules below. Setup.css nests `body:not(.electron) &`, so an override needs
   `&:not(.electron)` to outrank it.
 - **Reload**: `applyReloadedAppearance()` reapplies all of the above and the theme when
   `eInkMode` is among the reloaded options. Turning the mode off restores each setting to its own
@@ -93,17 +93,23 @@ Two blocks, and the split matters:
   the dialog, dropdown and phone backdrops transparent, the peek pane's shadow and dim
   transparent. The thing that was lifted by a shadow gets an edge instead: a peeked pane has a
   black line on its inner side, a chip a frame on all four edges.
-- **What floats over the page gets a hard shadow**: `3px 3px 0 #bfbfbf` (75% gray), solid, no
-  blur, which the panel draws as crisply as a border. Menus (`.dropdown-menu`), dialogs
+- **What floats over the page gets a hard shadow**: `--eink-hard-shadow`, `3px 3px 0 #bfbfbf`
+  (75% gray), solid, no blur, which the panel draws as crisply as a border. Menus (`.dropdown-menu`), dialogs
   (`.modal-content`) and the overlay chips and toolbars over a note's content
-  (`.tn-overlay-control-group`, `.tn-overlay-toolbar`); a surface in the layout (card, pane,
-  button) gets none, or nothing stands out. The rule is keyed `&#trilium-app` to outrank `shadows-disabled`, which the mode
+  (`.tn-overlay-control-group`, `.tn-overlay-toolbar`); a surface in the layout (card, pane)
+  gets none, or nothing stands out. The rule is keyed `&#trilium-app` to outrank `shadows-disabled`, which the mode
   keeps on so that every other shadow, literal ones included, stays off.
+- **A command button is white with a black edge** and the same hard shadow,
+  `--eink-hard-shadow`, primary included: the Next theme's command-button selectors in
+  `buttons.css`, outside a `.btn-group`. A 1px shadow barely showed on the panel, the Next
+  theme's 6% gray fill dithered, and a black primary button read as too heavy beside the
+  other buttons. A disabled one keeps its dashed `#777` frame and no shadow.
 - **Hover and held-down invert** to white on black on the overlay chips and toolbars; elsewhere
   the Next theme's gray hover stays, since a pointer pass is transient.
 - **The keys' row of a menu is framed.** A pointer pass may stay gray, but the row the keyboard
   acts on (`.tn-menu-active`, in every menu and the slash command and note autocompletes), a
-  row whose submenu is open and the active entry of a `.form-autocomplete-dropdown` stay put,
+  row whose submenu is open, the active entry of a `.form-autocomplete-dropdown` and the chosen
+  row of a static list (`.dropdown-item.active`, such as the setup page's languages) stay put,
   and the Next theme marks them only with the 10% `--hover-item-background-color` wash. They take
   a 1px inset black outline on white instead.
 - **The chosen button of a group is framed, not filled.** The Next theme lifts it on

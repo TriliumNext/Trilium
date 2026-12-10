@@ -83,6 +83,7 @@
     --menu-item-group-header-color: black;
     --modal-footer-color: black;
     --cmd-button-text-color: black;
+    --cmd-button-background-color: white;
     --input-action-button-color: black;
     --left-pane-text-color: black;
     --launcher-pane-vert-text-color: black;
@@ -125,11 +126,24 @@ body.eink {
     --mobile-backdrop-color: transparent;
     --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
+    --eink-hard-shadow: 3px 3px 0 #bfbfbf;
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
         :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
-        box-shadow: 3px 3px 0 #bfbfbf !important;
+        box-shadow: var(--eink-hard-shadow) !important;
+    }
+
+    &#trilium-app :is(
+        button.btn:is(.btn-primary, .btn-secondary, .btn-success),
+        button.btn.btn-sm:not(.select-button, .tn-low-profile),
+        button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel,
+            .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text,
+        .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text,
+        .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text
+    ):not(.btn-group *, :disabled, .ck-disabled) {
+        border: 1px solid black;
+        box-shadow: var(--eink-hard-shadow) !important;
     }
 
     /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
@@ -173,13 +187,6 @@ body.eink {
                     border: 1px solid black;
                 }
             }
-        }
-
-        button.btn-primary {
-            --cmd-button-background-color: black;
-            --cmd-button-text-color: white;
-            --cmd-button-hover-background-color: black;
-            --cmd-button-hover-text-color: white;
         }
 
         .switch-widget {
@@ -250,6 +257,7 @@ body.eink {
     .dropdown-item.tn-menu-active:not(.disabled),
     .tn-menu-filter.tn-menu-active,
     .form-autocomplete-dropdown .form-autocomplete-item.active,
+    .dropdown-item.active:not(.disabled),
     &.desktop .dropdown-item.dropdown-submenu.submenu-open {
         background-color: white;
         outline: 1px solid black;
