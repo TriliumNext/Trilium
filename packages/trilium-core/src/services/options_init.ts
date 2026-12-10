@@ -20,7 +20,7 @@ import dateUtils from "./utils/date.js";
 import keyboardActions from "./keyboard_actions.js";
 import { getLog } from "./log.js";
 import optionService from "./options.js";
-import { isWindows, randomSecureToken } from "./utils/index.js";
+import { isEInkDevice, isWindows, randomSecureToken } from "./utils/index.js";
 
 export function initDocumentOptions() {
     optionService.createOption("documentId", randomSecureToken(16), false);
@@ -306,7 +306,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeNoteThemeMatchesApp", value: "true", isSynced: false },
     { name: "codeNoteThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeNoteThemeDark", value: "default:vs-code-dark", isSynced: false },
-    { name: "eInkMode", value: "false", isSynced: false },
+    { name: "eInkMode", value: () => isEInkDevice() ? "true" : "false", isSynced: false },
     { name: "motionEnabled", value: "true", isSynced: false },
     { name: "shadowsEnabled", value: "true", isSynced: false },
     { name: "backdropEffectsEnabled", value: "true", isSynced: false },

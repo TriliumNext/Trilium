@@ -83,6 +83,7 @@
     --menu-item-group-header-color: black;
     --modal-footer-color: black;
     --cmd-button-text-color: black;
+    --cmd-button-background-color: white;
     --input-action-button-color: black;
     --left-pane-text-color: black;
     --launcher-pane-vert-text-color: black;
@@ -105,6 +106,7 @@
     --link-hover-background: transparent;
 
     --cmd-button-disabled-opacity: 1;
+    --ck-disabled-opacity: 1;
     --menu-item-disabled-opacity: 1;
     --button-disabled-text-color: #777;
 
@@ -123,12 +125,33 @@
 body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
+    --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
+    --text-note-table-border-color: var(--main-border-color);
+    --eink-hard-shadow: 3px 3px 0 #bfbfbf;
+    /* The accents of `admonitions.css`, darkened to stay solid on a color panel. */
+    --admonition-note-accent-color: #0060c0;
+    --admonition-tip-accent-color: #1d7a00;
+    --admonition-important-accent-color: #6a1bb5;
+    --admonition-caution-accent-color: #c80000;
+    --admonition-warning-accent-color: #a05a00;
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
         :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
-        box-shadow: 3px 3px 0 #bfbfbf !important;
+        box-shadow: var(--eink-hard-shadow) !important;
+    }
+
+    &#trilium-app :is(
+        button.btn:is(.btn-primary, .btn-secondary, .btn-success),
+        button.btn.btn-sm:not(.select-button, .tn-low-profile),
+        button.ck.ck-button:is(.ck-button-action, .ck-button-save, .ck-button-cancel,
+            .ck-button-replaceall, .ck-button-replace, .ck-button_standard).ck-button_with-text,
+        .ck-ai-assistant-form__actions > button.ck.ck-button.ck-button_with-text,
+        .ck-table-form__action-row > button.ck.ck-button.ck-button_with-text
+    ):not(.btn-group *, :disabled, .ck-disabled) {
+        border: 1px solid black;
+        box-shadow: var(--eink-hard-shadow) !important;
     }
 
     /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
@@ -172,13 +195,6 @@ body.eink {
                     border: 1px solid black;
                 }
             }
-        }
-
-        button.btn-primary {
-            --cmd-button-background-color: black;
-            --cmd-button-text-color: white;
-            --cmd-button-hover-background-color: black;
-            --cmd-button-hover-text-color: white;
         }
 
         .switch-widget {
@@ -241,14 +257,31 @@ body.eink {
         border: 1px solid black;
     }
 
-    .settings-navigation .settings-navigation-item.active {
+    .settings-navigation .settings-navigation-item.active,
+    .note-type-switcher > .ext-badge,
+    .note-type-switcher > .dropdown-badge {
         outline: 1px solid black;
         outline-offset: -1px;
+    }
+
+    :is(.ck-content, .attachment-content-wrapper) pre {
+        border: 1px solid black;
+
+        &,
+        & > code.hljs {
+            background: white;
+        }
+    }
+
+    .admonition {
+        background: white;
+        border-width: 2px;
     }
 
     .dropdown-item.tn-menu-active:not(.disabled),
     .tn-menu-filter.tn-menu-active,
     .form-autocomplete-dropdown .form-autocomplete-item.active,
+    .dropdown-item.active:not(.disabled),
     &.desktop .dropdown-item.dropdown-submenu.submenu-open {
         background-color: white;
         outline: 1px solid black;

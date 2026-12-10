@@ -324,11 +324,12 @@ describe("ScrollRail", () => {
     it("rebuilds a native bar that disagrees with the class where the engine keeps its style",
         () => {
             let nativeWidth = 10;
-            const overflowAtReads: string[] = [];
+            // A layout read while `overflow-y` is `hidden` is a rebuild.
+            let rebuilds = 0;
             Object.defineProperty(scroller, "offsetWidth", {
                 configurable: true,
                 get: () => {
-                    overflowAtReads.push(scroller.style.overflowY);
+                    if (scroller.style.overflowY === "hidden") rebuilds++;
                     return 300;
                 }
             });
@@ -339,15 +340,16 @@ describe("ScrollRail", () => {
             scroller.style.overflowY = "auto";
             mountRail();
 
-            // An engine without `::-webkit-scrollbar` reads nothing.
+            // An engine without `::-webkit-scrollbar` rebuilds nothing.
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([]);
+            expect(rebuilds).toBe(0);
             nativeWidth = 0;
             scrollerBox.scrollHeight = 400;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(false);
+            expect(rebuilds).toBe(0);
 
             // The note overflows, and the native bar keeps its width once the class is set.
             supported.add("-webkit-box-reflect");
@@ -355,27 +357,56 @@ describe("ScrollRail", () => {
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([ "auto", "hidden" ]);
+            expect(rebuilds).toBe(1);
             expect(scroller.style.overflowY).toBe("auto");
 
             // The class and the native bar agree.
-            overflowAtReads.length = 0;
+            rebuilds = 0;
             nativeWidth = 0;
             scrollerBox.scrollHeight = 400;
             act(() => resize(scroller));
             scrollerBox.scrollHeight = 4000;
             act(() => resize(scroller));
             expect(hasHandleClass()).toBe(true);
-            expect(overflowAtReads).toEqual([ "auto", "auto" ]);
+            expect(rebuilds).toBe(0);
 
             // The split stops being owned while the note overflows, and no native bar comes back.
-            overflowAtReads.length = 0;
+            rebuilds = 0;
             scroller.classList.remove(OWNED_CLASS);
             act(() => mutate(scroller, "attributes", "class"));
             expect(hasHandleClass()).toBe(false);
-            expect(overflowAtReads).toEqual([ "auto", "hidden" ]);
+            expect(rebuilds).toBe(1);
             expect(scroller.style.overflowY).toBe("auto");
         });
+
+    it("keeps the width of the native bar it hides, so the note does not rewrap", () => {
+        // A 10px native bar while the class is off; `scroll_rail.css` pads the scroller by
+        // `--scroll-rail-native-width` while it is on. One line unwraps at the full 300px.
+        const nativeBar = () => (hasHandleClass() ? 0 : 10);
+        const reserved = () => (hasHandleClass()
+            ? parseFloat(scroller.style.getPropertyValue("--scroll-rail-native-width")) || 0
+            : 0);
+        Object.defineProperty(scroller, "offsetWidth", { configurable: true, get: () => 300 });
+        Object.defineProperty(scroller, "clientWidth", {
+            configurable: true,
+            get: () => 300 - nativeBar()
+        });
+        Object.defineProperty(scrollerBox, "scrollHeight", {
+            configurable: true,
+            get: () => (300 - nativeBar() - reserved() < 300 ? 412 : 400)
+        });
+        supported.add("-webkit-box-reflect");
+        scroller.style.overflowY = "auto";
+        mountRail();
+
+        const states: boolean[] = [];
+        for (let i = 0; i < 4; i++) {
+            act(() => resize(scroller));
+            states.push(hasHandleClass());
+        }
+        expect(states).toEqual([ true, true, true, true ]);
+        expect(scroller.style.getPropertyValue("--scroll-rail-native-width")).toBe("10px");
+    });
 
     it("takes over in the callback that reports the native bar, before any scroll", () => {
         mountRail();
