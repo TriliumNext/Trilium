@@ -58,7 +58,7 @@
         "server_answer": "Hayır; sunucu, web tarayıcısı üzerinden erişime izin verir ve birden fazla cihazınız varsa senkronizasyonu yönetir. Başlamak için masaüstü uygulamasını indirip kullanmanız yeterlidir.",
         "title": "Sıkça Sorulan Sorular",
         "mobile_question": "Mobil uygulama var mı?",
-        "mobile_answer": "Şu anda resmi bir mobil uygulama yok. Ancak bir sunucu örneğiniz varsa ona bir web tarayıcısıyla erişebilir, hatta PWA olarak kurabilirsiniz. Android için, çevrim dışı da çalışan (masaüstü istemcisi gibi) TriliumDroid adlı resmi olmayan bir uygulama var.",
+        "mobile_answer": "Evet, Android'de: uygulama <0>Google Play</0>'de. Notlarınızın tam bir kopyasını telefonda tutar, çevrim dışı çalışır ve sunucunuzla eşitlenir. iOS için de yayınlamayı planlıyoruz. O zamana kadar diğer cihazlarda sunucunuzu bir web tarayıcısında açıp PWA olarak kurabilirsiniz.",
         "database_question": "Veriler nerede saklanıyor?",
         "scaling_question": "Uygulama çok sayıda notla ne kadar iyi ölçekleniyor?",
         "scaling_answer": "Kullanıma bağlı olarak uygulama en az 100.000 notu sorunsuz işleyebilmelidir. Trilium bir dosya deposundan (örneğin NextCloud gibi) çok bir bilgi tabanı uygulaması olarak tasarlandığından, her biri 1 GB olan çok sayıda büyük dosya yüklenirken senkronizasyonun bazen başarısız olabileceğini unutmayın.",
