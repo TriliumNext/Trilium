@@ -731,7 +731,10 @@
     "reminder_state": "记录你是否对笔记的提醒执行了「稍后提醒」或「忽略」。由 Trilium 保存。",
     "reminder_activated": "记录关闭该笔记提醒的来源何时被移除，使已经过去的日期不再提醒你。由 Trilium 保存。",
     "reminder_mark": "记住你在笔记的某条提醒改动之前已经看过它，因此它再次出现时不会再次提醒。由 Trilium 保存。",
-    "always_light": "即使在深色主题下也保持笔记内容为浅色，而窗口其余部分保持深色。适用于画布、电子表格和手写笔记。"
+    "always_light": "即使在深色主题下也保持笔记内容为浅色，而窗口其余部分保持深色。适用于画布、电子表格和手写笔记。",
+    "reminder_notify_before_start": "关于开始的通知何时到来，可用 <code>on</code> 表示就在开始时刻，也可写开始前的一段时间，例如 <code>1d</code> 或 <code>1h30m</code>，用 <code>off</code> 表示不发送。该名称的每个标签都会增加一条通知。",
+    "reminder_notify_before_end": "增加一条关于事件结束的通知，可用 <code>on</code> 表示就在结束时刻，或写结束前的一段时间，例如 <code>10m</code>。用 <code>off</code> 会关闭笔记继承来的该项通知。",
+    "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -3421,19 +3424,23 @@
     "reminder_minutes_one": "{{count}} minute",
     "reminder_minutes_other": "{{count}} 分钟",
     "reminder_two_parts": "{{first}}与{{second}}",
-    "reminder_before": "提前 {{duration}}",
+    "reminder_before": "开始前 {{duration}}",
     "reminder_at_start": "开始时",
     "reminder_follows_event": "随事件移动",
     "reminder_also_turns_on": "同时开启：{{reminders}}",
     "reminder_notifies": "提醒时间 {{time}}",
-    "reminder_notifies_calculated": "由日期和提前量计算得出。如果期间时钟发生变化，通知可能早或晚一小时。",
+    "reminder_notifies_calculated": "由事件的日期和提前于它的时间计算得出。如果期间时钟发生变化，通知可能早或晚一小时。",
     "reminder_snoozed_until": "稍后提醒至 {{time}}",
     "reminder_new_date": "新日期：{{date}}",
     "reminder_outlook_waiting": "它的通知已经在等待。",
     "reminder_outlook_dismissed": "不会显示：你已经忽略过这个日期。",
     "reminder_outlook_past": "不会显示：它的时间已经过去。",
     "reminder_outlook_reminders_off": "在提醒通知关闭期间不会显示。",
-    "reminder_outlook_no_time_zone": "在为提醒设置时区之前不会显示。"
+    "reminder_outlook_no_time_zone": "在为提醒设置时区之前不会显示。",
+    "reminder_before_end": "结束前 {{duration}}",
+    "reminder_at_end": "结束时",
+    "reminder_priority_low": "低优先级",
+    "reminder_priority_high": "高优先级"
   },
   "sidebar_chat": {
     "title": "AI对话",
