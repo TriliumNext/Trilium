@@ -13,7 +13,11 @@
         "too-many-attempts": "Se han producido demasiados intentos de inicio de sesión. Espere unos minutos e inténtelo de nuevo.",
         "connection-error": "No se pudo contactar con el servidor. Compruebe su conexión e inténtelo de nuevo.",
         "sign_in_with_sso": "Iniciar sesión con {{ssoIssuerName}}",
-        "sso-connection-failed": "No se pudo contactar con el proveedor de autenticación. Inténtelo de nuevo o consulte los registros del servidor para más detalles."
+        "sso-connection-failed": "No se pudo contactar con el proveedor de autenticación. Inténtelo de nuevo o consulte los registros del servidor para más detalles.",
+        "totp-wait": "Demasiados códigos incorrectos. Inténtelo de nuevo después de las {{time}}.",
+        "totp-step-ahead": "Se usó un código mientras el reloj del servidor iba adelantado. Los códigos volverán a funcionar después de las {{time}}.",
+        "factor-unreadable": "No se puede comprobar el segundo factor en este servidor. Para eliminarlo, reinicie el servidor con la variable TRILIUM_RESET_SECOND_FACTOR.",
+        "factor-removed": "Se ha eliminado el segundo factor. Reinicie el servidor con la variable TRILIUM_RESET_SECOND_FACTOR e introduzca sus palabras como código hasta que se configure un nuevo segundo factor."
     },
     "set_password": {
         "heading": "Establecer contraseña",
@@ -23,7 +27,10 @@
         "button": "Establecer contraseña",
         "password-too-short": "La contraseña debe tener al menos {{length}} caracteres.",
         "passwords-dont-match": "Las contraseñas introducidas no coinciden.",
-        "desktop-description": "Esta aplicación de escritorio de Trilium aún no tiene contraseña, por lo que no se puede abrir desde un navegador. En la aplicación de escritorio, vaya a Opciones → Contraseña y autenticación, establezca una contraseña y, a continuación, recargue esta página para iniciar sesión."
+        "desktop-description": "Esta aplicación de escritorio de Trilium aún no tiene contraseña, por lo que no se puede abrir desde un navegador. En la aplicación de escritorio, vaya a Opciones → Contraseña y autenticación, establezca una contraseña y, a continuación, recargue esta página para iniciar sesión.",
+        "restore-description": "Se eliminó la contraseña de esta base de conocimientos, pero sus notas protegidas siguen bloqueadas con ella. Introduzca la contraseña que tenía, que volverá a ser la contraseña.",
+        "restore-refused": "Esa no es la contraseña que tenía esta base de conocimientos.",
+        "refused": "No se ha aceptado la contraseña."
     },
     "setup": {
         "heading": "Primeros pasos con Trilium",
@@ -164,6 +171,7 @@
         "sync-from-server-failed": "Error al sincronizar",
         "server-totp-token": "Contraseña de un solo uso o código de recuperación (opcional)",
         "totp-required": "Este servidor requiere una contraseña de un solo uso o un código de recuperación.",
-        "wrong-totp": "Contraseña de un solo uso o código de recuperación incorrectos. Inténtelo de nuevo."
+        "wrong-totp": "Contraseña de un solo uso o código de recuperación incorrectos. Inténtelo de nuevo.",
+        "unlock-no-password": "Esta base de conocimientos no tiene contraseña, por lo que nada desbloquea la configuración inicial a través de la red. Reinicie Trilium para volver a la aplicación."
     }
 }

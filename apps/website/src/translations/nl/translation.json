@@ -28,7 +28,7 @@
         "revisions_title": "Notitie revisies",
         "revisions_content": "Notities worden periodiek op de achtergrond opgeslagen, en versies kunnen worden gebruikt om wijzigingen te bekijken of om per ongeluk gemaakte aanpassingen ongedaan te maken. Revisies kunnen ook handmatig worden aangemaakt.",
         "sync_title": "Synchronisatie",
-        "sync_content": "Gebruik een zelfgehoste of cloudinstantie om je notities eenvoudig te synchroniseren tussen meerdere apparaten, en om er via een PWA toegang toe te krijgen op je mobiele telefoon.",
+        "sync_content": "Gebruik een zelf-gehoste of cloudinstantie om je notities eenvoudig te synchroniseren tussen meerdere apparaten, Android App incluis en om er via een PWA toegang toe te krijgen op je mobiele telefoon.",
         "protected_notes_title": "Beveiligde notities",
         "protected_notes_content": "Bescherm gevoelige persoonlijke informatie door notities te versleutelen en te beschermen achter een met wachtwoord beveiligde sessie.",
         "search_title": "Krachtige zoekfunctie",
@@ -51,6 +51,11 @@
         "mindmap_title": "Mindmap"
     },
     "collections": {
-        "title": "Verzamelingen"
+        "title": "Verzamelingen",
+        "board_description": "Organiseer jouw taken of project status in een Kanban-bord met een makkelijke manier om nieuwe items en kolommen te maken, wijzig hun status eenvoudig door ze rond te slepen over het bord."
+    },
+    "faq": {
+        "server_answer": "Neen, de server laat toegang via de web browser toe en beheert de synchronisatie als je meerdere apparaten hebt. Om te starten is het afdoende de desktop toepassing te downloaden en deze te gebruiken.",
+        "free_answer": "Ja, helemaal. Trillium is gratis en open-source onder de AGPL-3.0 licentie, zonder betalende opties, accounts of feature paywalls. Je bent vrij het te gebruiken, zelf te hosten of aan te passen zoals je wil."
     }
 }

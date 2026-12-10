@@ -121,7 +121,6 @@
     "delete": "ئۆچۈرۈش"
   },
   "export": {
-    "export_note_title": "خاتىرىنى چىقىرىش",
     "close": "يېپىش",
     "export_type_subtree": "بۇ خاتىرە ۋە ئۇنىڭ بارلىق تارماقلىرى",
     "export_type_single": "تارماقلىرىنى ئۆز ئىچىگە ئالمايدۇ، پەقەت مۇشۇ خاتىرىنىڭ ئۆزىلا",
@@ -644,7 +643,6 @@
     "open_note_custom": "خاتىرىنى ئىختىيارىي ئېچىش",
     "open_note_on_server": "خاتىرىنى مۇلازىمېتىردا ئېچىش",
     "import_files": "ھۆججەتلەرنى ئەكىرىش",
-    "export_note": "خاتىرىنى چىقىرىش",
     "delete_note": "خاتىرىنى ئۆچۈرۈش",
     "view_revisions": "خاتىرە نۇسخىلىرى...",
     "save_revision": "نۇسخىنى ساقلاش",
@@ -654,9 +652,6 @@
     "convert_into_attachment_successful": "'{{title}}' خاتىرىسى قوشۇمچە ھۆججەتكە ئايلاندۇرۇلدى.",
     "convert_into_attachment_prompt": "'{{title}}' خاتىرىسىنى تۈپ خاتىرىنىڭ قوشۇمچە ھۆججىتىگە ئايلاندۇرۇشنى جەزملەشتۈرەمسىز؟",
     "print_pdf": "PDF قىلىپ چىقىرىش...",
-    "export_as_image": "رەسىم قىلىپ چىقىرىش",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (ۋېكتورلۇق)",
     "note_map": "خاتىرە خەرىتىسى"
   },
   "update_available": {
