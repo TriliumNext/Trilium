@@ -55,6 +55,7 @@ import { setupRestoreHandlers } from "./services/restore";
 import { getSecuritySettings, registerSecurityIpcHandlers } from "./services/security_settings";
 import { setupShellHandlers } from "./services/shell";
 import { markStartupMetric, setupStartupMetricsIpc } from "./services/startup_metrics";
+import { setupSystemNotifications } from "./services/system_notifications/channel";
 import { setupTranscriptionHandlers } from "./services/transcription";
 import { setupSystemTray } from "./services/tray";
 import windowService, { setupWindowing } from "./services/window";
@@ -163,6 +164,7 @@ export async function main() {
     setupStartupMetricsIpc();
     setupResourceDownloads();
     setupTranscriptionHandlers();
+    setupSystemNotifications();
 
     app.on("will-quit", () => {
         globalShortcut.unregisterAll();

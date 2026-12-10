@@ -1,6 +1,7 @@
 import type {
-    AlertOffer, AlertPresentation, NotificationAlert, NotificationCounts, NotificationFeedChange,
-    NotificationListResponse, TransientNotification, TriliumNotification, WebSocketMessage
+    AlertOffer, AlertPresentation, ElectronApi, NotificationAlert, NotificationCounts,
+    NotificationFeedChange, NotificationListResponse, TransientNotification, TriliumNotification,
+    WebSocketMessage
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -180,9 +181,15 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    delete window.electronApi;
     vi.useRealTimers();
     vi.restoreAllMocks();
 });
+
+/** Makes this window a window of the desktop application. */
+function openAsDesktopWindow() {
+    window.electronApi = {} as unknown as ElectronApi;
+}
 
 describe("the feeds of a window", () => {
     it("give each channel the text of its scope, and tell it of each change by ID", async () => {
@@ -587,6 +594,15 @@ describe("the ports of a window", () => {
             "A notification request failed: silent, internal.");
         expect(await panel.port.whenComplete()).toBeUndefined();
     });
+
+    it("name the handlers that the window has registered", async () => {
+        const { store, host } = await createHost([]);
+        const { port } = connect(host, { id: "spec:companion", text: "public" });
+        expect(port.getHandlerNames()).toEqual([]);
+        store.registerActionHandler("spec:handler", () => {});
+        store.registerActionHandler("trilium:reminders", () => {});
+        expect(port.getHandlerNames()).toEqual([ "spec:handler", "trilium:reminders" ]);
+    });
 });
 
 describe("the alerts of a window", () => {
@@ -814,6 +830,96 @@ describe("the alerts of a window", () => {
             expect(arbiter.displayed).toEqual([]);
             expect(toasts).toEqual([ "d", "e", "f" ]);
         });
+
+    it("start from the claims of the backend in a desktop window, and from nothing in a browser",
+        async () => {
+            const first = makeNotification("first", 1);
+            const second = makeNotification("second", 2);
+            const { host } = await createHost([ first, second ]);
+            const device = presenter(host, "spec:device", 100, () => {});
+            const panel = presenter(host, "spec:panel", 0, () => {});
+            const startOf = (key: string) =>
+                device.find(({ alert }) => alert.key === key)?.earlier;
+
+            openAsDesktopWindow();
+            receive({ type: "notification-alert", notificationId: first.notificationId,
+                claimed: { isShown: true } });
+            receive({ type: "reminder-summary", id: "summary1", count: 2,
+                claimed: { isSounded: true } });
+            receive({ type: "reminder-summary", id: "summary2", count: 2 });
+            await vi.waitFor(() => expect(panel).toHaveLength(3));
+            delete window.electronApi;
+            receive({ type: "notification-alert", notificationId: second.notificationId,
+                claimed: { isShown: true } });
+            await vi.waitFor(() => expect(panel).toHaveLength(4));
+
+            expect(startOf(first.notificationId)).toEqual({ isShown: true, isSounded: false });
+            expect(startOf("summary1")).toEqual({ isShown: false, isSounded: true });
+            expect(startOf("summary2")).toEqual({});
+            expect(startOf(second.notificationId)).toEqual({});
+            // The channels after the first one start from the claims too.
+            expect(panel.find(({ alert }) => alert.key === first.notificationId)?.earlier)
+                .toEqual({ isShown: true, isSounded: false });
+        });
+
+    it("offer an alert again in a desktop window, and in a browser only one that it did not get",
+        async () => {
+            vi.useFakeTimers();
+            const got = makeNotification("got", 1);
+            const missed = makeNotification("missed", 2);
+            const { host } = await createHost([ got, missed ]);
+            const offers = presenter(host, "spec:panel", 0, () => {});
+            const keysOf = (from: number) => offers.slice(from).map(({ alert }) => alert.key)
+                .sort();
+            const again = { claimed: { isSounded: true }, isReoffer: true };
+
+            receive({ type: "notification-alert", notificationId: got.notificationId,
+                claimed: { isShown: true } });
+            receive({ type: "reminder-summary", id: "summary1", count: 1,
+                claimed: { isShown: true } });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(keysOf(0)).toEqual([ got.notificationId, "summary1" ].sort());
+
+            // A browser drops what it got before, and presents what it missed as a first offer.
+            receive({ type: "notification-alert", notificationId: got.notificationId, ...again });
+            receive({ type: "reminder-summary", id: "summary1", count: 1, ...again });
+            receive({ type: "notification-alert", notificationId: missed.notificationId,
+                ...again });
+            receive({ type: "reminder-summary", id: "summary2", count: 1, ...again });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(keysOf(2)).toEqual([ missed.notificationId, "summary2" ].sort());
+            expect(offers.map(({ earlier }) => earlier)).toEqual([ {}, {}, {}, {} ]);
+
+            // After ten minutes, the key is forgotten.
+            await vi.advanceTimersByTimeAsync(10 * 60_000 + 1);
+            receive({ type: "reminder-summary", id: "summary1", count: 1, ...again });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(keysOf(4)).toEqual([ "summary1" ]);
+
+            // A desktop window offers each alert again, after the sound of the first offer.
+            openAsDesktopWindow();
+            receive({ type: "reminder-summary", id: "summary2", count: 1, ...again });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(offers.slice(5).map(({ alert, earlier }) => [ alert.key, earlier ]))
+                .toEqual([ [ "summary2", { isShown: false, isSounded: true } ] ]);
+        });
+
+    it("offer an alert again in a browser when its first offer found no pending generation",
+        async () => {
+            vi.useFakeTimers();
+            const { store, host } = await createHost([]);
+            const offers = presenter(host, "spec:panel", 0, () => {});
+            const late = makeNotification("late", 1);
+
+            receive({ type: "notification-alert", notificationId: late.notificationId });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(offers).toEqual([]);
+            store.applyEntityChanges([ rowChange(late, 2) ]);
+            receive({ type: "notification-alert", notificationId: late.notificationId,
+                claimed: { isSounded: true }, isReoffer: true });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(offers.map(({ alert }) => alert.key)).toEqual([ late.notificationId ]);
+        });
 });
 
 describe("the panel channel", () => {
@@ -844,6 +950,32 @@ describe("the panel channel", () => {
         await vi.waitFor(() => expect(toasts.showPersistent).toHaveBeenCalledOnce());
         expect(toasts.showPersistent.mock.calls[0][0])
             .toMatchObject({ id: `notification-${declined.notificationId}` });
+
+        // In a desktop window, the panel shows no toast for an alert that the backend claimed,
+        // and shows it at the second offer.
+        openAsDesktopWindow();
+        const afterPanel: string[] = [];
+        const removeAfterPanel = registerCoreChannel({
+            id: "spec:after-panel", actor: "user", text: "public", alertRank: -1,
+            connect() {},
+            presentAlert(alert) {
+                afterPanel.push(alert.key);
+            }
+        });
+        const native = makeNotification("native", 3);
+        notificationStore.applyEntityChanges([ rowChange(native, 3) ]);
+        receive({ type: "notification-alert", notificationId: native.notificationId,
+            claimed: { isShown: true } });
+        await vi.waitFor(() => expect(afterPanel).toEqual([ native.notificationId ]));
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(toasts.showPersistent).toHaveBeenCalledOnce();
+
+        receive({ type: "notification-alert", notificationId: native.notificationId,
+            claimed: { isSounded: true }, isReoffer: true });
+        await vi.waitFor(() => expect(toasts.showPersistent).toHaveBeenCalledTimes(2));
+        expect(toasts.showPersistent.mock.calls[1][0])
+            .toMatchObject({ id: `notification-${native.notificationId}` });
+        removeAfterPanel();
         remove();
     });
 });

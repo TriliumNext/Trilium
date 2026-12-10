@@ -168,7 +168,9 @@ has read the card's reminder on this instance:
 getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
     isHeld: (notification) => isCardHeld(notification),
     isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
-    onAlerted: (notification) => service?.onAlerted(notification)
+    onAlerted: (notification) => service?.onAlerted(notification),
+    onAlertPending: (notification) => service?.onAlertPending(notification),
+    onAlertDropped: (notification) => service?.onAlertDropped(notification)
 });
 
 // Later, for the generations that can go out now:
@@ -178,7 +180,7 @@ getNotificationService().releaseHeld([ notificationId ]);
 - **Register it where `initializeCore()` reaches**, before `startNotifications()`, so no generation
   alerts or sends before the gate exists. One gate per producer name; a second registration
   replaces the first.
-- **All three answer from memory**: the service asks them at every alert, and the forwarder asks
+- **They all answer from memory**: the service asks them at every alert, and the forwarder asks
   `isHeld()` at every check of a delivery.
 - **`isHeld()` true**: no alert, and the forwarder answers the delivery `{ hold: true }`, which
   waits without holding its channel, until its deadline of 23 hours after `raisedAt`.
@@ -187,7 +189,13 @@ getNotificationService().releaseHeld([ notificationId ]);
   of its `raisedAt`, not alerted yet.
 - **`isAnnounced()`** is asked for the alert alone, after `isHeld()`: a generation that the producer
   announced another way (the reminders' summary toast) gets no alert. Channel sends and marks keep
-  their rules. **`onAlerted()`** runs after an alert reached at least one client.
+  their rules. **`onAlerted()`** runs after an alert reached at least one client, or after a core
+  channel of the backend showed it.
+- **A claim of a backend channel** to show the alert (`claimed.isShown`, see
+  [core channels](core-channels.md)) calls **`onAlertPending()`** at the send, whether a client is
+  connected or not. Its end calls `onAlerted()` at the confirmation, or **`onAlertDropped()`** at
+  the release, after which the clients get the alert again. The reminders reserve the card in
+  memory meanwhile, so that no summary counts it twice and none loses it.
 
 ## Backend scripts
 
@@ -460,7 +468,7 @@ component reads the store, never the socket.
 
 | Message | Meaning |
 | --- | --- |
-| `notification-alert` | Show the toast of one generation, and play the sound in one tab of each browser profile. |
+| `notification-alert` | Show the toast of one generation, and play the sound in one tab of each browser profile. `claimed` is what the core channels of the backend claimed, which binds a window of the desktop application; `isReoffer` marks the second offer after their release. |
 | `notifications-due` | A row dated ahead came within the hour; the store loads the view again. |
 | `transient-notifications` | Changed and ended transient notifications of the `shared` scope, with a `seq`; a gap loads the list again. |
 | `notification-forward` | A delivery of a frontend channel that a tab can claim. |

@@ -177,6 +177,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "notificationSoundEnabled",
     "notificationDisabledCategories",
     "notificationsSilent",
+    "systemNotifications",
     "reminderTimeZone",
     "reminderAllDayTime",
     "reminderDefaultSnooze",

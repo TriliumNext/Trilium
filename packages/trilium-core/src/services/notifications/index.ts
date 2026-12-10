@@ -4,9 +4,7 @@
  * The notification service of this database with its adapters, the host of its core channels, and
  * the built-in notices of the security records.
  */
-import {
-    type CoreNotificationChannel, NOTIFICATION_CATEGORIES, type NotificationCategory
-} from "@triliumnext/commons";
+import { NOTIFICATION_CATEGORIES, type NotificationCategory } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import events from "../events.js";
@@ -20,7 +18,7 @@ import NotificationForwarder, {
     type ChannelNotice, getEntityChangeMark
 } from "./channels/forwarder.js";
 import type { DeliveryRecordPort } from "./channels/types.js";
-import { BackendNotificationHost, type BackendNotificationPort } from "./core_channels.js";
+import { type BackendNotificationChannel, BackendNotificationHost } from "./core_channels.js";
 import { getNotificationErrorCode } from "./model.js";
 import NotificationService, { type NotificationProducer } from "./service.js";
 import * as store from "./store.js";
@@ -53,14 +51,21 @@ export function getNotificationService() {
     return service;
 }
 
-/** The host of the core channels of this database, made at its first use. */
+/**
+ * The host of the core channels of this database, made at its first use. The service offers its
+ * alerts to it.
+ */
 export function getBackendNotificationHost() {
-    host ??= new BackendNotificationHost({
-        getService: () => getNotificationService(),
-        isSilent: () => optionService.getOption("notificationsSilent") === "true",
-        getEtapiTokenName: (etapiTokenId) => store.getEtapiTokenName(etapiTokenId),
-        subscribeToEntityEvents: subscribeToFeedEvents
-    });
+    if (!host) {
+        host = new BackendNotificationHost({
+            getService: () => getNotificationService(),
+            isSilent: () => optionService.getOption("notificationsSilent") === "true",
+            isSoundOn: () => optionService.getOption("notificationSoundEnabled") === "true",
+            getEtapiTokenName: (etapiTokenId) => store.getEtapiTokenName(etapiTokenId),
+            subscribeToEntityEvents: subscribeToFeedEvents
+        });
+        getNotificationService().setAlertHost(host);
+    }
     return host;
 }
 
@@ -69,7 +74,7 @@ export function getBackendNotificationHost() {
  *
  * @returns the function that removes the channel.
  */
-export function registerCoreChannel(channel: CoreNotificationChannel<BackendNotificationPort>) {
+export function registerCoreChannel(channel: BackendNotificationChannel) {
     return getBackendNotificationHost().register(channel);
 }
 

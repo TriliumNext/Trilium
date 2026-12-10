@@ -4,32 +4,42 @@
  * The summary alert (design 7.5, plan 3.10). The backend counts the reminders that wait and that
  * this instance announced neither by an alert nor by an earlier summary, since only the backend
  * knows which cards are held. A local record keeps what was announced, so that each generation is
- * announced once on an instance, across restarts.
+ * announced once on an instance, across restarts. While a core channel of the backend shows an
+ * alert or a summary, its generations are reserved in memory, and the record gets them once the
+ * channel showed them.
  */
 
 import type { WebSocketMessage } from "@triliumnext/commons";
 
-import type BNotification from "../../becca/entities/bnotification.js";
+import type { AlertSettlement } from "../notifications/core_channels.js";
 import { resolveView } from "../notifications/model.js";
+import type NotificationService from "../notifications/service.js";
+import { withClaims } from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import { randomString } from "../utils/index.js";
 
 const SUMMARY_ID_LENGTH = 16;
 
 export interface SummaryDependencies {
-    notifications: { isHeld(notification: BNotification): boolean };
+    notifications: Pick<NotificationService, "isHeld" | "offerAlert">;
     /** Whether the user turned the category of reminders off. */
     isCategoryOff(): boolean;
     readAnnounced(): Set<string>;
     writeAnnounced(notificationIds: Iterable<string>): void;
     /** Sends a message to every client of this backend. */
     sendToClients(message: WebSocketMessage): void;
+    /** The clients connected to this backend. */
+    getClientCount(): number;
 }
+
+type SummaryMessage = Extract<WebSocketMessage, { type: "reminder-summary" }>;
 
 /** The record of the generations that this instance announced, and the summary that adds to it. */
 export default class ReminderAnnouncements {
 
     private announced = new Set<string>();
+    /** The generations whose display a core channel of the backend claimed, until it ends. */
+    private readonly reserved = new Set<string>();
 
     constructor(private readonly deps: SummaryDependencies) {}
 
@@ -38,8 +48,9 @@ export default class ReminderAnnouncements {
         this.announced = this.deps.readAnnounced();
     }
 
+    /** Whether a generation is recorded as announced, or reserved. */
     has(notificationId: string) {
-        return this.announced.has(notificationId);
+        return this.announced.has(notificationId) || this.reserved.has(notificationId);
     }
 
     /**
@@ -57,9 +68,31 @@ export default class ReminderAnnouncements {
         this.announced = announced;
     }
 
+    /** Counts generations as announced while a core channel of the backend shows them. */
+    reserve(notificationIds: string[]) {
+        for (const notificationId of notificationIds) {
+            this.reserved.add(notificationId);
+        }
+    }
+
+    /** Records generations as announced. A generation stays reserved while its write fails. */
+    commit(notificationIds: string[]) {
+        this.add(notificationIds);
+        this.free(notificationIds);
+    }
+
+    /** Ends the reservation of generations, so that the next summary counts them. */
+    free(notificationIds: string[]) {
+        for (const notificationId of notificationIds) {
+            this.reserved.delete(notificationId);
+        }
+    }
+
     /**
-     * Records the generations that wait unannounced and sends their count to every client. While
-     * the category is off, it records and sends nothing.
+     * Offers the summary of the generations that wait unannounced to the core channels of the
+     * backend, then sends it to every client. A claim of `isShown` reserves the generations until
+     * the claim ends. Without one, the summary is recorded and sent while a client is connected.
+     * While the category is off, nothing is offered, recorded or sent.
      *
      * @returns the number of generations that the summary announced, 0 when it sent nothing.
      */
@@ -71,24 +104,50 @@ export default class ReminderAnnouncements {
         if (notificationIds.length === 0) {
             return 0;
         }
-        this.add(notificationIds);
-        this.deps.sendToClients({
+
+        const message: SummaryMessage = {
             type: "reminder-summary",
             id: randomString(SUMMARY_ID_LENGTH),
             count: notificationIds.length
-        });
+        };
+        const claimed = this.deps.notifications.offerAlert(message.id,
+            () => ({ kind: "summary", category: "reminder", count: message.count }),
+            (settlement) => this.onSettled(message, notificationIds, settlement));
+        if (claimed.isShown) {
+            this.reserve(notificationIds);
+        } else if (this.deps.getClientCount() > 0) {
+            this.add(notificationIds);
+        } else {
+            return 0;
+        }
+        this.deps.sendToClients(withClaims(message, claimed));
         return notificationIds.length;
+    }
+
+    /** Records the generations of a summary once shown, else sends it again and frees them. */
+    private onSettled(
+        message: SummaryMessage,
+        notificationIds: string[],
+        settlement: AlertSettlement
+    ) {
+        if (settlement.outcome === "shown") {
+            this.commit(notificationIds);
+            return;
+        }
+
+        this.free(notificationIds);
+        this.deps.sendToClients({ ...message, claimed: settlement.claimed, isReoffer: true });
     }
 
     /**
      * The generations of the category `reminder` that are current, pending and above `low`, held
-     * by no gate and not announced yet, however old. A `low` card never alerts.
+     * by no gate and neither announced nor reserved yet, however old. A `low` card never alerts.
      */
     private findUnannounced(nowMs: number) {
         return resolveView(store.getStoredNotifications(), store.getViewContext(nowMs))
             .filter(({ row, state }) => row.category === "reminder"
                 && row.attentionLevel !== "low" && state === "pending"
-                && !this.announced.has(row.notificationId)
+                && !this.has(row.notificationId)
                 && !this.deps.notifications.isHeld(row))
             .map(({ row }) => row.notificationId);
     }

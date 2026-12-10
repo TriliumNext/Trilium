@@ -167,6 +167,8 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `apps/client/src/services/notification_presses.ts` | the run of a press in a window, `runPress()` (lazy) |
 | `apps/client/src/services/notification_display.ts` | text, icon, captions, `describeNotification()` (lazy) |
 | `apps/client/src/services/notification_alerts.ts` | the toasts and the sound of `trilium:panel` (lazy) |
+| `apps/desktop/src/services/system_notifications/` | `trilium:desktop`, the system notifications of the desktop application, in its main process |
+| `apps/client/src/services/desktop_notifications.ts` | `trilium:desktop-companion`, which runs the clicks and buttons of system notifications in a window |
 | `apps/client/src/services/notification_channels.ts` | the frontend channel runner and the card's requests (lazy) |
 | `apps/client/src/services/frontend_script_api.ts` | `api.notifications` of frontend scripts |
 | `apps/client/src/widgets/notifications/` | the bell, the panel, the card, and `panel_channel.ts`, the channel `trilium:panel` |

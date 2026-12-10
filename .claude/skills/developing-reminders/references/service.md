@@ -227,18 +227,26 @@ when its writes outnumber what is left (`pace`).
   raise due more than a minute ago (`OVERDUE_MS`) waits until a run converges, 60 seconds at most
   (`FIRST_SYNC_WAIT_MS`). Another device can have answered it meanwhile.
 - **A start or a wake owes a summary** ([answers-and-client.md](answers-and-client.md)): it is
-  sent once the first-sync wait ended and no note waits to be read, if a client is connected.
-  Without one, the first client that connects asks for it.
+  sent once the first-sync wait ended and no note waits to be read, if a client is connected or a
+  core channel of the backend presents alerts (`hasAlertPresenter()`). Without either, the first
+  client that connects asks for it.
 
 ## The summary record
 
 `ReminderAnnouncements` (`summary.ts`) keeps `reminderAnnounced`, the generations that this
-instance announced, cut to the stored ones at every write. `onAlerted()` adds the generation of an
-alert that reached a client, and `isAnnounced()` keeps a generation from alerting once a summary
-counted it. `announce()` counts the generations of the category `reminder` (of any producer) that
-are current, pending, above `low` (a `low` card never alerts), not held and not announced, however
-old; records them; and sends
-`reminder-summary` to every client. With the category off it does nothing.
+instance announced, cut to the stored ones at every write, and in memory the generations whose
+display a core channel of the backend claimed (reserved). `onAlerted()` records the generation of
+an alert that reached a client or that a backend channel showed (`commit()`), `onAlertPending()`
+reserves it while a backend channel shows it, and `onAlertDropped()` frees it. `isAnnounced()`
+keeps a recorded or reserved generation from alerting. `announce()` counts the generations of the
+category `reminder` (of any producer) that are current, pending, above `low` (a `low` card never
+alerts), not held, neither recorded nor reserved, however old. It offers the summary to the
+backend channels first: a claim of `isShown` reserves the generations until the claim ends, which
+records them or frees them and sends the summary again. Without such a claim, it records them
+while a client is connected. It sends `reminder-summary` to every client, with what the backend
+channels claimed. With the category off it does nothing. A restart forgets the reservations, so a
+generation whose display had not ended counts in the next summary: the user can see it twice, and
+never misses it.
 
 ## Protected notes
 

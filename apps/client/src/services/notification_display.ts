@@ -12,6 +12,7 @@ import type {
 import {
     readNotificationText
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import { getCategoryIcon } from "@triliumnext/commons/src/lib/notifications.js";
 
 import froca from "./froca.js";
 import { t } from "./i18n.js";
@@ -41,12 +42,6 @@ export interface DescribeContext {
     isClickable: boolean;
 }
 
-const CATEGORY_ICONS: Record<NotificationCategory, string> = {
-    general: "bx bx-bell",
-    reminder: "bx bx-alarm",
-    security: "bx bx-shield-quarter",
-    softwareUpdate: "bx bx-download"
-};
 /** The bidirectional formatting characters, which a card and a toast show as code points. */
 const BIDI_CONTROLS = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 
@@ -111,11 +106,6 @@ export function getNotificationIcon(
     noteIcon: string | undefined
 ) {
     return notification.icon ?? noteIcon ?? getCategoryIcon(getCategory(notification));
-}
-
-/** The icon of a category, or the general one for a category that this client does not know. */
-export function getCategoryIcon(category: NotificationCategory) {
-    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
 }
 
 /** Replaces each bidi formatting character with its code point, which removes its effect. */

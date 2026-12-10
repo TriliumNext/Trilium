@@ -1,0 +1,358 @@
+/**
+ * @module
+ *
+ * What a system notification shows, and the options of `electron.Notification` that show it. A
+ * system notification shows no text of a notification: the title of its category with a hint and
+ * the percentage of its progress, or the number of the reminders that wait. Only a built-in handler
+ * adds buttons, with Trilium's own captions. Its icon is a glyph on a disc in the color of its
+ * note.
+ */
+import type { NotificationCategory, TriliumNotification } from "@triliumnext/commons";
+import { canRunHandler } from "@triliumnext/commons";
+import { isReservedName, isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
+import {
+    getCategoryIcon, NOTIFICATION_CATEGORIES
+} from "@triliumnext/commons/src/lib/notifications.js";
+import { createHash } from "crypto";
+import type { NotificationConstructorOptions } from "electron";
+import { t } from "i18next";
+
+import type { NotificationPicture } from "./icons.js";
+
+/** The icon of a system notification: a glyph on a disc. */
+export interface PresentedIcon {
+    /** The classes of the glyph, such as `bx bx-alarm`. */
+    iconClass: string;
+    /** The color of the disc, as a CSS color. */
+    color: string;
+}
+
+/** What the presentation of a notification reads of the note that the notification refers to. */
+export interface PresentedNote {
+    /** The classes of the note's icon. */
+    icon: string;
+    /** The value of the note's `#color` label. */
+    color?: string;
+    isProtected: boolean;
+}
+
+/** A button of a system notification: an action of the notification, at its index. */
+export interface PresentedButton {
+    /** The index of the action among the actions of the notification. */
+    index: number;
+    id: string;
+    caption: string;
+}
+
+/** What one system notification shows. */
+export interface Presentation {
+    title: string;
+    body: string;
+    /** Whether it stays on screen where the system allows it. */
+    isPersistent: boolean;
+    buttons: PresentedButton[];
+    /** The progress in whole percent from 0 to 100, or -1 for a progress without a known end. */
+    progress?: number;
+    /** The icon. Without one, the system shows the icon of the application. */
+    icon?: PresentedIcon;
+    /**
+     * Whether the notification is sensitive or about a protected note. Its icon is then the icon
+     * of its category.
+     */
+    isSensitive?: boolean;
+    /** The revision of the generation, which a press of a button names. */
+    revision?: string;
+}
+
+/** How a presentation shows on this device. */
+export interface NativeContext {
+    /** The ID of the system notification: the tag of a toast on Windows. */
+    nativeId: string;
+    /** Whether the system plays no sound. */
+    isSilent: boolean;
+    platform: NodeJS.Platform;
+    /** The picture of the icon. Without one, the system shows the icon of the application. */
+    picture?: NotificationPicture | null;
+}
+
+/** A press that Windows passes for a toast, read from the arguments of the toast. */
+export interface ToastActivation {
+    /** The native ID of the toast. */
+    nativeId: string;
+    /** The key of the record: the `notificationId`, or the ID of a summary. */
+    key: string;
+    /** The place of the pressed button in the toast, or `null` for a click. */
+    position: number | null;
+    /** The digest of the buttons of the toast, for a button. */
+    digest?: string;
+}
+
+/** The fields of a notification that its presentation reads. */
+export type PresentedNotification = Pick<TriliumNotification, "id" | "producer" | "handler"
+    | "actions" | "revision" | "category" | "attentionLevel" | "progress" | "icon" | "sensitive">;
+
+/** The disc of an icon whose note has no color. */
+export const NEUTRAL_ICON_COLOR = "#6c757d";
+/**
+ * The disc of a `high` notification whose note has no color: the default of
+ * `--notification-card-high-icon-color`, which colors the icon of a `high` card in the panel.
+ */
+export const ATTENTION_ICON_COLOR = "#ff2e2e";
+/** The characters that XML 1.0 does not allow, also when escaped. */
+const INVALID_XML = /[\u{0}-\u{8}\u{B}\u{C}\u{E}-\u{1F}\u{D800}-\u{DFFF}\u{FFFE}\u{FFFF}]/gu;
+/** A toast takes at most this many `<action>` elements. */
+const MAX_TOAST_ACTIONS = 5;
+const DIGEST_LENGTH = 16;
+const NATIVE_ID = /^(.+)\.(\d{1,9})$/;
+const DIGEST = /^[0-9a-f]{16}$/;
+
+/**
+ * A stored notification: the title of its category, a hint, its progress and its icon. A `high` one
+ * stays on screen.
+ *
+ * @param hasHandler whether a window can run the handler of that name, which adds the buttons.
+ * @param note the note that the notification refers to, or `null` when there is none.
+ */
+export function presentNotification(
+    notification: PresentedNotification,
+    hasHandler: (name: string) => boolean,
+    note: PresentedNote | null
+): Presentation {
+    const { handler } = notification;
+    const isSensitive = notification.sensitive === true || note?.isProtected === true;
+    return {
+        title: getCategoryTitle(notification.category),
+        body: t("notifications.system-hint"),
+        isPersistent: notification.attentionLevel === "high",
+        buttons: handler && hasHandler(handler) ? getButtons(notification) : [],
+        progress: toPercentage(notification.progress),
+        icon: getIcon(notification, note, isSensitive),
+        isSensitive,
+        revision: notification.revision
+    };
+}
+
+/** The summary of the reminders that wait. It stays on screen, as its toast does. */
+export function presentSummary(count: number): Presentation {
+    return {
+        title: getCategoryTitle("reminder"),
+        body: t("notifications.system-summary", { count }),
+        isPersistent: true,
+        buttons: [],
+        icon: { iconClass: getCategoryIcon("reminder"), color: NEUTRAL_ICON_COLOR }
+    };
+}
+
+/** The icons of the categories on the discs without a note's color, loaded before any alert. */
+export function getCategoryIcons(): PresentedIcon[] {
+    const colors = [ NEUTRAL_ICON_COLOR, ATTENTION_ICON_COLOR ];
+    return NOTIFICATION_CATEGORIES.flatMap((category) =>
+        colors.map((color) => ({ iconClass: getCategoryIcon(category), color })));
+}
+
+/** The test notification of the settings. */
+export function presentTest(): Presentation {
+    return {
+        title: t("notifications.system-test-title"),
+        body: t("notifications.system-test-description"),
+        isPersistent: false,
+        buttons: []
+    };
+}
+
+/**
+ * The buttons of a notification whose built-in handler can run for it: each action that has a
+ * caption. The buttons of a script stay in the panel, as their captions are text of the script.
+ */
+export function getButtons(notification: PresentedNotification): PresentedButton[] {
+    if (!isReservedName(notification.handler) || !canRunHandler(notification)) {
+        return [];
+    }
+
+    const buttons: PresentedButton[] = [];
+    for (const [ index, { id, caption } ] of (notification.actions ?? []).entries()) {
+        if (caption && index < MAX_TOAST_ACTIONS) {
+            buttons.push({ index, id, caption });
+        }
+    }
+    return buttons;
+}
+
+/**
+ * Whether two presentations show the same. The revision does not show.
+ *
+ * @param isProgressCompared whether the progress counts, see {@link isProgressFollowed}.
+ */
+export function isSamePresentation(
+    a: Presentation,
+    b: Presentation,
+    isProgressCompared: boolean
+) {
+    return a.title === b.title && a.body === b.body && a.isPersistent === b.isPersistent
+        && (!isProgressCompared || a.progress === b.progress) && isSameIcon(a.icon, b.icon)
+        && getButtonsDigest(a.buttons) === getButtonsDigest(b.buttons);
+}
+
+/** Whether two icons show the same glyph on the same disc. */
+export function isSameIcon(a: PresentedIcon | undefined, b: PresentedIcon | undefined) {
+    return a?.iconClass === b?.iconClass && a?.color === b?.color;
+}
+
+/**
+ * Whether a change of the progress alone shows a system notification again. Windows, GNOME and KDE
+ * show the banner of a notification that shows again, so there it keeps its first progress.
+ */
+export function isProgressFollowed(platform: NodeJS.Platform, env: NodeJS.ProcessEnv) {
+    if (platform === "win32") {
+        return false;
+    }
+    const desktops = (env.XDG_CURRENT_DESKTOP ?? "").toUpperCase().split(":");
+    return platform !== "linux" || !(desktops.includes("GNOME") || desktops.includes("KDE"));
+}
+
+/** A hash of the index, ID and caption of each button, which the arguments of a toast name. */
+export function getButtonsDigest(buttons: PresentedButton[]) {
+    const fields = buttons.map(({ index, id, caption }) => [ index, id, caption ]);
+    return createHash("sha256").update(JSON.stringify(fields)).digest("hex")
+        .substring(0, DIGEST_LENGTH);
+}
+
+/** The options of `electron.Notification` for a presentation. Windows gets the XML of a toast. */
+export function toNativeOptions(
+    presentation: Presentation,
+    { nativeId, isSilent, platform, picture }: NativeContext
+): NotificationConstructorOptions {
+    if (platform === "win32") {
+        return {
+            id: nativeId,
+            toastXml: buildToastXml(presentation, nativeId, isSilent, picture?.fileUrl)
+        };
+    }
+
+    const { title, body, buttons, progress } = presentation;
+    const actions = buttons.map(({ caption }) => ({ type: "button" as const, text: caption }));
+    return {
+        id: nativeId, title, silent: isSilent,
+        body: progress === undefined ? body : `${body}\n${getProgressLine(progress)}`,
+        ...picture ? { icon: picture.image } : {},
+        ...actions.length > 0 ? { actions } : {}
+    };
+}
+
+/**
+ * The XML of a Windows toast. A button names its place, the tag and the digest of the buttons in
+ * its arguments. A persistent toast has the scenario `reminder`, which keeps it on screen, and the
+ * system action _Close_ after the buttons while fewer than five show.
+ *
+ * @param iconUrl the `file:///` URL of the picture of the icon, which replaces the logo of the
+ *        application.
+ */
+export function buildToastXml(
+    { title, body, isPersistent, buttons, progress }: Presentation,
+    nativeId: string,
+    isSilent: boolean,
+    iconUrl?: string
+) {
+    const digest = getButtonsDigest(buttons);
+    const actions = buttons.map(({ caption }, position) => "<action activationType=\"foreground\" "
+        + `content="${escapeXml(caption)}" arguments="`
+        + `${escapeXml(`type=action&action=${position}&tag=${nativeId}&buttons=${digest}`)}"/>`);
+    if (isPersistent && actions.length < MAX_TOAST_ACTIONS) {
+        actions.push("<action activationType=\"system\" arguments=\"dismiss\" "
+            + `content="${escapeXml(t("notifications.system-close"))}"/>`);
+    }
+    const scenario = isPersistent ? " scenario=\"reminder\"" : "";
+    const actionsXml = actions.length > 0 ? `<actions>${actions.join("")}</actions>` : "";
+    const audio = isSilent ? "<audio silent=\"true\"/>" : "";
+    const progressXml = progress === undefined ? "" : buildProgressXml(progress);
+    const image = iconUrl === undefined ? "" : "<image placement=\"appLogoOverride\" "
+        + `hint-crop="none" src="${escapeXml(iconUrl)}"/>`;
+    return `<toast launch="${escapeXml(`type=click&tag=${nativeId}`)}"${scenario}>`
+        + `<visual><binding template="ToastGeneric">${image}`
+        + `<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text>${progressXml}`
+        + `</binding></visual>${actionsXml}${audio}</toast>`;
+}
+
+/**
+ * Reads the arguments of a toast that {@link buildToastXml} wrote.
+ *
+ * @returns `null` for arguments of another form.
+ */
+export function parseToastArguments(args: string): ToastActivation | null {
+    const params = new URLSearchParams(args);
+    const nativeId = params.get("tag") ?? "";
+    const key = NATIVE_ID.exec(nativeId)?.[1];
+    if (!key || !isToken(key)) {
+        return null;
+    }
+
+    const type = params.get("type");
+    if (type === "click") {
+        return { nativeId, key, position: null };
+    }
+    const position = params.get("action") ?? "";
+    const digest = params.get("buttons") ?? "";
+    if (type !== "action" || !/^[0-4]$/.test(position) || !DIGEST.test(digest)) {
+        return null;
+    }
+    return { nativeId, key, position: Number(position), digest };
+}
+
+/** Escapes a value for the text or an attribute of XML, without the characters XML refuses. */
+export function escapeXml(value: string) {
+    return value
+        .replace(INVALID_XML, "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll("\"", "&quot;")
+        .replaceAll("'", "&apos;");
+}
+
+function getCategoryTitle(category: NotificationCategory) {
+    return t(`notifications.payload-title-${category}`);
+}
+
+/**
+ * The icon of a notification: its own, its note's or its category's, on a disc in the color of its
+ * note. A sensitive notification gets the icon of its category on a disc without a note's color.
+ */
+function getIcon(
+    notification: PresentedNotification,
+    note: PresentedNote | null,
+    isSensitive: boolean
+): PresentedIcon {
+    const categoryIcon = getCategoryIcon(notification.category);
+    const color = notification.attentionLevel === "high"
+        ? ATTENTION_ICON_COLOR
+        : NEUTRAL_ICON_COLOR;
+    if (isSensitive) {
+        return { iconClass: categoryIcon, color };
+    }
+    return {
+        iconClass: notification.icon ?? note?.icon ?? categoryIcon,
+        color: note?.color ?? color
+    };
+}
+
+/** A progress from 0 to 1 in whole percent, or -1 for a negative one, which has no known end. */
+function toPercentage(progress: number | undefined) {
+    if (progress === undefined) {
+        return undefined;
+    }
+    return progress < 0 ? -1 : Math.round(progress * 100);
+}
+
+/** The line of the progress in the text of a notification. */
+function getProgressLine(progress: number) {
+    return progress < 0
+        ? t("notifications.system-in-progress")
+        : t("notifications.system-progress", { percentage: progress });
+}
+
+/** The progress bar of a toast. Windows writes the percentage beside the bar. */
+function buildProgressXml(progress: number) {
+    const value = progress < 0 ? "indeterminate" : String(progress / 100);
+    const status = escapeXml(t("notifications.system-in-progress"));
+    return `<progress value="${value}" status="${status}"/>`;
+}

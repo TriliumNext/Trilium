@@ -275,6 +275,7 @@ vi.mock("./services/startup_metrics", () => ({
     setupStartupMetricsIpc: vi.fn()
 }));
 vi.mock("./services/transcription", () => ({ setupTranscriptionHandlers: vi.fn() }));
+vi.mock("./services/system_notifications/channel", () => ({ setupSystemNotifications: vi.fn() }));
 
 const realPlatform = process.platform;
 function setPlatform(platform: NodeJS.Platform) {
@@ -398,6 +399,8 @@ describe("main() bootstrap", () => {
         // Startup instrumentation is wired up and the boot phases are marked.
         const { markStartupMetric, setupStartupMetricsIpc } = await import("./services/startup_metrics.js");
         expect(setupStartupMetricsIpc).toHaveBeenCalled();
+        const systemNotifications = await import("./services/system_notifications/channel.js");
+        expect(systemNotifications.setupSystemNotifications).toHaveBeenCalled();
         for (const phase of ["main-process-start", "database-opened", "core-initialized", "server-started"]) {
             expect(markStartupMetric).toHaveBeenCalledWith(phase);
         }

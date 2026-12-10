@@ -60,6 +60,7 @@ export async function startAppAroundLayout(root: HTMLElement) {
     registerReminderHandler();
     notificationStore.start();
     startCoreChannels();
+    startSystemNotifications();
     checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();
@@ -72,6 +73,17 @@ function registerReminderHandler() {
         const { handleReminderAction } = await import("../services/reminder_actions.js");
         await handleReminderAction(context);
     });
+}
+
+/** Starts the part of the system notifications that runs in a window of the desktop application. */
+function startSystemNotifications() {
+    if (!utils.isElectron()) {
+        return;
+    }
+
+    import("../services/desktop_notifications.js")
+        .then(({ startDesktopNotifications }) => startDesktopNotifications())
+        .catch((e) => console.error("Could not start the system notifications.", e));
 }
 
 /** Sets the zone of reminders when none is set. Loads `services/reminders.ts` only then. */

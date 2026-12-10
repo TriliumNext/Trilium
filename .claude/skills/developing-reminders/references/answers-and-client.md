@@ -314,10 +314,13 @@ the commit counts:
   button to the _Reminders_ page.
 - **The summary**: after the first load of the store and after the reload of each reconnect, the
   client posts `reminders/summary`; the backend counts the waiting cards that are not `low`
-  (`findUnannounced()` of `summary.ts`) and sends `reminder-summary` to every window. Each window's
-  host offers the message to its core channels as an alert of kind `summary`, keyed by its `id`,
-  one turn each by `alertRank` (`offerAlert()` of `notification_core_channels.ts`), as it offers
-  the alert of a notification. The panel's turn (`panel_channel.ts`) shows one persistent toast
+  (`findUnannounced()` of `summary.ts`), offers the summary to its own core channels, and sends
+  `reminder-summary` to every window with what they claimed (`claimed`). Each window's host offers
+  the message to its core channels as an alert of kind `summary`, keyed by its `id`, one turn each
+  by `alertRank` (`offerAlert()` of `notification_core_channels.ts`), as it offers the alert of a
+  notification; a window of the desktop application starts from `claimed`, and a second offer
+  (`isReoffer`) after a release shows the toast without the ring. The panel's turn
+  (`panel_channel.ts`) shows one persistent toast
   (id `reminder-summary`, which a later summary replaces) unless the device is silent or an
   earlier channel showed it, and rings the bell while the sound is on; one tab of the browser
   profile claims the ring through `AlertClaims`. `subscribeToReconnect()` fires only over a

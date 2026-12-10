@@ -184,7 +184,9 @@ export default class ReminderService {
         return {
             isHeld: (notification) => this.isHeld(notification),
             isAnnounced: (notification) => this.isAnnounced(notification),
-            onAlerted: (notification) => this.onAlerted(notification)
+            onAlerted: (notification) => this.onAlerted(notification),
+            onAlertPending: (notification) => this.onAlertPending(notification),
+            onAlertDropped: (notification) => this.onAlertDropped(notification)
         };
     }
 
@@ -194,14 +196,27 @@ export default class ReminderService {
             && !this.vouched.has(notification.notificationId);
     }
 
-    /** Whether this instance announced a generation, by its alert or by a summary. */
+    /**
+     * Whether this instance announced a generation, by its alert or by a summary, or a core
+     * channel of the backend shows it now.
+     */
     isAnnounced(notification: Pick<BNotification, "notificationId">) {
         return this.announcements.has(notification.notificationId);
     }
 
     /** Records the alert of a generation, so that no summary announces it again. */
     onAlerted(notification: Pick<BNotification, "notificationId">) {
-        this.announcements.add([ notification.notificationId ]);
+        this.announcements.commit([ notification.notificationId ]);
+    }
+
+    /** Reserves a generation while a core channel of the backend shows its alert. */
+    onAlertPending(notification: Pick<BNotification, "notificationId">) {
+        this.announcements.reserve([ notification.notificationId ]);
+    }
+
+    /** Frees a generation whose alert a core channel of the backend did not show. */
+    onAlertDropped(notification: Pick<BNotification, "notificationId">) {
+        this.announcements.free([ notification.notificationId ]);
     }
 
     /**
@@ -576,9 +591,12 @@ export default class ReminderService {
         this.announceSummary(nowMs);
     }
 
-    /** Sends the summary if a client is connected. Without one, the first client asks for it. */
+    /**
+     * Sends the summary if a client is connected or a core channel of the backend presents alerts.
+     * Without either, the first client requests it.
+     */
     private announceSummary(nowMs: number) {
-        if (this.deps.getClientCount() === 0) {
+        if (this.deps.getClientCount() === 0 && !this.deps.notifications.hasAlertPresenter()) {
             return;
         }
         try {
