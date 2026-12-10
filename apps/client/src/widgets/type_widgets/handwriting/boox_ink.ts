@@ -134,9 +134,11 @@ export class BooxInkBridge {
     }
 
     private send() {
+        const visible = document.visibilityState === "visible";
+        const cover = document.querySelector(COVER_SELECTORS);
         const config = buildBooxInkConfig({
-            active: this.active && document.visibilityState === "visible",
-            covered: document.querySelector(COVER_SELECTORS) !== null,
+            active: this.active && visible,
+            covered: cover !== null,
             mode: this.mode,
             paper: toCssRect(this.paper.getBoundingClientRect()),
             excluded: collectExcludedRects(this.container, this.surface.boxHost),
@@ -146,6 +148,11 @@ export class BooxInkBridge {
         const json = JSON.stringify(config);
         if (json === this.lastSent) return;
         this.lastSent = json;
+        const { limit, style } = config;
+        console.info(`Boox ink: configure enabled=${config.enabled} active=${this.active}`
+            + ` visible=${visible} mode=${this.mode} cover=${cover ? cover.className : "none"}`
+            + ` paper=${limit.x},${limit.y} ${limit.width}x${limit.height} exclude=${config.exclude.length}`
+            + ` width=${style.width} color=${style.color} highlighter=${style.highlighter}`);
         this.plugin.configure(config)
             .catch((e: unknown) => console.warn("Boox ink: configure failed", e));
     }

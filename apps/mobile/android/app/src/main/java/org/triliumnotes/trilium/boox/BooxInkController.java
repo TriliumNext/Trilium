@@ -28,6 +28,10 @@ final class BooxInkController {
 
         /** Closes raw drawing and drops what {@link #apply} set up. */
         void close();
+
+        /** Writes a line to the debug log. */
+        default void log(String message) {
+        }
     }
 
     private final Firmware firmware;
@@ -40,6 +44,8 @@ final class BooxInkController {
     /** Whether a pen is on the screen; a new configuration waits for it to lift. */
     private boolean drawing;
     private BooxInkConfig pending;
+    /** Whether raw drawing is paused for a handoff, until {@link #resumeAfterHandoff} runs. */
+    private boolean handingOff;
     /**
      * The page's last configuration. The firmware keeps one pen for the whole device, so another
      * app that writes replaces its color, width and style while Trilium is paused.
@@ -54,6 +60,7 @@ final class BooxInkController {
     void configure(BooxInkConfig config) {
         last = config;
         if (drawing) {
+            firmware.log("configure waits for the pen to lift: enabled=" + config.enabled);
             pending = config;
         } else {
             apply(config);
@@ -68,7 +75,16 @@ final class BooxInkController {
         drawing = false;
         BooxInkConfig waiting = pending;
         pending = null;
-        if (waiting != null) apply(waiting);
+        if (waiting != null) {
+            firmware.log("pen lifted, applying the waiting configuration: enabled=" + waiting.enabled);
+            apply(waiting);
+        }
+    }
+
+    /** The state that decides whether the firmware draws, for the debug log. */
+    String describe() {
+        return "open=" + open + " enabled=" + enabled + " paused=" + paused + " drawing=" + drawing
+                + " pending=" + (pending != null) + " handingOff=" + handingOff;
     }
 
     /**
@@ -80,6 +96,7 @@ final class BooxInkController {
         firmware.cancel(resumeAfterHandoff);
         firmware.setRawDrawingEnabled(false);
         firmware.repaint(region.growWithin(REPAINT_MARGIN, viewWidth, viewHeight));
+        handingOff = true;
         firmware.schedule(resumeAfterHandoff, HANDOFF_MS);
     }
 
@@ -89,17 +106,20 @@ final class BooxInkController {
     }
 
     void pause() {
+        firmware.log("pause: " + describe());
         paused = true;
         if (open) firmware.setRawDrawingEnabled(false);
     }
 
     void resume() {
+        firmware.log("resume: " + describe());
         paused = false;
         if (last != null) apply(last);
     }
 
     void close() {
         firmware.cancel(resumeAfterHandoff);
+        handingOff = false;
         if (open) firmware.close();
         open = false;
         enabled = false;
@@ -109,6 +129,12 @@ final class BooxInkController {
     }
 
     private void resumeAfterHandoff() {
+        handingOff = false;
+        if (drawing) {
+            firmware.log("handoff ended with the pen down; this stroke gets no repaint: " + describe());
+        } else {
+            firmware.log("handoff ended: " + describe());
+        }
         if (enabled && !paused) firmware.setRawDrawingEnabled(true);
     }
 

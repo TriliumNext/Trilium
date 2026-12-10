@@ -183,6 +183,11 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
     }
 
     @Override
+    public void log(String message) {
+        Log.d(TAG, message);
+    }
+
+    @Override
     public void close() {
         main.removeCallbacks(handOffWritten);
         written = null;
@@ -221,9 +226,20 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
         if (tool != MotionEvent.TOOL_TYPE_STYLUS && tool != MotionEvent.TOOL_TYPE_ERASER) return;
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
-                writing = rendering && config != null && tool == MotionEvent.TOOL_TYPE_STYLUS
-                        && config.takesPenAt(Math.round(event.getX()), Math.round(event.getY()));
-                Log.d(TAG, "pen down writing=" + writing);
+                int x = Math.round(event.getX());
+                int y = Math.round(event.getY());
+                boolean onPaper = config != null && config.takesPenAt(x, y);
+                writing = rendering && onPaper && tool == MotionEvent.TOOL_TYPE_STYLUS;
+                if (writing) {
+                    Log.d(TAG, "pen down at " + x + "," + y + ": the firmware draws");
+                } else {
+                    // A stroke the WebView draws alone, with its latency.
+                    Log.w(TAG, "pen down at " + x + "," + y + " not drawn by the firmware:"
+                            + " rendering=" + rendering + " config=" + (config != null)
+                            + " configEnabled=" + (config != null && config.enabled)
+                            + " onPaper=" + onPaper + " eraser=" + (tool == MotionEvent.TOOL_TYPE_ERASER)
+                            + " buttons=" + event.getButtonState() + " " + controller.describe());
+                }
                 controller.penDown();
                 if (writing) {
                     main.removeCallbacks(handOffWritten);
@@ -235,7 +251,7 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
-                Log.d(TAG, "pen up");
+                Log.d(TAG, "pen up writing=" + writing + " rendering=" + rendering);
                 if (writing) {
                     extendWritten(event);
                     main.postDelayed(handOffWritten, config.refreshMs);
