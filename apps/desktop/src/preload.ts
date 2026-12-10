@@ -6,6 +6,7 @@ import type {
     ElectronContextMenuParams,
     NativeDirectoryPickResult,
     NativeImportOptions,
+    NotificationIconRequest,
     OneNoteLoginResult,
     RelayedPress,
     RendererStartupMetric,
@@ -298,6 +299,15 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]) {
             ipcRenderer.send("notification-press-result", pressId, outcome);
+        },
+        onIconRequest(callback: (request: NotificationIconRequest) => void) {
+            const listener = (_event: unknown, request: NotificationIconRequest) =>
+                callback(request);
+            ipcRenderer.on("notification-icon-request", listener);
+            return () => ipcRenderer.removeListener("notification-icon-request", listener);
+        },
+        sendIcon(requestId: string, dataUrl: string | null) {
+            ipcRenderer.send("notification-icon-result", requestId, dataUrl);
         },
         getStatus(): Promise<SystemNotificationStatus> {
             return ipcRenderer.invoke("notification-surface-status");

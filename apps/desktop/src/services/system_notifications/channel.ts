@@ -7,31 +7,35 @@
  * and releases it when the system did not, so that the windows show their toast. It follows the
  * feed: it closes a system notification once its notification is read, removed or replaced, and
  * shows the progress of the feed on the taskbar, also while its option is off. A click or a button
- * goes to a window, which runs it as a press on the card in the panel.
+ * goes to a window, which runs it as a press on the card in the panel. A window draws the icons.
  */
 import type {
     ActionOutcome, NotificationAlert, NotificationFeed, NotificationFeedChange,
     SystemNotificationFailure, SystemNotificationStatus, SystemNotificationTestOutcome,
-    SystemNotificationUnavailableReason
+    SystemNotificationUnavailableReason, TriliumNotification
 } from "@triliumnext/commons";
 import { canRunHandler } from "@triliumnext/commons";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
 import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
-import { cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
+import { becca, cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
 import type {
     BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
-import { getNotificationErrorCode } from "@triliumnext/core/src/services/notifications/model.js";
+import {
+    getLinkNoteId, getNotificationErrorCode
+} from "@triliumnext/core/src/services/notifications/model.js";
 import electron, { type ActivationArguments, type BrowserWindow } from "electron";
 import fs from "fs";
 import path from "path";
 
 import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
+import { NotificationIcons } from "./icons.js";
 import {
-    getButtons, getButtonsDigest, isProgressFollowed, isSamePresentation, parseToastArguments,
-    type Presentation, type PresentedButton, presentNotification, presentSummary, presentTest,
-    type ToastActivation, toNativeOptions
+    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed, isSameIcon,
+    isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
+    type PresentedNote, presentNotification, presentSummary, presentTest, type ToastActivation,
+    toNativeOptions
 } from "./presentation.js";
 import { NativeNotification } from "./presenter.js";
 import { type Press, PressGate, PressRelay } from "./press_relay.js";
@@ -56,10 +60,15 @@ const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
 const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set([ REMINDER_HANDLER ]);
 /** Electron shows a value above 1 as a progress without a known end. Linux shows nothing then. */
 const INDETERMINATE_PROGRESS = 2;
+/** The folder of the pictures of icons on Windows, in the Electron profile. */
+const ICON_FOLDER = "notification-icons";
 
 /** What the channel needs of the relay of presses. */
 export type ChannelRelay = Pick<PressRelay,
     "relay" | "hasCompanion" | "hasHandler" | "onHandlersChanged">;
+
+/** What the channel needs of the pictures of icons. */
+export type ChannelIcons = Pick<NotificationIcons, "get" | "load">;
 
 /** A claim of `isShown` that the channel made in a turn. */
 interface Claim {
@@ -130,7 +139,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     constructor(
         /** Why this device cannot show system notifications, from the checks before Electron. */
         private readonly unavailableReason: SystemNotificationUnavailableReason | undefined,
-        private readonly relay: ChannelRelay
+        private readonly relay: ChannelRelay,
+        private readonly icons: ChannelIcons
     ) {
         relay.onHandlersChanged((changed) =>
             this.guard("handlers", () => this.onHandlersChanged(changed)));
@@ -215,8 +225,19 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     onOptionChanged() {
         if (this.isOptionOn()) {
             this.checkSupport();
+            this.prefetchIcons();
         } else {
             this.closeAll();
+        }
+    }
+
+    /** Loads the icons of the categories while the surface is on, for the first alerts. */
+    prefetchIcons() {
+        if (!this.isEnabled()) {
+            return;
+        }
+        for (const icon of getCategoryIcons()) {
+            void this.icons.load(icon);
         }
     }
 
@@ -246,8 +267,13 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
     }
 
-    /** Shows a claimed alert, after the turn, from a new read of the public view. */
-    private display(alert: NotificationAlert, claim: Claim) {
+    /**
+     * Shows a claimed alert, after the turn, from a new read of the public view. When the cache
+     * lacks the picture of its icon, a window draws it first, and the alert is read again.
+     *
+     * @param isIconAwaited whether the picture was asked for: the display takes what the cache has.
+     */
+    private display(alert: NotificationAlert, claim: Claim, isIconAwaited = false) {
         const port = this.port;
         if (!port) {
             return;
@@ -258,6 +284,12 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             // Withdrawn: the claim gives its place back, and the channel does not pause.
             port.releaseAlert(claim.key);
             this.recentClaims.delete(claim);
+            return;
+        }
+        const { icon } = found.presentation;
+        if (icon && !isIconAwaited && !this.icons.get(icon)) {
+            void this.icons.load(icon).then(() =>
+                this.guard("display", () => this.display(alert, claim, true)));
             return;
         }
         if (performance.now() >= claim.settlesAtMs) {
@@ -288,14 +320,32 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         this.showPresentation(record, found.presentation, claim.isSilent);
     }
 
-    /** What a claimed alert shows now, or `null` when it left. */
+    /** What a claimed alert shows now, or `null` once its generation is gone or not pending. */
     private readAlert(port: BackendNotificationPort, alert: NotificationAlert, key: string) {
-        return alert.kind === "notification"
-            ? readNotification(port, alert.notification.id, key, this.hasHandler)
-            : readSummary(port, alert.count);
+        if (alert.kind !== "notification") {
+            return readSummary(port, alert.count);
+        }
+
+        const notification = port.find(alert.notification.id);
+        if (notification?.notificationId !== key || notification.state !== "pending") {
+            return null;
+        }
+        return {
+            target: { id: notification.id, raisedAt: notification.raisedAt },
+            handler: canRunHandler(notification) ? notification.handler : undefined,
+            presentation: this.present(notification)
+        };
     }
 
-    /** Shows a presentation of a record. Only the first one can make a sound. */
+    /** The presentation of a notification, with the note that it refers to. */
+    private present(notification: TriliumNotification) {
+        return presentNotification(notification, this.hasHandler, findNote(notification));
+    }
+
+    /**
+     * Shows a presentation of a record, with the picture of its icon that the cache has. Only the
+     * first one can make a sound.
+     */
     private showPresentation(
         record: NotificationRecord,
         presentation: Presentation,
@@ -307,7 +357,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         const object: NativeNotification = new NativeNotification(toNativeOptions(presentation, {
             nativeId: `${record.key}.${record.count}`,
             isSilent,
-            platform: process.platform
+            platform: process.platform,
+            picture: presentation.icon ? this.icons.get(presentation.icon) : null
         }), {
             onShown: () => this.guard("shown", () => this.onShown(record, object)),
             onFailed: (failure) => this.guard("failed", () => this.onFailed(record, failure)),
@@ -455,12 +506,17 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 this.closeRecord(record);
                 continue;
             }
-            const presentation = presentNotification(notification, this.hasHandler);
+            const presentation = this.present(notification);
             if (isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
                 takeRevision(record, presentation, this.isProgressCompared);
-            } else {
-                this.scheduleRefresh(record, target, 0);
+                continue;
             }
+            // A notification that became sensitive closes now: the icon of its note identifies it.
+            if (presentation.isSensitive
+                && !isSameIcon(record.presentation.icon, presentation.icon)) {
+                this.hide(record);
+            }
+            this.scheduleRefresh(record, target, 0);
         }
     }
 
@@ -493,12 +549,31 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.closeRecord(record);
             return;
         }
-        const presentation = presentNotification(notification, this.hasHandler);
-        if (isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
+        const presentation = this.present(notification);
+        // After a hide, the replacement shows even when its presentation is the same.
+        if (record.current
+            && isSamePresentation(record.presentation, presentation, this.isProgressCompared)) {
             takeRevision(record, presentation, this.isProgressCompared);
-        } else {
-            this.showPresentation(record, presentation, true);
+            return;
         }
+        // The host counts the claim as released, and the windows show the toast in its place.
+        if (record.claim && performance.now() >= record.claim.settlesAtMs) {
+            this.deleteRecord(record);
+            return;
+        }
+        // A replacement that takes over the claim of a revoked object is the first display.
+        this.showPresentation(record, presentation, record.claim?.isSilent ?? true);
+    }
+
+    /**
+     * Closes what a record shows, without the throttle: an object in flight is revoked, and closes
+     * at its `show` event. The record keeps its claim, which the next presentation takes over.
+     */
+    private hide(record: NotificationRecord) {
+        record.current?.object.close();
+        record.current = null;
+        record.next?.close();
+        record.next = null;
     }
 
     private addRecord(record: NotificationRecord) {
@@ -653,7 +728,10 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
  */
 export function setupSystemNotifications() {
     const relay = new PressRelay(windowService);
-    const channel = new DesktopNotificationChannel(getStaticUnavailableReason(), relay);
+    const icons = new NotificationIcons(relay, process.platform === "win32"
+        ? path.join(electron.app.getPath("userData"), ICON_FOLDER)
+        : null);
+    const channel = new DesktopNotificationChannel(getStaticUnavailableReason(), relay, icons);
 
     electron.ipcMain.on("notification-surface-state", (event, state: unknown) => {
         try {
@@ -661,11 +739,20 @@ export function setupSystemNotifications() {
             const window = electron.BrowserWindow.fromWebContents(event.sender);
             if (handlers && window) {
                 relay.report(event.sender, window, handlers);
+                channel.prefetchIcons();
             }
         } catch (e) {
             logFailure("notification-surface-state", e);
         }
     });
+    electron.ipcMain.on("notification-icon-result",
+        (event, requestId: unknown, dataUrl: unknown) => {
+            try {
+                icons.receive(event.sender.id, requestId, dataUrl);
+            } catch (e) {
+                logFailure("notification-icon-result", e);
+            }
+        });
     electron.ipcMain.on("notification-press-result",
         (event, pressId: unknown, outcome: unknown) => {
             try {
@@ -682,6 +769,7 @@ export function setupSystemNotifications() {
     electron.app.on("before-quit", () => {
         channel.end();
         relay.dispose();
+        icons.dispose();
     });
     electron.app.on("browser-window-created", (_event, window) => {
         // A window gets its taskbar button when it shows, so it gets the progress then.
@@ -732,21 +820,19 @@ export function getStaticUnavailableReason(
     return undefined;
 }
 
-/** The current generation of a notification while it is pending, as the system shows it. */
-function readNotification(
-    port: BackendNotificationPort,
-    id: string,
-    notificationId: string,
-    hasHandler: (name: string) => boolean
-) {
-    const notification = port.find(id);
-    if (notification?.notificationId !== notificationId || notification.state !== "pending") {
+/** What a presentation reads of the note that a notification refers to, `null` without one. */
+function findNote(
+    { noteId, link }: Pick<TriliumNotification, "noteId" | "link">
+): PresentedNote | null {
+    const referencedId = noteId ?? (link === undefined ? null : getLinkNoteId(link));
+    const note = referencedId === null ? null : becca.getNote(referencedId);
+    if (!note) {
         return null;
     }
     return {
-        target: { id, raisedAt: notification.raisedAt },
-        handler: canRunHandler(notification) ? notification.handler : undefined,
-        presentation: presentNotification(notification, hasHandler)
+        icon: note.getIcon(),
+        color: note.getLabelValue("color")?.trim() || undefined,
+        isProtected: !!note.isProtected
     };
 }
 

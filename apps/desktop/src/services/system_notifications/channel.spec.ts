@@ -13,7 +13,7 @@ type Listener = (...args: unknown[]) => void;
 interface FakeNative {
     options: {
         id: string; title?: string; body?: string; silent?: boolean; actions?: unknown[];
-        toastXml?: string;
+        toastXml?: string; icon?: unknown;
     };
     show: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
@@ -28,6 +28,13 @@ interface FakeWindow {
     webContents: { getURL(): string };
 }
 
+/** A note of becca, as the channel reads it. */
+interface FakeNote {
+    isProtected: boolean;
+    getIcon(): string;
+    getLabelValue(name: string): string | null;
+}
+
 const h = vi.hoisted(() => ({
     natives: [] as FakeNative[],
     isConstructorThrowing: false,
@@ -35,10 +42,12 @@ const h = vi.hoisted(() => ({
     handleActivation: vi.fn(),
     windows: [] as FakeWindow[],
     options: {} as Record<string, string>,
+    notes: new Map<string, FakeNote>(),
     log: { info: vi.fn(), error: vi.fn() },
     ipcOn: new Map<string, Listener>(),
     ipcHandle: new Map<string, Listener>(),
     appOn: new Map<string, Listener>(),
+    getPath: vi.fn((_name: string) => "C:/profile"),
     entityListeners: [] as Listener[],
     registered: [] as unknown[],
     isRegisterThrowing: false,
@@ -87,7 +96,8 @@ vi.mock("electron", () => {
             },
             app: {
                 on: (event: string, listener: Listener) => h.appOn.set(event, listener),
-                whenReady: () => Promise.resolve()
+                whenReady: () => Promise.resolve(),
+                getPath: (name: string) => h.getPath(name)
             }
         }
     };
@@ -103,6 +113,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
     return {
         ...actual,
         getLog: () => h.log,
+        becca: { getNote: (noteId: string) => h.notes.get(noteId) ?? null },
         options: {
             ...actual.options,
             getOptionOrNull: (name: string) => h.options[name] ?? null
@@ -139,14 +150,16 @@ vi.mock("./presentation.js", async (importOriginal) => {
     return { ...actual, presentNotification: vi.fn(actual.presentNotification) };
 });
 
-import type { ActivationArguments, BrowserWindow } from "electron";
+import type { ActivationArguments, BrowserWindow, NativeImage } from "electron";
 
 import {
     DesktopNotificationChannel, getStaticUnavailableReason, PAUSE_MS, RATE_LIMIT, RATE_WINDOW_MS,
     RECORD_LIMIT, setupSystemNotifications, THROTTLE_MS
 } from "./channel.js";
+import { type NotificationPicture, NotificationIcons } from "./icons.js";
 import {
-    getButtons, getButtonsDigest, type Presentation, presentNotification
+    ATTENTION_ICON_COLOR, getButtons, getButtonsDigest, getCategoryIcons, NEUTRAL_ICON_COLOR,
+    type Presentation, type PresentedIcon, presentNotification
 } from "./presentation.js";
 import { FAILED_GRACE_MS, SHOW_DEADLINE_MS } from "./presenter.js";
 import { CLICK_HOLD_MS, PressRelay, REPEAT_MS } from "./press_relay.js";
@@ -277,13 +290,61 @@ function fakeRelay() {
     };
 }
 
+/** The pictures of icons: the spec puts them in the cache, and can hold the loads. */
+function fakeIcons() {
+    const pictures = new Map<string, NotificationPicture>();
+    const held: (() => void)[] = [];
+    let isHeld = false;
+    const keyOf = ({ iconClass, color }: PresentedIcon) => `${iconClass}|${color}`;
+    const icons = {
+        get: vi.fn((icon: PresentedIcon) => pictures.get(keyOf(icon)) ?? null),
+        load: vi.fn((_icon: PresentedIcon) => (isHeld
+            ? new Promise<void>((resolve) => held.push(resolve))
+            : Promise.resolve()))
+    };
+    return {
+        icons,
+        /** Puts the picture of an icon in the cache. */
+        put(icon: PresentedIcon) {
+            const picture: NotificationPicture = {
+                image: { icon } as unknown as NativeImage,
+                fileUrl: `file:///icons/${pictures.size}.png`
+            };
+            pictures.set(keyOf(icon), picture);
+            return picture;
+        },
+        /** Holds each load until {@link release}. */
+        hold() {
+            isHeld = true;
+        },
+        /** Ends the loads that wait. */
+        release() {
+            for (const resolve of held.splice(0)) {
+                resolve();
+            }
+        }
+    };
+}
+
+/** Adds a note to becca. */
+function addNote(noteId: string, { color = "#2f855a", isProtected = false } = {}) {
+    const note: FakeNote = {
+        isProtected,
+        getIcon: () => "tn-icon bx bx-star",
+        getLabelValue: (name) => (name === "color" ? color : null)
+    };
+    h.notes.set(noteId, note);
+    return note;
+}
+
 function connect(notifications: TriliumNotification[] = [], value = "on") {
     h.options.systemNotifications = value;
     const { relay, setHandlers } = fakeRelay();
-    const channel = new DesktopNotificationChannel(undefined, relay);
+    const icons = fakeIcons();
+    const channel = new DesktopNotificationChannel(undefined, relay, icons.icons);
     const fake = fakePort(notifications);
     const remove = channel.connect(fake.port);
-    return { channel, relay, setHandlers, remove, ...fake };
+    return { channel, relay, setHandlers, remove, icons, ...fake };
 }
 
 /** The callback that the channel gave `Notification.handleActivation()`. */
@@ -318,8 +379,12 @@ function offer(
     return claimed;
 }
 
-/** Runs the displays that the turns queued. */
-const flush = () => new Promise<void>((resolve) => queueMicrotask(resolve));
+/** Runs the displays that the turns queued, with the loads of their icons that end at once. */
+async function flush() {
+    for (let turn = 0; turn < 3; turn++) {
+        await new Promise<void>((resolve) => queueMicrotask(resolve));
+    }
+}
 
 function native(index = -1) {
     const instance = h.natives.at(index);
@@ -363,6 +428,7 @@ describe("DesktopNotificationChannel", () => {
         h.isSupported.mockReturnValue(true);
         h.windows = [ appWindow() ];
         h.options = {};
+        h.notes.clear();
         h.log.info.mockClear();
         h.log.error.mockClear();
         vi.mocked(presentNotification).mockReset();
@@ -379,7 +445,8 @@ describe("DesktopNotificationChannel", () => {
                 const { channel } = connect([], value);
                 expect(offer(channel, alertOf(notification()))).toBeNull();
             }
-            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay);
+            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
+                fakeIcons().icons);
             h.options.systemNotifications = "on";
             unavailable.connect(fakePort().port);
             expect(offer(unavailable, alertOf(notification()))).toBeNull();
@@ -692,7 +759,7 @@ describe("DesktopNotificationChannel", () => {
             offer(channel, alertOf(shown));
             await flush();
             showNative();
-            const original = presentNotification(shown, () => false);
+            const original = presentNotification(shown, () => false, null);
             vi.mocked(presentNotification).mockReturnValueOnce({ ...original, title: "Other" });
             setFeed([ shown ]);
             vi.advanceTimersByTime(THROTTLE_MS);
@@ -748,6 +815,265 @@ describe("DesktopNotificationChannel", () => {
             }
             expect(native(0).close).toHaveBeenCalledTimes(1);
             expect(native(1).close).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("icons", () => {
+        const STAR = { iconClass: "tn-icon bx bx-star", color: "#2f855a" };
+        const BELL = { iconClass: "bx bx-bell", color: NEUTRAL_ICON_COLOR };
+
+        /** A shown notification about a note whose icon is in the cache, with the bell. */
+        async function showAboutNote(settlesInMs = 10_000) {
+            const note = addNote("note1");
+            const shown = notification({ noteId: "note1" });
+            const connected = connect([ shown ]);
+            connected.icons.put(STAR);
+            const bell = connected.icons.put(BELL);
+            offer(connected.channel, alertOf(shown), { settlesInMs });
+            await flush();
+            return { ...connected, note, shown, bell };
+        }
+
+        it("shows the icon of the note in its color, once a window drew it", async () => {
+            addNote("note1", { color: " #2f855a " });
+            const shown = notification({ noteId: "note1" });
+            const { channel, icons } = connect([ shown ]);
+            icons.hold();
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(h.natives).toHaveLength(0);
+            expect(icons.icons.load).toHaveBeenCalledExactlyOnceWith(STAR);
+            const star = icons.put(STAR);
+            icons.release();
+            await flush();
+            expect(native().options.icon).toBe(star.image);
+
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            const linked = notification({ link: "#root/note1" });
+            const windows = connect([ linked ]);
+            const picture = windows.icons.put(STAR);
+            offer(windows.channel, alertOf(linked));
+            await flush();
+            expect(windows.icons.icons.load).not.toHaveBeenCalled();
+            expect(native().options.toastXml).toContain(`src="${picture.fileUrl}"`);
+        });
+
+        it("shows the icon of the application when no window drew the icon in time", async () => {
+            addNote("note1");
+            const shown = notification({ noteId: "note1" });
+            const { channel, icons } = connect([ shown ]);
+            icons.hold();
+            offer(channel, alertOf(shown));
+            await flush();
+            icons.release();
+            await flush();
+            expect(native().options).not.toHaveProperty("icon");
+            expect(icons.icons.load).toHaveBeenCalledTimes(1);
+        });
+
+        it("takes its own icon, or the icon of its category without a note's color", async () => {
+            addNote("plain", { color: "" });
+            const [ own, gone, plain, summary ] = [
+                notification({ icon: "bx bx-cog", attentionLevel: "high" }),
+                notification({ noteId: "gone" }),
+                notification({ noteId: "plain", category: "security" }),
+                notification({ category: "reminder" })
+            ];
+            const { channel, icons } = connect([ own, gone, plain, summary ]);
+            const pictures = [ { iconClass: "bx bx-cog", color: ATTENTION_ICON_COLOR }, BELL,
+                { iconClass: "tn-icon bx bx-star", color: NEUTRAL_ICON_COLOR },
+                { iconClass: "bx bx-alarm", color: NEUTRAL_ICON_COLOR } ].map(icons.put);
+            for (const shown of [ own, gone, plain ]) {
+                offer(channel, alertOf(shown));
+            }
+            offer(channel, summaryAlert("summary-1"));
+            await flush();
+            expect(icons.icons.load).not.toHaveBeenCalled();
+            expect(h.natives.map(({ options }) => options.icon))
+                .toEqual(pictures.map(({ image }) => image));
+        });
+
+        it("shows the icon of the category for an update that makes the notification sensitive "
+            + "during the wait", async () => {
+            addNote("note1");
+            const shown = notification({ noteId: "note1" });
+            const { channel, icons, setFeed } = connect([ shown ]);
+            const bell = icons.put(BELL);
+            icons.hold();
+            offer(channel, alertOf(shown));
+            await flush();
+            setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+            icons.put(STAR);
+            icons.release();
+            await flush();
+            expect(native().options.icon).toBe(bell.image);
+        });
+
+        it("shows the icon of the application for an icon that changed during the wait",
+            async () => {
+                addNote("note1");
+                const shown = notification({ noteId: "note1" });
+                const { channel, icons, setFeed } = connect([ shown ]);
+                icons.hold();
+                offer(channel, alertOf(shown));
+                await flush();
+                setFeed([ { ...shown, icon: "bx bx-cog" } ]);
+                icons.put(STAR);
+                icons.release();
+                await flush();
+                expect(native().options).not.toHaveProperty("icon");
+                expect(icons.icons.load).toHaveBeenCalledTimes(1);
+            });
+
+        it("claims five alerts of one flush while their icons load, and none after", async () => {
+            const alerts = Array.from({ length: RATE_LIMIT + 1 }, () => notification());
+            const { channel, icons } = connect(alerts);
+            icons.hold();
+            const claims = alerts.map((shown) => offer(channel, alertOf(shown)));
+            expect(claims.filter(Boolean)).toHaveLength(RATE_LIMIT);
+            expect(claims.at(-1)).toBeNull();
+            await flush();
+            expect(h.natives).toHaveLength(0);
+            icons.release();
+            await flush();
+            expect(h.natives).toHaveLength(RATE_LIMIT);
+        });
+
+        it("closes a shown notification at once when it becomes sensitive, and shows the icon "
+            + "of its category after the throttle", async () => {
+            const { note, shown, bell, setFeed, spies } = await showAboutNote();
+            showNative();
+            note.isProtected = true;
+            setFeed([ { ...shown, revision: "r2" } ]);
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(THROTTLE_MS - FAILED_GRACE_MS - 1);
+            expect(h.natives).toHaveLength(1);
+            vi.advanceTimersByTime(1);
+            expect(native(1).options).toMatchObject({
+                id: `${shown.notificationId}.2`, icon: bell.image, silent: true
+            });
+            showNative(native(1));
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+            expect(spies.confirmAlert).toHaveBeenCalledTimes(1);
+            expect(spies.releaseAlert).not.toHaveBeenCalled();
+        });
+
+        it("closes no notification at once that becomes sensitive with the icon of its category",
+            async () => {
+                const shown = card();
+                const { channel, setFeed } = connect([ shown ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                // A sensitive notification without private text from its producer has no captions.
+                setFeed([ { ...shown, sensitive: true, revision: "r2", actions: [
+                    { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
+                expect(native().close).not.toHaveBeenCalled();
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(native(1).options.actions).toBeUndefined();
+                showNative(native(1));
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+            });
+
+        it("shows a notification whose icon changes again under the throttle", async () => {
+            const { note, shown, setFeed, icons } = await showAboutNote();
+            showNative();
+            const red = icons.put({ ...STAR, color: "red" });
+            note.getLabelValue = () => "red";
+            setFeed([ { ...shown, revision: "r2" } ]);
+            expect(native(0).close).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(native(1).options.icon).toBe(red.image);
+            showNative(native(1));
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+        });
+
+        it("shows the icon of the note again when the note is plain again in the throttle",
+            async () => {
+                const { note, shown, setFeed } = await showAboutNote();
+                showNative();
+                note.isProtected = true;
+                setFeed([ { ...shown, revision: "r2" } ]);
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                note.isProtected = false;
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(2);
+                expect(native(1).options.icon).toBe(native(0).options.icon);
+            });
+
+        it("revokes a notification in flight that becomes sensitive, and its replacement "
+            + "takes over the claim", async () => {
+            h.windows = [];
+            const { shown, bell, setFeed, spies, channel } = await showAboutNote();
+            const first = native();
+            setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+            expect(first.close).not.toHaveBeenCalled();
+            // The deadline of the revoked object ends nothing, and the throttle ends with it.
+            vi.advanceTimersByTime(SHOW_DEADLINE_MS);
+            expect(spies.releaseAlert).not.toHaveBeenCalled();
+            expect(channel.getStatus().failure).toBeUndefined();
+            expect(native(1).options).toMatchObject({ icon: bell.image, silent: false });
+            first.emit("show");
+            expect(first.close).toHaveBeenCalledTimes(1);
+            showNative(native(1));
+            expect(spies.confirmAlert).toHaveBeenCalledExactlyOnceWith(shown.notificationId);
+            expect(spies.releaseAlert).not.toHaveBeenCalled();
+            expect(native(1).close).not.toHaveBeenCalled();
+        });
+
+        it("releases the claim once when the replacement of a revoked object does not show",
+            async () => {
+                const { shown, setFeed, spies, channel } = await showAboutNote();
+                setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS + SHOW_DEADLINE_MS);
+                expect(spies.releaseAlert).toHaveBeenCalledExactlyOnceWith(shown.notificationId);
+                expect(channel.getStatus().failure).toBe("no-answer");
+                for (const instance of h.natives) {
+                    instance.emit("show");
+                    expect(instance.close).toHaveBeenCalledTimes(1);
+                }
+                setFeed([ { ...shown, sensitive: true, revision: "r3", title: "Other" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(2);
+                expect(spies.confirmAlert).not.toHaveBeenCalled();
+            });
+
+        it("shows no replacement after the end of the claim, and closes one that shows late",
+            async () => {
+                const late = await showAboutNote(THROTTLE_MS);
+                late.setFeed([ { ...late.shown, sensitive: true, revision: "r2" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(1);
+                native(0).emit("show");
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+                late.setFeed([ { ...late.shown, sensitive: true, revision: "r3" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(1);
+
+                const ended = await showAboutNote(THROTTLE_MS + 1);
+                ended.setFeed([ { ...ended.shown, sensitive: true, revision: "r2" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(3);
+                ended.spies.confirmAlert.mockReturnValue(false);
+                showNative();
+                expect(native().close).toHaveBeenCalledTimes(1);
+                expect([ late, ended ].map(({ spies }) => spies.releaseAlert.mock.calls.length))
+                    .toEqual([ 0, 0 ]);
+            });
+
+        it("asks a window for the icons of the categories while the surface is on", () => {
+            const { channel, icons } = connect([], "off");
+            channel.prefetchIcons();
+            expect(icons.icons.load).not.toHaveBeenCalled();
+            h.options.systemNotifications = "on";
+            channel.onOptionChanged();
+            expect(icons.icons.load.mock.calls.map(([ icon ]) => icon))
+                .toEqual(getCategoryIcons());
+
+            const unavailable = fakeIcons();
+            new DesktopNotificationChannel("platform", fakeRelay().relay, unavailable.icons)
+                .prefetchIcons();
+            expect(unavailable.icons.load).not.toHaveBeenCalled();
         });
     });
 
@@ -891,7 +1217,8 @@ describe("DesktopNotificationChannel", () => {
             expect(progressOf(app)).toEqual([ 0.3, 0.5, -1 ]);
 
             // The Dock of macOS shows it too, where system notifications are unavailable.
-            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay);
+            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
+                fakeIcons().icons);
             const remove = unavailable.connect(fakePort([ notification({ progress: 0.7 }) ]).port);
             expect(progressOf(app).at(-1)).toBe(0.7);
             if (typeof remove === "function") {
@@ -917,7 +1244,8 @@ describe("DesktopNotificationChannel", () => {
 
         it("logs a read of the feed that throws, and still follows the feed", () => {
             h.options.systemNotifications = "on";
-            const channel = new DesktopNotificationChannel(undefined, fakeRelay().relay);
+            const channel = new DesktopNotificationChannel(undefined, fakeRelay().relay,
+                fakeIcons().icons);
             const fake = fakePort();
             fake.spies.getFeed.mockImplementationOnce(() => {
                 throw new Error("broken");
@@ -1369,7 +1697,8 @@ describe("DesktopNotificationChannel", () => {
             });
 
         it("tells the settings why the surface is unavailable", () => {
-            expect(new DesktopNotificationChannel("portable", fakeRelay().relay).getStatus())
+            expect(new DesktopNotificationChannel("portable", fakeRelay().relay,
+                fakeIcons().icons).getStatus())
                 .toEqual({ unavailableReason: "portable", isOnByDefault: false,
                     failure: undefined });
             const { channel } = connect([], "default");
@@ -1395,7 +1724,8 @@ describe("DesktopNotificationChannel", () => {
             await expect(second).resolves.toBe("refused");
             expect(channel.getStatus().failure).toBe("refused");
 
-            const unavailable = new DesktopNotificationChannel("flatpak", fakeRelay().relay);
+            const unavailable = new DesktopNotificationChannel("flatpak", fakeRelay().relay,
+                fakeIcons().icons);
             await expect(unavailable.runTest()).resolves.toBe("unavailable");
         });
 
@@ -1427,6 +1757,7 @@ describe("setupSystemNotifications", () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        Object.defineProperty(process, "platform", { value: realPlatform, configurable: true });
     });
 
     function ipc(channel: string) {
@@ -1471,6 +1802,40 @@ describe("setupSystemNotifications", () => {
         ipc("notification-surface-state")({ sender }, { handlers: [] });
         expect(h.log.error).toHaveBeenCalledWith(
             "System notifications: notification-surface-state failed: internal.");
+    });
+
+    it("passes the answers of windows to the icons, and asks for icons at each report", () => {
+        vi.spyOn(PressRelay.prototype, "report").mockImplementation(() => {});
+        const prefetch = vi.spyOn(DesktopNotificationChannel.prototype, "prefetchIcons")
+            .mockImplementation(() => {});
+        const receive = vi.spyOn(NotificationIcons.prototype, "receive");
+        const dispose = vi.spyOn(NotificationIcons.prototype, "dispose");
+        setupSystemNotifications();
+        h.fromWebContents.mockReturnValue({});
+        ipc("notification-surface-state")({ sender: { id: 7 } }, { handlers: [] });
+        ipc("notification-surface-state")({ sender: { id: 7 } }, { handlers: "x" });
+        expect(prefetch).toHaveBeenCalledTimes(1);
+
+        ipc("notification-icon-result")({ sender: { id: 7 } }, "icon-1", "data:image/png");
+        expect(receive).toHaveBeenCalledExactlyOnceWith(7, "icon-1", "data:image/png");
+        receive.mockImplementation(() => {
+            throw new Error("broken");
+        });
+        ipc("notification-icon-result")({ sender: { id: 7 } }, "icon-2", null);
+        expect(h.log.error).toHaveBeenCalledWith(
+            "System notifications: notification-icon-result failed: internal.");
+
+        h.appOn.get("before-quit")?.();
+        expect(dispose).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps the files of the icons in the Electron profile, on Windows only", () => {
+        for (const platform of [ "linux", "win32" ]) {
+            Object.defineProperty(process, "platform", { value: platform, configurable: true });
+            h.getPath.mockClear();
+            setupSystemNotifications();
+            expect(h.getPath.mock.calls).toEqual(platform === "win32" ? [ [ "userData" ] ] : []);
+        }
     });
 
     it("passes on the results of presses that have the expected form", () => {

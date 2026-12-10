@@ -105,6 +105,20 @@ describe("PressRelay", () => {
         expect(third.send).not.toHaveBeenCalled();
     });
 
+    it("gives the windows whose companion listens, the last focused first", () => {
+        const { state, windows } = fakeWindows();
+        const [ first, reloading, silent, last, closed ] =
+            [ fakeWindow(), fakeWindow(), fakeWindow(), fakeWindow(), fakeWindow() ];
+        state.focused = [ first, reloading, silent, last, closed ];
+        const relay = new PressRelay(windows);
+        for (const reported of [ first, reloading, last, closed ]) {
+            relay.report(reported.webContents, reported.window, []);
+        }
+        reloading.emit("did-start-navigation", navigation);
+        closed.destroy();
+        expect(relay.getCompanionWindows()).toEqual([ last.window, first.window ]);
+    });
+
     it("prefers a window that reported the handler of the notification", () => {
         const { state, windows } = fakeWindows();
         const [ withHandler, focused ] = [ fakeWindow(), fakeWindow() ];

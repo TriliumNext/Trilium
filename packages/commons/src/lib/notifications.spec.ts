@@ -1,9 +1,18 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getEtapiTokenIdOfProducer, getNotificationState, getScriptSourceNoteId,
-    isBuiltInNotificationProducer, isEtapiNotificationProducer, NOTIFICATION_MARK_KINDS
+    getCategoryIcon, getEtapiTokenIdOfProducer, getNotificationState, getScriptSourceNoteId,
+    isBuiltInNotificationProducer, isEtapiNotificationProducer, NOTIFICATION_CATEGORIES,
+    NOTIFICATION_MARK_KINDS
 } from "./notifications.js";
+
+describe("getCategoryIcon", () => {
+    it("gives the icon of each category, and the general one for an unknown category", () => {
+        expect(NOTIFICATION_CATEGORIES.map(getCategoryIcon)).toEqual(
+            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter", "bx bx-download" ]);
+        expect(getCategoryIcon("future" as never)).toBe("bx bx-bell");
+    });
+});
 
 describe("getNotificationState", () => {
     it("gives the higher of the seen and read marks, whatever their order", () => {

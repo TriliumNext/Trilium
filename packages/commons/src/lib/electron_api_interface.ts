@@ -955,9 +955,20 @@ export interface RelayedPress {
     action: ActionRef | null;
 }
 
+/** The picture of an icon that the main process asks a window to draw for a system notification. */
+export interface NotificationIconRequest {
+    requestId: string;
+    /** The classes of the icon, such as `bx bx-alarm`. */
+    iconClass: string;
+    /** The color of the disc behind the glyph, as a CSS color. */
+    color: string;
+    /** The width and the height of the picture, in pixels. */
+    size: number;
+}
+
 /**
  * The system notifications of the desktop application. The main process shows them, and a window
- * runs their presses.
+ * runs their presses and draws their icons.
  */
 export interface ElectronNotificationsApi {
     /** Tells the main process which handlers this window has. The first call starts the presses. */
@@ -972,6 +983,16 @@ export interface ElectronNotificationsApi {
 
     /** Reports what a press passed by {@link onPress} did. */
     reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
+
+    /**
+     * Subscribes to the pictures of icons that the main process asks this window to draw.
+     *
+     * @returns A function that removes the listener.
+     */
+    onIconRequest(callback: (request: NotificationIconRequest) => void): () => void;
+
+    /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
+    sendIcon(requestId: string, dataUrl: string | null): void;
 
     getStatus(): Promise<SystemNotificationStatus>;
 
@@ -1027,6 +1048,6 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
-    /** System notifications: their state, a test, and the presses that a window runs. */
+    /** System notifications: their state, a test, their presses and their icons. */
     notifications: ElectronNotificationsApi;
 }

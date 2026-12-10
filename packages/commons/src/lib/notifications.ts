@@ -11,6 +11,14 @@ export const NOTIFICATION_CATEGORIES = [
 ] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 
+/** The icon of each category, for a notification without an icon of its own or of its note. */
+const CATEGORY_ICONS: Record<NotificationCategory, string> = {
+    general: "bx bx-bell",
+    reminder: "bx bx-alarm",
+    security: "bx bx-shield-quarter",
+    softwareUpdate: "bx bx-download"
+};
+
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */
 export const NOTIFICATION_TYPES = [ "standard", "persistent" ] as const;
 export type NotificationType = typeof NOTIFICATION_TYPES[number];
@@ -516,4 +524,9 @@ export function getNotificationState(markKinds: Iterable<NotificationMarkKind>):
         }
     }
     return state;
+}
+
+/** The icon of a category, or the general one for a category that this reader does not know. */
+export function getCategoryIcon(category: NotificationCategory) {
+    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
 }

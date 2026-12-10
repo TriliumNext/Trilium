@@ -1,5 +1,6 @@
 import type {
-    ElectronApi, ElectronNotificationsApi, RelayedPress, TriliumNotification
+    ElectronApi, ElectronNotificationsApi, NotificationIconRequest, RelayedPress,
+    TriliumNotification
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from "vitest";
 
@@ -24,9 +25,10 @@ const SCRIPTED = {
     state: "pending", handler: "late-handler", actions: [ { id: "go", caption: "Go" } ]
 } as TriliumNotification;
 
-/** The API of the main process, whose presses the spec sends. */
+/** The API of the main process, whose presses and requests for icons the spec sends. */
 function fakeApi() {
     const listeners = new Set<(press: RelayedPress) => void>();
+    const iconListeners = new Set<(request: NotificationIconRequest) => void>();
     const api = {
         reportState: vi.fn(),
         onPress: vi.fn((callback: (press: RelayedPress) => void) => {
@@ -36,6 +38,13 @@ function fakeApi() {
             };
         }),
         reportPressResult: vi.fn(),
+        onIconRequest: vi.fn((callback: (request: NotificationIconRequest) => void) => {
+            iconListeners.add(callback);
+            return () => {
+                iconListeners.delete(callback);
+            };
+        }),
+        sendIcon: vi.fn(),
         getStatus: vi.fn(),
         sendTest: vi.fn()
     } satisfies ElectronNotificationsApi;
@@ -43,12 +52,53 @@ function fakeApi() {
     return {
         api,
         listeners,
+        iconListeners,
         press(press: RelayedPress) {
             for (const listener of listeners) {
                 listener(press);
             }
+        },
+        requestIcon(request: NotificationIconRequest) {
+            for (const listener of iconListeners) {
+                listener(request);
+            }
         }
     };
+}
+
+/** What the stylesheet makes of each icon class, read back off the probe of `icon_glyphs.ts`. */
+function answerWithStyles(styles: Record<string, Partial<CSSStyleDeclaration>>) {
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element, pseudo) => {
+        const iconClass = (element as HTMLElement).className.replace("icon-glyph-probe", "").trim();
+        return (pseudo === "::before" ? styles[iconClass] ?? {} : {}) as CSSStyleDeclaration;
+    });
+}
+
+/** A canvas that records the color of the disc, and the color and the font of the glyph. */
+function answerWithCanvas() {
+    const drawn = { disc: "", glyph: "", font: "" };
+    const context = {
+        font: "", fillStyle: "", textAlign: "", textBaseline: "",
+        scale: vi.fn(), beginPath: vi.fn(), arc: vi.fn(),
+        fill: vi.fn(() => {
+            drawn.disc = context.fillStyle;
+        }),
+        fillText: vi.fn(() => {
+            drawn.glyph = context.fillStyle;
+            drawn.font = context.font;
+        })
+    };
+    const canvas = {
+        width: 0, height: 0,
+        getContext: () => context,
+        toDataURL: () => "data:image/png;base64,DRAWN"
+    };
+    const createElement = document.createElement.bind(document);
+    vi.spyOn(document, "createElement").mockImplementation((tagName: string, options?: unknown) =>
+        (tagName === "canvas"
+            ? canvas
+            : createElement(tagName, options as ElementCreationOptions)) as HTMLElement);
+    return { canvas, drawn };
 }
 
 function companion() {
@@ -233,15 +283,94 @@ describe("desktop_notifications", () => {
         });
     });
 
+    describe("icons", () => {
+        const GLYPH = "";
+
+        const originalRatio = window.devicePixelRatio;
+
+        beforeEach(() => {
+            Object.defineProperty(document, "fonts", {
+                configurable: true, value: { load: vi.fn(() => Promise.resolve([])) }
+            });
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(document, "fonts");
+            Object.defineProperty(window, "devicePixelRatio",
+                { configurable: true, value: originalRatio });
+        });
+
+        it("draws the glyph on a disc of the color, in white or black for the contrast",
+            async () => {
+                const { api, requestIcon } = fakeApi();
+                answerWithStyles({
+                    "bx bx-bell": { content: `"${GLYPH}"`, fontFamily: "boxicons" },
+                    "mdi mdi-cube": { content: `"${GLYPH}"`, fontFamily: "trilium-icon-pack-mdi" }
+                });
+                const { canvas, drawn } = answerWithCanvas();
+                startDesktopNotifications();
+
+                requestIcon({ requestId: "icon-1", iconClass: "bx bx-bell", color: "#006400",
+                    size: 128 });
+                await vi.waitFor(() => expect(api.sendIcon).toHaveBeenCalledTimes(1));
+                expect(api.sendIcon).toHaveBeenLastCalledWith("icon-1",
+                    "data:image/png;base64,DRAWN");
+                expect([ canvas.width, canvas.height ]).toEqual([ 128, 128 ]);
+                expect(drawn).toEqual(
+                    { disc: "#006400", glyph: "#FFFFFF", font: "70.4px boxicons" });
+
+                // A custom icon pack draws with its own font.
+                requestIcon({ requestId: "icon-2", iconClass: "mdi mdi-cube", color: "Yellow",
+                    size: 64 });
+                await vi.waitFor(() => expect(api.sendIcon).toHaveBeenCalledTimes(2));
+                expect(api.sendIcon).toHaveBeenLastCalledWith("icon-2",
+                    "data:image/png;base64,DRAWN");
+                expect(drawn).toEqual({
+                    disc: "#FFFF00", glyph: "#000000", font: "35.2px trilium-icon-pack-mdi"
+                });
+                expect(document.fonts.load).toHaveBeenCalledWith(
+                    "16px trilium-icon-pack-mdi", GLYPH);
+            });
+
+        it("answers null for a color that is no CSS color, a class without a glyph and a throw",
+            async () => {
+                const { api, requestIcon } = fakeApi();
+                const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+                answerWithStyles({ "bx bx-none": { content: "none", fontFamily: "boxicons" } });
+                answerWithCanvas();
+                startDesktopNotifications();
+                requestIcon({ requestId: "icon-1", iconClass: "bx bx-bell", color: "reddish",
+                    size: 128 });
+                requestIcon({ requestId: "icon-2", iconClass: "bx bx-none", color: "red",
+                    size: 128 });
+                await vi.waitFor(() => expect(api.sendIcon).toHaveBeenCalledTimes(2));
+                expect(api.sendIcon.mock.calls).toEqual(
+                    [ [ "icon-1", null ], [ "icon-2", null ] ]);
+                expect(consoleError).not.toHaveBeenCalledWith(
+                    "The icon of a system notification was not drawn.", expect.anything());
+
+                vi.mocked(window.getComputedStyle).mockImplementation(() => {
+                    throw new Error("no styles");
+                });
+                requestIcon({ requestId: "icon-3", iconClass: "bx bx-thrown", color: "red",
+                    size: 128 });
+                await vi.waitFor(() => expect(api.sendIcon).toHaveBeenCalledTimes(3));
+                expect(api.sendIcon).toHaveBeenLastCalledWith("icon-3", null);
+                expect(consoleError).toHaveBeenCalledWith(
+                    "The icon of a system notification was not drawn.", expect.any(Error));
+            });
+    });
+
     it("stops listening when the channel ends", () => {
-        const { api, listeners } = fakeApi();
+        const { api, listeners, iconListeners } = fakeApi();
         startDesktopNotifications();
         const end = companion().connect(fakePort);
-        expect(listeners.size).toBe(2);
+        expect([ listeners.size, iconListeners.size ]).toEqual([ 2, 2 ]);
         if (typeof end === "function") {
             end();
         }
-        expect(listeners.size).toBe(1);
+        expect([ listeners.size, iconListeners.size ]).toEqual([ 1, 1 ]);
         api.reportState.mockClear();
         fakeHost.registerHandler("late");
         expect(api.reportState).toHaveBeenCalledTimes(1);

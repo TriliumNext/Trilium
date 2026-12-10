@@ -10,13 +10,14 @@
 import type {
     NotificationAlert, NotificationFeedChange, TriliumNotification
 } from "@triliumnext/commons";
+import { getCategoryIcon } from "@triliumnext/commons/src/lib/notifications.js";
 
 import {
     getPanelPort, pressNotification, shakeBell
 } from "../widgets/notifications/panel_channel.js";
 import { t } from "./i18n.js";
 import {
-    getCategoryIcon, markBidiControls, type NotificationDescription, withPrivateTextHint
+    markBidiControls, type NotificationDescription, withPrivateTextHint
 } from "./notification_display.js";
 import { defaultSoundUrl, getAlertSoundUrl } from "./notification_sound.js";
 import options from "./options.js";

@@ -92,6 +92,12 @@ export class PressRelay {
         return [ ...this.companions.values() ].some(({ handlers }) => handlers.has(name));
     }
 
+    /** The windows whose companion listens, the last focused first. */
+    getCompanionWindows() {
+        return this.getWindows()
+            .filter((window) => this.companions.get(window.webContents.id)?.isReady);
+    }
+
     /**
      * Calls the listener with the names that start or stop counting, at a report, a close, a reload
      * and at the end of its grace.

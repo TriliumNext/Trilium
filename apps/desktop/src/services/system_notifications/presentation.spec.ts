@@ -1,10 +1,13 @@
 import type { TriliumNotification } from "@triliumnext/commons";
 import { withServerTexts } from "@triliumnext/core/src/test/translations.js";
+import type { NativeImage } from "electron";
 import { describe, expect, it } from "vitest";
 
+import type { NotificationPicture } from "./icons.js";
 import {
-    buildToastXml, escapeXml, getButtons, getButtonsDigest, isProgressFollowed,
-    isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
+    ATTENTION_ICON_COLOR, buildToastXml, escapeXml, getButtons, getButtonsDigest,
+    getCategoryIcons, isProgressFollowed, isSameIcon, isSamePresentation, NEUTRAL_ICON_COLOR,
+    parseToastArguments, type Presentation, type PresentedButton, type PresentedNote,
     presentNotification, presentSummary, presentTest, toNativeOptions
 } from "./presentation.js";
 
@@ -13,6 +16,11 @@ const SECRETS = [ "Title of A", "Description of A", "Private title", "Private de
     "Script caption", "Progress label", "Note title" ];
 const DIGEST = /^[0-9a-f]{16}$/;
 const hasEveryHandler = () => true;
+const NOTE: PresentedNote = { icon: "tn-icon bx bx-star", color: "#2f855a", isProtected: false };
+const PICTURE: NotificationPicture = {
+    image: { isEmpty: () => false } as unknown as NativeImage,
+    fileUrl: "file:///C:/Users/A&B/notification-icons/0123456789abcdef.png"
+};
 
 function notification(overrides: Partial<TriliumNotification> = {}): TriliumNotification {
     return {
@@ -58,7 +66,7 @@ describe("presentation", () => {
         ];
         for (const shown of cases) {
             for (const platform of [ "win32", "linux" ] as const) {
-                const options = toNativeOptions(presentNotification(shown, hasEveryHandler),
+                const options = toNativeOptions(presentNotification(shown, hasEveryHandler, null),
                     { nativeId: "aaaaaaaaaaaa0000abcde.1", isSilent: true, platform });
                 const text = JSON.stringify(options);
                 for (const secret of SECRETS) {
@@ -66,26 +74,28 @@ describe("presentation", () => {
                 }
             }
         }
-        expect(presentNotification(notification({ category: "reminder" }), hasEveryHandler))
+        expect(presentNotification(notification({ category: "reminder" }), hasEveryHandler, null))
             .toEqual({
                 title: "Reminder", body: "Open Trilium to see the details.",
-                isPersistent: false, buttons: [], progress: 50, revision: "r1"
+                isPersistent: false, buttons: [], progress: 50, revision: "r1",
+                icon: { iconClass: "bx bx-alarm", color: NEUTRAL_ICON_COLOR }, isSensitive: false
             });
     });
 
     it("shows the progress in whole percent, and -1 for one without a known end", () => {
         const progressOf = (progress?: number) =>
-            presentNotification(notification({ progress }), hasEveryHandler).progress;
+            presentNotification(notification({ progress }), hasEveryHandler, null).progress;
         expect([ 0, 0.29, 0.454, 0.455, 1, -0.5, -1 ].map(progressOf))
             .toEqual([ 0, 29, 45, 46, 100, -1, -1 ]);
         expect(progressOf(undefined)).toBeUndefined();
     });
 
     it("keeps a high notification and the summary on screen, and counts the reminders", () => {
-        expect(presentNotification(notification({ attentionLevel: "high" }), hasEveryHandler)
+        expect(presentNotification(notification({ attentionLevel: "high" }), hasEveryHandler, null)
             .isPersistent).toBe(true);
         expect(presentSummary(1)).toEqual({
-            title: "Reminder", body: "1 reminder is waiting", isPersistent: true, buttons: []
+            title: "Reminder", body: "1 reminder is waiting", isPersistent: true, buttons: [],
+            icon: { iconClass: "bx bx-alarm", color: NEUTRAL_ICON_COLOR }
         });
         expect(presentSummary(3).body).toBe("3 reminders are waiting");
         expect(presentTest()).toEqual({
@@ -94,15 +104,55 @@ describe("presentation", () => {
         });
     });
 
+    it("takes its own icon, its note's or its category's, on a disc in its note's color", () => {
+        const iconOf = (shown: TriliumNotification, of: PresentedNote | null) =>
+            presentNotification(shown, hasEveryHandler, of).icon;
+        expect(iconOf(notification({ icon: "bx bx-cog" }), NOTE))
+            .toEqual({ iconClass: "bx bx-cog", color: "#2f855a" });
+        expect(iconOf(notification(), NOTE))
+            .toEqual({ iconClass: "tn-icon bx bx-star", color: "#2f855a" });
+        expect(iconOf(notification(), { ...NOTE, color: undefined }))
+            .toEqual({ iconClass: "tn-icon bx bx-star", color: NEUTRAL_ICON_COLOR });
+        expect(iconOf(notification({ category: "security" }), null))
+            .toEqual({ iconClass: "bx bx-shield-quarter", color: NEUTRAL_ICON_COLOR });
+        expect(iconOf(notification({ attentionLevel: "high" }), null))
+            .toEqual({ iconClass: "bx bx-bell", color: ATTENTION_ICON_COLOR });
+        expect(iconOf(notification({ attentionLevel: "high" }), NOTE)?.color).toBe("#2f855a");
+    });
+
+    it("shows the icon of the category for a sensitive notification and a protected note", () => {
+        const shown = notification({ icon: "bx bx-cog", category: "reminder" });
+        const cases: [ TriliumNotification, PresentedNote ][] = [
+            [ { ...shown, sensitive: true }, NOTE ],
+            [ shown, { ...NOTE, isProtected: true } ]
+        ];
+        for (const [ hidden, note ] of cases) {
+            expect(presentNotification(hidden, hasEveryHandler, note)).toMatchObject({
+                icon: { iconClass: "bx bx-alarm", color: NEUTRAL_ICON_COLOR }, isSensitive: true
+            });
+        }
+        expect(presentNotification({ ...shown, sensitive: true, attentionLevel: "high" },
+            hasEveryHandler, NOTE).icon)
+            .toEqual({ iconClass: "bx bx-alarm", color: ATTENTION_ICON_COLOR });
+        expect(presentNotification(shown, hasEveryHandler, NOTE).isSensitive).toBe(false);
+    });
+
+    it("gives the icons of the categories on the discs without a note's color", () => {
+        expect(getCategoryIcons()).toEqual(
+            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter", "bx bx-download" ]
+                .flatMap((iconClass) => [ NEUTRAL_ICON_COLOR, ATTENTION_ICON_COLOR ]
+                    .map((color) => ({ iconClass, color }))));
+    });
+
     it("gives buttons to a built-in handler that a window runs, never to a script", () => {
         const card = reminder();
-        expect(presentNotification(card, (name) => name === "trilium:reminders").buttons)
+        expect(presentNotification(card, (name) => name === "trilium:reminders", null).buttons)
             .toEqual([
                 { index: 0, id: "snooze", caption: "Snooze" },
                 { index: 1, id: "dismiss", caption: "Dismiss" }
             ]);
-        expect(presentNotification(card, () => false).buttons).toEqual([]);
-        expect(presentNotification(notification(), hasEveryHandler).buttons).toEqual([]);
+        expect(presentNotification(card, () => false, null).buttons).toEqual([]);
+        expect(presentNotification(notification(), hasEveryHandler, null).buttons).toEqual([]);
         expect(getButtons(reminder({ handler: undefined }))).toEqual([]);
         // A built-in handler runs only for a notification of Trilium itself.
         expect(getButtons(reminder({ producer: "script:note1" }))).toEqual([]);
@@ -118,7 +168,8 @@ describe("presentation", () => {
     });
 
     it("compares the parts that show, and not the revision", () => {
-        const a = presentation({ buttons: buttons(1), progress: 40, revision: "r1" });
+        const icon = { iconClass: "bx bx-star", color: "#2f855a" };
+        const a = presentation({ buttons: buttons(1), progress: 40, revision: "r1", icon });
         for (const isProgressCompared of [ true, false ]) {
             const isSame = (b: Presentation) => isSamePresentation(a, b, isProgressCompared);
             expect(isSame({ ...a, revision: "r2" })).toBe(true);
@@ -126,6 +177,12 @@ describe("presentation", () => {
             expect(isSame({ ...a, body: "C" })).toBe(false);
             expect(isSame({ ...a, isPersistent: true })).toBe(false);
             expect(isSame({ ...a, buttons: [] })).toBe(false);
+            expect(isSame({ ...a, icon: { ...icon } })).toBe(true);
+            expect(isSame({ ...a, icon: { ...icon, iconClass: "bx bx-cog" } })).toBe(false);
+            expect(isSame({ ...a, icon: { ...icon, color: "red" } })).toBe(false);
+            expect(isSame({ ...a, icon: undefined })).toBe(false);
+            expect(isSame({ ...a, isSensitive: true })).toBe(true);
+            expect(isSameIcon(undefined, undefined)).toBe(true);
             expect(isSame({ ...a, progress: 40 })).toBe(true);
             // Where the progress is not followed, a notification keeps its first progress.
             for (const progress of [ 41, -1, undefined ]) {
@@ -164,6 +221,10 @@ describe("presentation", () => {
             id: "n.1", title: "T", body: "B", silent: false,
             actions: [ { type: "button", text: "Button 0" }, { type: "button", text: "Button 1" } ]
         });
+        expect(toNativeOptions(presentation(), { ...context, picture: PICTURE })).toEqual(
+            { id: "n.1", title: "T", body: "B", silent: false, icon: PICTURE.image });
+        expect(toNativeOptions(presentation(), { ...context, picture: null }))
+            .not.toHaveProperty("icon");
     });
 
     it("gives Linux the progress as a line of the text, never the label of the producer", () => {
@@ -173,7 +234,7 @@ describe("presentation", () => {
         expect(bodyOf(45)).toBe("B\n45% complete");
         expect(bodyOf(0)).toBe("B\n0% complete");
         expect(bodyOf(-1)).toBe("B\nIn progress");
-        const shown = presentNotification(notification({ progress: 0.2 }), hasEveryHandler);
+        const shown = presentNotification(notification({ progress: 0.2 }), hasEveryHandler, null);
         expect(toNativeOptions(shown, context).body)
             .toBe("Open Trilium to see the details.\n20% complete");
     });
@@ -194,6 +255,20 @@ describe("presentation", () => {
             + "<text>Reminder</text><text>Open it.</text></binding></visual>"
             + "<actions><action activationType=\"system\" arguments=\"dismiss\" content=\"Close\"/>"
             + "</actions></toast>");
+    });
+
+    it("gives a Windows toast the picture of the icon in place of the application's logo", () => {
+        const context = { nativeId: "n.1", isSilent: true, platform: "win32" } as const;
+        expect(toNativeOptions(presentation(), { ...context, picture: PICTURE }).toastXml)
+            .toContain("<binding template=\"ToastGeneric\">"
+                + "<image placement=\"appLogoOverride\" hint-crop=\"none\" src=\""
+                + "file:///C:/Users/A&amp;B/notification-icons/0123456789abcdef.png\"/>"
+                + "<text>T</text>");
+        expect(toNativeOptions(presentation(), { ...context, picture: null }).toastXml)
+            .not.toContain("<image");
+        expect(toNativeOptions(presentation(), {
+            ...context, picture: { image: PICTURE.image }
+        }).toastXml).not.toContain("<image");
     });
 
     it("gives a Windows toast a progress bar, whose percentage Windows writes itself", () => {

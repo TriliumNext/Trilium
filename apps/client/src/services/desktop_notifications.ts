@@ -3,13 +3,17 @@
  *
  * The part of the system notifications of the desktop application that runs in this window, as
  * the core channel `trilium:desktop-companion`. It tells the main process which handlers this
- * window has, and runs the presses that the main process passes to this window, as a press on the
- * card in the panel runs. Loaded at the start of a window of the desktop application.
+ * window has, runs the presses that the main process passes to this window, as a press on the card
+ * in the panel runs, and draws the icons that the main process asks for. Loaded at the start of a
+ * window of the desktop application.
  */
 import type {
-    ActionOutcome, ActionRef, ElectronNotificationsApi, NotificationRef, RelayedPress
+    ActionOutcome, ActionRef, ElectronNotificationsApi, NotificationIconRequest, NotificationRef,
+    RelayedPress
 } from "@triliumnext/commons";
+import Color, { type ColorInstance } from "color";
 
+import { parseColor } from "./css_class_manager.js";
 import { t } from "./i18n.js";
 import {
     type FrontendNotificationPort, registerCoreChannel
@@ -21,6 +25,8 @@ export const COMPANION_CHANNEL_ID = "trilium:desktop-companion";
 export const HANDLER_WAIT_MS = 10_000;
 /** The main process takes at most this many handler names from a window. */
 const MAX_HANDLER_NAMES = 50;
+const WHITE = Color("#ffffff");
+const BLACK = Color("#000000");
 
 /** Registers the companion of this window, in the desktop application only. */
 export function startDesktopNotifications() {
@@ -35,6 +41,7 @@ export function startDesktopNotifications() {
         text: "public",
         connect(port) {
             const removePressListener = api.onPress((press) => void runPress(api, port, press));
+            const removeIconListener = api.onIconRequest((request) => void sendIcon(api, request));
             const unsubscribe = port.subscribe(({ areHandlersChanged }) => {
                 if (areHandlersChanged) {
                     reportState(api, port);
@@ -43,6 +50,7 @@ export function startDesktopNotifications() {
             reportState(api, port);
             return () => {
                 removePressListener();
+                removeIconListener();
                 unsubscribe();
             };
         }
@@ -84,6 +92,38 @@ async function invoke(
         console.error("A press of a system notification failed.", e);
         return { outcome: "failed", code: "internal" };
     }
+}
+
+/**
+ * Draws the picture of an icon that the main process asked for, and answers with it, or with `null`
+ * when it cannot draw it.
+ */
+async function sendIcon(api: ElectronNotificationsApi, request: NotificationIconRequest) {
+    let dataUrl: string | null = null;
+    try {
+        dataUrl = await drawIcon(request);
+    } catch (e) {
+        console.error("The icon of a system notification was not drawn.", e);
+    }
+    api.sendIcon(request.requestId, dataUrl);
+}
+
+/** The glyph on a disc of the color. It waits for no frame: a hidden window gets none. */
+async function drawIcon({ iconClass, color, size }: NotificationIconRequest) {
+    const disc = parseColor(color);
+    if (!disc) {
+        return null;
+    }
+
+    const { renderIconImage } = await import("./icon_glyphs.js");
+    return renderIconImage(iconClass, {
+        size, scale: 1, background: disc.hex(), color: getGlyphColor(disc)
+    });
+}
+
+/** White or black, whichever contrasts more with the disc. */
+function getGlyphColor(disc: ColorInstance) {
+    return disc.contrast(WHITE) >= disc.contrast(BLACK) ? WHITE.hex() : BLACK.hex();
 }
 
 /**
