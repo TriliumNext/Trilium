@@ -4732,7 +4732,9 @@
       "note_moved_from": "<Note/> from <From/> to <To/>",
       "note_moved": "<Note/> to <To/>",
       "attachment_in_note": "<Title/> in <Note/>",
-      "search_in_subtree": "<Query/> in <Subtree/>"
+      "search_in_subtree": "<Query/> in <Subtree/>",
+      "read_note_data": "Read structured note data",
+      "edit_note_data": "Edit structured note data"
     },
     "search_providers": "Search Providers",
     "no_search_providers_configured": "No search providers configured yet.",

@@ -1,7 +1,69 @@
-import { IWorkbookData, LocaleType } from "@univerjs/presets";
-import { describe, expect, it } from "vitest";
+import { CommandType, type FUniver, IWorkbookData, LocaleType } from "@univerjs/presets";
+import { h, render } from "preact";
+import { act } from "preact/test-utils";
+import { describe, expect, it, vi } from "vitest";
 
-import { collectBase64DrawingSources, slimWorkbookData, uploadNewDrawingImages } from "./persistence";
+import type FNote from "../../../entities/fnote";
+import { useEditorSpacedUpdate } from "../../react/hooks/editor";
+import { type WorkbookDisplayHooks, useWorkbookDisplay } from "./loading";
+import usePersistence, {
+    collectBase64DrawingSources, needsFormulaRecalculation, slimWorkbookData, uploadNewDrawingImages
+} from "./persistence";
+
+const mocks = vi.hoisted(() => ({ scheduleUpdate: vi.fn() }));
+vi.mock("./loading", () => ({ useWorkbookDisplay: vi.fn(() => ({ show: vi.fn() })) }));
+vi.mock("../../react/hooks/editor", () => ({
+    useEditorSpacedUpdate: vi.fn(() => ({ scheduleUpdate: mocks.scheduleUpdate }))
+}));
+
+describe("formula calculation on load", () => {
+    it.each([true, false])("calculates missing results with readOnly=%s", async (readOnly) => {
+        mocks.scheduleUpdate.mockClear();
+        const executeCalculation = vi.fn();
+        const save = vi.fn();
+        const onCommandExecuted = vi.fn((_callback: (command: {
+            type: CommandType; id: string;
+        }) => void) => ({ dispose: vi.fn() }));
+        const workbook = { getId: () => "book", save, onCommandExecuted };
+        const formula = {
+            executeCalculation,
+            calculationResultApplied: vi.fn(() => ({ dispose: vi.fn() }))
+        };
+        const api = {
+            getActiveWorkbook: () => workbook,
+            getFormula: () => formula,
+            getCurrentLifecycleStage: () => 3,
+            Enum: { LifecycleStages: { Rendered: 3 } }
+        } as unknown as FUniver;
+        const host = document.createElement("div");
+        const note = { noteId: "note" } as FNote;
+        function Probe() {
+            usePersistence(note, null, { current: api }, { current: null }, readOnly);
+            return null;
+        }
+        try {
+            act(() => render(h(Probe, {}), host));
+            const hooks = vi.mocked(useWorkbookDisplay).mock.lastCall?.[2] as WorkbookDisplayHooks;
+            const sheets = { sheet: { cellData: { 0: { 0: { f: "=1+1" } } } } };
+            hooks.prepare?.(makeWorkbook({ sheets: sheets as unknown as IWorkbookData["sheets"] }));
+            hooks.loaded?.(workbook as unknown as Parameters<NonNullable<WorkbookDisplayHooks["loaded"]>>[0]);
+            expect(executeCalculation).toHaveBeenCalledTimes(1);
+            if (readOnly) {
+                expect(onCommandExecuted).not.toHaveBeenCalled();
+                const getData = vi.mocked(useEditorSpacedUpdate).mock.lastCall?.[0].getData;
+                expect(await getData?.()).toBeUndefined();
+                expect(save).not.toHaveBeenCalled();
+                expect(mocks.scheduleUpdate).not.toHaveBeenCalled();
+            } else {
+                expect(onCommandExecuted).toHaveBeenCalledTimes(1);
+                onCommandExecuted.mock.lastCall?.[0]({ type: CommandType.MUTATION, id: "result" });
+                expect(mocks.scheduleUpdate).toHaveBeenCalledTimes(1);
+            }
+        } finally {
+            act(() => render(null, host));
+        }
+    });
+});
 
 function makeWorkbook(workbook: Partial<IWorkbookData>): IWorkbookData {
     return workbook as IWorkbookData;
@@ -39,6 +101,24 @@ function readCellDrawings(workbook: IWorkbookData) {
     const sheet = workbook.sheets?.["sheet-1"] as { cellData?: Record<string, Record<string, { p?: { drawings?: Record<string, { imageSourceType: string; source: string }> } }>> } | undefined;
     return sheet?.cellData?.["2"]?.["1"]?.p?.drawings ?? {};
 }
+
+describe("needsFormulaRecalculation", () => {
+    it("recalculates only formulas without cached values, including shared formulas", () => {
+        const workbook = (cells: Record<number, unknown>) => makeWorkbook({
+            sheets: { "sheet-1": { cellData: { 0: cells } } } as unknown as IWorkbookData["sheets"]
+        });
+        expect(needsFormulaRecalculation(makeWorkbook({}))).toBe(false);
+        expect(needsFormulaRecalculation(workbook({
+            0: { f: "=1-1", v: 0 },
+            1: { f: '=IF(TRUE,"","x")', v: "" },
+            2: { f: "=FALSE", v: false },
+            3: { si: "shared", v: 1 },
+            4: { s: "style" }
+        }))).toBe(false);
+        expect(needsFormulaRecalculation(workbook({ 0: { f: "=1+1" } }))).toBe(true);
+        expect(needsFormulaRecalculation(workbook({ 0: { si: "shared" } }))).toBe(true);
+    });
+});
 
 describe("slimWorkbookData", () => {
     it("drops the top-level workbook id and locale (both reassigned on load)", () => {
