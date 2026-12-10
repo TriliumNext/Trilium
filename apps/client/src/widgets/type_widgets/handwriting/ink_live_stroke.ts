@@ -19,6 +19,8 @@ export interface LiveStrokeHost {
     getInkColor(color: string): string;
     /** Whether the paper is dark, which lays a highlighter over it with a lighten blend. */
     isDarkPaper(): boolean;
+    /** Called when a hold makes a line or another shape of the stroke, with the pointer still down. */
+    onShape?(): void;
 }
 
 /** A stroke that `LiveStroke.finish()` ends, and the stroke as it was drawn if a hold made a shape of it. */
@@ -247,6 +249,7 @@ export default class LiveStroke {
         this.stroke = { ...stroke, simulatePressure: false, points };
         this.predicted = [];
         this.redraw();
+        this.host.onShape?.();
     }
 
     private scheduleFrame() {

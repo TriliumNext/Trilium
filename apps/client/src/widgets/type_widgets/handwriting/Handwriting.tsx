@@ -208,6 +208,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             onGesture: () => spacedUpdate.resetUpdateTimer(),
             onStateChange: setState,
             onModeChange: (mode) => booxInkRef.current?.setMode(mode),
+            onShape: () => booxInkRef.current?.handOverStroke(),
             loadImage: loadPicture,
             openPdf,
             measureTexts: (boxes) => textMeasurerRef.current.measure(boxes),

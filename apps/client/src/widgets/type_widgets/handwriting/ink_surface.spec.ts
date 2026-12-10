@@ -13,6 +13,7 @@ describe("ink surface input", () => {
     const onChange = vi.fn();
     const onStateChange = vi.fn();
     const onGesture = vi.fn();
+    const onShape = vi.fn();
     /**
      * `[x, y, width, height, globalAlpha]` of each `fillRect()` call on any canvas, where the view
      * shows it: a tile is a canvas of its own, which the view shows at the place of the tile.
@@ -44,7 +45,8 @@ describe("ink surface input", () => {
         onChange.mockReset();
         onStateChange.mockReset();
         onGesture.mockReset();
-        surface = new InkSurface(container, { onChange, onGesture, onStateChange });
+        onShape.mockReset();
+        surface = new InkSurface(container, { onChange, onGesture, onStateChange, onShape });
     });
 
     afterEach(() => {
@@ -571,11 +573,14 @@ describe("ink surface input", () => {
         vi.advanceTimersByTime(400);
         pointer("pointerup", "pen", 1, 100, 200);
         expect(drawn()).toEqual([ wobblyLine.flat() ]);
+        expect(onShape).not.toHaveBeenCalled();
         surface.undo();
 
         // After a rest the stroke is a line from its start to the pen, wherever the pen goes next.
+        // The surface reports the shape while the pen is still down.
         draw(...wobblyLine);
         vi.advanceTimersByTime(600);
+        expect(onShape).toHaveBeenCalledOnce();
         pointer("pointermove", "pen", 1, 130, 250);
         pointer("pointerup", "pen", 1, 130, 250);
         expect(drawn()).toEqual([ straightLine ]);
@@ -597,6 +602,7 @@ describe("ink surface input", () => {
         vi.advanceTimersByTime(600);
         pointer("pointerup", "pen", 1, 100, 200);
         expect(drawn()).toEqual([ curve.flat() ]);
+        expect(onShape).toHaveBeenCalledOnce();
         surface.undo();
 
         // A rest where a stroke around a rectangle closes puts every point on its sides, and
@@ -606,6 +612,7 @@ describe("ink surface input", () => {
         ];
         draw(...rectangle);
         vi.advanceTimersByTime(600);
+        expect(onShape).toHaveBeenCalledTimes(2);
         pointer("pointermove", "pen", 1, 300, 300);
         pointer("pointerup", "pen", 1, 300, 300);
         const [ sides, ...others ] = parseInkDocument(surface.serialize()).strokes;

@@ -41,6 +41,8 @@ export interface BooxInkConfig {
 export interface BooxInkPlugin {
     configure(config: BooxInkConfig): Promise<void>;
     refresh(options: { rect?: CssRect, dpr: number }): Promise<void>;
+    /** Shows the page's version of the stroke being written and leaves the rest of it to the page. */
+    handOverStroke(): Promise<void>;
     stop(): Promise<void>;
 }
 
@@ -150,6 +152,16 @@ export class BooxInkBridge {
     setMode(mode: SurfaceMode) {
         this.mode = mode;
         this.schedule();
+    }
+
+    /**
+     * Hands the stroke being written over to the page, as when a hold makes a shape of it: the
+     * firmware's ink of it gives way to the shape while the pen is still down.
+     */
+    handOverStroke() {
+        if (owner !== this) return;
+        this.plugin.handOverStroke()
+            .catch((e: unknown) => console.warn("Boox ink: handOverStroke failed", e));
     }
 
     destroy() {

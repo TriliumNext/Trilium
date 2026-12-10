@@ -40,6 +40,7 @@ describe("BooxInkBridge", () => {
                 return Promise.resolve();
             }),
             refresh: vi.fn(() => Promise.resolve()),
+            handOverStroke: vi.fn(() => Promise.resolve()),
             stop: vi.fn(() => Promise.resolve())
         };
     }
@@ -79,6 +80,10 @@ describe("BooxInkBridge", () => {
         expect(plugin.configured.length).toBeGreaterThan(0);
         expect(plugin.configured.every((config) => config.limit.width > 0)).toBe(true);
         expect(plugin.configured.at(-1)?.limit.x).toBe(10);
+        // A shape made in the hidden note does not reach the firmware.
+        second.bridge.handOverStroke();
+        first.bridge.handOverStroke();
+        expect(plugin.handOverStroke).toHaveBeenCalledOnce();
 
         // Switching tabs: the note that was shown hides, the other one shows.
         first.setShown(false);

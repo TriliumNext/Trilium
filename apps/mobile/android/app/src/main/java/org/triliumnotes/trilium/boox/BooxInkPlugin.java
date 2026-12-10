@@ -108,6 +108,22 @@ public class BooxInkPlugin extends Plugin implements BooxInkController.Firmware 
         });
     }
 
+    /**
+     * Shows the page's version of the stroke being written, such as the shape a hold made of it,
+     * over the firmware's ink, and leaves the rest of the stroke to the page. The box keeps growing
+     * with the pen, so the handoff after pen-up repaints where the rest went.
+     */
+    @PluginMethod
+    public void handOverStroke(PluginCall call) {
+        runOnUi(call, () -> {
+            if (!writing || written == null || config == null) return;
+            WebView webView = getBridge().getWebView();
+            int margin = (int) Math.ceil(config.width);
+            controller.handOverStroke(written.growWithin(margin, webView.getWidth(), webView.getHeight()),
+                    webView.getWidth(), webView.getHeight());
+        });
+    }
+
     @PluginMethod
     public void stop(PluginCall call) {
         runOnUi(call, controller::close);

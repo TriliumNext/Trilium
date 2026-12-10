@@ -130,6 +130,28 @@ public class BooxInkControllerTest {
     }
 
     @Test
+    public void handsTheStrokeOverToThePageUntilThePenLifts() {
+        controller.handOverStroke(new Box(10, 10, 20, 20), 100, 100);
+        assertEquals("nothing to hand over before the first configuration", Arrays.asList(), firmware.take());
+
+        controller.configure(config("#111111", true));
+        firmware.take();
+        controller.handOverStroke(new Box(10, 10, 20, 20), 100, 100);
+        assertEquals("nothing to hand over without a pen down", Arrays.asList(), firmware.take());
+
+        // A hold makes a shape: the firmware's ink gives way to it while the pen stays down.
+        controller.handOff(new Box(0, 0, 5, 5), 100, 100);
+        controller.penDown();
+        firmware.take();
+        controller.handOverStroke(new Box(10, 10, 20, 20), 100, 100);
+        assertEquals(Arrays.asList("off", "repaint Box(6, 6 - 24, 24)"), firmware.take());
+        assertTrue("an earlier handoff's resume is canceled", firmware.tasks.isEmpty());
+
+        controller.penUp();
+        assertEquals(Arrays.asList("on"), firmware.take());
+    }
+
+    @Test
     public void handsOffToThePageByPausingRawDrawingAroundARepaint() {
         controller.handOff(new Box(10, 10, 20, 20), 100, 100);
         assertEquals("nothing to hand off before the first configuration", Arrays.asList(), firmware.take());

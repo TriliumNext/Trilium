@@ -113,6 +113,21 @@ final class BooxInkController {
         firmware.schedule(resumeAfterHandoff, HANDOFF_MS);
     }
 
+    /**
+     * Leaves the rest of the stroke being written to the page, as when a hold makes a shape of it:
+     * raw drawing turns off, {@code region} shows the page's version of the stroke while the pen is
+     * still down, and raw drawing resumes once the pen lifts.
+     */
+    void handOverStroke(Box region, int viewWidth, int viewHeight) {
+        if (!open || !drawing) return;
+        firmware.cancel(resumeAfterHandoff);
+        handingOff = false;
+        firmware.setRawDrawingEnabled(false);
+        firmware.repaint(region.growWithin(REPAINT_MARGIN, viewWidth, viewHeight));
+        resumeOnPenUp = true;
+        firmware.log("stroke handed over to the page: " + describe());
+    }
+
     /** Repaints {@code region} of the WebView, in its pixels. */
     void repaint(Box region, int viewWidth, int viewHeight) {
         firmware.repaint(region.growWithin(REPAINT_MARGIN, viewWidth, viewHeight));

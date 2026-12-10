@@ -73,6 +73,8 @@ interface InkSurfaceOptions {
     onStateChange(state: InkSurfaceState): void;
     /** Called when a gesture starts or ends. */
     onModeChange?(mode: SurfaceMode): void;
+    /** Called when a hold makes a line or another shape of the stroke being drawn, before it ends. */
+    onShape?(): void;
     /** Loads the picture of an image of the note. Without it, images show as empty rectangles. */
     loadImage?(url: string): Promise<Picture | undefined>;
     /** Called after a pan, a zoom or a resize moves the paper in the container. */
@@ -364,7 +366,8 @@ export default class InkSurface {
             applyWorldTransform: (ctx) => this.applyWorldTransform(ctx),
             getWorldTransform: () => ({ scale: this.zoom * this.dpr, x: this.tx, y: this.ty }),
             getInkColor: (color) => this.getInkColor(color),
-            isDarkPaper: () => this.isDark
+            isDarkPaper: () => this.isDark,
+            onShape: () => this.options.onShape?.()
         });
         this.eraserRing = document.createElement("div");
         this.eraserRing.className = "handwriting-eraser-ring";
