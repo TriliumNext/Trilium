@@ -694,7 +694,15 @@
     "channel-replaced-title": "알림 채널의 전송 대상이 변경되었습니다",
     "channel-replaced-description": "\"{{- title}}\" 채널은 이제 새 대상으로 알림을 전달합니다. 본인이 변경하지 않았다면 알림 설정에서 채널을 확인하세요.",
     "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
-    "wrong-codes-description_other": "올바른 비밀번호를 입력한 뒤 잘못된 코드를 연속으로 {{count}}회 입력하여 코드 확인이 지연됩니다. 본인이 아니라면 비밀번호를 변경하세요."
+    "wrong-codes-description_other": "올바른 비밀번호를 입력한 뒤 잘못된 코드를 연속으로 {{count}}회 입력하여 코드 확인이 지연됩니다. 본인이 아니라면 비밀번호를 변경하세요.",
+    "system-hint": "자세한 내용은 Trilium을 열어 확인하세요.",
+    "system-progress": "{{percentage}}% 완료",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "대기 중인 미리 알림 {{count}}개",
+    "system-in-progress": "진행 중",
+    "system-close": "닫기",
+    "system-test-description": "Trilium 알림은 이렇게 표시됩니다.",
+    "system-test-title": "테스트 알림"
   },
   "keyring": {
     "locked-title": "저장된 비밀 정보를 사용할 수 없습니다",
