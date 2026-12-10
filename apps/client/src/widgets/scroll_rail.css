@@ -28,6 +28,10 @@
     overflow-anchor: none;
 }
 
+.shows-scroll-rail-handle {
+    padding-inline-end: var(--scroll-rail-native-width, 0px);
+}
+
 .shows-scroll-rail-handle::-webkit-scrollbar:vertical {
     display: none;
 }
@@ -42,14 +46,14 @@
 
 .note-split:not(.type-book) > .scrolling-container.has-scroll-rail.detail-has-end-margin
     > .note-list-widget.full-height {
-    margin-inline-end: var(--scroll-rail-width);
+    margin-inline-end: max(0px, var(--scroll-rail-width) - var(--scroll-rail-native-width, 0px));
     width: auto;
 }
 
 .scroll-rail-host > .scroll-rail {
     position: absolute;
     top: var(--scroll-rail-top, 0);
-    inset-inline-end: 0;
+    inset-inline-end: calc(-1 * var(--scroll-rail-native-width, 0px));
     width: var(--scroll-rail-width);
     height: var(--scroll-rail-height, 0);
     background-color: var(--scroll-rail-background-color);
