@@ -3,9 +3,14 @@ type: highlight
 title: E-ink screens and Boox tablets
 ---
 
-Trilium was hard on an e-paper screen: transitions, shadows and translucent panels came out as smudges and flicker, and in a handwriting note the ink trailed well behind the pen.
+Trilium now has dedicated support for e-paper screens, from e-ink monitors to Onyx Boox tablets, where writing by hand in a [handwriting note](https://docs.triliumnotes.org/user-guide/note-types/handwriting) feels like the tablet's own notes app.
 
-*   The new _E-ink mode_ of the [Appearance settings](https://docs.triliumnotes.org/user-guide/concepts/themes) shows a plain white theme with black edges and turns off transitions and animations, shadows and background effects, on that device alone. A palm resting on the edge of the screen no longer slides the note away to the note tree. The mobile app starts with the mode on when installed on a Boox tablet.
-*   On an Onyx Boox tablet, the mobile app lets the tablet itself draw the ink of a [handwriting note](https://docs.triliumnotes.org/user-guide/note-types/handwriting) while you write, so it follows the pen as closely as in the tablet's own notes app. A line or shape made by holding the pen at the end of a stroke shows at once, before the pen lifts.
-*   The tablet's page-turn buttons go to the previous and next page of a handwriting note instead of changing the volume.
-*   Highlights are stronger and leave the writing under them in its own color, as in Boox's notes app, so they stay visible on e-ink screens.
+The new _E-ink mode_ of the [Appearance settings](https://docs.triliumnotes.org/user-guide/concepts/themes) shows a plain white theme with black edges and turns off transitions, animations, shadows and background effects. It is set for each device, so your other screens keep their look. On a phone-sized screen it also turns off the swipe from the left edge that opens the note tree, so a hand resting on the screen while you write no longer opens it; the _Note tree_ button still does.
+
+On an Onyx Boox tablet, the mobile app goes further:
+
+*   It starts with E-ink mode on.
+*   The tablet draws the ink of a handwriting note while you write, so the ink follows the pen as closely as in Boox's own notes app.
+*   The page-turn buttons go to the previous and next page of a handwriting note instead of changing the volume.
+
+Highlights in handwriting notes are also stronger and leave the writing under them in its own color, as in Boox's notes app, so they stay visible on e-ink screens.
