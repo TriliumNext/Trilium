@@ -53,6 +53,10 @@ const EXCLUDED_SELECTORS = ".handwriting-toolbar, .handwriting-rail, .handwritin
 const COVER_SELECTORS = ".tn-dropdown-portal, .dropdown-menu.show, .modal.show";
 
 let plugin: BooxInkPlugin | undefined | null;
+/** Every bridge of an open handwriting note, shown or hidden in another tab. */
+const bridges = new Set<BooxInkBridge>();
+/** The bridge that configures the plugin, which has one region and one pen for the whole app. */
+let owner: BooxInkBridge | undefined;
 
 /**
  * The firmware ink plugin of the mobile app, which the shell registers on an Onyx
@@ -75,9 +79,11 @@ export function getBooxInkPlugin(): BooxInkPlugin | undefined {
  * Keeps `BooxInkPlugin` told where and how the pen writes on a handwriting note: the paper's place,
  * the controls over it, the pen's look, and whether a stroke is what the pen does right now. Each
  * change is sent once per animation frame, and only when something differs from the last one.
+ *
+ * Each open handwriting note has a bridge, hidden tabs included. Only the owner, a bridge whose
+ * paper is shown, configures or stops the plugin; a hidden paper has no size.
  */
 export class BooxInkBridge {
-
 
     private mode: SurfaceMode = "idle";
     private active = false;
@@ -104,6 +110,7 @@ export class BooxInkBridge {
         const { signal } = this.abort;
         document.addEventListener("visibilitychange", () => this.schedule(), { signal });
         window.addEventListener("scroll", () => this.schedule(), { signal, capture: true });
+        bridges.add(this);
     }
 
     /** Sets whether the pen writes: the pen or highlighter is the tool and the note is editable. */
@@ -122,10 +129,15 @@ export class BooxInkBridge {
         this.resizeObserver.disconnect();
         this.coverObserver.disconnect();
         this.abort.abort();
+        bridges.delete(this);
+        if (owner !== this) return;
+        owner = undefined;
         this.plugin.stop().catch((e: unknown) => console.warn("Boox ink: stop failed", e));
+        scheduleOthers(this);
     }
 
-    private schedule() {
+    /** Sends the configuration on the next animation frame, if it changed. */
+    schedule() {
         if (this.frame !== undefined) return;
         this.frame = requestAnimationFrame(() => {
             this.frame = undefined;
@@ -134,13 +146,21 @@ export class BooxInkBridge {
     }
 
     private send() {
+        const paper = toCssRect(this.paper.getBoundingClientRect());
+        const shown = paper.width > 0 && paper.height > 0;
+        if (owner !== this) {
+            if (!shown || isShown(owner)) return;
+            // Another bridge configured the plugin since this one last did.
+            owner = this;
+            this.lastSent = "";
+        }
         const visible = document.visibilityState === "visible";
         const cover = document.querySelector(COVER_SELECTORS);
         const config = buildBooxInkConfig({
-            active: this.active && visible,
+            active: this.active && visible && shown,
             covered: cover !== null,
             mode: this.mode,
-            paper: toCssRect(this.paper.getBoundingClientRect()),
+            paper,
             excluded: collectExcludedRects(this.container, this.surface.boxHost),
             style: this.surface.getPenStyle(),
             dpr: window.devicePixelRatio || 1
@@ -155,8 +175,29 @@ export class BooxInkBridge {
             + ` width=${style.width} color=${style.color} highlighter=${style.highlighter}`);
         this.plugin.configure(config)
             .catch((e: unknown) => console.warn("Boox ink: configure failed", e));
+        if (!shown) {
+            // The firmware is off; a note shown in another tab takes the plugin.
+            owner = undefined;
+            this.lastSent = "";
+            scheduleOthers(this);
+        }
     }
 
+    get isPaperShown() {
+        const rect = this.paper.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0;
+    }
+
+}
+
+function isShown(bridge: BooxInkBridge | undefined) {
+    return bridge?.isPaperShown ?? false;
+}
+
+function scheduleOthers(except: BooxInkBridge) {
+    for (const bridge of bridges) {
+        if (bridge !== except) bridge.schedule();
+    }
 }
 
 interface BooxInkInput {

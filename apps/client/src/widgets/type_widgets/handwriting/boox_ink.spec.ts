@@ -1,6 +1,107 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { buildBooxInkConfig, toHexColor } from "./boox_ink";
+import { type BooxInkConfig, BooxInkBridge, buildBooxInkConfig, toHexColor } from "./boox_ink";
+import type InkSurface from "./ink_surface";
+
+describe("BooxInkBridge", () => {
+    let frames: FrameRequestCallback[];
+
+    beforeEach(() => {
+        frames = [];
+        vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
+        vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    });
+
+    afterEach(() => {
+        vi.unstubAllGlobals();
+        document.body.innerHTML = "";
+    });
+
+    function runFrames() {
+        while (frames.length) {
+            const due = frames;
+            frames = [];
+            for (const frame of due) frame(0);
+        }
+    }
+
+    function createPlugin() {
+        const configured: BooxInkConfig[] = [];
+        return {
+            configured,
+            configure: vi.fn((config: BooxInkConfig) => {
+                configured.push(config);
+                return Promise.resolve();
+            }),
+            refresh: vi.fn(() => Promise.resolve()),
+            stop: vi.fn(() => Promise.resolve())
+        };
+    }
+
+    /** A bridge on a paper whose size `setShown()` switches, as a tab's display does. */
+    function createBridge(plugin: ReturnType<typeof createPlugin>, x: number) {
+        const container = document.createElement("div");
+        const paper = document.createElement("div");
+        container.append(paper);
+        document.body.append(container);
+        let shown = true;
+        paper.getBoundingClientRect = () => (shown ? new DOMRect(x, 0, 500, 700) : new DOMRect(0, 0, 0, 0));
+        const surface = {
+            boxHost: document.createElement("div"),
+            getPenStyle: () => ({ color: "#000000", width: 3, highlighter: false, pressure: true })
+        } as unknown as InkSurface;
+        const bridge = new BooxInkBridge(plugin, container, paper, surface);
+        return {
+            bridge,
+            setShown(value: boolean) {
+                shown = value;
+            }
+        };
+    }
+
+    it("lets only the shown note configure the firmware, and stops it only from that note", () => {
+        const plugin = createPlugin();
+        const first = createBridge(plugin, 10);
+        const second = createBridge(plugin, 20);
+        second.setShown(false);
+
+        // A change both notes see, such as the pen's color, wakes both bridges.
+        first.bridge.update(true);
+        second.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.length).toBeGreaterThan(0);
+        expect(plugin.configured.every((config) => config.limit.width > 0)).toBe(true);
+        expect(plugin.configured.at(-1)?.limit.x).toBe(10);
+
+        // Switching tabs: the note that was shown hides, the other one shows.
+        first.setShown(false);
+        second.setShown(true);
+        first.bridge.update(true);
+        second.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.limit.x).toBe(20);
+        expect(plugin.configured.at(-1)?.enabled).toBe(true);
+
+        // Closing the hidden note leaves the shown note's firmware ink alone.
+        first.bridge.destroy();
+        expect(plugin.stop).not.toHaveBeenCalled();
+        second.bridge.destroy();
+        expect(plugin.stop).toHaveBeenCalledOnce();
+    });
+
+    it("turns the firmware off when its note hides and no other note takes it", () => {
+        const plugin = createPlugin();
+        const only = createBridge(plugin, 10);
+        only.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.enabled).toBe(true);
+
+        only.setShown(false);
+        only.bridge.update(true);
+        runFrames();
+        expect(plugin.configured.at(-1)?.enabled).toBe(false);
+    });
+});
 
 const paper = { x: 10.4, y: 20.6, width: 300.2, height: 400 };
 const style = { color: "#336699", width: 4.5, highlighter: false, pressure: true };
