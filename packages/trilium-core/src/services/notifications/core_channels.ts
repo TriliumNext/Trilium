@@ -1,19 +1,23 @@
 /**
  * @module
  *
- * The host of the core channels of a backend: the registry, and the port of each channel over the
- * notification service and the feed watcher. A port gives the public text alone, and passes the
- * actor of its channel to each press. Its calls are synchronous and run in the transaction of the
- * caller.
+ * The host of the core channels of a backend: the registry, the port of each channel over the
+ * notification service and the feed watcher, and the offer of each alert to the channels that
+ * present alerts. A port gives the public text alone, and passes the actor of its channel to each
+ * press. Its calls are synchronous and run in the transaction of the caller.
  */
 import {
     type ActionOutcome,
     type ActionRef,
+    type AlertBody,
+    type AlertOffer,
+    type AlertPresentation,
     type CoreDismissReason,
     type CoreNotificationChannel,
     type CoreNotificationPort,
     type InvokeOptions,
     NOTIFICATION_MAX_REFS,
+    type NotificationAlert,
     type NotificationClearResult,
     type NotificationDismissResponse,
     type NotificationFeed,
@@ -26,6 +30,7 @@ import {
     type TriliumNotification
 } from "@triliumnext/commons";
 
+import * as cls from "../context.js";
 import { getLog } from "../log.js";
 import { getSql } from "../sql/index.js";
 import { getBackendActions, invokeBackendAction } from "./actions.js";
@@ -60,6 +65,18 @@ export interface BackendNotificationPort extends CoreNotificationPort {
         action: ActionRef | null,
         options?: BackendInvokeOptions
     ): ActionOutcome;
+    /**
+     * Reports that the system showed the alert of the key, whose display the channel claimed.
+     *
+     * @returns false when the channel has no claim of `isShown` on the key, or the claim ended.
+     */
+    confirmAlert(key: string): boolean;
+    /**
+     * Gives back the alert of the key, whose display the channel claimed and did not show.
+     *
+     * @returns false when the channel has no claim of `isShown` on the key, or the claim ended.
+     */
+    releaseAlert(key: string): boolean;
 }
 
 export interface BackendInvokeOptions extends InvokeOptions {
@@ -67,19 +84,64 @@ export interface BackendInvokeOptions extends InvokeOptions {
     nowMs?: number;
 }
 
+/** A core channel of a backend host. */
+export interface BackendNotificationChannel
+    extends CoreNotificationChannel<BackendNotificationPort> {
+    presentAlert?(alert: NotificationAlert, offer: BackendAlertOffer): void | Promise<void>;
+}
+
+/** One channel's turn at an alert on a backend host. */
+export interface BackendAlertOffer extends AlertOffer {
+    /**
+     * When the host counts a claim of `isShown` of this offer as released, in the clock of
+     * `performance.now()`. The channel shows nothing of the claim after it.
+     */
+    readonly settlesAtMs: number;
+}
+
+/** How the claims of `isShown` of one offer ended. */
+export type AlertSettlement =
+    /** A channel confirmed its display. */
+    | { outcome: "shown" }
+    /** Every channel that claimed `isShown` released it, or the time of the claims ran out. */
+    | { outcome: "released"; claimed: AlertPresentation };
+
 /** What the host reads and writes of the notification service. */
 export type HostService = FeedService & Pick<NotificationService,
     "getById" | "setState" | "dismiss" | "markMatching" | "dismissMatching">;
 
 export interface BackendHostDependencies extends FeedWatcherDependencies {
     getService(): HostService;
+    /** Whether sound alerts are on. */
+    isSoundOn(): boolean;
 }
+
+/** A registered channel, and the function that removes it. */
+interface Registration {
+    channel: BackendNotificationChannel;
+    remove: () => void;
+}
+
+/** An offer whose claims of `isShown` have not ended. */
+interface PendingOffer {
+    /** The channels whose claim of `isShown` has not ended. */
+    shownBy: Set<string>;
+    onSettled: (settlement: AlertSettlement) => void;
+    timer: ReturnType<typeof setTimeout>;
+}
+
+/** A claim of `isShown` with neither a confirmation nor a release counts as released after this. */
+const ALERT_CLAIM_MS = 10_000;
+/** A turn at an alert that takes longer is logged. */
+const SLOW_TURN_MS = 50;
 
 export class BackendNotificationHost {
 
     readonly watcher: FeedWatcher;
-    /** The function that removes each registered channel, by its `id`. */
-    private readonly channels = new Map<string, () => void>();
+    /** The registered channels by their `id`, in the order of their registration. */
+    private readonly registrations = new Map<string, Registration>();
+    /** The offers whose claims of `isShown` have not ended, by their key. */
+    private readonly pendingOffers = new Map<string, PendingOffer>();
 
     constructor(private readonly dependencies: BackendHostDependencies) {
         this.watcher = new FeedWatcher(dependencies);
@@ -88,15 +150,15 @@ export class BackendNotificationHost {
     /**
      * Connects a channel at once.
      *
-     * @returns the function that removes it, which ends its subscriptions.
+     * @returns the function that removes it, which ends its subscriptions and releases its claims.
      * @throws Error for a channel whose text scope is not `public`, or whose `id` is taken.
      */
-    register(channel: CoreNotificationChannel<BackendNotificationPort>): () => void {
+    register(channel: BackendNotificationChannel): () => void {
         if (channel.text !== "public") {
             throw new Error(`The core notification channel ${channel.id} asks for private text, `
                 + "which a backend never gives.");
         }
-        if (this.channels.has(channel.id)) {
+        if (this.registrations.has(channel.id)) {
             throw new Error(`The core notification channel ${channel.id} is registered already.`);
         }
 
@@ -114,22 +176,172 @@ export class BackendNotificationHost {
             throw e;
         }
 
-        const remove = () => {
-            if (this.channels.get(channel.id) === remove) {
-                this.channels.delete(channel.id);
+        const registration: Registration = {
+            channel,
+            remove: () => {
+                if (this.registrations.get(channel.id) !== registration) {
+                    return;
+                }
+                this.registrations.delete(channel.id);
                 close();
+                for (const key of [ ...this.pendingOffers.keys() ]) {
+                    this.endClaim(channel.id, key, false);
+                }
                 if (typeof end === "function") {
                     end();
                 }
             }
         };
-        this.channels.set(channel.id, remove);
-        return remove;
+        this.registrations.set(channel.id, registration);
+        return registration.remove;
+    }
+
+    /** Whether a registered channel presents alerts. */
+    hasAlertPresenter() {
+        return this.getPresenters().length > 0;
+    }
+
+    /**
+     * Gives each channel that presents alerts one synchronous turn, by rank, highest first. When a
+     * channel claims `isShown`, `onSettled` runs once, when the claims of `isShown` end.
+     *
+     * @param key names the alert; an earlier offer of the key that has not ended is released.
+     * @param read reads the alert before each turn. The offer ends when it gives `null`.
+     * @returns what the channels claimed, merged; `{}` when no channel claimed.
+     */
+    offerAlert(
+        key: string,
+        read: () => AlertBody | null,
+        onSettled: (settlement: AlertSettlement) => void
+    ): AlertPresentation {
+        const presenters = this.getPresenters();
+        if (presenters.length === 0) {
+            return {};
+        }
+
+        this.settle(key, released());
+        const isSilent = this.dependencies.isSilent();
+        const isSoundOn = this.dependencies.isSoundOn();
+        const settlesAtMs = performance.now() + ALERT_CLAIM_MS;
+        const shownBy = new Set<string>();
+        let claimed: AlertPresentation = {};
+        for (const channel of presenters) {
+            if (this.registrations.get(channel.id)?.channel !== channel) {
+                continue;
+            }
+            const body = read();
+            if (!body) {
+                break;
+            }
+            const claim = this.runTurn(channel, { ...body, key, isSilent, isSoundOn }, claimed,
+                settlesAtMs);
+            if (claim) {
+                claimed = {
+                    isShown: !!claimed.isShown || claim.isShown,
+                    isSounded: !!claimed.isSounded || claim.isSounded
+                };
+                if (claim.isShown) {
+                    shownBy.add(channel.id);
+                }
+            }
+        }
+        if (shownBy.size > 0) {
+            const timer = setTimeout(() => this.settle(key, released()), ALERT_CLAIM_MS);
+            this.pendingOffers.set(key, { shownBy, onSettled, timer });
+        }
+        return claimed;
+    }
+
+    /** The registered channels that present alerts, by rank, highest first. */
+    private getPresenters() {
+        return [ ...this.registrations.values() ]
+            .map(({ channel }) => channel)
+            .filter(({ presentAlert }) => presentAlert)
+            .sort((a, b) => (b.alertRank ?? 0) - (a.alertRank ?? 0));
+    }
+
+    /**
+     * One channel's turn at an alert. It ends at the claim, or when `presentAlert()` returns or
+     * throws. A promise that it returns is not awaited.
+     *
+     * @returns what the channel claimed, or `null`.
+     */
+    private runTurn(
+        channel: BackendNotificationChannel,
+        alert: NotificationAlert,
+        earlier: AlertPresentation,
+        settlesAtMs: number
+    ): Required<AlertPresentation> | null {
+        const controller = new AbortController();
+        let claimed: Required<AlertPresentation> | null = null;
+        const offer: BackendAlertOffer = {
+            earlier: { ...earlier },
+            signal: controller.signal,
+            settlesAtMs,
+            claim: (presentation) => {
+                if (controller.signal.aborted) {
+                    return false;
+                }
+                claimed = { isShown: !!presentation.isShown, isSounded: !!presentation.isSounded };
+                controller.abort();
+                return true;
+            }
+        };
+
+        const startedMs = performance.now();
+        try {
+            const presented = channel.presentAlert?.(alert, offer);
+            if (presented instanceof Promise) {
+                presented.catch((e: unknown) => reportAlertFailure(channel.id, e));
+            }
+        } catch (e) {
+            reportAlertFailure(channel.id, e);
+        }
+        controller.abort();
+        const elapsedMs = performance.now() - startedMs;
+        if (elapsedMs > SLOW_TURN_MS) {
+            getLog().info(`The core notification channel ${channel.id} took `
+                + `${Math.round(elapsedMs)} ms to present an alert.`);
+        }
+        return claimed;
+    }
+
+    /** Ends the claim of `isShown` of a channel on a key. False when it has none. */
+    private endClaim(channelId: string, key: string, isConfirmed: boolean) {
+        const pending = this.pendingOffers.get(key);
+        if (!pending?.shownBy.has(channelId)) {
+            return false;
+        }
+
+        pending.shownBy.delete(channelId);
+        if (isConfirmed) {
+            this.settle(key, { outcome: "shown" });
+        } else if (pending.shownBy.size === 0) {
+            this.settle(key, released());
+        }
+        return true;
+    }
+
+    /** Ends the pending offer of a key, if there is one, and calls its `onSettled`. */
+    private settle(key: string, settlement: AlertSettlement) {
+        const pending = this.pendingOffers.get(key);
+        if (!pending) {
+            return;
+        }
+
+        this.pendingOffers.delete(key);
+        clearTimeout(pending.timer);
+        try {
+            cls.init(() => pending.onSettled(settlement));
+        } catch (e) {
+            getLog().error("An alert of the core notification channels failed to settle: "
+                + `${getNotificationErrorCode(e)}.`);
+        }
     }
 
     /** The port of a channel. `subscriptions` gets the end of each subscription that it makes. */
     private createPort(
-        channel: CoreNotificationChannel<BackendNotificationPort>,
+        channel: BackendNotificationChannel,
         subscriptions: Set<() => void>
     ): BackendNotificationPort {
         const service = () => this.dependencies.getService();
@@ -168,10 +380,26 @@ export class BackendNotificationHost {
                 invokeBackendAction(target, action, {
                     input, actor: channel.actor, channelId: channel.id, nowMs,
                     find: (id) => service().getById(id, { isPublicOnly: true, nowMs })
-                })
+                }),
+            confirmAlert: (key) => this.endClaim(channel.id, key, true),
+            releaseAlert: (key) => this.endClaim(channel.id, key, false)
         };
     }
 
+}
+
+/**
+ * The end of claims of `isShown` that were released. The second offer never rings: at the first,
+ * either the panel rang or a channel claimed the sound.
+ */
+function released(): AlertSettlement {
+    return { outcome: "released", claimed: { isSounded: true } };
+}
+
+/** Logs a channel that failed at an alert, by the channel and a code. */
+function reportAlertFailure(channelId: string, error: unknown) {
+    getLog().error(`The core notification channel ${channelId} failed to present an alert: `
+        + `${getNotificationErrorCode(error)}.`);
 }
 
 /**

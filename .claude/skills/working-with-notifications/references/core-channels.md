@@ -78,7 +78,7 @@ note only for a notification that is not sensitive and a note that is known to b
 | `dismissMatching(filter, reach?)` | waits for the whole view, reloads after a dismissal (for the full warning) | the service's `dismissMatching()` |
 | `getActions(n)` | the notification's own actions while a window handler runs them | the same for a backend handler |
 | `invoke(target, action, options?)` | promise of an `ActionOutcome` | the outcome at once; `nowMs` in the options |
-| more | `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })` |
+| more | `whenComplete()`, `describe()`, `hasDefaultAction()`, `hasHandler()`, `setSilent()`, `getHandlerNames()` | `getView({ nowMs })`, `find(id, { nowMs })`, `wakeIfDue({ nowMs, monotonicMs })`, `confirmAlert(key)`, `releaseAlert(key)` |
 
 - **Refs are read once.** A `Set` or a generator serves; a later change of it does not count.
 - **Any number of refs.** Each host splits them into the batches of its transport.
@@ -143,11 +143,11 @@ The watcher keeps one read of the stored view per stamp (`getViewStamp()`), read
 
 ## Alerts
 
-The backend still decides which generation gets an alert (`isAlertDue()`), and sends
-`notification-alert` and `reminder-summary` to every window. A window's host waits up to 5 s for
-the generation to reach its store, drops it when not pending, then offers the alert to its
-channels one turn each, by `alertRank`, highest first (registration order within a rank). Alerts
-are not offered to backend channels yet.
+The backend decides which generation gets an alert (`isAlertDue()`). It offers the alert to its
+own channels that present alerts first (below), then sends `notification-alert` or
+`reminder-summary` to every window, with what they claimed in `claimed`. A window's host waits up
+to 5 s for the generation to reach its store, drops it when not pending, then offers the alert to
+its channels one turn each, by `alertRank`, highest first (registration order within a rank).
 
 ```ts
 presentAlert(alert, offer) {
@@ -177,6 +177,33 @@ presentAlert(alert, offer) {
 The panel claims at the start of its turn: the toast unless an earlier channel claimed `isShown`,
 the ring unless one claimed `isSounded` (`AlertClaims` then picks the tab that rings, which reads
 Silent again before it plays and shakes the bell either way).
+
+### Alerts of a backend channel
+
+`BackendNotificationHost.offerAlert()` gives each backend channel with `presentAlert()` one turn,
+by rank, before the message goes to the windows. Without such a channel it reads nothing and
+returns `{}`, so the message is the same as before.
+
+- **A turn is synchronous.** It ends at the claim, or when `presentAlert()` returns or throws; a
+  promise that it returns is not awaited. The host reads the alert from the public view before
+  each turn and ends the offer once the generation is gone or no longer pending. A throw is logged
+  by the channel's ID, and so is a turn over 50 ms.
+- **A claim of `isShown` ends once.** The channel calls `port.confirmAlert(key)` when the system
+  showed it and `port.releaseAlert(key)` when it did not. Neither within 10 s counts as released.
+  Both return false for a key that the channel did not claim or whose claim ended: after a false
+  `confirmAlert()`, the windows showed the toast, so the channel closes what it showed.
+- **`offer.settlesAtMs`** (`BackendAlertOffer`) is the end of those 10 s on the clock of
+  `performance.now()`. The channel shows nothing of the claim after it.
+- **A release sends the alert again**, with `isReoffer: true` and `claimed: { isSounded: true }`:
+  the first offer rang already. Removing a channel releases its claims, and a new offer of a key
+  releases the one that is pending.
+- **`claimed` binds the windows of the desktop application** (`isBoundByBackendClaims()`, which
+  reads `isElectron()`): their host starts `earlier` from it. Any other window starts from nothing,
+  and drops a second offer of a key that it offered within ten minutes.
+- **The gate of the producer** hears `onAlertPending()` at a claim of `isShown`, then `onAlerted()`
+  or `onAlertDropped()` at its end (producers.md). The summary of the reminders takes the same
+  path in `ReminderAnnouncements.announce()`, and runs without a client while a backend channel
+  presents alerts (`hasAlertPresenter()`).
 
 ## Presses
 
@@ -240,6 +267,10 @@ toast uses it; a surface not drawn by the panel's components does too.
   with `commit()`, `changeTransients()`, `emitEntityEvent()`); `core_channels.spec.ts` registers
   channels with a `BackendNotificationHost` over the real service. Both run on the server and the
   standalone runners.
+- **The alerts of a backend**: `createAlertHost()` and `presenter()` of `core_channels.spec.ts`
+  build a host of the spec's own and offer to it directly; `makeAlertHost()` of `service.spec.ts`
+  gives a private service a host, for the messages and the calls of the gate; `startInstance()` of
+  `reminders/summary.spec.ts` adds a channel whose `claim` the test sets, for the reservations.
 - **The long poll**: `notification_waits.spec.ts` runs the real host and watcher on the fake
   service it builds, so the access checks, the 500 of a failed read and the deadlines run through
   the port.

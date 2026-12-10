@@ -1,5 +1,5 @@
 import type {
-    CoreChannelActor, NotificationFeedChange, TriliumNotification
+    AlertBody, CoreChannelActor, NotificationAlert, NotificationFeedChange, TriliumNotification
 } from "@triliumnext/commons";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -13,8 +13,12 @@ import { getLog } from "../log.js";
 import optionService from "../options.js";
 import protectedSessionService from "../protected_session.js";
 import { getSql } from "../sql/index.js";
+import ws from "../ws.js";
 import { type BackendActionRequest, registerActionHandler } from "./actions.js";
-import type { BackendNotificationPort } from "./core_channels.js";
+import {
+    type AlertSettlement, type BackendAlertOffer, type BackendHostDependencies,
+    BackendNotificationHost, type BackendNotificationPort
+} from "./core_channels.js";
 import {
     getBackendNotificationHost, getNotificationService, registerCoreChannel
 } from "./index.js";
@@ -30,6 +34,7 @@ const BUILT_IN: NotificationProducer = { kind: "built-in", name: "trilium:spec" 
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
 const ALL = { id: "apply", caption: "Apply all" };
 const ONE = { id: "apply", caption: "Apply one" };
+const SUMMARY: AlertBody = { kind: "summary", category: "reminder", count: 2 };
 
 const pressed = vi.fn((request: BackendActionRequest) =>
     ({ outcome: "handled" as const, result: request.action.caption }));
@@ -317,6 +322,246 @@ describe("a press through a backend port", () => {
             .toThrow("specHandlerFailure");
     });
 });
+
+describe("the alerts of a backend", () => {
+    it("give each channel that presents alerts one turn by rank, told what the earlier ones "
+        + "claimed", async () => {
+        const host = createAlertHost();
+        const errors = vi.spyOn(getLog(), "error");
+        const infos = vi.spyOn(getLog(), "info");
+        const order: string[] = [];
+        const kept: BackendAlertOffer[] = [];
+        // Registered first, ranked last.
+        const low = presenter(host, "spec:low", 0, () => {
+            order.push("low");
+        });
+        presenter(host, "spec:thrower", 50, () => {
+            order.push("thrower");
+            throw new Error("specPresentFailure");
+        });
+        const slow = presenter(host, "spec:slow", 50, (_alert, offer) => {
+            order.push("slow");
+            vi.advanceTimersByTime(60);
+            offer.claim({ isSounded: true });
+        });
+        presenter(host, "spec:device", 100, async (_alert, offer) => {
+            order.push("device");
+            expect(offer.claim({ isShown: true })).toBe(true);
+            expect(offer.claim({ isSounded: true })).toBe(false);
+            kept.push(offer);
+            throw new Error("specDisplayFailure");
+        });
+        removers.push(host.register(channel("program")));
+
+        const read = vi.fn(() => SUMMARY);
+        vi.advanceTimersByTime(SECOND);
+        const startedMs = performance.now();
+        expect(startedMs).toBeGreaterThan(0);
+        expect(host.offerAlert("spec-key", read, () => {}))
+            .toEqual({ isShown: true, isSounded: true });
+        expect(order).toEqual([ "device", "thrower", "slow", "low" ]);
+        expect(read).toHaveBeenCalledTimes(4);
+        expect(low.offers[0].alert)
+            .toEqual({ ...SUMMARY, key: "spec-key", isSilent: true, isSoundOn: false });
+        expect(slow.offers[0].offer.earlier).toEqual({ isShown: true, isSounded: false });
+        expect(low.offers[0].offer.earlier).toEqual({ isShown: true, isSounded: true });
+        expect(low.offers[0].offer.settlesAtMs).toBe(startedMs + 10 * SECOND);
+
+        // After its turn, a channel claims nothing more, whether it claimed or not.
+        for (const offer of [ kept[0], low.offers[0].offer ]) {
+            expect(offer.claim({ isShown: true })).toBe(false);
+            expect(offer.signal.aborted).toBe(true);
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(errors.mock.calls).toEqual([
+            [ "The core notification channel spec:thrower failed to present an alert: internal." ],
+            [ "The core notification channel spec:device failed to present an alert: internal." ]
+        ]);
+        expect(infos.mock.calls).toEqual([
+            [ "The core notification channel spec:slow took 60 ms to present an alert." ]
+        ]);
+    });
+
+    it("settle an offer once: at a confirmation, at the last release, or after ten seconds", () => {
+        const host = createAlertHost();
+        const first = presenter(host, "spec:first", 20, claimShown);
+        const second = presenter(host, "spec:second", 10, claimShown);
+        const sound = presenter(host, "spec:sound", 0, (_alert, offer) => {
+            offer.claim({ isSounded: true });
+        });
+        const settled: [ string, AlertSettlement ][] = [];
+        const offerKey = (key: string) =>
+            host.offerAlert(key, () => SUMMARY, (settlement) => settled.push([ key, settlement ]));
+
+        offerKey("spec-confirmed");
+        expect(first.port.confirmAlert("spec-confirmed")).toBe(true);
+        expect(second.port.releaseAlert("spec-confirmed")).toBe(false);
+        expect(first.port.confirmAlert("spec-confirmed")).toBe(false);
+
+        offerKey("spec-released");
+        expect(first.port.releaseAlert("spec-released")).toBe(true);
+        expect(first.port.releaseAlert("spec-released")).toBe(false);
+        expect(first.port.confirmAlert("spec-released")).toBe(false);
+        expect(sound.port.releaseAlert("spec-released")).toBe(false);
+        expect(settled).toHaveLength(1);
+        expect(second.port.releaseAlert("spec-released")).toBe(true);
+        expect(second.port.confirmAlert("spec-released")).toBe(false);
+
+        offerKey("spec-expired");
+        vi.advanceTimersByTime(10 * SECOND - 1);
+        expect(settled).toHaveLength(2);
+        vi.advanceTimersByTime(1);
+        expect(first.port.confirmAlert("spec-expired")).toBe(false);
+        expect(first.port.releaseAlert("spec-unknown")).toBe(false);
+
+        // An offer that no channel claims to show does not settle.
+        sound.remove();
+        first.remove();
+        second.remove();
+        presenter(host, "spec:silent", 0, (_alert, offer) => {
+            offer.claim({ isSounded: true });
+        });
+        offerKey("spec-sounded");
+        vi.advanceTimersByTime(10 * SECOND);
+
+        expect(settled).toEqual([
+            [ "spec-confirmed", { outcome: "shown" } ],
+            [ "spec-released", { outcome: "released", claimed: { isSounded: true } } ],
+            [ "spec-expired", { outcome: "released", claimed: { isSounded: true } } ]
+        ]);
+    });
+
+    it("release the claims of a removed channel and of an earlier offer of the key, and log a "
+        + "settlement that fails", () => {
+        const host = createAlertHost();
+        const errors = vi.spyOn(getLog(), "error");
+        const first = presenter(host, "spec:first", 20, claimShown);
+        const second = presenter(host, "spec:second", 10, claimShown);
+        const settled: string[] = [];
+        host.offerAlert("spec-removed", () => SUMMARY, ({ outcome }) => settled.push(outcome));
+        first.remove();
+        expect(settled).toEqual([]);
+        second.remove();
+        expect(settled).toEqual([ "released" ]);
+
+        const third = presenter(host, "spec:third", 0, claimShown);
+        host.offerAlert("spec-again", () => SUMMARY, () => {
+            throw new Error("specSettleFailure");
+        });
+        host.offerAlert("spec-again", () => SUMMARY, ({ outcome }) => settled.push(outcome));
+        expect(errors).toHaveBeenCalledExactlyOnceWith(
+            "An alert of the core notification channels failed to settle: internal.");
+        expect(third.port.confirmAlert("spec-again")).toBe(true);
+        expect(settled).toEqual([ "released", "shown" ]);
+    });
+
+    it("read nothing without a channel that presents alerts, skip a channel removed during the "
+        + "offer, rank one without a rank as 0, and end the offer once the alert is gone", () => {
+        const isSoundOn = vi.fn(() => true);
+        const host = createAlertHost({ isSoundOn });
+        const read = vi.fn((): AlertBody | null => SUMMARY);
+        removers.push(host.register(channel("user")));
+        expect(host.hasAlertPresenter()).toBe(false);
+        expect(host.offerAlert("spec-unread", read, () => {})).toEqual({});
+        expect(read).not.toHaveBeenCalled();
+        expect(isSoundOn).not.toHaveBeenCalled();
+
+        const order: string[] = [];
+        let removeLater = () => {};
+        presenter(host, "spec:remover", 30, () => {
+            order.push("remover");
+            removeLater();
+        });
+        removeLater = presenter(host, "spec:removed", 20, () => {
+            order.push("removed");
+        }).remove;
+        presenter(host, "spec:unranked", undefined, () => {
+            order.push("unranked");
+        });
+        presenter(host, "spec:reader", 10, () => {
+            order.push("reader");
+        });
+        presenter(host, "spec:below", -1, () => {
+            order.push("below");
+        });
+        expect(host.hasAlertPresenter()).toBe(true);
+        expect(host.offerAlert("spec-ranked", read, () => {})).toEqual({});
+        expect(order).toEqual([ "remover", "reader", "unranked", "below" ]);
+
+        // The alert is gone after the turn of the reader.
+        order.length = 0;
+        read.mockImplementation(() => (order.includes("reader") ? null : SUMMARY));
+        expect(host.offerAlert("spec-gone", read, () => {})).toEqual({});
+        expect(order).toEqual([ "remover", "reader" ]);
+    });
+
+    it("reach the channels of this database from its alerts, with the public text alone", () => {
+        const send = vi.spyOn(ws, "sendMessageToAllClients");
+        protectedSessionService.setDataKey(DATA_KEY);
+        const device = presenter(getBackendNotificationHost(), "spec:device", 100, claimShown);
+        const isSilent = cls.init(() => optionService.getOption("notificationsSilent")) === "true";
+        const isSoundOn = cls.init(() =>
+            optionService.getOption("notificationSoundEnabled")) === "true";
+        const shown = raise({
+            id: "spec-private", title: undefined, protectedTitle: "specPrivateTitle",
+            protectedDescription: "specPrivateDescription", attentionLevel: "high"
+        });
+        vi.advanceTimersByTime(0);
+
+        expect(device.offers).toHaveLength(1);
+        expect(device.offers[0].alert).toMatchObject({
+            kind: "notification", key: shown.notificationId, isSilent, isSoundOn,
+            notification: { notificationId: shown.notificationId, sensitive: true }
+        });
+        expect(JSON.stringify(device.offers[0].alert)).not.toContain("specPrivate");
+        expect(send).toHaveBeenCalledWith({
+            type: "notification-alert", notificationId: shown.notificationId,
+            claimed: { isShown: true, isSounded: false }
+        });
+    });
+});
+
+/**
+ * A host of its own over the service of this database, by default a silent device with sound
+ * alerts off. The alerts of the service do not reach it.
+ */
+function createAlertHost(dependencies: Partial<BackendHostDependencies> = {}) {
+    return new BackendNotificationHost({
+        getService: () => getNotificationService(),
+        isSilent: () => true,
+        isSoundOn: () => false,
+        getEtapiTokenName: () => null,
+        subscribeToEntityEvents: () => {},
+        ...dependencies
+    });
+}
+
+/** Registers a channel that presents alerts as `present` does, removed after the test. */
+function presenter(
+    host: BackendNotificationHost,
+    id: string,
+    alertRank: number | undefined,
+    present: (alert: NotificationAlert, offer: BackendAlertOffer) => void | Promise<void>
+) {
+    const ports: BackendNotificationPort[] = [];
+    const offers: { alert: NotificationAlert; offer: BackendAlertOffer }[] = [];
+    const remove = host.register({
+        id, actor: "user", text: "public", alertRank,
+        connect: (port) => {
+            ports.push(port);
+        },
+        presentAlert(alert, offer) {
+            offers.push({ alert, offer });
+            return present(alert, offer);
+        }
+    });
+    removers.push(remove);
+    return { port: ports[0], offers, remove };
+}
+
+function claimShown(_alert: NotificationAlert, offer: BackendAlertOffer) {
+    offer.claim({ isShown: true });
+}
 
 /** A channel of the actor, named after it. */
 function channel(actor: CoreChannelActor) {

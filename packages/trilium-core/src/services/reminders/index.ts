@@ -47,7 +47,9 @@ export function initReminders() {
     getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
         isHeld: (notification) => isCardHeld(notification),
         isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
-        onAlerted: (notification) => service?.onAlerted(notification)
+        onAlerted: (notification) => service?.onAlerted(notification),
+        onAlertPending: (notification) => service?.onAlertPending(notification),
+        onAlertDropped: (notification) => service?.onAlertDropped(notification)
     });
     registerActionHandler(REMINDER_HANDLER, answerPress);
 }

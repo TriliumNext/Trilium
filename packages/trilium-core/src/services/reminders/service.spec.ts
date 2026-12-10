@@ -1,4 +1,6 @@
 import {
+    type AlertPresentation,
+    type NotificationAlert,
     REMINDER_PRODUCER_NAME,
     type WebSocketMessage
 } from "@triliumnext/commons";
@@ -16,6 +18,9 @@ import { getReminderGenerations } from "../../test/reminder_cards.js";
 import cloning from "../cloning.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
+import {
+    BackendNotificationHost, type BackendNotificationPort
+} from "../notifications/core_channels.js";
 import {
     formatUtcDateTime,
     getNotificationId,
@@ -974,6 +979,48 @@ describe("the summary alert", () => {
         getContext().init(() => service.requestSummary());
         expect(summaries().map(({ count }) => count)).toEqual([ 1 ]);
     });
+
+    it("is offered to a core channel of the backend without a client, and recorded once shown",
+        () => {
+            clients = 0;
+            const device = presentAlerts({});
+            const first = createNote("First", "2026-12-14 07:00");
+            start();
+            // Nothing claims it, and no client is connected: nothing is sent or recorded.
+            expect(device.offered)
+                .toEqual([ expect.objectContaining({ kind: "summary", count: 1 }) ]);
+            expect(summaries()).toEqual([]);
+
+            device.claim = { isShown: true };
+            getContext().init(() => service.requestSummary());
+            const [ summary ] = summaries();
+            expect(summary)
+                .toMatchObject({ count: 1, claimed: { isShown: true, isSounded: false } });
+            expect(announced.size).toBe(0);
+            expect(device.port.confirmAlert(summary.id)).toBe(true);
+            expect(announced).toEqual(new Set(cardsOf(first).map(({ notificationId }) =>
+                notificationId)));
+        });
+
+    it("leaves out a card while a core channel of the backend shows its alert, and counts it "
+        + "once the channel gives it back", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        const device = presentAlerts({ isShown: true });
+        moveTo(DUE);
+        vi.advanceTimersByTime(0);
+        const [ card ] = cardsOf(note);
+        expect(service.isAnnounced(card)).toBe(true);
+        getContext().init(() => service.requestSummary());
+        expect(summaries()).toEqual([]);
+
+        expect(device.port.releaseAlert(card.notificationId)).toBe(true);
+        expect(service.isAnnounced(card)).toBe(false);
+        device.claim = {};
+        getContext().init(() => service.requestSummary());
+        expect(summaries().map(({ count }) => count)).toEqual([ 1 ]);
+        expect(announced).toEqual(new Set([ card.notificationId ]));
+    });
 });
 
 describe("the options", () => {
@@ -1429,5 +1476,34 @@ function alerts() {
 
 function summaries() {
     return sent.flatMap((message) => message.type === "reminder-summary" ? [ message ] : []);
+}
+
+/**
+ * Registers a core channel of the backend that claims `claim` of each alert, and gives the alerts
+ * that it was offered. The test can change `claim`.
+ */
+function presentAlerts(claim: AlertPresentation) {
+    const host = new BackendNotificationHost({
+        getService: () => notificationService,
+        isSilent: () => false,
+        isSoundOn: () => true,
+        getEtapiTokenName: () => null,
+        subscribeToEntityEvents: () => {}
+    });
+    const ports: BackendNotificationPort[] = [];
+    const offered: NotificationAlert[] = [];
+    host.register({
+        id: "spec:device", actor: "user", text: "public", alertRank: 100,
+        connect: (port) => {
+            ports.push(port);
+        },
+        presentAlert: (alert, offer) => {
+            offered.push(alert);
+            offer.claim(device.claim);
+        }
+    });
+    notificationService.setAlertHost(host);
+    const device = { claim, offered, port: ports[0] };
+    return device;
 }
 

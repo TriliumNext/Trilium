@@ -110,6 +110,8 @@ describe("the service of the database", () => {
         expect(register.mock.lastCall?.[0]).toBe(REMINDER_PRODUCER_NAME);
         expect(gate?.isAnnounced?.(card)).toBe(false);
         gate?.onAlerted?.(card);
+        gate?.onAlertPending?.(card);
+        gate?.onAlertDropped?.(card);
 
         const service = fakeService();
         setReminderService(service as unknown as ReminderService);
@@ -117,6 +119,10 @@ describe("the service of the database", () => {
         expect(service.isAnnounced).toHaveBeenCalledWith(card);
         gate?.onAlerted?.(card);
         expect(service.onAlerted).toHaveBeenCalledWith(card);
+        gate?.onAlertPending?.(card);
+        expect(service.onAlertPending).toHaveBeenCalledWith(card);
+        gate?.onAlertDropped?.(card);
+        expect(service.onAlertDropped).toHaveBeenCalledWith(card);
     });
 
     it("hands the service the local writes, the entity events and a converged sync", () => {
@@ -168,6 +174,8 @@ function fakeService() {
         isHeld: vi.fn(() => false),
         isAnnounced: vi.fn(() => true),
         onAlerted: vi.fn(),
+        onAlertPending: vi.fn(),
+        onAlertDropped: vi.fn(),
         stop: vi.fn(),
         onLocalAttributeWrite: vi.fn(),
         onLocalEntityChange: vi.fn(),
