@@ -96,6 +96,40 @@ public class BooxInkControllerTest {
     }
 
     @Test
+    public void turnsRawDrawingOffAtOnceWhenThePageDisablesItWithThePenDown() {
+        controller.configure(config("#111111", true));
+        firmware.take();
+
+        // A pan with the pen's button: the firmware sees a pen-down before the page disables it.
+        controller.penDown();
+        controller.configure(config("#222222", false));
+        assertEquals(Arrays.asList("off"), firmware.take());
+        // A configuration that enables it again waits for the pen to lift.
+        controller.configure(config("#333333", true));
+        assertEquals(Arrays.asList(), firmware.take());
+
+        controller.penUp();
+        assertEquals(Arrays.asList("off", "apply ff333333", "on"), firmware.take());
+    }
+
+    @Test
+    public void keepsRawDrawingOffUntilThePenLiftsWhenAHandoffEndsDuringAStroke() {
+        controller.configure(config("#111111", true));
+        controller.handOff(new Box(0, 0, 5, 5), 100, 100);
+        firmware.take();
+
+        controller.penDown();
+        firmware.runTasks();
+        assertEquals(Arrays.asList(), firmware.take());
+
+        controller.penUp();
+        assertEquals(Arrays.asList("on"), firmware.take());
+        controller.penDown();
+        controller.penUp();
+        assertEquals(Arrays.asList(), firmware.take());
+    }
+
+    @Test
     public void handsOffToThePageByPausingRawDrawingAroundARepaint() {
         controller.handOff(new Box(10, 10, 20, 20), 100, 100);
         assertEquals("nothing to hand off before the first configuration", Arrays.asList(), firmware.take());
