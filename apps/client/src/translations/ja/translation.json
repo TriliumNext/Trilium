@@ -1744,7 +1744,10 @@
     "reminder_state": "ノートのリマインダーを スヌーズしたか解除したかを記録します。Trilium によって管理されます。",
     "reminder_activated": "ノートのリマインダーを無効にしていた要因が解除された日時を記録します。これにより、すでに過ぎている日時の通知が発生しないようにします。Trilium によって管理されます。",
     "reminder_mark": "ノートのリマインダーを変更前に確認済みとして既に記録しています。そのため、再び条件に当てはまっても再通知されません。これは Trilium よって管理されています。",
-    "always_light": "ダークテーマでもノートの内容を明るい色で表示し、ウィンドウのその他の部分はダークのまま維持します。キャンバスノート、スプレッドシートノート、手書きノートに適用されます。"
+    "always_light": "ダークテーマでもノートの内容を明るい色で表示し、ウィンドウのその他の部分はダークのまま維持します。キャンバスノート、スプレッドシートノート、手書きノートに適用されます。",
+    "reminder_notify_before_start": "開始通知のタイミング: 開始時刻ちょうどなら <code>on</code>、事前通知なら <code>1d</code> や <code>1h30m</code> のように時間を指定、通知しない場合は <code>off</code>。この名前のラベルを追加するごとに通知が1 件追加されます。",
+    "reminder_notify_before_end": "予定の終了通知の追加: 終了時刻ちょうどなら <code>on</code>、事前通知なら <code>10m</code> のように指定します。<code>off</code> にすると、ノートが継承している通知を無効にします。",
+    "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -3405,19 +3408,23 @@
     "reminder_minutes_one": "{{count}} minute",
     "reminder_minutes_other": "{{count}} 分",
     "reminder_two_parts": "{{first}}、{{second}}",
-    "reminder_before": "{{duration}} 前",
+    "reminder_before": "開始の {{duration}} 前",
     "reminder_at_start": "開始時",
     "reminder_follows_event": "イベントに合わせて移動",
     "reminder_also_turns_on": "同時に有効になるリマインダー: {{reminders}}",
     "reminder_notifies": "通知時刻: {{time}}",
-    "reminder_notifies_calculated": "日付と事前通知のタイミングから算出されます。その間に時計の時刻が変更された場合（サマータイムなど）、通知が 1 時間早まったり遅れたりすることがあります。",
+    "reminder_notifies_calculated": "予定の日時と事前通知の指定時間から計算されます。その間にサマータイム等で時刻が変更された場合、通知が 1 時間早まったり遅れたりすることがあります。",
     "reminder_snoozed_until": "{{time}} までスヌーズ中",
     "reminder_new_date": "新しい日付: {{date}}",
     "reminder_outlook_waiting": "通知はすでに待機中です。",
     "reminder_outlook_dismissed": "表示されません: この日付の通知はすでに解除されています。",
     "reminder_outlook_past": "表示されません: 指定時刻を過ぎています。",
     "reminder_outlook_reminders_off": "リマインダー通知がオフの間は表示されません。",
-    "reminder_outlook_no_time_zone": "リマインダーのタイムゾーンが設定されるまで表示されません。"
+    "reminder_outlook_no_time_zone": "リマインダーのタイムゾーンが設定されるまで表示されません。",
+    "reminder_at_end": "終了時",
+    "reminder_before_end": "終了の {{duration}} 前",
+    "reminder_priority_low": "低 優先度",
+    "reminder_priority_high": "高 優先度"
   },
   "sidebar_chat": {
     "title": "AI チャット",
