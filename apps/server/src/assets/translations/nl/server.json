@@ -383,7 +383,7 @@
     "other-page": "Enkel het systeem deel-menu kan inhoud versturen naar dit adres."
   },
   "llm_providers": {
-    "flatpak_sandbox": "Trilium werkt als een Flatpak, het kan bijgevolg geen programmes starten buiten de Flatpak sandbox, zoals {{- cli}}. Om dit te wijzigen {{- cli}}:\n\n1. Installeer Trilium op deze computer en log in vanaf de terminal.\n2. Laat Trilium toe programmas te starten buiten de sandbox door dit in een terminal uit te voeren:\n\n{{- grantCommand}}\n\n3. Herstart Trilium.\n\nDit geeft Trilium dezelfde toegang tot jouw computer alsof het geinstallerd werd zonder Flatpak. Om dit terug te draaien, voor je het volgende uit:\n\n{{- revokeCommand}}"
+    "flatpak_sandbox": "Trilium werkt als een Flatpak, het kan bijgevolg geen programmes starten buiten de Flatpak sandbox, zoals {{- cli}}. Om {{- cli}} te gebruiken:\n\n1. Installeer het op deze computer en log er vanaf de terminal in.\n2. Laat Trilium toe programmas te starten buiten de sandbox door dit in een terminal uit te voeren:\n\n{{- grantCommand}}\n\n3. Herstart Trilium.\n\nDit geeft Trilium dezelfde toegang tot jouw computer alsof het geinstallerd werd zonder Flatpak. Om dit terug te draaien, voer je het volgende uit:\n\n{{- revokeCommand}}"
   },
   "open_custom": {
     "choose_application": "Kies een toepassing om het bestand met te openen.",

@@ -473,7 +473,7 @@
   },
   "password": {
     "incorrect": "你输入的密码不正确。",
-    "change-data-key-unreadable": "此知识库没有密码，因此无法通过网络解锁设置。请重启 Trilium 以返回应用。",
+    "change-data-key-unreadable": "无法读取受保护笔记的密钥，因此密码未更改。",
     "restore-refused": "此知识库的密码已被移除。请输入它原来的密码。",
     "session-data-key-unreadable": "密码正确，但无法读取受保护笔记的密钥。"
   },

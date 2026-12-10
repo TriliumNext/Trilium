@@ -248,7 +248,7 @@
     "format_csv_name": "CSV",
     "csv_tooltip": "Een werkboek met meerdere bladen bewaren als een ZIP archief of een enkel CSV bestand per blad.",
     "docx_tooltip": "Opent in Word, Google Docs en LibreOffice, behoudt de kleuren, tabellen, lijsten en afbeeldingen. Diagrammen en ingebedde nota's worden weggelaten.",
-    "format_docx_name": "Woord"
+    "format_docx_name": "Word"
   },
   "help": {
     "title": "Cheatsheet",
@@ -624,12 +624,12 @@
     "share": "<p>Hier vind je alle gedeelde Notes.</p>",
     "system_state": "<p>Dit is een ingebouwde taakstatus die niet kan worden bewerkt of verwijderd.</p><p>Je kunt alleen de positie wijzigen. Die bepaalt de volgorde in de checkbox-werkbalk en bij het doorlopen van de statussen met het toetsenbord.</p>",
     "launchbar_intro": "<p>Welkom in de Launchbar configuratie.</p><p>Je kan hier de volgende akties uitvoeren:</p><ul><li>Verplaats beschikbare launchers naar de verschillende lijsten (door ze in de launchbar te plaatsen) door ze te verslepen</li><li>Verplaats zichtbare launchers naar beschikbare lijst (verberg deze in de launchbar) door ze te verslepen</li><li>Je kan items in de lijst herordenen door die te verslepen</li><li>Je kan nieuwe launchers aanmaken door een rechts-klik op de \"Zichtbare launchers\" folder.</li><li>Als je wil terugkeren naar de default opzet, gebruik dan \"reset\" in het context menu.</li></ul>",
-    "launchbar_note_launcher": "<p>Je kan de volgende attributen bepalen:</p><ol><li><code>doel</code> - nota welke moet laden bij het activeren van de launcher</li><li><code>hijsNota</code> - optioneel, zal de hijs nota veranderen voor het openen van de doelnota</li><li><code>toetsenbordShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de nota openen</li></ol><p>Launchbar toont de titel / het icoon van de launcher, wat niet noodzakelijk die van de doelnota reflecteert.</p>",
+    "launchbar_note_launcher": "<p>Je kan de volgende attributen bepalen:</p><ol><li><code>target</code> - nota welke moet laden bij het activeren van de launcher</li><li><code>hoistedNote</code> - optioneel, zal de hijs nota veranderen voor het openen van de doelnota</li><li><code>keyboardShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de nota openen</li></ol><p>Launchbar toont de titel / het icoon van de launcher, wat niet noodzakelijk die van de doelnota reflecteert.</p>",
     "launchbar_script_launcher": "<p>Script launcher kan een script uitvoeren (code nota) gekoppeld via de <code>~script</code> relatie.</p><ol><li><code>script</code> - relatie tot de script nota welke moet uitgevoerd worden door de launcher activatie</li><li><code>keyboardShortcut</code> - optioneel, gebruik van de keyboard shortcut zal de launcher activeren</li></ol><h4>Voorbeeld script</h4><pre>{{sample}}</pre>",
-    "launchbar_spacer": "<p>Spacer laat toe om launchers visueel te groeperen. Je kan die instellen via gepromote attributen:</p><ul>li><code>basisGrootte</code> - bepaalt de afmeting in pixels (als er genoeg plaats is)</li><li><code>groeiFactor</code> - zet op 0 als je wil dat de spacer van constante <code>basisGrootte</code> is, het zal groeien met een positieve waarde.</li></ul>",
+    "launchbar_spacer": "<p>Spacer laat toe om launchers visueel te groeperen. Je kan die instellen via gepromote attributen:</p><ul><li><code>baseSize</code> - bepaalt de afmeting in pixels (als er genoeg plaats is)</li><li><code>growthFactor</code> - zet op 0 als je wil dat de spacer van constante <code>baseSize</code> is, het zal groeien met een positieve waarde.</li></ul>",
     "launchbar_widget_launcher": "<p>Bepaal de doel-widget nota in de gepromote attributen. Het widget zal gebruikt worden om het launchbar icoon weer te geven.</p><h4>Voorbeeld launchbar widget</h4><pre>{{sample}}</pre>",
-    "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata inde opmaak van de nota. Enkel letters, cijfers, <code>-</code> en <code>_</code> worden toegelaten.<p class=\"admonition waarschuwing\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven.</li></ul><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
-    "task_states": "<p>Deze nota bevat de taak statussen beschikbaar voor to-do checkboxes in de tekst editor. Elke child nota geeft een enkele status weer.</p><p>Status can worden toegevoegd, aangepast, herordend, of verwijderd. Om een nieuwe status toe te voegen, maak een child nota aan en stel de gepromote attributen in.</p><p class=\"admonition waarschuwing\">Veranderingen worden pas van kracht na het herstarten van de toepassing.</p>",
+    "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata inde opmaak van de nota. Enkel letters, cijfers, <code>-</code> en <code>_</code> worden toegelaten.<p class=\"admonition warning\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven.</li></ul><p class=\"admonition warning\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
+    "task_states": "<p>Deze nota bevat de taak statussen beschikbaar voor to-do checkboxes in de tekst editor. Elke child nota geeft een enkele status weer.</p><p>Status can worden toegevoegd, aangepast, herordend, of verwijderd. Om een nieuwe status toe te voegen, maak een child nota aan en stel de gepromote attributen in.</p><p class=\"admonition warning\">Veranderingen worden pas van kracht na het herstarten van de toepassing.</p>",
     "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>"
   },
   "sort_child_notes": {
@@ -929,7 +929,7 @@
       "keystrokes-that-can-be-used-in-a-multicolumn-layout": "Toetsdrukken die gebruikt kunnen worden in een multi-kolom indeling",
       "move-the-selected-content-to-the-column-on-the-left": "Verplaats de geselecteerde inhoud naar de kolom aan de linkerzijde",
       "move-the-selected-content-to-the-column-on-the-right": "Verplaats de geselecteerde inhoud naar de kolom aan de rechterzijde",
-      "move-the-selected-content-to-the-first-column": "Verplaats de geselecteerde inhoud naar de rechter kolom",
+      "move-the-selected-content-to-the-first-column": "Verplaats de geselecteerde inhoud naar de eerste kolom",
       "move-the-selected-content-to-the-last-column": "Verplaats de geselecteerde inhoud naar de laatste kolom",
       "move-the-column-to-the-left": "Verplaats de kolom naar links",
       "move-the-column-to-the-right": "Verplaats de kolom naar rechts",
@@ -950,7 +950,7 @@
       "add-a-tab-before-the-current-one": "Voeg een tab toe voor de huidige",
       "scroll-to-the-previous-tabs": "Scroll naar de vorige tabs",
       "scroll-to-the-next-tabs": "Scroll naar de volgende tabs",
-      "box-size-0": "Box afmeting: 0%",
+      "box-size-0": "Box afmeting: %0",
       "text-formatting": "Tekst formattering",
       "block-type": "Block type",
       "apply-formatting": "Formattering toepassen",
@@ -1007,8 +1007,8 @@
       "section-collapsed": "Ingeklapte sectie",
       "section-expanded": "Uitgeklapte sectie",
       "a-widget-cannot-be-put-into-a-code-block": "Een widget kan niet in een block geplaatst worden",
-      "0-lines-yanked": "%0 regels verwijderd",
-      "0-lines-yanked-into-1": "%0 regels verwijderd naar \"%1",
+      "0-lines-yanked": "%0 regels gekopieerd",
+      "0-lines-yanked-into-1": "%0 regels gekopieerd naar \"%1",
       "the-count-stopped-at-a-heading": "Het tellen is gestopt aan een kop",
       "nothing-to-fold-here": "Niets om in te klappen hier",
       "visual-block-mode-is-not-available-in-text-notes": "Visuele blok modus is niet beschikbaar in tekst notas",
@@ -1026,7 +1026,7 @@
       "this-tab-cannot-be-closed": "Deze tab kan niet afgesloten worden",
       "invalid-arguments-of-sort": "Ongeldige argumenten bij :sort",
       "only-whole-paragraphs-of-one-kind-or-whole-list-items-can-be-sorted": "Enkel hele paragrafen van één typ of een volledige lijst items kunnen gesorteerd worden",
-      "yank-copy": "vewijder (kopij)",
+      "yank-copy": "kopieer",
       "delete": "verwijder",
       "change": "verander",
       "indent-outdent": "inspringen, uitspringen",
@@ -1048,14 +1048,14 @@
       "inside": "binnenin…",
       "around": "rondom…",
       "this-line": "deze regel",
-      "rest-of-the-word": "rest van de wereld",
+      "rest-of-the-word": "rest van het woord",
       "and-the-next-line": "en de volgende regel",
       "to-next-block": "naar het volgende blok",
       "to-the-end": "naar het einde",
       "word": "woord",
       "sentence": "zin",
       "quoted-text": "gequoteerde tekst",
-      "parentheses": "aanhalingen",
+      "parentheses": "ronde haakjes",
       "brackets": "haakjes",
       "braces": "beugels",
       "single-quoted-text": "enkele-quote tekst",
@@ -1168,7 +1168,7 @@
     "show_less": "Toon minder"
   },
   "code-editor-options": {
-    "line_numbers": "Lijst nummers"
+    "line_numbers": "Regelnummers"
   },
   "code_editor_context_menu": {
     "transform": "Transformeer",
@@ -1176,7 +1176,7 @@
     "sort_descending": "Sorteer aflopend",
     "shuffle_lines": "Doorschud de lijnen",
     "reverse_lines": "Draai de regelorde om",
-    "deduplicate_lines": "Kopieer regels",
+    "deduplicate_lines": "Verwijder dubbele regels",
     "trim_leading": "Kop trimmen",
     "trim_leading_tooltip": "Verwijder de spaties aan het begin van de regel",
     "trim_trailing": "Achteraan trimmen",
@@ -1298,7 +1298,7 @@
   "canvas": {
     "thin_stroke": "Dunne pennestrook",
     "thin_stroke_description": "Teken de pennestrook dunner, geschikt voor handschrift. Bestaande pennestroken behouden hun breedte.",
-    "no_tool": "Geen toepassing",
+    "no_tool": "Geen gereedschap",
     "zoom": "Vergroten",
     "zoom_to_fit": "Vergroot om te passen"
   },
@@ -1313,15 +1313,15 @@
     "finish-editing": "Beëindig bewerken",
     "new-slide": "Nieuwe slide",
     "slide-sidebar": "Zijbalk verglijden",
-    "menu-edit-slide": "Bewerk verglijding",
-    "menu-new-slide-after": "Nieuwe verglijding hierna",
-    "menu-new-vertical-slide": "Nieuw verticale verglijding",
+    "menu-edit-slide": "Bewerk slide",
+    "menu-new-slide-after": "Nieuwe slide hierna",
+    "menu-new-vertical-slide": "Nieuwe verticale slide",
     "menu-duplicate": "Duplicaat",
     "menu-move-up": "Beweeg omhoog",
     "menu-move-down": "Beweeg omlaag",
-    "menu-make-vertical": "Maak vertikale verglijding",
-    "menu-make-top-level": "Maak top-niveau verglijding",
-    "menu-delete": "Verwijder verglijding...",
+    "menu-make-vertical": "Maak verticale slide",
+    "menu-make-top-level": "Maak top-niveau slide",
+    "menu-delete": "Verwijder slide...",
     "slide-background": "Verglijdt achtergrond",
     "no-slides": "Deze presentatie heeft geen slides.",
     "previous-slide": "Vorige slide",
@@ -1484,11 +1484,11 @@
     "highlights_what": "De passages die deze nota selecteerd door hun formattering. Dat is een groter net dan het lijkt: een eenvoudige vet- of cursief gedrukte tekst telt, niet enkel de tekst die je hebt highlighted."
   },
   "board_view": {
-    "existing-item-conflict": "Deze nota behoort al toe aan een ander bord dat volgens \"{{label}}\" groepeert. Het hier toevogen zal het naar een andere kolom op hetzelfde bord verplaatsen. Het toch toevoegen?"
+    "existing-item-conflict": "Deze nota behoort al toe aan een ander bord dat volgens \"{{label}}\" groepeert. Het hier toevogen zal het ook op het oorspronkelijke bord naar een andere kolom verplaatsen. Toch toevoegen?"
   },
   "ocr": {
-    "pages_failed_one": "OCR faalt op pagina {{count}} , dus de tekst is afwezig. Het log bevat de oorzaak.",
-    "pages_failed_other": "OCR faal op pagina(s) {{count}} , dus de tekst is afwezig. Het log bevat de oorzaak."
+    "pages_failed_one": "OCR is mislukt op {{count}} pagina, dus de tekst daarvan ontbreekt. Het log bevat de oorzaak.",
+    "pages_failed_other": "OCR is mislukt op {{count}} pagina's, dus de tekst daarvan ontbreekt. Het log bevat de oorzaak."
   },
   "book": {
     "archived_notes_hidden_one": "Een gearchiveerde nota werd hier gekopieerd maar blijft verborgen tot je \"Toon gearchiveerde notas\" aan zet..",
