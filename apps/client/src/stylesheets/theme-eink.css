@@ -129,6 +129,12 @@ body.eink {
     --handwriting-paper-color: #888;
     --text-note-table-border-color: var(--main-border-color);
     --eink-hard-shadow: 3px 3px 0 #bfbfbf;
+    /* The accents of `admonitions.css`, darkened to stay solid on a color panel. */
+    --admonition-note-accent-color: #0060c0;
+    --admonition-tip-accent-color: #1d7a00;
+    --admonition-important-accent-color: #6a1bb5;
+    --admonition-caution-accent-color: #c80000;
+    --admonition-warning-accent-color: #a05a00;
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
     &#trilium-app
@@ -256,6 +262,20 @@ body.eink {
     .note-type-switcher > .dropdown-badge {
         outline: 1px solid black;
         outline-offset: -1px;
+    }
+
+    :is(.ck-content, .attachment-content-wrapper) pre {
+        border: 1px solid black;
+
+        &,
+        & > code.hljs {
+            background: white;
+        }
+    }
+
+    .admonition {
+        background: white;
+        border-width: 2px;
     }
 
     .dropdown-item.tn-menu-active:not(.disabled),

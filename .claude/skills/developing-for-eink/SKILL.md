@@ -144,6 +144,12 @@ Two blocks, and the split matters:
   `body.eink` so the ⋮ menu reads it too), which `drawPaper()` draws opaque in place of a blue
   at 20 to 30%. The menu's paper and layout previews carry their blue and opacity as SVG
   attributes, which `.handwriting-paper-picker` rules override. Print keeps the blue.
+- **Code blocks and admonitions are framed in black on white.** A code block's edge is
+  `--code-block-box-shadow`, which `shadows-disabled` strips, over the code block theme's light
+  gray; an admonition is a 15% tint of a pale accent with a border in that accent. `body.eink`
+  gives `pre` a black border and white background (its `code.hljs` too). An admonition keeps
+  its type's color, darkened (`--admonition-*-accent-color` on `body.eink`), with a 2px border
+  on white; black for every type was tried and lost the color a Kaleido panel can show.
 - **A text note's table lines are black**, like the app's separators.
   `--text-note-table-border-color` mixes the text color at 25% into transparency, a light gray the panel drops, so `body.eink`
   points it at `--main-border-color`; the paper's `#888` was tried and read as too faint. A color
