@@ -264,6 +264,13 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
     const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
     const booxInkRef = useBooxInk(getBooxInkPlugin(), shownSurface, containerEl, surfaceElRef, inkActive);
+    usePageKeysFromBody((step) => {
+        const surface = surfaceRef.current;
+        if (!surface || state.layout !== "pages" || !noteContext?.isActive()) return false;
+        if (!containerEl?.getClientRects().length) return false;
+        surface.goToPage(state.page + step);
+        return true;
+    });
 
     // The selection is as tall as its text boxes, which are laid out once rendered.
     useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);
@@ -411,8 +418,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             e.stopPropagation();
             return;
         }
-        const pageStep = { PageUp: -1, PageDown: 1 }[e.key];
-        if (pageStep && state.layout === "pages" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const pageStep = getPageStep(e);
+        if (pageStep && state.layout === "pages") {
             surfaceRef.current?.goToPage(state.page + pageStep);
             e.preventDefault();
             e.stopPropagation();
@@ -730,6 +737,34 @@ export function useAlwaysLightPaper<S extends Pick<InkSurface, "setLightPaper">>
         }
         appliedNoteIdRef.current = noteId;
     }, [ surface, noteId, isAlwaysLight ]);
+}
+
+/**
+ * Calls `onStep` with -1 or 1 for a Page Up or Page Down that reaches the body because nothing has
+ * the focus, as after a tap outside the note; a Boox tablet's page buttons send these keys. The key
+ * is prevented when `onStep` returns `true`.
+ */
+export function usePageKeysFromBody(onStep: (step: number) => boolean) {
+    const onStepRef = useRef(onStep);
+    onStepRef.current = onStep;
+
+    useEffect(() => {
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.target !== document.body || e.defaultPrevented) return;
+            const step = getPageStep(e);
+            if (step && onStepRef.current(step)) {
+                e.preventDefault();
+            }
+        };
+        document.addEventListener("keydown", onKeyDown);
+        return () => document.removeEventListener("keydown", onKeyDown);
+    }, []);
+}
+
+/** Returns -1 for Page Up and 1 for Page Down without a modifier, otherwise `undefined`. */
+function getPageStep(e: KeyboardEvent) {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return undefined;
+    return ({ PageUp: -1, PageDown: 1 } as Record<string, number | undefined>)[e.key];
 }
 
 function getInkCursor(tool: NoteTool, size: number, zoom: number) {
