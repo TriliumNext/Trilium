@@ -93,7 +93,7 @@ overrides:
   # (nodejs/node-gyp#3395), so building fs-xattr and macos-alias for the macOS DMG
   # fails with "extract needs input or file". node-gyp only unpacks nodejs.org's own
   # headers; every other consumer stays on tar 8. Drop once node-gyp ships tar 8.
-  "node-gyp>tar": "^7.5.24"
+  "node-gyp>tar": "^8.0.0"
   "lodash@<4.18.0": ">=4.18.0"
   "lodash-es@<4.18.0": ">=4.18.0"
   "node-forge@<1.4.0": ">=1.4.0"
