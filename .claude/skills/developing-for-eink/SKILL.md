@@ -77,7 +77,10 @@ Two blocks, and the split matters:
 
 - **Surfaces white, edges black.** A gray surface dithers and a gray line vanishes, so a panel, a
   card or a dialog is told apart by a 1px black edge, never by a tint or a shadow. A surface the
-  light theme leaves without a border gets one: the card, and the selected row of a list that the
+  light theme leaves without a border gets one: the card, the note type badges of an empty
+  note (`.note-type-switcher > :is(.ext-badge, .dropdown-badge)`: a dropdown badge's inner
+  `.ext-badge` is square inside a rounded wrapper that clips it, so the wrapper is framed), and
+  the selected row of a list that the
   Next theme lifts on `--left-pane-item-selected-background` and a shadow, which E-ink turns
   white and strips (the active row's `::before` in the desktop tree and in the mobile layout's
   docked tree, `.mobile-navigator-row.is-active`, and the open page of `.settings-navigation`).
@@ -87,8 +90,10 @@ Two blocks, and the split matters:
   opacity to stay out of the way, is written at full opacity in that gray.
 - **Disabled is solid `#777` at full opacity**, plus a dashed frame on a push button. Opacity is
   the one thing the panel cannot draw; the two theme variables carry the button and menu
-  opacities, and the components that fade a child rather than themselves (icon actions, menu
-  actions, toggles, the note icon button, overlay chips) each have a rule.
+  opacities, `--ck-disabled-opacity` the editor's (its icons and labels fell back to 0.5 over
+  `#777`, which vanished in the formatting toolbar), and the components that fade a child
+  rather than themselves (icon actions, menu actions, toggles, the note icon button, overlay
+  chips) each have a rule.
 - **No soft shadow, blur or dim, anywhere.** Dropdown shadow opacity 0, backdrop filters `none`,
   the dialog, dropdown and phone backdrops transparent, the peek pane's shadow and dim
   transparent. The thing that was lifted by a shadow gets an edge instead: a peeked pane has a
@@ -139,6 +144,10 @@ Two blocks, and the split matters:
   `body.eink` so the ⋮ menu reads it too), which `drawPaper()` draws opaque in place of a blue
   at 20 to 30%. The menu's paper and layout previews carry their blue and opacity as SVG
   attributes, which `.handwriting-paper-picker` rules override. Print keeps the blue.
+- **A text note's table lines are black**, like the app's separators.
+  `--text-note-table-border-color` mixes the text color at 25% into transparency, a light gray the panel drops, so `body.eink`
+  points it at `--main-border-color`; the paper's `#888` was tried and read as too faint. A color
+  set through the table or cell properties is inline and still wins.
 - **A rail's color swatch is ringed by an `outline`**, black at rest and white in an active
   button, which the theme fills black: black ink would vanish there otherwise.
 

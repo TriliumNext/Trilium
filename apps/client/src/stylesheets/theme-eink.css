@@ -106,6 +106,7 @@
     --link-hover-background: transparent;
 
     --cmd-button-disabled-opacity: 1;
+    --ck-disabled-opacity: 1;
     --menu-item-disabled-opacity: 1;
     --button-disabled-text-color: #777;
 
@@ -126,6 +127,7 @@ body.eink {
     --mobile-backdrop-color: transparent;
     --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
+    --text-note-table-border-color: var(--main-border-color);
     --eink-hard-shadow: 3px 3px 0 #bfbfbf;
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
@@ -249,7 +251,9 @@ body.eink {
         border: 1px solid black;
     }
 
-    .settings-navigation .settings-navigation-item.active {
+    .settings-navigation .settings-navigation-item.active,
+    .note-type-switcher > .ext-badge,
+    .note-type-switcher > .dropdown-badge {
         outline: 1px solid black;
         outline-offset: -1px;
     }
