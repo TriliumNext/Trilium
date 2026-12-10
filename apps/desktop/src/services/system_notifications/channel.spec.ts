@@ -10,7 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Listener = (...args: unknown[]) => void;
 
 interface FakeNative {
-    options: { id: string; title?: string; body?: string; silent?: boolean };
+    options: {
+        id: string; title?: string; body?: string; silent?: boolean; actions?: unknown[];
+        toastXml?: string;
+    };
     show: ReturnType<typeof vi.fn>;
     close: ReturnType<typeof vi.fn>;
     emit(event: string, ...args: unknown[]): void;
@@ -27,6 +30,7 @@ const h = vi.hoisted(() => ({
     natives: [] as FakeNative[],
     isConstructorThrowing: false,
     isSupported: vi.fn(() => true),
+    handleActivation: vi.fn(),
     windows: [] as FakeWindow[],
     options: {} as Record<string, string>,
     log: { info: vi.fn(), error: vi.fn() },
@@ -44,6 +48,7 @@ vi.mock("electron", () => {
     class FakeNotification {
 
         static isSupported = () => h.isSupported();
+        static handleActivation = (callback: unknown) => h.handleActivation(callback);
         private readonly listeners = new Map<string, Listener[]>();
         readonly show = vi.fn();
         readonly close = vi.fn();
@@ -132,13 +137,17 @@ vi.mock("./presentation.js", async (importOriginal) => {
     return { ...actual, presentNotification: vi.fn(actual.presentNotification) };
 });
 
+import type { ActivationArguments } from "electron";
+
 import {
     DesktopNotificationChannel, getStaticUnavailableReason, PAUSE_MS, RATE_LIMIT, RATE_WINDOW_MS,
     RECORD_LIMIT, setupSystemNotifications, THROTTLE_MS
 } from "./channel.js";
-import { presentNotification } from "./presentation.js";
+import {
+    getButtons, getButtonsDigest, type Presentation, presentNotification
+} from "./presentation.js";
 import { FAILED_GRACE_MS, SHOW_DEADLINE_MS } from "./presenter.js";
-import { PressRelay } from "./press_relay.js";
+import { CLICK_HOLD_MS, PressRelay, REPEAT_MS } from "./press_relay.js";
 
 const APP_URL = "trilium-app://app/";
 const RAISED_AT = "2026-12-10 10:00:00.000Z";
@@ -154,6 +163,19 @@ function notification(overrides: Partial<TriliumNotification> = {}): TriliumNoti
         title: "Title of the notification",
         ...overrides
     } as TriliumNotification;
+}
+
+/** A notification of Trilium itself, whose built-in handler runs for it: by default a reminder. */
+function card(overrides: Partial<TriliumNotification> = {}, producer = "trilium:reminders") {
+    return notification({
+        id: `${producer}:r${sequence + 1}`, producer, handler: producer, category: "reminder",
+        actions: [ { id: "snooze", caption: "Snooze" }, { id: "dismiss", caption: "Dismiss" } ],
+        ...overrides
+    });
+}
+
+function presentation(overrides: Partial<Presentation>): Presentation {
+    return { title: "Changed", body: "Body", isPersistent: false, buttons: [], ...overrides };
 }
 
 function alertOf(shown: TriliumNotification, overrides: Partial<NotificationAlert> = {}) {
@@ -206,13 +228,55 @@ function fakePort(notifications: TriliumNotification[] = []) {
     };
 }
 
+/** A relay whose presses are a spy, and whose handler names the spec sets. */
+function fakeRelay() {
+    let names = new Set<string>();
+    let isCompanionReady = false;
+    const listeners = new Set<(changed: Set<string>) => void>();
+    const relay = {
+        relay: vi.fn(),
+        hasCompanion: () => isCompanionReady,
+        hasHandler: (name: string) => names.has(name),
+        onHandlersChanged: (listener: (changed: Set<string>) => void) => {
+            listeners.add(listener);
+            return () => {
+                listeners.delete(listener);
+            };
+        }
+    };
+    return {
+        relay,
+        /** Sets the handler names that windows report, and tells the listeners what changed. */
+        setHandlers(next: string[]) {
+            const before = names;
+            names = new Set(next);
+            isCompanionReady = true;
+            const changed = new Set([ ...before, ...names ]
+                .filter((name) => before.has(name) !== names.has(name)));
+            for (const listener of listeners) {
+                listener(changed);
+            }
+        }
+    };
+}
+
 function connect(notifications: TriliumNotification[] = [], value = "on") {
     h.options.systemNotifications = value;
-    const relay = { relay: vi.fn() };
+    const { relay, setHandlers } = fakeRelay();
     const channel = new DesktopNotificationChannel(undefined, relay);
     const fake = fakePort(notifications);
     const remove = channel.connect(fake.port);
-    return { channel, relay, remove, ...fake };
+    return { channel, relay, setHandlers, remove, ...fake };
+}
+
+/** The callback that the channel gave `Notification.handleActivation()`. */
+function activation() {
+    const callback = h.handleActivation.mock.lastCall?.[0] as
+        ((details: ActivationArguments) => void) | undefined;
+    if (!callback) {
+        throw new Error("The channel does not handle activations");
+    }
+    return (args: string) => callback({ type: "action", arguments: args });
 }
 
 /** Offers an alert to the channel in one turn, and gives what it claimed. */
@@ -270,6 +334,7 @@ describe("DesktopNotificationChannel", () => {
         h.natives = [];
         h.isConstructorThrowing = false;
         h.isSupported.mockClear();
+        h.handleActivation.mockReset();
         h.isSupported.mockReturnValue(true);
         h.windows = [ appWindow() ];
         h.options = {};
@@ -289,7 +354,7 @@ describe("DesktopNotificationChannel", () => {
                 const { channel } = connect([], value);
                 expect(offer(channel, alertOf(notification()))).toBeNull();
             }
-            const unavailable = new DesktopNotificationChannel("platform", { relay: vi.fn() });
+            const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay);
             h.options.systemNotifications = "on";
             unavailable.connect(fakePort().port);
             expect(offer(unavailable, alertOf(notification()))).toBeNull();
@@ -527,7 +592,7 @@ describe("DesktopNotificationChannel", () => {
                 expect(vi.getTimerCount()).toBe(1);
 
                 vi.mocked(presentNotification).mockReturnValue(
-                    { title: "Changed", body: "Body", isPersistent: false });
+                    presentation({ title: "Changed" }));
                 vi.advanceTimersByTime(SHOW_DEADLINE_MS - 500);
                 first.emit("show");
                 setFeed([ shown ]);
@@ -548,7 +613,7 @@ describe("DesktopNotificationChannel", () => {
                 expect(spies.confirmAlert).toHaveBeenCalledTimes(1);
 
                 vi.mocked(presentNotification).mockReturnValue(
-                    { title: "Again", body: "Body", isPersistent: false });
+                    presentation({ title: "Again" }));
                 setFeed([ shown ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
                 native().emit("failed");
@@ -556,11 +621,11 @@ describe("DesktopNotificationChannel", () => {
                 expect(channel.getStatus().failure).toBe("refused");
 
                 vi.mocked(presentNotification).mockReturnValue(
-                    { title: "Changed", body: "Body", isPersistent: false });
+                    presentation({ title: "Changed" }));
                 setFeed([ shown ]);
                 expect(vi.getTimerCount()).toBe(0);
                 vi.mocked(presentNotification).mockReturnValue(
-                    { title: "Last", body: "Body", isPersistent: false });
+                    presentation({ title: "Last" }));
                 setFeed([ shown ]);
                 spies.find.mockReturnValueOnce({ ...shown, state: "read" });
                 vi.advanceTimersByTime(THROTTLE_MS);
@@ -573,7 +638,7 @@ describe("DesktopNotificationChannel", () => {
             offer(channel, alertOf(shown));
             await flush();
             showNative();
-            const original = presentNotification(shown);
+            const original = presentNotification(shown, () => false);
             vi.mocked(presentNotification).mockReturnValueOnce({ ...original, title: "Other" });
             setFeed([ shown ]);
             vi.advanceTimersByTime(THROTTLE_MS);
@@ -606,7 +671,7 @@ describe("DesktopNotificationChannel", () => {
                 showNative();
                 native().emit("click");
                 expect(relay.relay).toHaveBeenCalledExactlyOnceWith(
-                    { target: null, handler: undefined });
+                    { target: null });
             });
 
         it("withdraws a summary when no reminder waits at its display", async () => {
@@ -689,6 +754,353 @@ describe("DesktopNotificationChannel", () => {
         });
     });
 
+    describe("buttons", () => {
+        const target = (shown: TriliumNotification) => ({ id: shown.id, raisedAt: RAISED_AT });
+
+        it("shows the buttons of a reminder, and passes a press of one once", async () => {
+            const shown = card();
+            const { channel, relay } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(native().options.actions).toEqual([
+                { type: "button", text: "Snooze" }, { type: "button", text: "Dismiss" }
+            ]);
+            showNative();
+            native().emit("action", { actionIndex: 1 }, 1);
+            native().emit("action", { actionIndex: 1 }, 1);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                target: target(shown), handler: "trilium:reminders",
+                action: { index: 1, id: "dismiss", revision: "r1" }
+            });
+        });
+
+        it("shows no button of a script, which a click still runs in a window", async () => {
+            const scripted = notification({ handler: "my-handler",
+                actions: [ { id: "go", caption: "Go" } ] });
+            const { channel, relay, setHandlers } = connect([ scripted ]);
+            setHandlers([ "my-handler" ]);
+            offer(channel, alertOf(scripted));
+            await flush();
+            expect(native().options.actions).toBeUndefined();
+            showNative();
+            native().emit("click");
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith(
+                { target: target(scripted), handler: "my-handler" });
+        });
+
+        it("adds and removes the buttons as windows report the handler, with no change of the feed",
+            async () => {
+                const shown = card({}, "trilium:other");
+                const unrelated = card({}, "trilium:third");
+                const { channel, setHandlers, spies } = connect([ shown, unrelated ]);
+                offer(channel, alertOf(shown));
+                offer(channel, alertOf(unrelated));
+                await flush();
+                showNative(native(0));
+                showNative(native(1));
+                expect(native(0).options.actions).toBeUndefined();
+
+                setHandlers([ "trilium:other" ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(3);
+                expect(native().options).toMatchObject({ id: `${shown.notificationId}.2`,
+                    silent: true });
+                expect(native().options.actions).toHaveLength(2);
+                showNative();
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+
+                // A reload that reports the handler again within its grace changes no name.
+                spies.find.mockClear();
+                setHandlers([ "trilium:other" ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(3);
+                expect(spies.find).not.toHaveBeenCalled();
+
+                setHandlers([]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(4);
+                expect(native().options.actions).toBeUndefined();
+            });
+
+        it("keeps the buttons working when only the revision changes", async () => {
+            const [ shown, inFlight ] = [ card(), card() ];
+            const { channel, relay, setFeed } = connect([ shown, inFlight ]);
+            offer(channel, alertOf(shown));
+            offer(channel, alertOf(inFlight));
+            await flush();
+            showNative(native(0));
+            setFeed([ { ...shown, revision: "r2" }, { ...inFlight, revision: "r2" } ]);
+            showNative(native(1));
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(h.natives).toHaveLength(2);
+
+            native(0).emit("action", { actionIndex: 0 }, 0);
+            native(1).emit("action", { actionIndex: 0 }, 0);
+            const snooze = { index: 0, id: "snooze", revision: "r2" };
+            expect(relay.relay.mock.calls).toEqual([
+                [ { target: target(shown), handler: "trilium:reminders", action: snooze } ],
+                [ { target: target(inFlight), handler: "trilium:reminders", action: snooze } ]
+            ]);
+        });
+
+        it("takes the revision that a refresh reads, when it shows the same", async () => {
+            const shown = card();
+            const { channel, relay, spies, setFeed } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            showNative();
+            setFeed([ { ...shown, attentionLevel: "high" } ]);
+            spies.find.mockReturnValueOnce({ ...shown, revision: "r3" });
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(h.natives).toHaveLength(1);
+            native().emit("action", { actionIndex: 0 }, 0);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                target: target(shown), handler: "trilium:reminders",
+                action: { index: 0, id: "snooze", revision: "r3" }
+            });
+        });
+
+        it("keeps the old revision on the buttons of a toast whose replacement waits", async () => {
+            const shown = card();
+            const { channel, relay, setFeed } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            showNative();
+            setFeed([ { ...shown, revision: "r2", attentionLevel: "high" } ]);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(h.natives).toHaveLength(2);
+            setFeed([ { ...shown, revision: "r3", attentionLevel: "high" } ]);
+            native(0).emit("action", { actionIndex: 0 }, 0);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                target: target(shown), handler: "trilium:reminders",
+                action: { index: 0, id: "snooze", revision: "r1" }
+            });
+        });
+
+        it("shows a notification again when an action changes under the same caption",
+            async () => {
+                const [ shown, replaced ] = [ card(), card() ];
+                const { channel, relay, setFeed } = connect([ shown, replaced ]);
+                offer(channel, alertOf(shown));
+                offer(channel, alertOf(replaced));
+                await flush();
+                showNative(native(0));
+                showNative(native(1));
+                const later = { revision: "r2",
+                    actions: [ { id: "later", caption: "Snooze" }, { id: "x", caption: "X" } ] };
+                setFeed([ { ...shown, ...later }, { ...replaced, ...later } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(4);
+
+                // The old notification of the first is pressed before its replacement shows.
+                native(0).emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r1" }
+                });
+                expect(native(2).close).not.toHaveBeenCalled();
+                native(2).emit("show");
+                expect(native(2).close).toHaveBeenCalledTimes(1);
+
+                // A late press of the old notification of the second presses nothing.
+                showNative(native(3));
+                expect(native(1).close).toHaveBeenCalledTimes(1);
+                native(1).emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledTimes(1);
+            });
+
+        it("passes the place of a button that the presentation lacks as a focus", async () => {
+            const shown = card();
+            const { channel, relay } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            showNative();
+            native().emit("action", { actionIndex: 2 }, 2);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({ target: null });
+        });
+    });
+
+    describe("activations", () => {
+        const target = (shown: TriliumNotification) => ({ id: shown.id, raisedAt: RAISED_AT });
+
+        beforeEach(() => {
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+        });
+
+        /** The arguments of a button of a toast, with the digest of a notification's buttons. */
+        function buttonArgs(nativeId: string, position: number, shown: TriliumNotification) {
+            return `type=action&action=${position}&tag=${nativeId}`
+                + `&buttons=${getButtonsDigest(getButtons(shown))}`;
+        }
+
+        it("handles activations once a companion listens, on Windows only", () => {
+            const { channel, setHandlers } = connect([], "default");
+            setHandlers([ "trilium:reminders" ]);
+            expect(h.handleActivation).not.toHaveBeenCalled();
+            h.options.systemNotifications = "on";
+            channel.onOptionChanged();
+            expect(h.handleActivation).toHaveBeenCalledTimes(1);
+
+            const enabled = connect();
+            expect(h.handleActivation).toHaveBeenCalledTimes(1);
+            enabled.setHandlers([ "trilium:reminders" ]);
+            enabled.setHandlers([ "trilium:reminders", "x" ]);
+            expect(h.handleActivation).toHaveBeenCalledTimes(2);
+
+            const ready = connect();
+            ready.setHandlers([]);
+            h.isSupported.mockReturnValue(false);
+            connect().setHandlers([]);
+            h.isSupported.mockReturnValue(true);
+            Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+            connect().setHandlers([]);
+            expect(h.handleActivation).toHaveBeenCalledTimes(3);
+
+            Object.defineProperty(process, "platform", { value: "win32", configurable: true });
+            h.handleActivation.mockImplementationOnce(() => {
+                throw new Error("no presenter");
+            });
+            connect().setHandlers([]);
+            expect(h.log.error).toHaveBeenCalledWith(
+                "System notifications: activation failed: internal.");
+        });
+
+        it("runs a press of a shown toast once, whether as an activation or as its event",
+            async () => {
+                const shown = card();
+                const { channel, relay, setHandlers, setFeed } = connect([ shown ]);
+                setHandlers([ "trilium:reminders" ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                expect(native().options.toastXml).toContain(
+                    `${shown.notificationId}.1&amp;buttons=`);
+                showNative();
+                const activate = activation();
+                activate(buttonArgs(`${shown.notificationId}.1`, 1, shown));
+                activate(buttonArgs(`${shown.notificationId}.1`, 1, shown));
+                native().emit("action", { actionIndex: 1 }, 1);
+                native().emit("action", { actionIndex: 1 }, 1);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 1, id: "dismiss", revision: "r1" }
+                });
+                setFeed([]);
+                expect(native().close).not.toHaveBeenCalled();
+            });
+
+        it("relays a late activation of a replaced toast only while it names the same buttons",
+            async () => {
+                const shown = card();
+                const { channel, relay, setHandlers, setFeed } = connect([ shown ]);
+                setHandlers([ "trilium:reminders" ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                setFeed([ { ...shown, revision: "r2", attentionLevel: "high" } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                showNative();
+                expect(native(0).close).toHaveBeenCalledTimes(1);
+
+                const old = `${shown.notificationId}.1`;
+                activation()(buttonArgs(old, 0, shown));
+                expect(relay.relay).toHaveBeenLastCalledWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r2" }
+                });
+                vi.advanceTimersByTime(REPEAT_MS);
+                activation()(buttonArgs(old, 0, card({ actions: [
+                    { id: "snooze", caption: "Later" } ] })));
+                expect(relay.relay).toHaveBeenLastCalledWith({ target: null });
+            });
+
+        it("relays a press on a toast that an ended process left, once", () => {
+            const shown = card();
+            const foreign = notification({ handler: "trilium:reminders" });
+            const { relay, setHandlers } = connect([ shown, foreign ]);
+            setHandlers([ "trilium:reminders" ]);
+            const activate = activation();
+            activate(`type=click&tag=${foreign.notificationId}.1`);
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith(
+                { target: target(foreign), handler: undefined });
+            relay.relay.mockClear();
+
+            activate(`type=click&tag=${shown.notificationId}.3`);
+            activate(buttonArgs(`${shown.notificationId}.3`, 0, shown));
+            activate(buttonArgs(`${shown.notificationId}.3`, 0, shown));
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                target: target(shown), handler: "trilium:reminders",
+                action: { index: 0, id: "snooze", revision: "r1" }
+            });
+
+            activate(`type=click&tag=${shown.notificationId}.4`);
+            expect(relay.relay).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay).toHaveBeenLastCalledWith(
+                { target: target(shown), handler: "trilium:reminders" });
+        });
+
+        it("checks an activation against the toast on screen while its replacement waits",
+            async () => {
+                const shown = card();
+                const { channel, relay, setHandlers, setFeed } = connect([ shown ]);
+                setHandlers([ "trilium:reminders" ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                setFeed([ { ...shown, revision: "r2",
+                    actions: [ { id: "later", caption: "Later" } ] } ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                expect(h.natives).toHaveLength(2);
+                activation()(buttonArgs(`${shown.notificationId}.1`, 0, shown));
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 0, id: "snooze", revision: "r1" }
+                });
+            });
+
+        it("only focuses a window for an activation that names nothing it can run", async () => {
+            const shown = card();
+            const { channel, relay, setHandlers } = connect([ shown ]);
+            setHandlers([ "trilium:reminders" ]);
+            const activate = activation();
+            const other = card({ actions: [ { id: "snooze", caption: "Later" } ] });
+            activate(buttonArgs(`${shown.notificationId}.5`, 0, other));
+            activate(buttonArgs("aaaaaaaaaaaa000000001.1", 0, shown));
+            activate("type=click&tag=a b.1");
+            activate("");
+            offer(channel, summaryAlert("summary-1"));
+            await flush();
+            activate("type=click&tag=summary-1.1");
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay.mock.calls).toEqual(
+                Array.from({ length: 5 }, () => [ { target: null } ]));
+        });
+
+        it("relays a click of an activation without a feed after the channel ends", () => {
+            const shown = card();
+            const { relay, setHandlers, remove } = connect([ shown ]);
+            setHandlers([ "trilium:reminders" ]);
+            if (typeof remove === "function") {
+                remove();
+            }
+            activation()(`type=click&tag=${shown.notificationId}.1`);
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay).toHaveBeenCalledExactlyOnceWith({ target: null });
+        });
+
+        it("drops the clicks that wait at the end", () => {
+            const shown = card();
+            const { channel, relay, setHandlers } = connect([ shown ]);
+            setHandlers([ "trilium:reminders" ]);
+            activation()(`type=click&tag=${shown.notificationId}.1`);
+            channel.end();
+            vi.advanceTimersByTime(CLICK_HOLD_MS);
+            expect(relay.relay).not.toHaveBeenCalled();
+        });
+    });
+
     describe("option, status and test", () => {
         it("closes every system notification when the option turns off", async () => {
             const [ shown, inFlight ] = [ notification(), notification() ];
@@ -723,7 +1135,7 @@ describe("DesktopNotificationChannel", () => {
         });
 
         it("tells the settings why the surface is unavailable", () => {
-            expect(new DesktopNotificationChannel("portable", { relay: vi.fn() }).getStatus())
+            expect(new DesktopNotificationChannel("portable", fakeRelay().relay).getStatus())
                 .toEqual({ unavailableReason: "portable", isOnByDefault: false,
                     failure: undefined });
             const { channel } = connect([], "default");
@@ -749,17 +1161,19 @@ describe("DesktopNotificationChannel", () => {
             await expect(second).resolves.toBe("refused");
             expect(channel.getStatus().failure).toBe("refused");
 
-            const unavailable = new DesktopNotificationChannel("flatpak", { relay: vi.fn() });
+            const unavailable = new DesktopNotificationChannel("flatpak", fakeRelay().relay);
             await expect(unavailable.runTest()).resolves.toBe("unavailable");
         });
 
         it("closes the previous test notification at the next test", async () => {
-            const { channel } = connect([], "off");
+            const { channel, relay } = connect([], "off");
             const first = channel.runTest();
             showNative();
             await first;
             void channel.runTest();
             expect(native(0).close).toHaveBeenCalledTimes(1);
+            native().emit("action", { actionIndex: 0 }, 0);
+            expect(relay.relay).not.toHaveBeenCalled();
         });
     });
 });

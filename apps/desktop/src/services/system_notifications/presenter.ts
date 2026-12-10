@@ -15,6 +15,8 @@ export interface NativeNotificationEvents {
     /** The system did not show it. */
     onFailed(failure: SystemNotificationFailure): void;
     onClick(): void;
+    /** A button was pressed. `position` is its place among the buttons of the notification. */
+    onAction(position: number): void;
     /** The system closed it. `isByUser` is true only where the system says so: on Windows. */
     onClose(isByUser: boolean): void;
 }
@@ -46,6 +48,11 @@ export class NativeNotification {
         private readonly events: NativeNotificationEvents
     ) {}
 
+    /** The ID of the system notification: the tag of a toast on Windows. */
+    get nativeId() {
+        return String(this.options.id);
+    }
+
     /**
      * Shows the notification. An error of Electron, a `failed` event, or no event within
      * {@link SHOW_DEADLINE_MS} fails it. Events can come before `show()` returns.
@@ -63,6 +70,7 @@ export class NativeNotification {
             notification.on("show", () => this.onShow());
             notification.on("failed", () => this.onFailed());
             notification.on("click", () => this.onClick());
+            notification.on("action", ({ actionIndex }) => this.onAction(actionIndex));
             notification.on("close", ({ reason }) => this.onClose(reason === "userCanceled"));
             notification.show();
         } catch {
@@ -111,6 +119,14 @@ export class NativeNotification {
             // Electron destroys a notification once it is clicked.
             this.end();
             this.events.onClick();
+        }
+    }
+
+    /** The system closes a notification once a button is pressed. A repeated event does nothing. */
+    private onAction(position: number) {
+        if (this.markShown()) {
+            this.end();
+            this.events.onAction(position);
         }
     }
 

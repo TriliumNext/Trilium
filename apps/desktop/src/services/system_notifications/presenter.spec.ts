@@ -62,6 +62,7 @@ function create(events: Partial<NativeNotificationEvents> = {}) {
         onShown: vi.fn(() => calls.push("shown")),
         onFailed: vi.fn((failure) => calls.push(`failed:${failure}`)),
         onClick: vi.fn(() => calls.push("click")),
+        onAction: vi.fn((position) => calls.push(`action:${position}`)),
         onClose: vi.fn((isByUser) => calls.push(`close:${isByUser}`)),
         ...events
     });
@@ -258,17 +259,38 @@ describe("NativeNotification", () => {
         expect(shown.calls).toEqual([ "shown", "click" ]);
     });
 
+    it("reports the place of a pressed button once, which also proves the display", () => {
+        const { notification, calls } = create();
+        expect(notification.nativeId).toBe("n.1");
+        notification.show();
+        native().emit("action", { actionIndex: 1, selectionIndex: -1 }, 1);
+        // Windows emits each press twice.
+        native().emit("action", { actionIndex: 1, selectionIndex: -1 }, 1);
+        native().emit("click");
+        expect(calls).toEqual([ "shown", "action:1" ]);
+        notification.close();
+        expect(native().close).not.toHaveBeenCalled();
+    });
+
     it("reports nothing more once the owner closes it as it shows", () => {
         let notification: NativeNotification | undefined;
         const onClick = vi.fn();
+        const onAction = vi.fn();
         const onClose = vi.fn();
-        const created = create({ onShown: () => notification?.close(), onClick, onClose });
+        const created = create({ onShown: () => notification?.close(), onClick, onAction,
+            onClose });
         notification = created.notification;
         notification.show();
         native().emit("show");
         native().emit("click");
         expect(native().close).toHaveBeenCalledTimes(1);
         expect(onClick).not.toHaveBeenCalled();
+
+        let pressed: NativeNotification | undefined;
+        pressed = create({ onShown: () => pressed?.close(), onAction }).notification;
+        pressed.show();
+        native().emit("action", { actionIndex: 0 }, 0);
+        expect(onAction).not.toHaveBeenCalled();
 
         let second: NativeNotification | undefined;
         second = create({ onShown: () => second?.close(), onClose }).notification;

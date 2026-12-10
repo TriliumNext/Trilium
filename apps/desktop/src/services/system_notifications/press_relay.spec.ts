@@ -8,7 +8,10 @@ vi.mock("@triliumnext/core", async (importOriginal) => ({
     getLog: () => log
 }));
 
-import { PRESS_CHANNEL, PRESS_TIMEOUT_MS, PressRelay, type RelayWindows } from "./press_relay.js";
+import {
+    CLICK_HOLD_MS, PRESS_CHANNEL, PRESS_TIMEOUT_MS, PressGate, PressRelay, RELOAD_GRACE_MS,
+    type RelayWindows, REPEAT_MS
+} from "./press_relay.js";
 
 type Listener = (...args: unknown[]) => void;
 
@@ -70,6 +73,10 @@ function fakeWindows() {
 
 const PRESS = { target: { id: "a", raisedAt: "2026-12-10 10:00:00.000Z" } };
 const MESSAGE = { id: "a", raisedAt: "2026-12-10 10:00:00.000Z", action: null };
+const SNOOZE = { index: 0, id: "snooze", revision: "r1" };
+const BUTTON = { ...PRESS, handler: "trilium:reminders", action: SNOOZE };
+
+const navigation = { isMainFrame: true, isSameDocument: false };
 
 describe("PressRelay", () => {
     beforeEach(() => {
@@ -281,5 +288,173 @@ describe("PressRelay", () => {
         relay.dispose();
         vi.advanceTimersByTime(PRESS_TIMEOUT_MS);
         expect(log.info).not.toHaveBeenCalled();
+    });
+
+    describe("buttons", () => {
+        it("runs a button once, in the window with the handler that had not the focus", () => {
+            const { state, windows } = fakeWindows();
+            const [ withHandler, focused ] = [ fakeWindow(), fakeWindow() ];
+            state.focused = [ withHandler, focused ];
+            const relay = new PressRelay(windows);
+            relay.report(withHandler.webContents, withHandler.window, [ "trilium:reminders" ]);
+            relay.report(focused.webContents, focused.window, []);
+
+            relay.relay(BUTTON);
+            expect(windows.showAndFocusWindow).toHaveBeenCalledExactlyOnceWith(withHandler.window);
+            expect(withHandler.send).toHaveBeenCalledExactlyOnceWith(PRESS_CHANNEL,
+                { pressId: "press-1", ...MESSAGE, action: SNOOZE });
+            expect(focused.send).not.toHaveBeenCalled();
+        });
+
+        it("sends a button without a window of its handler to the last focused one", () => {
+            const { state, windows } = fakeWindows();
+            const [ ready, loading ] = [ fakeWindow(), fakeWindow() ];
+            state.focused = [ ready, loading ];
+            const relay = new PressRelay(windows);
+            relay.report(ready.webContents, ready.window, []);
+
+            relay.relay(BUTTON);
+            expect(windows.showAndFocusWindow).toHaveBeenCalledExactlyOnceWith(loading.window);
+            expect(ready.send).not.toHaveBeenCalled();
+            relay.report(loading.webContents, loading.window, []);
+            expect(loading.send).toHaveBeenCalledExactlyOnceWith(PRESS_CHANNEL,
+                { pressId: "press-1", ...MESSAGE, action: SNOOZE });
+
+            // A click goes to a window whose companion listens.
+            relay.relay(PRESS);
+            expect(loading.send).toHaveBeenCalledTimes(2);
+        });
+
+        it("keeps the handler names of a window that reloads for ten seconds", () => {
+            const { state, windows } = fakeWindows();
+            const [ reloading, other ] = [ fakeWindow(), fakeWindow() ];
+            state.focused = [ reloading, other ];
+            const relay = new PressRelay(windows);
+            const changes: string[][] = [];
+            const remove = relay.onHandlersChanged((changed) => changes.push([ ...changed ]));
+            expect(relay.hasCompanion()).toBe(false);
+            relay.report(reloading.webContents, reloading.window, [ "trilium:reminders", "x" ]);
+            relay.report(other.webContents, other.window, [ "x" ]);
+            expect(changes).toEqual([ [ "trilium:reminders", "x" ] ]);
+            expect(relay.hasCompanion()).toBe(true);
+
+            reloading.emit("did-start-navigation", navigation);
+            reloading.emit("did-start-navigation", navigation);
+            expect(relay.hasHandler("trilium:reminders")).toBe(true);
+            expect(changes).toHaveLength(1);
+
+            // A press that needs the handler waits for the window that reloads.
+            relay.relay(BUTTON);
+            expect(windows.showAndFocusWindow).toHaveBeenLastCalledWith(reloading.window);
+            expect(reloading.send).not.toHaveBeenCalled();
+            expect(other.send).not.toHaveBeenCalled();
+            relay.report(reloading.webContents, reloading.window, [ "trilium:reminders", "x" ]);
+            expect(reloading.send).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(RELOAD_GRACE_MS);
+            expect(changes).toHaveLength(1);
+
+            reloading.emit("did-start-navigation", navigation);
+            vi.advanceTimersByTime(RELOAD_GRACE_MS - 1);
+            expect(changes).toHaveLength(1);
+            vi.advanceTimersByTime(1);
+            expect(changes).toEqual([ [ "trilium:reminders", "x" ], [ "trilium:reminders" ] ]);
+            expect(relay.hasHandler("trilium:reminders")).toBe(false);
+            expect(relay.hasHandler("x")).toBe(true);
+
+            remove();
+            other.destroy();
+            expect(changes).toHaveLength(2);
+            expect(relay.hasCompanion()).toBe(false);
+        });
+
+        it("forgets the handler names of a window that closes or crashes at once", () => {
+            const { state, windows } = fakeWindows();
+            const [ first, second ] = [ fakeWindow(), fakeWindow() ];
+            state.focused = [ first, second ];
+            const relay = new PressRelay(windows);
+            const changes: string[][] = [];
+            relay.onHandlersChanged((changed) => changes.push([ ...changed ]));
+            relay.report(first.webContents, first.window, [ "a" ]);
+            relay.report(second.webContents, second.window, [ "b" ]);
+            first.emit("render-process-gone", {}, { reason: "crashed" });
+            // A window that closes during its grace ends the grace.
+            second.emit("did-start-navigation", navigation);
+            second.destroy();
+            expect(changes).toEqual([ [ "a" ], [ "b" ], [ "a" ], [ "b" ] ]);
+            expect(vi.getTimerCount()).toBe(0);
+        });
+
+        it("ends the grace of a window at the end", () => {
+            const { state, windows } = fakeWindows();
+            const window = fakeWindow();
+            state.focused = [ window ];
+            const relay = new PressRelay(windows);
+            const listener = vi.fn();
+            relay.onHandlersChanged(listener);
+            relay.report(window.webContents, window.window, [ "a" ]);
+            window.emit("did-start-navigation", navigation);
+            expect(relay.hasCompanion()).toBe(false);
+            relay.dispose();
+            vi.advanceTimersByTime(RELOAD_GRACE_MS);
+            expect(listener).toHaveBeenCalledTimes(1);
+        });
+    });
+});
+
+describe("PressGate", () => {
+    beforeEach(() => {
+        vi.useFakeTimers();
+    });
+
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it("lets the first press of a notification through, and drops its copies", () => {
+        const gate = new PressGate();
+        const run = vi.fn();
+        gate.accept("n.1", true, run);
+        gate.accept("n.1", true, run);
+        gate.accept("n.1", false, run);
+        gate.accept("n.2", false, run);
+        expect(run).toHaveBeenCalledTimes(2);
+
+        vi.advanceTimersByTime(REPEAT_MS);
+        gate.accept("n.1", false, run);
+        expect(run).toHaveBeenCalledTimes(3);
+    });
+
+    it("holds the click of an activation, and runs a button of the same toast instead", () => {
+        const gate = new PressGate();
+        const click = vi.fn();
+        const button = vi.fn();
+        gate.accept("n.1", false, click, true);
+        gate.accept("n.1", false, click, true);
+        gate.accept("n.1", true, button);
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(CLICK_HOLD_MS);
+        expect(click).not.toHaveBeenCalled();
+        expect(button).toHaveBeenCalledTimes(1);
+
+        // A copy of a click that waits does not start the wait again.
+        gate.accept("n.4", false, click, true);
+        vi.advanceTimersByTime(CLICK_HOLD_MS - 100);
+        gate.accept("n.4", false, click, true);
+        vi.advanceTimersByTime(100);
+        expect(click).toHaveBeenCalledTimes(1);
+        click.mockClear();
+
+        gate.accept("n.2", false, click, true);
+        vi.advanceTimersByTime(CLICK_HOLD_MS - 1);
+        expect(click).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(1);
+        expect(click).toHaveBeenCalledTimes(1);
+        gate.accept("n.2", true, button);
+        expect(button).toHaveBeenCalledTimes(1);
+
+        gate.accept("n.3", false, click, true);
+        gate.dispose();
+        vi.advanceTimersByTime(CLICK_HOLD_MS);
+        expect(click).toHaveBeenCalledTimes(1);
     });
 });

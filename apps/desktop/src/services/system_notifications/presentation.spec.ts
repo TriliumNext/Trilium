@@ -2,13 +2,16 @@ import type { TriliumNotification } from "@triliumnext/commons";
 import { describe, expect, it } from "vitest";
 
 import {
-    buildToastXml, escapeXml, isSamePresentation, type Presentation, presentNotification,
+    buildToastXml, escapeXml, getButtons, getButtonsDigest, isSamePresentation,
+    parseToastArguments, type Presentation, type PresentedButton, presentNotification,
     presentSummary, presentTest, toNativeOptions
 } from "./presentation.js";
 
 /** Text of a notification that no system notification may show, public or private. */
 const SECRETS = [ "Title of A", "Description of A", "Private title", "Private description",
     "Script caption", "Progress label", "Note title" ];
+const DIGEST = /^[0-9a-f]{16}$/;
+const hasEveryHandler = () => true;
 
 function notification(overrides: Partial<TriliumNotification> = {}): TriliumNotification {
     return {
@@ -24,17 +27,37 @@ function notification(overrides: Partial<TriliumNotification> = {}): TriliumNoti
     } as TriliumNotification;
 }
 
+/** A card of a reminder, whose built-in handler runs for it. */
+function reminder(overrides: Partial<TriliumNotification> = {}) {
+    return notification({
+        id: "trilium:reminders:a", producer: "trilium:reminders", category: "reminder",
+        handler: "trilium:reminders",
+        actions: [ { id: "snooze", caption: "Snooze" }, { id: "dismiss", caption: "Dismiss" } ],
+        ...overrides
+    });
+}
+
+function presentation(overrides: Partial<Presentation> = {}): Presentation {
+    return { title: "T", body: "B", isPersistent: false, buttons: [], ...overrides };
+}
+
+function buttons(count: number): PresentedButton[] {
+    return Array.from({ length: count }, (_, index) =>
+        ({ index, id: `a${index}`, caption: `Button ${index}` }));
+}
+
 describe("presentation", () => {
     it("shows the title of the category and the hint, never the text of a notification", () => {
         const cases = [
             notification(),
             notification({ sensitive: true }),
             notification({ sensitive: true, title: "", description: undefined }),
-            notification({ category: "reminder", handler: "trilium:reminders" })
+            notification({ category: "reminder", handler: "trilium:reminders" }),
+            reminder({ sensitive: true })
         ];
         for (const shown of cases) {
             for (const platform of [ "win32", "linux" ] as const) {
-                const options = toNativeOptions(presentNotification(shown),
+                const options = toNativeOptions(presentNotification(shown, hasEveryHandler),
                     { nativeId: "aaaaaaaaaaaa0000abcde.1", isSilent: true, platform });
                 const text = JSON.stringify(options);
                 for (const secret of SECRETS) {
@@ -42,41 +65,81 @@ describe("presentation", () => {
                 }
             }
         }
-        expect(presentNotification(notification({ category: "reminder" }))).toEqual({
-            title: "Reminder", body: "Open Trilium to see the details.", isPersistent: false
-        });
+        expect(presentNotification(notification({ category: "reminder" }), hasEveryHandler))
+            .toEqual({
+                title: "Reminder", body: "Open Trilium to see the details.",
+                isPersistent: false, buttons: [], revision: "r1"
+            });
     });
 
     it("keeps a high notification and the summary on screen, and counts the reminders", () => {
-        expect(presentNotification(notification({ attentionLevel: "high" })).isPersistent)
-            .toBe(true);
+        expect(presentNotification(notification({ attentionLevel: "high" }), hasEveryHandler)
+            .isPersistent).toBe(true);
         expect(presentSummary(1)).toEqual({
-            title: "Reminder", body: "1 reminder is waiting", isPersistent: true
+            title: "Reminder", body: "1 reminder is waiting", isPersistent: true, buttons: []
         });
         expect(presentSummary(3).body).toBe("3 reminders are waiting");
         expect(presentTest()).toEqual({
             title: "Test notification", body: "Trilium shows its alerts like this.",
-            isPersistent: false
+            isPersistent: false, buttons: []
         });
     });
 
-    it("compares the parts that show", () => {
-        const a: Presentation = { title: "T", body: "B", isPersistent: false };
-        expect(isSamePresentation(a, { ...a })).toBe(true);
+    it("gives buttons to a built-in handler that a window runs, never to a script", () => {
+        const card = reminder();
+        expect(presentNotification(card, (name) => name === "trilium:reminders").buttons)
+            .toEqual([
+                { index: 0, id: "snooze", caption: "Snooze" },
+                { index: 1, id: "dismiss", caption: "Dismiss" }
+            ]);
+        expect(presentNotification(card, () => false).buttons).toEqual([]);
+        expect(presentNotification(notification(), hasEveryHandler).buttons).toEqual([]);
+        expect(getButtons(reminder({ handler: undefined }))).toEqual([]);
+        // A built-in handler runs only for a notification of Trilium itself.
+        expect(getButtons(reminder({ producer: "script:note1" }))).toEqual([]);
+        expect(getButtons(reminder({ id: "a" }))).toEqual([]);
+    });
+
+    it("keeps the index of each action, and skips one without a caption or beyond five", () => {
+        const actions = [ { id: "a", caption: "" }, { id: "b", caption: "B" },
+            ...Array.from({ length: 5 }, (_, index) => ({ id: `c${index}`, caption: "C" })) ];
+        expect(getButtons(reminder({ actions })).map(({ index }) => index))
+            .toEqual([ 1, 2, 3, 4 ]);
+        expect(getButtons(reminder({ actions: undefined }))).toEqual([]);
+    });
+
+    it("compares the parts that show, and not the revision", () => {
+        const a = presentation({ buttons: buttons(1), revision: "r1" });
+        expect(isSamePresentation(a, { ...a, revision: "r2" })).toBe(true);
         expect(isSamePresentation(a, { ...a, title: "U" })).toBe(false);
         expect(isSamePresentation(a, { ...a, body: "C" })).toBe(false);
         expect(isSamePresentation(a, { ...a, isPersistent: true })).toBe(false);
+        expect(isSamePresentation(a, { ...a, buttons: [] })).toBe(false);
     });
 
-    it("gives Linux the text, the ID and the sound, and no urgency for a high one", () => {
-        const presentation: Presentation = { title: "T", body: "B", isPersistent: true };
+    it("digests the index, the ID and the caption of each button", () => {
+        const [ button ] = buttons(1);
+        const digest = getButtonsDigest([ button ]);
+        expect(digest).toMatch(DIGEST);
+        expect(getButtonsDigest([ { ...button } ])).toBe(digest);
+        for (const changed of [ { index: 1 }, { id: "x" }, { caption: "X" } ]) {
+            expect(getButtonsDigest([ { ...button, ...changed } ])).not.toBe(digest);
+        }
+        expect(getButtonsDigest([])).not.toBe(digest);
+    });
+
+    it("gives Linux the text, the ID, the sound and the buttons", () => {
         const context = { nativeId: "n.1", isSilent: false, platform: "linux" } as const;
-        expect(toNativeOptions(presentation, context))
+        expect(toNativeOptions(presentation({ isPersistent: true }), context))
             .toEqual({ id: "n.1", title: "T", body: "B", silent: false });
+        expect(toNativeOptions(presentation({ buttons: buttons(2) }), context)).toEqual({
+            id: "n.1", title: "T", body: "B", silent: false,
+            actions: [ { type: "button", text: "Button 0" }, { type: "button", text: "Button 1" } ]
+        });
     });
 
     it("gives Windows the XML of a toast, with the tag in the launch arguments", () => {
-        const medium: Presentation = { title: "Reminder", body: "Open it.", isPersistent: false };
+        const medium = presentation({ title: "Reminder", body: "Open it." });
         expect(toNativeOptions(medium, { nativeId: "n.1", isSilent: true, platform: "win32" }))
             .toEqual({
                 id: "n.1",
@@ -93,10 +156,53 @@ describe("presentation", () => {
             + "</actions></toast>");
     });
 
+    it("writes each button with its place, the tag and the digest, and Close last", () => {
+        const two = buttons(2);
+        const digest = getButtonsDigest(two);
+        const xml = buildToastXml(presentation({ isPersistent: true, buttons: two }), "n.3", true);
+        expect(xml).toContain("<actions>"
+            + "<action activationType=\"foreground\" content=\"Button 0\" "
+            + `arguments="type=action&amp;action=0&amp;tag=n.3&amp;buttons=${digest}"/>`
+            + "<action activationType=\"foreground\" content=\"Button 1\" "
+            + `arguments="type=action&amp;action=1&amp;tag=n.3&amp;buttons=${digest}"/>`
+            + "<action activationType=\"system\" arguments=\"dismiss\" content=\"Close\"/>"
+            + "</actions>");
+
+        const five = buildToastXml(presentation({ isPersistent: true, buttons: buttons(5) }),
+            "n.4", true);
+        expect(five.match(/<action /g)).toHaveLength(5);
+        expect(five.match(/action=(\d)/g)).toEqual(
+            [ "action=0", "action=1", "action=2", "action=3", "action=4" ]);
+        expect(five).not.toContain("activationType=\"system\"");
+
+        const medium = buildToastXml(presentation({ buttons: buttons(1) }), "n.5", true);
+        expect(medium.match(/<action /g)).toHaveLength(1);
+    });
+
+    it("reads the arguments of its own toasts, and nothing else", () => {
+        const digest = getButtonsDigest(buttons(2));
+        expect(parseToastArguments("type=click&tag=aaaaaaaaaaaa0000abcde.2")).toEqual(
+            { nativeId: "aaaaaaaaaaaa0000abcde.2", key: "aaaaaaaaaaaa0000abcde", position: null });
+        expect(parseToastArguments(`type=action&action=4&tag=k.10&buttons=${digest}`))
+            .toEqual({ nativeId: "k.10", key: "k", position: 4, digest });
+        for (const args of [ "", "dismiss", "type=click", "type=click&tag=k",
+            "type=click&tag=.1", "type=click&tag=a b.1", "type=other&tag=k.1",
+            `type=action&action=5&tag=k.1&buttons=${digest}`,
+            `type=action&action=-1&tag=k.1&buttons=${digest}`,
+            `type=action&tag=k.1&buttons=${digest}`, "type=action&action=0&tag=k.1",
+            "type=action&action=0&tag=k.1&buttons=XYZ" ]) {
+            expect(parseToastArguments(args)).toBeNull();
+        }
+    });
+
     it("escapes text for XML, and drops the characters that XML refuses", () => {
         expect(escapeXml("a & b < c > d \"e\" 'f'\u{1}g\u{D800}h\u{FFFF}\ti😀"))
             .toBe("a &amp; b &lt; c &gt; d &quot;e&quot; &apos;f&apos;gh\ti😀");
-        expect(buildToastXml({ title: "<b>&", body: "x\u{0}y", isPersistent: false }, "t", false))
+        expect(buildToastXml(presentation({ title: "<b>&", body: "x\u{0}y" }), "t", false))
             .toContain("<text>&lt;b&gt;&amp;</text><text>xy</text>");
+        const translated = buildToastXml(presentation({ buttons: [
+            { index: 0, id: "a", caption: "Snooze & \"stop\" <now>\u{1}" } ] }), "t.1", false);
+        expect(translated).toContain(
+            "content=\"Snooze &amp; &quot;stop&quot; &lt;now&gt;\"");
     });
 });

@@ -10,10 +10,11 @@ Built in today: `trilium:panel` (the bell, the panel, the card, the toasts and t
 window), `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals), and
 `trilium:desktop`, the system notifications of the desktop application, a backend channel in its
 main process. Its companion `trilium:desktop-companion` runs in each window: it reports the
-handlers of the window and runs the clicks that the main process passes to it. The system
-notification shows no text of a notification, only the title of its category and a hint, so that
-nothing private stays in the system's history after a crash. A browser's or the phone's
-notifications would be other surfaces.
+handlers of the window and runs the clicks and the buttons that the main process passes to it. The
+system notification shows no text of a notification, only the title of its category and a hint, so
+that nothing private stays in the system's history after a crash. It shows the buttons of a
+built-in handler alone, whose captions are Trilium's own; a script's buttons stay in the panel. A
+browser's or the phone's notifications would be other surfaces.
 
 ## The pieces
 
@@ -28,7 +29,7 @@ notifications would be other surfaces.
 | Feed of a backend | `packages/trilium-core/src/services/notifications/feed_watcher.ts` (`FeedWatcher`) |
 | Backend handlers | `packages/trilium-core/src/services/notifications/actions.ts` (`registerActionHandler()`) |
 | `trilium:etapi` | `apps/server/src/etapi/notifications.ts`, with `notification_waits.ts` |
-| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the XML of a toast), `press_relay.ts` (the window of a click) |
+| `trilium:desktop` | `apps/desktop/src/services/system_notifications/`: `channel.ts` (the claim, the display and its end, the feed, the option), `presenter.ts` (one `electron.Notification`), `presentation.ts` (what shows, the buttons and their digest, the XML of a toast and its arguments), `press_relay.ts` (the window of a press, the handler names of the windows, `PressGate`) |
 | `trilium:desktop-companion` | `apps/client/src/services/desktop_notifications.ts`, loaded by `app_startup.ts` in the desktop application |
 
 Only built-in code registers a channel. Scripts and plugins have no API for it, on purpose: the
@@ -211,6 +212,25 @@ returns `{}`, so the message is the same as before.
   or `onAlertDropped()` at its end (producers.md). The summary of the reminders takes the same
   path in `ReminderAnnouncements.announce()`, and runs without a client while a backend channel
   presents alerts (`hasAlertPresenter()`).
+
+### A press on a system notification
+
+`trilium:desktop` runs no press itself: the main process focuses a window and passes it the
+press, and the companion runs it through `port.invoke()` of the window, so a handler can ask for
+more, as the reminders ask for the length of a snooze.
+
+- **The window** is the last focused one that reported the notification's handler. A window that
+  loads its page again keeps its handler names for 10 s, and a press that needs one waits there.
+- **A button names what the pressed object showed**: its index, ID and the `revision` of that
+  presentation. A presentation shows again when a button's index, ID or caption changes, so a
+  press of a replaced button is `stale`; a change of the revision alone keeps the buttons working.
+- **A button whose handler is missing** waits up to 10 s in the companion for the handler to
+  register, then runs once more. Nothing else runs in its place.
+- **Windows** passes a press to `Notification.handleActivation()`, also for a toast that an ended
+  process left. The arguments of a toast name its native ID and a digest of its buttons
+  (`parseToastArguments()`); a button runs only while the digest matches the buttons that the
+  notification shows now. `PressGate` lets each press through once: Windows passes a button
+  twice, and a click of an activation waits 300 ms for a button of the same toast.
 
 ## Presses
 

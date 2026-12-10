@@ -6,6 +6,7 @@
  * it after the turn, and ends the claim: it confirms it once the system showed the notification,
  * and releases it when the system did not, so that the windows show their toast. It then follows
  * the feed, and closes a system notification once its notification is read, removed or replaced.
+ * A click or a button goes to a window, which runs it as a press on the card in the panel.
  */
 import type {
     ActionOutcome, NotificationAlert, NotificationFeed, NotificationFeedChange,
@@ -14,23 +15,25 @@ import type {
 } from "@triliumnext/commons";
 import { canRunHandler } from "@triliumnext/commons";
 import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
+import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
 import { cls, events, getLog, notifications, options, sql_init } from "@triliumnext/core";
 import type {
     BackendAlertOffer, BackendNotificationChannel, BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
 import { getNotificationErrorCode } from "@triliumnext/core/src/services/notifications/model.js";
-import electron from "electron";
+import electron, { type ActivationArguments } from "electron";
 import fs from "fs";
 import path from "path";
 
 import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
 import {
-    isSamePresentation, type Presentation, presentNotification, presentSummary, presentTest,
+    getButtons, getButtonsDigest, isSamePresentation, parseToastArguments, type Presentation,
+    type PresentedButton, presentNotification, presentSummary, presentTest, type ToastActivation,
     toNativeOptions
 } from "./presentation.js";
 import { NativeNotification } from "./presenter.js";
-import { PressRelay } from "./press_relay.js";
+import { type Press, PressGate, PressRelay } from "./press_relay.js";
 
 export const DESKTOP_CHANNEL_ID = "trilium:desktop";
 /** After a display that failed, the channel claims nothing for this long. */
@@ -48,6 +51,12 @@ const MAX_HANDLER_NAMES = 50;
 const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
     "opened", "handled", "no-handler", "not-found", "stale", "failed"
 ]);
+/** Every window registers these handlers before its companion reports, so they always count. */
+const ALWAYS_PRESENT_HANDLERS: ReadonlySet<string> = new Set([ REMINDER_HANDLER ]);
+
+/** What the channel needs of the relay of presses. */
+export type ChannelRelay = Pick<PressRelay,
+    "relay" | "hasCompanion" | "hasHandler" | "onHandlersChanged">;
 
 /** A claim of `isShown` that the channel made in a turn. */
 interface Claim {
@@ -100,16 +109,25 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     private failure: SystemNotificationFailure | undefined;
     /** What `electron.Notification.isSupported()` answered, once asked. */
     private isSupported: boolean | undefined;
+    /** Whether Electron passes the presses on toasts to {@link onActivation}. */
+    private isActivationStarted = false;
     private unsubscribe: (() => void) | null = null;
     private testObject: NativeNotification | null = null;
     private isTestRunning = false;
     private testCount = 0;
+    private readonly gate = new PressGate();
+    /** Whether a window runs the handler of this name, which gives a notification its buttons. */
+    private readonly hasHandler = (name: string) =>
+        ALWAYS_PRESENT_HANDLERS.has(name) || this.relay.hasHandler(name);
 
     constructor(
         /** Why this device cannot show system notifications, from the checks before Electron. */
         private readonly unavailableReason: SystemNotificationUnavailableReason | undefined,
-        private readonly relay: Pick<PressRelay, "relay">
-    ) {}
+        private readonly relay: ChannelRelay
+    ) {
+        relay.onHandlersChanged((changed) =>
+            this.guard("handlers", () => this.onHandlersChanged(changed)));
+    }
 
     connect(port: BackendNotificationPort) {
         this.port = port;
@@ -179,6 +197,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                     end(failure);
                 },
                 onClick: () => {},
+                onAction: () => {},
                 onClose: () => {}
             });
             this.testObject.show();
@@ -198,6 +217,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     end() {
         this.closeAll();
         this.testObject?.close();
+        this.gate.dispose();
     }
 
     /** Shows a claimed alert, after the turn, from a new read of the public view. */
@@ -208,7 +228,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
 
         const found = alert.kind === "notification"
-            ? readNotification(port, alert.notification.id, claim.key)
+            ? readNotification(port, alert.notification.id, claim.key, this.hasHandler)
             : readSummary(port, alert.count);
         if (!found) {
             // Withdrawn: the claim gives its place back, and the channel does not pause.
@@ -258,9 +278,12 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             isSilent,
             platform: process.platform
         }), {
-            onShown: () => this.guard("shown", () => this.onShown(record, object, presentation)),
+            onShown: () => this.guard("shown", () => this.onShown(record, object)),
             onFailed: (failure) => this.guard("failed", () => this.onFailed(record, failure)),
-            onClick: () => this.guard("click", () => this.onClick(record)),
+            onClick: () => this.guard("click",
+                () => this.onPressed(record, object, presentation, null)),
+            onAction: (position) => this.guard("action",
+                () => this.onPressed(record, object, presentation, position)),
             onClose: (isByUser) => this.guard("close", () => this.onClose(record, isByUser))
         });
         record.next = object;
@@ -268,7 +291,7 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
     }
 
     /** The system showed a presentation: it ends the claim, and replaces the older one. */
-    private onShown(record: NotificationRecord, object: NativeNotification, shown: Presentation) {
+    private onShown(record: NotificationRecord, object: NativeNotification) {
         const { claim } = record;
         if (claim) {
             record.claim = null;
@@ -280,7 +303,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.recordSuccess();
         }
         record.current?.object.close();
-        record.current = { object, presentation: shown };
+        // The object that shows has the newest presentation, with any newer revision.
+        record.current = { object, presentation: record.presentation };
         record.next = null;
     }
 
@@ -299,10 +323,69 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }
     }
 
-    /** Electron destroyed the clicked notification, and a window runs the click. */
-    private onClick(record: NotificationRecord) {
+    /**
+     * The system closed the pressed notification, and a window runs the press once. A button runs
+     * the action that the pressed object showed, with the revision of its presentation.
+     */
+    private onPressed(
+        record: NotificationRecord,
+        object: NativeNotification,
+        own: Presentation,
+        position: number | null
+    ) {
+        /* v8 ignore next -- only the object that shows reports a press */
+        const presentation = record.current?.object === object ? record.current.presentation : own;
         this.deleteRecord(record);
-        this.relay.relay({ target: record.target, handler: record.handler });
+        this.gate.accept(object.nativeId, position !== null, () =>
+            this.relay.relay(toPress(record.target, record.handler, presentation, position)));
+    }
+
+    /**
+     * A press that Windows passes for a toast: first for a toast of this process, and also for one
+     * that an ended process left. A click waits for a button of the same toast, which wins.
+     */
+    private onActivation({ arguments: args }: ActivationArguments) {
+        const activation = parseToastArguments(args);
+        if (!activation) {
+            this.relay.relay({ target: null });
+            return;
+        }
+
+        const isButton = activation.position !== null;
+        this.gate.accept(activation.nativeId, isButton, () => this.guard("activation",
+            () => this.relay.relay(this.resolveActivation(activation))), !isButton);
+    }
+
+    /**
+     * The press of an activation. A button needs the digest of the buttons that its notification
+     * shows now: of the record, or of the generation after a restart.
+     */
+    private resolveActivation({ key, position, digest }: ToastActivation): Press {
+        const record = this.records.get(key);
+        if (record) {
+            const presentation = record.current?.presentation ?? record.presentation;
+            return toPress(record.target, record.handler, presentation, position, digest);
+        }
+
+        const notification = this.port?.getFeed().notifications
+            .find(({ notificationId }) => notificationId === key);
+        if (!notification) {
+            return { target: null };
+        }
+        return toPress({ id: notification.id, raisedAt: notification.raisedAt },
+            canRunHandler(notification) ? notification.handler : undefined,
+            { buttons: getButtons(notification), revision: notification.revision },
+            position, digest);
+    }
+
+    /** The handlers that windows run changed: the buttons of their notifications follow. */
+    private onHandlersChanged(changed: Set<string>) {
+        this.startActivations();
+        for (const record of this.records.values()) {
+            if (record.target && record.handler && changed.has(record.handler)) {
+                this.scheduleRefresh(record, record.target, 0);
+            }
+        }
     }
 
     /** A notification that the user closed counts as seen. One that timed out stays. */
@@ -337,7 +420,10 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 this.closeRecord(record);
                 continue;
             }
-            if (!isSamePresentation(record.presentation, presentNotification(notification))) {
+            const presentation = presentNotification(notification, this.hasHandler);
+            if (isSamePresentation(record.presentation, presentation)) {
+                takeRevision(record, presentation);
+            } else {
                 this.scheduleRefresh(record, target, 0);
             }
         }
@@ -372,8 +458,10 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
             this.closeRecord(record);
             return;
         }
-        const presentation = presentNotification(notification);
-        if (!isSamePresentation(record.presentation, presentation)) {
+        const presentation = presentNotification(notification, this.hasHandler);
+        if (isSamePresentation(record.presentation, presentation)) {
+            takeRevision(record, presentation);
+        } else {
             this.showPresentation(record, presentation, true);
         }
     }
@@ -434,10 +522,31 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         if (this.unavailableReason) {
             return this.unavailableReason;
         }
-        if (isSupportChecked) {
-            this.isSupported ??= electron.Notification.isSupported();
+        if (isSupportChecked && this.isSupported === undefined) {
+            this.isSupported = electron.Notification.isSupported();
+            this.startActivations();
         }
         return this.isSupported === false ? "unsupported" : undefined;
+    }
+
+    /**
+     * Has Electron pass the presses on toasts to {@link onActivation}, on Windows, once a companion
+     * listens. Electron keeps the press of a cold start until then, and the press goes to a window
+     * that loaded.
+     */
+    private startActivations() {
+        if (this.isActivationStarted || !this.isSupported || process.platform !== "win32"
+            || !this.relay.hasCompanion()) {
+            return;
+        }
+
+        this.isActivationStarted = true;
+        try {
+            electron.Notification.handleActivation((details) =>
+                this.guard("activation", () => this.onActivation(details)));
+        } catch (e) {
+            logFailure("activation", e);
+        }
     }
 
     /** Asks Electron for its support outside a turn, while the option is on. */
@@ -562,7 +671,12 @@ export function getStaticUnavailableReason(
 }
 
 /** The current generation of a notification while it is pending, as the system shows it. */
-function readNotification(port: BackendNotificationPort, id: string, notificationId: string) {
+function readNotification(
+    port: BackendNotificationPort,
+    id: string,
+    notificationId: string,
+    hasHandler: (name: string) => boolean
+) {
     const notification = port.find(id);
     if (notification?.notificationId !== notificationId || notification.state !== "pending") {
         return null;
@@ -570,8 +684,48 @@ function readNotification(port: BackendNotificationPort, id: string, notificatio
     return {
         target: { id, raisedAt: notification.raisedAt },
         handler: canRunHandler(notification) ? notification.handler : undefined,
-        presentation: presentNotification(notification)
+        presentation: presentNotification(notification, hasHandler)
     };
+}
+
+/**
+ * The press of a notification.
+ *
+ * @param position the place of the pressed button, or `null` for a click.
+ * @param digest the digest of the buttons that an activation names. Another digest only focuses
+ *        a window.
+ */
+function toPress(
+    target: Target,
+    handler: string | undefined,
+    { buttons, revision }: Pick<Presentation, "buttons" | "revision">,
+    position: number | null,
+    digest?: string
+): Press {
+    if (!target) {
+        return { target: null };
+    }
+    if (position === null) {
+        return { target, handler };
+    }
+
+    const button: PresentedButton | undefined = buttons[position];
+    if (!button || (digest !== undefined && digest !== getButtonsDigest(buttons))) {
+        return { target: null };
+    }
+    return { target, handler, action: { index: button.index, id: button.id, revision } };
+}
+
+/**
+ * Gives a record the revision of a presentation that shows the same. The shown object takes it
+ * too when it shows that presentation, so that its buttons stay current.
+ */
+function takeRevision(record: NotificationRecord, presentation: Presentation) {
+    const { current } = record;
+    if (current && isSamePresentation(current.presentation, presentation)) {
+        record.current = { object: current.object, presentation };
+    }
+    record.presentation = presentation;
 }
 
 /** The summary of the reminders while one waits. */
