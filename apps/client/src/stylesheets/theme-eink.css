@@ -123,6 +123,7 @@
 body.eink {
     /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
     --mobile-backdrop-color: transparent;
+    --mobile-modal-backdrop-color: transparent;
     --handwriting-paper-color: #888;
 
     /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
