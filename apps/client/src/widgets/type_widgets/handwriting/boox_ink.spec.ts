@@ -1,18 +1,24 @@
+import { createElement, render } from "preact";
+import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { type BooxInkConfig, BooxInkBridge, buildBooxInkConfig, toHexColor } from "./boox_ink";
+import { type BooxInkConfig, BooxInkBridge, buildBooxInkConfig, toHexColor, useBooxInk } from "./boox_ink";
 import type InkSurface from "./ink_surface";
 
 describe("BooxInkBridge", () => {
     let frames: FrameRequestCallback[];
+    /** Undoes what a test set up, even when it fails, as an owner bridge outlives its test. */
+    let cleanups: (() => void)[];
 
     beforeEach(() => {
         frames = [];
+        cleanups = [];
         vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => frames.push(callback));
         vi.stubGlobal("cancelAnimationFrame", vi.fn());
     });
 
     afterEach(() => {
+        for (const cleanup of cleanups) cleanup();
         vi.unstubAllGlobals();
         document.body.innerHTML = "";
     });
@@ -51,6 +57,7 @@ describe("BooxInkBridge", () => {
             getPenStyle: () => ({ color: "#000000", width: 3, highlighter: false, pressure: true })
         } as unknown as InkSurface;
         const bridge = new BooxInkBridge(plugin, container, paper, surface);
+        cleanups.push(() => bridge.destroy());
         return {
             bridge,
             setShown(value: boolean) {
@@ -86,6 +93,43 @@ describe("BooxInkBridge", () => {
         first.bridge.destroy();
         expect(plugin.stop).not.toHaveBeenCalled();
         second.bridge.destroy();
+        expect(plugin.stop).toHaveBeenCalledOnce();
+    });
+
+    it("sends the pen's look again when it changes while the pen stays active", () => {
+        const plugin = createPlugin();
+        const container = document.createElement("div");
+        const paper = document.createElement("div");
+        container.append(paper);
+        document.body.append(container);
+        paper.getBoundingClientRect = () => new DOMRect(0, 0, 500, 700);
+        let highlighter = false;
+        const surface = {
+            boxHost: document.createElement("div"),
+            getPenStyle: () => ({ color: "#000000", width: 3, highlighter, pressure: !highlighter })
+        } as unknown as InkSurface;
+        const paperRef = { current: paper };
+        function Probe({ tool }: { tool: string }) {
+            useBooxInk(plugin, surface, container, paperRef, true);
+            return createElement("span", { "data-tool": tool });
+        }
+        const host = document.createElement("div");
+        cleanups.push(() => act(() => render(null, host)));
+        const show = (tool: string) => act(() => {
+            render(createElement(Probe, { tool }), host);
+        });
+
+        show("pen");
+        runFrames();
+        expect(plugin.configured.at(-1)?.style.highlighter).toBe(false);
+
+        // Pen and highlighter both keep the firmware on, so only the look changes.
+        highlighter = true;
+        show("highlighter");
+        runFrames();
+        expect(plugin.configured.at(-1)?.style.highlighter).toBe(true);
+
+        act(() => render(null, host));
         expect(plugin.stop).toHaveBeenCalledOnce();
     });
 

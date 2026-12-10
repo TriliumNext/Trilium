@@ -26,7 +26,7 @@ import OverlayControlGroup, {
 import TechnicalInfo, { type TechnicalFigures, useTechnicalInfoShown } from "../../react/TechnicalInfo";
 import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import { TypeWidgetProps } from "../type_widget";
-import { BooxInkBridge, getBooxInkPlugin } from "./boox_ink";
+import { getBooxInkPlugin, useBooxInk } from "./boox_ink";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
@@ -261,29 +261,17 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     });
 
     // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
-    const booxInkRef = useRef<BooxInkBridge | undefined>(undefined);
     const inkActive = !isReadOnly && (activeTool === "pen" || activeTool === "highlighter");
-    useEffect(() => {
-        const plugin = getBooxInkPlugin();
-        if (!plugin || !shownSurface || !containerEl || !surfaceElRef.current) return;
-        const bridge = new BooxInkBridge(plugin, containerEl, surfaceElRef.current, shownSurface);
-        booxInkRef.current = bridge;
-        return () => {
-            bridge.destroy();
-            booxInkRef.current = undefined;
-        };
-    }, [ shownSurface, containerEl ]);
-    useEffect(() => {
-        booxInkRef.current?.update(inkActive);
-    }, [
-        inkActive, color, size, sensitivity, state.zoom, state.hasSelection, textBoxes, noteBoxes,
-        shownSurface, containerEl
-    ]);
+    const booxInkRef = useBooxInk(getBooxInkPlugin(), shownSurface, containerEl, surfaceElRef, inkActive);
 
     // The selection is as tall as its text boxes, which are laid out once rendered.
     useLayoutEffect(() => surfaceRef.current?.refreshSelection(), [ textBoxes ]);
 
-    useTriliumEvent("themeChanged", () => surfaceRef.current?.refreshTheme());
+    useTriliumEvent("themeChanged", () => {
+        surfaceRef.current?.refreshTheme();
+        // The ink's color adapts to the paper, which the theme changes without a render.
+        booxInkRef.current?.schedule();
+    });
 
     /**
      * Uploads `files` as attachments of the note and adds each to the middle of the view. The

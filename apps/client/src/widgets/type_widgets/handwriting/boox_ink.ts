@@ -1,3 +1,6 @@
+import type { RefObject } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+
 import { isMobileApp } from "../../../services/utils";
 import type InkSurface from "./ink_surface";
 import type { PenStyle, SurfaceMode } from "./ink_surface";
@@ -35,7 +38,7 @@ export interface BooxInkConfig {
     refreshMs: number;
 }
 
-interface BooxInkPlugin {
+export interface BooxInkPlugin {
     configure(config: BooxInkConfig): Promise<void>;
     refresh(options: { rect?: CssRect, dpr: number }): Promise<void>;
     stop(): Promise<void>;
@@ -73,6 +76,31 @@ export function getBooxInkPlugin(): BooxInkPlugin | undefined {
         }
     }
     return plugin ?? undefined;
+}
+
+/**
+ * Connects the shown surface of a handwriting note to the Boox firmware ink, when `plugin` is
+ * there. Returns the bridge, for the surface's mode and the theme to reach it.
+ */
+export function useBooxInk(
+    plugin: BooxInkPlugin | undefined, surface: InkSurface | undefined,
+    container: HTMLElement | null, paperRef: RefObject<HTMLElement | null>, active: boolean
+): RefObject<BooxInkBridge | undefined> {
+    const bridgeRef = useRef<BooxInkBridge | undefined>(undefined);
+    useEffect(() => {
+        const paper = paperRef.current;
+        if (!plugin || !surface || !container || !paper) return;
+        const bridge = new BooxInkBridge(plugin, container, paper, surface);
+        bridgeRef.current = bridge;
+        return () => {
+            bridge.destroy();
+            bridgeRef.current = undefined;
+        };
+    }, [ plugin, surface, container, paperRef ]);
+    // The pen's look, the zoom and the controls over the paper follow every render of the note,
+    // and the bridge sends only what changed.
+    useEffect(() => bridgeRef.current?.update(active));
+    return bridgeRef;
 }
 
 /**
