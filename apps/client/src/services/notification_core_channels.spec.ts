@@ -903,6 +903,23 @@ describe("the alerts of a window", () => {
             expect(offers.slice(5).map(({ alert, earlier }) => [ alert.key, earlier ]))
                 .toEqual([ [ "summary2", { isShown: false, isSounded: true } ] ]);
         });
+
+    it("offer an alert again in a browser when its first offer found no pending generation",
+        async () => {
+            vi.useFakeTimers();
+            const { store, host } = await createHost([]);
+            const offers = presenter(host, "spec:panel", 0, () => {});
+            const late = makeNotification("late", 1);
+
+            receive({ type: "notification-alert", notificationId: late.notificationId });
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(offers).toEqual([]);
+            store.applyEntityChanges([ rowChange(late, 2) ]);
+            receive({ type: "notification-alert", notificationId: late.notificationId,
+                claimed: { isSounded: true }, isReoffer: true });
+            await vi.advanceTimersByTimeAsync(0);
+            expect(offers.map(({ alert }) => alert.key)).toEqual([ late.notificationId ]);
+        });
 });
 
 describe("the panel channel", () => {

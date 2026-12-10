@@ -128,6 +128,8 @@ interface PendingOffer {
     shownBy: Set<string>;
     onSettled: (settlement: AlertSettlement) => void;
     timer: ReturnType<typeof setTimeout>;
+    /** Whether the turns of the offer run. `onSettled` then waits until `offerAlert()` returns. */
+    isOffering: boolean;
 }
 
 /** A claim of `isShown` with neither a confirmation nor a release counts as released after this. */
@@ -203,7 +205,8 @@ export class BackendNotificationHost {
 
     /**
      * Gives each channel that presents alerts one synchronous turn, by rank, highest first. When a
-     * channel claims `isShown`, `onSettled` runs once, when the claims of `isShown` end.
+     * channel claims `isShown`, `onSettled` runs once, when the claims of `isShown` end, and never
+     * before this returns.
      *
      * @param key names the alert; an earlier offer of the key that has not ended is released.
      * @param read reads the alert before each turn. The offer ends when it gives `null`.
@@ -223,7 +226,13 @@ export class BackendNotificationHost {
         const isSilent = this.dependencies.isSilent();
         const isSoundOn = this.dependencies.isSoundOn();
         const settlesAtMs = performance.now() + ALERT_CLAIM_MS;
-        const shownBy = new Set<string>();
+        const pending: PendingOffer = {
+            shownBy: new Set(),
+            onSettled,
+            timer: setTimeout(() => this.settle(key, released()), ALERT_CLAIM_MS),
+            isOffering: true
+        };
+        this.pendingOffers.set(key, pending);
         let claimed: AlertPresentation = {};
         for (const channel of presenters) {
             if (this.registrations.get(channel.id)?.channel !== channel) {
@@ -234,21 +243,24 @@ export class BackendNotificationHost {
                 break;
             }
             const claim = this.runTurn(channel, { ...body, key, isSilent, isSoundOn }, claimed,
-                settlesAtMs);
+                settlesAtMs, pending);
             if (claim) {
                 claimed = {
                     isShown: !!claimed.isShown || claim.isShown,
                     isSounded: !!claimed.isSounded || claim.isSounded
                 };
-                if (claim.isShown) {
-                    shownBy.add(channel.id);
-                }
             }
         }
-        if (shownBy.size > 0) {
-            const timer = setTimeout(() => this.settle(key, released()), ALERT_CLAIM_MS);
-            this.pendingOffers.set(key, { shownBy, onSettled, timer });
+        if (this.pendingOffers.get(key) === pending && pending.shownBy.size === 0) {
+            if (claimed.isShown) {
+                // The channels released their claims of `isShown` during the offer.
+                this.settle(key, released());
+            } else {
+                this.pendingOffers.delete(key);
+                clearTimeout(pending.timer);
+            }
         }
+        pending.isOffering = false;
         return claimed;
     }
 
@@ -262,7 +274,7 @@ export class BackendNotificationHost {
 
     /**
      * One channel's turn at an alert. It ends at the claim, or when `presentAlert()` returns or
-     * throws. A promise that it returns is not awaited.
+     * throws. A promise that it returns is not awaited. A claim of `isShown` is added to `pending`.
      *
      * @returns what the channel claimed, or `null`.
      */
@@ -270,7 +282,8 @@ export class BackendNotificationHost {
         channel: BackendNotificationChannel,
         alert: NotificationAlert,
         earlier: AlertPresentation,
-        settlesAtMs: number
+        settlesAtMs: number,
+        pending: PendingOffer
     ): Required<AlertPresentation> | null {
         const controller = new AbortController();
         let claimed: Required<AlertPresentation> | null = null;
@@ -283,6 +296,9 @@ export class BackendNotificationHost {
                     return false;
                 }
                 claimed = { isShown: !!presentation.isShown, isSounded: !!presentation.isSounded };
+                if (presentation.isShown) {
+                    pending.shownBy.add(channel.id);
+                }
                 controller.abort();
                 return true;
             }
@@ -316,13 +332,17 @@ export class BackendNotificationHost {
         pending.shownBy.delete(channelId);
         if (isConfirmed) {
             this.settle(key, { outcome: "shown" });
-        } else if (pending.shownBy.size === 0) {
+        } else if (pending.shownBy.size === 0 && !pending.isOffering) {
             this.settle(key, released());
         }
         return true;
     }
 
-    /** Ends the pending offer of a key, if there is one, and calls its `onSettled`. */
+    /**
+     * Ends the pending offer of a key, if there is one, and calls its `onSettled`: in a microtask
+     * while the turns of the offer run, so that the caller of `offerAlert()` acts on the claims
+     * first.
+     */
     private settle(key: string, settlement: AlertSettlement) {
         const pending = this.pendingOffers.get(key);
         if (!pending) {
@@ -331,11 +351,18 @@ export class BackendNotificationHost {
 
         this.pendingOffers.delete(key);
         clearTimeout(pending.timer);
-        try {
-            cls.init(() => pending.onSettled(settlement));
-        } catch (e) {
-            getLog().error("An alert of the core notification channels failed to settle: "
-                + `${getNotificationErrorCode(e)}.`);
+        const runSettled = () => {
+            try {
+                cls.init(() => pending.onSettled(settlement));
+            } catch (e) {
+                getLog().error("An alert of the core notification channels failed to settle: "
+                    + `${getNotificationErrorCode(e)}.`);
+            }
+        };
+        if (pending.isOffering) {
+            queueMicrotask(runSettled);
+        } else {
+            runSettled();
         }
     }
 

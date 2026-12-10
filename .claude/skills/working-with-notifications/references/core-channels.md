@@ -210,7 +210,9 @@ returns `{}`, so the message is the same as before.
 - **A claim of `isShown` ends once.** The channel calls `port.confirmAlert(key)` when the system
   showed it and `port.releaseAlert(key)` when it did not. Neither within 10 s counts as released.
   Both return false for a key that the channel did not claim or whose claim ended: after a false
-  `confirmAlert()`, the windows showed the toast, so the channel closes what it showed.
+  `confirmAlert()`, the windows showed the toast, so the channel closes what it showed. Both also
+  work in the turn: the host stores the pending offer before the first turn and runs `onSettled`
+  only after `offerAlert()` returns, so the caller reserves the generations first.
 - **`offer.settlesAtMs`** (`BackendAlertOffer`) is the end of those 10 s on the clock of
   `performance.now()`. The channel shows nothing of the claim after it.
 - **A release sends the alert again**, with `isReoffer: true` and `claimed: { isSounded: true }`:
@@ -218,7 +220,8 @@ returns `{}`, so the message is the same as before.
   releases the one that is pending.
 - **`claimed` binds the windows of the desktop application** (`isBoundByBackendClaims()`, which
   reads `isElectron()`): their host starts `earlier` from it. Any other window starts from nothing,
-  and drops a second offer of a key that it offered within ten minutes.
+  and drops a second offer of a key that it offered within ten minutes. A key whose generation
+  did not reach the store as pending within 5 s is forgotten, so the second offer presents it.
 - **The gate of the producer** hears `onAlertPending()` at a claim of `isShown`, then `onAlerted()`
   or `onAlertDropped()` at its end (producers.md). The summary of the reminders takes the same
   path in `ReminderAnnouncements.announce()`, and runs without a client while a backend channel
@@ -232,6 +235,9 @@ more, as the reminders ask for the length of a snooze.
 
 - **The window** is the last focused one that reported the notification's handler. A window that
   loads its page again keeps its handler names for 10 s, and a press that needs one waits there.
+- **A window that reloads or crashes** passes its presses to another window, except those that
+  its companion reported as started (`reportPressStarted()`, before the first `port.invoke()`):
+  their handler can have saved changes, so `PressRelay` drops them and logs it.
 - **A button names what the pressed object showed**: its index, ID and the `revision` of that
   presentation. A presentation shows again when a button's index, ID or caption changes, so a
   press of a replaced button is `stale`; a change of the revision alone keeps the buttons working.

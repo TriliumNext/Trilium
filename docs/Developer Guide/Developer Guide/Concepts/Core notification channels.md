@@ -102,7 +102,7 @@ A backend channel shows an alert after its turn, so its claim of `isShown` ends 
 *   `port.releaseAlert(key)` gives the alert back. The backend sends the alert to the windows again, with `isReoffer: true` and `claimed: { isSounded: true }`, so their panel shows the toast and does not ring.
 *   With neither call within 10 seconds, the claim counts as released. `offer.settlesAtMs` is the end of these 10 seconds, on the clock of `performance.now()`, and the channel shows nothing of the claim after it.
 
-Both calls return `false` for a key that the channel did not claim, or whose claim already ended. After a `false` from `confirmAlert()`, the windows showed the toast, so the channel closes what it showed. Removing a channel releases its claims.
+Both calls return `false` for a key that the channel did not claim, or whose claim already ended. After a `false` from `confirmAlert()`, the windows showed the toast, so the channel closes what it showed. Removing a channel releases its claims. A channel can also call them in its turn: the backend acts on the end of a claim only after the last turn.
 
 A reminder that a backend channel claims counts as announced only when the claim is confirmed. The summary of the reminders that came due while Trilium was closed takes the same path. While a backend channel presents alerts, the backend offers the summary to it even when no window is open.
 
@@ -135,7 +135,7 @@ A mark means the same from every surface, since it syncs and holds back the plai
 
 `trilium:desktop` shows the alerts as system notifications from the main process of the desktop app, so it works also while every window is hidden. It is a backend channel with the rank 100. It claims `isShown`, and also `isSounded` while sound alerts are on and no window of the app is on screen. A system notification shows no text of the notification, because the system can keep it in its history after a crash. It shows only the title of its category, a hint, the buttons of a built-in handler and the progress.
 
-`trilium:desktop-companion` runs in each window of the desktop app. It reports the handlers of its window to the main process, runs the clicks and the buttons that the main process passes to it, and draws the icons that the main process asks for. For a press on a system notification, the main process shows a window and passes the press to it. The press then runs through the host of that window, as a press on the card in the panel does. A handler can then ask for more, as the reminders ask for the length of a snooze.
+`trilium:desktop-companion` runs in each window of the desktop app. It reports the handlers of its window to the main process, runs the clicks and the buttons that the main process passes to it, and draws the icons that the main process asks for. For a press on a system notification, the main process shows a window and passes the press to it. The press then runs through the host of that window, as a press on the card in the panel does. A handler can then ask for more, as the reminders ask for the length of a snooze. When the window reloads or crashes, the main process passes the press to another window only if the companion had not started to run it, so one press never runs a handler twice.
 
 ## Writing a surface
 

@@ -55,6 +55,8 @@ interface PendingPress {
     handler?: string;
     /** The `webContents` that runs the press, or `null` while it waits for a companion. */
     sentTo: number | null;
+    /** Whether the window of `sentTo` reported that it started to run the press. */
+    isStarted: boolean;
     timer: ReturnType<typeof setTimeout>;
 }
 
@@ -129,10 +131,19 @@ export class PressRelay {
             message: { pressId, ...press.target, action: press.action ?? null },
             handler: press.handler,
             sentTo: null,
+            isStarted: false,
             timer: setTimeout(() => this.expire(pressId), PRESS_TIMEOUT_MS)
         };
         this.presses.set(pressId, pending);
         this.dispatch(pending);
+    }
+
+    /** Records that the window of `webContentsId` started to run a press. */
+    start(webContentsId: number, pressId: string) {
+        const pending = this.presses.get(pressId);
+        if (pending?.sentTo === webContentsId) {
+            pending.isStarted = true;
+        }
     }
 
     /** Ends a press that the window of `webContentsId` ran. */
@@ -264,10 +275,20 @@ export class PressRelay {
         this.release(webContentsId);
     }
 
-    /** Passes on the presses that a window got and did not settle. */
+    /**
+     * Passes on the presses that a window got and did not start. Drops those that it started,
+     * because their handler can have saved changes already.
+     */
     private release(webContentsId: number) {
-        for (const pending of this.presses.values()) {
-            if (pending.sentTo === webContentsId) {
+        for (const [ pressId, pending ] of this.presses) {
+            if (pending.sentTo !== webContentsId) {
+                continue;
+            }
+            if (pending.isStarted) {
+                clearTimeout(pending.timer);
+                this.presses.delete(pressId);
+                getLog().info("System notifications: a press ended with its window.");
+            } else {
                 pending.sentTo = null;
             }
         }

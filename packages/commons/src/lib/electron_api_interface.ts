@@ -981,6 +981,12 @@ export interface ElectronNotificationsApi {
      */
     onPress(callback: (press: RelayedPress) => void): () => void;
 
+    /**
+     * Reports that a press passed by {@link onPress} starts to run. The main process does not pass
+     * a started press to another window when this one reloads or crashes.
+     */
+    reportPressStarted(pressId: string): void;
+
     /** Reports what a press passed by {@link onPress} did. */
     reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
 

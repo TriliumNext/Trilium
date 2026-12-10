@@ -455,6 +455,46 @@ describe("the alerts of a backend", () => {
         expect(settled).toEqual([ "released", "shown" ]);
     });
 
+    it("end a claim in the turn that made it, and settle the offer only after it returns",
+        async () => {
+            const host = createAlertHost();
+            const ended: boolean[] = [];
+            const first = presenter(host, "spec:first", 20, ({ key }, offer) => {
+                offer.claim({ isShown: true });
+                ended.push(key === "spec-confirmed"
+                    ? first.port.confirmAlert(key) : first.port.releaseAlert(key));
+            });
+            const second = presenter(host, "spec:second", 10, claimShown);
+            const order: string[] = [];
+            const offerKey = (key: string) => {
+                const claimed = host.offerAlert(key, () => SUMMARY,
+                    ({ outcome }) => order.push(`${key} ${outcome}`));
+                order.push(`${key} returned`);
+                return claimed;
+            };
+
+            expect(offerKey("spec-confirmed")).toEqual({ isShown: true, isSounded: false });
+            expect(second.port.confirmAlert("spec-confirmed")).toBe(false);
+            await Promise.resolve();
+
+            // The release of the first channel leaves the claim of the second.
+            offerKey("spec-kept");
+            await Promise.resolve();
+            expect(order.at(-1)).toBe("spec-kept returned");
+            expect(second.port.confirmAlert("spec-kept")).toBe(true);
+            expect(order.at(-1)).toBe("spec-kept shown");
+
+            second.remove();
+            expect(offerKey("spec-released")).toEqual({ isShown: true, isSounded: false });
+            await Promise.resolve();
+            expect(ended).toEqual([ true, true, true ]);
+            expect(order).toEqual([
+                "spec-confirmed returned", "spec-confirmed shown",
+                "spec-kept returned", "spec-kept shown",
+                "spec-released returned", "spec-released released"
+            ]);
+        });
+
     it("read nothing without a channel that presents alerts, skip a channel removed during the "
         + "offer, rank one without a rank as 0, and end the offer once the alert is gone", () => {
         const isSoundOn = vi.fn(() => true);

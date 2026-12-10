@@ -37,6 +37,7 @@ function fakeApi() {
                 listeners.delete(callback);
             };
         }),
+        reportPressStarted: vi.fn(),
         reportPressResult: vi.fn(),
         onIconRequest: vi.fn((callback: (request: NotificationIconRequest) => void) => {
             iconListeners.add(callback);
@@ -147,17 +148,21 @@ describe("desktop_notifications", () => {
         expect(api.reportState.mock.lastCall?.[0].handlers).toHaveLength(50);
     });
 
-    it("runs a press through its port, and reports the outcome", async () => {
-        const { api, press } = fakeApi();
-        startDesktopNotifications();
-        fakePort.invoke.mockResolvedValueOnce({ outcome: "opened" });
-        press(PRESS);
-        await vi.waitFor(() => expect(api.reportPressResult).toHaveBeenCalled());
-        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(
-            { id: "a", raisedAt: "2026-12-10 10:00:00.000Z" }, null);
-        expect(api.reportPressResult).toHaveBeenCalledExactlyOnceWith("press-1", "opened");
-        expect(toast.showError).not.toHaveBeenCalled();
-    });
+    it("reports the start of a press, runs it through its port, and reports the outcome",
+        async () => {
+            const { api, press } = fakeApi();
+            startDesktopNotifications();
+            fakePort.invoke.mockResolvedValueOnce({ outcome: "opened" });
+            press(PRESS);
+            expect(api.reportPressStarted).toHaveBeenCalledExactlyOnceWith("press-1");
+            expect(api.reportPressStarted.mock.invocationCallOrder[0])
+                .toBeLessThan(fakePort.invoke.mock.invocationCallOrder[0]);
+            await vi.waitFor(() => expect(api.reportPressResult).toHaveBeenCalled());
+            expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(
+                { id: "a", raisedAt: "2026-12-10 10:00:00.000Z" }, null);
+            expect(api.reportPressResult).toHaveBeenCalledExactlyOnceWith("press-1", "opened");
+            expect(toast.showError).not.toHaveBeenCalled();
+        });
 
     it("shows the error of a failed action, also when the press throws", async () => {
         const { api, press } = fakeApi();

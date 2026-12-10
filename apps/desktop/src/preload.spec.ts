@@ -789,10 +789,11 @@ describe("preload script", () => {
     describe("notifications", () => {
         const notifications = () => getGroup("notifications");
 
-        it("sends the state, a press result and an icon, and invokes the status and the test",
-            async () => {
+        it("sends the state, the start and the result of a press and an icon, and invokes the "
+            + "status and the test", async () => {
                 const state = { handlers: [ "trilium:reminders" ] };
                 notifications().reportState(state);
+                notifications().reportPressStarted("press-1");
                 notifications().reportPressResult("press-1", "handled");
                 notifications().sendIcon("icon-1", "data:image/png;base64,AA==");
                 notifications().sendIcon("icon-2", null);
@@ -800,6 +801,7 @@ describe("preload script", () => {
                 await notifications().sendTest();
                 expect(ipcRendererSent).toEqual([
                     { channel: "notification-surface-state", args: [ state ] },
+                    { channel: "notification-press-start", args: [ "press-1" ] },
                     { channel: "notification-press-result", args: [ "press-1", "handled" ] },
                     {
                         channel: "notification-icon-result",

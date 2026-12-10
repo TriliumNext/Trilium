@@ -970,6 +970,7 @@ describe("DesktopNotificationChannel", () => {
                     { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
                 expect(native().close).not.toHaveBeenCalled();
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(native(1).options.actions).toBeUndefined();
                 showNative(native(1));
                 expect(native(0).close).toHaveBeenCalledTimes(1);
@@ -986,6 +987,32 @@ describe("DesktopNotificationChannel", () => {
             expect(native(1).options.icon).toBe(red.image);
             showNative(native(1));
             expect(native(0).close).toHaveBeenCalledTimes(1);
+        });
+
+        it("draws a changed icon that the cache lacks before it shows the notification again, "
+            + "and shows nothing once the user closed it", async () => {
+            const { note, shown, setFeed, icons } = await showAboutNote();
+            showNative();
+            icons.hold();
+            note.getLabelValue = () => "red";
+            setFeed([ { ...shown, revision: "r2" } ]);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(icons.icons.load).toHaveBeenLastCalledWith({ ...STAR, color: "red" });
+            expect(h.natives).toHaveLength(1);
+            const red = icons.put({ ...STAR, color: "red" });
+            icons.release();
+            await flush();
+            expect(native(1).options.icon).toBe(red.image);
+
+            showNative(native(1));
+            note.getLabelValue = () => "blue";
+            setFeed([ { ...shown, revision: "r3" } ]);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            native(1).emit("close", { reason: "userCanceled" });
+            icons.release();
+            await flush();
+            expect(icons.icons.load).toHaveBeenLastCalledWith({ ...STAR, color: "blue" });
+            expect(h.natives).toHaveLength(2);
         });
 
         it("shows the icon of the note again when the note is plain again in the throttle",
@@ -1150,10 +1177,12 @@ describe("DesktopNotificationChannel", () => {
             showNative();
             setFeed([ { ...shown, progress: -1 } ]);
             vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
             expect(h.natives).toHaveLength(1);
 
             setFeed([ { ...shown, progress: 0.7, attentionLevel: "high" } ]);
             vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
             expect(h.natives).toHaveLength(2);
             expect(native().options.toastXml).toContain("<progress value=\"0.7\"");
         });
@@ -1168,10 +1197,12 @@ describe("DesktopNotificationChannel", () => {
                 showNative();
                 setFeed([ { ...shown, progress: 0.204 } ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(1);
 
                 setFeed([ { ...shown, progress: -1 } ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(2);
                 expect(native().options).toMatchObject({
                     body: "Open Trilium to see the details.\nIn progress", silent: true
@@ -1363,6 +1394,7 @@ describe("DesktopNotificationChannel", () => {
 
                 setHandlers([ "trilium:other" ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(3);
                 expect(native().options).toMatchObject({ id: `${shown.notificationId}.2`,
                     silent: true });
@@ -1374,11 +1406,13 @@ describe("DesktopNotificationChannel", () => {
                 spies.find.mockClear();
                 setHandlers([ "trilium:other" ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(3);
                 expect(spies.find).not.toHaveBeenCalled();
 
                 setHandlers([]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(4);
                 expect(native().options.actions).toBeUndefined();
             });
@@ -1429,6 +1463,7 @@ describe("DesktopNotificationChannel", () => {
             showNative();
             setFeed([ { ...shown, revision: "r2", attentionLevel: "high" } ]);
             vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
             expect(h.natives).toHaveLength(2);
             setFeed([ { ...shown, revision: "r3", attentionLevel: "high" } ]);
             native(0).emit("action", { actionIndex: 0 }, 0);
@@ -1451,6 +1486,7 @@ describe("DesktopNotificationChannel", () => {
                     actions: [ { id: "later", caption: "Snooze" }, { id: "x", caption: "X" } ] };
                 setFeed([ { ...shown, ...later }, { ...replaced, ...later } ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(4);
 
                 // The old notification of the first is pressed before its replacement shows.
@@ -1559,6 +1595,7 @@ describe("DesktopNotificationChannel", () => {
                 showNative();
                 setFeed([ { ...shown, revision: "r2", attentionLevel: "high" } ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 showNative();
                 expect(native(0).close).toHaveBeenCalledTimes(1);
 
@@ -1613,11 +1650,34 @@ describe("DesktopNotificationChannel", () => {
                 setFeed([ { ...shown, revision: "r2",
                     actions: [ { id: "later", caption: "Later" } ] } ]);
                 vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
                 expect(h.natives).toHaveLength(2);
                 activation()(buttonArgs(`${shown.notificationId}.1`, 0, shown));
                 expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
                     target: target(shown), handler: "trilium:reminders",
                     action: { index: 0, id: "snooze", revision: "r1" }
+                });
+            });
+
+        it("checks an activation of a replacement against its own buttons before its grace ends",
+            async () => {
+                const shown = card();
+                const { channel, relay, setHandlers, setFeed } = connect([ shown ]);
+                setHandlers([ "trilium:reminders" ]);
+                offer(channel, alertOf(shown));
+                await flush();
+                showNative();
+                const changed = { ...shown, revision: "r2",
+                    actions: [ { id: "later", caption: "Later" } ] };
+                setFeed([ changed ]);
+                vi.advanceTimersByTime(THROTTLE_MS);
+                await flush();
+                native().emit("show");
+                activation()(buttonArgs(`${shown.notificationId}.2`, 0, changed));
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(shown), handler: "trilium:reminders",
+                    action: { index: 0, id: "later", revision: "r2" }
                 });
             });
 
@@ -1838,9 +1898,20 @@ describe("setupSystemNotifications", () => {
         }
     });
 
-    it("passes on the results of presses that have the expected form", () => {
+    it("passes on the starts and the results of presses that have the expected form", () => {
+        const start = vi.spyOn(PressRelay.prototype, "start").mockImplementation(() => {});
         const settle = vi.spyOn(PressRelay.prototype, "settle").mockImplementation(() => {});
         setupSystemNotifications();
+        ipc("notification-press-start")({ sender: { id: 7 } }, "press-1");
+        ipc("notification-press-start")({ sender: { id: 7 } }, 1);
+        expect(start).toHaveBeenCalledExactlyOnceWith(7, "press-1");
+        start.mockImplementation(() => {
+            throw new Error("gone");
+        });
+        ipc("notification-press-start")({ sender: { id: 7 } }, "press-1");
+        expect(h.log.error).toHaveBeenCalledWith(
+            "System notifications: notification-press-start failed: internal.");
+
         ipc("notification-press-result")({ sender: { id: 7 } }, "press-1", "handled");
         expect(settle).toHaveBeenCalledExactlyOnceWith(7, "press-1", "handled");
         ipc("notification-press-result")({ sender: { id: 7 } }, 1, "handled");
@@ -1884,7 +1955,8 @@ describe("setupSystemNotifications", () => {
         expect(h.log.error).toHaveBeenCalledWith("System notifications: option failed: internal.");
     });
 
-    it("sets the progress as a window shows and as the last one closes", () => {
+    it("sets the progress as a window shows and as the last one closes, and keeps it when the "
+        + "close is canceled", async () => {
         const show = vi.spyOn(DesktopNotificationChannel.prototype, "showProgressOn")
             .mockImplementation(() => {});
         const close = vi.spyOn(DesktopNotificationChannel.prototype, "removeProgressOnClose")
@@ -1893,14 +1965,27 @@ describe("setupSystemNotifications", () => {
             });
         setupSystemNotifications();
         const listeners = new Map<string, Listener>();
-        const window = {
-            on: (event: string, listener: Listener) => listeners.set(event, listener)
-        };
+        const on = (event: string, listener: Listener) => listeners.set(event, listener);
+        const window = { on, webContents: { on } };
         h.appOn.get("browser-window-created")?.({}, window);
         listeners.get("show")?.();
         expect(show).toHaveBeenCalledExactlyOnceWith(window);
         expect(h.log.error).not.toHaveBeenCalled();
-        listeners.get("close")?.();
+
+        // A later `close` listener hides the window in the tray.
+        const hidden = { defaultPrevented: false };
+        listeners.get("close")?.(hidden);
+        hidden.defaultPrevented = true;
+        // The page's `beforeunload` handler cancels the close, unless a listener ignores it.
+        listeners.get("will-prevent-unload")?.({ defaultPrevented: false });
+        listeners.get("will-prevent-unload")?.({ defaultPrevented: true });
+        await Promise.resolve();
+        expect(close).not.toHaveBeenCalled();
+        expect(show).toHaveBeenCalledTimes(2);
+
+        listeners.get("close")?.({ defaultPrevented: false });
+        expect(close).not.toHaveBeenCalled();
+        await Promise.resolve();
         expect(close).toHaveBeenCalledExactlyOnceWith(window);
         expect(h.log.error).toHaveBeenCalledWith(
             "System notifications: progress failed: internal.");

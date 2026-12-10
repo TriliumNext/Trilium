@@ -427,11 +427,13 @@ export class CoreChannelHost {
 
     /**
      * Offers the alert of a generation once it reached the store, while it is pending. Each turn
-     * reads the generation from the feed of the channel's scope.
+     * reads the generation from the feed of the channel's scope. A key that reaches no channel is
+     * forgotten, so that a second offer of the backend presents it.
      */
     private async offerNotificationAlert(notificationId: string, earlier: AlertPresentation) {
         const arrived = await this.store.waitFor(notificationId, ALERT_WAIT_MS);
         if (!arrived || arrived.state !== "pending") {
+            this.offeredKeys.delete(notificationId);
             return;
         }
 

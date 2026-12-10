@@ -440,12 +440,15 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
 
     /**
      * The press of an activation. A button needs the digest of the buttons that its notification
-     * shows now: of the record, or of the generation after a restart.
+     * shows now: of the record, or of the generation after a restart. A press on `record.next`,
+     * which the system can show before its `show` grace ends, uses the newest presentation.
      */
-    private resolveActivation({ key, position, digest }: ToastActivation): Press {
+    private resolveActivation({ nativeId, key, position, digest }: ToastActivation): Press {
         const record = this.records.get(key);
         if (record) {
-            const presentation = record.current?.presentation ?? record.presentation;
+            const presentation = record.next?.nativeId === nativeId
+                ? record.presentation
+                : record.current?.presentation ?? record.presentation;
             return toPress(record.target, record.handler, presentation, position, digest);
         }
 
@@ -537,7 +540,17 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         }), waitMs);
     }
 
-    private refresh(record: NotificationRecord, target: NonNullable<Target>) {
+    /**
+     * Shows a notification again from a new read of the feed. When the cache lacks the picture of
+     * its icon, a window draws it first, and the notification is read again.
+     *
+     * @param isIconAwaited whether the picture was asked for: the refresh takes what the cache has.
+     */
+    private refresh(
+        record: NotificationRecord,
+        target: NonNullable<Target>,
+        isIconAwaited = false
+    ) {
         // The system has not shown the last presentation yet: try again after the throttle.
         if (record.next) {
             this.scheduleRefresh(record, target, THROTTLE_MS);
@@ -559,6 +572,15 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
         // The host counts the claim as released, and the windows show the toast in its place.
         if (record.claim && performance.now() >= record.claim.settlesAtMs) {
             this.deleteRecord(record);
+            return;
+        }
+        const { icon } = presentation;
+        if (icon && !isIconAwaited && !this.icons.get(icon)) {
+            void this.icons.load(icon).then(() => this.guard("refresh", () => {
+                if (this.records.get(record.key) === record) {
+                    this.refresh(record, target, true);
+                }
+            }));
             return;
         }
         // A replacement that takes over the claim of a revoked object is the first display.
@@ -753,6 +775,15 @@ export function setupSystemNotifications() {
                 logFailure("notification-icon-result", e);
             }
         });
+    electron.ipcMain.on("notification-press-start", (event, pressId: unknown) => {
+        try {
+            if (typeof pressId === "string") {
+                relay.start(event.sender.id, pressId);
+            }
+        } catch (e) {
+            logFailure("notification-press-start", e);
+        }
+    });
     electron.ipcMain.on("notification-press-result",
         (event, pressId: unknown, outcome: unknown) => {
             try {
@@ -774,8 +805,18 @@ export function setupSystemNotifications() {
     electron.app.on("browser-window-created", (_event, window) => {
         // A window gets its taskbar button when it shows, so it gets the progress then.
         window.on("show", () => runLogged("progress", () => channel.showProgressOn(window)));
-        window.on("close", () => runLogged("progress",
-            () => channel.removeProgressOnClose(window)));
+        // `defaultPrevented` is read after the other `close` listeners, which can cancel the close.
+        window.on("close", (event) => queueMicrotask(() => {
+            if (!event.defaultPrevented) {
+                runLogged("progress", () => channel.removeProgressOnClose(window));
+            }
+        }));
+        // The page's `beforeunload` handler canceled the close, so the progress is set again.
+        window.webContents.on("will-prevent-unload", (event) => queueMicrotask(() => {
+            if (!event.defaultPrevented) {
+                runLogged("progress", () => channel.showProgressOn(window));
+            }
+        }));
     });
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
         if (entityName === "options" && entity.name === "systemNotifications") {

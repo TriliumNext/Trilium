@@ -275,6 +275,37 @@ describe("PressRelay", () => {
         expect(log.info).not.toHaveBeenCalled();
     });
 
+    it("drops a press that its window started when the window reloads or crashes", () => {
+        const { state, windows } = fakeWindows();
+        const [ first, second ] = [ fakeWindow(), fakeWindow() ];
+        state.focused = [ first, second ];
+        const relay = new PressRelay(windows);
+        relay.report(first.webContents, first.window, []);
+        relay.report(second.webContents, second.window, []);
+        relay.relay(PRESS);
+        relay.relay(PRESS);
+
+        // Only the window that got a press can start it.
+        relay.start(first.webContents.id, "press-1");
+        relay.start(second.webContents.id, "press-1");
+        relay.start(second.webContents.id, "press-9");
+        second.emit("did-start-navigation", navigation);
+        expect(first.send.mock.calls.map(([ , message ]) => message.pressId))
+            .toEqual([ "press-2" ]);
+        expect(log.info).toHaveBeenCalledExactlyOnceWith(
+            "System notifications: a press ended with its window.");
+
+        relay.start(first.webContents.id, "press-2");
+        first.emit("render-process-gone", {}, { reason: "crashed" });
+        vi.advanceTimersByTime(PRESS_TIMEOUT_MS);
+        relay.report(second.webContents, second.window, []);
+        expect(second.send).toHaveBeenCalledTimes(2);
+        expect(log.info.mock.calls).toEqual([
+            [ "System notifications: a press ended with its window." ],
+            [ "System notifications: a press ended with its window." ]
+        ]);
+    });
+
     it("drops a press that no window reported within the time limit", () => {
         const { state, windows } = fakeWindows();
         const window = fakeWindow();

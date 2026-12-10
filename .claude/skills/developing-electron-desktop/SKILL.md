@@ -88,7 +88,7 @@ The preload API *group* name does not map 1:1 to a handler module — infer from
 | `setupStartupMetricsIpc()` | `services/startup_metrics.ts` | `report-startup-metric` |
 | `setupSystemTray()` | `services/tray.ts` | `reload-tray` |
 | `setupCustomDictionary()` | `services/custom_dictionary.ts` | `add-word-to-dictionary` |
-| `setupSystemNotifications()` | `services/system_notifications/channel.ts` | `notification-surface-state`, `notification-press-result`, `notification-icon-result`, `notification-surface-status`, `notification-surface-test`; pushes `notification-press` and `notification-icon-request` |
+| `setupSystemNotifications()` | `services/system_notifications/channel.ts` | `notification-surface-state`, `notification-press-start`, `notification-press-result`, `notification-icon-result`, `notification-surface-status`, `notification-surface-test`; pushes `notification-press` and `notification-icon-request` |
 | `ipcMessaging.init()` | `ipc_messaging_provider.ts` | `trilium-ws-from-renderer` (the ws bridge; the channel names are the `IPC_FROM_RENDERER`/`IPC_TO_RENDERER` constants) |
 
 Note the splits that defeat guessing by group: spellcheck's `add-word-to-dictionary` is in **custom_dictionary.ts** while the spellchecker-language channels are in **window.ts**, and the **clipboard** handlers live in **window.ts**, not a clipboard module.

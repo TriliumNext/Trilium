@@ -71,6 +71,7 @@ async function runPress(
     { pressId, id, raisedAt, action }: RelayedPress
 ) {
     const ref = { id, raisedAt };
+    api.reportPressStarted(pressId);
     let outcome = await invoke(port, ref, action);
     if (outcome.outcome === "no-handler" && action && await waitForHandler(port, id)) {
         outcome = await invoke(port, ref, action);

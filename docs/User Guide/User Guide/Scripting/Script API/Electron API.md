@@ -694,6 +694,10 @@ The system notifications of the desktop application. The main process shows them
             <td><pre><code class="language-application-typescript">onPress(callback: (press: RelayedPress) =&gt; void): () =&gt; void</code></pre><p>Subscribes to the presses that the main process passes to this window.</p><p><strong>Returns</strong> <code>() =&gt; void</code>: A function that removes the listener.</p></td>
         </tr>
         <tr>
+            <td><code>reportPressStarted</code></td>
+            <td><pre><code class="language-application-typescript">reportPressStarted(pressId: string): void</code></pre><p>Reports that a press passed by <code>onPress</code> starts to run. The main process does not pass a started press to another window when this one reloads or crashes.</p></td>
+        </tr>
+        <tr>
             <td><code>reportPressResult</code></td>
             <td><pre><code class="language-application-typescript">reportPressResult(pressId: string, outcome: "opened" | "handled" | "no-handler" | "not-found" | "stale" | "failed"): void</code></pre><p>Reports what a press passed by <code>onPress</code> did.</p></td>
         </tr>

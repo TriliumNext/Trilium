@@ -297,6 +297,9 @@ contextBridge.exposeInMainWorld("electronApi", {
             ipcRenderer.on("notification-press", listener);
             return () => ipcRenderer.removeListener("notification-press", listener);
         },
+        reportPressStarted(pressId: string) {
+            ipcRenderer.send("notification-press-start", pressId);
+        },
         reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]) {
             ipcRenderer.send("notification-press-result", pressId, outcome);
         },
