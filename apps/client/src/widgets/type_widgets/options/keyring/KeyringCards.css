@@ -1,0 +1,74 @@
+:where(:root) {
+    --keyring-open-color: var(--admonition-tip-accent-color, #40c025);
+    --keyring-locked-color: var(--admonition-caution-accent-color, #ff2e2e);
+    --keyring-empty-color: var(--muted-text-color);
+    --script-secrets-approved-color: var(--admonition-tip-accent-color, #40c025);
+    --script-secrets-waiting-color: var(--admonition-warning-accent-color, #e2aa03);
+    --script-secrets-changed-color: var(--admonition-warning-accent-color, #e2aa03);
+    --script-secrets-not-runnable-color: var(--muted-text-color);
+    --script-secret-set-color: var(--admonition-tip-accent-color, #40c025);
+    --script-secret-not-set-color: var(--muted-text-color);
+}
+
+.keyring-card {
+    .keyring-state {
+        &.unlocked {
+            --color: var(--keyring-open-color);
+        }
+
+        &.locked {
+            --color: var(--keyring-locked-color);
+        }
+
+        &.uninitialized {
+            --color: var(--keyring-empty-color);
+        }
+    }
+
+    .keyring-value {
+        text-align: end;
+    }
+}
+
+.script-secrets-card {
+    .script-secrets-title,
+    .script-secret-name {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: .5em;
+        min-width: 0;
+    }
+
+    .script-secrets-title a {
+        overflow-wrap: anywhere;
+    }
+
+    .script-secrets-approval {
+        &.approved {
+            --color: var(--script-secrets-approved-color);
+        }
+
+        &.waiting {
+            --color: var(--script-secrets-waiting-color);
+        }
+
+        &.changed {
+            --color: var(--script-secrets-changed-color);
+        }
+
+        &.not-runnable {
+            --color: var(--script-secrets-not-runnable-color);
+        }
+    }
+
+    .script-secret-state {
+        &.set {
+            --color: var(--script-secret-set-color);
+        }
+
+        &.not-set {
+            --color: var(--script-secret-not-set-color);
+        }
+    }
+}

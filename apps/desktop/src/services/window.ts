@@ -271,6 +271,7 @@ function getWindowExtraOpts() {
 function hasBackgroundEffects() {
     return !optionService.getOptionBool("nativeTitleBarVisible")
         && optionService.getOptionBool("backgroundEffects")
+        && !optionService.getOptionBool("eInkMode")
         && (coreUtils.isMac() || (coreUtils.isWindows() && supportsBackgroundMaterial));
 }
 

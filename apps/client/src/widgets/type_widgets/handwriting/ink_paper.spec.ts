@@ -181,6 +181,46 @@ describe("ink paper", () => {
         expect(createPaperLines("grid", square(100000))?.querySelector("path")).not.toBeNull();
     });
 
+    it("draws the desk and page edges in the theme's colors, or faintly in the text color", () => {
+        // The page spans 53 to 847 across from the top of a view 900 by 300, its edge 1 pixel out.
+        const rects = (scene: Partial<PaperScene>) => {
+            const { ctx, fillRects } = recordingContext();
+            drawPaper(ctx, 0, 0, 900, 300, { ...PAGE_SCENE, ...scene });
+            return fillRects;
+        };
+        const look = (rect: { fillStyle: string, alpha: number } | undefined) =>
+            rect && [ rect.fillStyle, rect.alpha ];
+        const desk = (all: ReturnType<typeof rects>) => all.filter(({ width }) => width === 900)[1];
+        const edge = (all: ReturnType<typeof rects>) =>
+            all.find(({ x, y }) => x === 52 && y === -1);
+
+        const plain = rects({});
+        expect(look(desk(plain))).toEqual([ "rgb(0, 0, 0)", 0.06 ]);
+        expect(edge(plain))
+            .toMatchObject({ width: 796, height: 1125, fillStyle: "rgb(0, 0, 0)", alpha: 0.18 });
+
+        const themed = rects({ deskColor: "white", edgeColor: "black" });
+        expect(look(desk(themed))).toEqual([ "white", 1 ]);
+        expect(edge(themed))
+            .toMatchObject({ width: 796, height: 1125, fillStyle: "black", alpha: 1 });
+
+        // The theme's paper color draws every pattern opaque.
+        const paperLooks = (paper: PaperScene["paper"]) => {
+            const { ctx, fillRects, strokes, fills } = recordingContext();
+            drawPaper(ctx, 0, 0, 900, 300, { ...PAGE_SCENE, paper, paperColor: "#888" });
+            const pattern = [
+                ...fillRects.filter(({ width, height }) => width === 1 || height === 1),
+                ...strokes.map(({ strokeStyle, alpha }) => ({ fillStyle: strokeStyle, alpha })),
+                ...fills
+            ];
+            expect(pattern.length).toBeGreaterThan(0);
+            return new Set(pattern.map(({ fillStyle, alpha }) => `${fillStyle} ${alpha}`));
+        };
+        for (const paper of [ "ruled", "grid", "isometric_grid", "dots", "isometric_dots" ] as const) {
+            expect(paperLooks(paper)).toEqual(new Set([ "#888 1" ]));
+        }
+    });
+
     it("draws the paper of a sheet from its corner, off its edges, as drawPaper() draws a page", () => {
         const sheet = { x: 100, y: 1000, width: 200, height: 300 };
         const area = { minX: 100, minY: 1000, maxX: 300, maxY: 1300 };
@@ -227,7 +267,8 @@ function paperDots(x: number, y: number, width: number, height: number, scene: P
 const PAGE_SCENE: PaperScene = {
     paper: "blank", layout: "pages", pages: new PageLayout(), pageCount: 1,
     tx: 53, ty: 0, scale: 1, dpr: 1,
-    textColor: "rgb(0, 0, 0)", backgroundColor: "rgb(255, 255, 255)", deskColor: undefined
+    textColor: "rgb(0, 0, 0)", backgroundColor: "rgb(255, 255, 255)", deskColor: undefined,
+    edgeColor: undefined
 };
 
 /** The `count` positions from `first`, `step` apart, each rounded to a whole pixel. */

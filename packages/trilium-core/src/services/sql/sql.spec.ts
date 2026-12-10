@@ -6,9 +6,6 @@ import { getSql } from "./index.js";
 import { SqlService, type SqlServiceParams } from "./sql.js";
 import type { DatabaseProvider, Statement } from "./types.js";
 
-// Standalone runs core in a Web Worker, whose scope has `self`; the Node server suite has none.
-const isBrowserRuntime = typeof self !== "undefined";
-
 let tableCounter = 0;
 
 /**
@@ -448,16 +445,32 @@ describe("SqlService (real DB)", () => {
     });
 
     describe("serialize", () => {
-        it("either throws (provider unsupported) or returns the serialized bytes", () => {
-            // Capability-aware: the server's better-sqlite3 provider has no
-            // serialize() and throws, while the WASM (sql.js) provider supports
-            // it and returns the database as a Uint8Array.
-            if (isBrowserRuntime) {
-                const bytes = getSql().serialize();
-                expect(bytes).toBeInstanceOf(Uint8Array);
-            } else {
-                expect(() => getSql().serialize()).toThrow("does not support serialization");
-            }
+        it("returns the database as bytes", () => {
+            expect(getSql().serialize()).toBeInstanceOf(Uint8Array);
+        });
+    });
+
+    describe("setting a database aside", () => {
+        it("keeps each database apart and takes it back as it was left", () => {
+            const sql = getSql();
+            const hasTable = () => sql.getValue<number>(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name = 'set_aside_marker'") === 1;
+            const bytes = sql.serialize();
+            const spec = sql.setAside();
+            sql.restore({ bytes });
+            sql.execute("CREATE TABLE set_aside_marker (id INTEGER)");
+
+            const copy = sql.setAside();
+            sql.restore(spec);
+            expect(hasTable()).toBe(false);
+
+            const specAgain = sql.setAside();
+            sql.restore(copy);
+            expect(hasTable()).toBe(true);
+
+            sql.restore(specAgain);
+            expect(hasTable()).toBe(false);
+            expect(sql.getValue<number>("SELECT COUNT(*) FROM notes")).toBeGreaterThan(0);
         });
     });
 
@@ -470,6 +483,26 @@ describe("SqlService (real DB)", () => {
             const bytes = Uint8Array.of(1, 2, 3);
             expect(buildService({ serialize: () => bytes }).serialize()).toBe(bytes);
             expect(() => buildService({}).serialize()).toThrow("does not support serialization");
+        });
+
+        it("sets the connection aside where the provider hands it over, and copies it otherwise", () => {
+            const connection = { name: "open" };
+            const adoptConnection = vi.fn();
+            const sql = buildService({ releaseConnection: () => connection, adoptConnection });
+            const aside = sql.setAside();
+            expect(aside).toEqual({ connection });
+            sql.restore(aside);
+            expect(adoptConnection).toHaveBeenCalledExactlyOnceWith(connection);
+
+            const bytes = Uint8Array.of(1, 2, 3);
+            const loadFromBuffer = vi.fn();
+            const copying = buildService({ serialize: () => bytes, loadFromBuffer });
+            const copy = copying.setAside();
+            expect(copy).toEqual({ bytes });
+            copying.restore(copy);
+            expect(loadFromBuffer).toHaveBeenCalledExactlyOnceWith(bytes);
+
+            expect(() => copying.restore({ connection })).toThrow("cannot adopt a connection");
         });
 
         it("refuses to detach where the provider cannot, or while a transaction is open", () => {

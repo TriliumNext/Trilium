@@ -45,5 +45,6 @@ describe("load_skill", () => {
         for (const skill of SKILLS) {
             expect(description).toContain(`- ${skill.name}: ${skill.description}`);
         }
+        expect(description).toContain("- reminders: Reminders:");
     });
 });

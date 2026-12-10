@@ -1,0 +1,186 @@
+/**
+ * @module
+ *
+ * The run of a press in this window: a click on a notification, which opens its link or its note,
+ * or a button, which runs the window handler that the notification names. The result of a handler
+ * applies to the generation that the handler was given. Loads at the first press.
+ */
+import type {
+    ActionOutcome, ActionRef, NotificationActionResult, NotificationPatch, NotificationRef,
+    ShownNotification, TransientNotification
+} from "@triliumnext/commons";
+import { checkPress } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+
+import appContext from "../components/app_context.js";
+import { parseNavigationStateFromUrl } from "./navigation_state.js";
+import { getRunnableHandler } from "./notification_core_channels.js";
+import {
+    type ClientTransientHandle, NotificationRequestError, type NotificationStore
+} from "./notifications.js";
+
+/**
+ * Runs a press, checked against what the feed shows of its ID. A handler of this window gets the
+ * notification and the action, and its result applies to that generation. Without a handler, a
+ * click opens the link or the note, as does a click on the card of a reminder.
+ *
+ * @param store the store of the host, which has the handlers and takes the results.
+ * @param current what the feed shows of the ID of the target.
+ */
+export async function runPress(
+    store: NotificationStore,
+    current: ShownNotification | undefined,
+    target: ShownNotification | NotificationRef,
+    actionRef: ActionRef | null
+): Promise<ActionOutcome> {
+    const checked = checkPress(current, target, actionRef);
+    if ("outcome" in checked) {
+        return checked;
+    }
+
+    const { notification, action } = checked;
+    const handler = getRunnableHandler(store, notification);
+    if (!handler || (action === null && notification.handler === REMINDER_HANDLER)) {
+        if (action === null && await openNotification(store, notification)) {
+            return { outcome: "opened" };
+        }
+        return { outcome: "no-handler" };
+    }
+
+    let result: NotificationActionResult;
+    try {
+        result = await handler({ action, notification });
+    } catch (e) {
+        // A handler is a script, whose errors go to the console as any script's do.
+        console.error(e);
+        return { outcome: "failed", code: "internal" };
+    }
+
+    try {
+        await applyResult(store, notification, result);
+    } catch (e) {
+        const code = e instanceof NotificationRequestError ? e.code : "internal";
+        console.warn(`The result of a notification action handler was refused: ${code}`);
+        return { outcome: "failed", code };
+    }
+    return { outcome: "handled", result };
+}
+
+/**
+ * The default action of a notification: opens its link, or its note, in a tab that already shows
+ * the note or else in a new one, and marks a stored notification read.
+ *
+ * @returns whether the notification had a place to open.
+ */
+export async function openNotification(store: NotificationStore, notification: ShownNotification) {
+    const link = notification.type === "transient" ? undefined : notification.link;
+    const { notePath, noteId, viewScope } = link
+        ? parseNavigationStateFromUrl(link)
+        : { notePath: notification.noteId, noteId: notification.noteId, viewScope: undefined };
+    if (!notePath || !noteId) {
+        return false;
+    }
+
+    if (notification.type !== "transient") {
+        store.setState([ notification ], "read");
+    }
+    const { tabManager } = appContext;
+    const shown = tabManager.getNoteContexts().find((context) => context.note?.noteId === noteId);
+    if (shown) {
+        await tabManager.activateNoteContext(shown.ntxId);
+        // Sets the note again for a link with parameters, such as a block, to show its place.
+        if (link?.includes("?")) {
+            await shown.setNote(notePath, { viewScope });
+        }
+    } else {
+        await tabManager.openTabWithNoteWithHoisting(notePath, { activate: true, viewScope });
+    }
+    return true;
+}
+
+/**
+ * Applies what a handler asked for. Nothing marks a standard notification read; a dismissal and an
+ * update name the generation that the handler was given, so a dismissal does nothing once the
+ * notification was raised again, and an update is dropped once its content or private text changed.
+ */
+async function applyResult(
+    store: NotificationStore,
+    notification: ShownNotification,
+    result: NotificationActionResult
+) {
+    const isDismissal = isResultObject(result) && "dismiss" in result && result.dismiss === true;
+    const patch = isResultObject(result) && "update" in result && !isDismissal
+        ? result.update
+        : undefined;
+
+    if (notification.type === "transient") {
+        if (isDismissal || patch) {
+            applyTransientResult(store, notification, patch);
+        }
+    } else if (isDismissal) {
+        await store.dismiss({ id: notification.id, raisedAt: notification.raisedAt });
+    } else if (patch) {
+        if (!await store.update(notification, patch)) {
+            console.warn("The result of a notification action handler was dropped: "
+                + "the notification changed while the handler ran");
+        }
+    } else if (notification.type === "standard") {
+        store.setState([ notification ], "read");
+    }
+}
+
+/**
+ * A handler changes a transient notification through the handle of the client that owns it: it
+ * applies `patch`, or dismisses the notification when there is none.
+ */
+function applyTransientResult(
+    store: NotificationStore,
+    notification: TransientNotification,
+    patch: NotificationPatch | undefined
+) {
+    const handle = store.getOwnTransient(notification.id);
+    if (!handle) {
+        console.warn("The result of a notification action handler was dropped: "
+            + "the transient notification belongs to another client");
+    } else if (patch) {
+        applyPatchToHandle(handle, patch);
+    } else {
+        handle.dismiss();
+    }
+}
+
+function applyPatchToHandle(handle: ClientTransientHandle, patch: NotificationPatch) {
+    const { title, description, protectedTitle, protectedDescription, icon, progress } = patch;
+    const { progressLabel, actions, sensitive } = patch;
+    if (sensitive === true) {
+        handle.makeSensitive();
+    }
+    if (title !== undefined) {
+        handle.setTitle(title);
+    }
+    if (description !== undefined) {
+        handle.setDescription(description);
+    }
+    if (protectedTitle !== undefined) {
+        handle.setProtectedTitle(protectedTitle);
+    }
+    if (protectedDescription !== undefined) {
+        handle.setProtectedDescription(protectedDescription);
+    }
+    if (icon !== undefined) {
+        handle.setIcon(icon);
+    }
+    if (progress !== undefined) {
+        handle.setProgress(progress);
+    }
+    if (progressLabel !== undefined) {
+        handle.setProgressLabel(progressLabel);
+    }
+    if (actions !== undefined) {
+        handle.setActions(actions);
+    }
+}
+
+function isResultObject(result: unknown): result is Exclude<NotificationActionResult, void> {
+    return typeof result === "object" && result !== null;
+}

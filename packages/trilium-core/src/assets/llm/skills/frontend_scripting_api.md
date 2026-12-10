@@ -43,6 +43,14 @@ interface FrontendApi {
     searchForNotes(searchString: string): Promise<FNote[]>;
     /** This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". */
     searchForNote(searchString: string): Promise<FNote | null>;
+    /** Gives a note a reminder, as a `#reminder` label, and returns it once the change has reached this window. */
+    createReminder(noteId: string, reminder: ReminderInput): Promise<Reminder>;
+    /** Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. */
+    searchForReminders(range: string, params?: ReminderSearchParams): Promise<Reminder[]>;
+    /** Returns the reminders of a note, one object for each notification, or an empty array if it has none. */
+    getReminders(noteId: string): Promise<Reminder[]>;
+    /** Removes a reminder, given as `api.searchForReminders()` or `api.getReminders()` returned it, or by its definition, and resolves once the change has reached this window. */
+    removeReminder(target: string | Reminder): Promise<boolean>;
     /** Returns note by given noteId. */
     getNote(noteId: string): Promise<FNote | null>;
     /** Returns list of notes. */
@@ -51,6 +59,14 @@ interface FrontendApi {
     reloadNotes(noteIds: string[]): Promise<void>;
     /** Creates a new note as a child of the given parent, entirely on the frontend — no backend scripting required (unlike `api.runOnBackend(() => api.createTextNote(...))`). */
     createNote(parentNotePath: string, opts?: CreateNoteOpts): Promise<{ note: FNote | null; branch: FBranch | undefined }>;
+    /** Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. */
+    setLabel(noteId: string, name: string, value?: string): Promise<void>;
+    /** Removes the labels of that name that the note owns. */
+    removeLabel(noteId: string, name: string, value?: string): Promise<void>;
+    /** Sets the target of the first relation of that name that the note owns, or adds a relation that is not inheritable when the note owns none. */
+    setRelation(noteId: string, name: string, targetNoteId: string): Promise<void>;
+    /** Removes the relations of that name that the note owns. */
+    removeRelation(noteId: string, name: string, targetNoteId?: string): Promise<void>;
     /** Instance name identifies particular Trilium instance. */
     getInstanceName(): string | null;
     /** Adds given text to the editor cursor */
@@ -132,6 +148,14 @@ interface FrontendApi {
     log(...args: unknown[]): void;
     /** The Preact API surface (components, hooks) for render scripts. */
     preact: Preact;
+    /** Notifications: raise, change and dismiss them, show transient notifications of an operation, and register the handlers of their actions. */
+    notifications: FrontendNotificationApi;
+    /** In a notification channel script, the notification that the attempt forwards. */
+    notification?: ChannelPayload;
+    /** In a notification channel script, the attempt. */
+    delivery?: ChannelDelivery;
+    /** In a notification channel script, the owned labels of the channel note as its enabling reviewed them. */
+    channelSettings?: Record<string, string>;
 }
 
 /** A note as seen by frontend scripts (subset of the client's `FNote`). */
@@ -438,6 +462,24 @@ interface NoteContext {
     getTextEditor(): Promise<TextEditor | null>;
 }
 
+/** `api.notifications` of frontend scripts, with the handlers of actions. */
+interface FrontendNotificationApi extends ScriptNotificationApi {
+    /** Raises a notification. */
+    create(input: NotificationInput): Promise<Notification | null>;
+    /** With an ID, changes the current notification of that ID. */
+    update(target: string | Notification, patch: NotificationPatch): Promise<Notification | null>;
+    /** With an ID, dismisses the current notification of that ID, persistent ones included. */
+    dismiss(target: string | NotificationRef): Promise<void>;
+    getById(id: string): Promise<Notification | null>;
+    /** Every notification with the tag, newest first. */
+    getByTag(tag: string): Promise<Notification[]>;
+    /** Shows a transient notification, and returns its handle at once. */
+    createTransientNotification(input: TransientNotificationInput, options?: TransientNotificationOptions): TransientNotificationHandle;
+    /** Registers the handler of the notifications whose `handler` is `name`, such as `myscript:reminder`. */
+    registerActionHandler(name: string, handler: NotificationActionHandler): void;
+    getActionHandler(name: string): NotificationActionHandler | undefined;
+}
+
 /** A date as day.js wraps it (subset). */
 interface DayjsInstance {
     /** Formats the date, such as `"YYYY-MM-DD"` for `2026-10-22`. */
@@ -450,6 +492,21 @@ interface DayjsInstance {
     toDate(): Date;
 }
 
+/** Changes a transient notification. */
+interface TransientNotificationHandle {
+    readonly id: string;
+    setTitle(title: string): void;
+    setDescription(description: string): void;
+    setProtectedTitle(title: string): void;
+    setProtectedDescription(description: string): void;
+    setIcon(icon: string): void;
+    setProgress(progress: number): void;
+    setProgressLabel(label: string): void;
+    setActions(actions: NotificationAction[]): void;
+    /** Ends the notification. */
+    dismiss(): void;
+}
+
 /** A jQuery object: one or more page elements with jQuery's methods, as `$(…)` returns. */
 interface JQuery {}
 
@@ -460,6 +517,68 @@ type Dayjs = (date?: string | number | Date) => DayjsInstance;
 type WidgetClass<T> = new (...args: unknown[]) => T;
 
 type Func = ((...args: unknown[]) => unknown) | string;
+
+/** The fields of a reminder, as `api.createReminder()` takes them. */
+interface ReminderInput {
+    /** The date of the reminder, as `YYYY-MM-DD`. */
+    startDate: string;
+    /** The time of the reminder, as `HH:mm`. */
+    startTime?: string;
+    /** The last day of the event, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /** The time at which the event ends, as `HH:mm`. */
+    endTime?: string;
+    /** The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. */
+    recurrence?: string;
+    /** The text of the notification. */
+    description?: string;
+    /** How many minutes before the start the notification about the start comes. */
+    notifyBeforeStartMinutes?: number | false;
+    /** How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. */
+    notifyBeforeEndMinutes?: number | false;
+    /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. */
+    priority?: "low" | "medium" | "high";
+    /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
+    snoozeMinutes?: number;
+    /** Whether _Dismiss_ asks for a new date. */
+    askForReschedule?: boolean;
+    /** Whether the reminder shows the progress of an ongoing event. */
+    trackOngoingProgress?: boolean;
+}
+
+/** One notification of a reminder of a note: a reminder that notifies about the start and about the end is two of them. */
+interface Reminder extends ReminderInput {
+    /** The ID of the note that reminds. */
+    noteId: string;
+    /** Whether the notification is about the start or the end. `api.createReminder()` ignores it. */
+    notifyBefore: "start" | "end";
+    /** The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. */
+    definition: string;
+    /** The occurrence that `api.searchForReminders()` found. */
+    occurrence?: ReminderOccurrence;
+}
+
+/** Options of `api.searchForReminders()`. */
+interface ReminderSearchParams {
+    /** Whether to return dismissed occurrences. */
+    includeDismissed?: boolean;
+    /** Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. */
+    includeAdvanceNotification?: boolean;
+    /** The ID of a note to search under. */
+    ancestorNoteId?: string;
+    /** How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. */
+    ancestorDepth?: string;
+    /** Whether to search the whole tree while a note is hoisted. */
+    ignoreHoistedNote?: boolean;
+    /** A property of the note to order by, such as `title` or `dateCreated`. */
+    orderBy?: string;
+    /** `asc` or `desc`. */
+    orderDirection?: string;
+    /** The largest number of reminders to return. */
+    limit?: number | null;
+    /** Only an occurrence that starts after this time counts, such as `NOW` for the next start of each reminder. */
+    startsAfter?: string;
+}
 
 /** Options accepted by `FrontendApi.createNote`. */
 interface CreateNoteOpts {
@@ -536,6 +655,27 @@ interface LinkOptions {
 /** The Preact API that render notes import from `trilium:preact`: Preact's own functions and hooks, and Trilium's components and `defineWidget()`. */
 interface Preact {}
 
+/** What a notification channel script receives as `api.notification`. */
+interface ChannelPayload {
+    /** The delivery key, the same for every attempt of a delivery: a receiver drops a repeat. */
+    key: string;
+    title: string;
+    description?: string;
+    category: "general" | "reminder" | "security" | "softwareUpdate";
+    attentionLevel: "low" | "medium" | "high";
+    raisedAt: string;
+    noteId?: string;
+}
+
+/** `api.delivery` of a notification channel script: one attempt. */
+interface ChannelDelivery {
+    key: string;
+    /** 1 for the first attempt. */
+    attempt: number;
+    /** Aborts when the attempt times out, after 30 seconds. */
+    signal: AbortSignal;
+}
+
 /** One resolved tree path to a note (subset of the client's `NotePathRecord`). */
 interface NotePathRecord {
     /** Whether a note on the path, the note itself included, is archived, which means it has the `#archived` label, owned or inherited. */
@@ -610,6 +750,20 @@ interface Attachment {
     contentLength: number;
 }
 
+/** What `api.searchForReminders()` found of a reminder. */
+interface ReminderOccurrence {
+    /** The start date of the occurrence, as `YYYY-MM-DD`. */
+    date: string;
+    /** The start time of the occurrence, as `HH:mm`. */
+    time?: string;
+    /** The date on which the notification of this result, about the start or the end, is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. */
+    notifyDate: string;
+    /** The time at which the notification of this result is calculated to come, as `HH:mm`. */
+    notifyTime: string;
+    /** Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. */
+    isDismissed: boolean;
+}
+
 /** An attribute to create together with a note (see `CreateNoteOpts.attributes`). */
 interface CreateAttribute {
     /** The type of the attribute: `label` or `relation`. */
@@ -622,5 +776,118 @@ interface CreateAttribute {
     isInheritable?: boolean;
     /** The place of the attribute among the note's attributes, which are listed by ascending `position`. */
     position?: number;
+}
+
+/** What a script passes to `api.notifications.create()`. */
+interface NotificationInput {
+    /** Identifies the notification: ASCII letters, digits and `_ . : -`, at most 100 characters. */
+    id?: string;
+    /** The public text. `title` is required unless `noteId`, `link` or a private text is given; the note's own title is shown then. */
+    title?: string;
+    description?: string;
+    /** The private text of a sensitive notification. */
+    protectedTitle?: string;
+    protectedDescription?: string;
+    /** An icon class, `bx` prefix included. */
+    icon?: string;
+    /** The note that the notification is about. */
+    noteId?: string;
+    /** Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. */
+    link?: string;
+    /** Groups notifications for `getByTag()`. */
+    tag?: string;
+    /** `general` by default. */
+    category?: "general" | "reminder" | "security" | "softwareUpdate";
+    /** `standard` by default. */
+    type?: "standard" | "persistent";
+    /** `medium` by default. */
+    attentionLevel?: "low" | "medium" | "high";
+    /** From 0 to 1, and a negative value shows a bar without a known end. */
+    progress?: number;
+    progressLabel?: string;
+    /** At most five buttons. */
+    actions?: NotificationAction[];
+    /** The name under which a frontend script registers the handler of the actions, with `api.notifications.registerActionHandler()`. */
+    handler?: string;
+    /** When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead. */
+    raisedAt?: string;
+    /** `true` makes the notification sensitive. */
+    sensitive?: boolean;
+}
+
+/** A stored notification, as `api.notifications` gives it. */
+interface Notification extends NotificationInput {
+    /** The key of this generation of the `id`, which a raise again with a later time replaces. */
+    notificationId: string;
+    /** Identifies the notification: ASCII letters, digits and `_ . : -`, at most 100 characters. */
+    id: string;
+    /** When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead. */
+    raisedAt: string;
+    updatedAt: string;
+    /** Changes whenever the stored text changes. `update()` with a notification compares it. */
+    revision: string;
+    /** `general` by default. */
+    category: "general" | "reminder" | "security" | "softwareUpdate";
+    /** `standard` by default. */
+    type: "standard" | "persistent";
+    /** `medium` by default. */
+    attentionLevel: "low" | "medium" | "high";
+    state: "pending" | "seen" | "read";
+    /** What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. */
+    producer: string;
+    /** The current name of the ETAPI token that raised the notification, if known. */
+    etapiTokenName?: string;
+}
+
+/** What `api.notifications.update()` changes. */
+type NotificationPatch = Partial<Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "progress" | "progressLabel" | "actions" | "sensitive">>;
+
+/** One generation of a notification: what a handler was given. */
+interface NotificationRef {
+    id: string;
+    raisedAt: string;
+}
+
+/** A notification of an ongoing operation, which is never stored or synced. */
+type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">;
+
+/** Where a transient notification of a frontend script shows. */
+interface TransientNotificationOptions {
+    /** `shared` by default: every window connected to the same server or desktop app shows the notification. `window`: only the window that runs the script shows it, and it ends with `dismiss()` or when that window reloads or closes. */
+    scope?: "shared" | "window";
+}
+
+type NotificationActionHandler = (context: NotificationActionContext) => NotificationActionResult | Promise<NotificationActionResult>;
+
+/** A button of a notification. */
+interface NotificationAction {
+    /** Tells the handler which button was pressed. */
+    id: string;
+    /** The text of the button. */
+    caption: string;
+    /** An icon class, `bx` prefix included. */
+    icon?: string;
+}
+
+/** What an action handler is called with. */
+interface NotificationActionContext {
+    /** The pressed action, or `null` for a click on the notification itself. */
+    action: NotificationAction | null;
+    notification: Notification | TransientNotification;
+}
+
+/** What an action handler asks for: nothing, which marks a standard notification read; the dismissal of the notification that it was given; or an update of it. */
+type NotificationActionResult = void | { dismiss: true } | { update: NotificationPatch };
+
+/** A transient notification, as an action handler gets it. */
+interface TransientNotification extends TransientNotificationInput {
+    id: string;
+    /** Tells a transient notification apart from a stored one. */
+    type: "transient";
+    /** What created the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. */
+    producer: string;
+    /** The current name of the ETAPI token that created the notification, if known. */
+    etapiTokenName?: string;
+    createdAt: string;
 }
 ```

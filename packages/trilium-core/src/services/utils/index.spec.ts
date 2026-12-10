@@ -46,21 +46,6 @@ describe("#newEntityId", () => {
     });
 });
 
-describe("#isValidEntityId", () => {
-    it("accepts only letters, digits and underscores with a length of 4 to 128", () => {
-        const accepted = [ "root", "_hidden", "abcDEF012345", "a".repeat(128) ];
-        for (const id of accepted) {
-            expect(utils.isValidEntityId(id), id).toBe(true);
-        }
-
-        const dashedId = "0d8949e4-6fe3-4f4b-82c1-679baf64fccb";
-        const rejected = [ "", "abc", "a".repeat(129), dashedId, "bad/id01", "bad id01" ];
-        for (const id of rejected) {
-            expect(utils.isValidEntityId(id), id).toBe(false);
-        }
-    });
-});
-
 describe("#randomString", () => {
     it("should return a string with a length as per argument", () => {
         const stringLength = 5;
@@ -627,6 +612,23 @@ describe("#safeExtractMessageAndStackFromError", () => {
         const actual = utils.safeExtractMessageAndStackFromError(testNonError);
         expect(actual[0]).toBe("Unknown Error");
         expect(actual[1]).toBeUndefined();
+    });
+});
+
+describe("#getStackFrames", () => {
+    it("keeps the frames of a stack, each on a new line, and drops the message", () => {
+        const error = new Error("secret text");
+        const frames = "\n    at first (a.ts:1:1)\n    at second (b.ts:2:2)";
+        error.stack = `Error: secret text\nsecond line${frames}`;
+        expect(utils.getStackFrames(error)).toBe(frames);
+    });
+
+    it("is empty for an error without a stack and for a value that is no error", () => {
+        const error = new Error("no stack");
+        error.stack = undefined;
+        for (const value of [ error, "at text", { stack: "    at frame" }, null, undefined ]) {
+            expect(utils.getStackFrames(value)).toBe("");
+        }
     });
 });
 

@@ -1,7 +1,8 @@
 import * as rruleLib from "rrule";
 import { describe, expect, it } from "vitest";
 
-import { occurrencesPerWeek, parseRecurrence, serializeRecurrence, SimpleRecurrence } from "./recurrence";
+import { occurrencesPerWeek } from "./recurrence";
+import { parseRecurrence, serializeRecurrence, SimpleRecurrence } from "./recurrence_model";
 
 describe("parseRecurrence", () => {
     it("reads no label as no repetition", () => {
@@ -64,9 +65,24 @@ describe("parseRecurrence", () => {
         [ "an interval that is not a number", "RRULE:FREQ=DAILY;INTERVAL=often" ],
         [ "an interval left blank", "RRULE:FREQ=DAILY;INTERVAL=" ],
         [ "a count that is not a number", "RRULE:FREQ=DAILY;COUNT=many" ],
-        [ "a zero count", "RRULE:FREQ=DAILY;COUNT=0" ]
+        [ "a zero count", "RRULE:FREQ=DAILY;COUNT=0" ],
+        [ "an interval over 1,000", "RRULE:FREQ=DAILY;INTERVAL=1001" ],
+        [ "a count over 10,000", "RRULE:FREQ=DAILY;COUNT=10001" ],
+        [ "an interval of twenty digits", "RRULE:FREQ=WEEKLY;INTERVAL=12345678901234567890" ],
+        [ "an UNTIL on a date that does not exist", "RRULE:FREQ=DAILY;UNTIL=20260230" ],
+        [ "an UNTIL before 1900", "RRULE:FREQ=DAILY;UNTIL=18991231" ]
     ])("steps aside for %s", (_description, value) => {
         expect(parseRecurrence(value)).toEqual({ kind: "custom", value });
+    });
+
+    it("keeps the rules at the bounds of their numbers in the fields", () => {
+        expect(parseRecurrence("RRULE:FREQ=DAILY;INTERVAL=1000;COUNT=10000")).toEqual({
+            kind: "simple",
+            rule: {
+                frequency: "DAILY", interval: 1000, weekdays: [],
+                ends: { type: "count", count: 10_000 }
+            }
+        });
     });
 });
 

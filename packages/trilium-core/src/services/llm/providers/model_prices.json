@@ -555,8 +555,8 @@
       "output": 75
     },
     "gpt-5.6": {
-      "input": 4,
-      "output": 20,
+      "input": 5,
+      "output": 30,
       "ctx": 922000
     },
     "gpt-5.6-cyber": {
@@ -570,8 +570,8 @@
       "ctx": 922000
     },
     "gpt-5.6-sol": {
-      "input": 4,
-      "output": 20,
+      "input": 5,
+      "output": 30,
       "ctx": 922000
     },
     "gpt-5.6-terra": {

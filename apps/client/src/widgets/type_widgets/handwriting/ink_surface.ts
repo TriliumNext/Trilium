@@ -285,6 +285,8 @@ export default class InkSurface {
     private inkColors = new Map<string, string>();
     /** The theme's `--note-list-view-content-background` around the pages, if it has one. */
     private deskColor: string | undefined;
+    private edgeColor: string | undefined;
+    private paperColor: string | undefined;
 
     private mode: Mode = "idle";
     private activePointerId: number | undefined;
@@ -499,7 +501,6 @@ export default class InkSurface {
         this.pages = new PageLayout(doc.sheets);
         this.pdf.retain(this.getPdfs());
         this.paper = doc.paper;
-        this.applyLightPaper(doc.lightPaper ?? false);
         this.layout = doc.layout;
         this.thumbnail.reset(doc.layout);
         this.pageCount = this.countPages();
@@ -532,7 +533,6 @@ export default class InkSurface {
     serialize() {
         return serializeInkDocument({
             paper: this.paper,
-            lightPaper: this.lightPaper,
             layout: this.layout,
             view: this.getCenterView(),
             strokes: this.strokes,
@@ -1052,18 +1052,20 @@ export default class InkSurface {
     }
 
     /**
-     * Draws the note in light colors in a dark theme too, or in the colors of the theme. The
-     * `light-paper` class gives the surface the colors of a light theme, which `redrawAll()` reads.
+     * Draws the note in light colors in a dark theme too, or in the colors of the theme, as the
+     * `#alwaysLight` label of the note says. The `light-paper` class gives the surface the colors
+     * of a light theme, which `redrawAll()` reads. The content does not change, but the thumbnail
+     * does, so the caller saves it when this returns `true`.
      */
     setLightPaper(lightPaper: boolean) {
-        if (lightPaper === this.lightPaper) return;
+        if (lightPaper === this.lightPaper) return false;
         this.applyLightPaper(lightPaper);
         this.thumbnail.invalidate();
         this.cancelZoomSettle();
         this.redrawAll();
         this.liveStroke.redraw();
         this.reportState();
-        this.options.onChange();
+        return true;
     }
 
     /** Undoes the last step, or while a crop is edited, leaves the image as it was before it. */
@@ -1918,6 +1920,9 @@ export default class InkSurface {
         if (isDark !== this.isDark) this.inkColors.clear();
         this.isDark = isDark;
         this.deskColor = style.getPropertyValue("--note-list-view-content-background").trim() || undefined;
+        this.edgeColor =
+            style.getPropertyValue("--handwriting-page-edge-color").trim() || undefined;
+        this.paperColor = style.getPropertyValue("--handwriting-paper-color").trim() || undefined;
         this.tiles.setBackdrop(this.layout === "infinite"
             ? this.backgroundColor
             : this.deskColor ?? `color-mix(in srgb, ${this.autoColor} ${DESK_ALPHA * 100}%, ${this.backgroundColor})`);
@@ -2013,7 +2018,9 @@ export default class InkSurface {
             dpr: this.dpr,
             textColor: this.autoColor,
             backgroundColor: this.backgroundColor,
-            deskColor: this.deskColor
+            deskColor: this.deskColor,
+            edgeColor: this.edgeColor,
+            paperColor: this.paperColor
         };
     }
 

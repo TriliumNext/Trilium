@@ -79,6 +79,11 @@
             "allowedVersions": "<7"
         },
         {
+            "description": "nodemailer sees every mail credential of the email notification channel, had several dozen security advisories in 2026 and releases weekly, so its updates wait 14 days instead of three. Each bump reads the diff of smtp-connection, smtp-transport and xoauth2: the contract specs in smtp_client.spec.ts catch a behavior that changed, not one that was added",
+            "matchPackageNames": ["nodemailer"],
+            "minimumReleaseAge": "14 days"
+        },
+        {
             "matchPackageNames": ["@fsegurai/codemirror-theme-**", "@catppuccin/codemirror"],
             "groupName": "codemirror themes"
         },

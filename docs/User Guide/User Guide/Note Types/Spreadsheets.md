@@ -43,6 +43,10 @@ Cells pasted from Excel or another application keep their formatting except for 
 > [!IMPORTANT]
 > Import & export for both .xlsx and .csv files are supported on a best-effort basis. It does not support advanced features (data validation, scripting, etc.). If you notice a particular issue, it can be [reported](../Troubleshooting/Reporting%20issues.md), however all bug reports must contain a sample file in order to be taken into consideration.
 
+## Dark theme
+
+In a dark theme, the cells of a spreadsheet are shown with their colors inverted, along with the toolbars and menus around them. To keep the cells in the colors they were given, white with dark text, turn on _Always light_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>; the toolbars, headers and menus stay dark. It sets the `#alwaysLight` label, so it can also be inherited by every spreadsheet under a note.
+
 ## Supported features
 
 The spreadsheet has support for the following features:

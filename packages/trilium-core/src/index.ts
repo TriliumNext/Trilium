@@ -18,10 +18,34 @@ import { type ZipExportProviderFactory, initZipExportProviderFactory } from "./s
 import { InAppHelpProvider, initInAppHelp } from "./services/in_app_help";
 import { type ImageProvider, initImageProvider } from "./services/image_provider";
 import { type CoreConfig, initConfig } from "./services/config";
+import { initKeyring, type KeyringProvider } from "./services/keyring/keyring";
+import { initReminders } from "./services/reminders/index";
 
 export { default as LogService, getLog } from "./services/log";
 export { default as FileBasedLogService, type LogFileInfo, type LogFileTail } from "./services/file_based_log";
-export { default as BackupService, getBackup, initBackup, type BackupOptionsService } from "./services/backup";
+export {
+    default as BackupService,
+    getBackup,
+    initBackup,
+    type BackupOptionsService,
+    TOTP_STEP_MS
+} from "./services/backup";
+export * as device_records from "./services/device_records";
+export * as notifications from "./services/notifications/index";
+export * as reminders from "./services/reminders/index";
+export {
+    checkIdentifier as checkKeyringIdentifier,
+    checkValue as checkKeyringValue,
+    getKeyring,
+    KeyringError,
+    type KeyringProvider,
+    MAX_VALUE_BYTES as MAX_KEYRING_VALUE_BYTES,
+    type WriteGuard
+} from "./services/keyring/keyring";
+export type {
+    ChannelAddressState, ChannelSendRequest, DeliveryRecordPort, NotificationChannelType
+} from "./services/notifications/channels/types";
+export { ChannelSendError } from "./services/notifications/channels/types";
 export type * from "./services/sql/types";
 export * from "./services/sql/index";
 export { default as sql_init } from "./services/sql_init";
@@ -177,6 +201,7 @@ export { resolveYouTubePreview, storeFavicon } from "./routes/api/link_embed";
 
 export { getZipProvider, type ZipArchive, type ZipProvider } from "./services/zip_provider";
 export { default as zipImportService } from "./services/import/zip";
+export { importedAttributeName } from "./services/import/utils";
 export { getInstalledPlugins, getPluginFile, installPlugin } from "./services/plugins";
 export { default as importDispatchService, type ImportOptions } from "./services/import/dispatch";
 export type { File } from "./services/import/common";
@@ -196,7 +221,11 @@ export { default as scriptService } from "./services/script";
 export { default as BackendScriptApi, type Api as BackendScriptApiInterface } from "./services/backend_script_api";
 export * as scheduler from "./services/scheduler";
 
-export async function initializeCore({ dbConfig, executionContext, crypto, zip, zipExportProviderFactory, translations, messaging, request, schema, extraAppInfo, platform, getDemoArchive, inAppHelp, log, backup, image, config, setupMarker, setupPlatform }: {
+export async function initializeCore({
+    dbConfig, executionContext, crypto, zip, zipExportProviderFactory, translations, messaging,
+    request, schema, extraAppInfo, platform, getDemoArchive, inAppHelp, log, backup, image, config,
+    setupMarker, setupPlatform, keyring
+}: {
     dbConfig: SqlServiceParams,
     executionContext: ExecutionContext,
     crypto: CryptoProvider,
@@ -224,9 +253,14 @@ export async function initializeCore({ dbConfig, executionContext, crypto, zip, 
     setupMarker?: SetupMarker | null;
     /** How this platform writes that file, for the route that asks for the next start to be setup. */
     setupPlatform?: SetupPlatform;
+    /** The store of secrets. Without one, the keyring is unavailable. */
+    keyring?: KeyringProvider;
 }) {
     if (config) {
         initConfig(config);
+    }
+    if (keyring) {
+        initKeyring(keyring);
     }
     initPlatform(platform);
     initLog(log);
@@ -245,6 +279,7 @@ export async function initializeCore({ dbConfig, executionContext, crypto, zip, 
     initZipProvider(zip);
     initZipExportProviderFactory(zipExportProviderFactory);
     initContext(executionContext);
+    initReminders();
     if (inAppHelp) {
         // Must precede initSql: it registers the _help virtual note provider, and initSql can
         // resolve dbReady, which triggers the becca load that injects virtual subtrees.

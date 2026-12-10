@@ -180,7 +180,7 @@ The layout and the paper are picked from previews in the <span class="tn-icon bx
 
 The paper is _Ruled_, _Grid_, _Dots_, _Isometric grid_, _Isometric dots_ or _Blank_. The isometric papers lay their lines and dots on equilateral triangles with vertical sides, for sketching objects in three dimensions. All of them are drawn in a pale blue. The dots grow as the note is zoomed in, and the lines and the dots fade as it is zoomed out until they are too close together to show. None of them are part of the ink.
 
-_Always light_, at the bottom of the same submenu, shows the note in the colors of a light theme even when the theme is dark: white paper, ink in the color it was chosen in, and the pages of a PDF as they are. It suits a PDF with photos or colored slides, which look wrong inverted. The note keeps the setting, and its picture in previews stays light too.
+_Always light_, at the bottom of the same submenu, shows the note in the colors of a light theme even when the theme is dark: white paper, ink in the color it was chosen in, and the pages of a PDF as they are. It suits a PDF with photos or colored slides, which look wrong inverted. The same switch is in the note's <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu, and both set the `#alwaysLight` label, which can be made inheritable to keep all the notes under a parent light. The picture of the note in previews stays light too.
 
 ## Previews
 

@@ -25,6 +25,7 @@ The toggles in this section take effect immediately:
 *   <span class="tn-icon bx bx-bookmark"></span> _Bookmark_ adds the note to the <a class="reference-link" href="../Navigation/Bookmarks.md">Bookmarks</a> that are displayed in the <a class="reference-link" href="Launch%20Bar.md">Launch Bar</a>, or removes it from them.
 *   <span class="tn-icon bx bx-copy-alt"></span> _Template_ marks the note as one of the <a class="reference-link" href="../../Advanced%20Usage/Templates.md">Templates</a> (by adding the `#template` label), which makes it available when creating a new note.
 *   <span class="tn-icon bx bx-expand-horizontal"></span> _Full width_ lets the note use the whole width of the window instead of the limit set in <a class="reference-link" href="Content%20width.md">Content width</a> by adding the `#fullContentWidth` label. It is not listed for note types that are always displayed at full width.
+*   <span class="tn-icon bx bx-sun"></span> _Always light_ keeps the content of a <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a>, <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> or <a class="reference-link" href="../../Note%20Types/Handwriting.md">Handwriting</a> note in its light colors in a dark theme, while the rest of the window stays dark, by adding the `#alwaysLight` label. It is listed only for those note types.
 
 The two submenus in this section:
 
@@ -41,7 +42,7 @@ The two submenus in this section:
 *   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note without children, _Download_ takes the place of _Export_ and saves the note as a file. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
 *   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
 
-<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`).
+<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`). An open Canvas also lists _Image…_, which opens its export dialog with more options, such as a dark or transparent background.
 
 ## Revisions
 

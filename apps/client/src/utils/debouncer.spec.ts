@@ -58,6 +58,23 @@ describe("Debouncer", () => {
         expect(callback).toHaveBeenCalledTimes(1);
     });
 
+    it("cancel() drops a pending update, which neither the timer nor destroy() reports", () => {
+        const callback = vi.fn();
+        const debouncer = new Debouncer<string>(100, callback);
+
+        debouncer.updateValue("dropped");
+        debouncer.cancel();
+        vi.advanceTimersByTime(100);
+        debouncer.destroy();
+        expect(callback).not.toHaveBeenCalled();
+
+        // Cancelling with nothing pending leaves later updates working.
+        debouncer.cancel();
+        debouncer.updateValue("kept");
+        vi.advanceTimersByTime(100);
+        expect(callback).toHaveBeenCalledExactlyOnceWith("kept");
+    });
+
     it("destroy() with no pending update does nothing (timeoutId === null)", () => {
         const callback = vi.fn();
         const debouncer = new Debouncer<string>(100, callback);

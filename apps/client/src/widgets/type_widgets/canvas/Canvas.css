@@ -47,10 +47,171 @@
   display: none !important;
 }
 
-.library-button {
-  display: none !important; /* library won't work without extra support which isn't currently implemented */
+.canvas-render .excalidraw .help-icon {
+  display: none;
 }
 
 .note-detail-canvas > .canvas-render {
   height: 100%;
+}
+
+.canvas-render:is(:fullscreen, .canvas-page-fullscreen) {
+  background: var(--main-background-color);
+}
+
+.canvas-render.canvas-page-fullscreen {
+  position: fixed;
+  inset: 0;
+  /* Above the panes of the app and below Bootstrap's modal backdrop (1050). */
+  z-index: 1040;
+}
+
+.canvas-render.always-light .excalidraw.theme--dark {
+  &,
+  & canvas {
+    --theme-filter: none !important;
+  }
+
+  :is(canvas.excalidraw__canvas.static, .library-unit) {
+    background-color: #fff;
+  }
+
+  :is(.dropdown-menu-button, .sidebar-trigger):not(.active) {
+    background-color: var(--floating-button-background-color);
+
+    &:hover {
+      background-color: var(--floating-button-background-color);
+      background-image: linear-gradient(var(--hover-item-background-color), var(--hover-item-background-color));
+    }
+  }
+}
+
+/* The Next themes define the button group and command button colors; other themes keep
+   Excalidraw's own. */
+:root body .excalidraw .default-sidebar {
+  .sidebar-triggers {
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--button-group-background-color, var(--default-bg-color));
+  }
+
+  .sidebar-triggers .sidebar-tab-trigger {
+    --button-bg: transparent;
+    --button-hover-bg: var(--hover-item-background-color);
+    --button-active-bg: var(--hover-item-background-color);
+    --button-border: transparent;
+    --button-hover-border: transparent;
+    --button-active-border: transparent;
+    --button-color: var(--cmd-button-text-color, var(--color-on-surface));
+    --button-hover-color: var(--main-text-color);
+
+    border-radius: 8px;
+
+    &[data-state=active] {
+      --button-bg: var(--button-group-active-button-background-color, var(--color-primary));
+      --button-hover-bg: var(--button-group-active-button-background-color, var(--color-primary));
+      --button-color: var(--button-group-active-button-color, var(--color-icon-white));
+      --button-hover-color: var(--button-group-active-button-color, var(--color-icon-white));
+
+      color: var(--button-group-active-button-color, var(--color-icon-white));
+      box-shadow: 1px 1px 1px var(--button-group-active-button-shadow-color, transparent);
+    }
+  }
+
+  .library-menu-browse-button {
+    border-radius: 6px;
+    background: var(--cmd-button-background-color, var(--color-primary));
+    color: var(--cmd-button-text-color, #fff);
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color, transparent);
+
+    &:hover {
+      background: var(--cmd-button-hover-background-color, var(--color-brand-hover));
+      color: var(--cmd-button-hover-text-color, #fff);
+    }
+  }
+
+  .library-menu-dropdown-container .dropdown-menu-button {
+    --background: var(--cmd-button-background-color, var(--island-bg-color));
+
+    border-color: transparent;
+    border-radius: 6px;
+    background: var(--background);
+    color: var(--cmd-button-text-color, var(--color-on-surface));
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color, transparent);
+
+    &:is(:hover, :active) {
+      --background: var(--cmd-button-hover-background-color, var(--island-bg-color));
+
+      border-color: transparent;
+      color: var(--cmd-button-hover-text-color, var(--color-on-surface));
+    }
+  }
+
+  :is(.library-menu-items__no-items__label, .library-menu-items-container__header) {
+    color: var(--main-text-color);
+  }
+
+  .library-menu-items__no-items {
+    color: var(--muted-text-color);
+  }
+}
+
+/* The sidebar takes the look of the right pane when peeked, docked or not: Excalidraw docks it on
+   the search tab only, which would change its look with the tab. */
+:root body .excalidraw .sidebar {
+  border: 0;
+  border-radius: var(--right-pane-peek-border-radius, 8px 0 0 8px);
+  background: var(--right-pane-peek-background, var(--island-bg-color));
+  backdrop-filter: var(--right-pane-peek-backdrop-filter, blur(12px) saturate(1.5));
+  box-shadow: calc(-1 * var(--peek-pane-shadow-depth, 42px)) 0 var(--peek-pane-shadow-depth, 42px)
+    calc(-1 * var(--peek-pane-shadow-depth, 42px)) var(--peek-pane-shadow-color, transparent);
+
+  &::before {
+    display: none;
+  }
+
+  .layer-ui__search-header .ExcTextField__input {
+    border: 0;
+    border-radius: 6px;
+    background: var(--input-background-color);
+
+    &:hover {
+      background: var(--input-hover-background, var(--input-background-color));
+    }
+
+    &:focus-within {
+      outline: 3px solid var(--input-focus-outline-color);
+      background: var(--input-focus-background, var(--input-background-color));
+    }
+
+    input {
+      color: var(--input-text-color);
+      font-family: var(--main-font-family);
+
+      &::placeholder {
+        color: var(--input-placeholder-color, var(--muted-text-color));
+      }
+    }
+  }
+
+  .layer-ui__search-count .result-nav .result-nav-btn {
+    --button-bg: transparent;
+    --button-hover-bg: var(--hover-item-background-color);
+    --button-active-bg: var(--hover-item-background-color);
+    --button-color: var(--main-text-color);
+    --button-hover-color: var(--main-text-color);
+
+    border-radius: 6px;
+
+    &:active {
+      background-color: var(--hover-item-background-color);
+    }
+  }
+}
+
+body.backdrop-effects-disabled .excalidraw .sidebar.sidebar {
+  background: var(--right-pane-background-color, var(--island-bg-color));
+  backdrop-filter: none;
 }

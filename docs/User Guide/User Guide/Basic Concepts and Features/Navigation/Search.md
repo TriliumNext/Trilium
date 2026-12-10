@@ -180,9 +180,46 @@ See also <a class="reference-link" href="Search/Under%20the%20hood.md">Under th
 
 ### Search with Note Properties
 
-Notes have properties that can be used in searches, such as `noteId`, `dateModified`, `dateCreated`, `isProtected`, `type`, `title`, `text`, `content`, `rawContent`, `ownedLabelCount`, `labelCount`, `ownedRelationCount`, `relationCount`, `ownedRelationCountIncludingLinks`, `relationCountIncludingLinks`, `ownedAttributeCount`, `attributeCount`, `targetRelationCount`, `targetRelationCountIncludingLinks`, `parentCount`, `childrenCount`, `isArchived`, `contentSize`, `contentAndAttachmentsSize`, `contentAndAttachmentsAndRevisionsSize`, and `revisionCount`.
+Notes have properties that can be used in searches, such as `noteId`, `dateModified`, `dateCreated`, `isProtected`, `type`, `title`, `text`, `content`, `rawContent`, `reminder`, `ownedLabelCount`, `labelCount`, `ownedRelationCount`, `relationCount`, `ownedRelationCountIncludingLinks`, `relationCountIncludingLinks`, `ownedAttributeCount`, `attributeCount`, `targetRelationCount`, `targetRelationCountIncludingLinks`, `parentCount`, `childrenCount`, `isArchived`, `contentSize`, `contentAndAttachmentsSize`, `contentAndAttachmentsAndRevisionsSize`, and `revisionCount`.
 
 These properties can be accessed via the `note.` prefix, e.g., `note.type = code AND note.mime = 'application/json'`.
+
+### Search by reminder date
+
+`note.reminder` finds the notes that have a reminder on a date, at a time, or in a range of dates. For more information about reminders, see <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+
+*   `note.reminder = 2027-03-16`: Find the notes with a reminder on 16 March 2027.
+*   `note.reminder = 2027-03-16 14:30`: Find the notes with a reminder at 14:30 on that day.
+*   `note.reminder = 2027-03-16 -> 2027-03-22`: Find the notes with a reminder from 16 to 22 March 2027. The arrow can also be written as `→`.
+*   `note.reminder = 2027-03-16 12:00 -> 18:00`: Find the notes with a reminder between 12:00 and 18:00 on that day.
+*   `note.reminder = TODAY`: Find the notes with a reminder today.
+*   `note.reminder = TODAY -> TODAY+6`: Find the notes with a reminder in the next seven days.
+*   `note.reminder = MONTH`: Find the notes with a reminder this month.
+
+The search also finds:
+
+*   A repeating reminder, on every date on which it repeats.
+*   A reminder with `notifyBeforeStart` or `notifyBeforeEnd`, on its own date and at the calculated advance time of each of its notifications: the date and time of the start minus `notifyBeforeStart`, and the date and time of the end minus `notifyBeforeEnd`.
+*   An event that lasts several days, on each of its days.
+
+A date can be written in these forms:
+
+| Form | Example | Meaning |
+| --- | --- | --- |
+| Date | `2027-03-16` | The whole day. |
+| Date and time | `2027-03-16 14:30` | That minute. |
+| Time | `14:30` | That time today. After an arrow, that time on the date of the start, or on the next day if it comes before the start, as in `2027-03-16 22:00 -> 02:00`. |
+| Month | `2027-03` | The whole month. |
+| Year | `2027` | The whole year. |
+| Date value | `TODAY+7`, `MONTH-1` | `NOW`, `TODAY`, `MONTH` and `YEAR`, as in the other searches. |
+
+`note.reminder` can only be compared with `=`. To leave out the notes with a reminder on a date, add `and not(...)` after another condition. For example, `note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)` finds the notes with a reminder in the next seven days, except those with a reminder today.
+
+A reminder that you dismissed or snoozed is still found on its date.
+
+`TODAY` and `NOW` use the clock of the device that runs the search. When you open Trilium in a browser from a server, that device is the server, and its clock can differ from the time zone of the reminders.
+
+To keep the list of the coming reminders at hand, it is recommended to save the search as a note. For more information, see <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a>.
 
 ### Order by and Limit
 

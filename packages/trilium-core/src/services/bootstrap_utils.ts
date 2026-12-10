@@ -14,7 +14,7 @@ import { getPlatform } from "./platform";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
 import { getSetupTargetScreen, hasExistingData, isSetupRequested } from "./setup_mode";
 import sqlInit from "./sql_init";
-import { md5 } from "./utils/index";
+import { hashedBlobId, md5 } from "./utils/index";
 
 export default function getSharedBootstrapItems(assetPath: string, dbInitialized: boolean) {
     const sql = getSql();
@@ -58,7 +58,8 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
 
     // Database initialized.
     const options = optionService.getOptionMap();
-    const theme = options.theme;
+    // The E-ink mode shows its own theme over the chosen one.
+    const theme = options.eInkMode === "true" ? "eink" : options.theme;
     const themeNote = attributes.getNoteWithLabel("appTheme", theme);
     const themeUseNextAsBase = themeNote?.getAttributeValue("label", "appThemeBase") ?? undefined;
 
@@ -68,6 +69,7 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
         layoutOrientation: options.layoutOrientation as "vertical" | "horizontal",
         maxEntityChangeIdAtLoad: sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes"),
         maxEntityChangeSyncIdAtLoad: sql.getValue<number>("SELECT COALESCE(MAX(id), 0) FROM entity_changes WHERE isSynced = 1"),
+        documentIdHash: hashedBlobId(`trilium:notification-tabs:${options.documentId}`),
         isProtectedSessionAvailable: protected_session.isProtectedSessionAvailable(),
         theme,
         themeBase: themeUseNextAsBase as "next" | "next-light" | "next-dark" | undefined,
@@ -131,7 +133,7 @@ function getPreloadFonts(assetPath: string, theme: string, themeBase: string | u
     return fonts;
 }
 
-const NEXT_THEMES = [ "next", "next-light", "next-dark" ];
+const NEXT_THEMES = [ "next", "next-light", "next-dark", "eink" ];
 
 function isNextTheme(theme: string | undefined) {
     return !!theme && NEXT_THEMES.includes(theme);
@@ -164,6 +166,8 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
         return `${assetPath}/stylesheets/theme-next-light.css`;
     } else if (theme === "next-dark") {
         return `${assetPath}/stylesheets/theme-next-dark.css`;
+    } else if (theme === "eink") {
+        return `${assetPath}/stylesheets/theme-eink.css`;
     } else if (!getPlatform().getEnv("TRILIUM_SAFE_MODE") && themeNote) {
         return `api/notes/download/${themeNote.noteId}`;
     }
@@ -172,7 +176,7 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
 }
 
 function getCustomThemeCssUrl(theme: string, themeNote: BNote | null) {
-    if (["auto", "light", "dark", "next", "next-light", "next-dark"].includes(theme)) {
+    if (["auto", "light", "dark", "next", "next-light", "next-dark", "eink"].includes(theme)) {
         return undefined;
     }
 

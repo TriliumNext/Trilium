@@ -1,4 +1,4 @@
-import { UpdateAttributeResponse } from "@triliumnext/commons";
+import { isReminderServiceLabel, UpdateAttributeResponse } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
@@ -17,10 +17,12 @@ function getEffectiveNoteAttributes(req: Request<{ noteId: string }>) {
 function updateNoteAttribute(req: Request<{ noteId: string }>) {
     const noteId = req.params.noteId;
     const body = req.body;
+    checkWritable(body.name);
 
     let attribute: BAttribute;
     if (body.attributeId) {
         attribute = becca.getAttributeOrThrow(body.attributeId);
+        checkWritable(attribute.name);
 
         if (attribute.noteId !== noteId) {
             throw new ValidationError(`Attribute '${body.attributeId}' is not owned by ${noteId}`);
@@ -72,6 +74,7 @@ function updateNoteAttribute(req: Request<{ noteId: string }>) {
 function setNoteAttribute(req: Request) {
     const noteId = req.params.noteId;
     const body = req.body;
+    checkWritable(body.name);
 
     const attributeId = getSql().getValue<string | null>(/*sql*/`SELECT attributeId FROM attributes WHERE isDeleted = 0 AND noteId = ? AND type = ? AND name = ?`, [noteId, body.type, body.name]);
 
@@ -94,6 +97,7 @@ function setNoteAttribute(req: Request) {
 function addNoteAttribute(req: Request) {
     const noteId = req.params.noteId;
     const body = req.body;
+    checkWritable(body.name);
 
     new BAttribute({ ...body, noteId }).save();
 }
@@ -105,6 +109,7 @@ function deleteNoteAttribute(req: Request<{ noteId: string; attributeId: string 
     const attribute = becca.getAttribute(attributeId);
 
     if (attribute) {
+        checkWritable(attribute.name);
         if (attribute.noteId !== noteId) {
             throw new ValidationError(`Attribute ${attributeId} is not owned by ${noteId}`);
         }
@@ -115,14 +120,17 @@ function deleteNoteAttribute(req: Request<{ noteId: string; attributeId: string 
 
 function updateNoteAttributes(req: Request<{ noteId: string }>) {
     const noteId = req.params.noteId;
-    const incomingAttributes = req.body;
+    // The labels of the reminder service are neither taken from the editor nor matched to it.
+    const incomingAttributes = req.body.filter((attribute: { name: string }) =>
+        !isReminderServiceLabel(attribute.name));
 
     const note = becca.getNote(noteId);
     if (!note) {
         throw new ValidationError(`Cannot find note with ID ${noteId}.`);
     }
 
-    let existingAttrs = note.getOwnedAttributes().slice();
+    let existingAttrs = note.getOwnedAttributes()
+        .filter((attribute) => !isReminderServiceLabel(attribute.name));
 
     let position = 0;
 
@@ -191,6 +199,9 @@ function getAttributeNames(req: Request) {
 
 function getValuesForAttribute(req: Request) {
     const attributeName = req.params.attributeName;
+    if (typeof attributeName === "string" && isReminderServiceLabel(attributeName)) {
+        return [];
+    }
 
     return getSql().getColumn("SELECT DISTINCT value FROM attributes WHERE isDeleted = 0 AND name = ? AND type = 'label' AND value != '' ORDER BY value", [attributeName]);
 }
@@ -199,6 +210,7 @@ function createRelation(req: Request<{ noteId: string; targetNoteId: string; nam
     const sourceNoteId = req.params.noteId;
     const targetNoteId = req.params.targetNoteId;
     const name = req.params.name;
+    checkWritable(name);
 
     const attributeId = getSql().getValue<string>(/*sql*/`SELECT attributeId FROM attributes WHERE isDeleted = 0 AND noteId = ? AND type = 'relation' AND name = ? AND value = ?`, [
         sourceNoteId,
@@ -223,6 +235,7 @@ function deleteRelation(req: Request) {
     const sourceNoteId = req.params.noteId;
     const targetNoteId = req.params.targetNoteId;
     const name = req.params.name;
+    checkWritable(name);
 
     const attributeId = getSql().getValue<string | null>(/*sql*/`SELECT attributeId FROM attributes WHERE isDeleted = 0 AND noteId = ? AND type = 'relation' AND name = ? AND value = ?`, [
         sourceNoteId,
@@ -251,3 +264,10 @@ export default {
     createRelation,
     deleteRelation
 };
+
+/** Refuses a label of the reminder service, which only the reminder code writes. */
+function checkWritable(name: unknown) {
+    if (typeof name === "string" && isReminderServiceLabel(name)) {
+        throw new ValidationError(`The label '${name}' is kept by Trilium and cannot be changed.`);
+    }
+}

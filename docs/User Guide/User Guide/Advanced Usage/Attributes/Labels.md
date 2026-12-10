@@ -91,6 +91,8 @@ This is a list of labels that Trilium natively supports.
 | `geoShape` | Indicates the coordinates for the points of a [shapec](../../Collections/Geo%20Map/Drawing%20shapes.md) drawn on the <a class="reference-link" href="../../Collections/Geo%20Map.md">Geo Map</a> (e.g. area, rectangle, circle). |
 | `map:*` | Defines specific options for the <a class="reference-link" href="../../Collections/Geo%20Map.md">Geo Map</a>. |
 | `calendar:*` | Defines specific options for the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>. |
+| `reminder*` | Shows a notification at a date. See <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
+| `notificationGroup` | Adds a word before the title of a note's reminders, such as _Birthday: John Smith_. See <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `viewType` | Sets the view of child notes (e.g. grid or list). See <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Note%20List.md">Note List</a> for more information. |
 | `webViewSrc` | Defines the URL of the <a class="reference-link" href="../../Note%20Types/Web%20View.md">Web View</a>. |
 | `tabWidth`, `indentWithTabs`, `wrapLines` | Per-note Code editor settings: indentation width, indent with tabs vs. spaces, and word wrapping. See <a class="reference-link" href="../../Note%20Types/Code.md">Code</a>. |

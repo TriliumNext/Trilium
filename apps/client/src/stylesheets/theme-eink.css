@@ -1,0 +1,366 @@
+/*
+ * The E-ink mode's theme, loaded after theme-next-light.css. An e-paper panel shows gray as a
+ * dither and translucency as a smudge, so every surface is white and every edge is black.
+ */
+:root {
+    --allow-background-effects: false;
+
+    --main-border-color: black;
+    --subtle-border-color: black;
+    --dropdown-border-color: black;
+    --modal-border-color: black;
+    --card-border-color: black;
+    --active-item-border-color: black;
+    --input-focus-outline-color: black;
+    --link-selection-outline-color: black;
+    --quick-search-focus-border: black;
+    --left-pane-collapsed-border-color: black;
+    --launcher-pane-horiz-border-color: black;
+    --launcher-pane-horiz-border-color-bgfx: black;
+    --status-bar-border-color: black;
+    --inline-code-border-color: black;
+    --tooltip-kbd-border: black;
+    --help-kbd-shortcut-border: black;
+
+    --root-background: white;
+    --main-background-color: white;
+    --accented-background-color: white;
+    --tool-dialog-background-color: white;
+    --grouped-background-color: white;
+    --grouped-card-background-color: white;
+    --modal-background-color: white;
+    --modal-footer-background: white;
+
+    --left-pane-background-color: white;
+    --left-pane-peek-background: white;
+    --left-pane-item-selected-background: white;
+    --launcher-pane-background-color: white;
+    --launcher-pane-vert-background-color: white;
+    --launcher-pane-horiz-background-color: white;
+    --classic-toolbar-vert-layout-background-color: white;
+    --classic-toolbar-horiz-layout-background-color: white;
+    --right-pane-background-color: white;
+    --right-pane-peek-background: white;
+    --bottom-panel-background-color: white;
+    --bottom-panel-title-bar-background-color: white;
+
+    --menu-background-color: white;
+    --menu-background-color-no-backdrop: white;
+    --menu-section-background-color: white;
+    --glass-background: white;
+    --note-tooltip-background-color: white;
+    --help-background-color: white;
+    --help-kbd-shortcut-background: white;
+
+    --active-tab-background-color: white;
+    --new-tab-button-background: white;
+    --new-tab-button-hover-background: white;
+    --floating-button-background-color: white;
+    --opaque-icon-button-background: white;
+    --card-background-color: white;
+    --help-card-background: white;
+    --promoted-attribute-card-background-color: white;
+    --quick-search-background: white;
+    --quick-search-focus-background: white;
+    --input-background-color: white;
+    --input-focus-background: white;
+    --select-focus-background: white;
+    --button-group-background-color: white;
+    --button-group-active-button-background-color: white;
+    --text-note-table-header-background: white;
+    --inline-code-background-color: white;
+
+    --modal-backdrop-color: transparent;
+
+    --muted-text-color: #333;
+    --input-placeholder-color: #333;
+    --quick-search-color: black;
+    --menu-text-color: black;
+    --menu-item-icon-color: black;
+    --menu-item-keyboard-shortcut-color: #333;
+    --menu-item-arrow-color: black;
+    --menu-item-delimiter-color: black;
+    --menu-item-group-header-color: black;
+    --modal-footer-color: black;
+    --cmd-button-text-color: black;
+    --input-action-button-color: black;
+    --left-pane-text-color: black;
+    --launcher-pane-vert-text-color: black;
+    --inactive-tab-text-color: black;
+    --new-tab-button-color: black;
+    --help-card-heading-color: black;
+    --help-kbd-shortcut-color: black;
+    --log-timestamp-color: #333;
+    --log-search-count-color: #333;
+    --timeline-bullet-color: black;
+    --timeline-connector-color: black;
+    --timeline-connector-active-color: black;
+    --scroll-rail-highlight-gray-color: black;
+    --scrollbar-thumb-color: black;
+    --scrollbar-thumb-hover-color: black;
+    --gutter-hover-color: black;
+
+    --link-color: black;
+    --link-hover-color: black;
+    --link-hover-background: transparent;
+
+    --cmd-button-disabled-opacity: 1;
+    --menu-item-disabled-opacity: 1;
+    --button-disabled-text-color: #777;
+
+    --opaque-icon-button-backdrop-filter: none;
+    --opaque-icon-button-hover-background-color: black;
+    --opaque-icon-button-hover-color: white;
+    --overlay-button-shadow-color: black;
+    --dropdown-backdrop-filter: none;
+    --dropdown-shadow-opacity: 0;
+
+    --peek-button-arrow-color: black;
+    --peek-pane-backdrop-color: transparent;
+    --peek-pane-shadow-color: transparent;
+}
+
+body.eink {
+    /* style.css sets the phone layout's backdrop on :root after this stylesheet. */
+    --mobile-backdrop-color: transparent;
+    --handwriting-paper-color: #888;
+
+    /* The ID outranks `shadows-disabled` in style.css, which strips every other shadow. */
+    &#trilium-app
+        :is(.dropdown-menu, .modal-content, .tn-overlay-control-group, .tn-overlay-toolbar) {
+        box-shadow: 3px 3px 0 #bfbfbf !important;
+    }
+
+    /* A Boox's fast firmware ink shows only over white, so the desk around pages is white too. */
+    .handwriting-container .handwriting-surface {
+        --note-list-view-content-background: white;
+        --handwriting-page-edge-color: black;
+    }
+
+    /* `createPaperLines()` sets the previews' colors and opacity as SVG attributes. */
+    .handwriting-paper-picker {
+        svg,
+        &.light-paper svg {
+            border-color: black;
+            background: white;
+        }
+
+        path {
+            opacity: 1;
+            stroke: var(--handwriting-paper-color);
+        }
+
+        path:not([fill="none"]) {
+            fill: var(--handwriting-paper-color);
+        }
+
+        .handwriting-sheet,
+        &.light-paper .handwriting-sheet {
+            fill: white;
+            stroke: black;
+            vector-effect: non-scaling-stroke;
+        }
+    }
+
+    &.setup {
+        /* setup.css draws its gradient under `body:not(.electron) &`. */
+        &:not(.electron) > .setup-outer-wrapper {
+            background: white;
+
+            .setup-container {
+                @media (min-width: 700px) {
+                    border: 1px solid black;
+                }
+            }
+        }
+
+        button.btn-primary {
+            --cmd-button-background-color: black;
+            --cmd-button-text-color: white;
+            --cmd-button-hover-background-color: black;
+            --cmd-button-hover-text-color: white;
+        }
+
+        .switch-widget {
+            --switch-off-track-background: white;
+            --switch-on-track-background: black;
+            --switch-off-thumb-background: black;
+            --switch-on-thumb-background: white;
+
+            .switch-button {
+                outline: 1px solid black;
+                outline-offset: -1px;
+            }
+        }
+    }
+
+    /* An outline, since `shadows-disabled` strips the swatch's `box-shadow` ring. */
+    .handwriting-rail .handwriting-swatch {
+        outline: 1px solid black;
+    }
+
+    .handwriting-rail button.active .handwriting-swatch {
+        outline: 2px solid white;
+    }
+
+    /* Bootstrap and the Next theme set these variables on the menu element itself. */
+    .dropdown-menu {
+        --bs-dropdown-border-color: black;
+        --mobile-menu-group-radius: 0;
+        border-color: black;
+    }
+
+    &.mobile .dropdown-menu .note-actions-custom + .dropdown-item {
+        border-radius: 0;
+    }
+
+    .gutter.gutter-horizontal,
+    .mobile-sidebar-gutter {
+        background: linear-gradient(to right,
+            transparent calc(50% - 0.5px), black calc(50% - 0.5px) calc(50% + 0.5px),
+            transparent calc(50% + 0.5px)) !important;
+    }
+
+    .gutter.gutter-vertical {
+        background: linear-gradient(to bottom,
+            transparent calc(50% - 0.5px), black calc(50% - 0.5px) calc(50% + 0.5px),
+            transparent calc(50% + 0.5px)) !important;
+    }
+
+    .peek-pane-button {
+        border-inline: 1px solid black;
+    }
+
+    .note-badges .save-status-badge {
+        --default-opacity: 1;
+        color: #333;
+    }
+
+    :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active::before,
+    .mobile-navigator-row.is-active::before {
+        border: 1px solid black;
+    }
+
+    .settings-navigation .settings-navigation-item.active {
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
+    .dropdown-item.tn-menu-active:not(.disabled),
+    .tn-menu-filter.tn-menu-active,
+    .form-autocomplete-dropdown .form-autocomplete-item.active,
+    &.desktop .dropdown-item.dropdown-submenu.submenu-open {
+        background-color: white;
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
+    .btn-group button.active,
+    :is(.ck-ai-assistant-form__viewmodes, .ck-toolbar[role="radiogroup"] > .ck-toolbar__items,
+        .ck-emoji__categories-list) button.ck-button.ck-on,
+    .selectable-card.selected {
+        outline: 2px solid black;
+        outline-offset: -2px;
+    }
+
+    .peek-pane-host.peek > .peek-pane,
+    #left-pane-host.peek > #left-pane,
+    #mobile-sidebar-wrapper.peek {
+        box-shadow: none;
+        border-inline-end: 1px solid black;
+    }
+
+    .peek-pane-host.peek.side-end > .peek-pane,
+    #right-pane.right-pane-mode-peek {
+        box-shadow: none;
+        border-inline-end: 0;
+        border-inline-start: 1px solid black;
+    }
+
+    .tn-overlay-control-group,
+    .tn-overlay-toolbar {
+        border: 1px solid black;
+    }
+
+    &:not(.layout-horizontal) {
+        .tab-row-container {
+            background: linear-gradient(to top, black 1px, white 1px) !important;
+        }
+
+        .tab-row-widget > .tab-row-widget-scrolling-container {
+            margin-top: calc(var(--tab-bar-height) - var(--tab-height));
+        }
+
+        .tab-row-widget .note-tab[active] .note-tab-wrapper {
+            border: 1px solid black;
+            border-bottom-color: transparent;
+            border-end-start-radius: 0;
+            border-end-end-radius: 0;
+        }
+    }
+
+    .tn-overlay-toolbar :where(.tn-tool-button):hover,
+    .tn-overlay-toolbar .tn-tool-button.active,
+    .tn-overlay-toolbar .tn-tool-button.active:hover,
+    .tn-overlay-control-group button.active,
+    .tn-overlay-control-group button.active:not(:disabled):hover {
+        background: black;
+        color: white;
+    }
+
+    :is(button, .btn, input, select, a, .icon-action, .dropdown-item, .switch-button):is(
+        :disabled, .disabled, [disabled], .ck-disabled
+    ) {
+        opacity: 1;
+        color: #777;
+    }
+
+    .icon-action.disabled::before,
+    .tn-menu-action:disabled > *,
+    .switch-widget .switch-button.disabled,
+    .note-icon-widget button.note-icon:disabled,
+    .tn-overlay-control-group button:disabled {
+        opacity: 1;
+    }
+
+    .icon-action.disabled,
+    .tn-overlay-control-group button:disabled {
+        color: #777;
+    }
+
+    button.btn:disabled {
+        border: 1px dashed #777;
+    }
+
+    &.mobile .dropdown-menu:where(:not(.note-autocomplete-menu, body.tablet .static)) {
+        padding-inline: 0 !important;
+
+        .dropdown-item,
+        .dropdown-custom-item {
+            border-bottom: 0 !important;
+        }
+
+        .dropdown-divider {
+            visibility: visible;
+
+            &::after {
+                inset-inline: 0;
+            }
+        }
+
+        .tn-menu-actions,
+        .form-list-row {
+            padding-inline: var(--menu-padding-size);
+        }
+    }
+
+    &.mobile .form-list-col > .dropdown-item {
+        border: 1px solid black !important;
+        border-radius: 6px;
+    }
+
+    &.mobile .tn-menu-actions.tn-menu-actions-cards > .tn-menu-action {
+        border: 1px solid black;
+        border-radius: 6px;
+    }
+}

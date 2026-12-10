@@ -13,7 +13,7 @@ import { basename, extname } from "./path";
 import { stripTags } from "./strip_tags";
 import { NoteMeta } from "../../meta";
 
-export { escapeHtml } from "@triliumnext/commons/src/lib/utils.js";
+export { escapeHtml, isValidEntityId } from "@triliumnext/commons/src/lib/utils.js";
 export { stripTags };
 
 export function isDev() { return getPlatform().getEnv("TRILIUM_ENV") === "dev"; }
@@ -53,14 +53,6 @@ export function randomString(length: number) {
 
 export function newEntityId() {
     return randomString(12);
-}
-
-/**
- * Link parsing (`link.ts` on the client, `findInternalLinks()` on the server) matches only this
- * character set, so a note ID outside it cannot be the target of a link.
- */
-export function isValidEntityId(id: string) {
-    return /^[A-Za-z0-9_]{4,128}$/.test(id);
 }
 
 export function hashedBlobId(content: string | Uint8Array) {
@@ -390,6 +382,13 @@ export function safeExtractMessageAndStackFromError(err: unknown): [errMessage: 
     }
 
     return ["Unknown Error", undefined] as const;
+}
+
+/** The frames of an error's stack, each on a new line, without its message. */
+export function getStackFrames(error: unknown) {
+    const stack = error instanceof Error ? error.stack ?? "" : "";
+    const frames = stack.split("\n").filter((line) => line.trimStart().startsWith("at "));
+    return frames.map((frame) => `\n${frame}`).join("");
 }
 
 export function isEmptyOrWhitespace(str: string | null | undefined) {

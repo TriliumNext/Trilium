@@ -1,0 +1,340 @@
+import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { describe, expect, it } from "vitest";
+
+import {
+    type CardFacts,
+    type CommitFacts,
+    decide,
+    getLineMs,
+    OVERDUE_MS,
+    strongerMark,
+    UNRESOLVED_HOLD_MS
+} from "./decide.js";
+import type { ReminderSchedule } from "./schedule.js";
+import type { ReminderAnswer } from "./state.js";
+import type { ReminderTag } from "./tags.js";
+
+const KEY = "k3Jd82LmQp0x";
+const OCCURRENCE = "2026-12-14T09:00";
+const NEXT = "2026-12-21T09:00";
+const DUE = Date.UTC(2026, 11, 14, 7, 0, 0);
+const NEXT_DUE = Date.UTC(2026, 11, 21, 7, 0, 0);
+const NOW = DUE + 20 * 60 * 1000;
+const UNTIL = DUE + 2 * 60 * 60 * 1000;
+const ID = "trilium:reminders:abcdefghij0123456789";
+
+describe("a reminder that gives the ID", () => {
+    it("raises its current occurrence without a card, vouched, and keeps its slot", () => {
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE) }))).toEqual({
+            writes: [ { kind: "raise", raisedAtMs: DUE, tag: tag("due"), mark: null,
+                replaces: null, occurrence: local(OCCURRENCE) } ],
+            blocked: null,
+            stays: { card: null, isVouched: true },
+            heldSinceMs: null,
+            holdsSlot: true,
+            needsSlot: false
+        });
+    });
+
+    it("brings a withdrawn card back after its entry, with its line, its at and its mark", () => {
+        const entry = card("withdrawn", DUE + 1, { atMs: null, lineMs: DUE, mark: "seen" });
+        const decision = decide(facts({
+            schedule: due(OCCURRENCE, DUE), card: entry,
+            marks: [ { occurrence: OCCURRENCE, lineMs: DUE, mark: "read" } ]
+        }));
+        expect(decision.writes).toEqual([ { kind: "raise", raisedAtMs: DUE + 2,
+            tag: tag("back", { atMs: null, lineMs: DUE }), mark: "read", replaces: entry,
+            occurrence: local(OCCURRENCE) } ]);
+
+        // A snooze return keeps the at of its snooze, and needs no new slot.
+        const returned = card("withdrawn", UNTIL + 1, { atMs: NOW, lineMs: UNTIL, mark: null });
+        const back = decide(facts({ schedule: snoozeReturn(UNTIL), card: returned,
+            answer: snooze(NOW), capacity: { hasFreeSlot: false } }));
+        expect(back.writes).toEqual([ { kind: "raise", raisedAtMs: UNTIL + 2,
+            tag: tag("back", { atMs: NOW, lineMs: UNTIL }), mark: null, replaces: returned,
+            occurrence: local(OCCURRENCE) } ]);
+    });
+
+    it("raises the current occurrence instead of a withdrawn card that the answer covers", () => {
+        const entry = card("withdrawn", DUE + 1, { atMs: null, lineMs: DUE, mark: null });
+        const decision = decide(facts({ schedule: snoozeReturn(UNTIL), card: entry,
+            answer: snooze(NOW) }));
+        expect(decision.writes).toEqual([ { kind: "raise", raisedAtMs: UNTIL,
+            tag: tag("return", { atMs: NOW }), mark: null, replaces: entry,
+            occurrence: local(OCCURRENCE) } ]);
+    });
+
+    it("gives a live card the stronger mark of a label of its occurrence and line", () => {
+        const live = card("due", DUE, { mark: "seen" });
+        const decision = decide(facts({ schedule: due(OCCURRENCE, DUE), card: live,
+            marks: [
+                { occurrence: OCCURRENCE, lineMs: DUE, mark: "read" },
+                { occurrence: OCCURRENCE, lineMs: DUE + 5, mark: "read" }
+            ] }));
+        expect(decision.writes).toEqual([ { kind: "mark", card: live, mark: "read" } ]);
+        expect(decision.stays).toEqual({ card: live, isVouched: true });
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), card: live,
+            marks: [ { occurrence: OCCURRENCE, lineMs: DUE, mark: "seen" } ] })).writes)
+            .toEqual([]);
+    });
+
+    it("parks a new card at the cap, and replaces a card or a snooze without a slot", () => {
+        const atCap = { hasFreeSlot: false };
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), capacity: atCap }))).toMatchObject({
+            writes: [], blocked: "cap", stays: null, holdsSlot: false
+        });
+
+        const old = card("due", DUE - 7 * 24 * 3600_000, { occurrence: "2026-12-07T09:00" });
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), card: old, capacity: atCap }))
+            .writes).toEqual([ { kind: "raise", raisedAtMs: DUE, tag: tag("due"), mark: null,
+            replaces: old, occurrence: local(OCCURRENCE) } ]);
+        const demoted = card("snoozed", DUE + 1, { untilMs: UNTIL, atMs: NOW });
+        expect(decide(facts({ schedule: snoozeReturn(UNTIL), card: demoted,
+            answer: snooze(NOW), capacity: atCap })).blocked).toBeNull();
+    });
+
+    it("holds every card of a note that waits for a sync, and raises nothing", () => {
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), isNoteWaiting: true })))
+            .toMatchObject({ writes: [], blocked: "sync", stays: null });
+        const live = card("due", DUE);
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), card: live, isNoteWaiting: true })))
+            .toMatchObject({ writes: [], blocked: null, stays: { card: live, isVouched: false } });
+    });
+
+    it("lets an overdue occurrence wait for the first sync, and raises one due now", () => {
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), isFirstSyncPending: true,
+            nowMs: DUE + OVERDUE_MS + 1 }))).toMatchObject({ writes: [], blocked: "first-sync" });
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), isFirstSyncPending: true,
+            nowMs: DUE + OVERDUE_MS })).blocked).toBeNull();
+    });
+
+    it("leaves an occurrence that a later card covers or that the store erased", () => {
+        const later = card("dismissed", DUE + 1, { atMs: NOW });
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), card: later })).writes).toEqual([]);
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), erasedUpToMs: DUE }))).toMatchObject(
+            { writes: [], blocked: null, stays: null });
+    });
+
+    it("waits while the category is off, and erases a covered card instead of demoting", () => {
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE),
+            capacity: { isCategoryOff: true } })).blocked).toBe("category");
+
+        const live = card("due", DUE);
+        const decision = decide(facts({ schedule: null, card: live, answer: dismissal(NOW),
+            capacity: { isCategoryOff: true, paceLeft: 0 } }));
+        expect(decision.writes).toEqual([ { kind: "erase", card: live, mark: null } ]);
+        expect(decision.stays).toBeNull();
+    });
+
+    it("demotes a live card that the answer covers, unless a later occurrence replaces it", () => {
+        const live = card("due", DUE);
+        expect(decide(facts({ schedule: { current: null, nextWakeMs: UNTIL, isFinished: false,
+            isOver: false }, card: live, answer: snooze(NOW) }))).toEqual({
+            writes: [ { kind: "demote", card: live, answer: snooze(NOW) } ],
+            blocked: null,
+            stays: null,
+            heldSinceMs: null,
+            holdsSlot: true,
+            needsSlot: false
+        });
+        expect(decide(facts({ schedule: due(NEXT, NEXT_DUE), card: live,
+            answer: dismissal(NOW), nowMs: NEXT_DUE })).writes).toEqual([ { kind: "raise",
+            raisedAtMs: NEXT_DUE, tag: tag("due", { occurrence: NEXT }), mark: null,
+            replaces: live, occurrence: local(NEXT) } ]);
+    });
+
+    it("keeps the later of two snooze returns, and a return that a Dismiss of its at loses", () => {
+        const laterReturn = card("return", UNTIL + 5000, { atMs: NOW - 60_000 });
+        const decision = decide(facts({ schedule: snoozeReturn(UNTIL), card: laterReturn,
+            answer: snooze(NOW), nowMs: UNTIL + 6000 }));
+        expect(decision).toMatchObject({ writes: [],
+            stays: { card: laterReturn, isVouched: true } });
+
+        const returned = card("return", UNTIL, { atMs: NOW });
+        const finished = { current: null, nextWakeMs: null, isFinished: true, isOver: false };
+        expect(decide(facts({ schedule: finished, card: returned, answer: dismissal(NOW),
+            nowMs: UNTIL + 1000 }))).toMatchObject({
+            writes: [], stays: { card: returned, isVouched: true } });
+    });
+
+    it("waits for the pace, says when a raise needs a slot, and then holds a covered card", () => {
+        const live = card("due", DUE);
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), capacity: { paceLeft: 0 } })))
+            .toMatchObject({ writes: [], blocked: "pace", stays: null, needsSlot: true });
+        expect(decide(facts({ schedule: due(NEXT, NEXT_DUE), card: live, nowMs: NEXT_DUE,
+            capacity: { paceLeft: 0 } }))).toMatchObject({ writes: [], blocked: "pace",
+            needsSlot: false });
+        expect(decide(facts({ schedule: null, card: live, answer: dismissal(NOW),
+            capacity: { paceLeft: 0 } }))).toMatchObject({ writes: [], blocked: null,
+            stays: { card: live, isVouched: false }, needsSlot: false });
+    });
+
+    it("raises a protected note's card again in a session, to add its private text", () => {
+        const live = card("due", DUE);
+        const session = { schedule: due(OCCURRENCE, DUE), card: live, isNoteProtected: true,
+            isSessionOpen: true };
+        expect(decide(facts(session))).toMatchObject({ writes: [ { kind: "complete", card: live } ],
+            blocked: null, stays: { card: live, isVouched: true } });
+        for (const overrides of [ { isSessionOpen: false }, { isNoteProtected: false },
+            { card: { ...live, hasPrivateText: true } }, { isNoteWaiting: true },
+            { capacity: { isCategoryOff: true } } ]) {
+            expect(decide(facts({ ...session, ...overrides })).writes).toEqual([]);
+        }
+        // The card stays vouched for while the raise waits for the pace.
+        expect(decide(facts({ ...session, capacity: { paceLeft: 0 } }))).toMatchObject({
+            writes: [], blocked: "pace", stays: { card: live, isVouched: true } });
+    });
+
+    it("parks a new card at the store's limit, and replaces a stored one there", () => {
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE),
+            capacity: { isStoreFull: true } })).blocked).toBe("store");
+        const entry = card("dismissed", DUE - 1000, { atMs: NOW, occurrence: "2026-12-07T09:00" });
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), card: entry,
+            capacity: { isStoreFull: true } })).writes).toHaveLength(1);
+    });
+
+    it("raises nothing without a zone, and still demotes or vouches a stored card", () => {
+        const live = card("due", DUE);
+        expect(decide(facts({ schedule: null, card: live }))).toMatchObject({ writes: [],
+            stays: { card: live, isVouched: true }, holdsSlot: true });
+        expect(decide(facts({ schedule: null }))).toEqual({ writes: [], blocked: null,
+            stays: null, heldSinceMs: null, holdsSlot: false, needsSlot: false });
+    });
+});
+
+describe("no reminder gives the ID", () => {
+    const live = card("return", UNTIL, { atMs: NOW, mark: "seen" });
+
+    it("withdraws a card that a change made here took away, and removes the state", () => {
+        expect(decide(facts({ reminder: null, card: live, wasFound: true,
+            removedBy: "local" }))).toEqual({
+            writes: [ { kind: "remove-state" }, { kind: "withdraw", card: live, mark: "seen" } ],
+            blocked: null, stays: null, heldSinceMs: null, holdsSlot: false, needsSlot: false
+        });
+        expect(decide(facts({ reminder: null, card: live, wasFound: true,
+            removedBy: "option" })).writes).toEqual([
+            { kind: "withdraw", card: live, mark: "seen" } ]);
+        expect(decide(facts({ reminder: null, wasFound: true, removedBy: "local" })).writes)
+            .toEqual([ { kind: "remove-state" } ]);
+    });
+
+    it("holds a card that sync took away or that was never found, from now or since before",
+        () => {
+        for (const [ wasFound, removedBy ] of [ [ true, "sync" ], [ false, null ],
+            [ false, "local" ] ] as const) {
+            expect(decide(facts({ reminder: null, card: live, wasFound, removedBy })))
+                .toEqual({ writes: [], blocked: null, stays: { card: live, isVouched: false },
+                    heldSinceMs: NOW, holdsSlot: false, needsSlot: false });
+        }
+        expect(decide(facts({ reminder: null, card: live, heldSinceMs: NOW - 60_000 }))
+            .heldSinceMs).toBe(NOW - 60_000);
+        expect(decide(facts({ reminder: null, card: card("dismissed", DUE + 1, { atMs: NOW }) })))
+            .toEqual({ writes: [], blocked: null, stays: null, heldSinceMs: null,
+                holdsSlot: false, needsSlot: false });
+    });
+
+    it("withdraws a card held an hour once a hold can end, and erases it at the limit", () => {
+        const heldSinceMs = NOW - UNRESOLVED_HOLD_MS;
+        expect(decide(facts({ reminder: null, card: live, heldSinceMs,
+            canEndUnresolved: true })).writes).toEqual([
+            { kind: "withdraw", card: live, mark: "seen" } ]);
+        for (const capacity of [ { isStoreFull: true }, { isParkedAtStore: true },
+            { isCategoryOff: true } ]) {
+            expect(decide(facts({ reminder: null, card: live, heldSinceMs,
+                canEndUnresolved: true, capacity })).writes).toEqual([
+                { kind: "erase", card: live, mark: "seen" } ]);
+        }
+        expect(decide(facts({ reminder: null, card: live, heldSinceMs: heldSinceMs + 1,
+            canEndUnresolved: true })).writes).toEqual([]);
+        expect(decide(facts({ reminder: null, card: live, heldSinceMs })).writes).toEqual([]);
+        expect(decide(facts({ reminder: null, card: live, heldSinceMs, canEndUnresolved: true,
+            capacity: { paceLeft: 0 } }))).toMatchObject({ writes: [], blocked: "pace",
+            heldSinceMs });
+    });
+});
+
+describe("the helpers", () => {
+    it("pick the stronger mark and the line of a card", () => {
+        expect([ strongerMark(null, null), strongerMark("seen", null), strongerMark(null, "read"),
+            strongerMark("read", "seen"), strongerMark("seen", "read") ])
+            .toEqual([ null, "seen", "read", "read", "read" ]);
+        expect(getLineMs(card("due", DUE))).toBe(DUE);
+        expect(getLineMs(card("back", DUE + 2, { atMs: null, lineMs: DUE }))).toBe(DUE);
+    });
+});
+
+interface FactsOverrides extends Partial<Omit<CommitFacts, "capacity" | "reminder">> {
+    schedule?: ReminderSchedule | null;
+    reminder?: null;
+    capacity?: Partial<CommitFacts["capacity"]>;
+}
+
+function facts({ schedule = null, capacity, ...overrides }: FactsOverrides): CommitFacts {
+    return {
+        nowMs: NOW,
+        reminder: { key: KEY, isAllDay: false, schedule },
+        wasFound: false,
+        removedBy: null,
+        answer: null,
+        card: null,
+        marks: [],
+        isNoteWaiting: false,
+        isFirstSyncPending: false,
+        heldSinceMs: null,
+        canEndUnresolved: false,
+        erasedUpToMs: null,
+        isNoteProtected: false,
+        isSessionOpen: false,
+        ...overrides,
+        capacity: {
+            isCategoryOff: false, hasFreeSlot: true, isStoreFull: false, isParkedAtStore: false,
+            paceLeft: 20, ...capacity
+        }
+    };
+}
+
+function local(occurrence: string) {
+    return parseLocalDateTime(occurrence) ?? 0;
+}
+
+function due(occurrence: string, raisedAtMs: number): ReminderSchedule {
+    return {
+        current: { occurrence: parseLocalDateTime(occurrence) ?? 0, raisedAtMs,
+            isSnoozeReturn: false },
+        nextWakeMs: null,
+        isFinished: false,
+        isOver: false
+    };
+}
+
+function snoozeReturn(untilMs: number): ReminderSchedule {
+    return {
+        current: { occurrence: parseLocalDateTime(OCCURRENCE) ?? 0, raisedAtMs: untilMs,
+            isSnoozeReturn: true },
+        nextWakeMs: null,
+        isFinished: false,
+        isOver: false
+    };
+}
+
+function tag(form: ReminderTag["form"], fields: Record<string, unknown> = {}): ReminderTag {
+    return { form, key: KEY, occurrence: OCCURRENCE, ...fields } as ReminderTag;
+}
+
+function card(
+    form: ReminderTag["form"], raisedAtMs: number,
+    { mark = null, ...fields }: Record<string, unknown> & { mark?: CardFacts["mark"] } = {}
+): CardFacts {
+    return { notificationId: `${ID}_${raisedAtMs}`, raisedAtMs, tag: tag(form, fields), mark,
+        hasPrivateText: false };
+}
+
+function snooze(atMs: number): ReminderAnswer {
+    return { key: KEY, occurrence: OCCURRENCE, kind: "snoozed", answeredMs: DUE, untilMs: UNTIL,
+        atMs };
+}
+
+function dismissal(atMs: number): ReminderAnswer {
+    return { key: KEY, occurrence: OCCURRENCE, kind: "dismissed", answeredMs: DUE,
+        untilMs: null, atMs };
+}

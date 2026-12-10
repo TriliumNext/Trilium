@@ -7,6 +7,10 @@ Trilium comes with a couple pre-installed color themes, with the default being a
 
 While a dark theme is active, Trilium asks the Dark Reader browser extension not to darken the page a second time. Dark Reader still darkens the light themes. After switching from a dark theme to a light one, reload the page (<kbd>Ctrl</kbd>+<kbd>R</kbd>) for Dark Reader to take effect again.
 
+## E-ink screens
+
+An e-paper screen refreshes slowly and shows no fine shading, so transitions, shadows and translucent panels come out as smudges and flicker. On such a device, go to the <span class="tn-icon bx bx-cog"></span> Options → _Appearance_ → _E-ink display_ and turn on _E-ink mode_. It shows the app in a plain light theme with white surfaces in place of the chosen theme, and turns off transitions and animations, shadows and background effects at once, whatever the _Performance_ settings say, hiding them while it is on. In a handwriting note laid out in pages, the area around the pages is white too, and each page has a black outline. The lines and dots of the paper are drawn in a solid gray. The login page follows the mode as well. The setting is per device, so the same notes keep their effects on other screens.
+
 ## Creating Custom CSS Themes
 
 Trilium supports custom user themes, allowing you to personalize the application's appearance. To create a custom theme, follow these steps:

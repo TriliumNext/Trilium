@@ -233,19 +233,21 @@ If the existing recurrence editor from the event popup is not sufficient, more c
 
 For example, to make a note repeat on the calendar:
 
-*   Every Day - `#recurrence="FREQ=DAILY;INTERVAL=1"`
-*   Every 3 days - `#recurrence="FREQ=DAILY;INTERVAL=3"`
-*   Every week - `#recurrence="FREQ=WEEKLY;INTERVAL=1"`
-*   Every 2 weeks on Monday, Wednesday and Friday - `#recurrence="FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR"`
-*   Every 3 months - `#recurrence="FREQ=MONTHLY;INTERVAL=3"`
-*   Every 2 months on the First Sunday - `#recurrence="FREQ=MONTHLY;INTERVAL=2;BYDAY=1SU"`
-*   Every month on the Last Friday - `#recurrence="FREQ=MONTHLY;INTERVAL=1;BYDAY=-1FR"`
+*   Every Day - `#recurrence="RRULE:FREQ=DAILY;INTERVAL=1"`
+*   Every 3 days - `#recurrence="RRULE:FREQ=DAILY;INTERVAL=3"`
+*   Every week - `#recurrence="RRULE:FREQ=WEEKLY;INTERVAL=1"`
+*   Every 2 weeks on Monday, Wednesday and Friday - `#recurrence="RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE,FR"`
+*   Every 3 months - `#recurrence="RRULE:FREQ=MONTHLY;INTERVAL=3"`
+*   Every 2 months on the First Sunday - `#recurrence="RRULE:FREQ=MONTHLY;INTERVAL=2;BYDAY=1SU"`
+*   Every month on the Last Friday - `#recurrence="RRULE:FREQ=MONTHLY;INTERVAL=1;BYDAY=-1FR"`
+
+All these examples except the last two also remind, since reminders support only the rules that the _Repeats_ dropdown creates. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 For other examples of valid `RRULE` strings see [https://icalendar.org/rrule-tool.html](https://icalendar.org/rrule-tool.html)
 
 Note that the recurrence string does not include the `DTSTART` attribute as defined in the iCAL specifications. This is derived directly from the `startDate` and `startTime` attributes
 
-If you want to override the label the calendar uses to fetch the recurrence string, you can use the `#calendar:recurrence` attribute. For example, you can set `#calendar:recurrence=taskRepeats`. Then you can set your recurrence string like `#taskRepeats="FREQ=DAILY;INTERVAL=1"`
+If you want to override the label the calendar uses to fetch the recurrence string, you can use the `#calendar:recurrence` attribute. For example, you can set `#calendar:recurrence=taskRepeats`. Then you can set your recurrence string like `#taskRepeats="RRULE:FREQ=DAILY;INTERVAL=1"`
 
 Also note that the recurrence label can be made promoted as with the start and end dates. 
 
@@ -268,6 +270,10 @@ An event counts as routine when it has a start time and repeats on 4 or more day
 | Every month or every year | — | No |
 
 The day and week views always show routine events. To show them everywhere again, uncheck the option.
+
+## Reminders
+
+To be reminded of an event, add the `#reminder` flag to its note. To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The notification comes at the start of the event. To be notified at the end of the event too, also add `#reminder:notifyBeforeEnd=on`. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Customizing the slot duration and label interval
 
@@ -339,7 +345,7 @@ The event is then displayed as “John Smith (35)” in 2025, “John Smith (36)
 The checkbox sets the `#calendar:titleTemplate` label, which sets the title an event is displayed with and is filled in again for every occurrence the recurrence rule produces:
 
 ```
-#startDate=1990-05-12 #recurrence="FREQ=YEARLY" #calendar:titleTemplate="${title} (${years})"
+#startDate=1990-05-12 #recurrence="RRULE:FREQ=YEARLY" #calendar:titleTemplate="${title} (${years})"
 ```
 
 To word the title differently, edit the label directly. The checkbox is then disabled, as it is when the template is inherited, so that it never overwrites a template of your own.

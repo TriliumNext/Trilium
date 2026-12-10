@@ -5,10 +5,11 @@ import { type ComponentChildren, createContext, type HTMLAttributes } from "prea
 import { useContext, useMemo, useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
-import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
+import { escapeHtml } from "../../services/utils";
 import type { ActionButtonProps } from "./ActionButton";
 import Dropdown, { DropdownPanel, type DropdownProps } from "./Dropdown";
 import { useStaticTooltip } from "./hooks/tooltip";
+import { renderShortcutKbdsHtml } from "./shortcut_kbd";
 
 /**
  * Where a group stands over what it is put on: which edge of it, and where along that edge. A group
@@ -130,15 +131,18 @@ export function OverlayControlButton(props: OverlayControlButtonProps) {
     const groupDirection = useContext(TooltipDirection);
     const placement = titlePosition ?? groupDirection;
     const hasText = "text" in props;
-    const tooltip = title && shortcut ? `${title} (${joinShortcut(formatShortcut(shortcut))})` : title;
+    // The keycaps of a shortcut are markup, which the tooltip shows unsanitized as it builds all of it.
+    const hasShortcut = !!title && !!shortcut;
+    const tooltip = hasShortcut ? `${escapeHtml(title)} ${renderShortcutKbdsHtml(shortcut)}` : title;
 
     // Memoized so the tooltip is only rebuilt when what it says (or where it opens) actually changes,
     // rather than on every render of the group.
     const tooltipConfig = useMemo(
         () => ({
-            title: tooltip, placement, fallbackPlacements: placement && [ placement ], animation: false
+            title: tooltip, placement, fallbackPlacements: placement && [ placement ], animation: false,
+            ...(hasShortcut && { html: true, sanitize: false })
         }),
-        [ tooltip, placement ]
+        [ tooltip, placement, hasShortcut ]
     );
     useStaticTooltip(buttonRef, tooltipConfig);
 
@@ -172,13 +176,17 @@ interface OverlayControlDropdownProps extends Pick<DropdownProps, "children" | "
      * say by itself that the button opens a menu.
      */
     menuIndicator?: boolean;
+    /** Shows the button held down, for a menu whose choice is in force. */
+    active?: boolean;
 }
 
 /**
  * A button on such a group that opens a menu, or a panel with `panel`. The popup and the tooltip open
  * away from the edge that the group is pinned to, and the tooltip never flips to a side.
  */
-export function OverlayControlDropdown({ title, icon, panel, menuIndicator, ...props }: OverlayControlDropdownProps) {
+export function OverlayControlDropdown({
+    title, icon, panel, menuIndicator, active, ...props
+}: OverlayControlDropdownProps) {
     const direction = useContext(TooltipDirection);
     const titleOptions = useMemo(
         () => ({ fallbackPlacements: direction && [ direction ], animation: false }),
@@ -189,7 +197,12 @@ export function OverlayControlDropdown({ title, icon, panel, menuIndicator, ...p
         <Toggle
             {...props}
             className="tn-overlay-control-dropdown"
-            buttonClassName={menuIndicator ? "tn-overlay-icon-button tn-overlay-menu-button" : clsx("tn-overlay-icon-button bx", icon)}
+            buttonClassName={clsx(
+                menuIndicator
+                    ? "tn-overlay-icon-button tn-overlay-menu-button"
+                    : [ "tn-overlay-icon-button bx", icon ],
+                active && "active"
+            )}
             text={menuIndicator && <>
                 <span className={clsx("bx", icon)} aria-hidden="true" />
                 <span className="bx bx-chevron-down tn-overlay-menu-arrow" aria-hidden="true" />

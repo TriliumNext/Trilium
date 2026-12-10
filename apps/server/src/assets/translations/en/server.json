@@ -208,7 +208,10 @@
     "sso-not-enrolled": "Single sign-on isn't set up yet. Sign in with your password first, then link your account from the settings."
   },
   "password": {
-    "incorrect": "The password you entered is incorrect."
+    "incorrect": "The password you entered is incorrect.",
+    "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
+    "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
+    "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
   },
   "set_password": {
     "title": "Set Password",
@@ -340,7 +343,10 @@
     "sidebar-chat-title": "AI Chat",
     "record-meeting-title": "Transcribe meeting",
     "transcription-title": "Transcription",
-    "resources-title": "Downloaded resources"
+    "resources-title": "Downloaded resources",
+    "notifications-title": "Notifications",
+    "resources-folder-title": "Resources",
+    "notification-sound-title": "Notification Sound"
   },
   "notes": {
     "new-note": "New note",
@@ -402,6 +408,16 @@
       "failed-resources-item_one": "{{- pageLink}}: {{count}} resource could not be downloaded",
       "failed-resources-item_other": "{{- pageLink}}: {{count}} resources could not be downloaded"
     }
+  },
+  "oauth_loopback": {
+    "page-title": "Trilium sign-in",
+    "signed-in": "Signed in. You can close this window and return to Trilium.",
+    "declined": "The sign-in was declined. You can close this window and return to Trilium.",
+    "failed": "The sign-in could not be completed. You can close this window and try again in Trilium.",
+    "declined-error": "The sign-in was declined.",
+    "failed-error": "The sign-in could not be completed.",
+    "expired-error": "The sign-in was not completed within ten minutes. Please try again.",
+    "cancelled-error": "The sign-in was canceled."
   },
   "notion_import": {
     "root-title": "Notion import",
@@ -547,7 +563,13 @@
       "misplaced-expression": "Misplaced or incomplete expression \"{{- token}}\"",
       "fulltext-after-expression": "\"{{- token}}\" is not a valid expression. To search for text, place it before attribute filters (e.g., \"{{- token}} #label\" instead of \"#label {{- token}}\").",
       "unrecognized-expression": "Unrecognized expression \"{{- token}}\"",
-      "regex-not-allowed": "The regular expression operator \"%=\" is not available here."
+      "regex-not-allowed": "The regular expression operator \"%=\" is not available here.",
+      "reminder-operator": "\"note.reminder\" can only be compared with \"=\". Example: note.reminder = TODAY",
+      "reminder-date-missing": "Add a date or a range of dates after \"note.reminder =\". Example: note.reminder = TODAY",
+      "reminder-range": "\"{{- value}}\" is not a date or a range of dates. Example: note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "The range \"{{- value}}\" ends before it starts.",
+      "reminder-not-available": "Reminders cannot be searched here.",
+      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)"
     }
   },
   "backup-password-dialog": {
@@ -636,5 +658,102 @@
   "revisions": {
     "draft_description": "Unsaved changes",
     "fragment_description": "Unsaved changes to an excerpt"
+  },
+  "second_factor": {
+    "refused-wait": "Too many wrong codes. Try again after {{time}}.",
+    "refused-step-ahead": "A code was used while the server clock was ahead. Codes work again after {{time}}.",
+    "refused-unreadable": "The second factor cannot be checked. Restart the server with TRILIUM_RESET_SECOND_FACTOR to remove it.",
+    "refused-removed": "The second factor was removed. Restart the server with TRILIUM_RESET_SECOND_FACTOR and send its words as the code.",
+    "download-refused": "Until the second factor is set up again, a download asks for the password and a current code."
+  },
+  "notifications": {
+    "budget-toast": "Notifications were dropped because a script or a client raised too many in a short time.",
+    "full-toast": "No new notifications can be raised while this device holds this many. Dismiss some to make room.",
+    "startup-repair-title": "Settings of this device were put back",
+    "startup-repair-description": "A sync peer had changed settings that stay on this device, and they were put back: {{- names}}. The sign-in settings keep the record.",
+    "wrong-codes-title": "Wrong codes for the second factor",
+    "wrong-codes-description_one": "{{count}} wrong code was entered after the right password. If it wasn't you, change the password.",
+    "wrong-codes-description_other": "{{count}} wrong codes in a row were entered after the right password, so codes now wait before they are checked. If it wasn't you, change the password.",
+    "channel-type-webhook": "Webhook",
+    "channel-type-email": "Email",
+    "email-body": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDescription: {{description}}\nDate: {{date}}",
+    "email-body-without-description": "You have a new notification in Trilium:\n\nTitle: {{title}}\nDate: {{date}}",
+    "email-sign-in-page-title": "Trilium sign-in",
+    "email-sign-in-page": "Return to Trilium to see whether the sign-in worked. You can close this tab.",
+    "payload-title-general": "Notification",
+    "payload-title-reminder": "Reminder",
+    "payload-title-security": "Security notice",
+    "payload-title-softwareUpdate": "Software update",
+    "channel-stopped-title": "A notification channel stopped",
+    "channel-disabled-description": "The channel \"{{- title}}\" was disabled, so it won't forward any notifications until it is enabled again.",
+    "channel-changed-description": "The channel \"{{- title}}\" changed since it was enabled, so it won't forward any notifications until it is enabled again.",
+    "channel-record-description": "The delivery record of this device does not hold the enabling of the channel. Enable it again or disable it in the notification settings.",
+    "channel-scripting-description": "The channel \"{{- title}}\" runs in the backend, and backend scripting is off on this server, so it won't forward any notifications.",
+    "forwarding-paused-title": "Forwarding of notifications paused",
+    "forwarding-paused-description": "The database was restored, moved or rolled back, so nothing is forwarded until you confirm in the notification settings.",
+    "forwarding-record-title": "Forwarding of notifications stopped",
+    "forwarding-record-description": "The delivery record cannot be read, so nothing is forwarded until it can. The notification settings name the file.",
+    "channel-address-description": "The channel \"{{- title}}\" is enabled, but this device has no address for it, so it won't forward any notifications. Enter one in the notification settings.",
+    "channel-failing-title": "A notification channel is failing",
+    "channel-failing-description": "Notifications are not getting through the channel: a sign-in was refused, a secure connection failed, or every try failed for an hour. The notification settings show the last error.",
+    "channel-replaced-title": "A notification channel has a new destination",
+    "channel-replaced-description": "The channel \"{{- title}}\" now forwards notifications to a new destination. If you did not change it, check the channel in the notification settings."
+  },
+  "keyring": {
+    "locked-title": "Stored secrets cannot be used",
+    "locked-description": "The keyring of {{- device}} is locked, so webhooks and scripts can't use its secrets. {{- reason}} The keyring is in the Advanced options.",
+    "device-server": "the server",
+    "device-server-named": "the server {{- name}}",
+    "device-desktop": "the desktop app",
+    "device-desktop-named": "the desktop app {{- name}}",
+    "reason-key-missing": "The key file keyring.json is missing, but the database has secrets.",
+    "reason-key-unreadable": "The key file keyring.json can't be read.",
+    "reason-version-unsupported": "The key file comes from a newer version of Trilium.",
+    "reason-kdf-unsupported": "The key file uses settings that this version of Trilium doesn't support.",
+    "reason-password-missing": "The key is protected by a password, but TRILIUM_KEYRING_PASSWORD isn't set.",
+    "reason-password-wrong": "The password in TRILIUM_KEYRING_PASSWORD is wrong.",
+    "reason-password-weak": "The password in TRILIUM_KEYRING_PASSWORD is shorter than 8 characters.",
+    "reason-os-keyring": "The keyring of the operating system can't open the key.",
+    "reason-configuration": "The keyring's environment variables conflict with each other.",
+    "approval-title": "A script needs approval to use its secrets",
+    "approval-description": "The script's current code isn't approved on {{- device}}. You can review and approve it in the Advanced options.",
+    "confirm-ticket": "Ticket {{ticketId}}",
+    "confirm-approve-heading": "Approve the code of {{- owner}} to use its secrets on this device.",
+    "confirm-note": "Note: {{- title}} ({{noteId}})",
+    "confirm-secrets": "Secrets: {{- names}}",
+    "confirm-no-secrets": "none named by a #secret label",
+    "confirm-digest": "Digest: {{digest}}",
+    "confirm-reset-heading": "Reset the keyring of this device.",
+    "confirm-reset-counts": "Secrets to delete: {{items}}. Approvals to delete: {{approvals}}. The key is deleted too.",
+    "confirm-reset-locked": "This deletes the key and all secrets and approvals.",
+    "confirm-summary-approve": "approve the code of {{- owner}}",
+    "confirm-summary-reset": "reset the keyring",
+    "confirm-console-heading": "Keyring: a change waits for confirmation.",
+    "confirm-console-change": "Change:  {{- summary}}",
+    "confirm-console-review": "Review:  {{- fileName}}",
+    "confirm-console-code": "Code:    {{code}}",
+    "native-title": "Confirm a keyring change",
+    "native-cancel": "Cancel",
+    "native-approve": "Approve",
+    "native-reset": "Reset",
+    "native-approve-message": "Approve this code to use its secrets on this device?",
+    "native-reset-message": "Reset the keyring of this device?",
+    "native-detail": "The window behind this dialog shows what this change does (ticket {{ticketId}}).\n\nIf you didn't ask for it, press Cancel."
+  },
+  "reminders": {
+    "snooze": "Snooze",
+    "dismiss": "Dismiss",
+    "default-text": "Scheduled for {{- start}}.",
+    "starts-at": "Starts at {{- start}}.",
+    "starts-on": "Starts on {{- start}}.",
+    "ends-at": "Ends at {{- end}}.",
+    "ends-on": "Ends on {{- end}}.",
+    "group-title": "{{- group}}: {{- title}}",
+    "snoozed-until": "Snoozed until {{- until}}",
+    "dismissed": "Dismissed",
+    "withdrawn": "This reminder changed",
+    "fault-unreadable": "A reminder of this note could not be read",
+    "fault-unsupported": "The recurrence of a reminder of this note is not supported yet",
+    "more-due": "More reminders are due"
   }
 }
