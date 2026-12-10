@@ -35,8 +35,14 @@ for such a screen hangs on one per-device switch, the **E-ink mode**, and on one
   `eInkMode` is among the reloaded options. Turning the mode off restores each setting to its own
   value without a reload.
 
-Nothing detects an e-paper screen. Boox devices are not identifiable from the user agent, and no
-media query reports the panel, so the user flips the switch once per device.
+**Detection, mobile app only.** On a device where the shell registered the `BooxInk` plugin
+(Onyx, with the firmware pen methods: below), standalone's `main.ts` sets `TRILIUM_EINK_DEVICE`
+for the worker through `setWorkerEnv()`, and the default of `eInkMode` in `options_init.ts` reads
+it. A default only fills a missing row, so it applies to a new database (and to a row planted by a
+peer), never to an existing one, and turning the mode off sticks. A browser gets no detection:
+Boox devices are not identifiable from the user agent and no media query reports the panel, so
+there the user flips the switch once per device. The setup page, which runs before the database
+exists, is not in e-ink.
 
 ## The theme
 
@@ -220,7 +226,7 @@ notes use it in the mobile app through a Capacitor plugin that calls the firmwar
 
 | Where | What |
 |---|---|
-| `apps/client/src/widgets/type_widgets/handwriting/boox_ink.ts` | `BooxInkBridge` sends the plugin, once per frame when something changed, the paper's rectangle, the controls over it to exclude, the pen's width, color and kind, and whether the pen writes right now (pen or highlighter tool, editable note, surface idle or drawing). `buildBooxInkConfig()` and `toHexColor()` are the pure parts, with a spec. |
+| `apps/client/src/widgets/type_widgets/handwriting/boox_ink.ts` | `BooxInkBridge` sends the plugin, once per frame when something changed, the paper's rectangle, the controls over it to exclude, the pen's width, color and kind, and whether the pen writes right now (pen or highlighter tool, editable note, surface idle or drawing). `buildBooxInkConfig()` and `toHexColor()` are the pure parts; `useBooxInk()` wires a note's surface to a bridge. Each open handwriting note has a bridge, hidden tabs included, and only the owner, one whose paper is shown, configures or stops the plugin. |
 | `ink_surface.ts` | `onModeChange` and `getPenStyle()` exist for the bridge. |
 | `apps/mobile/android/app/src/main/java/org/triliumnotes/trilium/boox/` | `OnyxFirmware` (the firmware's methods, by reflection), `BooxInkPlugin` (the Capacitor adapter: a transparent view over the WebView for the firmware to draw on, the firmware's call sequence, and a touch listener on the WebView that reports the pen's contacts and the box of what it wrote), `BooxInkController` (when the firmware draws, reaching it only through a `Firmware` interface), `BooxInkConfig` (the page's data into device pixels, an opaque color and a stroke kind), `Box`. |
 | `app/src/test/java/org/triliumnotes/trilium/boox/` | JVM tests of the controller, the config and the box, 100% of their lines. |
@@ -284,9 +290,21 @@ Rules learned on the device (how they were found: `references/boox-device-work.m
   dialog of the WebView itself (the color picker of `<input type="color">`, a file chooser) is
   another window, which the page cannot see: the plugin pauses the controller while the WebView's
   window has no focus.
+- **One handwriting note at a time configures the plugin.** The pen's color is a shared option, so
+  a change wakes the bridge of every open note, and a hidden tab's paper is 0×0: when it sent last,
+  every pen-down landed off the firmware's paper (`onPaper=false`) and the page drew the stroke
+  alone. A hidden bridge never sends; an owner whose paper hides sends `enabled: false` and hands
+  the plugin to a shown one, which sends again.
+- **A configuration waits for the pen to lift, except one that turns the firmware off.** A pan
+  with the pen's button begins as a pen-down, so raw drawing goes off at once; the region and look
+  still wait for pen-up.
 - **The pen-up handoff is timed from the WebView's events**: `refreshMs` after a stylus that wrote
   lifts, over the box of its `MotionEvent`s (history included) grown by the stroke's width. A new
   pen down cancels it and the box keeps growing until a handoff runs.
+- **A stroke that starts during the handoff's `HANDOFF_MS` pause is the page's alone**, with its
+  latency, and raw drawing stays off until that pen lifts: turned on mid-stroke, the firmware
+  would draw the rest of a stroke the plugin does not track, and no handoff would repaint it. That
+  pause, 600 to 900 ms after the previous pen-up, is the one window left where a stroke lags.
 - **Ruled out for the lag, do not retry**: the page's live drawing under the firmware ink (a build
   that skipped it changed nothing), the firmware's region, its input (a steady 350 points per
   second on the Go Color 7).

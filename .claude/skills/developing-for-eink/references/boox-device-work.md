@@ -45,7 +45,12 @@ console lines; the debug build does. A recorder dies when the tablet leaves USB:
 
 Questions the log answers, and how:
 
-- **Did the WebView get the pen?** Every stylus contact logs `pen down writing=…` and `pen up`. The
+- **Did the firmware draw the stroke?** A stylus contact it draws logs `pen down at x,y: the
+  firmware draws`; one it does not draw logs a warning, `not drawn by the firmware`, with each
+  input that decided it (`rendering`, `configEnabled`, `onPaper`, the eraser, the pen's buttons and
+  the controller's state). `onPaper=false` on the paper means a 0×0 or stale region: read the last
+  `Boox ink: configure` line of the page before it.
+- **Did the WebView get the pen?** Every stylus contact logs `pen down` and `pen up`. The
   firmware reads the digitizer itself, at a steady 350 points per second on the Go Color 7, which
   no log of the app shows.
 - **Was the pen inside the firmware's region?** `pen down writing=` is whether the stylus came down on
@@ -56,6 +61,13 @@ Questions the log answers, and how:
 - **Was the firmware enabled?** The last `configured … enabled=` before the pen down.
 
 Tag temporary logs (`[boox-debug]`) and remove them before committing.
+
+To reproduce without the pen, inject strokes: `adb shell input stylus swipe 300 500 900 560 250`
+reaches the WebView's touch listener as a stylus, so the plugin decides and logs as for the pen,
+and loops with `sleep` between swipes hit timing windows such as the handoff's pause. The firmware
+reads the digitizer, not injected events, so it draws none of them: the log, not the panel, is the
+result. Drive the page between strokes with `webview-cdp.mjs eval` (switch tabs through
+`glob.appContext.tabManager.activateNoteContext()`, create a note with a `fetch()` to `api/notes`).
 
 ## Seeing the screen
 
