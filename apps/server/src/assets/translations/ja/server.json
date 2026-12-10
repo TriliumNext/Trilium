@@ -740,13 +740,17 @@
   "reminders": {
     "snooze": "スヌーズ",
     "dismiss": "閉じる",
-    "default-text": "リマインダーを設定 {{- start}}",
+    "default-text": "{{- start}} に予定されています。",
     "group-title": "{{- group}}: {{- title}}",
     "snoozed-until": "{{- until}} までスヌーズ中",
     "dismissed": "解除済み",
     "withdrawn": "このリマインダーは変更されました",
     "fault-unreadable": "このノートのリマインダーを読み取れませんでした",
     "fault-unsupported": "このノートのリマインダーの繰り返しはまだサポートされていません",
-    "more-due": "他にも期限を迎えたリマインダーがあります"
+    "more-due": "他にも期限を迎えたリマインダーがあります",
+    "starts-at": "{{- start}} に開始します。",
+    "starts-on": "{{- start}} に開始します。",
+    "ends-at": "{{- end}} に終了します。",
+    "ends-on": "{{- end}} に終了します。"
   }
 }
