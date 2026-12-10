@@ -1,6 +1,8 @@
 import "./MobileLayout.css";
 import "./MobileLayout.phone.css";
 import "./MobileLayout.tablet.css";
+// The tab bar's height, for its placeholder before the lazy `TabBar` loads.
+import "./TabBar.css";
 
 import clsx from "clsx";
 import { useLayoutEffect, useRef } from "preact/hooks";
