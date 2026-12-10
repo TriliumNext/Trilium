@@ -2143,7 +2143,7 @@
   "native_title_bar": {
     "title": "Barra del titolo nativa (richiede il riavvio dell'app)",
     "enabled": "abilitato",
-    "disabled": "disabile"
+    "disabled": "disattivata"
   },
   "theme": {
     "title": "Interfaccia utente",
@@ -3418,9 +3418,9 @@
     "attachment_model_cannot_read_file": "{{- model}} non è in grado di leggere i PDF.",
     "attachment_refused": "\"{{name}}\" non è stato collegato. {{- reason}}",
     "remove_unreadable_attachments": "Rimuovi gli allegati {{- model}} non può essere letto",
-    "tools": "Utensili",
+    "tools": "Strumenti",
     "note_tools_description": "Cerca, leggi e modifica i tuoi appunti",
-    "web_search_disabled": "Disabile",
+    "web_search_disabled": "Disattivata",
     "web_search_builtin": "Utilizza la funzione di ricerca integrata del modello",
     "manage_search_providers": "Gestire i fornitori di ricerca…",
     "web_search_builtin_unsupported": "Questo modello non dispone di una funzione di ricerca web integrata. Scegli un motore di ricerca esterno.",
@@ -5067,7 +5067,7 @@
     "single_quotes": "virgolette singole",
     "single_quotes_description": "Lo stesso vale per un apostrofo dritto, che la maggior parte delle convenzioni riserva a una citazione annidata all'interno di un'altra.",
     "quotes_auto": "In base al linguaggio del contenuto della nota",
-    "quotes_off": "Disabile",
+    "quotes_off": "Disattivato",
     "punctuation": "Punteggiatura",
     "punctuation_description": "Sostituisce ... con i puntini di sospensione (…), e -- e --- racchiusi tra spazi con un trattino medio (–) e un trattino lungo (—).",
     "math": "Simboli matematici",
