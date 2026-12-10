@@ -1,7 +1,9 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
 import dialog from "../../services/dialog";
@@ -10,6 +12,7 @@ import server from "../../services/server";
 import toast from "../../services/toast";
 import ws from "../../services/ws";
 import NoteContext from "../../components/note_context";
+import type TabManager from "../../components/tab_manager";
 import Dropdown from "../react/Dropdown";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { buildNote } from "../../test/easy-froca";
@@ -100,6 +103,11 @@ describe("NoteContextMenu", () => {
     const host = document.createElement("div");
     document.body.append(host);
 
+    beforeAll(() => {
+        // The export submenu of a canvas asks which tab shows it; the app sets the manager up at startup.
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
+
     afterEach(() => {
         render(null, host);
     });
@@ -144,6 +152,45 @@ describe("NoteContextMenu", () => {
             expect((await shownIn("ntx-tab", image)).paperclips).toBe(2);
             expect((await shownIn("_popup-editor", image)).paperclips).toBe(1);
         }
+    });
+
+    it("offers to keep a canvas light, and sets the label when turned on", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        onTestFinished(() => put.mockRestore());
+
+        const alwaysLightItem = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-tab");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            return [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+                .find((li) => li.querySelector(".bx-sun"));
+        };
+
+        expect(await alwaysLightItem(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBeUndefined();
+        render(null, host);
+        const ink = buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" });
+        expect(await alwaysLightItem(ink)).toBeDefined();
+        render(null, host);
+
+        const canvas = buildNote({ title: "Drawing", type: "canvas", content: "{}" });
+        const item = await alwaysLightItem(canvas);
+        expect(item).toBeDefined();
+        expect(item?.textContent).toContain("always_light_switch.title");
+        await act(async () => item?.click());
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(
+            `notes/${canvas.noteId}/set-attribute`,
+            expect.objectContaining({ type: "label", name: "alwaysLight", value: "" }),
+            undefined
+        ));
     });
 
     it("offers the properties dialog of the collections that have one", async () => {
@@ -623,9 +670,10 @@ describe("NoteContextMenu", () => {
             "note_actions.convert_to_handwriting_skipped"
         ]);
         // One message of several paragraphs, shown with its line breaks.
-        expect(confirm.mock.lastCall?.[0]).toMatchObject({
-            type: "p", props: { className: "pre-wrap-text", children: "note_actions.convert_to_handwriting_warning" }
-        });
+        const warning = confirm.mock.lastCall?.[0];
+        expect(warning).toBeInstanceOf(HTMLParagraphElement);
+        expect(warning).toHaveProperty("className", "pre-wrap-text");
+        expect(warning).toHaveProperty("textContent", "note_actions.convert_to_handwriting_warning");
         expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
         expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
 

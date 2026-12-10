@@ -5,7 +5,7 @@ import { ViewTypeOptions } from "../widgets/collections/interface";
 import type { BlockType } from "./block_reference";
 
 export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
-    canvas: null,
+    canvas: "grjYqerjn243",
     code: null,
     contentWidget: null,
     doc: null,

@@ -17,18 +17,19 @@ import FormFileUpload from "../../react/FormFileUpload";
 import { TREE_CLIPBOARD_TYPE } from "../../react/hooks/drag";
 import { type SavedData, useEditorSpacedUpdate } from "../../react/hooks/editor";
 import { useTriliumEvent } from "../../react/hooks/events";
+import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import OverlayControlGroup, {
     OverlayControlButton, OverlayFullscreenButton, ZoomControls
 } from "../../react/OverlayControlGroup";
 import TechnicalInfo, { type TechnicalFigures, useTechnicalInfoShown } from "../../react/TechnicalInfo";
+import { useNoteFullscreen } from "../helpers/note_fullscreen";
 import { TypeWidgetProps } from "../type_widget";
+import { BooxInkBridge, getBooxInkPlugin } from "./boox_ink";
 import {
     exportThumbnail, getDroppedNoteIds, getImageFiles, getThumbnailRow, isPdf, loadPicture, uploadImage, uploadPdf
 } from "./handwriting_files";
-import { useNoteFullscreen } from "./handwriting_fullscreen";
-import { BooxInkBridge, getBooxInkPlugin } from "./boox_ink";
 import HandwritingToolbar, { type NoteTool, TOOLS, type WritingHand } from "./HandwritingToolbar";
 import {
     createObjectId, DEFAULT_PRESSURE_SENSITIVITY, hasObjects, type InkDocument, type InkNoteBox, type InkTextBox, type InkTool,
@@ -102,6 +103,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const isNewerRef = useRef(isNewer);
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
+    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
     const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
@@ -177,6 +179,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     async function saveMissingThumbnail(surface: InkSurface, shown: FNote) {
         const attachments = await shown.getAttachments();
         if (attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting)) return;
+        await saveThumbnail(surface, shown);
+    }
+
+    /** Saves the thumbnail of `shown` alone, for a change that leaves its content as it is. */
+    async function saveThumbnail(surface: InkSurface, shown: FNote) {
         if (surface.readOnly || isNewerRef.current || shownNoteIdRef.current !== shown.noteId) return;
 
         surface.invalidateThumbnail();
@@ -248,6 +255,10 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.twoFingerUndo = twoFingerUndo;
         surface.spacePanning = spaceHeld;
     }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
+
+    useAlwaysLightPaper(shownSurface, note?.noteId, isAlwaysLight, (surface) => {
+        if (note) void saveThumbnail(surface, note);
+    });
 
     // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
     const booxInkRef = useRef<BooxInkBridge | undefined>(undefined);
@@ -707,6 +718,31 @@ const MIN_CURSOR_DIAMETER = 4;
  * draw at a pressure of one half, drawn black inside white to show on any background. Returns
  * `undefined` for the eraser, whose cursor is in the stylesheet.
  */
+/**
+ * Draws the note on light paper while its `#alwaysLight` label is set. The thumbnail shows whether
+ * the paper is light, so a change of the label on the note shown calls `onChange` to save it
+ * again, while opening a note applies its label without a save.
+ */
+export function useAlwaysLightPaper<S extends Pick<InkSurface, "setLightPaper">>(
+    surface: S | undefined,
+    noteId: string | undefined,
+    isAlwaysLight: boolean,
+    onChange: (surface: S) => void
+) {
+    const appliedNoteIdRef = useRef<string | undefined>(undefined);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
+
+    useEffect(() => {
+        if (!surface) return;
+        const isChanged = surface.setLightPaper(isAlwaysLight);
+        if (isChanged && noteId && appliedNoteIdRef.current === noteId) {
+            onChangeRef.current(surface);
+        }
+        appliedNoteIdRef.current = noteId;
+    }, [ surface, noteId, isAlwaysLight ]);
+}
+
 function getInkCursor(tool: NoteTool, size: number, zoom: number) {
     if (tool !== "pen" && tool !== "highlighter") return undefined;
     const width = tool === "highlighter" ? size * HIGHLIGHTER_WIDTH_FACTOR : size;

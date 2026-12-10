@@ -1,0 +1,6 @@
+.reminder-settings {
+    .tn-card-option > input {
+        width: auto;
+        max-width: 100%;
+    }
+}

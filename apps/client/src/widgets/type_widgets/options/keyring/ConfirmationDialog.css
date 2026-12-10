@@ -1,0 +1,10 @@
+.modal.keyring-confirmation-dialog {
+    .tn-card,
+    .admonition {
+        margin-bottom: 1rem;
+    }
+
+    .keyring-ticket {
+        font-family: var(--monospace-font-family);
+    }
+}

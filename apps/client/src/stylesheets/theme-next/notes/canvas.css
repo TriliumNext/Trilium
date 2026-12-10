@@ -13,20 +13,45 @@
     --color-surface-mid: transparent;
     --color-surface-low: transparent;
 
-    /* Slider colors */
-    --color-slider-track: var(--menu-item-delimiter-color);
-    --color-slider-thumb: var(--muted-text-color);
-
-    /* Selected button icon fill color */
-    --color-on-primary-container: var(--ck-editor-toolbar-button-on-color);
-    --color-primary: var(--ck-editor-toolbar-button-on-color);
-
-    /* Selected button icon background color */
-    --color-surface-primary-container: var(--ck-editor-toolbar-button-on-background);
-    --color-primary-light: var(--ck-editor-toolbar-button-on-background);
-
     --island-bg-color: var(--floating-button-background-color);
 
+}
+
+/* The colors of a selected button, as a toolbar button of the app that is on. Excalidraw's dark
+   theme sets its own on `.excalidraw.theme--dark`, which loads later. */
+:root .excalidraw,
+:root .excalidraw.theme--dark {
+    --color-on-primary-container: var(--ck-editor-toolbar-button-on-color);
+    --color-primary: var(--ck-editor-toolbar-button-on-color);
+    --color-surface-primary-container: var(--ck-editor-toolbar-button-on-background);
+    --color-primary-light: var(--ck-editor-toolbar-button-on-background);
+}
+
+/* Sliders, as the `Slider` of the app (`Slider.css`). Excalidraw fills the track up to the value
+   with `--color-slider-track` and paints the rest with `--button-bg`, in an inline gradient. */
+:root .excalidraw .range-input {
+    --color-slider-track: var(--cmd-button-text-color);
+    --button-bg: var(--cmd-button-background-color);
+    --color-slider-thumb: var(--main-text-color);
+
+    height: 6px;
+    border-radius: 3px;
+
+    &::-webkit-slider-thumb {
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &::-moz-range-thumb {
+        transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    &:is(:hover, :active)::-webkit-slider-thumb {
+        transform: scale(1.15);
+    }
+
+    &:is(:hover, :active)::-moz-range-thumb {
+        transform: scale(1.15);
+    }
 }
 
 /* Dark theme tweaks */
@@ -162,8 +187,7 @@
 }
 
 :root .excalidraw .main-menu-trigger,
-:root .excalidraw .sidebar-trigger,
-:root .excalidraw .help-icon  {
+:root .excalidraw .sidebar-trigger {
     box-shadow: none;
 }
 
@@ -299,4 +323,237 @@ body[dir=rtl] .excalidraw .exc-stats {
     --island-bg-color: var(--floating-button-background-color);
     --popup-bg-color: var(--floating-button-background-color);
     --sidebar-bg-color: var(--floating-button-background-color);
+}
+
+/* Dialogs, in the look of the app's modals (`dialogs.css`, the modal rules of `style.css`) */
+
+:root .excalidraw {
+    .Modal__background {
+        background-color: color-mix(in srgb, var(--modal-backdrop-color) 50%, transparent);
+    }
+
+    .Modal__content {
+        /* The `.Island` inside paints the panel with it. */
+        --island-bg-color: var(--modal-background-color);
+
+        border: 1px solid var(--modal-border-color);
+        border-radius: var(--bs-border-radius-lg, 0.5rem);
+        background: var(--modal-background-color);
+        box-shadow: 0 .5em 3em .5em var(--modal-shadow-color);
+    }
+
+    .Dialog__title {
+        border-bottom: 0;
+        font-size: 1.2em;
+        color: var(--modal-title-color);
+    }
+
+    :is(.Modal__close, .Dialog__close) {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        border-radius: 50%;
+        padding: 0;
+        width: var(--modal-control-button-size);
+        height: var(--modal-control-button-size);
+        background: var(--modal-control-button-background);
+        color: var(--modal-control-button-color);
+
+        &:hover {
+            background: var(--modal-close-button-hover-background);
+            color: var(--modal-control-button-hover-color);
+        }
+
+        svg {
+            width: 70%;
+            height: 70%;
+        }
+    }
+}
+
+/* Mermaid to Excalidraw. `.Modal` outranks `.excalidraw.theme--dark.excalidraw` on its button. */
+
+:root .excalidraw .Modal.ttd-dialog {
+    .ttd-dialog-desc {
+        font-size: 0.9em;
+        font-style: normal;
+        font-weight: normal;
+        color: var(--muted-text-color);
+    }
+
+    /* A text field of the theme (`forms.css`), which the field rule of Excalidraw outranks. */
+    .ttd-dialog-panel textarea {
+        border: 0;
+        border-radius: var(--bs-border-radius);
+        background: var(--input-background-color);
+        font-family: var(--monospace-font-family);
+        color: var(--input-text-color);
+
+        &:hover {
+            background: var(--input-hover-background);
+            color: var(--input-hover-color);
+        }
+
+        &:focus {
+            outline: 3px solid var(--input-focus-outline-color);
+            outline-offset: 0;
+            background: var(--input-focus-background);
+            color: var(--input-focus-color);
+        }
+    }
+
+    .ttd-dialog-output-wrapper {
+        border-radius: var(--bs-border-radius);
+    }
+
+    .ttd-dialog-panel-button.excalidraw-button {
+        min-width: 120px;
+        height: auto;
+        border-radius: 6px;
+        padding: 4px 16px;
+        box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+        background: var(--cmd-button-background-color);
+        font-size: inherit;
+        font-weight: normal;
+        color: var(--cmd-button-text-color);
+
+        &:not(:disabled):hover {
+            background: var(--cmd-button-hover-background-color);
+            color: var(--cmd-button-hover-text-color);
+        }
+
+        div.Spinner {
+            --spinner-color: var(--cmd-button-text-color);
+        }
+    }
+
+    /* Ctrl+Enter in the keycaps of the shortcut hints (`shortcut_hints_kbd.css`), joined by a
+       "+" as `renderShortcutKbds()` joins them. `order` puts the "+" between the two keys. */
+    .ttd-dialog-submit-shortcut {
+        align-items: center;
+        gap: 2px;
+        margin-inline-start: 0.75rem;
+        opacity: 1;
+        font-size: 0.7rem;
+        color: var(--muted-text-color);
+
+        &::after {
+            content: "+";
+            order: 1;
+        }
+    }
+
+    .ttd-dialog-submit-shortcut__key {
+        border: 1px solid var(--help-kbd-shortcut-border);
+        border-radius: 5px;
+        padding: 0 5px;
+        background: var(--help-kbd-shortcut-background);
+        font-family: var(--main-font-family);
+        font-weight: 500;
+        line-height: 1.4;
+        letter-spacing: 0.5pt;
+        color: var(--help-kbd-shortcut-color);
+
+        &:last-child {
+            order: 2;
+        }
+    }
+}
+
+/* The dialog of a link to another shape, as a small modal of the app */
+
+:root .excalidraw .ElementLinkDialog {
+    border: 1px solid var(--modal-border-color);
+    border-radius: var(--bs-border-radius-lg, 0.5rem);
+    padding: 1rem;
+    background: var(--modal-background-color);
+    box-shadow: 0 .5em 3em .5em var(--modal-shadow-color);
+
+    .ElementLinkDialog__header {
+        margin-bottom: 1rem;
+
+        h2 {
+            font-size: 1.2em;
+            color: var(--modal-title-color);
+        }
+
+        p {
+            font-size: 0.9em;
+            color: var(--muted-text-color);
+        }
+    }
+
+    .ElementLinkDialog__actions {
+        margin-top: 1rem;
+    }
+}
+
+/* Text fields, as a field of the theme (`forms.css`) */
+:root .excalidraw .ExcTextField__input {
+    height: auto;
+    border: 0;
+    border-radius: var(--bs-border-radius);
+    padding: 4px 8px;
+    background: var(--input-background-color);
+
+    &:hover {
+        background: var(--input-hover-background);
+    }
+
+    &:focus-within {
+        outline: 3px solid var(--input-focus-outline-color);
+        background: var(--input-focus-background);
+    }
+
+    input {
+        font-family: var(--main-font-family);
+        color: var(--input-text-color);
+    }
+}
+
+/* The buttons of a dialog, as the command buttons of the theme (`buttons.css`) */
+:root .excalidraw .Dialog__action-button:not(.Dialog__action-button--danger) {
+    justify-content: center;
+    min-width: 120px;
+    height: auto;
+    border: 0;
+    border-radius: 6px;
+    padding: 4px 16px;
+    box-shadow: 1px 1px 1px var(--cmd-button-shadow-color);
+    background: var(--cmd-button-background-color);
+    font-weight: normal;
+    color: var(--cmd-button-text-color);
+
+    &:hover {
+        background: var(--cmd-button-hover-background-color);
+        color: var(--cmd-button-hover-text-color);
+    }
+}
+
+/* The toolbar of the link of a shape, as a balloon toolbar of the text editor (`text.css`) */
+:root .excalidraw-hyperlinkContainer {
+    min-height: 0;
+    border: 1px solid var(--ck-editor-popup-border-color);
+    border-radius: var(--dropdown-border-radius);
+    padding: 4px;
+    background: var(--menu-background-color);
+    backdrop-filter: var(--dropdown-backdrop-filter);
+    box-shadow: 0 10px 20px rgba(0, 0, 0, var(--dropdown-shadow-opacity));
+
+    .excalidraw-hyperlinkContainer-link {
+        font-weight: normal;
+        color: var(--link-color);
+    }
+
+    button:not(.excalidraw-hyperlinkContainer--remove) {
+        color: var(--menu-text-color);
+    }
+
+    .ToolIcon__icon {
+        border-radius: var(--bs-border-radius);
+    }
+
+    button:hover .ToolIcon__icon {
+        background: var(--hover-item-background-color);
+    }
 }

@@ -142,7 +142,8 @@ describe("ServerLogService request logging", () => {
             const polled = [
                 "/api/health-check", "/api/recent-notes", "/api/backend-log",
                 "/app/index.js", "/images/icon.png", "/stylesheets/theme.css",
-                "/assets/bundle.js.map", "/assets/theme.css.map"
+                "/assets/bundle.js.map", "/assets/theme.css.map",
+                "/api/notification-channels/oauth/callback?state=s&code=c"
             ];
 
             for (const url of polled) {

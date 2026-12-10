@@ -1,3 +1,5 @@
+import { isReminderServiceLabel } from "@triliumnext/commons";
+
 import eventService from "../../services/events.js";
 import { getLog } from "../../services/log.js";
 import shareRoot from "../share_root.js";
@@ -59,7 +61,10 @@ function load() {
         AND noteId IN (${noteIdStr})`);
 
     for (const row of rawAttributeRows) {
-        new SAttribute(row);
+        // The labels of the reminder service are no content, and no shared page gives them.
+        if (!isReminderServiceLabel(row[3])) {
+            new SAttribute(row);
+        }
     }
 
     const rawAttachmentRows = sql.getRawRows<SAttachmentRow>(`

@@ -42,6 +42,11 @@ const h = vi.hoisted(() => ({
     // Captured commandLine.appendSwitch calls.
     appendSwitch: vi.fn(),
     recoverInterruptedRestore: vi.fn(),
+    keyring: { store: "sealed table" },
+    osKeyProtector: { isAvailable: vi.fn() },
+    createServerKeyring: vi.fn(),
+    nativeAuthority: { name: "native" },
+    registerNativeAuthority: vi.fn(),
     onBeforeSendHeaders: vi.fn(),
     setName: vi.fn(),
     quit: vi.fn(),
@@ -61,7 +66,6 @@ const h = vi.hoisted(() => ({
     isDbInitialized: true as boolean,
     securitySettings: {} as SecuritySettings,
     lastFocusedWindow: null as FakeWindow | null,
-    entityChangeIds: [] as string[],
     locale: null as string | null,
     formattingLocale: null as string | null,
     locales: [] as Array<{ id: string; rtl: boolean }>,
@@ -69,8 +73,7 @@ const h = vi.hoisted(() => ({
     initConfig: undefined as undefined | Record<string, unknown>,
     // Captured mocked fns we assert on.
     sendTransactionEntityChangesToAllClients: vi.fn(),
-    beccaLoad: vi.fn(),
-    recalculateMaxEntityChangeId: vi.fn(),
+    recoverFromRollback: vi.fn(),
     banner: vi.fn(),
     createMainWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
     createSetupWindow: vi.fn((..._a: unknown[]) => Promise.resolve()),
@@ -159,9 +162,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         },
         sql_init: { isDbInitialized: () => h.isDbInitialized, dbReady: Promise.resolve() },
         ws: { sendTransactionEntityChangesToAllClients: (...a: unknown[]) => h.sendTransactionEntityChangesToAllClients(...a) },
-        cls: { getAndClearEntityChangeIds: () => h.entityChangeIds },
-        becca_loader: { load: (...a: unknown[]) => h.beccaLoad(...a) },
-        entity_changes: { recalculateMaxEntityChangeId: (...a: unknown[]) => h.recalculateMaxEntityChangeId(...a) }
+        becca_loader: { recoverFromRollback: (...a: unknown[]) => h.recoverFromRollback(...a) }
     };
 });
 
@@ -207,6 +208,19 @@ vi.mock("@triliumnext/server/src/zip_provider.js", () => ({ default: class {} })
 
 vi.mock("@triliumnext/server/src/services/data_dir.js", () => ({
     default: { TRILIUM_DATA_DIR: "/data", DOCUMENT_PATH: "/data/doc.db" }
+}));
+vi.mock("@triliumnext/server/src/services/keyring/index.js", () => ({
+    createServerKeyring: (...a: unknown[]) => h.createServerKeyring(...a)
+}));
+vi.mock("@triliumnext/server/src/services/keyring/confirmations.js", () => ({
+    registerNativeAuthority: (...a: unknown[]) => h.registerNativeAuthority(...a)
+}));
+vi.mock("./services/keyring_authority", () => ({
+    createNativeAuthority: () => h.nativeAuthority
+}));
+vi.mock("./services/os_keyring", () => ({
+    isKeyringAvailable: vi.fn(async () => false),
+    osKeyProtector: h.osKeyProtector
 }));
 vi.mock("@triliumnext/server/src/services/port.js", () => ({ default: 37740 }));
 vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({ RESOURCE_DIR: "/res" }));
@@ -290,14 +304,14 @@ function resetState() {
     h.securitySettings = {};
     h.lastFocusedWindow = null;
     h.mainWindow = null;
-    h.entityChangeIds = [];
     h.locale = null;
     h.formattingLocale = null;
     h.locales = [];
     h.initConfig = undefined;
+    h.createServerKeyring.mockReset();
+    h.createServerKeyring.mockReturnValue(h.keyring);
     h.sendTransactionEntityChangesToAllClients.mockClear();
-    h.beccaLoad.mockClear();
-    h.recalculateMaxEntityChangeId.mockClear();
+    h.recoverFromRollback.mockClear();
     h.banner.mockClear();
     h.createMainWindow.mockClear();
     h.createSetupWindow.mockClear();
@@ -885,21 +899,23 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
         await dbConfig.onTransactionCommit();
         expect(h.sendTransactionEntityChangesToAllClients).toHaveBeenCalled();
 
-        // No dirtied entity changes → no becca reload.
-        h.entityChangeIds = [];
+        // A rollback runs the recovery of core at once, which keeps the surviving entity changes.
         await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).not.toHaveBeenCalled();
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(1);
-
-        // Dirtied entity changes → becca reload.
-        h.entityChangeIds = ["x"];
-        await dbConfig.onTransactionRollback();
-        expect(h.beccaLoad).toHaveBeenCalledTimes(1);
-        expect(h.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2);
+        expect(h.recoverFromRollback).toHaveBeenCalledOnce();
+        expect(h.recoverFromRollback).toHaveBeenCalledWith();
 
         // getDemoArchive reads the demo zip.
         const archive = await getDemoArchive();
         expect(archive).toBeInstanceOf(Buffer);
+    });
+
+    it("gives core the keyring of the desktop app, protected by the operating system", async () => {
+        const { main } = await importMain();
+        await main();
+
+        expect(h.createServerKeyring).toHaveBeenCalledExactlyOnceWith("desktop", h.osKeyProtector);
+        expect(h.initConfig?.keyring).toBe(h.keyring);
+        expect(h.registerNativeAuthority).toHaveBeenCalledWith(h.nativeAuthority);
     });
 
     it("loads translations in the locale initializeCore() asks for", async () => {

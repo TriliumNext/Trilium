@@ -72,18 +72,12 @@ describe("CanvasDrawingMenu", () => {
 });
 
 describe("CanvasNoteMenu", () => {
-    it("offers Excalidraw's default entries without its links", async () => {
+    it("renders an empty menu, in place of Excalidraw's default one", async () => {
         const container = document.createElement("div");
         await act(async () => {
             render(<CanvasNoteMenu />, container);
         });
-        const items = [ ...container.querySelector(".menu")?.children ?? [] ]
-            .map((item) => item.tagName === "HR" ? "|" : item.textContent);
+        expect(container.querySelector(".menu")?.children.length).toBe(0);
         render(null, container);
-
-        expect(items).toEqual([
-            "LoadScene", "SaveAsImage", "SearchMenu", "Help", "ClearCanvas",
-            "ChangeCanvasBackground"
-        ]);
     });
 });

@@ -15,7 +15,7 @@
     "postinstall": "wxt prepare"
   },
   "keywords": [],
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.27.0",
   "devDependencies": {
     "@triliumnext/client": "workspace:*",
     "@wxt-dev/auto-icons": "2.0.0",
@@ -24,8 +24,8 @@
     "wxt": "0.21.5"
   },
   "dependencies": {
-    "@boxicons/js": "1.0.1",
+    "@boxicons/js": "3.0.0",
     "defuddle": "0.19.13",
-    "preact": "11.2.0"
+    "preact": "11.3.0"
   }
 }

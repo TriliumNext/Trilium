@@ -1,4 +1,6 @@
-import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import BUILTIN_ATTRIBUTES, {
+    isReminderGrantLabel
+} from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import clsx from "clsx";
 import { useEffect, useState } from "preact/hooks";
 
@@ -17,7 +19,10 @@ import { WithLazyModule } from "../react/LazyComponent";
 import type { BookProperty } from "../react/NotePropertyMenu";
 
 const NON_DANGEROUS_ACTIVE_CONTENT = [ "appCss", "appTheme" ];
-const DANGEROUS_ATTRIBUTES = BUILTIN_ATTRIBUTES.filter(a => a.isDangerous || NON_DANGEROUS_ACTIVE_CONTENT.includes(a.name));
+// Reminder labels are dangerous but are not code, so the switch does not toggle them.
+const DANGEROUS_ATTRIBUTES = BUILTIN_ATTRIBUTES.filter((a) =>
+    (a.isDangerous && !isReminderGrantLabel(a.name))
+    || NON_DANGEROUS_ACTIVE_CONTENT.includes(a.name));
 const activeContentLabels = [ "iconPack", "widget", "appCss", "appTheme" ] as const;
 
 interface ActiveContentInfo {

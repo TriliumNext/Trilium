@@ -71,6 +71,27 @@ describe("changeEvent", () => {
             [ "endTime", null ]
         ]);
     });
+
+    it("writes an empty label over a time that the note takes from its template", async () => {
+        const template = buildNote({
+            title: "Meeting", "#startTime": "09:00", "#endTime": "10:00"
+        });
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-06-05", "~template": template.noteId
+        });
+
+        await changeEvent(note, {
+            startDate: "2026-06-06", endDate: null, startTime: null, endTime: null
+        });
+
+        // A label that the note does not own cannot be removed from it.
+        expect(writtenLabels()).toEqual([
+            [ "startDate", "2026-06-06" ],
+            [ "endDate", null ],
+            [ "startTime", "" ],
+            [ "endTime", "" ]
+        ]);
+    });
 });
 
 describe("newEvent", () => {
@@ -165,14 +186,15 @@ describe("newEvent", () => {
     it("overrides the dates and times a template carries with the draft's", async () => {
         vi.mocked(setAttribute).mockClear();
         const calendar = buildNote({ title: "Calendar" });
-        // The labels stand in for what the note inherits from its template.
-        vi.mocked(note_create.createNote).mockResolvedValue({
-            note: buildNote({
-                title: "Fair", "#startDate": "2026-06-05",
-                "#calendar:startDate": "due", "#due": "2026-01-01",
-                "#startTime": "09:00", "#endTime": "10:00"
-            })
-        } as never);
+        const template = buildNote({
+            title: "Meeting",
+            "#calendar:startDate": "due", "#due": "2026-01-01",
+            "#startTime": "09:00", "#endTime": "10:00"
+        });
+        const note = buildNote({
+            title: "Fair", "#startDate": "2026-06-05", "~template": template.noteId
+        });
+        vi.mocked(note_create.createNote).mockResolvedValue({ note } as never);
 
         await newEvent(calendar, {
             startDate: "2026-06-05", endTime: "11:00",

@@ -84,6 +84,22 @@ The `api` global available inside **frontend** script notes (`application/javasc
             <td><pre><code class="language-application-typescript">searchForNote(searchString: string): Promise&lt;FNote | null&gt;</code></pre><p>This is a powerful search method - you can search by attributes and their values, e.g.: "#dateModified =* MONTH AND #log". See full documentation for all options at: <a href="https://triliumnext.github.io/Docs/Wiki/search.html">https://triliumnext.github.io/Docs/Wiki/search.html</a></p></td>
         </tr>
         <tr>
+            <td><code>createReminder</code></td>
+            <td><pre><code class="language-application-typescript">createReminder(noteId: string, reminder: ReminderInput): Promise&lt;Reminder&gt;</code></pre><p>Gives a note a reminder, as a <code>#reminder</code> label, and returns it once the change has reached this window. A reminder of the note with the same date, time and repetition that notifies at one of the same times is changed instead. The object returned is the notification about the start, or the one about the end for a reminder without a notification about the start.</p></td>
+        </tr>
+        <tr>
+            <td><code>searchForReminders</code></td>
+            <td><pre><code class="language-application-typescript">searchForReminders(range: string, params?: ReminderSearchParams): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders that have a date in a range, each with the occurrence that was found: the earliest one, which can be still going on. For a later start, use <code>params.startsAfter</code>. A reminder that notifies about the start and about the end is two results, one for each notification.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>range</code></td><td><code>string</code><br>a date such as <code>2027-03-16</code>, or two joined by an arrow, such as <code>TODAY -&gt; TODAY+6</code>: every form that <code>note.reminder</code> takes in the search. <code>TODAY</code> and <code>NOW</code> follow the clock of the server.</td></tr><tr><td><code>params</code><br><em>optional</em></td><td><a href="#type-ReminderSearchParams"><code>ReminderSearchParams</code></a></td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>getReminders</code></td>
+            <td><pre><code class="language-application-typescript">getReminders(noteId: string): Promise&lt;Reminder[]&gt;</code></pre><p>Returns the reminders of a note, one object for each notification, or an empty array if it has none. Of two labels that give a notification with the same date, time, repetition and time of the notification, only the first gives it.</p></td>
+        </tr>
+        <tr>
+            <td><code>removeReminder</code></td>
+            <td><pre><code class="language-application-typescript">removeReminder(target: string | Reminder): Promise&lt;boolean&gt;</code></pre><p>Removes a reminder, given as <code>api.searchForReminders()</code> or <code>api.getReminders()</code> returned it, or by its definition, and resolves once the change has reached this window. The reminder of a calendar entry is removed without changing the dates of the entry; an entry that takes its reminder from its calendar gets <code>#reminder=off</code>. A removal can bring another label of the note into effect, so to clear a note, read its reminders again after each removal.</p><p><strong>Returns</strong> <code>Promise&lt;boolean&gt;</code>: whether a reminder was removed.</p></td>
+        </tr>
+        <tr>
             <td><code>getNote</code></td>
             <td><pre><code class="language-application-typescript">getNote(noteId: string): Promise&lt;FNote | null&gt;</code></pre><p>Returns note by given noteId. If note is missing from the cache, it's loaded.</p></td>
         </tr>
@@ -98,6 +114,22 @@ The `api` global available inside **frontend** script notes (`application/javasc
         <tr>
             <td><code>createNote</code></td>
             <td><pre><code class="language-application-typescript">createNote(parentNotePath: string, opts?: CreateNoteOpts): Promise&lt;{ note: FNote | null; branch: FBranch | undefined }&gt;</code></pre><p>Creates a new note as a child of the given parent, entirely on the frontend — no backend scripting required (unlike <code>api.runOnBackend(() =&gt; api.createTextNote(...))</code>). By default the new note is activated in the current tab with its title focused for editing; pass <code>{ activate: false }</code> to create it silently.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>parentNotePath</code></td><td><code>string</code><br>note path (or noteId) of the parent under which to create the note</td></tr><tr><td><code>opts</code><br><em>optional</em></td><td><a href="#type-CreateNoteOpts"><code>CreateNoteOpts</code></a><br>creation options — e.g. <code>{ title, content, type, mime, activate }</code></td></tr></tbody></table></figure><p><strong>Returns</strong> <code>Promise&lt;{ note:</code> <a href="#type-FNote"><code>FNote</code></a> | <code>null; branch:</code> <a href="#type-FBranch"><code>FBranch</code></a> | <code>undefined }&gt;</code>: the created note and its branch, resolved from the frontend cache</p></td>
+        </tr>
+        <tr>
+            <td><code>setLabel</code></td>
+            <td><pre><code class="language-application-typescript">setLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Sets the value of the first label of that name that the note owns, or adds a label that is not inheritable when the note owns none. Works on the frontend, without backend scripting, and resolves once the frontend cache holds the change.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value; an empty string when omitted</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>removeLabel</code></td>
+            <td><pre><code class="language-application-typescript">removeLabel(noteId: string, name: string, value?: string): Promise&lt;void&gt;</code></pre><p>Removes the labels of that name that the note owns. Inherited labels stay. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the label, without <code>#</code></td></tr><tr><td><code>value</code><br><em>optional</em></td><td><code>string</code><br>the value to match; when omitted, labels of any value are removed</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>setRelation</code></td>
+            <td><pre><code class="language-application-typescript">setRelation(noteId: string, name: string, targetNoteId: string): Promise&lt;void&gt;</code></pre><p>Sets the target of the first relation of that name that the note owns, or adds a relation that is not inheritable when the note owns none. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the relation, without <code>~</code></td></tr><tr><td><code>targetNoteId</code></td><td><code>string</code><br>the ID of the note that the relation points to</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>removeRelation</code></td>
+            <td><pre><code class="language-application-typescript">removeRelation(noteId: string, name: string, targetNoteId?: string): Promise&lt;void&gt;</code></pre><p>Removes the relations of that name that the note owns. Inherited relations stay. Works like <code>setLabel()</code>.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>noteId</code></td><td><code>string</code><br>the note to change</td></tr><tr><td><code>name</code></td><td><code>string</code><br>the name of the relation, without <code>~</code></td></tr><tr><td><code>targetNoteId</code><br><em>optional</em></td><td><code>string</code><br>the target to match; when omitted, relations to any note are removed</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>getInstanceName</code></td>
@@ -286,6 +318,22 @@ The `api` global available inside **frontend** script notes (`application/javasc
         <tr>
             <td><code>preact</code></td>
             <td><p><a href="#type-Preact"><code>Preact</code></a><br>The Preact API surface (components, hooks) for render scripts.</p></td>
+        </tr>
+        <tr>
+            <td><code>notifications</code></td>
+            <td><p><a href="#type-FrontendNotificationApi"><code>FrontendNotificationApi</code></a><br>Notifications: raise, change and dismiss them, show transient notifications of an operation, and register the handlers of their actions. A notification raised here stores what it says on every device that syncs.</p></td>
+        </tr>
+        <tr>
+            <td><code>notification</code><br><em>optional</em></td>
+            <td><p><a href="#type-ChannelPayload"><code>ChannelPayload</code></a><br>In a notification channel script, the notification that the attempt forwards. Absent in other scripts.</p></td>
+        </tr>
+        <tr>
+            <td><code>delivery</code><br><em>optional</em></td>
+            <td><p><a href="#type-ChannelDelivery"><code>ChannelDelivery</code></a><br>In a notification channel script, the attempt. Absent in other scripts.</p></td>
+        </tr>
+        <tr>
+            <td><code>channelSettings</code><br><em>optional</em></td>
+            <td><p><code>Record&lt;string, string&gt;</code><br>In a notification channel script, the owned labels of the channel note as its enabling reviewed them. Read a destination from here: <code>getLabelValue()</code> also answers with inherited labels, which no review covers.</p></td>
         </tr>
     </tbody>
 </table>
@@ -1068,6 +1116,53 @@ A split/tab context as seen by frontend scripts (subset of `NoteContext`).
     </tbody>
 </table>
 
+## <a id="type-FrontendNotificationApi"></a>`FrontendNotificationApi`
+
+`api.notifications` of frontend scripts, with the handlers of actions.
+
+<table>
+    <thead>
+        <tr>
+            <th>Member</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>create</code></td>
+            <td><pre><code class="language-application-typescript">create(input: NotificationInput): Promise&lt;Notification | null&gt;</code></pre><p>Raises a notification. Resolves to <code>null</code> when none is stored: its category is turned off, it was dismissed, or a later one of its <code>id</code> exists. Rejects with an error whose message is a code, such as <code>invalid-input</code>, <code>reserved-name</code>, <code>budget</code> or <code>full</code>.</p></td>
+        </tr>
+        <tr>
+            <td><code>update</code></td>
+            <td><pre><code class="language-application-typescript">update(target: string | Notification, patch: NotificationPatch): Promise&lt;Notification | null&gt;</code></pre><p>With an ID, changes the current notification of that ID. With a notification, changes it only while its <code>revision</code> is still the stored one, and resolves to <code>null</code> otherwise.</p></td>
+        </tr>
+        <tr>
+            <td><code>dismiss</code></td>
+            <td><pre><code class="language-application-typescript">dismiss(target: string | NotificationRef): Promise&lt;void&gt;</code></pre><p>With an ID, dismisses the current notification of that ID, persistent ones included. With a ref, dismisses that generation only: one raised again in the meantime stays.</p></td>
+        </tr>
+        <tr>
+            <td><code>getById</code></td>
+            <td><pre><code class="language-application-typescript">getById(id: string): Promise&lt;Notification | null&gt;</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>getByTag</code></td>
+            <td><pre><code class="language-application-typescript">getByTag(tag: string): Promise&lt;Notification[]&gt;</code></pre><p>Every notification with the tag, newest first.</p></td>
+        </tr>
+        <tr>
+            <td><code>createTransientNotification</code></td>
+            <td><pre><code class="language-application-typescript">createTransientNotification(input: TransientNotificationInput, options?: TransientNotificationOptions): TransientNotificationHandle</code></pre><p>Shows a transient notification, and returns its handle at once. With <code>{ scope: "window" }</code>, only the window that runs the script shows it. Throws <code>invalid-input</code> for another scope.</p></td>
+        </tr>
+        <tr>
+            <td><code>registerActionHandler</code></td>
+            <td><pre><code class="language-application-typescript">registerActionHandler(name: string, handler: NotificationActionHandler): void</code></pre><p>Registers the handler of the notifications whose <code>handler</code> is <code>name</code>, such as <code>myscript:reminder</code>. The cards of the panel show their buttons as soon as it is registered. A name that starts with <code>trilium:</code> is refused.</p></td>
+        </tr>
+        <tr>
+            <td><code>getActionHandler</code></td>
+            <td><pre><code class="language-application-typescript">getActionHandler(name: string): NotificationActionHandler | undefined</code></pre></td>
+        </tr>
+    </tbody>
+</table>
+
 ## <a id="type-DayjsInstance"></a>`DayjsInstance`
 
 A date as day.js wraps it (subset).
@@ -1099,6 +1194,61 @@ A date as day.js wraps it (subset).
     </tbody>
 </table>
 
+## <a id="type-TransientNotificationHandle"></a>`TransientNotificationHandle`
+
+Changes a transient notification. Each setter replaces its field; an empty text clears it.
+
+<table>
+    <thead>
+        <tr>
+            <th>Member</th>
+            <th>Description</th>
+        </tr>
+    </thead>
+    <tbody>
+        <tr>
+            <td><code>id</code></td>
+            <td><p><code>string</code></p></td>
+        </tr>
+        <tr>
+            <td><code>setTitle</code></td>
+            <td><pre><code class="language-application-typescript">setTitle(title: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setDescription</code></td>
+            <td><pre><code class="language-application-typescript">setDescription(description: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setProtectedTitle</code></td>
+            <td><pre><code class="language-application-typescript">setProtectedTitle(title: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setProtectedDescription</code></td>
+            <td><pre><code class="language-application-typescript">setProtectedDescription(description: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setIcon</code></td>
+            <td><pre><code class="language-application-typescript">setIcon(icon: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setProgress</code></td>
+            <td><pre><code class="language-application-typescript">setProgress(progress: number): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setProgressLabel</code></td>
+            <td><pre><code class="language-application-typescript">setProgressLabel(label: string): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>setActions</code></td>
+            <td><pre><code class="language-application-typescript">setActions(actions: NotificationAction[]): void</code></pre></td>
+        </tr>
+        <tr>
+            <td><code>dismiss</code></td>
+            <td><pre><code class="language-application-typescript">dismiss(): void</code></pre><p>Ends the notification.</p></td>
+        </tr>
+    </tbody>
+</table>
+
 ## Types
 
 ### <a id="type-JQuery"></a>`JQuery`
@@ -1126,6 +1276,64 @@ type WidgetClass<T> = new (...args: unknown[]) => T
 ```typescript
 type Func = ((...args: unknown[]) => unknown) | string
 ```
+
+### <a id="type-ReminderInput"></a>`ReminderInput`
+
+The fields of a reminder, as `api.createReminder()` takes them.
+
+| Property | Description |
+| --- | --- |
+| `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
+| `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
+| `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
+| `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
+| `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
+| `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
+| `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
+| `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
+| `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+
+### <a id="type-Reminder"></a>`Reminder`
+
+One notification of a reminder of a note: a reminder that notifies about the start and about the end is two of them. The fields are those of the label as written, without an option that the reminder ignores. A field at its default is absent, and `endDate` and `endTime` are present only where the label writes them.
+
+| Property | Description |
+| --- | --- |
+| `startDate` | `string`  <br>The date of the reminder, as `YYYY-MM-DD`. For a repeating reminder, its first date. |
+| `startTime`  <br>_optional_ | `string`  <br>The time of the reminder, as `HH:mm`. A reminder without a time comes at the time of the _All-day reminders_ setting. |
+| `endDate`  <br>_optional_ | `string`  <br>The last day of the event, as `YYYY-MM-DD`. |
+| `endTime`  <br>_optional_ | `string`  <br>The time at which the event ends, as `HH:mm`. Without `endDate`, it is on the day of the start, or on the next day when it comes before `startTime`. |
+| `recurrence`  <br>_optional_ | `string`  <br>The rule that repeats the reminder, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR`. The `RRULE:` prefix is required, and the rule must be one that the _Repeats_ dropdown of the calendar can write. |
+| `description`  <br>_optional_ | `string`  <br>The text of the notification. It is stored in a label, which is not encrypted, also on a protected note. |
+| `notifyBeforeStartMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the start the notification about the start comes. Each 1,440 minutes count as one calendar day, so 1,440 is the same time on the day before. At most 527,040, which is 366 days. `0`, the default, is the start itself, and `false` gives no notification about the start. |
+| `notifyBeforeEndMinutes`  <br>_optional_ | `number \| false`  <br>How many minutes before the end a notification about the end comes, counted as `notifyBeforeStartMinutes`. `0` is the end itself, and `false`, the default, gives no notification about the end. Only an event with an end takes it: with an end time after the start, or, without times, with an end date after the start date. |
+| `priority`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. The notification channels forward them at every priority. |
+| `snoozeMinutes`  <br>_optional_ | `number`  <br>How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button suggests the _Default snooze_ setting. |
+| `askForReschedule`  <br>_optional_ | `boolean`  <br>Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. |
+| `trackOngoingProgress`  <br>_optional_ | `boolean`  <br>Whether the reminder shows the progress of an ongoing event. It has no effect yet: a later version of Trilium uses it. |
+| `noteId` | `string`  <br>The ID of the note that reminds. |
+| `notifyBefore` | `"start" \| "end"`  <br>Whether the notification is about the start or the end. `api.createReminder()` ignores it. |
+| `definition` | `string`  <br>The labels that define the reminder: `reminder:<noteId>` for the reminder of a calendar entry, and `reminder:<noteId>@<value>` for a `#reminder` label with that value. `api.removeReminder()` takes it. It changes when the label changes, so do not store it. |
+| `occurrence`  <br>_optional_ | [`ReminderOccurrence`](#type-ReminderOccurrence)  <br>The occurrence that `api.searchForReminders()` found. Absent in every other result. |
+
+### <a id="type-ReminderSearchParams"></a>`ReminderSearchParams`
+
+Options of `api.searchForReminders()`.
+
+| Property | Description |
+| --- | --- |
+| `includeDismissed`  <br>_optional_ | `boolean`  <br>Whether to return dismissed occurrences. Defaults to `false`. |
+| `includeAdvanceNotification`  <br>_optional_ | `boolean`  <br>Whether to also find a reminder at the calculated time of each of its notifications: the start minus `notifyBeforeStartMinutes`, and the end minus `notifyBeforeEndMinutes`. Defaults to `false`. |
+| `ancestorNoteId`  <br>_optional_ | `string`  <br>The ID of a note to search under. |
+| `ancestorDepth`  <br>_optional_ | `string`  <br>How deep under `ancestorNoteId` the notes can lie, such as `eq1` or `lt4`. |
+| `ignoreHoistedNote`  <br>_optional_ | `boolean`  <br>Whether to search the whole tree while a note is hoisted. Defaults to `true`. |
+| `orderBy`  <br>_optional_ | `string`  <br>A property of the note to order by, such as `title` or `dateCreated`. Without it, the results are ordered by the date and time of their occurrence. |
+| `orderDirection`  <br>_optional_ | `string`  <br>`asc` or `desc`. Defaults to `asc`. |
+| `limit`  <br>_optional_ | `number \| null`  <br>The largest number of reminders to return. |
+| `startsAfter`  <br>_optional_ | `string`  <br>Only an occurrence that starts after this time counts, such as `NOW` for the next start of each reminder. It takes a date, a time or a relative date as the range does, and a date counts until its end. |
 
 ### <a id="type-CreateNoteOpts"></a>`CreateNoteOpts`
 
@@ -1192,6 +1400,30 @@ Options of `api.createLink()`.
 
 The Preact API that render notes import from `trilium:preact`: Preact's own functions and hooks, and Trilium's components and `defineWidget()`. In a JSX note, the script editor offers its full type.
 
+### <a id="type-ChannelPayload"></a>`ChannelPayload`
+
+What a notification channel script receives as `api.notification`. A sensitive notification comes with its public text and without `noteId`.
+
+| Property | Description |
+| --- | --- |
+| `key` | `string`  <br>The delivery key, the same for every attempt of a delivery: a receiver drops a repeat. |
+| `title` | `string` |
+| `description`  <br>_optional_ | `string` |
+| `category` | `"general" \| "reminder" \| "security" \| "softwareUpdate"` |
+| `attentionLevel` | `"low" \| "medium" \| "high"` |
+| `raisedAt` | `string` |
+| `noteId`  <br>_optional_ | `string` |
+
+### <a id="type-ChannelDelivery"></a>`ChannelDelivery`
+
+`api.delivery` of a notification channel script: one attempt.
+
+| Property | Description |
+| --- | --- |
+| `key` | `string` |
+| `attempt` | `number`  <br>1 for the first attempt. |
+| `signal` | `AbortSignal`  <br>Aborts when the attempt times out, after 30 seconds. Pass it to what the script waits for, such as `fetch(url, { signal })`: the channel takes no other attempt until the script's promise settles. |
+
 ### <a id="type-NotePathRecord"></a>`NotePathRecord`
 
 One resolved tree path to a note (subset of the client's `NotePathRecord`).
@@ -1254,6 +1486,18 @@ An attachment as seen by frontend scripts (subset of the client's `FAttachment`)
 | `utcDateModified` | `string`  <br>The date and time, in UTC, that the attachment was last saved, such as `2026-10-22 12:03:05.123Z`. Replacing the content counts as saving. |
 | `contentLength` | `number`  <br>The length of the attachment's content. Only some ways of loading an attachment fill it in, such as `getAttachments()`. |
 
+### <a id="type-ReminderOccurrence"></a>`ReminderOccurrence`
+
+What `api.searchForReminders()` found of a reminder.
+
+| Property | Description |
+| --- | --- |
+| `date` | `string`  <br>The start date of the occurrence, as `YYYY-MM-DD`. A year outside 0000 to 9999 has a sign and six digits, such as `+010000-01-01`. |
+| `time`  <br>_optional_ | `string`  <br>The start time of the occurrence, as `HH:mm`. Absent for a reminder without a time. |
+| `notifyDate` | `string`  <br>The date on which the notification of this result, about the start or the end, is calculated to come, as `YYYY-MM-DD`, or with a signed year as `date` has it. |
+| `notifyTime` | `string`  <br>The time at which the notification of this result is calculated to come, as `HH:mm`. |
+| `isDismissed` | `boolean`  <br>Whether the occurrence is dismissed: it is the one that was dismissed last or an earlier one, or it comes before a snoozed one. |
+
 ### <a id="type-CreateAttribute"></a>`CreateAttribute`
 
 An attribute to create together with a note (see [`CreateNoteOpts.attributes`](#type-CreateNoteOpts)).
@@ -1265,3 +1509,150 @@ An attribute to create together with a note (see [`CreateNoteOpts.attributes`](#
 | `value`  <br>_optional_ | `string`  <br>The value of the attribute. For a relation, it is the ID of the target note. Defaults to an empty string. |
 | `isInheritable`  <br>_optional_ | `boolean`  <br>Whether the note's descendants inherit the attribute. Defaults to `false`. |
 | `position`  <br>_optional_ | `number`  <br>The place of the attribute among the note's attributes, which are listed by ascending `position`. Defaults to 10 more than the highest position among the note's attributes. |
+
+### <a id="type-NotificationInput"></a>`NotificationInput`
+
+What a script passes to `api.notifications.create()`.
+
+Every text is plain text: no HTML is rendered from it. `id` and `tag` are stored in plain text on every device, also for a notification about a protected note, so build them from note IDs and times, never from what a note says. IDs, tags and handlers that start with `trilium:` belong to built-in features, and a script's are refused.
+
+| Property | Description |
+| --- | --- |
+| `id`  <br>_optional_ | `string`  <br>Identifies the notification: ASCII letters, digits and `_ . : -`, at most 100 characters. Devices that raise the same event pass the same `id` and `raisedAt`, and show one notification. Raising an `id` again with a later time replaces the earlier one. Without an `id`, every call adds a notification. |
+| `title`  <br>_optional_ | `string`  <br>The public text. `title` is required unless `noteId`, `link` or a private text is given; the note's own title is shown then. |
+| `description`  <br>_optional_ | `string` |
+| `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
+| `protectedDescription`  <br>_optional_ | `string` |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
+| `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
+| `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
+| `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
+| `category`  <br>_optional_ | `"general" \| "reminder" \| "security" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
+| `type`  <br>_optional_ | `"standard" \| "persistent"`  <br>`standard` by default. A `persistent` notification leaves only when its handler dismisses it, or when the user confirms "Dismiss anyway". |
+| `attentionLevel`  <br>_optional_ | `"low" \| "medium" \| "high"`  <br>`medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound; the toast of a `high` one stays until it is closed. A `low` one only counts in the bell. |
+| `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
+| `progressLabel`  <br>_optional_ | `string` |
+| `actions`  <br>_optional_ | [`NotificationAction`](#type-NotificationAction)`[]`  <br>At most five buttons. They show only where the frontend has registered the `handler`, and nowhere without one. |
+| `handler`  <br>_optional_ | `string`  <br>The name under which a frontend script registers the handler of the actions, with `api.notifications.registerActionHandler()`. |
+| `raisedAt`  <br>_optional_ | `string`  <br>When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead. Without it, the current time. |
+| `sensitive`  <br>_optional_ | `boolean`  <br>`true` makes the notification sensitive. Nothing makes a sensitive one plain again. |
+
+### <a id="type-Notification"></a>`Notification`
+
+A stored notification, as `api.notifications` gives it.
+
+| Property | Description |
+| --- | --- |
+| `title`  <br>_optional_ | `string`  <br>The public text. `title` is required unless `noteId`, `link` or a private text is given; the note's own title is shown then. |
+| `description`  <br>_optional_ | `string` |
+| `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
+| `protectedDescription`  <br>_optional_ | `string` |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
+| `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
+| `link`  <br>_optional_ | `string`  <br>Where a click on the notification goes: a link hash such as `#root/abc?block=xyz`, which is `#`, a note path and the parameters of an internal link. Anything else is refused. |
+| `tag`  <br>_optional_ | `string`  <br>Groups notifications for `getByTag()`. Several notifications can share a tag. |
+| `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
+| `progressLabel`  <br>_optional_ | `string` |
+| `actions`  <br>_optional_ | [`NotificationAction`](#type-NotificationAction)`[]`  <br>At most five buttons. They show only where the frontend has registered the `handler`, and nowhere without one. |
+| `handler`  <br>_optional_ | `string`  <br>The name under which a frontend script registers the handler of the actions, with `api.notifications.registerActionHandler()`. |
+| `sensitive`  <br>_optional_ | `boolean`  <br>`true` makes the notification sensitive. Nothing makes a sensitive one plain again. |
+| `notificationId` | `string`  <br>The key of this generation of the `id`, which a raise again with a later time replaces. |
+| `id` | `string`  <br>Identifies the notification: ASCII letters, digits and `_ . : -`, at most 100 characters. Devices that raise the same event pass the same `id` and `raisedAt`, and show one notification. Raising an `id` again with a later time replaces the earlier one. Without an `id`, every call adds a notification. |
+| `raisedAt` | `string`  <br>When the event happened, in UTC, as `YYYY-MM-DD HH:mm:ss.SSSZ`, at most an hour ahead. Without it, the current time. |
+| `updatedAt` | `string` |
+| `revision` | `string`  <br>Changes whenever the stored text changes. `update()` with a notification compares it. |
+| `category` | `"general" \| "reminder" \| "security" \| "softwareUpdate"`  <br>`general` by default. The user can turn a category off, and then nothing is stored. |
+| `type` | `"standard" \| "persistent"`  <br>`standard` by default. A `persistent` notification leaves only when its handler dismisses it, or when the user confirms "Dismiss anyway". |
+| `attentionLevel` | `"low" \| "medium" \| "high"`  <br>`medium` by default. A fresh `medium` or `high` notification shows a toast and plays a sound; the toast of a `high` one stays until it is closed. A `low` one only counts in the bell. |
+| `state` | `"pending" \| "seen" \| "read"` |
+| `producer` | `string`  <br>What raised the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. |
+| `etapiTokenName`  <br>_optional_ | `string`  <br>The current name of the ETAPI token that raised the notification, if known. |
+
+### <a id="type-NotificationPatch"></a>`NotificationPatch`
+
+What `api.notifications.update()` changes. An empty text clears its field, and `sensitive: true` or a private text makes the notification sensitive.
+
+```typescript
+type NotificationPatch = Partial<Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "progress" | "progressLabel" | "actions" | "sensitive">>
+```
+
+### <a id="type-NotificationRef"></a>`NotificationRef`
+
+One generation of a notification: what a handler was given.
+
+| Property | Description |
+| --- | --- |
+| `id` | `string` |
+| `raisedAt` | `string` |
+
+### <a id="type-TransientNotificationInput"></a>`TransientNotificationInput`
+
+A notification of an ongoing operation, which is never stored or synced. It shows pinned at the top of the panel, without a toast, in the windows of one server or desktop app. At most 2 KiB.
+
+```typescript
+type TransientNotificationInput = Pick<NotificationInput, "title" | "description" | "protectedTitle" | "protectedDescription" | "icon" | "noteId" | "progress" | "progressLabel" | "actions" | "handler" | "sensitive">
+```
+
+### <a id="type-TransientNotificationOptions"></a>`TransientNotificationOptions`
+
+Where a transient notification of a frontend script shows.
+
+| Property | Description |
+| --- | --- |
+| `scope`  <br>_optional_ | `"shared" \| "window"`  <br>`shared` by default: every window connected to the same server or desktop app shows the notification. `window`: only the window that runs the script shows it, and it ends with `dismiss()` or when that window reloads or closes. |
+
+### <a id="type-NotificationActionHandler"></a>`NotificationActionHandler`
+
+```typescript
+type NotificationActionHandler = (context: NotificationActionContext) => NotificationActionResult | Promise<NotificationActionResult>
+```
+
+### <a id="type-NotificationAction"></a>`NotificationAction`
+
+A button of a notification. Pressing it runs the notification's handler.
+
+| Property | Description |
+| --- | --- |
+| `id` | `string`  <br>Tells the handler which button was pressed. |
+| `caption` | `string`  <br>The text of the button. |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. |
+
+### <a id="type-NotificationActionContext"></a>`NotificationActionContext`
+
+What an action handler is called with.
+
+| Property | Description |
+| --- | --- |
+| `action` | [`NotificationAction`](#type-NotificationAction) \| `null`  <br>The pressed action, or `null` for a click on the notification itself. |
+| `notification` | [`Notification`](#type-Notification) \| [`TransientNotification`](#type-TransientNotification) |
+
+### <a id="type-NotificationActionResult"></a>`NotificationActionResult`
+
+What an action handler asks for: nothing, which marks a standard notification read; the dismissal of the notification that it was given; or an update of it. An update is dropped when the notification changed while the handler ran, and a dismissal when it was raised again.
+
+```typescript
+type NotificationActionResult = void | { dismiss: true } | { update: NotificationPatch }
+```
+
+### <a id="type-TransientNotification"></a>`TransientNotification`
+
+A transient notification, as an action handler gets it.
+
+| Property | Description |
+| --- | --- |
+| `title`  <br>_optional_ | `string`  <br>The public text. `title` is required unless `noteId`, `link` or a private text is given; the note's own title is shown then. |
+| `description`  <br>_optional_ | `string` |
+| `protectedTitle`  <br>_optional_ | `string`  <br>The private text of a sensitive notification. It is stored encrypted where a protected session is open, and shown only while one is. A `title` and a `description` passed beside it stay public as written, so they must not repeat it; passed alone for a sensitive notification, they become the private text. |
+| `protectedDescription`  <br>_optional_ | `string` |
+| `icon`  <br>_optional_ | `string`  <br>An icon class, `bx` prefix included. Without one, the icon of the note of `noteId` or `link` shows, or the icon of the category when there is no note. |
+| `noteId`  <br>_optional_ | `string`  <br>The note that the notification is about. A notification about a protected note is sensitive, and the notification is erased when its note is deleted. |
+| `progress`  <br>_optional_ | `number`  <br>From 0 to 1, and a negative value shows a bar without a known end. Progress belongs to transient notifications: each change of a stored notification syncs to every device. |
+| `progressLabel`  <br>_optional_ | `string` |
+| `actions`  <br>_optional_ | [`NotificationAction`](#type-NotificationAction)`[]`  <br>At most five buttons. They show only where the frontend has registered the `handler`, and nowhere without one. |
+| `handler`  <br>_optional_ | `string`  <br>The name under which a frontend script registers the handler of the actions, with `api.notifications.registerActionHandler()`. |
+| `sensitive`  <br>_optional_ | `boolean`  <br>`true` makes the notification sensitive. Nothing makes a sensitive one plain again. |
+| `id` | `string` |
+| `type` | `"transient"`  <br>Tells a transient notification apart from a stored one. |
+| `producer` | `string`  <br>What created the notification: a built-in feature, `script:<noteId>`, `client`, an ETAPI token as `etapi:<etapiTokenId>`, or `etapi` for an ETAPI request without a token. |
+| `etapiTokenName`  <br>_optional_ | `string`  <br>The current name of the ETAPI token that created the notification, if known. |
+| `createdAt` | `string` |

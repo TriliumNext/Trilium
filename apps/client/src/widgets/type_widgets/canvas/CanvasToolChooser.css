@@ -1,0 +1,87 @@
+.canvas-render {
+    --canvas-tool-bar-top: 12px;
+    /* The height of an overlay group, as `OverlayControlGroup.css` reads it, and its bottom edge. */
+    --canvas-tool-bar-bottom: calc(
+        var(--canvas-tool-bar-top) + var(--overlay-button-height, 28px) + 1px
+    );
+}
+
+.canvas-tool-chooser {
+    display: contents;
+}
+
+.canvas-tool-chooser-tools {
+    position: absolute;
+    top: var(--canvas-tool-bar-top);
+    left: 50%;
+    z-index: 3;
+    display: flex;
+    gap: 8px;
+    max-width: calc(100% - 24px);
+    transform: translateX(-50%);
+}
+
+.tn-overlay-control-group:is(.canvas-zoom, .canvas-history, .canvas-library) {
+    z-index: 3;
+}
+
+.canvas-render[data-canvas-tools] .excalidraw {
+    .layer-ui__wrapper__footer-left :is(.zoom-actions, .undo-redo-buttons),
+    .sidebar-trigger,
+    .main-menu-trigger {
+        display: none;
+    }
+
+    /* Its cards start 8px below the tool bar. The panel is placed from inside the padding of
+       `.FixedSideContainer_side_top` (`--editor-container-padding`). Without a block padding, the
+       cards scroll up to the edge of the panel rather than into it. */
+    .App-menu__left {
+        top: calc(var(--canvas-tool-bar-bottom) + 8px - var(--editor-container-padding));
+        padding-block: 0;
+    }
+}
+
+/* The properties of a narrow drawing, as a sheet 8px above the history and zoom groups, placed as
+   `OverlayControlGroup.css` places them. The inline `max-height` of Excalidraw leaves no room for
+   it otherwise. */
+.canvas-render[data-canvas-tools][data-canvas-compact] .excalidraw .Island.App-menu__left {
+    top: auto;
+    right: 0;
+    bottom: calc(
+        var(--overlay-button-inset, 10px) + var(--note-bottom-inset, 0px)
+        + var(--overlay-button-height, 28px) + 1px + 8px - var(--editor-container-padding)
+    );
+    left: 0;
+    width: auto;
+    max-height: 40% !important;
+    padding-block: 0;
+
+    > .panelColumn {
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 5px;
+
+        > * {
+            flex: 1 1 160px;
+        }
+
+        > div:empty {
+            display: none;
+        }
+    }
+}
+
+/* Matches `diamondIcon` in `CanvasEmbedTools.tsx`. */
+:is(.tn-overlay-icon-button, .tn-overlay-menu-button > .bx).canvas-tool-diamond::before {
+    display: inline-block;
+    transform: rotate(45deg) scale(0.8);
+}
+
+.dropdown-menu .color-picker.canvas-background-picker {
+    padding: 4px 10px 8px;
+}
+
+/* The background shows inverted on a dark canvas, as the filter of its canvas in `style.css` does. */
+.color-picker.canvas-background-picker.dark-canvas .color-cell:not(.color-cell-reset) {
+    filter: invert(100%) hue-rotate(180deg);
+}

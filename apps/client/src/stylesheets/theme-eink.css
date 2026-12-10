@@ -246,6 +246,23 @@ body.eink {
         outline-offset: -1px;
     }
 
+    .dropdown-item.tn-menu-active:not(.disabled),
+    .tn-menu-filter.tn-menu-active,
+    .form-autocomplete-dropdown .form-autocomplete-item.active,
+    &.desktop .dropdown-item.dropdown-submenu.submenu-open {
+        background-color: white;
+        outline: 1px solid black;
+        outline-offset: -1px;
+    }
+
+    .btn-group button.active,
+    :is(.ck-ai-assistant-form__viewmodes, .ck-toolbar[role="radiogroup"] > .ck-toolbar__items,
+        .ck-emoji__categories-list) button.ck-button.ck-on,
+    .selectable-card.selected {
+        outline: 2px solid black;
+        outline-offset: -2px;
+    }
+
     .peek-pane-host.peek > .peek-pane,
     #left-pane-host.peek > #left-pane,
     #mobile-sidebar-wrapper.peek {

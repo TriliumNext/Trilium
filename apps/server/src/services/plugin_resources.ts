@@ -64,7 +64,11 @@ function toDefinition(manifest: PluginManifest, resource: PluginDownloadedResour
         icon: `bx ${manifest.noteTypes?.[0]?.icon ?? "bx-extension"}`,
         license: resource.license,
         attribution: { work: resource.work, author: resource.author, homepage: resource.homepage },
-        files: [ { path: PLUGIN_RESOURCE_ARCHIVE, url: resource.url, size: resource.size, sha256: resource.sha256 } ]
+        files: [ {
+            path: PLUGIN_RESOURCE_ARCHIVE, url: resource.url,
+            size: resource.size, sha256: resource.sha256
+        } ],
+        isUntrusted: true
     };
 }
 

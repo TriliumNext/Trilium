@@ -60,12 +60,15 @@ afterEach(async () => {
 
 describe("plugin resources", () => {
     it("registers the resources of the installed plugins, and follows a plugin that changes", async () => {
+        const register = vi.spyOn(manager, "register");
         syncPluginResources(manager);
         const [ info ] = (await manager.getStatus()).resources;
         expect(info).toMatchObject({
             id: "plugin.my-plugin.big-editor", title: "Editor", description: "Edits offline.", icon: "bx bx-shape-square",
             license: "Apache-2.0", author: "Example Ltd", sources: [ "example.com" ], size: archive.length, installed: false
         });
+
+        expect(register.mock.calls[0][0]).toMatchObject({ isUntrusted: true });
 
         // The same plugins are not read again.
         const unchanged = core.plugins;

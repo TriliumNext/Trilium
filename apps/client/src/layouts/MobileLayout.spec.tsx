@@ -190,6 +190,9 @@ describe("MobileLayout", () => {
         const restPane = root?.querySelector(":scope > #mobile-rest-container > #mobile-rest-pane");
         await vi.waitFor(() => expect(restPane?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget")).toBeInstanceOf(HTMLElement));
         expect(restPane?.querySelector(".right-pane-toggle-button")).toBeNull();
+        // The desktop's launchers hold no bell, so the tab bar shows it.
+        const bell = ".tab-row-container .notification-bell-button";
+        expect(restPane?.querySelector(bell)).toBeInstanceOf(HTMLElement);
         const detail = restPane?.lastElementChild;
         expect(detail?.id).toBe("detail-container");
         // The desktop's right pane follows the notes, with its peek button.
@@ -204,6 +207,7 @@ describe("MobileLayout", () => {
         expect(root?.querySelector("#launcher-pane.vertical")).toBeNull();
         expect(restPane?.querySelector(".tab-row-container")).toBeNull();
         await vi.waitFor(() => expect(root?.querySelector(":scope > .tab-row-container:first-child .tab-row-widget.full-width")).toBeInstanceOf(HTMLElement));
+        expect(root?.querySelector(`:scope > ${bell}`)).toBeInstanceOf(HTMLElement);
         expect(root?.firstElementChild?.nextElementSibling?.id).toBe("mobile-rest-container");
         // The notes stay as they are, so turning the device does not rebuild them.
         expect(root?.querySelector("#detail-container")).toBe(detail);

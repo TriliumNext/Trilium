@@ -439,9 +439,10 @@ describe("Parser on lexed queries", () => {
         expect(parseQuery(`#a "note.x"`).error).not.toBeNull();
     });
 
-    it("accepts an empty group, an empty negated group, a bare limit and a date offset", () => {
+    it("accepts an empty group, a bare limit and a date offset, and refuses an empty not()", () => {
         expect(parseQuery("#a and ()").error).toBeNull();
-        expect(parseQuery("#a and not ()").error).toBeNull();
+        expect(parseQuery("#a and not ()").error).toBe(
+            "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)");
         expect(parseQuery("#year > year-1").error).toBeNull();
         expect(parseQuery("#year = year and #b").error).toBeNull();
 

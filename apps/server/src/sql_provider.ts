@@ -47,6 +47,22 @@ export default class BetterSqlite3Provider implements DatabaseProvider {
         this.dbConnection = new Database(buffer, dbOpts);
     }
 
+    serialize(): Uint8Array {
+        if (!this.dbConnection) throw new Error("DB not open.");
+        return this.dbConnection.serialize();
+    }
+
+    releaseConnection(): unknown {
+        const connection = this.dbConnection;
+        this.dbConnection = undefined;
+        return connection;
+    }
+
+    adoptConnection(connection: unknown) {
+        this.dbConnection?.close();
+        this.dbConnection = connection as DatabaseType;
+    }
+
     detach() {
         // Closing is what folds the -wal file back into the database and lets the file be replaced;
         // on Windows it cannot even be renamed while a handle is open.

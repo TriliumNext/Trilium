@@ -13,7 +13,7 @@ import { convertDrawing } from "./drawing.js";
 import { extractFrontmatter } from "./frontmatter.js";
 import markdownService from "./markdown.js";
 import mimeService from "./mime.js";
-import importUtils, { importedAttributeName } from "./utils.js";
+import importUtils, { addImportedAttribute } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
 import { sanitizeHtml } from "../sanitizer.js";
 import { processStringOrBuffer, wrapStringOrBuffer } from "../utils/binary.js";
@@ -319,7 +319,7 @@ function importMarkdown(taskContext: TaskContext<"importNotes">, file: File, par
     });
 
     for (const attribute of attributes) {
-        note.addLabel(importedAttributeName("label", attribute.name, taskContext.data?.safeImport), attribute.value);
+        addImportedAttribute(note, "label", attribute.name, attribute.value, taskContext.data);
     }
 
     taskContext.increaseProgressCount();

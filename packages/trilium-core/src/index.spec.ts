@@ -10,6 +10,7 @@ import * as zipExportFactory from "./services/export/zip_export_provider_factory
 import * as i18n from "./services/i18n.js";
 import * as imageProvider from "./services/image_provider.js";
 import * as inAppHelp from "./services/in_app_help.js";
+import * as keyring from "./services/keyring/keyring.js";
 import * as log from "./services/log.js";
 import * as messaging from "./services/messaging/index.js";
 import * as platform from "./services/platform.js";
@@ -46,7 +47,8 @@ describe("initializeCore", () => {
             initImageProvider: vi.spyOn(imageProvider, "initImageProvider").mockImplementation(() => {}),
             initDemoArchive: vi.spyOn(sqlInit, "initDemoArchive").mockImplementation(() => {}),
             initMessaging: vi.spyOn(messaging, "initMessaging").mockImplementation(() => {}),
-            initRequest: vi.spyOn(request, "initRequest").mockImplementation(() => {})
+            initRequest: vi.spyOn(request, "initRequest").mockImplementation(() => {}),
+            initKeyring: vi.spyOn(keyring, "initKeyring").mockImplementation(() => {})
         };
     });
 
@@ -77,12 +79,14 @@ describe("initializeCore", () => {
             getDemoArchive: async () => null,
             messaging: {} as NonNullable<CoreParams["messaging"]>,
             request: {} as NonNullable<CoreParams["request"]>,
-            inAppHelp: {} as NonNullable<CoreParams["inAppHelp"]>
+            inAppHelp: {} as NonNullable<CoreParams["inAppHelp"]>,
+            keyring: {} as NonNullable<CoreParams["keyring"]>
         };
 
         await initializeCore({ ...params, ...optional });
 
         expect(spies.initConfig).toHaveBeenCalledWith(optional.config);
+        expect(spies.initKeyring).toHaveBeenCalledWith(optional.keyring);
         expect(spies.initSetupPlatform).toHaveBeenCalledWith(optional.setupPlatform);
         expect(spies.initDemoArchive).toHaveBeenCalledWith(optional.getDemoArchive);
         expect(spies.initMessaging).toHaveBeenCalledWith(optional.messaging);
@@ -100,7 +104,10 @@ describe("initializeCore", () => {
 
         await initializeCore({ ...params, setupMarker });
 
-        for (const name of [ "initConfig", "initSetupPlatform", "initDemoArchive", "initMessaging", "initRequest", "initInAppHelp" ]) {
+        for (const name of [
+            "initConfig", "initSetupPlatform", "initDemoArchive", "initMessaging", "initRequest",
+            "initInAppHelp", "initKeyring"
+        ]) {
             expect(spies[name], name).not.toHaveBeenCalled();
         }
         expect(spies.enterSetupMode).toHaveBeenCalledWith(setupMarker);

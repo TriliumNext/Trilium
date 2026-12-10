@@ -81,6 +81,7 @@ describe("applyAppearance", () => {
     it("turns motion, shadows and background effects off in e-ink mode", () => {
         window.glob = { ...window.glob, hasBackgroundEffects: true } as typeof window.glob;
         document.body.classList.add("background-effects");
+        options.set("shadowsEnabled", "true");
         options.set("eInkMode", "true");
         applyAppearance();
         const body = document.body;
@@ -97,7 +98,7 @@ describe("applyAppearance", () => {
         expect(mocks.applyThemeFromOptions).toHaveBeenCalledTimes(1);
         expect(body.classList.contains("eink")).toBe(false);
         expect(body.classList.contains("motion-disabled")).toBe(false);
-        expect(body.classList.contains("shadows-disabled")).toBe(true);
+        expect(body.classList.contains("shadows-disabled")).toBe(false);
         expect(body.classList.contains("backdrop-effects-disabled")).toBe(false);
         expect(body.classList.contains("background-effects")).toBe(true);
     });

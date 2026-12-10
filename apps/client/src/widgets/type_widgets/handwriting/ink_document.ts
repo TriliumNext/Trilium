@@ -228,8 +228,6 @@ export interface InkDocument {
      */
     version: number;
     paper: PaperStyle;
-    /** Whether the note is drawn in light colors in a dark theme too, with its PDF pages as they are. */
-    lightPaper?: boolean;
     layout: InkLayout;
     strokes: Stroke[];
     images?: InkImage[];
@@ -258,7 +256,6 @@ export interface InkView {
 interface SerializedDocument {
     version: number;
     paper: PaperStyle;
-    lightPaper?: boolean;
     layout?: InkLayout;
     /** The URLs of the PDFs whose pages lie on sheets. */
     pdfs?: string[];
@@ -277,7 +274,7 @@ interface SerializedDocument {
 
 /** The fields of a saved document and of each kind of object that this build reads. */
 const DOCUMENT_FIELDS = new Set<string>([
-    "version", "paper", "lightPaper", "layout", "view", "pdfs", "sheets", "objects"
+    "version", "paper", "layout", "view", "pdfs", "sheets", "objects"
 ] satisfies (keyof SerializedDocument)[]);
 const STROKE_FIELDS = new Set([ "id", "at", "t", "c", "w", "s", "k", "g", "p" ]);
 const IMAGE_FIELDS = new Set([ "o", "id", "at", "url", "x", "y", "w", "h", "r", "c" ]);
@@ -416,7 +413,6 @@ export function drawTurned(ctx: CanvasRenderingContext2D, image: InkImage, draw:
 /** What `serializeInkDocument()` saves of a note. */
 export interface SavedInkDocument {
     paper: PaperStyle;
-    lightPaper?: boolean;
     layout?: InkLayout;
     view?: InkView;
     strokes: Iterable<Stroke>;
@@ -434,7 +430,7 @@ export interface SavedInkDocument {
  * not encode every point again.
  */
 export function serializeInkDocument({
-    paper, lightPaper, layout = "pages", view, strokes, images = [], texts = [], notes = [], opaque = [], sheets = [], extra = {}
+    paper, layout = "pages", view, strokes, images = [], texts = [], notes = [], opaque = [], sheets = [], extra = {}
 }: SavedInkDocument): string {
     const objects: OpaqueObject[] = [ ...opaque ];
     for (const stroke of strokes) {
@@ -461,7 +457,6 @@ export function serializeInkDocument({
     const fields: Record<string, unknown> = {
         version: getSavedVersion(hasRotation, hasCrop),
         paper,
-        ...(lightPaper && { lightPaper }),
         layout,
         ...(view && { view: { x: round(view.x, 10), y: round(view.y, 10), zoom: round(view.zoom, 1000) } }),
         ...(pdfs.length && { pdfs }),
@@ -619,7 +614,6 @@ export function parseInkDocument(content: string | null | undefined): InkDocumen
     const extra = getExtra(raw, DOCUMENT_FIELDS);
     return {
         version, paper, layout, strokes, images, texts, notes,
-        ...(raw.lightPaper === true && { lightPaper: true }),
         view: parseView(raw.view),
         ...(opaque.length && { opaque }), ...(extra && { extra }),
         ...(sheets.length && { sheets })

@@ -220,6 +220,19 @@ describe("ResourceManager", () => {
             .toEqual([ "/model.bin", "/tokens.txt" ]);
     });
 
+    it("fetches the files a plugin chose with safeFetch(), which refuses this machine's address", async () => {
+        const proxied = vi.fn((url: string, init: RequestInit) => fetch(url, init));
+        manager.setFetch(proxied);
+        manager.register({ ...defineModel(), isUntrusted: true });
+
+        manager.startDownload([ "test.model" ]);
+        const { status, error } = await waitForEnd();
+        expect(status).toBe("failed");
+        expect(error).toMatch(/private|loopback|not allowed|refus/i);
+        expect(proxied).not.toHaveBeenCalled();
+        expect(requested).toEqual([]);
+    });
+
     it("joins a running download, and cancels it without leaving an empty partial file", async () => {
         manager.register(defineModel({ tokensUrl: "/stall" }));
 

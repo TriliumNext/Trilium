@@ -299,7 +299,7 @@ function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[]
         { format: "svg", tooltipKey: "export.svg_tooltip", uiIcon: "bx bx-shape-polygon" },
         { format: "png", tooltipKey: "export.png_tooltip", uiIcon: "bx bx-image" }
     ];
-    return formats.map(({ format, tooltipKey, uiIcon }) => ({
+    const items: MenuCommandItem<T>[] = formats.map(({ format, tooltipKey, uiIcon }) => ({
         title: format.toUpperCase(),
         tooltip: t(tooltipKey),
         uiIcon,
@@ -307,6 +307,19 @@ function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[]
         enabled: enabled && note.isContentAvailable(),
         handler: () => void exportNoteAsImage(note, format)
     }));
+
+    // Excalidraw's export dialog needs the canvas open in the active tab.
+    const ntxId = note.type === "canvas" ? getActiveNtxIdShowing(note) : undefined;
+    if (ntxId) {
+        items.push({
+            title: t("export.format_image_options_name"),
+            tooltip: t("export.image_options_tooltip"),
+            uiIcon: "bx bx-slider-alt",
+            enabled: enabled && note.isContentAvailable(),
+            handler: () => appContext.triggerEvent("showImageExportDialog", { ntxId })
+        });
+    }
+    return items;
 }
 
 interface SpreadsheetExport {

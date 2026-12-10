@@ -136,6 +136,13 @@ There is no base key — `find --key space_usage.my_notes` shows only the suffix
 escaped by the caller: `Menu` titles and `highlightedNotePathTitle` take HTML, so their values go through
 `escapeHtml()`; the confirm/info dialogs sanitize a string message with DOMPurify. When a string embeds **components** whose order varies by language (links, note references), use `<Trans>` from `react-i18next` rather than `t()`, so translators can reorder them.
 
+**Never name a `<Trans>` tag after an HTML void element** (`link`, `img`, `br`, `input`, `meta`,
+`area`, `base`, `col`, `embed`, `hr`, `source`, `track`, `wbr`…). `<Trans>` parses the message with
+`html-parse-stringify`, which reads those names as self-closing, so `From <link>the site</link>` renders
+an empty link followed by the words as plain text. The lookup is case-sensitive: use `<Link>`, as the
+catalogue already does. Specs stub `<Trans>` (the real `react-i18next` resolves to React, not
+`preact/compat`, under Vitest), so no spec catches this; it shows only in the running app.
+
 ### Multi-paragraph text
 
 Text that runs to several paragraphs is **one message with a blank line (`\n\n`) between paragraphs**,
