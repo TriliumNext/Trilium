@@ -725,7 +725,10 @@
     "reminder_state": "Registra si usted ha pospuesto o descartado un recordatorio de la nota. Lo mantiene Trilium.",
     "reminder_activated": "Registra cuándo se quitó algo que mantenía desactivados los recordatorios de la nota, para que las fechas ya pasadas no le avisen. Lo mantiene Trilium.",
     "reminder_mark": "Recuerda que usted vio un recordatorio de la nota antes de que cambiara, para que no vuelva a avisarle si reaparece. Lo mantiene Trilium.",
-    "always_light": "Mantiene el contenido de la nota en colores claros también con un tema oscuro, mientras el resto de la ventana sigue oscuro. Se aplica a las notas de lienzo, de hoja de cálculo y manuscritas."
+    "always_light": "Mantiene el contenido de la nota en colores claros también con un tema oscuro, mientras el resto de la ventana sigue oscuro. Se aplica a las notas de lienzo, de hoja de cálculo y manuscritas.",
+    "reminder_notify_before_start": "Cuándo llega la notificación sobre el comienzo: <code>on</code> para el propio comienzo, un tiempo antes, como <code>1d</code> o <code>1h30m</code>, u <code>off</code> para ninguna. Cada etiqueta con este nombre añade una notificación.",
+    "reminder_notify_before_end": "Añade una notificación sobre el final del evento: <code>on</code> para el propio final, o un tiempo antes, como <code>10m</code>. <code>off</code> desactiva una que la nota hereda.",
+    "reminder_priority": "Cuánta atención pide el recordatorio: <code>low</code>, <code>medium</code> o <code>high</code>. Sin esta etiqueta, la prioridad es <code>medium</code>."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -3626,19 +3629,23 @@
     "reminder_minutes_other": "{{count}} minutos",
     "reminder_minutes_many": "{{count}} minutos",
     "reminder_two_parts": "{{first}} y {{second}}",
-    "reminder_before": "{{duration}} antes",
+    "reminder_before": "{{duration}} antes del comienzo",
     "reminder_at_start": "Al comienzo",
     "reminder_follows_event": "Se mueve con el evento",
     "reminder_also_turns_on": "También activa: {{reminders}}",
     "reminder_notifies": "Avisa {{time}}",
-    "reminder_notifies_calculated": "Calculado a partir de la fecha y la antelación. Si la hora cambia entretanto, la notificación puede llegar una hora antes o después.",
+    "reminder_notifies_calculated": "Calculado a partir de la fecha del evento y del tiempo de antelación. Si la hora cambia entretanto, la notificación puede llegar una hora antes o después.",
     "reminder_snoozed_until": "Pospuesto hasta {{time}}",
     "reminder_new_date": "Nueva fecha: {{date}}",
     "reminder_outlook_waiting": "Su notificación ya está esperando.",
     "reminder_outlook_dismissed": "No se mostrará: ya descartó esta fecha.",
     "reminder_outlook_past": "No se mostrará: su hora ya ha pasado.",
     "reminder_outlook_reminders_off": "No se mostrará mientras las notificaciones de recordatorios estén desactivadas.",
-    "reminder_outlook_no_time_zone": "No se mostrará hasta que se establezca una zona horaria para los recordatorios."
+    "reminder_outlook_no_time_zone": "No se mostrará hasta que se establezca una zona horaria para los recordatorios.",
+    "reminder_at_end": "Al final",
+    "reminder_before_end": "{{duration}} antes del final",
+    "reminder_priority_low": "Prioridad baja",
+    "reminder_priority_high": "Prioridad alta"
   },
   "sidebar_chat": {
     "title": "Chat de IA",
