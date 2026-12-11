@@ -702,7 +702,17 @@
     "channel-failing-title": "Канал уведомлений не работает",
     "channel-failing-description": "Уведомления не проходят через канал: получен отказ во входе в систему, не удалось установить защищенное соединение или все попытки в течение часа заканчивались неудачей. В настройках уведомлений отображается последняя ошибка.",
     "channel-replaced-title": "У канала уведомлений появилось новое место назначения",
-    "channel-replaced-description": "Канал \"{{- title}}\" теперь перенаправляет уведомления в новое место. Если вы не меняли его, проверьте канал в настройках уведомлений."
+    "channel-replaced-description": "Канал \"{{- title}}\" теперь перенаправляет уведомления в новое место. Если вы не меняли его, проверьте канал в настройках уведомлений.",
+    "system-hint": "Откройте Trilium, чтобы увидеть подробности.",
+    "system-summary_one": "{{count}} напоминание ожидают",
+    "system-summary_other": "{{count}} reminders are waiting",
+    "system-summary_few": "{{count}} напоминания ожидают",
+    "system-summary_many": "{{count}} напоминаний ожидают",
+    "system-progress": "{{percentage}}% завершено",
+    "system-in-progress": "В процессе",
+    "system-close": "Закрыть",
+    "system-test-title": "Тестовое уведомление",
+    "system-test-description": "Trilium показывает свои оповещения вот так."
   },
   "keyring": {
     "locked-title": "Сохраненные секреты не могут быть использованы",
@@ -721,6 +731,33 @@
     "reason-os-keyring": "Связка ключей операционной системы не может открыть ключ.",
     "reason-configuration": "Переменные окружения связки ключей конфликтуют друг с другом.",
     "approval-title": "Скрипт нуждается в одобрении, чтобы использовать секреты",
-    "approval-description": "Текущий код скрипта не одобрен на {{- device}}. Вы можете просмотреть и одобрить его в разделе \"Расширенные\"."
+    "approval-description": "Текущий код скрипта не разрешён на {{- device}}. Вы можете просмотреть и разрешить его в разделе \"Расширенные\".",
+    "confirm-ticket": "Билет {{ticketId}}",
+    "confirm-approve-heading": "Разрешить коду {{-owner}} использовать его секреты на этом устройстве.",
+    "confirm-note": "Заметка: {{- title}} ({{noteId}})",
+    "confirm-secrets": "Секреты: {{- names}}",
+    "confirm-no-secrets": "ни один не отмечен меткой #secret",
+    "confirm-digest": "Дайджест: {{digest}}",
+    "confirm-reset-heading": "Сбросить связку ключей этого устройства.",
+    "confirm-reset-counts": "Секреты для удаления: {{items}}. Разрешения для удаления: {{approvals}}. Ключ также будет удален.",
+    "confirm-reset-locked": "Это удалит ключ, все секреты и разрешения.",
+    "confirm-summary-approve": "разрешить код {{- owner}}",
+    "confirm-summary-reset": "сбросить связку ключей",
+    "confirm-console-heading": "Связка ключей: изменение ожидает подтверждения.",
+    "confirm-console-change": "Изменение: {{- summary}}",
+    "confirm-console-code": "Код:      {{code}}",
+    "confirm-console-review": "Обзор:    {{- fileName}}",
+    "native-title": "Подтвердите изменение связки ключей",
+    "native-cancel": "Отмена",
+    "native-approve": "Одобрить",
+    "native-reset": "Сбросить",
+    "native-approve-message": "Одобрить этот код для использования его секретов на данном устройстве?",
+    "native-reset-message": "Сбросить связку ключей этого устройства?",
+    "native-detail": "В окне за этим диалогом показано, что дает это изменение (билет {{ticketId}}).\n\nЕсли вы не запрашивали это, нажмите \"Отмена\"."
+  },
+  "reminders": {
+    "snooze": "Отложить",
+    "dismiss": "Отклонить",
+    "default-text": "Запланировано на {{- start}}."
   }
 }
