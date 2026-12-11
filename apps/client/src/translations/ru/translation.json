@@ -362,19 +362,19 @@
   },
   "export": {
     "close": "Закрыть",
-    "export_type_subtree": "Эту заметку и все её потомки",
+    "export_type_subtree": "Эту заметку и подзаметки",
     "export_type_single": "Только эту заметку",
     "export": "Экспорт",
     "choose_export_type": "Сначала выберите тип экспорта",
     "export_finished_successfully": "Экспорт успешно завершён.",
     "format_pdf": "PDF - для печати или обмена.",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "OPML",
-    "format_share_name": "HTML для веб-сайта",
+    "format_html_name": "Текст в формате HTML",
+    "format_markdown_name": "Текст в формате Markdown",
+    "format_opml_name": "Схема OPML",
+    "format_share_name": "Статический веб-сайта",
     "preparing_export": "Подготовка к экспорту…",
     "export_in_progress_with_total": "Экспортировано заметок: {{progressCount}} из {{totalCount}}",
-    "format_docx_name": "Документ Word"
+    "format_docx_name": "Word"
   },
   "help": {
     "noteNavigation": "Навигация по заметке",
