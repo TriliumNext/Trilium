@@ -3594,7 +3594,9 @@
       "create_event_reminder": "创建事件提醒",
       "delete_reminder": "删除提醒",
       "snooze_reminder": "稍后提醒",
-      "dismiss_reminder": "忽略提醒"
+      "dismiss_reminder": "忽略提醒",
+      "read_note_data": "读取结构化笔记数据",
+      "edit_note_data": "编辑结构化笔记数据"
     },
     "base_url": "基础 URL",
     "base_url_description": "可选。通过代理或网关访问同一 API。要自行运行模型，请改为添加 Ollama 或 LM Studio 提供商。",
@@ -5731,7 +5733,7 @@
   "notification_settings": {
     "alerts_title": "提示",
     "sound": "提示音",
-    "sound_description": "在每台设备上，随通知浮层播放声音。要让某台设备静音，请在通知面板中打开「静音」。",
+    "sound_description": "在每台设备上，随通知的提示播放声音。要让某台设备静音，请在通知面板中打开「静音」。",
     "custom_sound": "自定义声音",
     "custom_sound_description": "一个不超过 {{size}} 的 MP3、OGG 或 WAV 文件，用来代替默认声音播放。",
     "browse": "浏览…",
@@ -5761,7 +5763,18 @@
     "reminder_all_day_time_invalid": "请输入时间。",
     "reminder_default_snooze": "默认稍后提醒时长",
     "reminder_default_snooze_description": "提醒未自行设置时，「稍后提醒」提供的延后时长，例如 10m 或 1h 30m。",
-    "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。"
+    "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。",
+    "system_notifications": "系统通知",
+    "system_notifications_description": "把提示显示为系统通知，即使 Trilium 在托盘中也会显示。系统通知只显示通知的类别，从不显示其文本。",
+    "test_system_notification": "显示测试通知",
+    "system_notifications_unavailable_platform": "macOS 上不支持系统通知。",
+    "system_notifications_unavailable_portable": "便携版无法显示系统通知。",
+    "system_notifications_unavailable_not-installed": "只有安装版的 Trilium 才能显示系统通知。",
+    "system_notifications_unavailable_flatpak": "Flatpak 版无法显示系统通知。",
+    "system_notifications_unavailable_unsupported": "此系统无法显示通知。",
+    "system_notifications_failure_refused": "系统拒绝了上次的通知，因此提示会暂时在 Trilium 中显示。请检查系统设置中是否为 Trilium 开启了通知。",
+    "system_notifications_failure_no-answer": "系统未响应上次的通知，因此提示会暂时在 Trilium 中显示。",
+    "system_notifications_failure_error": "无法显示上次的通知，因此提示会暂时在 Trilium 中显示。"
   },
   "notification_channels": {
     "title": "渠道",
