@@ -1,5 +1,6 @@
 import type { ExecOpts, FetchApiOpts, FetchedResource, FetchResourceOpts, RequestProvider } from "@triliumnext/core";
 import { validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { encodeBase64 } from "@triliumnext/core/src/services/utils/binary.js";
 
 /**
  * A RequestProvider that delegates HTTP requests to the main thread via postMessage.
@@ -52,7 +53,7 @@ export default class BridgedRequestProvider implements RequestProvider {
         }
 
         if (opts.auth?.password) {
-            headers["trilium-cred"] = btoa(`dummy:${opts.auth.password}`);
+            headers["trilium-cred"] = encodeBase64(`dummy:${opts.auth.password}`);
         }
         if (opts.auth?.totpToken) {
             headers["trilium-totp"] = opts.auth.totpToken;

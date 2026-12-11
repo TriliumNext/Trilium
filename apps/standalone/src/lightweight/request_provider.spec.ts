@@ -23,6 +23,11 @@ function lastInit(spy: ReturnType<typeof mockFetch>): RequestInit {
     return spy.mock.calls[0][1] as RequestInit;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 afterEach(() => {
     vi.restoreAllMocks();
     vi.useRealTimers();
@@ -73,6 +78,16 @@ describe("FetchRequestProvider.exec", () => {
         spy.mockClear();
         await provider.exec({ method: "GET", url: `${location.origin}/x`, auth: { password: "pw", totpToken: "123456" } } as ExecOpts);
         expect((lastInit(spy).headers as Record<string, string>)["trilium-totp"]).toBe("123456");
+    });
+
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const spy = mockFetch({ status: 200, text: async () => "{}" });
+            await provider.exec({ method: "GET", url: `${location.origin}/x`, auth: { password } } as ExecOpts);
+            const headers = lastInit(spy).headers as Record<string, string>;
+            expect(decodeCredHeader(headers["trilium-cred"])).toBe(`dummy:${password}`);
+            spy.mockRestore();
+        }
     });
 
     it("serializes object bodies as JSON and passes string bodies through", async () => {

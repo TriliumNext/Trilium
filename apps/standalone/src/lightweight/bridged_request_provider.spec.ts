@@ -21,6 +21,11 @@ function lastPosted(): PostedMessage {
     return postSpy.mock.calls.at(-1)?.[0] as PostedMessage;
 }
 
+/** Decodes `trilium-cred` as `checkCredentials()` does: base64, then UTF-8. */
+function decodeCredHeader(header: string) {
+    return new TextDecoder().decode(Uint8Array.from(atob(header), (c) => c.charCodeAt(0)));
+}
+
 /** Deliver a worker HTTP_RESPONSE for the most recently posted request id. */
 function respond(fields: Record<string, unknown>) {
     const id = lastPosted().id;
@@ -89,6 +94,18 @@ describe("BridgedRequestProvider.exec", () => {
 
         respond({ status: 200, body: "{}" });
         await promise;
+    });
+
+    it("encodes a non-ASCII password in trilium-cred as UTF-8, as the server decodes it", async () => {
+        const provider = new BridgedRequestProvider();
+        for (const password of [ "heslo-é", "heslo-ěšč" ]) {
+            const promise = provider.exec({
+                proxy: null, timeout: 0, method: "POST", url: "http://x", auth: { password }
+            });
+            expect(decodeCredHeader(lastPosted().request.headers["trilium-cred"])).toBe(`dummy:${password}`);
+            respond({ status: 200, body: "{}" });
+            await promise;
+        }
     });
 
     it("throws with the error message from a non-2xx JSON body", async () => {
