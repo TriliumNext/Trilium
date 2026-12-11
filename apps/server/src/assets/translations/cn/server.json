@@ -694,7 +694,15 @@
     "channel-failing-title": "某个通知渠道出错",
     "channel-failing-description": "通知无法通过该渠道送达：登录被拒绝、安全连接失败，或所有尝试已连续失败一小时。通知设置中显示了上次错误。",
     "channel-replaced-title": "某个通知渠道有了新目标",
-    "channel-replaced-description": "渠道「{{- title}}」现在会把通知转发到一个新目标。如果你没有改动过，请在通知设置中检查该渠道。"
+    "channel-replaced-description": "渠道「{{- title}}」现在会把通知转发到一个新目标。如果你没有改动过，请在通知设置中检查该渠道。",
+    "system-hint": "打开 Trilium 查看详情。",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "{{count}} 条提醒正在等待",
+    "system-progress": "已完成 {{percentage}}%",
+    "system-in-progress": "进行中",
+    "system-close": "关闭",
+    "system-test-title": "测试通知",
+    "system-test-description": "Trilium 的提示就是这样显示的。"
   },
   "keyring": {
     "locked-title": "已存储的机密无法使用",
