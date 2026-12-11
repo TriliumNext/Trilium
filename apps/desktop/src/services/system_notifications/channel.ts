@@ -51,7 +51,7 @@ export const THROTTLE_MS = 3000;
 /** The system notifications that the channel keeps at most. The oldest closes beyond them. */
 export const RECORD_LIMIT = 20;
 /** What the value `default` of the option means. */
-const IS_ON_BY_DEFAULT = false;
+const IS_ON_BY_DEFAULT = true;
 const MAX_HANDLER_NAMES = 50;
 const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
     "opened", "handled", "no-handler", "not-found", "stale", "failed"

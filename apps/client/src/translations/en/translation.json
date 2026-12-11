@@ -5839,7 +5839,7 @@
     "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
     "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",
     "system_notifications": "System notifications",
-    "system_notifications_description": "Shows alerts as system notifications, also while Trilium is in the tray. They show the category of a notification, never its text.",
+    "system_notifications_description": "Shows alerts as system notifications, also while Trilium is in the tray. Notifications about protected notes show only their public text.",
     "test_system_notification": "Show a test notification",
     "system_notifications_unavailable_platform": "System notifications aren't available on macOS.",
     "system_notifications_unavailable_portable": "The portable version can't show system notifications.",

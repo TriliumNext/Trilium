@@ -443,16 +443,18 @@ describe("DesktopNotificationChannel", () => {
 
     describe("claims", () => {
         it("claims nothing while the option is off, and asks Electron nothing then", () => {
-            for (const value of [ "default", "off" ]) {
-                const { channel } = connect([], value);
-                expect(offer(channel, alertOf(notification()))).toBeNull();
-            }
+            const { channel } = connect([], "off");
+            expect(offer(channel, alertOf(notification()))).toBeNull();
             const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
                 fakeIcons().icons);
             h.options.systemNotifications = "on";
             unavailable.connect(fakePort().port);
             expect(offer(unavailable, alertOf(notification()))).toBeNull();
             expect(h.isSupported).not.toHaveBeenCalled();
+
+            const byDefault = connect([], "default");
+            expect(offer(byDefault.channel, alertOf(notification())))
+                .toEqual({ isShown: true, isSounded: false });
         });
 
         it("claims nothing where the system has no notifications, and asks Electron once", () => {
@@ -536,7 +538,7 @@ describe("DesktopNotificationChannel", () => {
             expect(spies.confirmAlert).toHaveBeenCalledExactlyOnceWith(shown.notificationId);
             expect(spies.releaseAlert).not.toHaveBeenCalled();
             expect(channel.getStatus()).toEqual({
-                unavailableReason: undefined, isOnByDefault: false, failure: undefined
+                unavailableReason: undefined, isOnByDefault: true, failure: undefined
             });
         });
 
@@ -1552,7 +1554,7 @@ describe("DesktopNotificationChannel", () => {
         }
 
         it("handles activations once a companion listens, on Windows only", () => {
-            const { channel, setHandlers } = connect([], "default");
+            const { channel, setHandlers } = connect([], "off");
             setHandlers([ "trilium:reminders" ]);
             expect(h.handleActivation).not.toHaveBeenCalled();
             h.options.systemNotifications = "on";
@@ -1765,7 +1767,7 @@ describe("DesktopNotificationChannel", () => {
     describe("option, status and test", () => {
         it("closes every system notification when the option turns off", async () => {
             const [ shown, inFlight ] = [ notification(), notification() ];
-            const { channel, spies } = connect([ shown, inFlight ], "default");
+            const { channel, spies } = connect([ shown, inFlight ], "off");
             expect(h.isSupported).not.toHaveBeenCalled();
             h.options.systemNotifications = "on";
             channel.onOptionChanged();
@@ -1799,9 +1801,9 @@ describe("DesktopNotificationChannel", () => {
         it("tells the settings why the surface is unavailable", () => {
             expect(new DesktopNotificationChannel("portable", fakeRelay().relay,
                 fakeIcons().icons).getStatus())
-                .toEqual({ unavailableReason: "portable", isOnByDefault: false,
+                .toEqual({ unavailableReason: "portable", isOnByDefault: true,
                     failure: undefined });
-            const { channel } = connect([], "default");
+            const { channel } = connect([], "off");
             expect(channel.getStatus().unavailableReason).toBeUndefined();
             expect(h.isSupported).not.toHaveBeenCalled();
         });
@@ -1975,7 +1977,7 @@ describe("setupSystemNotifications", () => {
         setupSystemNotifications();
 
         expect(h.ipcHandle.get("notification-surface-status")?.()).toMatchObject(
-            { isOnByDefault: false });
+            { isOnByDefault: true });
         await expect(h.ipcHandle.get("notification-surface-test")?.()).resolves.toBe("busy");
 
         h.appOn.get("before-quit")?.();
