@@ -8,7 +8,8 @@
         "nightly_title": "Bain triail as an leagan oíche",
         "nightly_subtitle": "Tógtha gach lá ón bpríomhbhrainse, leis na gnéithe agus na socruithe is nuaí sula scaoiltear iad. Cuireann suiteálaí oíche do shuiteáil chobhsaí in ionad do shuiteáil agus osclaíonn sé na nótaí céanna. Má athraíonn suiteálaí oíche an bunachar sonraí, ciallaíonn dul ar ais chuig an leagan cobhsaí go ndéantar cúltaca a athbhunú.",
         "nightly_all_downloads": "Gach íoslódáil oíche",
-        "nightly_learn_more": "Maidir le tógálacha oíche"
+        "nightly_learn_more": "Maidir le tógálacha oíche",
+        "mobile_title": "Suiteáil an aip shoghluaiste"
     },
     "hero_section": {
         "title": "Forbair do bhunachar eolais pearsanta.",
@@ -36,7 +37,7 @@
         "revisions_title": "Athbhreithnithe nóta",
         "revisions_content": "Sábháiltear nótaí go tréimhsiúil sa chúlra agus is féidir athbhreithnithe a úsáid le haghaidh athbhreithnithe nó chun athruithe de thaisme a chealú. Is féidir athbhreithnithe a chruthú ar éileamh freisin.",
         "sync_title": "Sioncrónú",
-        "sync_content": "Bain úsáid as cás féinóstáilte nó scamall chun do nótaí a shioncrónú go héasca ar fud ilghléasanna, agus chun rochtain a fháil orthu ó do ghuthán póca ag baint úsáide as PWA.",
+        "sync_content": "Bain úsáid as cás féinóstáilte nó scamall chun do nótaí a shioncrónú go héasca ar fud ilghléasanna, lena n-áirítear an aip Android, agus chun rochtain a fháil orthu ó aon bhrabhsálaí gréasáin.",
         "protected_notes_title": "Nótaí faoi chosaint",
         "protected_notes_content": "Cosain faisnéis phearsanta íogair trí na nótaí a chriptiú agus iad a ghlasáil taobh thiar de sheisiún atá cosanta ag pasfhocal.",
         "search_title": "Cuardaigh & nascleanúint thapa",
@@ -78,7 +79,7 @@
         "spreadsheet_title": "Scarbhileog",
         "spreadsheet_description": "Scarbhileog lánfheistithe le haghaidh sonraí táblacha, le foirmlí, formáidiú coinníollach, bailíochtú sonraí, sórtáil agus scagadh. Iompórtáil agus easpórtáil comhaid Excel (.xlsx) agus CSV.",
         "handwriting_title": "Lámhscríbhneoireacht",
-        "handwriting_description": "Scríobh de láimh le peann nó le stíleas ar pháipéar atá líniithe, greilleach nó poncaithe, nó ar chanbhás gan teorainneacha; bain úsáid as dúch a fhreagraíonn do bhrú, as peann aibhsithe, agus as cruthanna a dhíríonn iad féin go huathoibríoch. Scríobh ar leathanaigh chomhaid PDF, agus iompórtáil leathanaigh ó OneNote, RNote agus Xournal++."
+        "handwriting_description": "Scríobh de láimh le peann nó le stíleas, ar pháipéar atá línithe, greilleach nó poncaithe, nó ar chanbhás gan teorainneacha; bain úsáid as dúch a fhreagraíonn do bhrú, as peann aibhsithe, agus as cruthanna a dhíríonn iad féin go huathoibríoch. Scríobh ar leathanaigh chomhaid PDF, agus iompórtáil leathanaigh ó OneNote, Samsung Notes, RNote agus Xournal++."
     },
     "collections": {
         "title": "Féach ar do nótaí ó gach uillinn",
@@ -99,7 +100,7 @@
     "faq": {
         "title": "Ceisteanna Coitianta",
         "mobile_question": "An bhfuil feidhmchlár soghluaiste ann?",
-        "mobile_answer": "Faoi láthair níl aon aip shoghluaiste oifigiúil ann. Mar sin féin, má tá freastalaí agat is féidir leat rochtain a fháil air trí bhrabhsálaí gréasáin a úsáid agus fiú é a shuiteáil mar PWA. I gcás Android, tá aip neamhoifigiúil ann ar a dtugtar TriliumDroid a oibríonn as líne fiú (cosúil le cliant deisce).",
+        "mobile_answer": "Sea, ar Android: tá an aip ar fáil ar <0>Google Play</0>. Coinníonn sí cóip iomlán de do nótaí ar an bhfón, oibríonn sí as líne, agus déanann sí sioncronú le do fhreastalaí. Tá sé i gceist againn í a fhoilsiú le haghaidh iOS freisin. Go dtí sin, ar fheistí eile, oscail do fhreastalaí i mbrabhsálaí gréasáin agus suiteáil í mar PWA.",
         "database_question": "Cá bhfuil na sonraí stóráilte?",
         "database_answer": "Stórálfar do nótaí go léir i mbunachar sonraí SQLite i bhfillteán feidhmchláir. Úsáideann Trilium bunachar sonraí seachas comhaid téacs simplí ar dhá chúis: feidhmíocht agus bheadh sé i bhfad níos deacra roinnt gnéithe amhail an nóta céanna a chur in áiteanna éagsúla sa chrann a chur i bhfeidhm murach sin. Chun an fillteán feidhmchláir a aimsiú, téigh go dtí an fhuinneog Maidir Linn.",
         "server_question": "An bhfuil freastalaí ag teastáil uaim le Trilium a úsáid?",
@@ -263,7 +264,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "Nótaí Samsung"
     },
     "ai_integration": {
         "title": "AI ar do théarmaí féin",
@@ -299,5 +301,11 @@
         "server_title": "Freastalaí",
         "server_description": "An leagan freastalaí is déanaí, mar íomhá Docker nó mar phacáiste Linux.",
         "server_quick_start": "Chun é a rith le Docker:"
+    },
+    "download_helper_mobile_android": {
+        "title": "Android",
+        "description": "Coinníonn sé cóip iomlán de do nótaí ar an bhfón, oibríonn sé as líne, agus déanann sé sioncronú le freastalaí den leagan céanna.",
+        "download_google_play": "Faigh é ar Google Play",
+        "download_apk": "Íoslódáil APK (.apk)"
     }
 }
