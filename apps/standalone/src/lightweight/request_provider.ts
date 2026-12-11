@@ -1,5 +1,6 @@
 import type { ExecOpts, FetchApiOpts, FetchedResource, FetchResourceOpts, RequestProvider } from "@triliumnext/core";
 import { readCappedResponse, RequestStallError, RequestStatusError, validateFetchableUrl } from "@triliumnext/core/src/services/request.js";
+import { encodeBase64 } from "@triliumnext/core/src/services/utils/binary.js";
 
 /**
  * Fetch-based implementation of RequestProvider for browser environments.
@@ -27,7 +28,7 @@ export default class FetchRequestProvider implements RequestProvider {
         // the browser manages cookies automatically via credentials: 'include'.
 
         if (opts.auth?.password) {
-            headers["trilium-cred"] = btoa(`dummy:${opts.auth.password}`);
+            headers["trilium-cred"] = encodeBase64(`dummy:${opts.auth.password}`);
         }
         if (opts.auth?.totpToken) {
             headers["trilium-totp"] = opts.auth.totpToken;
