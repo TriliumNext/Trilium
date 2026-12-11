@@ -5764,7 +5764,7 @@
     "reminder_default_snooze": "기본 미루기 시간",
     "reminder_default_snooze_description": "미리 알림에 지정된 시간이 없을 때 나중에 알림에서 제안할 지연 시간입니다. 예: 10m 또는 1h 30m.",
     "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요.",
-    "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 알림을 시스템 알림으로 표시합니다. 알림의 유형만 표시되며 내용은 표시되지 않습니다.",
+    "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 시스템 알림을 표시합니다. 보호된 노트의 알림에는 공개 텍스트만 표시됩니다.",
     "system_notifications": "시스템 알림",
     "system_notifications_unavailable_platform": "macOS에서는 시스템 알림을 사용할 수 없습니다.",
     "test_system_notification": "테스트 알림 표시",
