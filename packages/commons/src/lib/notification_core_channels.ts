@@ -310,7 +310,8 @@ export function toPublicNotification<T extends ShownNotification>(notification: 
  * gives its public text with `isPrivateTextHidden`, and only the title of a plain note is used.
  */
 export function readNotificationText(
-    notification: ShownNotification,
+    notification: Pick<ShownNotification, "title" | "description" | "protectedTitle"
+        | "protectedDescription" | "sensitive">,
     context: NotificationTextContext
 ): NotificationText {
     const { title, description, protectedTitle, protectedDescription } = notification;

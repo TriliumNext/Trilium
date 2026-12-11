@@ -12,9 +12,12 @@ window), `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals), an
 main process. Its companion `trilium:desktop-companion` runs in each window: it reports the
 handlers of the window, runs the clicks and the buttons that the main process passes to it, and
 draws the icons that the main process asks for. The
-system notification shows no text of a notification, only the title of its category and a hint, so
-that nothing private stays in the system's history after a crash. It shows the buttons of a
-built-in handler alone, whose captions are Trilium's own; a script's buttons stay in the panel. A
+system notification shows the public text of a notification (`readNotificationText()`, scope
+`public`) and never its private text, also with a protected session open, so that nothing private
+stays in the system's history after a crash; a sensitive notification adds a hint to open Trilium.
+On Linux the body is escaped, as Electron passes it to a server that reads `body-markup`. It shows
+the buttons of any handler that a window reports, a script's included; `canRunHandler()` keeps a
+built-in handler to Trilium's own notifications, and an action without a caption gets no button. A
 progress shows as a bar on Windows and as a line of the text elsewhere. Windows, GNOME and KDE
 show the banner of a notification that shows again, so there a change of the progress alone does
 not show it again (`isProgressFollowed()`). The channel follows the feed from its connection to

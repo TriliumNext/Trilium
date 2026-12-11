@@ -50,7 +50,7 @@ export const RATE_LIMIT = 5;
 export const THROTTLE_MS = 3000;
 /** The system notifications that the channel keeps at most. The oldest closes beyond them. */
 export const RECORD_LIMIT = 20;
-/** What the value `default` of the option means: off, since no text of a notification shows. */
+/** What the value `default` of the option means. */
 const IS_ON_BY_DEFAULT = false;
 const MAX_HANDLER_NAMES = 50;
 const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
@@ -514,9 +514,11 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 takeRevision(record, presentation, this.isProgressCompared);
                 continue;
             }
-            // A notification that became sensitive closes now: the icon of its note identifies it.
+            // A notification that became sensitive closes now: the icon and the title of its note
+            // identify it.
             if (presentation.isSensitive
-                && !isSameIcon(record.presentation.icon, presentation.icon)) {
+                && (!isSameIcon(record.presentation.icon, presentation.icon)
+                    || record.presentation.title !== presentation.title)) {
                 this.hide(record);
             }
             this.scheduleRefresh(record, target, 0);
@@ -873,6 +875,7 @@ function findNote(
     return {
         icon: note.getIcon(),
         color: note.getLabelValue("color")?.trim() || undefined,
+        title: note.title,
         isProtected: !!note.isProtected
     };
 }
