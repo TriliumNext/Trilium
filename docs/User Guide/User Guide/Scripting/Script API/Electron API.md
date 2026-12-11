@@ -877,6 +877,7 @@ The picture of an icon that the main process asks a window to draw for a system 
 | `requestId` | `string` |
 | `iconClass` | `string`  <br>The classes of the icon, such as `bx bx-alarm`. |
 | `color` | `string`  <br>The color of the disc behind the glyph, as a CSS color. |
+| `isNoteColor`  <br>_optional_ | `boolean`  <br>Whether `color` is the color of a note. The disc and the glyph then take its hue, with the saturation and the lightness of a note's icon in the light TriliumNext theme. |
 | `size` | `number`  <br>The width and the height of the picture, in pixels. |
 
 ### <a id="type-SystemNotificationStatus"></a>`SystemNotificationStatus`

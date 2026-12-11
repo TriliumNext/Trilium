@@ -821,7 +821,7 @@ describe("DesktopNotificationChannel", () => {
     });
 
     describe("icons", () => {
-        const STAR = { iconClass: "tn-icon bx bx-star", color: "#2f855a" };
+        const STAR = { iconClass: "tn-icon bx bx-star", color: "#2f855a", isNoteColor: true };
         const BELL = { iconClass: "bx bx-bell", color: NEUTRAL_ICON_COLOR };
 
         /** A shown notification about a note whose icon is in the cache, with the bell. */

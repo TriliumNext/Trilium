@@ -25,6 +25,8 @@ export interface PresentedIcon {
     iconClass: string;
     /** The color of the disc, as a CSS color. */
     color: string;
+    /** Whether `color` is the color of a note, which the window that draws the icon adjusts. */
+    isNoteColor?: boolean;
 }
 
 /** What the presentation of a notification reads of the note that the notification refers to. */
@@ -210,7 +212,8 @@ export function isSamePresentation(
 
 /** Whether two icons show the same glyph on the same disc. */
 export function isSameIcon(a: PresentedIcon | undefined, b: PresentedIcon | undefined) {
-    return a?.iconClass === b?.iconClass && a?.color === b?.color;
+    return a?.iconClass === b?.iconClass && a?.color === b?.color
+        && a?.isNoteColor === b?.isNoteColor;
 }
 
 /**
@@ -348,10 +351,10 @@ function getIcon(
     if (isSensitive) {
         return { iconClass: categoryIcon, color };
     }
-    return {
-        iconClass: notification.icon ?? note?.icon ?? categoryIcon,
-        color: note?.color ?? color
-    };
+    const iconClass = notification.icon ?? note?.icon ?? categoryIcon;
+    return note?.color
+        ? { iconClass, color: note.color, isNoteColor: true }
+        : { iconClass, color };
 }
 
 /** A progress from 0 to 1 in whole percent, or -1 for a negative one, which has no known end. */

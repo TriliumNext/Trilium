@@ -134,9 +134,9 @@ describe("presentation", () => {
         const iconOf = (shown: TriliumNotification, of: PresentedNote | null) =>
             presentNotification(shown, hasEveryHandler, of).icon;
         expect(iconOf(notification({ icon: "bx bx-cog" }), NOTE))
-            .toEqual({ iconClass: "bx bx-cog", color: "#2f855a" });
+            .toEqual({ iconClass: "bx bx-cog", color: "#2f855a", isNoteColor: true });
         expect(iconOf(notification(), NOTE))
-            .toEqual({ iconClass: "tn-icon bx bx-star", color: "#2f855a" });
+            .toEqual({ iconClass: "tn-icon bx bx-star", color: "#2f855a", isNoteColor: true });
         expect(iconOf(notification(), { ...NOTE, color: undefined }))
             .toEqual({ iconClass: "tn-icon bx bx-star", color: NEUTRAL_ICON_COLOR });
         expect(iconOf(notification({ category: "security" }), null))
@@ -209,6 +209,7 @@ describe("presentation", () => {
             expect(isSame({ ...a, icon: { ...icon } })).toBe(true);
             expect(isSame({ ...a, icon: { ...icon, iconClass: "bx bx-cog" } })).toBe(false);
             expect(isSame({ ...a, icon: { ...icon, color: "red" } })).toBe(false);
+            expect(isSame({ ...a, icon: { ...icon, isNoteColor: true } })).toBe(false);
             expect(isSame({ ...a, icon: undefined })).toBe(false);
             expect(isSame({ ...a, isSensitive: true })).toBe(true);
             expect(isSameIcon(undefined, undefined)).toBe(true);

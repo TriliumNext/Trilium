@@ -151,10 +151,12 @@ export class NotificationIcons {
         return window?.webContents ?? null;
     }
 
-    private ask(webContents: WebContents, { iconClass, color }: PresentedIcon) {
+    private ask(webContents: WebContents, { iconClass, color, isNoteColor }: PresentedIcon) {
         this.requestCount++;
         const requestId = `icon-${this.requestCount}`;
-        const request: NotificationIconRequest = { requestId, iconClass, color, size: ICON_SIZE };
+        const request: NotificationIconRequest = {
+            requestId, iconClass, color, ...isNoteColor ? { isNoteColor } : {}, size: ICON_SIZE
+        };
         return new Promise<Answer>((resolve) => {
             const pending: PendingRequest = { requestId, webContentsId: webContents.id, resolve };
             pending.timer = setTimeout(() => this.settle(pending, null), ICON_WAIT_MS);
@@ -234,8 +236,8 @@ async function emptyFolder(folder: string) {
 }
 
 /** The key of an icon in the cache. */
-function getKey({ iconClass, color }: PresentedIcon) {
-    return JSON.stringify([ iconClass, color ]);
+function getKey({ iconClass, color, isNoteColor }: PresentedIcon) {
+    return JSON.stringify([ iconClass, color, isNoteColor === true ]);
 }
 
 function hashKey(key: string) {

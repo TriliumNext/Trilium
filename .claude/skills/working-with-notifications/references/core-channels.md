@@ -23,7 +23,10 @@ show the banner of a notification that shows again, so there a change of the pro
 not show it again (`isProgressFollowed()`). The channel follows the feed from its connection to
 its end, also with its option off, and shows the feed's progress, transient notifications
 included, on the taskbar of each window (the Dock on macOS). Its icon is the glyph of the
-notification's own icon, its note's or its category's, on a disc in the note's `#color`; a
+notification's own icon, its note's or its category's, on a disc in the note's `#color`. The
+window draws a note's color (`isNoteColor`) as a note's icon in the light TriliumNext theme, with
+the HSL values of `--note-icon-custom-*` on its hue, or the theme's plain icon colors for a gray
+(`getIconColors()` of the companion); the main process tracks no light or dark theme. A
 sensitive notification, or one about a protected note, gets its category's icon without the
 color, and one that becomes sensitive while it shows is closed at once. A window draws the
 picture at the main process's request; the main process waits 400 ms for it, checks and caches
