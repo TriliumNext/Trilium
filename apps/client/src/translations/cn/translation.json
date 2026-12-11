@@ -5765,7 +5765,7 @@
     "reminder_default_snooze_description": "提醒未自行设置时，「稍后提醒」提供的延后时长，例如 10m 或 1h 30m。",
     "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。",
     "system_notifications": "系统通知",
-    "system_notifications_description": "把提示显示为系统通知，即使 Trilium 在托盘中也会显示。系统通知只显示通知的类别，从不显示其文本。",
+    "system_notifications_description": "将提醒显示为系统通知，即使 Trilium 处于托盘状态时也是如此。关于受保护笔记的通知仅显示其公开文本。",
     "test_system_notification": "显示测试通知",
     "system_notifications_unavailable_platform": "macOS 上不支持系统通知。",
     "system_notifications_unavailable_portable": "便携版无法显示系统通知。",
