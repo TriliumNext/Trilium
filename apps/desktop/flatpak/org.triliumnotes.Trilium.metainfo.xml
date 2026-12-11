@@ -82,6 +82,15 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.108.1" date="2026-12-11">
+      <description>
+        <p>This is a maintenance release of 0.108, mostly for the mobile app that 0.108.0 introduced. The app now sets up sync with a server password that contains accented letters, a note created inside a protected note on a phone is protected as well, and repairing a sync mismatch from a phone can no longer erase large files on the sync server.</p>
+        <p>It also fixes two security issues of limited reach, in shared notes and in safe import. Updating is recommended for an instance that shares notes or imports archives from others.</p>
+        <p>The other fixes cover a server that crashed at startup when unpacked over an older installation, Docker containers that opened an empty document after an upgrade, and freezes in the tree, in revisions and in collections. Devices on 0.108.0 keep syncing with this version, so they can be updated in any order.</p>
+        <p>Also in this release: 12 bug fixes.</p>
+      </description>
+      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.108.1</url>
+    </release>
     <release version="0.108.0" date="2026-11-29">
       <description>
         <p>Trilium can now be written in by hand. Handwriting notes, in beta, take a pen on a tablet or a drawing tablet, on ruled, grid or dotted paper, and can hold photos and PDFs to write over. OneNote pages with ink, RNote and Xournal++ documents are imported as handwriting notes.</p>
@@ -123,12 +132,6 @@
         </ul>
       </description>
       <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.106.0</url>
-    </release>
-    <release version="0.105.0" date="2026-08-19">
-      <description>
-        <p>The release that makes Trilium lighter, more visual and easier to organise: images shrink themselves, attributes get a home of their own, and your backups can finally be restored.</p>
-      </description>
-      <url type="details">https://github.com/TriliumNext/Trilium/releases/tag/v0.105.0</url>
     </release>
   </releases>
   <provides>
