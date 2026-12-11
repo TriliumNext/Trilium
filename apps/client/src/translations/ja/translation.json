@@ -3560,7 +3560,9 @@
       "create_event_reminder": "イベントのリマインダーを作成",
       "delete_reminder": "リマインダーを削除",
       "snooze_reminder": "リマインダーをスヌーズ",
-      "dismiss_reminder": "リマインダーを解除"
+      "dismiss_reminder": "リマインダーを解除",
+      "read_note_data": "構造化ノートデータの読み取り",
+      "edit_note_data": "構造化ノートデータの編集"
     },
     "base_url": "ベース URL",
     "base_url_description": "（任意）。プロキシやゲートウェイ経由で同じ API に接続します。モデルを自前で実行したい場合は、代わりに Ollama または LM Studio のプロバイダーを追加してください。",
@@ -5731,7 +5733,7 @@
   "notification_settings": {
     "alerts_title": "アラート",
     "sound": "通知音",
-    "sound_description": "すべてのデバイスで、通知トーストが表示される際に音を鳴らします。特定のデバイスのみ消音にするには、通知パネルで サイレント を有効にしてください。",
+    "sound_description": "すべてのデバイスで、通知のアラート時に音を鳴らします。特定のデバイスのみ消音にするには、通知パネルで サイレント を有効にしてください。",
     "custom_sound": "カスタム通知音",
     "custom_sound_description": "デフォルトの通知音の代わりに再生される、{{size}} 以下の MP3、OGG、または WAV ファイル。",
     "browse": "参照...",
@@ -5761,7 +5763,18 @@
     "reminder_all_day_time_invalid": "時刻を入力してください。",
     "reminder_default_snooze": "デフォルトのスヌーズ時間",
     "reminder_default_snooze_description": "リマインダーにスヌーズ時間が設定されていない場合に適用される遅延時間です（例: 10m、1h 30m）。",
-    "reminder_default_snooze_invalid": "10m、1h 30m、1d などの形式で遅延時間を入力してください。"
+    "reminder_default_snooze_invalid": "10m、1h 30m、1d などの形式で遅延時間を入力してください。",
+    "system_notifications": "システム通知",
+    "system_notifications_description": "Trilium がトレイに格納されている間も含め、アラートをシステム通知として表示します。通知のカテゴリのみが表示され、本文は表示されません。",
+    "test_system_notification": "テスト通知を表示",
+    "system_notifications_unavailable_platform": "macOS ではシステム通知を利用できません。",
+    "system_notifications_unavailable_portable": "ポータブル版ではシステム通知を表示できません。",
+    "system_notifications_unavailable_not-installed": "システム通知を表示できるのは、インストール版の Trilium のみです。",
+    "system_notifications_unavailable_flatpak": "Flatpak 版ではシステム通知を表示できません。",
+    "system_notifications_unavailable_unsupported": "このシステムでは通知を表示できません。",
+    "system_notifications_failure_refused": "前回の通知がシステムに拒否されたため、しばらくの間アラートは Trilium 内に表示されます。システム設定で Trilium の通知が有効になっているか確認してください。",
+    "system_notifications_failure_no-answer": "前回の通知にシステムが応答しなかったため、しばらくの間アラートは Trilium 内に表示されます。",
+    "system_notifications_failure_error": "前回の通知を表示できなかったため、しばらくの間アラートは Trilium 内に表示されます。"
   },
   "notification_channels": {
     "title": "チャネル",
