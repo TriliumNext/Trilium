@@ -13,7 +13,7 @@ import type {
 } from "@triliumnext/commons";
 import Color, { type ColorInstance } from "color";
 
-import { parseColor } from "./css_class_manager.js";
+import { getHue, parseColor } from "./css_class_manager.js";
 import { t } from "./i18n.js";
 import {
     type FrontendNotificationPort, registerCoreChannel
@@ -27,6 +27,12 @@ export const HANDLER_WAIT_MS = 10_000;
 const MAX_HANDLER_NAMES = 50;
 const WHITE = Color("#ffffff");
 const BLACK = Color("#000000");
+/** `--note-icon-custom-background-color` of `theme-next-light.css`, on the hue of the note. */
+const NOTE_DISC = { saturation: 44.5, lightness: 43.1 };
+/** `--note-icon-custom-color` of `theme-next-light.css`, on the hue of the note. */
+const NOTE_GLYPH = { saturation: 91.3, lightness: 91 };
+/** `--note-icon-background-color` and `--note-icon-color` of `theme-next-light.css`. */
+const PLAIN_NOTE_ICON = { background: "#4F4F4F", color: "#FFFFFF" };
 
 /** Registers the companion of this window, in the desktop application only. */
 export function startDesktopNotifications() {
@@ -110,16 +116,37 @@ async function sendIcon(api: ElectronNotificationsApi, request: NotificationIcon
 }
 
 /** The glyph on a disc of the color. It waits for no frame: a hidden window gets none. */
-async function drawIcon({ iconClass, color, size }: NotificationIconRequest) {
-    const disc = parseColor(color);
-    if (!disc) {
+async function drawIcon({ iconClass, color, isNoteColor, size }: NotificationIconRequest) {
+    const colors = getIconColors(color, isNoteColor === true);
+    if (!colors) {
         return null;
     }
 
     const { renderIconImage } = await import("./icon_glyphs.js");
-    return renderIconImage(iconClass, {
-        size, scale: 1, background: disc.hex(), color: getGlyphColor(disc)
-    });
+    return renderIconImage(iconClass, { size, scale: 1, ...colors });
+}
+
+/**
+ * The colors of the disc and the glyph. A note's color gives the colors of a note's icon in the
+ * light TriliumNext theme. Any other color is the disc, under a white or black glyph.
+ */
+function getIconColors(color: string, isNoteColor: boolean) {
+    const disc = parseColor(color);
+    if (!disc) {
+        return null;
+    }
+    if (!isNoteColor) {
+        return { background: disc.hex(), color: getGlyphColor(disc) };
+    }
+
+    const hue = getHue(disc);
+    if (hue === undefined) {
+        return PLAIN_NOTE_ICON;
+    }
+    return {
+        background: Color.hsl(hue, NOTE_DISC.saturation, NOTE_DISC.lightness).hex(),
+        color: Color.hsl(hue, NOTE_GLYPH.saturation, NOTE_GLYPH.lightness).hex()
+    };
 }
 
 /** White or black, whichever contrasts more with the disc. */

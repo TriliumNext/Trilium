@@ -46,14 +46,14 @@ Reminders that came due while Trilium was closed don't show a toast each. A sing
 
 ## System notifications
 
-In the desktop application, new notifications can pop up as notifications of the operating system instead of toasts. These system notifications also appear while Trilium is minimized or hidden in the tray.
+In the desktop application, new notifications pop up as notifications of the operating system instead of toasts. These system notifications also appear while Trilium is minimized or hidden in the tray.
 
-To turn them on, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_ and turn on _System notifications_ in the _Alerts_ card. They are off by default. This setting applies only to the desktop application where you change it. To see what a system notification looks like, press the <span class="tn-icon bx bx-send"></span> button next to the switch. It shows a test notification, even while the switch is off.
+System notifications are on by default. To show toasts instead, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_ and turn off _System notifications_ in the _Alerts_ card. This setting applies only to the desktop application where you change it. To see what a system notification looks like, press the <span class="tn-icon bx bx-send"></span> button next to the switch. It shows a test notification, even while the switch is off.
 
-A system notification shows the category of the notification, such as _Reminder_ or _Security notice_, with a hint to open Trilium for the details. It never shows the title or the description of the notification, so none of your text can stay in the history of the operating system, even after a crash or a power cut.
+A system notification shows the title and the description of the notification. A notification about a [protected note](Notes/Protected%20Notes.md) shows only its public text, or its category such as _Reminder_, with a hint to open Trilium for the details. Its private details never appear in a system notification, even while the protected session is open, because the operating system keeps its notifications in a history that remains after a crash or a power cut.
 
 *   Clicking a system notification opens Trilium and works like clicking the notification in the list.
-*   A reminder keeps its _Snooze_ and _Dismiss_ buttons. Pressing one of them opens Trilium, which can then ask for more, for example how long to snooze. The buttons of notifications from scripts appear only in the list.
+*   A system notification has the buttons of the notification, such as _Snooze_ and _Dismiss_ of a reminder. Pressing one of them opens Trilium, which can then ask for more, for example how long to snooze.
 *   A system notification closes when you read or remove the notification in Trilium, also on another device.
 *   On Windows, a high-priority notification stays on the screen until you close it.
 *   _Silent_ pauses system notifications too, and _Sound alerts_ turns off their sound.

@@ -30,6 +30,7 @@ interface FakeWindow {
 
 /** A note of becca, as the channel reads it. */
 interface FakeNote {
+    title: string;
     isProtected: boolean;
     getIcon(): string;
     getLabelValue(name: string): string | null;
@@ -329,6 +330,7 @@ function fakeIcons() {
 /** Adds a note to becca. */
 function addNote(noteId: string, { color = "#2f855a", isProtected = false } = {}) {
     const note: FakeNote = {
+        title: "Title of the note",
         isProtected,
         getIcon: () => "tn-icon bx bx-star",
         getLabelValue: (name) => (name === "color" ? color : null)
@@ -441,16 +443,18 @@ describe("DesktopNotificationChannel", () => {
 
     describe("claims", () => {
         it("claims nothing while the option is off, and asks Electron nothing then", () => {
-            for (const value of [ "default", "off" ]) {
-                const { channel } = connect([], value);
-                expect(offer(channel, alertOf(notification()))).toBeNull();
-            }
+            const { channel } = connect([], "off");
+            expect(offer(channel, alertOf(notification()))).toBeNull();
             const unavailable = new DesktopNotificationChannel("platform", fakeRelay().relay,
                 fakeIcons().icons);
             h.options.systemNotifications = "on";
             unavailable.connect(fakePort().port);
             expect(offer(unavailable, alertOf(notification()))).toBeNull();
             expect(h.isSupported).not.toHaveBeenCalled();
+
+            const byDefault = connect([], "default");
+            expect(offer(byDefault.channel, alertOf(notification())))
+                .toEqual({ isShown: true, isSounded: false });
         });
 
         it("claims nothing where the system has no notifications, and asks Electron once", () => {
@@ -522,8 +526,8 @@ describe("DesktopNotificationChannel", () => {
             expect(h.natives).toHaveLength(0);
             await flush();
             expect(native().options).toEqual({
-                id: `${shown.notificationId}.1`, title: "Notification",
-                body: "Open Trilium to see the details.", silent: true
+                id: `${shown.notificationId}.1`, title: "Title of the notification", body: "",
+                silent: true
             });
             expect(native().show).toHaveBeenCalledTimes(1);
 
@@ -534,7 +538,7 @@ describe("DesktopNotificationChannel", () => {
             expect(spies.confirmAlert).toHaveBeenCalledExactlyOnceWith(shown.notificationId);
             expect(spies.releaseAlert).not.toHaveBeenCalled();
             expect(channel.getStatus()).toEqual({
-                unavailableReason: undefined, isOnByDefault: false, failure: undefined
+                unavailableReason: undefined, isOnByDefault: true, failure: undefined
             });
         });
 
@@ -819,7 +823,7 @@ describe("DesktopNotificationChannel", () => {
     });
 
     describe("icons", () => {
-        const STAR = { iconClass: "tn-icon bx bx-star", color: "#2f855a" };
+        const STAR = { iconClass: "tn-icon bx bx-star", color: "#2f855a", isNoteColor: true };
         const BELL = { iconClass: "bx bx-bell", color: NEUTRAL_ICON_COLOR };
 
         /** A shown notification about a note whose icon is in the cache, with the bell. */
@@ -958,23 +962,51 @@ describe("DesktopNotificationChannel", () => {
             expect(spies.releaseAlert).not.toHaveBeenCalled();
         });
 
-        it("closes no notification at once that becomes sensitive with the icon of its category",
-            async () => {
-                const shown = card();
-                const { channel, setFeed } = connect([ shown ]);
-                offer(channel, alertOf(shown));
-                await flush();
-                showNative();
-                // A sensitive notification without private text from its producer has no captions.
-                setFeed([ { ...shown, sensitive: true, revision: "r2", actions: [
-                    { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
-                expect(native().close).not.toHaveBeenCalled();
-                vi.advanceTimersByTime(THROTTLE_MS);
-                await flush();
-                expect(native(1).options.actions).toBeUndefined();
-                showNative(native(1));
-                expect(native(0).close).toHaveBeenCalledTimes(1);
+        it("closes a shown notification at once when it becomes sensitive and loses the title "
+            + "of its note", async () => {
+            addNote("note1", { color: "" });
+            const shown = notification({ noteId: "note1", title: undefined, icon: "bx bx-bell" });
+            const { channel, icons, setFeed } = connect([ shown ]);
+            icons.put(BELL);
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(native().options.title).toBe("Title of the note");
+            showNative();
+            setFeed([ { ...shown, sensitive: true, revision: "r2" } ]);
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            expect(native(1).options).toMatchObject({
+                title: "Notification", body: "Open Trilium to see the details."
             });
+        });
+
+        it("closes a notification at once when it becomes sensitive with the same title and "
+            + "icon, and after the throttle when its public text changes", async () => {
+            const shown = card({ description: "Private details" });
+            const { channel, setFeed } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(native().options.body).toBe("Private details");
+            showNative();
+            // Protecting the note moves the description and the captions to the private text.
+            setFeed([ { ...shown, sensitive: true, revision: "r2", description: undefined,
+                actions: [ { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
+            expect(native(1).options).toMatchObject({
+                title: native(0).options.title, body: "Open Trilium to see the details."
+            });
+            expect(native(1).options.actions).toBeUndefined();
+            showNative(native(1));
+
+            setFeed([ { ...shown, sensitive: true, revision: "r3", description: undefined,
+                title: "Other", actions: [] } ]);
+            expect(native(1).close).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
+            expect(native(2).options.title).toBe("Other");
+        });
 
         it("shows a notification whose icon changes again under the throttle", async () => {
             const { note, shown, setFeed, icons } = await showAboutNote();
@@ -1114,7 +1146,7 @@ describe("DesktopNotificationChannel", () => {
             const linux = connect([ shown ]);
             offer(linux.channel, alertOf(shown));
             await flush();
-            expect(native().options.body).toBe("Open Trilium to see the details.\n45% complete");
+            expect(native().options.body).toBe("45% complete");
 
             Object.defineProperty(process, "platform", { value: "win32", configurable: true });
             const windows = connect([ shown ]);
@@ -1204,9 +1236,7 @@ describe("DesktopNotificationChannel", () => {
                 vi.advanceTimersByTime(THROTTLE_MS);
                 await flush();
                 expect(h.natives).toHaveLength(2);
-                expect(native().options).toMatchObject({
-                    body: "Open Trilium to see the details.\nIn progress", silent: true
-                });
+                expect(native().options).toMatchObject({ body: "In progress", silent: true });
             });
 
         it("shows the progress of the feed on the taskbar of each window of the application",
@@ -1366,19 +1396,22 @@ describe("DesktopNotificationChannel", () => {
             });
         });
 
-        it("shows no button of a script, which a click still runs in a window", async () => {
-            const scripted = notification({ handler: "my-handler",
-                actions: [ { id: "go", caption: "Go" } ] });
-            const { channel, relay, setHandlers } = connect([ scripted ]);
-            setHandlers([ "my-handler" ]);
-            offer(channel, alertOf(scripted));
-            await flush();
-            expect(native().options.actions).toBeUndefined();
-            showNative();
-            native().emit("click");
-            expect(relay.relay).toHaveBeenCalledExactlyOnceWith(
-                { target: target(scripted), handler: "my-handler" });
-        });
+        it("shows the buttons of a script whose handler a window runs, and passes a press of one",
+            async () => {
+                const scripted = notification({ handler: "my-handler",
+                    actions: [ { id: "go", caption: "Go" } ] });
+                const { channel, relay, setHandlers } = connect([ scripted ]);
+                setHandlers([ "my-handler" ]);
+                offer(channel, alertOf(scripted));
+                await flush();
+                expect(native().options.actions).toEqual([ { type: "button", text: "Go" } ]);
+                showNative();
+                native().emit("action", { actionIndex: 0 }, 0);
+                expect(relay.relay).toHaveBeenCalledExactlyOnceWith({
+                    target: target(scripted), handler: "my-handler",
+                    action: { index: 0, id: "go", revision: "r1" }
+                });
+            });
 
         it("adds and removes the buttons as windows report the handler, with no change of the feed",
             async () => {
@@ -1531,7 +1564,7 @@ describe("DesktopNotificationChannel", () => {
         }
 
         it("handles activations once a companion listens, on Windows only", () => {
-            const { channel, setHandlers } = connect([], "default");
+            const { channel, setHandlers } = connect([], "off");
             setHandlers([ "trilium:reminders" ]);
             expect(h.handleActivation).not.toHaveBeenCalled();
             h.options.systemNotifications = "on";
@@ -1744,7 +1777,7 @@ describe("DesktopNotificationChannel", () => {
     describe("option, status and test", () => {
         it("closes every system notification when the option turns off", async () => {
             const [ shown, inFlight ] = [ notification(), notification() ];
-            const { channel, spies } = connect([ shown, inFlight ], "default");
+            const { channel, spies } = connect([ shown, inFlight ], "off");
             expect(h.isSupported).not.toHaveBeenCalled();
             h.options.systemNotifications = "on";
             channel.onOptionChanged();
@@ -1778,9 +1811,9 @@ describe("DesktopNotificationChannel", () => {
         it("tells the settings why the surface is unavailable", () => {
             expect(new DesktopNotificationChannel("portable", fakeRelay().relay,
                 fakeIcons().icons).getStatus())
-                .toEqual({ unavailableReason: "portable", isOnByDefault: false,
+                .toEqual({ unavailableReason: "portable", isOnByDefault: true,
                     failure: undefined });
-            const { channel } = connect([], "default");
+            const { channel } = connect([], "off");
             expect(channel.getStatus().unavailableReason).toBeUndefined();
             expect(h.isSupported).not.toHaveBeenCalled();
         });
@@ -1954,7 +1987,7 @@ describe("setupSystemNotifications", () => {
         setupSystemNotifications();
 
         expect(h.ipcHandle.get("notification-surface-status")?.()).toMatchObject(
-            { isOnByDefault: false });
+            { isOnByDefault: true });
         await expect(h.ipcHandle.get("notification-surface-test")?.()).resolves.toBe("busy");
 
         h.appOn.get("before-quit")?.();

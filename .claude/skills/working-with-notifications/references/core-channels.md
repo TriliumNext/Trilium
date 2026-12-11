@@ -12,15 +12,21 @@ window), `trilium:etapi` (ETAPI's list, its long poll, marks and dismissals), an
 main process. Its companion `trilium:desktop-companion` runs in each window: it reports the
 handlers of the window, runs the clicks and the buttons that the main process passes to it, and
 draws the icons that the main process asks for. The
-system notification shows no text of a notification, only the title of its category and a hint, so
-that nothing private stays in the system's history after a crash. It shows the buttons of a
-built-in handler alone, whose captions are Trilium's own; a script's buttons stay in the panel. A
+system notification shows the public text of a notification (`readNotificationText()`, scope
+`public`) and never its private text, also with a protected session open, so that nothing private
+stays in the system's history after a crash; a sensitive notification adds a hint to open Trilium.
+On Linux the body is escaped, as Electron passes it to a server that reads `body-markup`. It shows
+the buttons of any handler that a window reports, a script's included; `canRunHandler()` keeps a
+built-in handler to Trilium's own notifications, and an action without a caption gets no button. A
 progress shows as a bar on Windows and as a line of the text elsewhere. Windows, GNOME and KDE
 show the banner of a notification that shows again, so there a change of the progress alone does
 not show it again (`isProgressFollowed()`). The channel follows the feed from its connection to
 its end, also with its option off, and shows the feed's progress, transient notifications
 included, on the taskbar of each window (the Dock on macOS). Its icon is the glyph of the
-notification's own icon, its note's or its category's, on a disc in the note's `#color`; a
+notification's own icon, its note's or its category's, on a disc in the note's `#color`. The
+window draws a note's color (`isNoteColor`) as a note's icon in the light TriliumNext theme, with
+the HSL values of `--note-icon-custom-*` on its hue, or the theme's plain icon colors for a gray
+(`getIconColors()` of the companion); the main process tracks no light or dark theme. A
 sensitive notification, or one about a protected note, gets its category's icon without the
 color, and one that becomes sensitive while it shows is closed at once. A window draws the
 picture at the main process's request; the main process waits 400 ms for it, checks and caches

@@ -962,6 +962,11 @@ export interface NotificationIconRequest {
     iconClass: string;
     /** The color of the disc behind the glyph, as a CSS color. */
     color: string;
+    /**
+     * Whether `color` is the color of a note. The disc and the glyph then take its hue, with the
+     * saturation and the lightness of a note's icon in the light TriliumNext theme.
+     */
+    isNoteColor?: boolean;
     /** The width and the height of the picture, in pixels. */
     size: number;
 }

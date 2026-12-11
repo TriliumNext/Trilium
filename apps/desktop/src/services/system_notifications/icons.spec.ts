@@ -102,13 +102,17 @@ describe("NotificationIcons", () => {
         const first = icons.load(STAR);
         const second = icons.load({ ...STAR });
         expect(icons.load({ ...STAR, color: "red" })).not.toBe(first);
+        expect(icons.load({ ...STAR, isNoteColor: true })).not.toBe(first);
         expect(second).toBe(first);
         expect(hidden.webContents.send).not.toHaveBeenCalled();
         expect(minimized.webContents.send).not.toHaveBeenCalled();
-        expect(shown.webContents.send).toHaveBeenCalledTimes(2);
+        expect(shown.webContents.send).toHaveBeenCalledTimes(3);
         const request = requestOf(shown, 0);
-        expect(request).toEqual({
+        expect(request).toStrictEqual({
             requestId: expect.any(String), ...STAR, size: ICON_SIZE
+        });
+        expect(requestOf(shown, 2)).toEqual({
+            requestId: expect.any(String), ...STAR, isNoteColor: true, size: ICON_SIZE
         });
 
         icons.receive(3, request.requestId, pngUrl());
@@ -117,9 +121,10 @@ describe("NotificationIcons", () => {
         expect(picture?.image.isEmpty()).toBe(false);
         expect(picture?.fileUrl).toBeUndefined();
         expect(icons.get({ ...STAR, iconClass: "bx bx-cog" })).toBeNull();
+        expect(icons.get({ ...STAR, isNoteColor: true })).toBeNull();
 
         await icons.load(STAR);
-        expect(shown.webContents.send).toHaveBeenCalledTimes(2);
+        expect(shown.webContents.send).toHaveBeenCalledTimes(3);
         expect(h.log.info).not.toHaveBeenCalled();
     });
 

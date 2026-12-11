@@ -2,14 +2,14 @@
  * @module
  *
  * What a system notification shows, and the options of `electron.Notification` that show it. A
- * system notification shows no text of a notification: the title of its category with a hint and
- * the percentage of its progress, or the number of the reminders that wait. Only a built-in handler
- * adds buttons, with Trilium's own captions. Its icon is a glyph on a disc in the color of its
- * note.
+ * system notification shows the public text of a notification and its progress, or the number of
+ * the reminders that wait. It never shows private text: a sensitive notification shows a hint to
+ * open Trilium in its place. A handler that a window runs adds buttons. Its icon is a glyph on a
+ * disc in the color of its note.
  */
 import type { NotificationCategory, TriliumNotification } from "@triliumnext/commons";
-import { canRunHandler } from "@triliumnext/commons";
-import { isReservedName, isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
+import { canRunHandler, readNotificationText } from "@triliumnext/commons";
+import { isToken } from "@triliumnext/commons/src/lib/notification_rules.js";
 import {
     getCategoryIcon, NOTIFICATION_CATEGORIES
 } from "@triliumnext/commons/src/lib/notifications.js";
@@ -25,6 +25,8 @@ export interface PresentedIcon {
     iconClass: string;
     /** The color of the disc, as a CSS color. */
     color: string;
+    /** Whether `color` is the color of a note, which the window that draws the icon adjusts. */
+    isNoteColor?: boolean;
 }
 
 /** What the presentation of a notification reads of the note that the notification refers to. */
@@ -33,6 +35,8 @@ export interface PresentedNote {
     icon: string;
     /** The value of the note's `#color` label. */
     color?: string;
+    /** The title of the note, which shows only for a plain note. */
+    title?: string;
     isProtected: boolean;
 }
 
@@ -53,6 +57,8 @@ export interface Presentation {
     buttons: PresentedButton[];
     /** The progress in whole percent from 0 to 100, or -1 for a progress without a known end. */
     progress?: number;
+    /** The label of the progress, from the producer. */
+    progressLabel?: string;
     /** The icon. Without one, the system shows the icon of the application. */
     icon?: PresentedIcon;
     /**
@@ -89,7 +95,8 @@ export interface ToastActivation {
 
 /** The fields of a notification that its presentation reads. */
 export type PresentedNotification = Pick<TriliumNotification, "id" | "producer" | "handler"
-    | "actions" | "revision" | "category" | "attentionLevel" | "progress" | "icon" | "sensitive">;
+    | "actions" | "revision" | "category" | "attentionLevel" | "progress" | "progressLabel"
+    | "icon" | "sensitive" | "title" | "description">;
 
 /** The disc of an icon whose note has no color. */
 export const NEUTRAL_ICON_COLOR = "#6c757d";
@@ -107,8 +114,8 @@ const NATIVE_ID = /^(.+)\.(\d{1,9})$/;
 const DIGEST = /^[0-9a-f]{16}$/;
 
 /**
- * A stored notification: the title of its category, a hint, its progress and its icon. A `high` one
- * stays on screen.
+ * A stored notification: its public text, its progress and its icon. A sensitive notification adds
+ * a hint to open Trilium. A `high` one stays on screen.
  *
  * @param hasHandler whether a window can run the handler of that name, which adds the buttons.
  * @param note the note that the notification refers to, or `null` when there is none.
@@ -118,14 +125,22 @@ export function presentNotification(
     hasHandler: (name: string) => boolean,
     note: PresentedNote | null
 ): Presentation {
-    const { handler } = notification;
+    const { handler, progress, progressLabel } = notification;
     const isSensitive = notification.sensitive === true || note?.isProtected === true;
+    const { title, description, isPrivateTextHidden } = readNotificationText(notification, {
+        scope: "public",
+        noteTitle: note?.title,
+        isNoteProtected: note?.isProtected,
+        categoryTitle: getCategoryTitle(notification.category)
+    });
+    const hint = isPrivateTextHidden ? t("notifications.system-hint") : undefined;
     return {
-        title: getCategoryTitle(notification.category),
-        body: t("notifications.system-hint"),
+        title,
+        body: joinLines([ description, hint ]),
         isPersistent: notification.attentionLevel === "high",
         buttons: handler && hasHandler(handler) ? getButtons(notification) : [],
-        progress: toPercentage(notification.progress),
+        progress: toPercentage(progress),
+        ...progress !== undefined && progressLabel ? { progressLabel } : {},
         icon: getIcon(notification, note, isSensitive),
         isSensitive,
         revision: notification.revision
@@ -161,11 +176,11 @@ export function presentTest(): Presentation {
 }
 
 /**
- * The buttons of a notification whose built-in handler can run for it: each action that has a
- * caption. The buttons of a script stay in the panel, as their captions are text of the script.
+ * The buttons of a notification whose handler can run for it: each action that has a caption. A
+ * built-in handler runs only for a notification of Trilium itself.
  */
 export function getButtons(notification: PresentedNotification): PresentedButton[] {
-    if (!isReservedName(notification.handler) || !canRunHandler(notification)) {
+    if (!canRunHandler(notification)) {
         return [];
     }
 
@@ -189,13 +204,16 @@ export function isSamePresentation(
     isProgressCompared: boolean
 ) {
     return a.title === b.title && a.body === b.body && a.isPersistent === b.isPersistent
-        && (!isProgressCompared || a.progress === b.progress) && isSameIcon(a.icon, b.icon)
+        && (!isProgressCompared
+            || (a.progress === b.progress && a.progressLabel === b.progressLabel))
+        && isSameIcon(a.icon, b.icon)
         && getButtonsDigest(a.buttons) === getButtonsDigest(b.buttons);
 }
 
 /** Whether two icons show the same glyph on the same disc. */
 export function isSameIcon(a: PresentedIcon | undefined, b: PresentedIcon | undefined) {
-    return a?.iconClass === b?.iconClass && a?.color === b?.color;
+    return a?.iconClass === b?.iconClass && a?.color === b?.color
+        && a?.isNoteColor === b?.isNoteColor;
 }
 
 /**
@@ -229,11 +247,14 @@ export function toNativeOptions(
         };
     }
 
-    const { title, body, buttons, progress } = presentation;
+    const { title, body, buttons, progress, progressLabel } = presentation;
     const actions = buttons.map(({ caption }) => ({ type: "button" as const, text: caption }));
+    const text = progress === undefined
+        ? body
+        : joinLines([ body, progressLabel, getProgressLine(progress) ]);
     return {
         id: nativeId, title, silent: isSilent,
-        body: progress === undefined ? body : `${body}\n${getProgressLine(progress)}`,
+        body: platform === "linux" ? escapeMarkup(text) : text,
         ...picture ? { icon: picture.image } : {},
         ...actions.length > 0 ? { actions } : {}
     };
@@ -248,7 +269,7 @@ export function toNativeOptions(
  *        application.
  */
 export function buildToastXml(
-    { title, body, isPersistent, buttons, progress }: Presentation,
+    { title, body, isPersistent, buttons, progress, progressLabel }: Presentation,
     nativeId: string,
     isSilent: boolean,
     iconUrl?: string
@@ -264,12 +285,13 @@ export function buildToastXml(
     const scenario = isPersistent ? " scenario=\"reminder\"" : "";
     const actionsXml = actions.length > 0 ? `<actions>${actions.join("")}</actions>` : "";
     const audio = isSilent ? "<audio silent=\"true\"/>" : "";
-    const progressXml = progress === undefined ? "" : buildProgressXml(progress);
+    const progressXml = progress === undefined ? "" : buildProgressXml(progress, progressLabel);
     const image = iconUrl === undefined ? "" : "<image placement=\"appLogoOverride\" "
         + `hint-crop="none" src="${escapeXml(iconUrl)}"/>`;
+    const bodyXml = body ? `<text>${escapeXml(body)}</text>` : "";
     return `<toast launch="${escapeXml(`type=click&tag=${nativeId}`)}"${scenario}>`
         + `<visual><binding template="ToastGeneric">${image}`
-        + `<text>${escapeXml(title)}</text><text>${escapeXml(body)}</text>${progressXml}`
+        + `<text>${escapeXml(title)}</text>${bodyXml}${progressXml}`
         + `</binding></visual>${actionsXml}${audio}</toast>`;
 }
 
@@ -329,10 +351,10 @@ function getIcon(
     if (isSensitive) {
         return { iconClass: categoryIcon, color };
     }
-    return {
-        iconClass: notification.icon ?? note?.icon ?? categoryIcon,
-        color: note?.color ?? color
-    };
+    const iconClass = notification.icon ?? note?.icon ?? categoryIcon;
+    return note?.color
+        ? { iconClass, color: note.color, isNoteColor: true }
+        : { iconClass, color };
 }
 
 /** A progress from 0 to 1 in whole percent, or -1 for a negative one, which has no known end. */
@@ -350,9 +372,22 @@ function getProgressLine(progress: number) {
         : t("notifications.system-progress", { percentage: progress });
 }
 
-/** The progress bar of a toast. Windows writes the percentage beside the bar. */
-function buildProgressXml(progress: number) {
+/** The progress bar of a toast, with the label under it. Windows writes the percentage beside it. */
+function buildProgressXml(progress: number, label: string | undefined) {
     const value = progress < 0 ? "indeterminate" : String(progress / 100);
-    const status = escapeXml(t("notifications.system-in-progress"));
+    const status = escapeXml(label ?? t("notifications.system-in-progress"));
     return `<progress value="${value}" status="${status}"/>`;
+}
+
+/** The lines that have text, one under the other. */
+function joinLines(lines: (string | undefined)[]) {
+    return lines.filter(Boolean).join("\n");
+}
+
+/**
+ * Escapes the body of a Linux notification: a server with the capability `body-markup` reads it as
+ * markup, and Electron passes it as it is.
+ */
+function escapeMarkup(value: string) {
+    return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }

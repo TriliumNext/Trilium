@@ -338,6 +338,25 @@ describe("desktop_notifications", () => {
                     "16px trilium-icon-pack-mdi", GLYPH);
             });
 
+        it("draws a note's color as a note's icon in the light TriliumNext theme", async () => {
+            const { api, requestIcon } = fakeApi();
+            answerWithStyles({ "bx bx-star": { content: `"${GLYPH}"`, fontFamily: "boxicons" } });
+            const { drawn } = answerWithCanvas();
+            startDesktopNotifications();
+            const drawnFor = async (color: string, isNoteColor?: boolean) => {
+                const count = api.sendIcon.mock.calls.length + 1;
+                requestIcon({ requestId: `icon-${count}`, iconClass: "bx bx-star", color,
+                    ...isNoteColor === undefined ? {} : { isNoteColor }, size: 128 });
+                await vi.waitFor(() => expect(api.sendIcon).toHaveBeenCalledTimes(count));
+                return { disc: drawn.disc, glyph: drawn.glyph };
+            };
+            expect(await drawnFor("#2f855a", true)).toEqual({ disc: "#3D9F6E", glyph: "#D3FDE8" });
+            expect(await drawnFor("red", true)).toEqual({ disc: "#9F3D3D", glyph: "#FDD3D3" });
+            // A color without a hue gives the colors of an icon without a note's color.
+            expect(await drawnFor("#808080", true)).toEqual({ disc: "#4F4F4F", glyph: "#FFFFFF" });
+            expect(await drawnFor("#2f855a", false)).toEqual({ disc: "#2F855A", glyph: "#000000" });
+        });
+
         it("answers null for a color that is no CSS color, a class without a glyph and a throw",
             async () => {
                 const { api, requestIcon } = fakeApi();

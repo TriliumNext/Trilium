@@ -32,7 +32,7 @@ import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
 import { NotificationIcons } from "./icons.js";
 import {
-    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed, isSameIcon,
+    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed,
     isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
     type PresentedNote, presentNotification, presentSummary, presentTest, type ToastActivation,
     toNativeOptions
@@ -50,8 +50,8 @@ export const RATE_LIMIT = 5;
 export const THROTTLE_MS = 3000;
 /** The system notifications that the channel keeps at most. The oldest closes beyond them. */
 export const RECORD_LIMIT = 20;
-/** What the value `default` of the option means: off, since no text of a notification shows. */
-const IS_ON_BY_DEFAULT = false;
+/** What the value `default` of the option means. */
+const IS_ON_BY_DEFAULT = true;
 const MAX_HANDLER_NAMES = 50;
 const PRESS_OUTCOMES: ReadonlySet<string> = new Set<ActionOutcome["outcome"]>([
     "opened", "handled", "no-handler", "not-found", "stale", "failed"
@@ -514,9 +514,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 takeRevision(record, presentation, this.isProgressCompared);
                 continue;
             }
-            // A notification that became sensitive closes now: the icon of its note identifies it.
-            if (presentation.isSensitive
-                && !isSameIcon(record.presentation.icon, presentation.icon)) {
+            // A notification that became sensitive closes now: what it showed can be private text.
+            if (presentation.isSensitive && !record.presentation.isSensitive) {
                 this.hide(record);
             }
             this.scheduleRefresh(record, target, 0);
@@ -873,6 +872,7 @@ function findNote(
     return {
         icon: note.getIcon(),
         color: note.getLabelValue("color")?.trim() || undefined,
+        title: note.title,
         isProtected: !!note.isProtected
     };
 }
