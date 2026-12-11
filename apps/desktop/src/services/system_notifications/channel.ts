@@ -32,7 +32,7 @@ import { isTriliumAppShellUrl } from "../trilium_app_origin.js";
 import windowService from "../window.js";
 import { NotificationIcons } from "./icons.js";
 import {
-    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed, isSameIcon,
+    getButtons, getButtonsDigest, getCategoryIcons, isProgressFollowed,
     isSamePresentation, parseToastArguments, type Presentation, type PresentedButton,
     type PresentedNote, presentNotification, presentSummary, presentTest, type ToastActivation,
     toNativeOptions
@@ -514,11 +514,8 @@ export class DesktopNotificationChannel implements BackendNotificationChannel {
                 takeRevision(record, presentation, this.isProgressCompared);
                 continue;
             }
-            // A notification that became sensitive closes now: the icon and the title of its note
-            // identify it.
-            if (presentation.isSensitive
-                && (!isSameIcon(record.presentation.icon, presentation.icon)
-                    || record.presentation.title !== presentation.title)) {
+            // A notification that became sensitive closes now: what it showed can be private text.
+            if (presentation.isSensitive && !record.presentation.isSensitive) {
                 this.hide(record);
             }
             this.scheduleRefresh(record, target, 0);

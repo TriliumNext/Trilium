@@ -980,23 +980,33 @@ describe("DesktopNotificationChannel", () => {
             });
         });
 
-        it("closes no notification at once that becomes sensitive with the icon of its category",
-            async () => {
-                const shown = card();
-                const { channel, setFeed } = connect([ shown ]);
-                offer(channel, alertOf(shown));
-                await flush();
-                showNative();
-                // A sensitive notification without private text from its producer has no captions.
-                setFeed([ { ...shown, sensitive: true, revision: "r2", actions: [
-                    { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
-                expect(native().close).not.toHaveBeenCalled();
-                vi.advanceTimersByTime(THROTTLE_MS);
-                await flush();
-                expect(native(1).options.actions).toBeUndefined();
-                showNative(native(1));
-                expect(native(0).close).toHaveBeenCalledTimes(1);
+        it("closes a notification at once when it becomes sensitive with the same title and "
+            + "icon, and after the throttle when its public text changes", async () => {
+            const shown = card({ description: "Private details" });
+            const { channel, setFeed } = connect([ shown ]);
+            offer(channel, alertOf(shown));
+            await flush();
+            expect(native().options.body).toBe("Private details");
+            showNative();
+            // Protecting the note moves the description and the captions to the private text.
+            setFeed([ { ...shown, sensitive: true, revision: "r2", description: undefined,
+                actions: [ { id: "snooze", caption: "" }, { id: "dismiss", caption: "" } ] } ]);
+            expect(native(0).close).toHaveBeenCalledTimes(1);
+            vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
+            expect(native(1).options).toMatchObject({
+                title: native(0).options.title, body: "Open Trilium to see the details."
             });
+            expect(native(1).options.actions).toBeUndefined();
+            showNative(native(1));
+
+            setFeed([ { ...shown, sensitive: true, revision: "r3", description: undefined,
+                title: "Other", actions: [] } ]);
+            expect(native(1).close).not.toHaveBeenCalled();
+            vi.advanceTimersByTime(THROTTLE_MS);
+            await flush();
+            expect(native(2).options.title).toBe("Other");
+        });
 
         it("shows a notification whose icon changes again under the throttle", async () => {
             const { note, shown, setFeed, icons } = await showAboutNote();
