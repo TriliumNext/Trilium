@@ -758,6 +758,17 @@
   "reminders": {
     "snooze": "Отложить",
     "dismiss": "Отклонить",
-    "default-text": "Запланировано на {{- start}}."
+    "default-text": "Запланировано на {{- start}}.",
+    "starts-at": "Начинается в {{- start}}.",
+    "snoozed-until": "Отложено до {{- until}}",
+    "starts-on": "Начинается {{- start}}.",
+    "ends-at": "Заканчивается в {{- end}}.",
+    "ends-on": "Заканчивается {{- end}}.",
+    "group-title": "{{- group}}: {{- title}}",
+    "dismissed": "Отклонено",
+    "withdrawn": "Это напоминание изменилось",
+    "fault-unreadable": "Напоминание этой заметки не удалось прочитать",
+    "fault-unsupported": "Повторное напоминания этой заметки пока не поддерживается",
+    "more-due": "Больше напоминаний"
   }
 }
