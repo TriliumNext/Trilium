@@ -5765,7 +5765,7 @@
     "reminder_default_snooze_description": "リマインダーにスヌーズ時間が設定されていない場合に適用される遅延時間です（例: 10m、1h 30m）。",
     "reminder_default_snooze_invalid": "10m、1h 30m、1d などの形式で遅延時間を入力してください。",
     "system_notifications": "システム通知",
-    "system_notifications_description": "Trilium がトレイに格納されている間も含め、アラートをシステム通知として表示します。通知のカテゴリのみが表示され、本文は表示されません。",
+    "system_notifications_description": "アラートをシステム通知として表示します。Trilium がトレイに格納されている間も同様です。保護されたノートの通知には、公開テキストのみが表示されます。",
     "test_system_notification": "テスト通知を表示",
     "system_notifications_unavailable_platform": "macOS ではシステム通知を利用できません。",
     "system_notifications_unavailable_portable": "ポータブル版ではシステム通知を表示できません。",
