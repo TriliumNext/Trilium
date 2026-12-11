@@ -535,6 +535,11 @@ describe("data_dir.ts unit tests", () => {
             stubFiles(legacyDocument);
             getDataDirs("/srv/second-instance");
 
+            // A platform without an app data directory, which leaves only ~/trilium-data to check.
+            mockFn.osPlatformMock.mockReturnValue("aix");
+            stubFiles("/.dockerenv", legacyDocument);
+            getDataDirs("/home/node/trilium-data");
+
             expect(console.error).not.toHaveBeenCalled();
         });
     });
