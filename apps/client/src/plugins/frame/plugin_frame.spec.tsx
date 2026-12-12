@@ -275,6 +275,21 @@ describe("plugin frame", () => {
         send({ type: "optionSet", id: writes[1].id, error: "Not a number" });
         await expect(written).resolves.toBeUndefined();
         await expect(refused).rejects.toThrow("Not a number");
+
+        // A file goes to the page, which saves it or says why it did not.
+        const picture = new Blob([ "png" ], { type: "image/png" });
+        const saved = ui().downloadFile({ name: "Sheet.png", mime: "image/png", data: picture });
+        const refusedFile = ui().downloadFile({ name: "Sheet.txt", mime: "text/plain", data: "text" });
+        const files = await vi.waitFor(() => ofType("downloadFile").length === 2 ? ofType("downloadFile") : expect.unreachable());
+        expect(files.map(({ file }) => file)).toEqual([
+            // happy-dom clones a Blob over a port as a plain object, where a browser keeps it a Blob.
+            { name: "Sheet.png", mime: "image/png", data: expect.objectContaining({ type: "image/png" }) },
+            { name: "Sheet.txt", mime: "text/plain", data: "text" }
+        ]);
+        send({ type: "fileDownloaded", id: files[0].id });
+        send({ type: "fileDownloaded", id: files[1].id, error: "No permission" });
+        await expect(saved).resolves.toBeUndefined();
+        await expect(refusedFile).rejects.toThrow("No permission");
     });
 
     it("draws the latest content for the split editor of the page, one draw at a time", async () => {

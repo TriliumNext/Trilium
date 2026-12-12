@@ -14,7 +14,7 @@ import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptio
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
 import {
-    PluginNoteContext, useLanguage, useNoteContent, useNotePreview, usePluginOptions, useResource
+    downloadPluginFile, PluginNoteContext, useLanguage, useNoteContent, useNotePreview, usePluginOptions, useResource
 } from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
@@ -358,6 +358,15 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
                 console.error(`The sandboxed plugin '${manifest.id}' failed`, message.message);
                 setFailure({ message: message.message, noteId: message.noteId });
                 break;
+            case "downloadFile":
+                try {
+                    await downloadPluginFile(manifest, message.file);
+                    post({ type: "fileDownloaded", id: message.id });
+                } catch (e) {
+                    console.error(`The sandboxed plugin '${manifest.id}' could not save a file`, e);
+                    post({ type: "fileDownloaded", id: message.id, error: e instanceof Error ? e.message : String(e) });
+                }
+                break;
             case "download": {
                 const installed = await resourceHandles.current.get(message.resourceId)?.download() ?? false;
                 post({ type: "downloaded", id: message.id, installed });
@@ -366,7 +375,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             default:
                 onMessage(message);
         }
-    }, [ manifest.id, post, onMessage ]);
+    }, [ manifest, post, onMessage ]);
 
     const onLoad = useCallback((event: Event) => {
         // The document of the frame loads once. A second load means that it went elsewhere.

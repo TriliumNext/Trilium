@@ -37,6 +37,25 @@ export interface PluginManifest {
     noteTypes?: PluginNoteTypeManifest[];
     /** The zip archives of files that the plugin serves to itself at run time, such as an editor it embeds. */
     resources?: PluginResourceManifest[];
+    /** What the plugin may do beyond displaying its notes. A plugin that leaves one out is refused it. */
+    permissions?: PluginPermission[];
+}
+
+/**
+ * The permissions that a plugin can ask for in its manifest:
+ *
+ * - `downloads`: hand files to Trilium, which saves them to the device of the user, such as an
+ *   export of a diagram. The frame of a plugin can never start a download itself.
+ *
+ * Must match the `permissions` items in `packages/plugin-sdk/manifest.schema.json`.
+ */
+export const PLUGIN_PERMISSIONS = [ "downloads" ] as const;
+
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
+
+/** Whether the manifest of a plugin asks for the given permission. */
+export function hasPluginPermission(manifest: PluginManifest, permission: PluginPermission) {
+    return manifest.permissions?.includes(permission) ?? false;
 }
 
 /**
@@ -210,7 +229,7 @@ export function parsePluginManifest(value: unknown): PluginManifest {
         throw new Error("The plugin manifest must be a JSON object.");
     }
 
-    const { id, name, version, apiVersion, noteTypes, resources } = value as Record<string, unknown>;
+    const { id, name, version, apiVersion, noteTypes, resources, permissions } = value as Record<string, unknown>;
     if (typeof id !== "string" || !PLUGIN_ID_PATTERN.test(id)) {
         throw new Error("The plugin manifest needs an 'id' of 3 to 64 lowercase letters, digits or underscores, starting with a letter.");
     }
@@ -227,8 +246,31 @@ export function parsePluginManifest(value: unknown): PluginManifest {
     return {
         id, name, version, apiVersion,
         ...(noteTypes !== undefined && { noteTypes: parseNoteTypes(noteTypes) }),
-        ...(resources !== undefined && { resources: parseResources(resources) })
+        ...(resources !== undefined && { resources: parseResources(resources) }),
+        ...(permissions !== undefined && { permissions: parsePermissions(permissions) })
     };
+}
+
+function parsePermissions(value: unknown): PluginPermission[] {
+    if (!Array.isArray(value)) {
+        throw new Error("The plugin manifest needs 'permissions' to be a list.");
+    }
+
+    const permissions: PluginPermission[] = [];
+    for (const item of value) {
+        if (!isPluginPermission(item)) {
+            throw new Error(`The plugin manifest asks for the permission '${String(item)}', which this version of Trilium does not know. It knows ${PLUGIN_PERMISSIONS.map((known) => `'${known}'`).join(", ")}.`);
+        }
+        if (permissions.includes(item)) {
+            throw new Error(`The plugin manifest asks for the permission '${item}' more than once.`);
+        }
+        permissions.push(item);
+    }
+    return permissions;
+}
+
+function isPluginPermission(value: unknown): value is PluginPermission {
+    return (PLUGIN_PERMISSIONS as readonly unknown[]).includes(value);
 }
 
 function parseResources(value: unknown): PluginResourceManifest[] {

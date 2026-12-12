@@ -104,7 +104,7 @@ describe("resources API", () => {
         const encode = (text: string) => Buffer.from(text).toString("base64url");
         const params: Params = { pluginId: "drawio", resourceId: "editor", key: "k1", root: encode(root), path: [ "js", "app.js" ] };
         const request = { params } as unknown as Request<Params>;
-        const policy = "sandbox allow-scripts allow-downloads; "
+        const policy = "sandbox allow-scripts; "
             + "default-src https://notes.example.com/trilium/api/plugins/drawio/resources/editor/ 'unsafe-inline' 'unsafe-eval' data: blob:";
         pluginResources.findPluginResourceFile.mockResolvedValueOnce({ size: 6, open: async () => Readable.from([ "run();" ]) });
 

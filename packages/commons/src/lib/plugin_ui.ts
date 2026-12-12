@@ -173,6 +173,26 @@ export declare function useNoteContent(editor: NoteContentEditor): NoteContentHa
  */
 export declare function useLoadingSpinner(isLoading: boolean): void;
 
+/** A file that {@link downloadFile} saves to the device of the user. */
+export interface DownloadedFile {
+    /** The name of the file, such as `Diagram.png`. A path in it is reduced to its last part. */
+    name: string;
+    /** The MIME type of the file, such as `image/png`. */
+    mime: string;
+    /** The content of the file: a `Blob` for binary content, or text. */
+    data: Blob | string;
+}
+
+/**
+ * Saves a file to the device of the user, as the browser saves a download. A plugin cannot start
+ * a download itself: its frame is sandboxed without that permission, so it hands the file to
+ * Trilium. The plugin needs the `downloads` permission in its manifest.
+ *
+ * @throws when the manifest of the plugin does not ask for `downloads`, or the file is larger
+ * than Trilium saves for a plugin.
+ */
+export declare function downloadFile(file: DownloadedFile): Promise<void>;
+
 /** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
 export interface NotePreview {
     /**

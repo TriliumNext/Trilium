@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -123,6 +123,10 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
   schema rejects them, so the editor is stricter than the server.
+- **Permissions.** `"permissions": [ "downloads" ]` lists what a plugin may do beyond displaying its
+  notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
+  frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
+  newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
 - **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
   schema, and the sync assertions in `plugin_manifest.spec.ts`.
 
@@ -256,6 +260,19 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   at load (`dark=0` holds against a dark system) and sends a later change as the message
   `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
   `invokeAction` is documented; the two action names are from the source of draw.io.
+- `downloadFile({ name, mime, data })` saves a file to the device, for a plugin whose manifest
+  asks for `downloads`. Neither frame can download (`allow-downloads` is in no sandbox, nor in
+  the policy of a resource): the frame sends `downloadFile` and the page saves it with
+  `downloadPluginFile()` (`plugin_host.tsx`), which checks the permission, keeps the last part of
+  the name, falls back to `application/octet-stream` for a MIME type it does not accept, caps
+  the size at `MAX_PLUGIN_DOWNLOAD_SIZE` and answers `fileDownloaded` with why it refused. It
+  goes through a `data:` URL (`utils.triggerDownload()`), as the click was in the frame and the
+  page has no user activation. The draw.io sample passes `exportProtocol: 1` with `load`, so the
+  exports of its File menu arrive as `export` messages with a `filename` and no `requestId`,
+  binary formats as a base64 `data:` URL and text formats as text. Before, the editor saved them
+  itself: Firefox turned the `blob:null` link into a navigation of the editor frame, which the
+  `frame-src` of the plugin frame refused. `probeSandbox()` reports a download that a frame
+  starts itself as `download`.
 - `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
   not one of the plugin. `NoteFrame` publishes `typeWidgetLoading: { noteId, isLoading }` on the
   note context, which `NoteDetailLoadingOverlay` reads next to `contentLoad` (its delay, stall
@@ -301,8 +318,8 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
 Every plugin runs in a frame without an origin. The draw.io sample is the reference for a note
 type that draws the whole note, and the music sheet for a split editor.
 
-- **Two frames, one of them inert.** `PluginFrame` renders `<iframe sandbox="allow-scripts
-  allow-downloads" srcdoc>`. That document runs nothing: it holds a `Content-Security-Policy`
+- **Two frames, one of them inert.** `PluginFrame` renders `<iframe sandbox="allow-scripts"
+  srcdoc>`. That document runs nothing: it holds a `Content-Security-Policy`
   and a second `srcdoc` frame, which inherits the policy and runs the plugin. The outer frame
   exists because only the policy of a parent stops a frame from loading another page in its own
   place, with the note in the address. Measured from the plugin frame: no storage, no cookie, no
@@ -729,15 +746,16 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
 - **Enabling plugins by default.** Every plugin is sandboxed, but `pluginsEnabled` is still
   `false`: the sandbox is checked in Chromium only, and a plugin that arrives by sync runs
   without approval.
-- **Permissions.** Not implemented. They are enforceable now that every plugin is in a frame
-  (network hosts in the manifest, applied as the policy of the frame).
+- **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
+  policy of the frame. Nothing shows the user what a plugin asks for yet, as there is no install
+  screen.
 - **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
   flag is read from `config.ini` and the environment only.
 - **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.

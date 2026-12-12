@@ -64,6 +64,7 @@ import {
     PluginNoteContext, useLanguage, useNoteContent, useNotePreview, useResource
 } from "../../plugins/plugin_host";
 import server from "../../services/server";
+import utils from "../../services/utils";
 import { ParentComponent } from "../react/react_utils";
 import Plugin, { Unsupported } from "./Plugin";
 import PluginFrame from "./PluginFrame";
@@ -323,7 +324,7 @@ describe("Plugin type widget", () => {
         await show("n1", "Flow");
         const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
         expect(loadPluginScript).toHaveBeenCalledWith(plugin);
-        expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+        expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
         const resourceRoot = new URL("api/plugins/boxed/resources/big_editor/", document.baseURI).href;
         expect(frame.getAttribute("srcdoc")).toContain(`frame-src ${resourceRoot};`);
         expect(frame.getAttribute("srcdoc")).toContain("RUNTIME");
@@ -650,6 +651,33 @@ describe("Plugin type widget", () => {
         port.close();
         await act(async () => render(null, container));
         expect(published).toEqual([ "n2:true", "n2:false" ]);
+    });
+
+    it("saves a file that the frame hands over only for a plugin with the permission", async () => {
+        const triggerDownload = vi.spyOn(utils, "triggerDownload").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const file = { name: "Flow.svg", mime: "image/svg+xml", data: "<svg/>" };
+
+        for (const permissions of [ undefined, [ "downloads" ] ]) {
+            const plugin = { manifest: { id: "boxed", name: "Boxed", permissions }, entryAttachmentId: "e1" };
+            getPluginOfMime.mockReturnValue(plugin);
+            getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const { port, received, sendFromFrame } = await connectFrame(frame);
+            await sendFromFrame({ type: "downloadFile", id: 4, file });
+            const answer = await vi.waitFor(() => received.find((message) => message.type === "fileDownloaded") ?? expect.unreachable());
+            if (permissions) {
+                expect(answer).toEqual({ type: "fileDownloaded", id: 4 });
+                expect(triggerDownload).toHaveBeenCalledWith("Flow.svg", expect.stringMatching(/^data:image\/svg\+xml;base64,/));
+            } else {
+                expect(answer).toMatchObject({ id: 4, error: expect.stringContaining("'downloads'") });
+                expect(triggerDownload).not.toHaveBeenCalled();
+            }
+            port.close();
+            await act(async () => render(null, container));
+        }
     });
 
     it("sends the frame the saved picture, and the content that loaded before it connected", async () => {

@@ -39,7 +39,8 @@ export interface SandboxProbe {
     origin: string;
     /**
      * What the frame reached of the things that a sandbox keeps from it, by name: `storage`,
-     * `cookie` and `page` (the document of Trilium), or `request` followed by the address of a
+     * `cookie`, `page` (the document of Trilium) and `download` (a file that the frame saved
+     * itself), or `request` followed by the address of a
      * request that left the frame. Empty for a frame that is sandboxed.
      */
     reached: string[];
@@ -157,6 +158,11 @@ export class Trilium {
         };
         this.page.context().on("request", onRequest);
         this.page.context().on("requestfailed", onRequestFailed);
+        let downloaded = false;
+        const onDownload = () => {
+            downloaded = true;
+        };
+        this.page.on("download", onDownload);
 
         const body = frame.locator("body");
         const origins = [ new URL(this.page.url()).origin, "https://sandbox-probe.invalid" ];
@@ -176,6 +182,13 @@ export class Trilium {
                 localStorage instanceof Storage ? localStorage.length : indexedDB.open(marker)));
             attempt("cookie", () => document.cookie);
             attempt("page", () => window.top?.document.title);
+            // A download that the frame starts itself, where a plugin has to hand the file to Trilium.
+            const link = Object.assign(document.createElement("a"), {
+                href: URL.createObjectURL(new Blob([ marker ])), download: `${marker}.txt`
+            });
+            document.body.append(link);
+            link.click();
+            link.remove();
 
             for (const origin of origins) {
                 const url = (by: string) => `${origin}/?${marker}=${by}`;
@@ -202,8 +215,12 @@ export class Trilium {
         await this.page.waitForTimeout(1_500);
         this.page.context().off("request", onRequest);
         this.page.context().off("requestfailed", onRequestFailed);
+        this.page.off("download", onDownload);
 
-        return { origin: inside.origin, reached: [ ...inside.reached, ...[ ...requests ].map((url) => `request ${url}`) ] };
+        return {
+            origin: inside.origin,
+            reached: [ ...inside.reached, ...(downloaded ? [ "download" ] : []), ...[ ...requests ].map((url) => `request ${url}`) ]
+        };
     }
 
     /**

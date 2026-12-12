@@ -96,7 +96,7 @@ async function getPluginResourceFile(
  * `resourceRoot`, which is where the client finds the archives of the resource.
  */
 export function getPluginResourcePolicy(resourceRoot: string) {
-    return `sandbox allow-scripts allow-downloads; default-src ${resourceRoot} 'unsafe-inline' 'unsafe-eval' data: blob:`;
+    return `sandbox allow-scripts; default-src ${resourceRoot} 'unsafe-inline' 'unsafe-eval' data: blob:`;
 }
 
 function parseIds(ids: unknown) {
