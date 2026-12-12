@@ -2,6 +2,7 @@ import { HIGHLIGHT_BACKGROUND, HIGHLIGHT_STYLE, trimIndentation } from "@trilium
 import { describe, expect,it } from "vitest";
 
 import markdownExportService, { DEFAULT_ADMONITION_TYPE } from "./markdown.js";
+import markdownImportService from "../import/markdown.js";
 
 describe("Markdown export", () => {
 
@@ -67,6 +68,18 @@ describe("Markdown export", () => {
             .toBe("\\&copy; \\&#169; \\&#xA9; but A & B");
         expect(markdownExportService.toMarkdown("<p>1) first</p><p>a<br>2) second</p><p>Call me at 3) maybe</p>"))
             .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
+    });
+
+    it("escapes dollar signs that would be imported back as a formula", () => {
+        expect(markdownExportService.toMarkdown("<p>Write $x$ for math, $$y$$ for a block</p>"))
+            .toBe("Write \\$x$ for math, \\$$y$$ for a block");
+        // prices and lone dollars are not formulas, so they stay as they are
+        expect(markdownExportService.toMarkdown("<p>$15 and $6, $ 5, 5$</p>"))
+            .toBe("$15 and $6, $ 5, 5$");
+        for (const text of [ "Write $x$ for math", "$$y$$", "a $b$ c $d$", "costs $5 or $x$" ]) {
+            const html = markdownImportService.renderToHtml(markdownExportService.toMarkdown(`<p>${text}</p>`), "title");
+            expect(html).toBe(`<p>${text}</p>`);
+        }
     });
 
     it("names an unknown language after the last part of its tag", () => {

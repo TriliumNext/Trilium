@@ -333,9 +333,10 @@ function extractFormulas(text: string) {
     // (a stray `$` inside the body would otherwise crash KaTeX with "Can't use '$'").
     // As in Pandoc, an inline opening `$` is followed by a non-space character and the closing
     // `$` follows a non-space character and is not followed by a digit, so prices such as
-    // `$15 and $6` stay literal text.
-    const blockFormula = /(?<![\\$])\$\$(?!\$)((?:(?!\n{2,})[^$])+?)\$\$(?!\$)/g;
-    const inlineFormula = /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$])\$(?![$\d])/g;
+    // `$15 and $6` stay literal text. A `$` escaped with a backslash is literal text too, so it
+    // neither opens nor closes a formula.
+    const blockFormula = /(?<![\\$])\$\$(?!\$)((?:(?!\n{2,})[^$])+?)(?<!\\)\$\$(?!\$)/g;
+    const inlineFormula = /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![$\d])/g;
     let processedText = noCodeText
         .replace(blockFormula, (match, formula: string) => {
             const key = `${blockPrefix}${id++}-->`;
