@@ -105,8 +105,15 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
         if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
     }, [ frame.isConnected ]);
 
+    const { restart } = frame;
+    const retry = useCallback(() => {
+        setLoading(false);
+        setRendered(false);
+        restart();
+    }, [ restart ]);
+
     const isShownLoading = (isLoading || !isRendered) && !frame.failure;
-    usePluginLoadState(isShownLoading);
+    usePluginLoadState(isShownLoading, retry);
 
     return (
         <div className={`plugin-note-frame ${isShownLoading ? "loading" : ""}`}>
@@ -118,16 +125,17 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
 
 /**
  * Shows the note as loading in the note detail, with the overlay of every note type, while the
- * frame has not rendered the note type yet or the plugin asks for it.
+ * frame has not rendered the note type yet or the plugin asks for it. `retry` is what the
+ * overlay's Retry button calls once the loading stalls.
  */
-function usePluginLoadState(isLoading: boolean) {
+function usePluginLoadState(isLoading: boolean, retry: () => void) {
     const { note: { noteId }, noteContext, isVisible } = usePluginNote();
     const isPublished = isLoading && isVisible !== false;
     useEffect(() => {
         if (!noteContext || !isPublished) return;
-        noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: true });
+        noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: true, retry });
         return () => noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: false });
-    }, [ noteContext, noteId, isPublished ]);
+    }, [ noteContext, noteId, isPublished, retry ]);
 }
 
 // Loaded on demand, as the split editor brings in the code editor.
@@ -261,6 +269,8 @@ interface Frame {
     /** Whether the frame has loaded and has been given the port, so that {@link post} reaches it. */
     isConnected: boolean;
     post(message: HostMessage): void;
+    /** Replaces the frame with a new one, which loads the plugin from the start. */
+    restart(): void;
 }
 
 /**
@@ -279,6 +289,8 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const [ isConnected, setConnected ] = useState(false);
     const [ failure, setFailure ] = useState<Failure>();
     const [ frameDocument, setFrameDocument ] = useState<{ html: string, script: string }>();
+    const [ generation, setGeneration ] = useState(0);
+    const restart = useCallback(() => setGeneration((known) => known + 1), []);
 
     useEffect(() => {
         let stale = false;
@@ -295,7 +307,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             portRef.current = undefined;
             setConnected(false);
         };
-    }, [ plugin ]);
+    }, [ plugin, generation ]);
 
     // What the frame is told at its start, and again whenever a part of it changes.
     const stateRef = useRef<Partial<FrameState>>({});
@@ -418,6 +430,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             ))}
             {frameDocument && (
                 <iframe
+                    key={generation}
                     className="plugin-frame"
                     title={manifest.name}
                     sandbox={FRAME_SANDBOX}
@@ -433,8 +446,8 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         ? <NoItems icon="bx bx-error" text={t("plugins.note-type-error", { mime: note.mime, message: failure.message })} />
         : undefined;
     return useMemo(() => (
-        { element, failure: failureElement, isConnected, post }
-    ), [ element, failureElement, isConnected, post ]);
+        { element, failure: failureElement, isConnected, post, restart }
+    ), [ element, failureElement, isConnected, post, restart ]);
 }
 
 /** Follows one resource of the manifest, which the frame cannot ask the server about itself. */

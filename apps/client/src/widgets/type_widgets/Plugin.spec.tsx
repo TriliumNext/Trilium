@@ -653,6 +653,48 @@ describe("Plugin type widget", () => {
         expect(published).toEqual([ "n2:true", "n2:false" ]);
     });
 
+    it("starts the frame again when the loading overlay retries a plugin that does not finish loading", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const published: { noteId: string, isLoading: boolean, retry?: () => void }[] = [];
+        const noteContext = {
+            setContextData: (key: string, value: { noteId: string, isLoading: boolean, retry?: () => void }) => {
+                if (key === "typeWidgetLoading") published.push(value);
+            }
+        };
+        await act(async () => render((
+            <ParentComponent.Provider value={widgetHost}>
+                <Plugin {...{ ...props({ noteId: "n1", type: "plugin", mime: "application/x-boxed", getAttachments: async () => [] } as unknown as Partial<FNote>), noteContext, isVisible: true } as unknown as TypeWidgetProps} />
+            </ParentComponent.Provider>
+        ), container));
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        const first = await connectFrame(frame);
+        await act(async () => spacedUpdates.at(-1)?.options.onContentChange("<loaded/>"));
+        await first.sendFromFrame({ type: "rendered" });
+        await first.sendFromFrame({ type: "loading", isLoading: true });
+
+        // The plugin never ends its loading, so the overlay's retry replaces the frame.
+        const loading = published.findLast(({ isLoading }) => isLoading);
+        expect(loading?.retry).toBeTypeOf("function");
+        await act(async () => loading?.retry?.());
+        const restarted = await vi.waitFor(() => {
+            const next = container.querySelector("iframe");
+            return next && next !== frame ? next : expect.unreachable();
+        });
+        expect(loadPluginScript).toHaveBeenCalledTimes(2);
+        expect(published.at(-1)?.isLoading).toBe(true);
+
+        // The new frame is given the content again, and its render ends the loading.
+        const second = await connectFrame(restarted);
+        await vi.waitFor(() => expect(second.received).toContainEqual({ type: "content", content: "<loaded/>" }));
+        await second.sendFromFrame({ type: "rendered" });
+        expect(published.at(-1)?.isLoading).toBe(false);
+        first.port.close();
+        second.port.close();
+    });
+
     it("sends the frame the colors, variables and font of a new theme of the same color scheme", async () => {
         const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
         getPluginOfMime.mockReturnValue(plugin);

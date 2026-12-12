@@ -371,6 +371,10 @@ export function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
     const isTypeWidgetLoading = !!typeWidgetLoading?.isLoading && typeWidgetLoading.noteId === noteContext?.noteId;
     const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget || isTypeWidgetLoading);
     const isError = contentLoad?.state === "error";
+    // The content can have loaded while the type widget still starts, which its own retry restarts.
+    const retryStalled = isTypeWidgetLoading && contentLoad?.state !== "loading" && typeWidgetLoading.retry
+        ? typeWidgetLoading.retry
+        : () => contentLoad?.retry();
 
     if (!isError && phase === "hidden") {
         return null;
@@ -384,7 +388,7 @@ export function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
                 </NoItems>
             ) : phase === "stalled" ? (
                 <NoItems icon="bx bx-loader-alt bx-spin" text={t("note_detail.content_load_stalled")}>
-                    <Button text={t("note_detail.content_load_retry")} onClick={() => contentLoad?.retry()} />
+                    <Button text={t("note_detail.content_load_retry")} onClick={retryStalled} />
                 </NoItems>
             ) : (
                 <Icon icon="bx bx-loader-alt bx-spin" />

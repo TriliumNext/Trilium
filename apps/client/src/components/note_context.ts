@@ -155,6 +155,8 @@ export interface NoteContextDataMap {
     typeWidgetLoading: {
         noteId: string;
         isLoading: boolean;
+        /** Starts the view again, called by the overlay's Retry button once the loading stalls. */
+        retry?: () => void;
     };
 }
 

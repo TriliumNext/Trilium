@@ -124,6 +124,41 @@ describe("NoteDetailLoadingOverlay", () => {
         await act(async () => render(null, container));
         container.remove();
     });
+
+    it("retries the type widget when its loading stalls, and the content when that does", async () => {
+        const container = document.body.appendChild(document.createElement("div"));
+        vi.useFakeTimers();
+        try {
+            const retryStalled = async (contentState: "loading" | "loaded") => {
+                const retryContent = vi.fn();
+                const retryWidget = vi.fn();
+                const data: Record<string, unknown> = {
+                    contentLoad: { state: contentState, retry: retryContent },
+                    typeWidgetLoading: { noteId: "n1", isLoading: true, retry: retryWidget }
+                };
+                const noteContext = { noteId: "n1", getContextData: (key: string) => data[key] } as unknown as NoteContext;
+                await act(async () => render(null, container));
+                await act(async () => render((
+                    <ParentComponent.Provider value={new Component()}>
+                        <NoteDetailLoadingOverlay noteContext={noteContext} isLoadingWidget={false} />
+                    </ParentComponent.Provider>
+                ), container));
+                await act(async () => void vi.advanceTimersByTime(200));
+                await act(async () => void vi.advanceTimersByTime(8000));
+                const button = container.querySelector<HTMLButtonElement>(".note-detail-loading-overlay button");
+                expect(button).not.toBeNull();
+                await act(async () => button?.click());
+                return { content: retryContent.mock.calls.length, widget: retryWidget.mock.calls.length };
+            };
+
+            expect(await retryStalled("loaded")).toEqual({ content: 0, widget: 1 });
+            expect(await retryStalled("loading")).toEqual({ content: 1, widget: 0 });
+        } finally {
+            vi.useRealTimers();
+            await act(async () => render(null, container));
+            container.remove();
+        }
+    });
 });
 
 describe("NoteDetailWrapper", () => {
