@@ -39,6 +39,19 @@ describe("etapi/note-content", () => {
         expect(response.text).toStrictEqual(text);
     });
 
+    it("put note content sent as application/json", async () => {
+        const json = '{"foo":"bar","n":[1,2]}';
+        await supertest(app)
+            .put(`/etapi/notes/${createdNoteId}/content`)
+            .auth(USER, token, { "type": "basic"})
+            .set("Content-Type", "application/json")
+            .send(json)
+            .expect(204);
+
+        const response = await getContentResponse();
+        expect(response.text).toStrictEqual(json);
+    });
+
     it("put note content binary", async () => {
         // First, create a binary note
         const response = await supertest(app)
