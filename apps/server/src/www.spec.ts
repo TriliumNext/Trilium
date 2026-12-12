@@ -1,8 +1,12 @@
-import { EventEmitter } from "events";
+import { EventEmitter, once } from "events";
 import fs from "fs";
 import http from "http";
 import https from "https";
+import { createConnection } from "net";
+import { tmpdir } from "os";
+import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import WebSocket, { WebSocketServer } from "ws";
 
 const state = vi.hoisted(() => ({
     port: 8080,
@@ -105,10 +109,24 @@ vi.mock("./routes/csrf_protection.js", () => ({ isValidCsrfToken: mocks.isValidC
 
 import startTriliumServer from "./www.js";
 
+const createHttpServer = http.createServer;
+const itOnUnix = it.skipIf(process.platform === "win32");
+
 class FakeServer extends EventEmitter {
+
     keepAliveTimeout = 0;
-    listen = vi.fn();
+    listening = false;
+    listen = vi.fn(() => {
+        this.listening = true;
+        return this;
+    });
+    close = vi.fn((callback?: (error?: Error) => void) => {
+        this.listening = false;
+        callback?.();
+        return this;
+    });
     address = vi.fn(() => ({ address: "::", family: "IPv6", port: state.port }));
+
 }
 
 class FakeApp {
@@ -134,7 +152,11 @@ describe("startTriliumServer", () => {
             host: "0.0.0.0",
             isElectron: false,
             cpus: [ { model: "Fast CPU   ", speed: 3000 }, { model: "Fast CPU   ", speed: 3000 } ],
-            messaging: { attachToHttpServer: vi.fn() },
+            messaging: {
+                attachToHttpServer: vi.fn(),
+                disconnectAllClients: vi.fn(),
+                closeAllClients: vi.fn()
+            },
             platform: { crash: vi.fn() }
         });
         state.config.Network = { https: false };
@@ -176,7 +198,10 @@ describe("startTriliumServer", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
     });
 
-    afterEach(() => vi.restoreAllMocks());
+    afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+    });
 
     function infoLines() {
         return mocks.log.info.mock.calls.map(([ line ]) => line as string);
@@ -351,6 +376,39 @@ describe("startTriliumServer", () => {
         expect(mocks.publishHealthcheckTarget).toHaveBeenCalledWith("/data", server.address(), false);
     });
 
+    it("sets unix socket permissions and leaves listener cleanup to Node", async () => {
+        state.port = 0;
+        state.host = "/run/trilium.sock,0660";
+        const chmodSync = vi.spyOn(fs, "chmodSync").mockImplementation(() => undefined);
+        const unlinkSync = vi.spyOn(fs, "unlinkSync").mockImplementation(() => undefined);
+
+        await startTriliumServer();
+        const server = lastServer();
+        expect(server.listen).toHaveBeenCalledWith("/run/trilium.sock");
+
+        server.emit("listening");
+        expect(chmodSync).toHaveBeenCalledExactlyOnceWith("/run/trilium.sock", 0o660);
+
+        let finishClose: ((error?: Error) => void) | undefined;
+        server.close.mockImplementation((callback) => {
+            server.listening = false;
+            finishClose = callback;
+            return server;
+        });
+        signals.SIGTERM();
+
+        expect(server.close).toHaveBeenCalledOnce();
+        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
+
+        finishClose?.();
+
+        expect(unlinkSync).not.toHaveBeenCalled();
+        const closeOrder = server.close.mock.invocationCallOrder[0];
+        const profileOrder = mocks.writeCpuProfile.mock.invocationCallOrder[0];
+        expect(closeOrder).toBeLessThan(profileOrder);
+    });
+
     it("crashes with a readable message when the server fails to start", async () => {
         state.host = "203.0.113.9";
         await startTriliumServer();
@@ -415,6 +473,170 @@ describe("startTriliumServer", () => {
         const done = mocks.writeCpuProfile.mock.calls[0][1] as () => void;
         done();
         expect(process.exit).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
+    it("disconnects clients and cancels the deadline after a graceful close", async () => {
+        vi.useFakeTimers();
+        await startTriliumServer();
+        const server = lastServer();
+        const connection = Object.assign(new EventEmitter(), { destroy: vi.fn() });
+        server.emit("connection", connection);
+        let finishClose: ((error?: Error) => void) | undefined;
+        server.close.mockImplementation((callback) => {
+            server.listening = false;
+            finishClose = callback;
+            return server;
+        });
+
+        signals.SIGTERM();
+
+        const closeClients = vi.mocked(state.messaging.closeAllClients as () => void);
+        expect(closeClients).toHaveBeenCalledOnce();
+        expect(state.messaging.disconnectAllClients).not.toHaveBeenCalled();
+        expect(server.close.mock.invocationCallOrder[0])
+            .toBeLessThan(closeClients.mock.invocationCallOrder[0]);
+        expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
+
+        finishClose?.();
+
+        expect(vi.getTimerCount()).toBe(0);
+        vi.advanceTimersByTime(5000);
+        expect(connection.destroy).not.toHaveBeenCalled();
+        expect(mocks.writeCpuProfile).toHaveBeenCalledOnce();
+    });
+
+    it("forces stalled connections closed after five seconds and exits once", async () => {
+        vi.useFakeTimers();
+        state.port = 0;
+        state.host = "/run/trilium.sock";
+        const unlinkSync = vi.spyOn(fs, "unlinkSync").mockImplementation(() => undefined);
+        await startTriliumServer();
+        const server = lastServer();
+        server.emit("listening");
+        const stalled = Object.assign(new EventEmitter(), { destroy: vi.fn() });
+        const closed = Object.assign(new EventEmitter(), { destroy: vi.fn() });
+        server.emit("connection", stalled);
+        server.emit("connection", closed);
+        closed.emit("close");
+        let finishClose: ((error?: Error) => void) | undefined;
+        server.close.mockImplementation((callback) => {
+            server.listening = false;
+            finishClose = callback;
+            return server;
+        });
+
+        signals.SIGINT();
+        signals.SIGTERM();
+        vi.advanceTimersByTime(4999);
+
+        expect(stalled.destroy).not.toHaveBeenCalled();
+        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
+
+        vi.advanceTimersByTime(1);
+
+        expect(stalled.destroy).toHaveBeenCalledOnce();
+        expect(closed.destroy).not.toHaveBeenCalled();
+        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(stalled.destroy.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.writeCpuProfile.mock.invocationCallOrder[0]);
+        expect(process.exit).not.toHaveBeenCalled();
+
+        finishClose?.();
+        vi.advanceTimersByTime(5000);
+
+        expect(unlinkSync).not.toHaveBeenCalled();
+        expect(mocks.writeCpuProfile).toHaveBeenCalledOnce();
+        const done = mocks.writeCpuProfile.mock.calls[0][1] as () => void;
+        done();
+        expect(process.exit).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
+    it("bounds shutdown when disconnecting WebSocket clients throws", async () => {
+        vi.useFakeTimers();
+        await startTriliumServer();
+        const server = lastServer();
+        server.close.mockImplementation(() => server);
+        const error = new Error("WebSocket close failed");
+        vi.mocked(state.messaging.closeAllClients as () => void).mockImplementation(() => {
+            throw error;
+        });
+
+        signals.SIGTERM();
+        expect(console.error)
+            .toHaveBeenCalledWith("Failed to disconnect WebSocket clients:", error);
+        vi.advanceTimersByTime(5000);
+
+        expect(mocks.writeCpuProfile).toHaveBeenCalledOnce();
+    });
+
+    itOnUnix.each([ false, true ])("shuts down with a real WebSocket (stalled: %s)", async (stalled) => {
+        const directory = fs.mkdtempSync(join(tmpdir(), "trilium-shutdown-"));
+        state.port = 0;
+        state.host = join(directory, "trilium.sock");
+        const server = createHttpServer();
+        const replacement = createHttpServer();
+        vi.mocked(http.createServer).mockReturnValueOnce(server);
+        const webSockets = new WebSocketServer({ server });
+        vi.mocked(state.messaging.closeAllClients as () => void).mockImplementation(() => {
+            for (const client of webSockets.clients) {
+                client.close(1001, "Server is shutting down.");
+            }
+        });
+        let client: WebSocket | undefined;
+        const receivedMessages: string[] = [];
+        try {
+            const listening = once(server, "listening");
+            await startTriliumServer();
+            await listening;
+            client = new WebSocket(`ws+unix://${state.host}:/`);
+            client.on("message", message => receivedMessages.push(message.toString()));
+            await once(client, "open");
+            if (stalled) {
+                client.pause();
+                vi.useFakeTimers();
+            }
+            const closed = once(server, "close");
+
+            signals.SIGTERM();
+            if (stalled) {
+                expect(mocks.writeCpuProfile).not.toHaveBeenCalled();
+                // The old listener is gone, but its browser connection is still draining.
+                const listening = once(replacement, "listening");
+                replacement.listen(state.host);
+                await listening;
+                vi.advanceTimersByTime(5000);
+            }
+            await closed;
+
+            expect(server.listening).toBe(false);
+            expect(mocks.writeCpuProfile).toHaveBeenCalledOnce();
+            expect(console.error).toHaveBeenCalledTimes(stalled ? 1 : 0);
+            expect(receivedMessages).toEqual([]);
+            expect(state.messaging.disconnectAllClients).not.toHaveBeenCalled();
+            if (stalled) {
+                expect(fs.lstatSync(state.host).isSocket()).toBe(true);
+                const probe = createConnection(state.host);
+                try {
+                    await once(probe, "connect");
+                } finally {
+                    probe.destroy();
+                }
+            } else {
+                expect(() => fs.lstatSync(state.host)).toThrow(expect.objectContaining({
+                    code: "ENOENT"
+                }));
+            }
+        } finally {
+            client?.terminate();
+            for (const client of webSockets.clients) {
+                client.terminate();
+            }
+            webSockets.close();
+            server.close();
+            await new Promise<void>(resolve => replacement.close(() => resolve()));
+            fs.rmSync(directory, { recursive: true, force: true });
+        }
     });
 
     it("writes the CPU profile and exits when Enter is pressed while profiling", async () => {
