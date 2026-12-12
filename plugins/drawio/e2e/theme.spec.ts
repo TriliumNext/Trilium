@@ -38,3 +38,20 @@ test("the editor opens in the theme of Trilium, whatever theme it was last switc
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
     await expect(editor).toHaveClass(/geDarkMode/);
 });
+
+test("the editor takes the colors of Trilium's theme, and follows them when the theme changes", async ({ trilium, page }) => {
+    await page.emulateMedia({ colorScheme: "light" });
+    await trilium.openNote(await trilium.createNote());
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    const panelColor = () => editor.evaluate((body) => getComputedStyle(body).backgroundColor);
+    const focusColor = () => editor.evaluate((body) => getComputedStyle(body).getPropertyValue("--focus-color").trim());
+
+    for (const scheme of [ "light", "dark" ] as const) {
+        await page.emulateMedia({ colorScheme: scheme });
+        await expect(editor).toHaveClass(scheme === "dark" ? /geDarkMode/ : /^(?!.*geDarkMode)/);
+        const expected = await trilium.themeColor("--left-pane-background-color");
+        await expect.poll(panelColor).toBe(expected);
+        expect(await focusColor()).toBe(await trilium.themeColor("--input-focus-outline-color"));
+    }
+});

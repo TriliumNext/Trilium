@@ -1,7 +1,8 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    Button, downloadFile, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage,
-    useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState
+    Button, downloadFile, ImageViewer, type PluginOptions, type PluginResource, type ThemeColors, useColorScheme, useEffect,
+    useLanguage, useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState,
+    useThemeColors
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
@@ -88,6 +89,11 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
     settingsRef.current = settings;
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
+    const themeColors = useThemeColors();
+    const themeColorsRef = useRef(themeColors);
+    themeColorsRef.current = themeColors;
+    // Set once the editor asks for its configuration, which its `PreConfig.js` comes before.
+    const isConfiguredRef = useRef(false);
     const isReadyRef = useRef(false);
     // The editor stays under Trilium's spinner until it shows the first diagram.
     const [ isLoaded, setLoaded ] = useState(false);
@@ -124,6 +130,8 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
             const message = parseMessage(event.data);
             switch (message?.event) {
                 case "configure":
+                    isConfiguredRef.current = true;
+                    sendThemeColors(frame, themeColorsRef.current);
                     send(frame, { action: "configure", config: EDITOR_CONFIG });
                     break;
                 case "init":
@@ -177,6 +185,12 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
         window.addEventListener("message", onMessage);
         return () => window.removeEventListener("message", onMessage);
     }, [ url, loadedScheme ]);
+
+    useEffect(() => {
+        if (frameRef.current && isConfiguredRef.current) {
+            sendThemeColors(frameRef.current, themeColors);
+        }
+    }, [ url, themeColors ]);
 
     useEffect(() => {
         if (frameRef.current && isReadyRef.current) {
@@ -315,6 +329,52 @@ function toDrawioLanguage(tag: string) {
 function send(frame: HTMLIFrameElement, message: object) {
     // Trilium serves the editor as a sandboxed page, which has no origin to name.
     frame.contentWindow?.postMessage(JSON.stringify(message), "*");
+}
+
+/**
+ * The custom properties of the stylesheet of the editor (`styles/grapheditor.css`) that each color
+ * of Trilium's theme replaces. The editor reads a property for its light mode and a `--dark-` one
+ * for its dark mode, and both take the color of the theme of the moment.
+ */
+const THEME_PROPERTIES: Record<keyof ThemeColors, string[]> = {
+    background: [ "--workspace-color", "--dark-color" ],
+    panelBackground: [ "--ge-panel-color", "--ge-dark-panel-color", "--toolbar-color", "--dark-toolbar-color", "--dark-header-color" ],
+    popupBackground: [ "--dialog-color", "--dark-dialog-color", "--card-color", "--dark-card-color" ],
+    text: [ "--text-color", "--dark-text-color", "--strong-text-color", "--dark-strong-text-color" ],
+    mutedText: [ "--secondary-text-color", "--dark-secondary-text-color", "--faint-text-color", "--dark-faint-text-color" ],
+    border: [
+        "--border-color", "--dark-border-color", "--field-border-color", "--dark-field-border-color", "--strong-border-color",
+        "--dark-strong-border-color", "--dark-button-border-color", "--scrollbar-color", "--dark-scrollbar-color"
+    ],
+    hoverBackground: [
+        "--highlight-color", "--dark-highlight-color", "--inactive-color", "--active-color", "--soft-color", "--dark-soft-color",
+        "--soft-hover-color", "--dark-soft-hover-color"
+    ],
+    hoverText: [],
+    selectedBackground: [
+        "--accent-color", "--dark-accent-color", "--accent-hover-color", "--dark-active-accent-color", "--primary-color",
+        "--primary-hover-color", "--selected-color", "--selected-hover-color"
+    ],
+    selectedText: [ "--accent-text-color", "--dark-accent-text-color" ],
+    fieldBackground: [ "--field-color", "--dark-field-color" ],
+    fieldText: [],
+    focusOutline: [ "--focus-color", "--dark-focus-color" ]
+};
+
+/**
+ * Gives the editor the colors of Trilium's theme, which its `PreConfig.js` applies as a style
+ * (`vendor/build.ts`). `:root:root` wins over the editor's own `:root` whatever the order of
+ * the stylesheets. A color that the theme does not give keeps the editor's own.
+ */
+function sendThemeColors(frame: HTMLIFrameElement, colors: ThemeColors) {
+    const declarations: string[] = [];
+    for (const [ key, properties ] of Object.entries(THEME_PROPERTIES) as [ keyof ThemeColors, string[] ][]) {
+        const color = colors[key];
+        if (!color) continue;
+        for (const property of properties) declarations.push(`${property}: ${color};`);
+    }
+    // An object, not the JSON text of the editor's own messages, so the editor ignores it.
+    frame.contentWindow?.postMessage({ trilium: "theme", css: `:root:root { ${declarations.join(" ")} }` }, "*");
 }
 
 /** Runs the action behind the Light or Dark item of the Appearance menu of the editor. */

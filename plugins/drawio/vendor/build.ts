@@ -99,6 +99,25 @@ const STORAGE = `// Added by Trilium: settings kept by the plugin, as the sandbo
     isLocalStorage = true;
 })();
 `;
+/**
+ * Added to `PreConfig.js` after {@link STORAGE}. The plugin posts the colors of Trilium's theme as
+ * CSS, as an object rather than the JSON text of the editor's own messages, which the editor
+ * therefore ignores. The style goes last in `<head>` on each message, after the stylesheets that
+ * the editor adds when its interface changes.
+ */
+const THEME = `// Added by Trilium: the colors of Trilium's theme, which the plugin posts as CSS.
+(function () {
+    var style = document.createElement("style");
+    style.id = "trilium-theme";
+    window.addEventListener("message", function (event) {
+        var data = event.data;
+        if (event.source !== window.parent || data === null || typeof data !== "object"
+            || data.trilium !== "theme" || typeof data.css !== "string") return;
+        style.textContent = data.css;
+        document.head.appendChild(style);
+    });
+})();
+`;
 const NOTICE = "TRILIUM-NOTICE.txt";
 const LICENSE = "LICENSE.txt";
 
@@ -127,7 +146,7 @@ if (unmatched.length) {
 }
 
 const files: OutputFile[] = kept.map((entry) => (entry.name === PRE_CONFIG
-    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}`)
+    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}\n${THEME}`)
     : copiedFile(war, entry)));
 files.push(storedFile(LICENSE, readFileSync(join(vendorDir, "LICENSE.txt"), "utf8")));
 files.push(storedFile(NOTICE, notice()));
@@ -232,7 +251,8 @@ function notice() {
         "  source maps and the service worker;",
         `- removed the translations other than English and ${LANGUAGES.join(", ")};`,
         `- added to ${PRE_CONFIG} the list of those languages, for the Language menu, and a`,
-        "  replacement for localStorage, which keeps the settings of the editor in Trilium;",
+        "  replacement for localStorage, which keeps the settings of the editor in Trilium, and a",
+        "  listener that applies the colors of Trilium's theme, which the plugin posts as CSS;",
         `- added ${LICENSE} and this notice.`,
         ""
     ].join("\n");
