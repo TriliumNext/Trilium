@@ -192,6 +192,7 @@ import contentRenderer, {
     getRenderedContent as rawGetRenderedContent,
     getUploadBoxDefaults,
     hasRenderedPreview,
+    loadEmbedBoxInputs,
     snapshotAndDispose
 } from "./content_renderer.js";
 import froca from "./froca.js";
@@ -286,6 +287,20 @@ describe("getEmbedBoxSize", () => {
             buildAttachment({ role: "file", mime: "text/markdown" }),
             buildAttachment({ role: "file", mime: "text/plain", title: "readme.md" })
         ].map(getEmbedBoxSize)).toEqual(Array(11).fill("resizable"));
+    });
+
+    it("sizes a plugin note by whether its plugin saved a picture of it", async () => {
+        const drawn = buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" });
+        const undrawn = buildNote({ title: "Hello", type: "plugin", mime: "text/vnd.hello" });
+        const picture = buildAttachment({ ownerId: drawn.noteId, title: "plugin-export.svg" });
+        vi.spyOn(froca, "getAttachmentsForNote").mockImplementation(async (noteId) =>
+            noteId === drawn.noteId ? [ picture ] : []);
+
+        await Promise.all([ drawn, undrawn ].map(loadEmbedBoxInputs));
+        expect([ drawn, undrawn ].map(getEmbedBoxDefaults)).toEqual([
+            { boxSize: "full", isTitleHidden: false },
+            { boxSize: "compact", isTitleHidden: false }
+        ]);
     });
 
     const getUploadBoxSize = (mime: string, size?: number) =>
