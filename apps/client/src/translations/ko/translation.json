@@ -4277,7 +4277,9 @@
       "create_event_reminder": "일정 미리 알림 만들기",
       "delete_reminder": "미리 알림 삭제",
       "snooze_reminder": "미리 알림 미루기",
-      "dismiss_reminder": "미리 알림 닫기"
+      "dismiss_reminder": "미리 알림 닫기",
+      "read_note_data": "구조화된 노트 데이터 읽기",
+      "edit_note_data": "구조화된 노트 데이터 편집"
     },
     "provider_unavailable_standalone": "브라우저 버전에서는 사용할 수 없습니다. 이 제공업체는 컴퓨터에서 별도의 프로그램을 실행하는 방식으로 작동하며, 여기에는 해당 프로그램을 실행할 컴퓨터가 없습니다.",
     "mcp_unavailable_standalone": "브라우저 버전에서는 사용할 수 없습니다. 어시스턴트는 네트워크를 통해 Trilium에 연결해야 하지만, 이 빌드는 이 페이지 안에서만 실행되므로 어시스턴트에 제공할 연결 주소가 없습니다.",
@@ -5731,7 +5733,7 @@
   "notification_settings": {
     "alerts_title": "알림 설정",
     "sound": "알림 소리",
-    "sound_description": "모든 기기에서 알림 팝업과 함께 소리를 재생합니다. 특정 기기에서 끄려면 해당 기기의 알림 패널에서 무음을 켜세요.",
+    "sound_description": "모든 기기에서 알림이 표시될 때 소리를 재생합니다. 특정 기기에서만 소리를 끄려면 해당 기기의 알림 패널에서 무음을 켜세요.",
     "custom_sound": "사용자 지정 소리",
     "custom_sound_description": "기본 소리 대신 재생할 최대 {{size}} 크기의 MP3, OGG 또는 WAV 파일입니다.",
     "browse": "찾아보기...",
@@ -5761,7 +5763,18 @@
     "reminder_all_day_time_invalid": "시각을 입력하세요.",
     "reminder_default_snooze": "기본 미루기 시간",
     "reminder_default_snooze_description": "미리 알림에 지정된 시간이 없을 때 나중에 알림에서 제안할 지연 시간입니다. 예: 10m 또는 1h 30m.",
-    "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요."
+    "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요.",
+    "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 시스템 알림을 표시합니다. 보호된 노트의 알림에는 공개 텍스트만 표시됩니다.",
+    "system_notifications": "시스템 알림",
+    "system_notifications_unavailable_platform": "macOS에서는 시스템 알림을 사용할 수 없습니다.",
+    "test_system_notification": "테스트 알림 표시",
+    "system_notifications_unavailable_not-installed": "설치형 Trilium에서만 시스템 알림을 표시할 수 있습니다.",
+    "system_notifications_unavailable_portable": "휴대용 버전에서는 시스템 알림을 표시할 수 없습니다.",
+    "system_notifications_unavailable_flatpak": "Flatpak 버전에서는 시스템 알림을 표시할 수 없습니다.",
+    "system_notifications_unavailable_unsupported": "이 시스템에서는 알림을 표시할 수 없습니다.",
+    "system_notifications_failure_no-answer": "시스템에서 마지막 알림에 응답하지 않아 당분간 Trilium 안에서 알림을 표시합니다.",
+    "system_notifications_failure_refused": "시스템에서 마지막 알림을 거부해 당분간 Trilium 안에서 알림을 표시합니다. 시스템 설정에서 Trilium 알림이 켜져 있는지 확인하세요.",
+    "system_notifications_failure_error": "마지막 알림을 표시하지 못해 당분간 Trilium 안에서 알림을 표시합니다."
   },
   "notification_channels": {
     "title": "채널",

@@ -694,7 +694,15 @@
     "channel-failing-title": "通知チャンネルでエラーが発生しています",
     "channel-failing-description": "チャネル経由で通知を送信できていません。サインインが拒否されたか、安全な接続に失敗したか、1 時間にわたりすべての試行が失敗しました。直近のエラーは通知設定で確認できます。",
     "channel-replaced-title": "通知チャネルの転送先が変更されました",
-    "channel-replaced-description": "チャネル \"{{- title}}\" の通知転送先が新しくなりました。心当たりがない場合は、通知設定でチャネルを確認してください。"
+    "channel-replaced-description": "チャネル \"{{- title}}\" の通知転送先が新しくなりました。心当たりがない場合は、通知設定でチャネルを確認してください。",
+    "system-hint": "詳細を確認するには、Trilium を開いてください。",
+    "system-summary_one": "{{count}} reminder is waiting",
+    "system-summary_other": "{{count}} 件のリマインダーが待機中",
+    "system-progress": "{{percentage}} % 完了",
+    "system-in-progress": "進行中",
+    "system-close": "閉じる",
+    "system-test-title": "テスト通知",
+    "system-test-description": "Triliumの アラートはこのように表示されます。"
   },
   "keyring": {
     "locked-title": "保存されたシークレットを使用できません",

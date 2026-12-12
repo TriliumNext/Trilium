@@ -186,7 +186,9 @@
     "format_share_name": "HTML für das Web",
     "preparing_export": "Export wird vorbereitet …",
     "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
-    "format_docx_name": "Word Dokument"
+    "format_docx_name": "Word Dokument",
+    "subtree_html_tooltip": "Textnotizen werden als HTML mit ihrer gesamten Formatierung gespeichert. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format.",
+    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
