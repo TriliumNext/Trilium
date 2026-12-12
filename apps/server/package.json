@@ -75,7 +75,7 @@
     "express-openid-connect": "3.4.0",
     "express-rate-limit": "8.7.5",
     "express-session": "1.19.0",
-    "helmet": "8.3.0",
+    "helmet": "8.3.1",
     "http-proxy-agent": "9.1.0",
     "https-proxy-agent": "9.1.0",
     "i18next-fs-backend": "2.7.3",
