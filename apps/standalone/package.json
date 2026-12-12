@@ -16,7 +16,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@floating-ui/dom": "1.8.0",
-    "@noble/ciphers": "2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@noble/hashes": "2.4.0",
     "@popperjs/core": "2.11.8",
     "@preact/signals": "2.11.4",
