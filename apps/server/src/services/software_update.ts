@@ -27,11 +27,11 @@ let checkCount = 0;
 export function startSoftwareUpdateCheck() {
     void checkForUpdate();
 
-    const onOptionChange = (option: { name?: unknown; value?: unknown }) => {
+    const onOptionChange = (option: { name: string; value: string }) => {
         if (option.name === "checkForUpdates") {
             void checkForUpdate();
         } else if (option.name === "skippedSoftwareUpdateVersion") {
-            updateNotice(typeof option.value === "string" ? option.value : "");
+            updateNotice(option.value);
         }
     };
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
@@ -70,9 +70,7 @@ async function checkForUpdate() {
 }
 
 /** Shows the latest release while it is newer than this instance and than the skipped release. */
-function updateNotice(
-    skippedVersion = options.getOptionOrNull("skippedSoftwareUpdateVersion") ?? ""
-) {
+function updateNotice(skippedVersion = options.getOption("skippedSoftwareUpdateVersion")) {
     if (latestVersion !== undefined
         && utils.compareVersions(latestVersion, app_info.appVersion) > 0
         && (skippedVersion === "" || utils.compareVersions(latestVersion, skippedVersion) > 0)) {
@@ -117,7 +115,7 @@ function showNotice(version: string) {
         }, PRODUCER, ownerToken);
         shownVersion = version;
     } catch (e) {
-        getLog().error(`Could not show the notice of a newer release: ${e instanceof Error ? e.message : e}.`);
+        getLog().error(`Could not show the notice of a newer release: ${e}`);
     }
 }
 
@@ -129,7 +127,7 @@ function hideNotice() {
     try {
         notifications.getNotificationService().dismissTransient(SOFTWARE_UPDATE_NOTIFICATION, ownerToken);
     } catch (e) {
-        getLog().error(`Could not end the notice of a newer release: ${e instanceof Error ? e.message : e}.`);
+        getLog().error(`Could not end the notice of a newer release: ${e}`);
     }
     ownerToken = undefined;
     shownVersion = undefined;

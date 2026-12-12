@@ -18,7 +18,7 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         app_info: { get appVersion() { return ctrl.appVersion; } },
         options: {
             getOptionBool: () => ctrl.checkForUpdates,
-            getOptionOrNull: () => ctrl.skippedVersion
+            getOption: () => ctrl.skippedVersion
         },
         events: {
             ENTITY_CHANGED: "ENTITY_CHANGED",
@@ -134,6 +134,47 @@ describe("startSoftwareUpdateCheck", () => {
 
         changeOption("ENTITY_CHANGED", false);
         expect(ctrl.dismissTransient).toHaveBeenCalledWith("trilium:software-update", "ownerToken");
+    });
+
+    it("ignores the changes of other options and of other entities", async () => {
+        await start();
+        for (const event of [ "ENTITY_CHANGED", "ENTITY_CHANGE_SYNCED" ]) {
+            for (const { name, listener } of ctrl.listeners) {
+                if (name === event) {
+                    const row = { name: "theme", value: "dark" };
+                    listener({ entityName: "options", entity: row, entityRow: row });
+                    listener({ entityName: "notes", entity: { name: "checkForUpdates" } });
+                }
+            }
+        }
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(ctrl.dismissTransient).not.toHaveBeenCalled();
+    });
+
+    it("drops the result of a check that the option overtook", async () => {
+        let answer: (value: unknown) => void = () => undefined;
+        fetchMock.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
+        await start();
+
+        changeOption("ENTITY_CHANGED", false);
+        answer({ json: async () => ({ tag_name: "v0.104.1" }) });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(ctrl.putTransient).not.toHaveBeenCalled();
+    });
+
+    it("logs a notice that the notification service refuses to show or to end", async () => {
+        ctrl.putTransient.mockImplementationOnce(() => { throw new Error("transient-limit"); });
+        const { UPDATE_CHECK_INTERVAL } = await start();
+        expect(ctrl.log.error).toHaveBeenCalledWith(
+            "Could not show the notice of a newer release: Error: transient-limit");
+
+        await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL);
+        expect(ctrl.putTransient).toHaveBeenCalledTimes(2);
+        ctrl.dismissTransient.mockImplementationOnce(() => { throw new Error("not-owner"); });
+        changeOption("ENTITY_CHANGED", false);
+        expect(ctrl.log.error).toHaveBeenCalledWith(
+            "Could not end the notice of a newer release: Error: not-owner");
     });
 });
 

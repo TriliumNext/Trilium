@@ -165,7 +165,7 @@ describe("presentation", () => {
 
     it("gives the icons of the categories on the discs without a note's color", () => {
         expect(getCategoryIcons()).toEqual(
-            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter", "bx bx-download" ]
+            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter" ]
                 .flatMap((iconClass) => [ NEUTRAL_ICON_COLOR, ATTENTION_ICON_COLOR ]
                     .map((color) => ({ iconClass, color }))));
     });
