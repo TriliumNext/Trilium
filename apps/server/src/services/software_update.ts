@@ -1,4 +1,4 @@
-import { SOFTWARE_UPDATE_NOTIFICATION } from "@triliumnext/commons";
+import { SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX } from "@triliumnext/commons";
 import { app_info, events, getLog, notifications, options, utils } from "@triliumnext/core";
 import { t } from "i18next";
 
@@ -13,27 +13,32 @@ const PRODUCER = { kind: "built-in", name: SOFTWARE_UPDATE_NOTIFICATION } as con
 let timer: ReturnType<typeof setTimeout> | undefined;
 let ownerToken: string | undefined;
 let shownVersion: string | undefined;
+/** The latest release that the last successful check found. */
+let latestVersion: string | undefined;
 /** Counts the checks, so that a check that the option overtook drops its result. */
 let checkCount = 0;
 
 /**
  * Checks GitHub for a release newer than this instance while `checkForUpdates` is on, and shows
- * it as a transient notification in every window of this backend. The notification is never
- * stored, so each instance reports its own version.
+ * it as a transient notification in every window of this backend, unless the user skipped that
+ * release (`skippedSoftwareUpdateVersion`). The notification is never stored, so each instance
+ * reports its own version.
  */
 export function startSoftwareUpdateCheck() {
     void checkForUpdate();
 
-    const onOptionChange = (name: unknown) => {
-        if (name === "checkForUpdates") {
+    const onOptionChange = (option: { name?: unknown; value?: unknown }) => {
+        if (option.name === "checkForUpdates") {
             void checkForUpdate();
+        } else if (option.name === "skippedSoftwareUpdateVersion") {
+            updateNotice(typeof option.value === "string" ? option.value : "");
         }
     };
     events.subscribe(events.ENTITY_CHANGED, ({ entityName, entity }) => {
-        if (entityName === "options") onOptionChange(entity.name);
+        if (entityName === "options") onOptionChange(entity);
     });
     events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
-        if (entityName === "options") onOptionChange(entityRow.name);
+        if (entityName === "options") onOptionChange(entityRow);
     });
 }
 
@@ -47,23 +52,34 @@ async function checkForUpdate() {
     clearTimeout(timer);
     const check = ++checkCount;
     if (!options.getOptionBool("checkForUpdates")) {
+        latestVersion = undefined;
         hideNotice();
         return;
     }
 
-    const latestVersion = await fetchLatestVersion();
+    const version = await fetchLatestVersion();
     if (check !== checkCount) {
         return;
     }
 
-    if (latestVersion !== undefined) {
-        if (utils.compareVersions(latestVersion, app_info.appVersion) > 0) {
-            showNotice(latestVersion);
-        } else {
-            hideNotice();
-        }
+    if (version !== undefined) {
+        latestVersion = version;
+        updateNotice();
     }
     timer = setTimeout(() => void checkForUpdate(), UPDATE_CHECK_INTERVAL);
+}
+
+/** Shows the latest release while it is newer than this instance and than the skipped release. */
+function updateNotice(
+    skippedVersion = options.getOptionOrNull("skippedSoftwareUpdateVersion") ?? ""
+) {
+    if (latestVersion !== undefined
+        && utils.compareVersions(latestVersion, app_info.appVersion) > 0
+        && (skippedVersion === "" || utils.compareVersions(latestVersion, skippedVersion) > 0)) {
+        showNotice(latestVersion);
+    } else {
+        hideNotice();
+    }
 }
 
 async function fetchLatestVersion() {
@@ -91,6 +107,11 @@ function showNotice(version: string) {
                     id: "release-notes",
                     caption: t("notifications.software-update-release-notes"),
                     icon: "bx bx-link-external"
+                },
+                {
+                    id: `${SOFTWARE_UPDATE_SKIP_ACTION_PREFIX}${version}`,
+                    caption: t("notifications.software-update-skip"),
+                    icon: "bx bx-x"
                 }
             ]
         }, PRODUCER, ownerToken);

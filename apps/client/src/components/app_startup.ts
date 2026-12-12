@@ -1,5 +1,5 @@
 import {
-    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION
+    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
 } from "@triliumnext/commons/src/lib/notifications.js";
 
 import bundleService from "../services/bundle.js";
@@ -78,10 +78,19 @@ function registerReminderHandler() {
     });
 }
 
-/** Opens the release page from the notice of a newer release, by its button or a click on it. */
+/**
+ * Runs the actions of the notice of a newer release: the skip action stores its release in
+ * `skippedSoftwareUpdateVersion`, which the backend reads to end the notice, and the other action
+ * and a click on the card open the release page.
+ */
 function registerSoftwareUpdateHandler() {
-    notificationStore.registerActionHandler(SOFTWARE_UPDATE_NOTIFICATION, () => {
-        window.open(RELEASES_PAGE_URL);
+    notificationStore.registerActionHandler(SOFTWARE_UPDATE_NOTIFICATION, async ({ action }) => {
+        if (action?.id.startsWith(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX)) {
+            const version = action.id.slice(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX.length);
+            await options.save("skippedSoftwareUpdateVersion", version);
+        } else {
+            window.open(RELEASES_PAGE_URL);
+        }
     });
 }
 

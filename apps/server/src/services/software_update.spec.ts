@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const ctrl = vi.hoisted(() => ({
     checkForUpdates: true,
+    skippedVersion: "",
     appVersion: "0.104.0",
     putTransient: vi.fn((..._args: unknown[]) => "ownerToken"),
     dismissTransient: vi.fn(),
@@ -15,7 +16,10 @@ vi.mock("@triliumnext/core", async (importOriginal) => {
         ...original,
         getLog: () => ctrl.log,
         app_info: { get appVersion() { return ctrl.appVersion; } },
-        options: { getOptionBool: () => ctrl.checkForUpdates },
+        options: {
+            getOptionBool: () => ctrl.checkForUpdates,
+            getOptionOrNull: () => ctrl.skippedVersion
+        },
         events: {
             ENTITY_CHANGED: "ENTITY_CHANGED",
             ENTITY_CHANGE_SYNCED: "ENTITY_CHANGE_SYNCED",
@@ -47,7 +51,10 @@ async function start() {
 
 function changeOption(event: "ENTITY_CHANGED" | "ENTITY_CHANGE_SYNCED", checkForUpdates: boolean) {
     ctrl.checkForUpdates = checkForUpdates;
-    const row = { name: "checkForUpdates", value: String(checkForUpdates) };
+    emitOption(event, { name: "checkForUpdates", value: String(checkForUpdates) });
+}
+
+function emitOption(event: "ENTITY_CHANGED" | "ENTITY_CHANGE_SYNCED", row: { name: string; value: string }) {
     for (const { name, listener } of ctrl.listeners) {
         if (name === event) {
             listener({ entityName: "options", entity: row, entityRow: row });
@@ -59,6 +66,7 @@ beforeEach(() => {
     vi.resetModules();
     vi.useFakeTimers();
     ctrl.checkForUpdates = true;
+    ctrl.skippedVersion = "";
     ctrl.appVersion = "0.104.0";
     ctrl.putTransient.mockClear();
     ctrl.dismissTransient.mockClear();
@@ -84,7 +92,10 @@ describe("startSoftwareUpdateCheck", () => {
         expect(input).toMatchObject({
             title: `notifications.software-update-title {"version":"0.104.1"}`,
             handler: "trilium:software-update",
-            actions: [ { id: "release-notes", caption: "notifications.software-update-release-notes" } ]
+            actions: [
+                { id: "release-notes", caption: "notifications.software-update-release-notes" },
+                { id: "skip:0.104.1", caption: "notifications.software-update-skip" }
+            ]
         });
     });
 
@@ -123,6 +134,28 @@ describe("startSoftwareUpdateCheck", () => {
 
         changeOption("ENTITY_CHANGED", false);
         expect(ctrl.dismissTransient).toHaveBeenCalledWith("trilium:software-update", "ownerToken");
+    });
+});
+
+describe("skippedSoftwareUpdateVersion", () => {
+    it("hides a skipped release, here and by sync, and shows the next one", async () => {
+        ctrl.skippedVersion = "0.104.1";
+        const { UPDATE_CHECK_INTERVAL } = await start();
+        expect(ctrl.putTransient).not.toHaveBeenCalled();
+
+        emitOption("ENTITY_CHANGE_SYNCED", { name: "skippedSoftwareUpdateVersion", value: "" });
+        expect(fetchMock).toHaveBeenCalledOnce();
+        expect(ctrl.putTransient).toHaveBeenCalledOnce();
+
+        emitOption("ENTITY_CHANGED", { name: "skippedSoftwareUpdateVersion", value: "0.104.1" });
+        expect(ctrl.dismissTransient).toHaveBeenCalledWith("trilium:software-update", "ownerToken");
+
+        fetchMock.mockResolvedValue({ json: async () => ({ tag_name: "v0.105.0" }) });
+        await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL);
+        expect(ctrl.putTransient).toHaveBeenCalledTimes(2);
+        expect(ctrl.putTransient.mock.calls[1][1]).toMatchObject({
+            title: `notifications.software-update-title {"version":"0.105.0"}`
+        });
     });
 });
 
