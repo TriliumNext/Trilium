@@ -3853,7 +3853,9 @@
       "create_event_reminder": "Crear recordatorio de evento",
       "delete_reminder": "Eliminar recordatorio",
       "snooze_reminder": "Posponer recordatorio",
-      "dismiss_reminder": "Descartar recordatorio"
+      "dismiss_reminder": "Descartar recordatorio",
+      "read_note_data": "Leer datos estructurados de nota",
+      "edit_note_data": "Editar datos estructurados de nota"
     },
     "edit_provider_title": "Editar {{- name}}",
     "edit_provider": "Editar",
@@ -6321,7 +6323,7 @@
   "notification_settings": {
     "alerts_title": "Alertas",
     "sound": "Alertas sonoras",
-    "sound_description": "Reproduce un sonido con el aviso emergente de una notificación en todos los dispositivos. Para silenciar un dispositivo, active «Silencio» en el panel de notificaciones.",
+    "sound_description": "Reproduce un sonido con la alerta de una notificación en todos los dispositivos. Para silenciar un dispositivo, active «Silencio» en el panel de notificaciones.",
     "custom_sound": "Sonido personalizado",
     "custom_sound_description": "Un archivo MP3, OGG o WAV de hasta {{size}} que se reproduce en lugar del sonido predeterminado.",
     "browse": "Examinar...",
@@ -6351,7 +6353,18 @@
     "reminder_all_day_time_invalid": "Introduzca una hora.",
     "reminder_default_snooze": "Aplazamiento predeterminado",
     "reminder_default_snooze_description": "El tiempo que ofrece «Posponer» cuando un recordatorio no indica ninguno, como 10m o 1h 30m.",
-    "reminder_default_snooze_invalid": "Introduzca un tiempo como 10m, 1h 30m o 1d."
+    "reminder_default_snooze_invalid": "Introduzca un tiempo como 10m, 1h 30m o 1d.",
+    "system_notifications": "Notificaciones de sistema",
+    "system_notifications_description": "Muestra alertas como notificaciones de sistema, incluso cuando Trilium está en la badeja. Notificaciones sobre notas protegidas únicamente muestran su texto público.",
+    "test_system_notification": "Mostrar notificación de prueba",
+    "system_notifications_unavailable_platform": "Las notificaciones de sistema no están disponibles en macOS.",
+    "system_notifications_unavailable_portable": "La versión portátil no puede mostrar notificaciones de sistema.",
+    "system_notifications_unavailable_not-installed": "Únicamente la versión instalada de Trilium puede mostrar notificaciones de sistema.",
+    "system_notifications_unavailable_flatpak": "La versión Flatpak no puede mostrar notificaciones de sistema.",
+    "system_notifications_unavailable_unsupported": "Este sistema no puede mostrar notificaciones.",
+    "system_notifications_failure_refused": "El sistema rechazó la última notificación, por lo cual las alertas serán mostradas en Trilium por un tiempo. Verifique que las notificaciones en Trilium están habilitadas en la configuración del sistema.",
+    "system_notifications_failure_no-answer": "El sistema no respondió a la última notificación, por lo cual las alertas serán mostradas en Trilium por un tiempo.",
+    "system_notifications_failure_error": "La última notificación no pudo ser mostrada, por lo cual las alertas serán mostradas en Trilium por un tiempo."
   },
   "reminders": {
     "snooze_title": "Posponer el recordatorio",
