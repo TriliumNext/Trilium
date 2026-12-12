@@ -653,6 +653,35 @@ describe("Plugin type widget", () => {
         expect(published).toEqual([ "n2:true", "n2:false" ]);
     });
 
+    it("sends the frame the colors, variables and font of a new theme of the same color scheme", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const theme = Object.assign(document.createElement("style"), {
+            textContent: "body { --main-background-color: rgb(1, 2, 3); font-family: OldFont; }"
+        });
+        document.head.append(theme);
+        try {
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const { port, known } = await connectFrame(frame);
+            expect(known("themeColors")).toMatchObject({ background: "rgb(1, 2, 3)" });
+
+            // Another theme of the same scheme: its stylesheet is in place when `themeChanged` fires.
+            theme.textContent = "body { --main-background-color: rgb(4, 5, 6); font-family: NewFont; }";
+            await act(async () => void widgetHost.handleEvent("themeChanged", { themeStyle: "light" }));
+            await vi.waitFor(() => {
+                expect(known("themeColors")).toMatchObject({ background: "rgb(4, 5, 6)" });
+                expect(known("themeVariables")).toContain("font-family: NewFont");
+                expect(known("themeFont")).toMatchObject({ family: "NewFont" });
+            });
+            port.close();
+        } finally {
+            theme.remove();
+        }
+    });
+
     it("saves a file that the frame hands over only for a plugin with the permission", async () => {
         const triggerDownload = vi.spyOn(utils, "triggerDownload").mockImplementation(() => {});
         vi.spyOn(console, "error").mockImplementation(() => {});

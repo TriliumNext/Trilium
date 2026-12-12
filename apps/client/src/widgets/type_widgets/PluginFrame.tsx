@@ -20,8 +20,9 @@ import {
 } from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
+import { useTriliumEvent } from "../react/hooks/events";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
-import { useColorScheme, useTriliumOption } from "../react/hooks/options";
+import { useColorScheme } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
 
@@ -308,11 +309,12 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const title = useNoteProperty(note, "title");
     useFrameState("note", useMemo(() => ({ noteId: note.noteId, title: note.title, type: note.type, mime: note.mime }), [ note, title ]));
     const colorScheme = useColorScheme();
+    const themeRevision = useThemeRevision();
     // The colors go first, so a plugin that reads them when the color scheme changes gets the new ones.
-    useFrameState("themeColors", useMemo(() => readThemeColors(), [ colorScheme ]));
-    useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
+    useFrameState("themeColors", useMemo(() => readThemeColors(), [ themeRevision ]));
+    useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ themeRevision ]));
     useFrameState("colorScheme", colorScheme);
-    useFrameState("themeFont", useInterfaceFont(colorScheme));
+    useFrameState("themeFont", useInterfaceFont(themeRevision));
     useFrameState("language", useLanguage());
     useFrameState("readOnly", readOnly);
     useFrameState("preview", usePreviewPicture());
@@ -456,11 +458,20 @@ function OptionsLink({ scope, report }: {
 }
 
 /**
+ * A number that changes on each `themeChanged` event, which fires once the stylesheets of a new
+ * theme apply, including a switch between two themes of the same color scheme.
+ */
+function useThemeRevision() {
+    const [ revision, setRevision ] = useState(0);
+    useTriliumEvent("themeChanged", useCallback(() => setRevision((known) => known + 1), []));
+    return revision;
+}
+
+/**
  * The font of the interface with its files, read again when the fonts change and when the theme
  * does, which can bring another font. It has no files until they have loaded.
  */
-function useInterfaceFont(colorScheme: string) {
-    const theme = useTriliumOption("theme")[0];
+function useInterfaceFont(themeRevision: number) {
     const [ font, setFont ] = useState<ThemeFont>(() => {
         const { fontFamily, fontSize } = getComputedStyle(document.body);
         return { family: fontFamily, size: fontSize, faces: [] };
@@ -479,7 +490,7 @@ function useInterfaceFont(colorScheme: string) {
             latest = -1;
             removeListener();
         };
-    }, [ colorScheme, theme ]);
+    }, [ themeRevision ]);
     return font;
 }
 
