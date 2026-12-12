@@ -140,6 +140,103 @@ describe("Board drag and drop", () => {
     });
 
     /**
+     * A card dropped into a long sorted column reveals once and then leaves scrolling to the
+     * user; scrolling past the card and returning does not snap back or replay the reveal.
+     */
+    it("keeps scroll position after dropping a card into a long sorted column", async () => {
+        const { board, columns } = await renderBoard({
+            children: [
+                ...Array.from({ length: 150 }, (_, index) => ({
+                    title: `Card ${String(index + 1).padStart(3, "0")}`,
+                    "#status": "Sorted"
+                })),
+                { title: "Aardvark", "#status": "Source" },
+                { title: "Abalone", "#status": "Source" }
+            ],
+            columns: [
+                { value: "Sorted", orderBy: "title" },
+                { value: "Source" }
+            ]
+        });
+        await act(async () => { await settle(); });
+
+        const [ sortedColumn, sourceColumn ] = columns;
+        const sortedContent = sortedColumn.querySelector<HTMLElement>(".board-column-content");
+        const sourceContent = sourceColumn.querySelector<HTMLElement>(".board-column-content");
+        const sourceCards = [ ...sourceColumn.querySelectorAll<HTMLElement>(".board-note") ];
+        if (!sortedContent || !sourceContent || sourceCards.length < 2) {
+            throw new Error("expected a windowed sorted column and two cards to drag");
+        }
+
+        place(board, { left: 0, top: 0, width: 500, height: 600 });
+        Object.defineProperty(sortedContent, "clientHeight", { value: 600, configurable: true });
+        place(sortedColumn, { left: 0, top: 0, width: 200, height: 600 });
+        place(sortedContent, { left: 0, top: 40, width: 200, height: 560 });
+        place(sourceColumn, { left: 220, top: 0, width: 200, height: 600 });
+        place(sourceContent, { left: 220, top: 40, width: 200, height: 560 });
+        place(sourceCards[0], { left: 230, top: 60, width: 180, height: 50 });
+        place(sourceCards[1], { left: 230, top: 120, width: 180, height: 50 });
+
+        // Drag Aardvark from Source into Sorted (sorts to index 0 and sets landedNoteId).
+        await pointer(sourceCards[0], "pointerdown", 250, 80);
+        await pointer(sortedColumn, "pointermove", 100, 120);
+        await pointer(sortedColumn, "pointerup", 100, 120);
+        await act(async () => { await settle(); });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.dataset.windowCount).toBe("151");
+        expect(sortedContent.querySelector(".board-note")?.textContent).toContain("Aardvark");
+
+        // Scroll past the dropped card without animationend firing (as under reduced motion).
+        await act(async () => {
+            sortedContent.scrollTop = 6000;
+            sortedContent.dispatchEvent(new Event("scroll"));
+            await settle();
+        });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.scrollTop).toBe(6000);
+        expect(Number(sortedContent.dataset.windowFrom)).toBeGreaterThan(0);
+
+        // Return to the top and confirm the appear reveal does not replay.
+        await act(async () => {
+            sortedContent.scrollTop = 0;
+            sortedContent.dispatchEvent(new Event("scroll"));
+            await settle();
+        });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.querySelector(".board-note.appearing")).toBeNull();
+
+        // Drag a second card and complete its reveal animation before scrolling away.
+        await pointer(sourceCards[1], "pointerdown", 250, 140);
+        await pointer(sortedColumn, "pointermove", 100, 120);
+        await pointer(sortedColumn, "pointerup", 100, 120);
+        await act(async () => { await settle(); });
+        await act(async () => { await settle(); });
+
+        const appearing = sortedContent.querySelector<HTMLElement>(".board-note.appearing");
+        expect(appearing?.textContent).toContain("Abalone");
+
+        await act(async () => {
+            const event = new Event("animationend", { bubbles: true });
+            Object.defineProperty(event, "animationName", { value: "board-item-appear" });
+            appearing?.dispatchEvent(event);
+            await settle();
+        });
+        expect(sortedContent.querySelector(".board-note.appearing")).toBeNull();
+
+        await act(async () => {
+            sortedContent.scrollTop = 6000;
+            sortedContent.dispatchEvent(new Event("scroll"));
+            await settle();
+        });
+        await act(async () => { await settle(); });
+
+        expect(sortedContent.scrollTop).toBe(6000);
+    });
+
+    /**
      * The card is taken out of the flow the moment it is picked up. Without the gap, the cards
      * below it close up and stay closed for the length of the gesture, even though the column
      * cannot take the card anywhere the reader points it.
@@ -509,16 +606,24 @@ describe("Board drag and drop", () => {
         });
     }
 
-    /** A board of one column of two cards, each given a height the pointer can be placed in. */
+    /**
+     * Renders a board, defaulting to one column of two cards with geometry for pointer and drag
+     * math. Callers can supply custom `children` and `columns` for larger or multi-column setups.
+     */
     async function renderBoard(
-        { collapsed, saveConfig, orderBy }:
-            { collapsed?: boolean, saveConfig?: () => void, orderBy?: string } = {}
+        { collapsed, saveConfig, orderBy, children, columns: columnConfigs }: {
+            collapsed?: boolean,
+            saveConfig?: () => void,
+            orderBy?: string,
+            children?: Parameters<typeof buildNote>[0]["children"],
+            columns?: BoardViewData["columns"]
+        } = {}
     ) {
         const note = buildNote({
             title: "Board",
             "#collection": "",
             "#viewType": "board",
-            children: [
+            children: children ?? [
                 { title: "First", "#status": "To Do" },
                 { title: "Second", "#status": "To Do" }
             ]
@@ -536,7 +641,9 @@ describe("Board drag and drop", () => {
                         notePath={`root/${note.noteId}`}
                         noteIds={[ ...note.getChildNoteIds() ]}
                         highlightedTokens={null}
-                        viewConfig={{ columns: [ { value: "To Do", collapsed, orderBy } ] }}
+                        viewConfig={{
+                            columns: columnConfigs ?? [ { value: "To Do", collapsed, orderBy } ]
+                        }}
                         saveConfig={saveConfig ?? (() => {})}
                         media="screen"
                         onReady={() => {}}
@@ -563,7 +670,9 @@ describe("Board drag and drop", () => {
         const area = columns[0].querySelector<HTMLElement>(".board-column-content");
         if (area) {
             place(area, { left: 0, top: 0, width: 100, height: 400 });
-            Object.defineProperty(area, "scrollTop", { value: 0, configurable: true });
+            Object.defineProperty(area, "scrollTop", {
+                value: 0, writable: true, configurable: true
+            });
         }
 
         const cards = note.getChildBranches()
