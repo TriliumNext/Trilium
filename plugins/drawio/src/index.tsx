@@ -1,6 +1,6 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    Button, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage,
+    Button, downloadFile, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage,
     useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
@@ -161,8 +161,15 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
                 }
                 case "export": {
                     const id = message.message?.requestId;
-                    const resolve = typeof id === "number" ? exportsRef.current.get(id) : undefined;
-                    if (resolve && typeof message.data === "string") resolve(message.data);
+                    if (typeof id === "number") {
+                        const resolve = exportsRef.current.get(id);
+                        if (resolve && typeof message.data === "string") resolve(message.data);
+                    } else if (typeof message.filename === "string" && typeof message.data === "string") {
+                        // An export that the user asked for in the editor, which Trilium saves.
+                        saveExport(message.filename, message.data).catch((e: unknown) => {
+                            console.error(`The export '${message.filename}' could not be saved`, e);
+                        });
+                    }
                     break;
                 }
             }
@@ -223,13 +230,44 @@ interface EditorMessage {
     value?: unknown;
     /** The request that an `export` answers. */
     message?: { requestId?: unknown };
+    /** The name of the file of an export that the user asked for, which carries no request. */
+    filename?: unknown;
 }
 
 let nextRequestId = 0;
 
-/** Shows `xml` in the editor, an empty page when it is empty, and reports each change of it. */
+/**
+ * Shows `xml` in the editor, an empty page when it is empty, and reports each change of it.
+ * `exportProtocol` makes the editor send the exports of its File menu as `export` messages
+ * instead of saving them itself, which its sandboxed frame cannot do.
+ */
 function loadDiagram(frame: HTMLIFrameElement, xml: string, readOnly: boolean) {
-    send(frame, { action: "load", xml, autosave: 1, readOnly: readOnly ? 1 : 0 });
+    send(frame, { action: "load", xml, autosave: 1, readOnly: readOnly ? 1 : 0, exportProtocol: 1 });
+}
+
+/**
+ * Hands an export of the editor to Trilium, which saves it. The editor gives a binary format
+ * (PNG, JPEG, PDF) as a `data:` URL in base64, and a text format (SVG, XML, HTML) as text.
+ */
+function saveExport(filename: string, data: string) {
+    const encoded = /^data:([^;,]+);base64,(.*)$/s.exec(data);
+    if (encoded) {
+        const bytes = Uint8Array.from(atob(encoded[2]), (char) => char.charCodeAt(0));
+        return downloadFile({ name: filename, mime: encoded[1], data: new Blob([ bytes ], { type: encoded[1] }) });
+    }
+    return downloadFile({ name: filename, mime: getTextMime(filename), data });
+}
+
+/** The MIME type of a text export, by the extension of its file. */
+function getTextMime(filename: string) {
+    const extension = filename.slice(filename.lastIndexOf(".") + 1).toLowerCase();
+    switch (extension) {
+        case "svg": return "image/svg+xml";
+        case "html": return "text/html";
+        case "drawio":
+        case "xml": return "application/xml";
+        default: return "text/plain";
+    }
 }
 
 /**

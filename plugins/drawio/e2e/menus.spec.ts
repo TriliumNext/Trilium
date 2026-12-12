@@ -62,3 +62,22 @@ test("the interface can be picked under Extras, and the editor keeps it", async 
     // The specs after this one share the settings of the plugin, and expect the Classic interface.
     await trilium.setPluginOption("synced", ".drawio-config", "");
 });
+
+test("an export from the File menu is saved by Trilium, as a binary or a text file", async ({ trilium, page }) => {
+    await trilium.openNote(await trilium.createNote());
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+
+    for (const [ format, extension, content ] of [ [ "PNG", "png", /^\u0089PNG/ ], [ "SVG", "svg", /^<\?xml[^]*<svg[\s>]/ ] ] as const) {
+        await editor.locator(".geMenubar > a.geItem", { hasText: /^File$/ }).click();
+        await editor.locator(".mxPopupMenu tr.mxPopupMenuItem", { hasText: /^Export as/ }).hover();
+        await editor.locator(".mxPopupMenu").last().locator("tr.mxPopupMenuItem", { hasText: new RegExp(`^${format}`) }).click();
+        const downloading = page.waitForEvent("download");
+        await editor.locator(".geDialog button", { hasText: /^Export$/ }).click();
+        const download = await downloading;
+        expect(download.suggestedFilename()).toMatch(new RegExp(`\\.${extension}$`));
+        const path = await download.path();
+        const { readFile } = await import("node:fs/promises");
+        expect(await readFile(path, "latin1")).toMatch(content);
+    }
+});

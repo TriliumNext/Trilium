@@ -13,6 +13,7 @@
             "fullWidth": true
         }
     ],
+    "permissions": [ "downloads" ],
     "resources": [
         {
             "id": "editor",

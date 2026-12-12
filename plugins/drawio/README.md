@@ -11,6 +11,7 @@ The note holds the diagram as draw.io XML (`application/vnd.jgraph.mxfile`), so 
 - **A preview without the editor.** Each save also stores an SVG picture of the diagram. A device that does not have the editor, or cannot download it, shows that picture instead.
 - **Follows Trilium.** The editor switches between light and dark with Trilium, without reloading, and starts in the language of Trilium until a language is picked in its own *Language* menu.
 - **Settings that follow you.** What the editor keeps in its settings (such as the theme picked in *Extras > Theme* and the language) is saved as a synced option of the plugin, so it is the same on each device.
+- **Exports from the editor.** *File > Export as* saves PNG, SVG and the other formats of draw.io to the device. The plugin hands each file to Trilium, which saves it, so the manifest asks for the `downloads` permission.
 - **Read-only notes stay read-only.** The editor opens in view mode, and a change made anyway is undone and never saved.
 
 ## Installing
