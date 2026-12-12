@@ -9,6 +9,11 @@ import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
 import NoteActionsCustom from "./NoteActionsCustom";
 
+vi.mock("../../plugins/plugins", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../plugins/plugins")>(),
+    isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc"
+}));
+
 describe("NoteActionsCustom", () => {
     it("offers to copy an image reference only for content it can show, in the note's own view", async () => {
         // The button loads the image service with the first note that offers it.
@@ -17,6 +22,9 @@ describe("NoteActionsCustom", () => {
         expect(renderCopyButton({}).querySelector("button.bx-copy")).not.toBeNull();
         expect(renderCopyButton({ isProtected: true }).querySelector("button.bx-copy")).toBeNull();
         expect(renderCopyButton({}, { viewMode: "attachments" }).querySelector("button.bx-copy")).toBeNull();
+        // A plugin note only when its plugin draws it as a picture.
+        expect(renderCopyButton({ mime: "text/vnd.abc" }).querySelector("button.bx-copy")).not.toBeNull();
+        expect(renderCopyButton({ mime: "text/vnd.widget" }).querySelector("button.bx-copy")).toBeNull();
     });
 
     it("opens the note type's help over the quick edit popup it stands in", () => {
@@ -137,8 +145,14 @@ describe("NoteActionsCustom", () => {
         } as unknown as NoteContext;
     }
 
-    function renderCopyButton({ isProtected = false }: { isProtected?: boolean }, viewScope: ViewScope = { viewMode: "default" }) {
-        const note = buildNote({ title: "Diagram", type: "mermaid" });
+    /** Renders the actions of a Mermaid diagram, or with `mime` of a plugin note of that type. */
+    function renderCopyButton(
+        { isProtected = false, mime }: { isProtected?: boolean, mime?: string },
+        viewScope: ViewScope = { viewMode: "default" }
+    ) {
+        const note = mime
+            ? buildNote({ title: "Tune", type: "plugin", mime })
+            : buildNote({ title: "Diagram", type: "mermaid" });
         note.isProtected = isProtected;
         const noteContext = fakeContext({}, viewScope);
 

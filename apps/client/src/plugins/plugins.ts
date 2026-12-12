@@ -59,6 +59,14 @@ export function isPluginNoteTypeFullWidth(mime: string) {
     return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.fullWidth === true;
 }
 
+/**
+ * Whether an installed plugin draws notes of type `plugin` and the given MIME type as an SVG
+ * picture, which its note type does with the `split` editor.
+ */
+export function isPluginNoteTypeDrawn(mime: string) {
+    return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.editor === "split";
+}
+
 /** Whether an installed plugin marks notes of type `plugin` and the given MIME type as printable. */
 export function isPluginNoteTypePrintable(mime: string) {
     return printableMimes.has(mime);

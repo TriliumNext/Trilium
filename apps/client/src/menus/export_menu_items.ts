@@ -6,7 +6,7 @@ import {
 
 import appContext from "../components/app_context";
 import type FNote from "../entities/fnote";
-import { isPluginNoteTypePrintable } from "../plugins/plugins";
+import { isPluginNoteTypeDrawn, isPluginNoteTypePrintable } from "../plugins/plugins";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
 import open, { downloadFileNote } from "../services/open";
@@ -122,11 +122,11 @@ export function exportNoteAsPdf(note: FNote, notePath: string) {
 }
 
 /**
- * Downloads a Mermaid diagram, a mind map, a canvas or a handwriting note as an SVG or PNG picture.
- * The active tab draws the note it shows, with the changes not saved yet, except a handwriting
- * note. Any other note is drawn from what was saved: a diagram from its source, a canvas from its
- * scene, a handwriting note as it prints, a mind map from the `mindmap-export.svg` its last save
- * wrote.
+ * Downloads a Mermaid diagram, a mind map, a canvas, a handwriting note or a plugin note drawn as a
+ * picture as an SVG or PNG picture. The active tab draws the note it shows, with the changes not
+ * saved yet, except a handwriting note. Any other note is drawn from what was saved: a diagram from
+ * its source, a canvas from its scene, a handwriting note as it prints, a mind map or a plugin note
+ * from the picture its last save wrote.
  */
 export async function exportNoteAsImage(note: FNote, format: PictureFormat) {
     const ntxId = note.isHandwriting() ? undefined : getActiveNtxIdShowing(note);
@@ -196,8 +196,11 @@ async function getSavedPicture(note: FNote) {
             return renderSavedCanvasExport(note);
         }
         default: {
+            const pictureTitle = note.type === "plugin"
+                ? NOTE_TYPE_IMAGE_ATTACHMENTS.plugin
+                : NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap;
             const attachment = (await note.getAttachments())
-                .find(({ title }) => title === NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+                .find(({ title }) => title === pictureTitle);
             return (await attachment?.getBlob())?.content;
         }
     }
@@ -243,15 +246,12 @@ function getOwnItems<T>(note: FNote, notePath: string, enabled: boolean) {
     const downloadItem = isSavedAsIs ? buildDownloadItem<T>(note, enabled) : undefined;
     const items: MenuCommandItem<T>[] = [];
     if (downloadItem) {
-        items.push(
-            downloadItem,
-            ...buildImageItems<T>(note, enabled),
-            ...buildSpreadsheetItems<T>(note, enabled)
-        );
+        items.push(downloadItem, ...buildSpreadsheetItems<T>(note, enabled));
     } else if (!CONTENTLESS_NOTE_TYPES.includes(note.type)) {
         items.push(...formatItems<T>(notePath, "single", SINGLE_FORMATS.filter(({ noteTypes }) =>
             !noteTypes || noteTypes.includes(note.type))));
     }
+    items.push(...buildImageItems<T>(note, enabled));
 
     let pdfItem: MenuCommandItem<T> | undefined;
     if (utils.isElectron() && note.type !== "file" && isNotePrintable(note)) {
@@ -291,9 +291,18 @@ function getOriginalFormatName(note: FNote) {
 /** The note types exported as pictures, beside their own file. */
 const PICTURE_NOTE_TYPES: NoteType[] = [ "mermaid", "mindMap", "canvas" ];
 
-/** The pictures a diagram, a mind map, a canvas or a handwriting note is downloaded as. */
+/**
+ * Whether `note` is drawn as a picture, which it can be exported and copied as: a diagram, a mind
+ * map, a canvas, a handwriting note or a note of a plugin note type drawn as a picture.
+ */
+export function isPictureNote(note: FNote) {
+    return PICTURE_NOTE_TYPES.includes(note.type) || note.isHandwriting()
+        || (note.type === "plugin" && isPluginNoteTypeDrawn(note.mime));
+}
+
+/** The pictures a note drawn as a picture is downloaded as. */
 function buildImageItems<T>(note: FNote, enabled: boolean): MenuCommandItem<T>[] {
-    if (!PICTURE_NOTE_TYPES.includes(note.type) && !note.isHandwriting()) return [];
+    if (!isPictureNote(note)) return [];
 
     const formats: { format: PictureFormat; tooltipKey: string; uiIcon: string }[] = [
         { format: "svg", tooltipKey: "export.svg_tooltip", uiIcon: "bx bx-shape-polygon" },
