@@ -680,7 +680,6 @@
     "payload-title-general": "通知",
     "payload-title-reminder": "提醒",
     "payload-title-security": "安全提示",
-    "payload-title-softwareUpdate": "软件更新",
     "channel-stopped-title": "某个通知渠道已停止",
     "channel-disabled-description": "渠道「{{- title}}」已停用，因此在重新启用之前不会转发任何通知。",
     "channel-changed-description": "渠道「{{- title}}」自启用以来有过改动，因此在重新启用之前不会转发任何通知。",

@@ -678,7 +678,6 @@
     "payload-title-general": "알림",
     "payload-title-reminder": "미리 알림",
     "payload-title-security": "보안 알림",
-    "payload-title-softwareUpdate": "소프트웨어 업데이트",
     "channel-stopped-title": "알림 채널이 중지되었습니다",
     "channel-disabled-description": "\"{{- title}}\" 채널이 비활성화되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",
     "channel-changed-description": "\"{{- title}}\" 채널이 활성화된 뒤 변경되었습니다. 다시 활성화할 때까지 알림을 전달하지 않습니다.",

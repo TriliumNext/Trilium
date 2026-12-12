@@ -680,7 +680,6 @@
     "payload-title-general": "通知",
     "payload-title-reminder": "リマインダー",
     "payload-title-security": "セキュリティ通知",
-    "payload-title-softwareUpdate": "ソフトウェア更新",
     "channel-stopped-title": "通知チャネルが停止しました",
     "channel-disabled-description": "チャネル \"{{- title}}\" が無効化されたため、再度有効にするまで通知は転送されません。",
     "channel-changed-description": "チャネル \"{{- title}}\" は有効化された後に変更されたため、再度有効にするまで通知は転送されません。",

@@ -725,7 +725,6 @@
     "payload-title-general": "Notificación",
     "payload-title-reminder": "Recordatorio",
     "payload-title-security": "Aviso de seguridad",
-    "payload-title-softwareUpdate": "Actualización de software",
     "channel-stopped-title": "Se ha detenido un canal de notificaciones",
     "channel-disabled-description": "El canal «{{- title}}» se ha deshabilitado, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",
     "channel-changed-description": "El canal «{{- title}}» ha cambiado desde que se habilitó, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",

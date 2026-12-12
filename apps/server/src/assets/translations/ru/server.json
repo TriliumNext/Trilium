@@ -688,7 +688,6 @@
     "payload-title-general": "Уведомление",
     "payload-title-reminder": "Напоминание",
     "payload-title-security": "Уведомление о безопасности",
-    "payload-title-softwareUpdate": "Обновление ПО",
     "channel-stopped-title": "Канал уведомлений остановлен",
     "channel-disabled-description": "Канал \"{{- title}}\" был отключен, поэтому он не будет пересылать уведомления, пока не будет снова включен.",
     "channel-changed-description": "Канал \"{{- title}}\" изменился с момента включения, поэтому он не будет пересылать уведомления, пока не будет снова включен.",

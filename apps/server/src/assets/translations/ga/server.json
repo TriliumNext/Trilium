@@ -695,7 +695,6 @@
     "payload-title-general": "Fógra",
     "payload-title-reminder": "Meabhrúchán",
     "payload-title-security": "Fógra slándála",
-    "payload-title-softwareUpdate": "Nuashonrú bogearraí",
     "channel-stopped-title": "Stad cainéal fógraí",
     "channel-disabled-description": "Díchumasaíodh an cainéal \"{{- title}}\", mar sin ní chuirfidh sé aon fhógraí ar aghaidh go dtí go ndéanfar é a athchumasú.",
     "channel-changed-description": "Tá athrú tagtha ar an gcainéal \"{{- title}}\" ó cuireadh ar chumas é, mar sin ní chuirfidh sé aon fhógraí ar aghaidh go dtí go gcuirfear ar chumas arís é.",
