@@ -75,7 +75,8 @@ let hasSyncServer: boolean;
 let isCategoryOff: boolean;
 
 beforeEach(() => {
-    vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+    // `runSlice()` times slices by `performance.now()`; a real one splits them by machine speed.
+    vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout", "performance" ] });
     getContext().init(() => getSql().transactional(() => {
         // The reminders of the tests before.
         deleteReminderNotes();
