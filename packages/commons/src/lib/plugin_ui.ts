@@ -154,6 +154,41 @@ export interface ThemeColors {
  */
 export declare function useThemeColors(): ThemeColors;
 
+/** A file of a font that the app loads itself, as {@link ThemeFont.faces} gives it. */
+export interface ThemeFontFace {
+    /** The family that the file is a face of, as {@link ThemeFont.family} names it. */
+    family: string;
+    /** The font file, such as a WOFF2 file. */
+    data: Blob;
+    /** The CSS descriptors of the face, where its `@font-face` rule gives them, such as `100 900` for `weight`. */
+    style?: string;
+    weight?: string;
+    stretch?: string;
+    unicodeRange?: string;
+}
+
+/** The font of the interface of the app, which the user can choose, as {@link useThemeFont} gives it. */
+export interface ThemeFont {
+    /** The families of the font, as a CSS `font-family` list. */
+    family: string;
+    /** The size of the text of the interface, such as `14px`. */
+    size: string;
+    /**
+     * The files of the families of {@link family} that the app loads itself: the font of its theme
+     * and a font that the user added. A family that is installed on the device has none. The
+     * frame of the plugin registers them in its own document. A plugin that embeds another
+     * document registers them there, as that document cannot load them:
+     * `new FontFace(face.family, await face.data.arrayBuffer(), { weight: face.weight, … })`.
+     */
+    faces: ThemeFontFace[];
+}
+
+/**
+ * The font of the interface of the app. The component renders again when the user chooses
+ * another one, and once its files have loaded, which can be after the first render.
+ */
+export declare function useThemeFont(): ThemeFont;
+
 /**
  * The language that Trilium displays, as a BCP 47 tag such as `de`, `zh-CN` or `pt-BR`. A change
  * of language reloads the app, so it does not change while a component is mounted.

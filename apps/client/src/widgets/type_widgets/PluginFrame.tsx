@@ -5,12 +5,14 @@ import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
-import type { PluginOptions, PluginResource, ThemeColors } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { PluginOptions, PluginResource, ThemeColors, ThemeFont } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
+import { readInterfaceFont } from "../../services/custom_fonts";
+import { onFontChange } from "../../services/font";
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
 import {
@@ -19,7 +21,7 @@ import {
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
 import { useEffectiveReadOnly } from "../react/hooks/note_context";
-import { useColorScheme } from "../react/hooks/options";
+import { useColorScheme, useTriliumOption } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
 
@@ -310,6 +312,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     useFrameState("themeColors", useMemo(() => readThemeColors(), [ colorScheme ]));
     useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
     useFrameState("colorScheme", colorScheme);
+    useFrameState("themeFont", useInterfaceFont(colorScheme));
     useFrameState("language", useLanguage());
     useFrameState("readOnly", readOnly);
     useFrameState("preview", usePreviewPicture());
@@ -450,6 +453,34 @@ function OptionsLink({ scope, report }: {
     const handle = usePluginOptions(scope);
     useEffect(() => report(scope, handle), [ scope, handle, report ]);
     return null;
+}
+
+/**
+ * The font of the interface with its files, read again when the fonts change and when the theme
+ * does, which can bring another font. It has no files until they have loaded.
+ */
+function useInterfaceFont(colorScheme: string) {
+    const theme = useTriliumOption("theme")[0];
+    const [ font, setFont ] = useState<ThemeFont>(() => {
+        const { fontFamily, fontSize } = getComputedStyle(document.body);
+        return { family: fontFamily, size: fontSize, faces: [] };
+    });
+    useEffect(() => {
+        let latest = 0;
+        const read = () => {
+            const id = ++latest;
+            readInterfaceFont().then((read) => {
+                if (id === latest) setFont(read);
+            }).catch((e) => console.warn("The font of the interface could not be read for a plugin", e));
+        };
+        read();
+        const removeListener = onFontChange(read);
+        return () => {
+            latest = -1;
+            removeListener();
+        };
+    }, [ colorScheme, theme ]);
+    return font;
 }
 
 /** The picture that the note saved, read here since its address needs the session, which the frame lacks. */

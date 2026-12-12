@@ -35,6 +35,7 @@ export interface FrameState {
     /** The custom properties of the theme, as CSS declarations. */
     themeVariables: string;
     themeColors: ui.ThemeColors;
+    themeFont: ui.ThemeFont;
 }
 
 /** The first message, which the page posts to the window of the frame with the port to talk over. */
@@ -118,6 +119,9 @@ const fileDownloads = new Map<number, { resolve(): void, reject(error: Error): v
 const optionWrites = new Map<number, { resolve(): void, reject(error: Error): void }>();
 
 const themeStyle = document.createElement("style");
+/** The faces of {@link FrameState.themeFont} registered in the document of the frame. */
+let fontFaces: FontFace[] = [];
+let fontGeneration = 0;
 
 whenInitialized<FrameInit>((init, hostPort) => void start(init, hostPort));
 
@@ -221,11 +225,35 @@ function setState(changes: Partial<FrameState>) {
         const { status, picture } = changes.preview;
         preview = { status, ...(picture && { url: URL.createObjectURL(picture) }) };
     }
+    if (changes.themeFont) void registerFontFaces(changes.themeFont.faces);
     if (changes.colorScheme || changes.themeVariables !== undefined) {
         document.documentElement.style.colorScheme = state.colorScheme;
         themeStyle.textContent = `:root { ${state.themeVariables} }`;
     }
     for (const listener of listeners) listener();
+}
+
+/**
+ * Registers the files of the font of the app in the document of the frame, which cannot load them,
+ * and removes the ones registered before once the new ones are in, so no text falls back meanwhile.
+ */
+async function registerFontFaces(faces: ui.ThemeFontFace[]) {
+    const generation = ++fontGeneration;
+    const loaded = await Promise.all(faces.map(async ({ family, data, style, weight, stretch, unicodeRange }) => {
+        try {
+            const descriptors = Object.fromEntries(Object.entries({ style, weight, stretch, unicodeRange })
+                .filter(([ , value ]) => value !== undefined));
+            return await new FontFace(family, await data.arrayBuffer(), descriptors).load();
+        } catch (e) {
+            console.warn(`The font '${family}' could not be loaded in the plugin frame`, e);
+            return null;
+        }
+    }));
+    const added = loaded.filter((face) => face !== null);
+    if (generation !== fontGeneration) return;
+    for (const face of added) document.fonts.add(face);
+    for (const face of fontFaces) document.fonts.delete(face);
+    fontFaces = added;
 }
 
 /** Reads a part of what the page sent, and renders the component again when that part changes. */
@@ -276,6 +304,10 @@ function useLanguage() {
 
 function useThemeColors() {
     return useFrameValue(() => state.themeColors);
+}
+
+function useThemeFont() {
+    return useFrameValue(() => state.themeFont);
 }
 
 function useNotePreview() {
@@ -410,7 +442,7 @@ function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
 
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
-    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useThemeColors, useResource,
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useThemeColors, useThemeFont, useResource,
     usePluginOptions, useLoadingSpinner, downloadFile, SvgSplitEditor, Button
 };
 

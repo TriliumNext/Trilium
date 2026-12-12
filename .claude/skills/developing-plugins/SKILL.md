@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -273,6 +273,19 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `:root:root`, as `{ trilium: "theme", css }`, an object that draw.io's own message handler,
   which parses JSON text, ignores; the listener that applies it is added to `PreConfig.js` by
   `vendor/build.ts`. The fixture's `themeColor(property)` reads a resolved color of the page.
+- `useThemeFont()` is the interface font: the computed `font-family` list and size of `body`,
+  with the files of the families that the app loads itself (`readInterfaceFont()` in
+  `custom_fonts.ts`). A family's files come from the `@font-face` rules of the app's stylesheets
+  (the theme's Inter, Montserrat in the legacy themes) or, for `trilium-font-<noteId>`, from the
+  user's font note that the options name (`registeredFonts`); a family installed on the device
+  has none, and a file is fetched once per address. `PluginFrame` reads it again on
+  `onFontChange()` (`font.ts`: `applyFontCss()` and `applyCustomFontsFromOptions()` call
+  `notifyFontChange()`), on a change of color scheme and of the `theme` option, and sends it
+  without files until they have loaded. A sandboxed document cannot fetch Trilium's files, but
+  `new FontFace(family, buffer)` fetches nothing, so it passes any policy. The draw.io sample adds
+  the family to its theme CSS for `.geEditor` and `--sm-font` (never the diagram) and posts the
+  files with it; `PreConfig.js` registers them. The fixture's `interfaceFontFamily()` reads the
+  family of the page.
 - `downloadFile({ name, mime, data })` saves a file to the device, for a plugin whose manifest
   asks for `downloads`. Neither frame can download (`allow-downloads` is in no sandbox, nor in
   the policy of a resource): the frame sends `downloadFile` and the page saves it with
@@ -362,7 +375,9 @@ type that draws the whole note, and the music sheet for a split editor.
 - **What the frame gets in place of an address.** The saved picture needs the session, so the
   page fetches it and sends the `Blob`; `useNotePreview().url` is a `blob:` URL there. The theme
   is sent as the custom properties that the app's stylesheets declare, read at `body`
-  (`readThemeVariables()`, without `--ck-*`), with the font. Web fonts do not load in the frame.
+  (`readThemeVariables()`, without `--ck-*`), with the font. The frame cannot load a web font, so
+  the page sends the files of the interface font with `themeFont` and the frame registers them
+  from their bytes (`registerFontFaces()`); see `useThemeFont()`.
 - **Host components are reimplemented, not shared.** `Button` and `ImageViewer` are plain
   elements in the frame (no zoom and pan yet).
 - **A split editor keeps its frame off screen.** A note type whose manifest entry sets
@@ -759,7 +774,7 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

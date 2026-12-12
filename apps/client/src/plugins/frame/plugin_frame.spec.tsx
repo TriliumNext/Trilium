@@ -28,7 +28,8 @@ const STATE: FrameState = {
     resources: { soundfont: { status: "missing", url: "http://trilium.test/soundfont/", size: 2048 } },
     options: {},
     themeVariables: "--main-text-color: red;",
-    themeColors: { background: "rgb(255, 255, 255)", text: "rgb(0, 0, 0)" } as FrameState["themeColors"]
+    themeColors: { background: "rgb(255, 255, 255)", text: "rgb(0, 0, 0)" } as FrameState["themeColors"],
+    themeFont: { family: "Inter, sans-serif", size: "14px", faces: [] }
 };
 
 const ports: MessagePort[] = [];
@@ -121,6 +122,41 @@ describe("plugin frame", () => {
         expect(revokeObjectURL).toHaveBeenCalledWith("blob:first");
         expect(document.querySelector("img")).toBeNull();
         expect(themeStyle?.textContent).toBe(":root {  }");
+    });
+
+    it("registers the files of the font of the app in its document, and gives the font to the note type", async () => {
+        const registered = new Set<{ family: string, descriptors: object }>();
+        vi.stubGlobal("FontFace", class {
+            constructor(public family: string, public source: ArrayBuffer, public descriptors: object) {}
+            load() {
+                return this.family === "Broken" ? Promise.reject(new Error("Failed to decode")) : Promise.resolve(this);
+            }
+        });
+        Object.defineProperty(document, "fonts", {
+            configurable: true,
+            value: { add: (face: never) => registered.add(face), delete: (face: never) => registered.delete(face) }
+        });
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const file = new Blob([ new Uint8Array([ 1 ]) ]);
+        function Sheet() {
+            return <div class="sheet">{ui().useThemeFont().family}</div>;
+        }
+        startFrame(Sheet, { state: { themeFont: {
+            family: "Inter, sans-serif", size: "14px",
+            faces: [ { family: "Inter", data: file, weight: "100 900" }, { family: "Broken", data: file } ]
+        } } });
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toBe("Inter, sans-serif"));
+        // A file that does not load is left out.
+        await vi.waitFor(() => expect([ ...registered ]).toMatchObject([ { family: "Inter", descriptors: { weight: "100 900" } } ]));
+        const [ inter ] = registered;
+
+        // A new font replaces the faces of the one before. It comes with a new start of the frame, as
+        // happy-dom clones a Blob over a port as a plain object, where a browser keeps it a Blob.
+        startFrame(Sheet, { state: { themeFont: { family: "\"trilium-font-n1\"", size: "14px", faces: [ { family: "trilium-font-n1", data: file } ] } } });
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toBe("\"trilium-font-n1\""));
+        await vi.waitFor(() => expect([ ...registered ].map(({ family }) => family)).toEqual([ "trilium-font-n1" ]));
+        expect(registered.has(inter)).toBe(false);
+        vi.unstubAllGlobals();
     });
 
     it("shows the note type the failure of one note only, and renders it again for the next", async () => {

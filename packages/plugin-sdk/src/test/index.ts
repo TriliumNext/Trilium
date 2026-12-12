@@ -246,6 +246,11 @@ export class Trilium {
         }, property);
     }
 
+    /** The CSS `font-family` list of the interface of the app, which the user can choose. */
+    async interfaceFontFamily() {
+        return this.page.evaluate(() => getComputedStyle(document.body).fontFamily);
+    }
+
     /** Gives a note a label, such as `readOnly`. */
     async addLabel({ noteId }: CreatedNote, name: string, value = "") {
         const response = await this.request.post("/etapi/attributes", {

@@ -10,7 +10,10 @@ vi.mock("./froca.js", () => ({ default: { getNote: async (noteId: string) => moc
 vi.mock("./ws.js", () => ({ logError: vi.fn() }));
 vi.mock("./server.js", () => ({ default: { get: vi.fn() } }));
 
-const { applyCustomFontsFromOptions, getCustomFonts, hasCustomFontContentChanged, registerFontNote } = await import("./custom_fonts.js");
+const {
+    applyCustomFontsFromOptions, getCustomFonts, hasCustomFontContentChanged, readInterfaceFont, registerFontNote, splitFontFamilies
+} = await import("./custom_fonts.js");
+const { onFontChange } = await import("./font.js");
 const { default: server } = await import("./server.js");
 const { default: LoadResults } = await import("./load_results.js");
 
@@ -192,6 +195,57 @@ describe("applyCustomFontsFromOptions", () => {
         fetchMock.mockResolvedValue(new Response(new Uint8Array([ 0xff, 0xff ])));
         await expect(applyCustomFontsFromOptions()).resolves.toBeUndefined();
         expect(families()).toEqual([]);
+    });
+});
+
+describe("readInterfaceFont", () => {
+    it("gives the files of the families that the app loads, once each, and none for a family on the device", async () => {
+        mocks.options = { mainFontFamily: "customFont:fontNoteA1" };
+        mocks.notes = { fontNoteA1: { blobId: "blobA" } };
+        const changes = vi.fn();
+        const removeListener = onFontChange(changes);
+        await applyCustomFontsFromOptions();
+        expect(changes).toHaveBeenCalledOnce();
+        removeListener();
+
+        const theme = Object.assign(document.createElement("style"), { textContent: `
+            @font-face { font-family: "Theme Sans"; src: url(/assets/fonts/theme-sans.woff2) format("woff2"); }
+            @font-face { font-family: Missing; src: url(/assets/fonts/missing.woff2); }
+            @media screen { @font-face { font-family: 'Theme Sans'; src: url("/assets/fonts/theme-sans-italic.woff2"); } }
+            body { font-family: "trilium-font-fontNoteA1", "Theme Sans", Missing, Arial, sans-serif; font-size: 14px; }
+        ` });
+        document.head.append(theme);
+        fetchMock.mockImplementation(async (url: string) => (String(url).includes("missing")
+            ? new Response("", { status: 404 }) : new Response(new Uint8Array([ 1, 2 ]))));
+        try {
+            fetchMock.mockClear();
+            const font = await readInterfaceFont();
+            expect(font.size).toBe("14px");
+            expect(splitFontFamilies(font.family)).toEqual([ "trilium-font-fontNoteA1", "Theme Sans", "Missing", "Arial", "sans-serif" ]);
+            // A file that does not load is left out, and the others are kept.
+            expect(font.faces.map(({ family }) => family)).toEqual([ "trilium-font-fontNoteA1", "Theme Sans", "Theme Sans" ]);
+            expect(font.faces.every(({ data }) => data instanceof Blob)).toBe(true);
+            const requested = fetchMock.mock.calls.map(([ url ]) => String(url));
+            expect(requested).toEqual([
+                expect.stringContaining("api/notes/fontNoteA1/open?v=blobA"),
+                expect.stringMatching(/\/assets\/fonts\/theme-sans\.woff2$/),
+                expect.stringMatching(/\/assets\/fonts\/theme-sans-italic\.woff2$/),
+                expect.stringMatching(/\/assets\/fonts\/missing\.woff2$/)
+            ]);
+
+            // A file read once is not fetched again, where one that failed is tried again.
+            fetchMock.mockClear();
+            await readInterfaceFont();
+            expect(fetchMock.mock.calls.map(([ url ]) => String(url))).toEqual([ expect.stringContaining("missing.woff2") ]);
+        } finally {
+            theme.remove();
+        }
+    });
+
+    it("splits a font-family list into its names, unquoted", () => {
+        expect(splitFontFamilies(`"Segoe UI", 'It\\'s', Arial ,  sans-serif`)).toEqual([ "Segoe UI", "It's", "Arial", "sans-serif" ]);
+        expect(splitFontFamilies(`"A, B", C`)).toEqual([ "A, B", "C" ]);
+        expect(splitFontFamilies("")).toEqual([]);
     });
 });
 
