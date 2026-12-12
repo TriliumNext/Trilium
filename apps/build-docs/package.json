@@ -21,6 +21,6 @@
   },
   "devDependencies": {
     "archiver": "8.0.0",
-    "js-yaml": "5.5.0"
+    "js-yaml": "5.5.1"
   }
 }

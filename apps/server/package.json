@@ -41,7 +41,7 @@
     "better-sqlite3": "13.2.0",
     "i18next": "27.2.11",
     "ipaddr.js": "^2.4.0",
-    "js-yaml": "5.5.0",
+    "js-yaml": "5.5.1",
     "nodemailer": "10.6.1",
     "unpdf": "2.2.3"
   },
