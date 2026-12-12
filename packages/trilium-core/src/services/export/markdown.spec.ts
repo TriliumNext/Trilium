@@ -69,6 +69,14 @@ describe("Markdown export", () => {
             .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
     });
 
+    it("escapes list and heading markers that end a line", () => {
+        expect(markdownExportService.toMarkdown("<p>2024.</p><p>1)</p><p>+</p><p>#</p><p>######</p>"))
+            .toBe("2024\\.\n\n1\\)\n\n\\+\n\n\\#\n\n\\######");
+        // not a heading
+        expect(markdownExportService.toMarkdown("<p>#######</p><p>#hashtag</p>"))
+            .toBe("#######\n\n#hashtag");
+    });
+
     it("names an unknown language after the last part of its tag", () => {
         expect(markdownExportService.toMarkdown(`<pre><code class="language-text-x-madeup">x</code></pre>`))
             .toBe("```madeup\nx\n```");

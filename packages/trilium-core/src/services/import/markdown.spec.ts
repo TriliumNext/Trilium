@@ -64,6 +64,24 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps a paragraph that is only a list or heading marker as text through a round trip", () => {
+        for (const html of [ "<p>2024.</p>", "<p>1)</p>", "<p>+</p>", "<p>#</p>", "<p>###</p>", "<p>a<br>1.</p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+    });
+
+    it("keeps escaped markers in a level one heading as text through a round trip", () => {
+        for (const [ html, expected ] of [
+            [ "<h1>2024.</h1>", "<h2>2024.</h2>" ],
+            [ "<h1>1. Introduction</h1>", "<h2>1. Introduction</h2>" ],
+            [ "<h1>+</h1>", "<h2>+</h2>" ]
+        ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(expected);
+        }
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage

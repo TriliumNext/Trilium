@@ -551,8 +551,8 @@ export class CustomMarkdownRenderer extends Renderer {
     override heading(data: Tokens.Heading): string {
         const attributes = getBlockAttributes(data);
         if (data.depth === 1) {
-            // An H1 is written from its raw text, so its markers are taken out here.
-            return `<h1${attributes}>${stripBlockMarkers(data.text)}</h1>`;
+            // `heading` renders H1 from raw text after removing block markers and Markdown escapes.
+            return `<h1${attributes}>${unescapeMarkdown(stripBlockMarkers(data.text))}</h1>`;
         }
         return withAttributes(super.heading(data).trimEnd(), attributes);
     }
@@ -787,6 +787,17 @@ export class CustomMarkdownRenderer extends Renderer {
         return `<aside${attributes}>${closingTag}`;
     }
 
+}
+
+/**
+ * Removes Markdown backslash escapes (`2024\\.` -> `2024.`) from raw text, leaving backtick code
+ * spans and `<code>` raw HTML unchanged, since backslash escapes don't apply inside them.
+ */
+function unescapeMarkdown(text: string): string {
+    return text
+        .split(/(`+[^`]*`+|<code>[\s\S]*?<\/code>)/)
+        .map((part, index) => (index % 2 === 1 ? part : part.replace(/\\([!-/:-@[-`{-~])/g, "$1")))
+        .join("");
 }
 
 /**
