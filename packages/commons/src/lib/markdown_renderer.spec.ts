@@ -641,6 +641,11 @@ describe("renderToHtml", () => {
             expect(render("$$x$$")).toBe('<span class="math-tex">\\[x\\]</span>');
         });
 
+        it("renders a block formula whose body ends with a LaTeX line break (\\\\)", () => {
+            // An even backslash run leaves the closing dollars unescaped.
+            expect(render("$$x\\\\$$")).toBe('<span class="math-tex">\\[x\\\\\\]</span>');
+        });
+
         it("does not convert an escaped dollar to a formula", () => {
             const html = render("price is \\$5 today");
             expect(html).toContain("$5");

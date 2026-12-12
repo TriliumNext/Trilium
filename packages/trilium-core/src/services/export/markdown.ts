@@ -74,12 +74,16 @@ const fencedCodeBlockFilter: Rule = {
 
 /**
  * Text that Turnish leaves unescaped but a Markdown reader still parses: an entity reference
- * (`&copy;` would be imported back as "©") and an ordered list marker closed by a parenthesis
- * (`1) first` would be imported back as a list). Turnish only escapes the `1. ` form.
+ * (`&copy;` would be imported back as "©"), an ordered list marker closed by a parenthesis
+ * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
+ * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
+ * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
  */
 const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
     [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
-    [ /^(\d+)\) /g, "$1\\) " ]
+    [ /^(\d+)\) /g, "$1\\) " ],
+    [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
+    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
 ];
 
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
