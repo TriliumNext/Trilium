@@ -81,7 +81,7 @@
     "happy-dom": "21.0.4",
     "jsdom": "31.0.1",
     "lightningcss": "1.33.0",
-    "sass": "1.108.2",
+    "sass": "1.109.0",
     "stylelint": "18.2.0",
     "vite-plugin-static-copy": "4.1.1"
   }
