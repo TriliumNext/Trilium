@@ -27,7 +27,6 @@ import utils, {
     isPreAuthScreen,
     isPWA,
     isTreeStacked,
-    isUpdateAvailable,
     isWindows,
     mapToKeyValueArray,
     menuName,
@@ -984,37 +983,6 @@ describe("SVG downloads (default export)", () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
         await expect(utils.downloadSvgAsPng("diagram", `<svg xmlns="http://www.w3.org/2000/svg"/>`))
             .rejects.toThrow("dimensions");
-    });
-});
-
-describe("version comparison", () => {
-    it("compareVersions handles greater/less/equal and prefixes", () => {
-        expect(utils.compareVersions("v2.0.0", "1.9.9")).toBe(1);
-        expect(utils.compareVersions("1.0.0", "2.0.0")).toBe(-1);
-        expect(utils.compareVersions("1.0.0", "1.0.1")).toBe(-1);
-        expect(utils.compareVersions("1.2.3", "1.2.3")).toBe(0);
-        expect(utils.compareVersions("1.3.0", "1.2.0")).toBe(1);
-        expect(utils.compareVersions("1.2.0", "1.3.0")).toBe(-1);
-        expect(utils.compareVersions("1.2.4", "1.2.3")).toBe(1);
-        expect(utils.compareVersions("1.0.0-beta", "1.0.0")).toBe(0);
-    });
-
-    it("pads shorter version strings with zeros before comparing", () => {
-        // "1.2" -> [1,2,0] and "1" -> [1,0,0], exercising the zero-padding loops on both sides.
-        expect(utils.compareVersions("1.2", "1.2.0")).toBe(0);
-        expect(utils.compareVersions("1", "1.0.1")).toBe(-1);
-        // Pad the second (right) version too.
-        expect(utils.compareVersions("1.0.1", "1")).toBe(1);
-    });
-
-    it("isUpdateAvailable returns false for missing latest version", () => {
-        expect(isUpdateAvailable(null, "1.0.0")).toBe(false);
-        expect(isUpdateAvailable(undefined, "1.0.0")).toBe(false);
-    });
-
-    it("isUpdateAvailable compares the two versions", () => {
-        expect(isUpdateAvailable("1.1.0", "1.0.0")).toBe(true);
-        expect(isUpdateAvailable("1.0.0", "1.0.0")).toBe(false);
     });
 });
 

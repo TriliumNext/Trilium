@@ -1,0 +1,138 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const ctrl = vi.hoisted(() => ({
+    checkForUpdates: true,
+    appVersion: "0.104.0",
+    putTransient: vi.fn((..._args: unknown[]) => "ownerToken"),
+    dismissTransient: vi.fn(),
+    log: { info: vi.fn(), error: vi.fn() },
+    listeners: [] as { name: string; listener: (data: Record<string, unknown>) => void }[]
+}));
+
+vi.mock("@triliumnext/core", async (importOriginal) => {
+    const original = await importOriginal<typeof import("@triliumnext/core")>();
+    return {
+        ...original,
+        getLog: () => ctrl.log,
+        app_info: { get appVersion() { return ctrl.appVersion; } },
+        options: { getOptionBool: () => ctrl.checkForUpdates },
+        events: {
+            ENTITY_CHANGED: "ENTITY_CHANGED",
+            ENTITY_CHANGE_SYNCED: "ENTITY_CHANGE_SYNCED",
+            subscribe: (name: string, listener: (data: Record<string, unknown>) => void) => {
+                ctrl.listeners.push({ name, listener });
+            }
+        },
+        notifications: {
+            getNotificationService: () => ({
+                putTransient: ctrl.putTransient,
+                dismissTransient: ctrl.dismissTransient
+            })
+        }
+    };
+});
+
+vi.mock("i18next", () => ({
+    t: (key: string, values?: Record<string, unknown>) => (values ? `${key} ${JSON.stringify(values)}` : key)
+}));
+
+let fetchMock: ReturnType<typeof vi.fn>;
+
+async function start() {
+    const module = await import("./software_update.js");
+    module.startSoftwareUpdateCheck();
+    await vi.advanceTimersByTimeAsync(0);
+    return module;
+}
+
+function changeOption(event: "ENTITY_CHANGED" | "ENTITY_CHANGE_SYNCED", checkForUpdates: boolean) {
+    ctrl.checkForUpdates = checkForUpdates;
+    const row = { name: "checkForUpdates", value: String(checkForUpdates) };
+    for (const { name, listener } of ctrl.listeners) {
+        if (name === event) {
+            listener({ entityName: "options", entity: row, entityRow: row });
+        }
+    }
+}
+
+beforeEach(() => {
+    vi.resetModules();
+    vi.useFakeTimers();
+    ctrl.checkForUpdates = true;
+    ctrl.appVersion = "0.104.0";
+    ctrl.putTransient.mockClear();
+    ctrl.dismissTransient.mockClear();
+    ctrl.listeners = [];
+    fetchMock = vi.fn().mockResolvedValue({ json: async () => ({ tag_name: "v0.104.1" }) });
+    vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+});
+
+describe("startSoftwareUpdateCheck", () => {
+    it("shows a newer release as a built-in transient notification with a link to the release notes", async () => {
+        const { RELEASES_API_URL } = await start();
+
+        expect(fetchMock).toHaveBeenCalledWith(RELEASES_API_URL);
+        expect(ctrl.putTransient).toHaveBeenCalledOnce();
+        const [ id, input, producer ] = ctrl.putTransient.mock.calls[0];
+        expect(id).toBe("trilium:software-update");
+        expect(producer).toEqual({ kind: "built-in", name: "trilium:software-update" });
+        expect(input).toMatchObject({
+            title: `notifications.software-update-title {"version":"0.104.1"}`,
+            handler: "trilium:software-update",
+            actions: [ { id: "release-notes", caption: "notifications.software-update-release-notes" } ]
+        });
+    });
+
+    it("shows nothing while the running version is the latest, or GitHub cannot be reached", async () => {
+        ctrl.appVersion = "0.104.1";
+        await start();
+        expect(ctrl.putTransient).not.toHaveBeenCalled();
+
+        vi.resetModules();
+        ctrl.appVersion = "0.104.0";
+        fetchMock.mockRejectedValue(new Error("offline"));
+        await start();
+        expect(ctrl.putTransient).not.toHaveBeenCalled();
+        expect(ctrl.log.info).toHaveBeenCalledWith("Could not check for a newer release: Error: offline");
+    });
+
+    it("checks again on the interval and ends the notice once this instance is up to date", async () => {
+        const { UPDATE_CHECK_INTERVAL } = await start();
+        await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(ctrl.putTransient).toHaveBeenCalledOnce();
+
+        ctrl.appVersion = "0.104.1";
+        await vi.advanceTimersByTimeAsync(UPDATE_CHECK_INTERVAL);
+        expect(ctrl.dismissTransient).toHaveBeenCalledWith("trilium:software-update", "ownerToken");
+    });
+
+    it("follows the option, here and by sync", async () => {
+        ctrl.checkForUpdates = false;
+        await start();
+        expect(fetchMock).not.toHaveBeenCalled();
+
+        changeOption("ENTITY_CHANGE_SYNCED", true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(ctrl.putTransient).toHaveBeenCalledOnce();
+
+        changeOption("ENTITY_CHANGED", false);
+        expect(ctrl.dismissTransient).toHaveBeenCalledWith("trilium:software-update", "ownerToken");
+    });
+});
+
+describe("parseLatestVersion", () => {
+    it("strips the tag prefix, and ignores payloads without a usable tag", async () => {
+        const { parseLatestVersion } = await import("./software_update.js");
+        expect(parseLatestVersion({ tag_name: "v0.104.1" })).toBe("0.104.1");
+        expect(parseLatestVersion({ tag_name: "0.104.1" })).toBe("0.104.1");
+        expect(parseLatestVersion({})).toBeUndefined();
+        expect(parseLatestVersion(undefined)).toBeUndefined();
+        expect(parseLatestVersion({ tag_name: 104 })).toBeUndefined();
+    });
+});

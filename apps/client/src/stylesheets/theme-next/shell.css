@@ -309,9 +309,6 @@ body.layout-horizontal > .horizontal {
 }
 
 #launcher-pane button.global-menu-button {
-    --update-badge-x-offset: 3%;
-    --update-badge-y-offset: -12%;
-
     --hover-item-background-color: transparent;
 }
 

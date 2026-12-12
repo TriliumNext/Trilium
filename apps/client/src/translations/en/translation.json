@@ -1259,8 +1259,6 @@
     "logout": "Log out",
     "show-cheatsheet": "Keyboard shortcuts",
     "toggle-zen-mode": "Zen mode",
-    "new-version-available": "New update available",
-    "download-update": "Get version {{latestVersion}}",
     "search_notes": "Search notes",
     "theme": "Theme"
   },
@@ -1338,9 +1336,6 @@
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
     "inactive": "Click to enter protected session"
-  },
-  "update_available": {
-    "update_available": "Update available"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "This launcher has no target note configured, so there's nothing to open. Set its \"target\" relation to point it at a note."

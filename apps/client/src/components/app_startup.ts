@@ -1,4 +1,6 @@
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION
+} from "@triliumnext/commons/src/lib/notifications.js";
 
 import bundleService from "../services/bundle.js";
 import { setupClipboardImageEmbed } from "../services/clipboard_image_embed.js";
@@ -58,6 +60,7 @@ export async function startAppAroundLayout(root: HTMLElement) {
     }
 
     registerReminderHandler();
+    registerSoftwareUpdateHandler();
     notificationStore.start();
     startCoreChannels();
     startSystemNotifications();
@@ -74,6 +77,15 @@ function registerReminderHandler() {
         await handleReminderAction(context);
     });
 }
+
+/** Opens the release page from the notice of a newer release, by its button or a click on it. */
+function registerSoftwareUpdateHandler() {
+    notificationStore.registerActionHandler(SOFTWARE_UPDATE_NOTIFICATION, () => {
+        window.open(RELEASES_PAGE_URL);
+    });
+}
+
+const RELEASES_PAGE_URL = "https://github.com/TriliumNext/Trilium/releases/latest";
 
 /** Starts the part of the system notifications that runs in a window of the desktop application. */
 function startSystemNotifications() {

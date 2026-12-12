@@ -263,6 +263,8 @@ export const REMINDER_HANDLER = "trilium:reminders";
 /** The actions of a card of a reminder. */
 export const REMINDER_ACTIONS = [ "snooze", "dismiss" ] as const;
 export type ReminderActionId = typeof REMINDER_ACTIONS[number];
+/** The producer, the ID and the handler of the transient notice of a newer release. */
+export const SOFTWARE_UPDATE_NOTIFICATION = "trilium:software-update";
 /** The producer of an ETAPI request without a token, and the prefix of a token's producer. */
 export const ETAPI_NOTIFICATION_PRODUCER = "etapi";
 /** The request header that names the note of the frontend script that sends the request. */
