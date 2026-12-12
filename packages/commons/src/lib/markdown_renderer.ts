@@ -551,8 +551,9 @@ export class CustomMarkdownRenderer extends Renderer {
     override heading(data: Tokens.Heading): string {
         const attributes = getBlockAttributes(data);
         if (data.depth === 1) {
-            // An H1 is written from its raw text, so its markers are taken out here.
-            return `<h1${attributes}>${stripBlockMarkers(data.text)}</h1>`;
+            // Strip block markers first; a trailing marker hides the hash-escape from the regex below.
+            const text = stripBlockMarkers(data.text).replace(/(^|[ \t])\\(#+)$/, "$1$2");
+            return `<h1${attributes}>${text}</h1>`;
         }
         return withAttributes(super.heading(data).trimEnd(), attributes);
     }
