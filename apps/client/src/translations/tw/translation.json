@@ -84,7 +84,16 @@
     "no_headings_or_anchors": "這則筆記中沒有任何標題或錨點。",
     "title_from_heading": "若未設定，將始終顯示標題的文字",
     "retrieving_from_page": "正在從網頁擷取資料……",
-    "title_from_attachment": "若未設定，將始終顯示附件的標題"
+    "title_from_attachment": "若未設定，將始終顯示附件的標題",
+    "top_of_note": "連結至該筆記（默認）",
+    "select_note_for_targets": "選取一則筆記，即可顯示可供連結的標題與錨點。",
+    "inspecting_note": "檢查筆記結構",
+    "heading_reference_failed": "無法建立對所指定標題的引用",
+    "link_to_heading": "連結至標題",
+    "link_to_anchor": "錨點連結",
+    "no_link_targets": "目前沒有可供連結的標題和錨點。",
+    "open_file_for_targets": "開啟該檔案以列出其中的標題。",
+    "listing_changed": "在列出標題的過程中，筆記內容發生了變更。請重新選取標題。"
   },
   "branch_prefix": {
     "edit_branch_prefix": "編輯分支前綴",
@@ -173,9 +182,17 @@
     "format_html_name": "HTML",
     "format_markdown_name": "Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "網頁用 HTML",
+    "format_share_name": "靜態網站",
     "preparing_export": "正在準備匯出……",
-    "export_in_progress_with_total": "已匯出 {{progressCount}}/ {{totalCount}} 則筆記"
+    "export_in_progress_with_total": "已匯出 {{progressCount}}/ {{totalCount}} 則筆記",
+    "subtree_html_tooltip": "文字備註會以 HTML 格式儲存，並保留所有格式。程式碼、圖片和其他檔案會保留其原始格式。",
+    "share_tooltip": "一個看起來像共用筆記的網站，可隨時放在任何網路伺服器上。",
+    "opml_tooltip": "一份包含標題和備註文字的大綱檔案。圖片、程式碼和附件均未列入。",
+    "single_html_tooltip": "￼￼一個 HTML 檔案，其中內嵌了記事的圖片和附件。",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "匯出為 PDF…",
+    "format_original_name": "原始格式",
+    "pdf_tooltip": "開啟列印預覽，並選取「另存為 PDF」。"
   },
   "help": {
     "noteNavigation": "筆記導航",
