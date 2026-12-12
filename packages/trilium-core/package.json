@@ -26,7 +26,7 @@
     "ejs": "7.0.2",
     "fflate": "0.8.3",
     "i18next": "27.2.11",
-    "js-yaml": "5.5.0",
+    "js-yaml": "5.5.1",
     "lz-string": "1.5.0",
     "mime-types": "3.0.2",
     "node-html-parser": "9.0.14",
