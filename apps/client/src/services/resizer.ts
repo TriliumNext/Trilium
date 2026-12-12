@@ -8,6 +8,7 @@ export const DEFAULT_GUTTER_SIZE = 5;
 let leftPaneWidth: number;
 let leftInstance: ReturnType<typeof Split> | null;
 let leftRafId: number | undefined;
+let leftWindowResizeListener: (() => void) | undefined;
 
 const noteSplitMap = new Map<string[], ReturnType<typeof Split> | undefined>(); // key: a group of ntxIds, value: the corresponding Split instance
 const noteSplitRafMap = new Map<string[], number>();
@@ -23,24 +24,36 @@ function setupLeftPaneResizer(mode: PaneMode) {
         cancelAnimationFrame(leftRafId);
         leftRafId = undefined;
     }
+    if (leftWindowResizeListener) {
+        window.removeEventListener("resize", leftWindowResizeListener);
+        leftWindowResizeListener = undefined;
+    }
     if (leftInstance) {
         leftInstance.destroy();
         leftInstance = null;
     }
 
     const layoutOrientation = options.get("layoutOrientation");
+    const isDocked = mode === "docked";
     // `.left-pane-peek-button` follows `#launcher-pane` in the vertical layout, and is not
-    // displayed while the pane is docked.
-    const reservedPx = layoutOrientation === "vertical"
-        ? ($("#launcher-pane").outerWidth() || 0)
-            + ($(".left-pane-peek-button").get(0)?.offsetWidth ?? 0)
-        : 0;
-    // Window resizing causes `window.innerWidth` to change, so `reservedWidth` needs to be recalculated each time.
-    const reservedWidth = reservedPx / window.innerWidth * 100;
-    if (mode !== "docked") {
-        $("#rest-pane").css("width", layoutOrientation === "vertical" ? `${100 - reservedWidth}%` : "100%");
-    }
+    // displayed while the pane is docked. Both keep a pixel width, so their share changes with the window.
+    const getReservedWidth = () => {
+        if (layoutOrientation !== "vertical") {
+            return 0;
+        }
+        const reservedPx = ($("#launcher-pane").outerWidth() || 0)
+            + ($(".left-pane-peek-button").get(0)?.offsetWidth ?? 0);
+        return reservedPx / window.innerWidth * 100;
+    };
+    const fitRestPane = (reservedWidth: number) => {
+        if (!isDocked) {
+            $("#rest-pane").css("width", layoutOrientation === "vertical" ? `${100 - reservedWidth}%` : "100%");
+        }
+    };
+    fitRestPane(getReservedWidth());
     if (mode === "closed") {
+        leftWindowResizeListener = () => fitRestPane(getReservedWidth());
+        window.addEventListener("resize", leftWindowResizeListener);
         return;
     }
 
@@ -49,30 +62,40 @@ function setupLeftPaneResizer(mode: PaneMode) {
         leftPaneWidth = 5;
     }
 
-    const isDocked = mode === "docked";
     const elements = isDocked
         ? [ "#left-pane-host", "#rest-pane" ]
         : [ "#left-pane", "#left-pane-host > .peek-pane-spacer" ];
     // The peeking host starts after the launcher pane, so the pane takes a larger share of it.
-    const scale = isDocked ? 1 : 100 / (100 - reservedWidth);
-    const size = leftPaneWidth * scale;
-    const otherWidth = isDocked ? 100 - size - reservedWidth : 100 - size;
+    const getScale = (reservedWidth: number) => isDocked ? 1 : 100 / (100 - reservedWidth);
+    const getSizes = (reservedWidth: number) => {
+        const size = leftPaneWidth * getScale(reservedWidth);
+        return [ size, isDocked ? 100 - size - reservedWidth : 100 - size ];
+    };
 
     // Deferred a frame so that Split.js measures #left-pane once it is laid out; otherwise
     // `minSize` has no effect.
     leftRafId = requestAnimationFrame(() => {
         leftRafId = undefined;
         leftInstance = Split(elements, {
-            sizes: [ size, otherWidth ],
+            sizes: getSizes(getReservedWidth()),
             gutterSize: DEFAULT_GUTTER_SIZE,
             minSize: [ 150, 300 ],
             rtl: glob.isRtl,
             onDragEnd: (sizes) => {
-                leftPaneWidth = Math.round(sizes[0] / scale);
+                leftPaneWidth = Math.round(sizes[0] / getScale(getReservedWidth()));
                 options.save("leftPaneWidth", leftPaneWidth);
             }
         });
     });
+
+    // Split.js converts `minSize` to a percentage of the width at creation, so a resize applies the
+    // saved width again for Split.js to fit to the new width.
+    leftWindowResizeListener = () => {
+        const reservedWidth = getReservedWidth();
+        fitRestPane(reservedWidth);
+        leftInstance?.setSizes(getSizes(reservedWidth));
+    };
+    window.addEventListener("resize", leftWindowResizeListener);
 }
 
 function findKeyByNtxId(ntxId: string): string[] | undefined {

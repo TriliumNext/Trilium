@@ -151,8 +151,7 @@ function useSplit(mode: PaneMode) {
     useLayoutEffect(() => {
         if (mode === "closed") return;
 
-        // We are intentionally omitting useTriliumOption to avoid re-render due to size change.
-        const rightPaneWidth = Math.min(MAX_WIDTH_PERCENT, Math.max(MIN_WIDTH_PERCENT, options.getInt("rightPaneWidth") ?? MIN_WIDTH_PERCENT));
+        const rightPaneWidth = getSavedWidth();
 
         // Cap the right pane at MAX_WIDTH_PERCENT. Enforced in onDrag using Split's live percentages
         // rather than its px-based maxSize, so the cap stays correct across window resizes.
@@ -199,12 +198,27 @@ function useSplit(mode: PaneMode) {
             });
         }
 
+        // Split converts `minSize` to a percentage of the width at creation, so a resize applies the
+        // saved width again for Split to fit to the new width.
+        const onWindowResize = () => {
+            const width = getSavedWidth();
+            splitInstance?.setSizes([100 - width, width]);
+        };
+        window.addEventListener("resize", onWindowResize);
+
         return () => {
+            window.removeEventListener("resize", onWindowResize);
             if (rafId !== undefined) {
                 cancelAnimationFrame(rafId);
             }
             splitInstance?.destroy();
         };
     }, [ mode ]);
+}
+
+/** The pane's width as last saved, as a percentage within the pane's bounds. */
+function getSavedWidth() {
+    // We are intentionally omitting useTriliumOption to avoid re-render due to size change.
+    return Math.min(MAX_WIDTH_PERCENT, Math.max(MIN_WIDTH_PERCENT, options.getInt("rightPaneWidth") ?? MIN_WIDTH_PERCENT));
 }
 
