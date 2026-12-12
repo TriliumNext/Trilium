@@ -1,7 +1,7 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    Button, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage, useNote,
-    useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState
+    Button, ImageViewer, type PluginOptions, type PluginResource, useColorScheme, useEffect, useLanguage,
+    useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
@@ -14,6 +14,7 @@ function Drawio() {
     const resource = useResource("editor");
     // The settings of the editor follow the user to each device, as they are preferences.
     const settings = usePluginOptions("synced");
+    useLoadingSpinner(resource.status === "checking" || (!!resource.url && settings.status !== "ready"));
 
     // The resource is the web application of draw.io, whose page is at its root. The editor
     // reads its settings as it starts, so it waits for them.
@@ -88,6 +89,9 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const isReadyRef = useRef(false);
+    // The editor stays under Trilium's spinner until it shows the first diagram.
+    const [ isLoaded, setLoaded ] = useState(false);
+    useLoadingSpinner(!isLoaded);
     // The diagram as last loaded or changed, which the editor shows once it is ready.
     const contentRef = useRef<string | undefined>(undefined);
     const exportsRef = useRef(new Map<number, PictureRequest>());
@@ -128,6 +132,9 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
                     if (colorSchemeRef.current !== loadedScheme) {
                         sendColorScheme(frame, colorSchemeRef.current);
                     }
+                    break;
+                case "load":
+                    setLoaded(true);
                     break;
                 case "autosave":
                     if (typeof message.xml !== "string") break;
@@ -182,7 +189,7 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
     return (
         <iframe
             ref={frameRef}
-            src={`${url}?embed=1&proto=json&configure=1&spin=1&themes=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}`}
+            src={`${url}?embed=1&proto=json&configure=1&themes=1&noSaveBtn=1&noExitBtn=1&saveAndExit=0&dark=${loadedScheme === "dark" ? 1 : 0}`}
             title="draw.io"
             name={frameName}
             style={{ width: "100%", height: "100%", border: 0, display: "block" }}

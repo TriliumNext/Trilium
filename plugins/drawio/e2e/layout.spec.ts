@@ -15,3 +15,16 @@ test("the editor takes the full width of the note, not the width set for text", 
     expect(split?.width).toBeGreaterThan(1250);
     expect(Math.abs((editor?.width ?? 0) - (split?.width ?? 0))).toBeLessThan(1);
 });
+
+test("the editor stays under the loading spinner of the note until it shows the diagram", async ({ trilium }) => {
+    await trilium.openNote(await trilium.createNote());
+    await expect(trilium.loadingSpinner).toBeVisible();
+    await expect(trilium.pluginFrameElement).toBeHidden();
+
+    await expect(trilium.loadingSpinner).toBeHidden({ timeout: 45_000 });
+    await expect(trilium.pluginFrameElement).toBeVisible();
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame();
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible();
+    // The splash of draw.io is gone by then.
+    await expect(editor.locator("#geInfo")).toHaveCount(0);
+});
