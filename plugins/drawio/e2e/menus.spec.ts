@@ -37,6 +37,12 @@ test("the menus keep what works on the device and leave out the website of draw.
     await page.keyboard.press("Escape");
     await editor.locator(".geDiagramContainer").click({ position: { x: 400, y: 350 } });
 
+    // The link to the repository of draw.io in the bar of the pages, which the sandbox would not open anyway.
+    const pageBar = editor.locator(".geTabContainer");
+    await expect(pageBar).toBeVisible();
+    await expect(pageBar.locator("a[href=\"https://github.com/jgraph/drawio\"]")).toBeAttached();
+    await expect(pageBar.locator("a[href=\"https://github.com/jgraph/drawio\"]")).toBeHidden();
+
     // The templates are part of the editor on the device.
     await menu("Arrange").click();
     await items().filter({ hasText: /^Insert$/ }).first().hover();

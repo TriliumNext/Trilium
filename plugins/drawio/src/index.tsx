@@ -223,11 +223,14 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
  * The configuration of the editor, which it asks for before it starts. It removes what the Help
  * menu holds of the website of draw.io: the video, the desktop app, the support page and the
  * search of the online help, which is not a menu item with a name and is hidden with a style,
- * together with the separator under it.
+ * together with the separator under it. A style also hides the link to the repository of draw.io
+ * that the editor adds to the bar of the pages each time it draws the bar, with `!important` as
+ * the link sets `display` in its `style` attribute.
  */
 const EDITOR_CONFIG = {
     hideMenuItems: [ "quickStart", "downloadDesktop", "support" ],
-    css: ".mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]), .mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]) + tr { display: none; }"
+    css: ".mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]), .mxPopupMenu tr.mxPopupMenuItem:has(input[type=text]) + tr { display: none; } "
+        + ".geTabContainer a[href=\"https://github.com/jgraph/drawio\"] { display: none !important; }"
 };
 
 /** How long a save waits for the picture of the diagram, after which it saves without one. */
