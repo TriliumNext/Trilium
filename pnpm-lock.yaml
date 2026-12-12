@@ -331,8 +331,8 @@ importers:
         specifier: 18.0.3
         version: 18.0.3(i18next@27.2.11(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
-        specifier: 2.5.4
-        version: 2.5.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 2.5.5
+        version: 2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-zoom-pan-pinch:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=92041c2c4096c02a3541d0c0536ca4d4c54d11c88318d5e1c2fc24f5535060e9)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -948,8 +948,8 @@ importers:
         specifier: 18.0.3
         version: 18.0.3(i18next@27.2.11(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
-        specifier: 2.5.4
-        version: 2.5.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 2.5.5
+        version: 2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-zoom-pan-pinch:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=92041c2c4096c02a3541d0c0536ca4d4c54d11c88318d5e1c2fc24f5535060e9)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -5881,6 +5881,7 @@ packages:
 
   boxicons@2.1.4:
     resolution: {integrity: sha512-BvJNfYfnE4g9WQ7GL91fftxMOTwAleWlPFwvQJPYb/Ju7aLjlQ/Eu55AH9JLNk/OR82z+ZSq4TbKzbV/e5Rr0A==}
+    deprecated: 'Boxicons v4 is out: use @boxicons/js, @boxicons/react, @boxicons/vue or @boxicons/svelte. See boxicons.com'
 
   bplist-creator@0.0.8:
     resolution: {integrity: sha512-Za9JKzD6fjLC16oX2wsXfc+qBEhJBJB1YPInoAQpMLhDuj5aVOv1baGeIQSq1Fr3OCqzvsoQcSBSwGId/Ja2PA==}
@@ -9776,8 +9777,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-window@2.5.4:
-    resolution: {integrity: sha512-6fvaimB9b4ubVnYiTrFUJJS+sgV+z9Lk2llcZH6U+U/2zFSAfhfgZEOpJTC0Mj/WHxYq3GhniM5CReSExM7qRQ==}
+  react-window@2.5.5:
+    resolution: {integrity: sha512-kRlQEZGY/Bpgbn5+XanlDffHgBxIWNxEjLGJH6PejDGrr654d8tVTCHVwXb33ipJxfMIgEGoiZOhsMZ6FasPNg==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -21897,7 +21898,7 @@ snapshots:
       react: 19.3.0
       tslib: 2.9.1
 
-  react-window@2.5.4(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  react-window@2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
