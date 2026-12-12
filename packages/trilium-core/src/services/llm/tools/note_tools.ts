@@ -79,7 +79,7 @@ export const noteTools = defineTools({
     },
 
     get_note_content: {
-        description: "Read the full content of a note by its ID. Use search_notes first to find relevant note IDs. Text notes are returned as Markdown; structured notes return guidance to use read_note_data.",
+        description: "Read the full content of a note by its ID. Use search_notes first to find relevant note IDs. Text notes are returned as Markdown. To-do lists with states that lack a Markdown symbol are kept as HTML (data-trilium-task-state). Structured notes return guidance to use read_note_data.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note to read")
         }),
