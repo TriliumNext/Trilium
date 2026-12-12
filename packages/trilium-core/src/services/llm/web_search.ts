@@ -114,9 +114,21 @@ export async function searchWeb(setup: WebSearchSetup, query: string, signal?: A
             return toSources(payload.organic, "snippet", "link");
         }
         case "perplexity": {
-            const payload = await requestJson(`${setup.baseURL ?? "https://api.perplexity.ai"}/search`, {
+            const baseURL = setup.baseURL ?? "https://api.perplexity.ai";
+            const headers: Record<string, string> = {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${setup.apiKey}`,
+            };
+            try {
+                if (new URL(baseURL).hostname.toLowerCase() === "api.perplexity.ai") {
+                    headers["X-Pplx-Integration"] = "trilium";
+                }
+            } catch {
+                // Ignore malformed URL; requestJson will surface the error.
+            }
+            const payload = await requestJson(`${baseURL}/search`, {
                 method: "POST",
-                headers: { "Content-Type": "application/json", "Authorization": `Bearer ${setup.apiKey}` },
+                headers,
                 body: JSON.stringify({ query, max_results: MAX_RESULTS })
             }, signal) as { results?: unknown[] };
             return toSources(payload.results, "snippet");
