@@ -38,6 +38,7 @@ export default function TextNoteSettings() {
             <ToolbarStyle />
             <FormattingToolbar />
             <EditorFeatures />
+            <Hyperlinks />
             <AutomaticReplacements />
             <Editor />
             <CodeBlockStyle />
@@ -148,51 +149,35 @@ function ToolbarIcon({ wide }: { wide?: boolean }) {
     return <div className={`toolbar-icon${wide ? " wide" : ""}`} />;
 }
 
-function EditorFeatures() {
-    const [mathFieldEnabled, setMathFieldEnabled] = useTriliumOptionBool("mathFieldEnabled");
-    const [emojiCompletionEnabled, setEmojiCompletionEnabled] = useTriliumOptionBool("textNoteEmojiCompletionEnabled");
-    const [noteCompletionEnabled, setNoteCompletionEnabled] = useTriliumOptionBool("textNoteCompletionEnabled");
-    const [linkTargetCompletionEnabled, setLinkTargetCompletionEnabled] =
-        useTriliumOptionBool("textNoteCompletionLinkTargetsEnabled");
-    const [slashCommandsEnabled, setSlashCommandsEnabled] = useTriliumOptionBool("textNoteSlashCommandsEnabled");
-    const [contentHintsEnabled, setContentHintsEnabled] = useTriliumOptionBool("textNoteContentHintsEnabled");
-    const [scrollRailHighlightsEnabled, setScrollRailHighlightsEnabled] =
-        useTriliumOptionBool("textNoteScrollRailHighlightsEnabled");
+function Hyperlinks() {
     const [autoLinkPreviewsEnabled, setAutoLinkPreviewsEnabled] = useTriliumOptionBool("textNoteAutoLinkPreviewsEnabled");
+    const [autoEmbedYouTubeLinks, setAutoEmbedYouTubeLinks] =
+        useTriliumOptionBool("textNoteAutoEmbedYouTubeLinks");
     const [linkTitleRetrievalEnabled, setLinkTitleRetrievalEnabled] =
         useTriliumOptionBool("textNoteLinkTitleRetrievalEnabled");
     const [linkDetailsRetrievalEnabled, setLinkDetailsRetrievalEnabled] =
         useTriliumOptionBool("textNoteLinkDetailsRetrievalEnabled");
-    const [stickyTableHeadersEnabled, setStickyTableHeadersEnabled] =
-        useTriliumOptionBool("textNoteStickyTableHeadersEnabled");
-    const [htmlSupportEnabled, setHtmlSupportEnabled] = useTriliumOptionBool("textNoteHtmlSupportEnabled");
 
     return (
-        <Card heading={t("editorfeatures.title")}>
-            <VimModeOption />
-
-            <OptionCardSection
-                name="mathlive-enabled"
-                label={t("editorfeatures.mathlive_enabled")}
-                description={t("editorfeatures.mathlive_description")}
-            >
-                <FormToggle currentValue={mathFieldEnabled} onChange={setMathFieldEnabled} />
-            </OptionCardSection>
-
-            <OptionCardSection
-                name="emoji-completion-enabled"
-                label={t("editorfeatures.emoji_completion_enabled")}
-                description={t("editorfeatures.emoji_completion_description")}
-            >
-                <FormToggle currentValue={emojiCompletionEnabled} onChange={setEmojiCompletionEnabled} />
-            </OptionCardSection>
-
+        <Card heading={t("editorfeatures.hyperlinks")}>
             <OptionCardSection
                 name="auto-link-previews-enabled"
                 label={t("editorfeatures.auto_link_previews_enabled")}
                 description={t("editorfeatures.auto_link_previews_description")}
             >
                 <FormToggle currentValue={autoLinkPreviewsEnabled} onChange={setAutoLinkPreviewsEnabled} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="auto-embed-youtube-links"
+                label={t("editorfeatures.auto_embed_youtube_links")}
+                description={t("editorfeatures.auto_embed_youtube_links_description")}
+            >
+                <FormToggle
+                    currentValue={autoEmbedYouTubeLinks}
+                    onChange={setAutoEmbedYouTubeLinks}
+                    disabled={!autoLinkPreviewsEnabled}
+                />
             </OptionCardSection>
 
             <OptionCardSection
@@ -215,6 +200,43 @@ function EditorFeatures() {
                     currentValue={linkDetailsRetrievalEnabled}
                     onChange={setLinkDetailsRetrievalEnabled}
                 />
+            </OptionCardSection>
+        </Card>
+    );
+}
+
+function EditorFeatures() {
+    const [mathFieldEnabled, setMathFieldEnabled] = useTriliumOptionBool("mathFieldEnabled");
+    const [emojiCompletionEnabled, setEmojiCompletionEnabled] = useTriliumOptionBool("textNoteEmojiCompletionEnabled");
+    const [noteCompletionEnabled, setNoteCompletionEnabled] = useTriliumOptionBool("textNoteCompletionEnabled");
+    const [linkTargetCompletionEnabled, setLinkTargetCompletionEnabled] =
+        useTriliumOptionBool("textNoteCompletionLinkTargetsEnabled");
+    const [slashCommandsEnabled, setSlashCommandsEnabled] = useTriliumOptionBool("textNoteSlashCommandsEnabled");
+    const [contentHintsEnabled, setContentHintsEnabled] = useTriliumOptionBool("textNoteContentHintsEnabled");
+    const [scrollRailHighlightsEnabled, setScrollRailHighlightsEnabled] =
+        useTriliumOptionBool("textNoteScrollRailHighlightsEnabled");
+    const [stickyTableHeadersEnabled, setStickyTableHeadersEnabled] =
+        useTriliumOptionBool("textNoteStickyTableHeadersEnabled");
+    const [htmlSupportEnabled, setHtmlSupportEnabled] = useTriliumOptionBool("textNoteHtmlSupportEnabled");
+
+    return (
+        <Card heading={t("editorfeatures.title")}>
+            <VimModeOption />
+
+            <OptionCardSection
+                name="mathlive-enabled"
+                label={t("editorfeatures.mathlive_enabled")}
+                description={t("editorfeatures.mathlive_description")}
+            >
+                <FormToggle currentValue={mathFieldEnabled} onChange={setMathFieldEnabled} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="emoji-completion-enabled"
+                label={t("editorfeatures.emoji_completion_enabled")}
+                description={t("editorfeatures.emoji_completion_description")}
+            >
+                <FormToggle currentValue={emojiCompletionEnabled} onChange={setEmojiCompletionEnabled} />
             </OptionCardSection>
 
             <OptionCardSection

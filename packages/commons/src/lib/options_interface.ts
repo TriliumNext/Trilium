@@ -354,6 +354,7 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteScrollRailHighlightsEnabled: boolean;
     /** Whether a URL typed or pasted into a text note is automatically turned into a link preview. The "Link preview" dialog is unaffected and always inserts one on request. */
     textNoteAutoLinkPreviewsEnabled: boolean;
+    textNoteAutoEmbedYouTubeLinks: boolean;
     /** Whether the link editor fills the empty title of a text link with the page's title. */
     textNoteLinkTitleRetrievalEnabled: boolean;
     /**
