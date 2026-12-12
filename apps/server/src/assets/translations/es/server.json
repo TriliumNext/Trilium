@@ -739,7 +739,16 @@
     "channel-failing-title": "Un canal de notificaciones está fallando",
     "channel-failing-description": "Las notificaciones no llegan a través del canal: se ha rechazado un inicio de sesión, ha fallado una conexión segura o todos los intentos han fallado durante una hora. La configuración de notificaciones muestra el último error.",
     "channel-replaced-title": "Un canal de notificaciones tiene un destino nuevo",
-    "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones."
+    "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones.",
+    "system-hint": "Abra Trilium para ver los detalles.",
+    "system-summary_one": "{{count}} recordatorio está esperando",
+    "system-summary_other": "{{count}} recordatorios están esperando",
+    "system-summary_many": "{{count}} recordatorios están esperando",
+    "system-progress": "{{percentage}}% completado",
+    "system-in-progress": "En progreso",
+    "system-close": "Cerrar",
+    "system-test-title": "Notificación de prueba",
+    "system-test-description": "Trilium muestra sus alertas de esta manera."
   },
   "reminders": {
     "snooze": "Posponer",
