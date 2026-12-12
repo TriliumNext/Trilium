@@ -58,4 +58,10 @@ which records the SHA-256 of the new archive. The build stops if the WAR has a f
 
 ## Licenses
 
-draw.io is under the Apache License 2.0, in [vendor/LICENSE.txt](vendor/LICENSE.txt). The archive that the plugin ships holds that license and a `TRILIUM-NOTICE.txt` that lists the changes made to it.
+The code of draw.io is under the Apache License 2.0, in [vendor/LICENSE.txt](vendor/LICENSE.txt). Some of the files of the editor are under other terms, in license files that the archive keeps next to them:
+
+- **The icon sets and stencil libraries** (`shapes/`, `stencils/`, `img/`) may not be used in Atlassian products, or distributed for use with them, without written permission. Diagrams made with them are not restricted.
+- **The diagram templates** (`templates/`) are under the Creative Commons Attribution 4.0 license.
+- **The third-party libraries** that draw.io bundles are under their own licenses, such as libavoid, under the GNU LGPL 2.1.
+
+The archive that the plugin ships holds all of these, the Apache License in `LICENSE.txt`, and a `TRILIUM-NOTICE.txt` that says the same and lists the changes made to the editor.
