@@ -242,6 +242,35 @@ describe("readInterfaceFont", () => {
         }
     });
 
+    it("follows imported stylesheets, and skips a face without a file and rules of other kinds", async () => {
+        const faces = Object.assign(document.createElement("style"), { textContent: `
+            @font-face { font-family: Imported; src: url(fonts/imported.woff2); }
+            @font-face { font-family: Imported; src: local(Imported); }
+        ` });
+        document.head.append(faces);
+        const [ withFile, withoutFile ] = [ ...(faces.sheet?.cssRules ?? []) ];
+        // happy-dom drops `@import` and `@keyframes` rules, so the sheets are given as a browser lists them.
+        const sheets = [ {
+            href: null,
+            cssRules: [
+                { styleSheet: null },
+                { styleSheet: { href: "http://localhost/assets/imported.css", cssRules: [ withFile, withoutFile ] } },
+                { name: "keyframes-like" }
+            ]
+        } ];
+        const styleSheets = vi.spyOn(document, "styleSheets", "get").mockReturnValue(sheets as unknown as StyleSheetList);
+        document.body.style.fontFamily = "Imported";
+        try {
+            const font = await readInterfaceFont();
+            expect(font.faces).toHaveLength(1);
+            expect(fetchMock.mock.calls.map(([ url ]) => String(url))).toEqual([ "http://localhost/assets/fonts/imported.woff2" ]);
+        } finally {
+            document.body.style.fontFamily = "";
+            styleSheets.mockRestore();
+            faces.remove();
+        }
+    });
+
     it("splits a font-family list into its names, unquoted", () => {
         expect(splitFontFamilies(`"Segoe UI", 'It\\'s', Arial ,  sans-serif`)).toEqual([ "Segoe UI", "It's", "Arial", "sans-serif" ]);
         expect(splitFontFamilies(`"A, B", C`)).toEqual([ "A, B", "C" ]);
