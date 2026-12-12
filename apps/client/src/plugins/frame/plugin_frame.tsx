@@ -71,6 +71,8 @@ export type FrameMessage =
     | { type: "scheduleSave" }
     /** Whether a component of the plugin asks for the note to show as loading. */
     | { type: "loading", isLoading: boolean }
+    /** The note type rendered for the first time. Sent after the effects of its components, so a `loading` that they ask for comes first. */
+    | { type: "rendered" }
     /** Answers `getContent`: what to save, nothing when there is nothing to save, or why the note type could not say. */
     | { type: "content", id: number, toSave?: ui.NoteContentToSave, error?: string }
     | { type: "download", id: number, resourceId: string }
@@ -242,6 +244,7 @@ function NoteTypeBoundary({ NoteType }: { NoteType: ui.PluginNoteType }) {
     useEffect(() => {
         if (error && !isFailedNote) resetError();
     }, [ error, isFailedNote, resetError ]);
+    useEffect(() => send({ type: "rendered" }), []);
 
     return error ? null : <NoteType />;
 }

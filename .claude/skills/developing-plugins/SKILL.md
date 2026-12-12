@@ -257,13 +257,18 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
   `invokeAction` is documented; the two action names are from the source of draw.io.
 - `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
-  not one of the plugin: `NoteFrame` publishes `contentLoad: "loading"` on the note context, which
-  `NoteDetailLoadingOverlay` reads (its delay, its stall message and its retry, which loads the
-  content again), and hides the frame with `visibility: hidden` (`.plugin-note-frame.loading`) so
-  that it keeps its layout and loads. The frame counts the components that ask. A load of the
-  content that ends meanwhile is marked as loading again, an error of the content stays shown, and
-  a hidden widget, a failure or an unmount ends it. The draw.io sample calls it until the editor
-  posts its first `load` event, which also hides the splash of draw.io, and passes no `spin=1`.
+  not one of the plugin. `NoteFrame` publishes `typeWidgetLoading: { noteId, isLoading }` on the
+  note context, which `NoteDetailLoadingOverlay` reads next to `contentLoad` (its delay, stall
+  message and retry), from its mount until the frame posts `rendered` and for as long as the
+  plugin asks. `rendered` is sent by an effect of `NoteTypeBoundary`, which runs after the effects
+  of the components of the plugin, so a `loading` asked for in the first render comes first.
+  Without it, a cold open showed the overlay for the content, a blank note while the frame
+  started, and the overlay again. Do not re-assert `contentLoad` instead: the overlay starts to
+  hide each time `useNoteBlob()` reports `loaded`. The frame is hidden with `visibility: hidden`
+  (`.plugin-note-frame.loading`), so it keeps its layout and loads. The frame counts the
+  components that ask; a hidden widget, a failure or an unmount ends the loading. The draw.io
+  sample calls it until the editor posts its first `load` event, which also hides the splash of
+  draw.io, and passes no `spin=1`.
 - Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
 - `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see

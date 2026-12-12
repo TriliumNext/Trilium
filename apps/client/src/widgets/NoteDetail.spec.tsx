@@ -7,7 +7,7 @@ import Component from "../components/component";
 import type NoteContext from "../components/note_context";
 import type FNote from "../entities/fnote";
 import { buildNote } from "../test/easy-froca";
-import NoteDetail, { NoteDetailWrapper } from "./NoteDetail";
+import NoteDetail, { NoteDetailLoadingOverlay, NoteDetailWrapper } from "./NoteDetail";
 import type { ExtendedNoteType } from "./note_types";
 import { NoteContextContext, ParentComponent } from "./react/react_utils";
 import type { TypeWidgetProps } from "./type_widgets/type_widget";
@@ -94,6 +94,36 @@ describe("NoteDetail", () => {
             getOwnedLabelValue: () => null
         } as unknown as FNote;
     }
+});
+
+describe("NoteDetailLoadingOverlay", () => {
+    it("covers the note while its type widget says that it is loading the note", async () => {
+        const container = document.body.appendChild(document.createElement("div"));
+        const show = async (typeWidgetLoading: { noteId: string, isLoading: boolean } | undefined) => {
+            const noteContext = {
+                noteId: "n1",
+                getContextData: (key: string) => (key === "typeWidgetLoading" ? typeWidgetLoading : undefined)
+            } as unknown as NoteContext;
+            await act(async () => render(null, container));
+            await act(async () => render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteDetailLoadingOverlay noteContext={noteContext} isLoadingWidget={false} />
+                </ParentComponent.Provider>
+            ), container));
+            // The overlay shows only once a load takes longer than its grace period.
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 200));
+            });
+            return !!container.querySelector(".note-detail-loading-overlay .bx-spin");
+        };
+
+        expect(await show({ noteId: "n1", isLoading: true })).toBe(true);
+        expect(await show({ noteId: "n1", isLoading: false })).toBe(false);
+        expect(await show({ noteId: "other", isLoading: true })).toBe(false);
+        expect(await show(undefined)).toBe(false);
+        await act(async () => render(null, container));
+        container.remove();
+    });
 });
 
 describe("NoteDetailWrapper", () => {

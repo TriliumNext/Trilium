@@ -150,6 +150,12 @@ export interface NoteContextDataMap {
     typeWidgetNote: {
         noteId: string;
     };
+    /** Published by a type widget whose view is not ready after its content has loaded, such as
+     * an editor in a frame that still starts, so the note detail shows its loading overlay. */
+    typeWidgetLoading: {
+        noteId: string;
+        isLoading: boolean;
+    };
 }
 
 type ContextDataKey = keyof NoteContextDataMap;

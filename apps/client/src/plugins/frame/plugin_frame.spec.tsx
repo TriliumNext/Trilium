@@ -175,12 +175,15 @@ describe("plugin frame", () => {
             const { title } = ui().useNote();
             return <><Loading isLoading={title.includes("a")} /><Loading isLoading={title.includes("b")} /></>;
         }
-        const { send, ofType } = startFrame(Sheet, { state: { note: { ...STATE.note, title: "ab" } } });
+        const { send, ofType, received } = startFrame(Sheet, { state: { note: { ...STATE.note, title: "ab" } } });
         const setLoading = async (title: string) => {
             send({ type: "state", state: { note: { ...STATE.note, title } } });
             await new Promise((resolve) => setTimeout(resolve, 20));
         };
-        await vi.waitFor(() => expect(ofType("loading")).toEqual([ { type: "loading", isLoading: true } ]));
+        // The page hears of the loading before it hears that the note type rendered.
+        await vi.waitFor(() => expect(received.filter(({ type }) => type === "loading" || type === "rendered")).toEqual([
+            { type: "loading", isLoading: true }, { type: "rendered" }
+        ]));
 
         await setLoading("b");
         expect(ofType("loading")).toHaveLength(1);

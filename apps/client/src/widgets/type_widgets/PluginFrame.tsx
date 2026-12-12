@@ -10,7 +10,6 @@ import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import type { NoteContextDataMap } from "../../components/note_context";
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
@@ -19,11 +18,10 @@ import {
 } from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
-import { useEffectiveReadOnly, useGetContextDataFrom } from "../react/hooks/note_context";
+import { useEffectiveReadOnly } from "../react/hooks/note_context";
 import { useColorScheme } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
-import type { TypeWidgetProps } from "./type_widget";
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -91,10 +89,12 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
     const scheduleSaveRef = useRef(scheduleSave);
     scheduleSaveRef.current = scheduleSave;
     const [ isLoading, setLoading ] = useState(false);
+    const [ isRendered, setRendered ] = useState(false);
 
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "scheduleSave") scheduleSaveRef.current();
         if (message.type === "loading") setLoading(message.isLoading === true);
+        if (message.type === "rendered") setRendered(true);
         if (message.type === "content") contentRequests.current.get(message.id)?.(message);
     }, []));
     frameRef.current = frame;
@@ -102,7 +102,7 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
         if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
     }, [ frame.isConnected ]);
 
-    const isShownLoading = isLoading && !frame.failure;
+    const isShownLoading = (isLoading || !isRendered) && !frame.failure;
     usePluginLoadState(isShownLoading);
 
     return (
@@ -114,37 +114,17 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
 }
 
 /**
- * Shows the note as loading in the note detail, with the overlay that covers any note while its
- * content loads, for as long as the plugin asks for it. The content of the note also reports to
- * `contentLoad`, so a load of it that ends meanwhile is marked as loading again.
+ * Shows the note as loading in the note detail, with the overlay of every note type, while the
+ * frame has not rendered the note type yet or the plugin asks for it.
  */
 function usePluginLoadState(isLoading: boolean) {
-    const { noteContext, isVisible } = usePluginNote();
-    const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
+    const { note: { noteId }, noteContext, isVisible } = usePluginNote();
     const isPublished = isLoading && isVisible !== false;
-    const wasPublished = useRef(false);
-    const latest = useRef({ noteContext, contentLoad });
-    latest.current = { noteContext, contentLoad };
-
     useEffect(() => {
-        if (!noteContext) return;
-        const retry = contentLoad?.retry ?? (() => {});
-        // An error of the content stays shown, with its retry.
-        if (isPublished && (contentLoad === undefined || contentLoad.state === "loaded")) {
-            noteContext.setContextData("contentLoad", { state: "loading", retry });
-        } else if (!isPublished && wasPublished.current) {
-            endLoading(noteContext, contentLoad);
-        }
-        wasPublished.current = isPublished;
-    }, [ noteContext, isPublished, contentLoad ]);
-
-    useEffect(() => () => {
-        if (wasPublished.current) endLoading(latest.current.noteContext, latest.current.contentLoad);
-    }, []);
-}
-
-function endLoading(noteContext: TypeWidgetProps["noteContext"], contentLoad: NoteContextDataMap["contentLoad"] | undefined) {
-    if (contentLoad?.state === "loading") noteContext?.setContextData("contentLoad", { state: "loaded", retry: contentLoad.retry });
+        if (!noteContext || !isPublished) return;
+        noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: true });
+        return () => noteContext.setContextData("typeWidgetLoading", { noteId, isLoading: false });
+    }, [ noteContext, noteId, isPublished ]);
 }
 
 // Loaded on demand, as the split editor brings in the code editor.

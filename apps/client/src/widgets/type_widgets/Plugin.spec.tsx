@@ -38,18 +38,7 @@ vi.mock("../react/hooks/editor", () => ({
         return spacedUpdate;
     }
 }));
-vi.mock("../react/hooks/note_context", async () => {
-    const { useEffect, useReducer } = await import("preact/hooks");
-    type Observed = { getContextData(key: string): unknown, subscribe?(listener: () => void): () => void };
-    return {
-        useEffectiveReadOnly: () => readOnly.value,
-        useGetContextDataFrom: (noteContext: Observed | undefined, key: string) => {
-            const [ , rerender ] = useReducer((count: number) => count + 1, 0);
-            useEffect(() => noteContext?.subscribe?.(() => rerender(undefined)), [ noteContext ]);
-            return noteContext?.getContextData(key);
-        }
-    };
-});
+vi.mock("../react/hooks/note_context", () => ({ useEffectiveReadOnly: () => readOnly.value }));
 vi.mock("../react/hooks/note", async (importOriginal) => ({
     ...await importOriginal<typeof import("../react/hooks/note")>(),
     useNoteLabel: () => [ displayMode.value, vi.fn() ]
@@ -612,24 +601,16 @@ describe("Plugin type widget", () => {
         }
     });
 
-    it("shows the note as loading while the plugin asks for it, with the frame hidden", async () => {
+    it("shows the note as loading until the plugin has rendered, and while it asks for it, with the frame hidden", async () => {
         const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
         getPluginOfMime.mockReturnValue(plugin);
         getPluginManifestOfMime.mockReturnValue(plugin.manifest);
         loadPluginScript.mockResolvedValue("SCRIPT");
         vi.spyOn(console, "error").mockImplementation(() => {});
-        const contextData = new Map<string, any>();
-        const listeners = new Set<() => void>();
-        const setContextData = vi.fn((key: string, value: unknown) => {
-            contextData.set(key, value);
-            for (const listener of listeners) listener();
-        });
+        const published: string[] = [];
         const noteContext = {
-            getContextData: (key: string) => contextData.get(key),
-            setContextData,
-            subscribe: (listener: () => void) => {
-                listeners.add(listener);
-                return () => void listeners.delete(listener);
+            setContextData: (key: string, value: { noteId: string, isLoading: boolean }) => {
+                if (key === "typeWidgetLoading") published.push(`${value.noteId}:${value.isLoading}`);
             }
         };
         const show = (isVisible: boolean, noteId = "n1") => act(async () => render((
@@ -637,50 +618,38 @@ describe("Plugin type widget", () => {
                 <Plugin {...{ ...props({ noteId, type: "plugin", mime: "application/x-boxed", getAttachments: async () => [] } as unknown as Partial<FNote>), noteContext, isVisible } as unknown as TypeWidgetProps} />
             </ParentComponent.Provider>
         ), container));
-        const loadState = () => contextData.get("contentLoad")?.state;
         const isFrameHidden = () => container.querySelector(".plugin-note-frame")?.classList.contains("loading");
 
+        // Loading from the start, as the frame and the script of the plugin load.
         await show(true);
+        expect(published).toEqual([ "n1:true" ]);
+        expect(isFrameHidden()).toBe(true);
         const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
         const { port, sendFromFrame } = await connectFrame(frame);
-        expect(setContextData).not.toHaveBeenCalled();
+        expect(published).toEqual([ "n1:true" ]);
 
-        // The content of the note loads before the plugin is done, and keeps its retry.
-        const retry = vi.fn();
-        await act(async () => noteContext.setContextData("contentLoad", { state: "loaded", retry }));
+        // The plugin asks before its first render ends, so the note stays loading.
         await sendFromFrame({ type: "loading", isLoading: true });
-        expect(contextData.get("contentLoad")).toEqual({ state: "loading", retry });
-        expect(isFrameHidden()).toBe(true);
-        // A load of the content that ends meanwhile does not end the plugin's.
-        await act(async () => noteContext.setContextData("contentLoad", { state: "loaded", retry }));
-        expect(loadState()).toBe("loading");
-
+        await sendFromFrame({ type: "rendered" });
+        expect(published).toEqual([ "n1:true" ]);
         await sendFromFrame({ type: "loading", isLoading: false });
-        expect(contextData.get("contentLoad")).toEqual({ state: "loaded", retry });
+        expect(published).toEqual([ "n1:true", "n1:false" ]);
         expect(isFrameHidden()).toBe(false);
 
-        // An error of the content stays shown.
-        await act(async () => noteContext.setContextData("contentLoad", { state: "error", retry }));
-        await sendFromFrame({ type: "loading", isLoading: true });
-        expect(loadState()).toBe("error");
-        await act(async () => noteContext.setContextData("contentLoad", { state: "loaded", retry }));
-        expect(loadState()).toBe("loading");
-
         // A hidden widget leaves the note detail to the one shown, and so does a failed plugin.
+        await sendFromFrame({ type: "loading", isLoading: true });
         await show(false);
-        expect(loadState()).toBe("loaded");
         await show(true);
-        expect(loadState()).toBe("loading");
         await sendFromFrame({ type: "failed", message: "boom", noteId: "n1" });
-        expect(loadState()).toBe("loaded");
         expect(container.textContent).toContain("boom");
+        expect(published.slice(2)).toEqual([ "n1:true", "n1:false", "n1:true", "n1:false" ]);
 
-        // So does one that unmounts while loading.
+        // Another note is published under its own ID, and an unmount ends the loading.
+        published.length = 0;
         await show(true, "n2");
-        expect(loadState()).toBe("loading");
         port.close();
         await act(async () => render(null, container));
-        expect(loadState()).toBe("loaded");
+        expect(published).toEqual([ "n2:true", "n2:false" ]);
     });
 
     it("sends the frame the saved picture, and the content that loaded before it connected", async () => {
