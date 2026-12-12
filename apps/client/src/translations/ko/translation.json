@@ -5763,7 +5763,8 @@
     "system_notifications_unavailable_unsupported": "이 시스템에서는 알림을 표시할 수 없습니다.",
     "system_notifications_failure_no-answer": "시스템에서 마지막 알림에 응답하지 않아 당분간 Trilium 안에서 알림을 표시합니다.",
     "system_notifications_failure_refused": "시스템에서 마지막 알림을 거부해 당분간 Trilium 안에서 알림을 표시합니다. 시스템 설정에서 Trilium 알림이 켜져 있는지 확인하세요.",
-    "system_notifications_failure_error": "마지막 알림을 표시하지 못해 당분간 Trilium 안에서 알림을 표시합니다."
+    "system_notifications_failure_error": "마지막 알림을 표시하지 못해 당분간 Trilium 안에서 알림을 표시합니다.",
+    "software_updates_description": "몇 시간마다 GitHub에서 트리리움의 새 버전이 있는지 확인합니다."
   },
   "notification_channels": {
     "title": "채널",
