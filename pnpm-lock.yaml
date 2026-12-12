@@ -906,8 +906,8 @@ importers:
         specifier: 3.0.0
         version: 3.0.0
       fflate:
-        specifier: 0.8.3
-        version: 0.8.3
+        specifier: 0.8.4
+        version: 0.8.4
       force-graph:
         specifier: 1.52.1
         version: 1.52.1(preact-render-to-string@6.8.3)
@@ -1384,8 +1384,8 @@ importers:
         specifier: 0.28.2
         version: 0.28.2
       fflate:
-        specifier: 0.8.3
-        version: 0.8.3
+        specifier: 0.8.4
+        version: 0.8.4
       preact:
         specifier: 11.3.0
         version: 11.3.0(preact-render-to-string@6.8.3)
@@ -1505,8 +1505,8 @@ importers:
         specifier: 7.0.2
         version: 7.0.2
       fflate:
-        specifier: 0.8.3
-        version: 0.8.3
+        specifier: 0.8.4
+        version: 0.8.4
       i18next:
         specifier: 27.2.11
         version: 27.2.11(typescript@6.0.3)
@@ -5881,6 +5881,7 @@ packages:
 
   boxicons@2.1.4:
     resolution: {integrity: sha512-BvJNfYfnE4g9WQ7GL91fftxMOTwAleWlPFwvQJPYb/Ju7aLjlQ/Eu55AH9JLNk/OR82z+ZSq4TbKzbV/e5Rr0A==}
+    deprecated: 'Boxicons v4 is out: use @boxicons/js, @boxicons/react, @boxicons/vue or @boxicons/svelte. See boxicons.com'
 
   bplist-creator@0.0.8:
     resolution: {integrity: sha512-Za9JKzD6fjLC16oX2wsXfc+qBEhJBJB1YPInoAQpMLhDuj5aVOv1baGeIQSq1Fr3OCqzvsoQcSBSwGId/Ja2PA==}
@@ -7292,8 +7293,8 @@ packages:
       picomatch:
         optional: true
 
-  fflate@0.8.3:
-    resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
@@ -13903,7 +13904,7 @@ snapshots:
       await-to-js: 3.0.0
       buffer: 6.0.3
       exif-parser: 0.1.12
-      fflate: 0.8.3
+      fflate: 0.8.4
       file-type: 22.3.0(supports-color@7.2.0)
       mime: 3.0.0
     transitivePeerDependencies:
@@ -16734,7 +16735,7 @@ snapshots:
   '@vitest/ui@5.1.2(vitest@5.1.2)':
     dependencies:
       '@vitest/utils': 5.1.2
-      fflate: 0.8.3
+      fflate: 0.8.4
       flatted: 3.4.4
       pathe: 2.0.3
       sirv: 3.0.2
@@ -18294,7 +18295,7 @@ snapshots:
   docx@9.16.2:
     dependencies:
       '@types/node': 26.6.10
-      fflate: 0.8.3
+      fflate: 0.8.4
       nanoid: 6.0.1
 
   dom-serializer@2.0.0:
@@ -19053,7 +19054,7 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.7
 
-  fflate@0.8.3: {}
+  fflate@0.8.4: {}
 
   file-entry-cache@11.1.5:
     dependencies:
@@ -21282,7 +21283,7 @@ snapshots:
   officeparser@8.9.0(encoding@0.1.13)(supports-color@7.2.0):
     dependencies:
       '@xmldom/xmldom': 0.9.12
-      fflate: 0.8.3
+      fflate: 0.8.4
       file-type: 22.3.0(supports-color@7.2.0)
       pdfjs-dist: 6.5.438
       tesseract.js: 7.0.0(encoding@0.1.13)
