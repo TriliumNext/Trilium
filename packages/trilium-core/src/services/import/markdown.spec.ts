@@ -64,6 +64,24 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps touching inline elements of the same kind through a round trip", () => {
+        const cases = {
+            "<p><em>a</em><em>b</em></p>": "<p><em>ab</em></p>",
+            "<p>x <i>a</i><em>b</em> y</p>": "<p>x <em>ab</em> y</p>",
+            "<p><strong>a</strong><strong>b</strong><strong>c</strong></p>": "<p><strong>abc</strong></p>",
+            "<p><code>a</code><code>b</code></p>": "<p><code>ab</code></p>",
+            "<p><s>a</s><del>b</del></p>": "<p><del>ab</del></p>",
+            "<p><em><strong>a</strong></em><em><strong>b</strong></em></p>": "<p><em><strong>ab</strong></em></p>",
+            // not touching, or of different kinds: unchanged
+            "<p><em>a</em> <em>b</em></p>": "<p><em>a</em> <em>b</em></p>",
+            "<p><strong>a</strong><em>b</em></p>": "<p><strong>a</strong><em>b</em></p>"
+        };
+        for (const [ html, expected ] of Object.entries(cases)) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title"), html).toBe(expected);
+        }
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage
