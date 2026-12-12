@@ -759,8 +759,8 @@ importers:
         specifier: 1.19.0
         version: 1.19.0(supports-color@7.2.0)
       helmet:
-        specifier: 8.3.0
-        version: 8.3.0
+        specifier: 8.3.1
+        version: 8.3.1
       http-proxy-agent:
         specifier: 9.1.0
         version: 9.1.0(supports-color@7.2.0)
@@ -7689,8 +7689,8 @@ packages:
     resolution: {integrity: sha512-F/1DnUGPopORZi0ni+CvrCgHQ5FyEAHRLSApuYWMmrbSwoN2Mn/7k+Gl38gJnR7yyDZk6WLXwiGod1JOWNDKGw==}
     hasBin: true
 
-  helmet@8.3.0:
-    resolution: {integrity: sha512-Qgpiaws3Sm30Av8Eah6sjMCZZwjlBu+E68rhpCWBshY1lb09HtLwj5GviX0OyQIn+ulUS0iX0AxN5n3tLZzz1w==}
+  helmet@8.3.1:
+    resolution: {integrity: sha512-lanF8Fty4Q28Mg8A6FVPhBTgtEb+grzFhwLyc2VzWqHUN7/i1BAeObw7ChDB4aN+hSQJmF+w+53wYpuEV851lg==}
     engines: {node: '>=18.0.0'}
 
   highlight.js@11.12.0:
@@ -19552,7 +19552,7 @@ snapshots:
 
   he@1.2.0: {}
 
-  helmet@8.3.0: {}
+  helmet@8.3.1: {}
 
   highlight.js@11.12.0: {}
 
