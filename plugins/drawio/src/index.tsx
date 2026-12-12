@@ -2,7 +2,7 @@ import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
     Button, downloadFile, ImageViewer, type PluginOptions, type PluginResource, type ThemeColors, useColorScheme, useEffect,
     useLanguage, useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState,
-    useThemeColors
+    type ThemeFont, useThemeColors, useThemeFont
 } from "@triliumnext/plugin-sdk/ui";
 
 type ColorScheme = ReturnType<typeof useColorScheme>;
@@ -90,8 +90,9 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
     const colorSchemeRef = useRef(colorScheme);
     colorSchemeRef.current = colorScheme;
     const themeColors = useThemeColors();
-    const themeColorsRef = useRef(themeColors);
-    themeColorsRef.current = themeColors;
+    const themeFont = useThemeFont();
+    const themeRef = useRef({ colors: themeColors, font: themeFont });
+    themeRef.current = { colors: themeColors, font: themeFont };
     // Set once the editor asks for its configuration, which its `PreConfig.js` comes before.
     const isConfiguredRef = useRef(false);
     const isReadyRef = useRef(false);
@@ -131,7 +132,7 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
             switch (message?.event) {
                 case "configure":
                     isConfiguredRef.current = true;
-                    sendThemeColors(frame, themeColorsRef.current);
+                    sendTheme(frame, themeRef.current.colors, themeRef.current.font);
                     send(frame, { action: "configure", config: EDITOR_CONFIG });
                     break;
                 case "init":
@@ -188,9 +189,9 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
 
     useEffect(() => {
         if (frameRef.current && isConfiguredRef.current) {
-            sendThemeColors(frameRef.current, themeColors);
+            sendTheme(frameRef.current, themeColors, themeFont);
         }
-    }, [ url, themeColors ]);
+    }, [ url, themeColors, themeFont ]);
 
     useEffect(() => {
         if (frameRef.current && isReadyRef.current) {
@@ -362,19 +363,26 @@ const THEME_PROPERTIES: Record<keyof ThemeColors, string[]> = {
 };
 
 /**
- * Gives the editor the colors of Trilium's theme, which its `PreConfig.js` applies as a style
- * (`vendor/build.ts`). `:root:root` wins over the editor's own `:root` whatever the order of
- * the stylesheets. A color that the theme does not give keeps the editor's own.
+ * Gives the editor the colors and the font of Trilium's theme, which its `PreConfig.js` applies as
+ * a style (`vendor/build.ts`), with the font files that it registers. `:root:root` wins over the
+ * editor's own `:root` whatever the order of the stylesheets. A color that the theme does not give
+ * keeps the editor's own. The font is that of the interface of the editor (`.geEditor`, and
+ * `--sm-font` of its inline toolbar), never that of the diagram, whose shapes name their own.
  */
-function sendThemeColors(frame: HTMLIFrameElement, colors: ThemeColors) {
+function sendTheme(frame: HTMLIFrameElement, colors: ThemeColors, font: ThemeFont) {
     const declarations: string[] = [];
     for (const [ key, properties ] of Object.entries(THEME_PROPERTIES) as [ keyof ThemeColors, string[] ][]) {
         const color = colors[key];
         if (!color) continue;
         for (const property of properties) declarations.push(`${property}: ${color};`);
     }
+    let css = `:root:root { ${declarations.join(" ")} }`;
+    // A computed font-family list holds no braces or semicolons; one that does is not passed on.
+    if (font.family && !/[{};<]/.test(font.family)) {
+        css += ` :root:root { --sm-font: ${font.family}; } html body.geEditor { font-family: ${font.family}; }`;
+    }
     // An object, not the JSON text of the editor's own messages, so the editor ignores it.
-    frame.contentWindow?.postMessage({ trilium: "theme", css: `:root:root { ${declarations.join(" ")} }` }, "*");
+    frame.contentWindow?.postMessage({ trilium: "theme", css, faces: font.faces }, "*");
 }
 
 /** Runs the action behind the Light or Dark item of the Appearance menu of the editor. */

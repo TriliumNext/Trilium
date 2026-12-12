@@ -100,21 +100,46 @@ const STORAGE = `// Added by Trilium: settings kept by the plugin, as the sandbo
 })();
 `;
 /**
- * Added to `PreConfig.js` after {@link STORAGE}. The plugin posts the colors of Trilium's theme as
- * CSS, as an object rather than the JSON text of the editor's own messages, which the editor
- * therefore ignores. The style goes last in `<head>` on each message, after the stylesheets that
- * the editor adds when its interface changes.
+ * Added to `PreConfig.js` after {@link STORAGE}. The plugin posts the colors and the font of
+ * Trilium's theme as CSS, with the font files that the page cannot load (Trilium's own fonts), as
+ * an object rather than the JSON text of the editor's own messages, which the editor therefore
+ * ignores. The style goes last in `<head>` on each message, after the stylesheets that the editor
+ * adds when its interface changes. The files are registered from their bytes, which loads nothing,
+ * and replace the ones registered before once they are in.
  */
-const THEME = `// Added by Trilium: the colors of Trilium's theme, which the plugin posts as CSS.
+const THEME = `// Added by Trilium: the colors and the font of Trilium's theme, which the plugin posts.
 (function () {
     var style = document.createElement("style");
     style.id = "trilium-theme";
+    var faces = [];
+    var generation = 0;
+    function registerFaces(list) {
+        var current = ++generation;
+        Promise.all(list.map(function (face) {
+            if (face === null || typeof face !== "object" || typeof face.family !== "string"
+                || !(face.data instanceof Blob)) return null;
+            var descriptors = {};
+            ["style", "weight", "stretch", "unicodeRange"].forEach(function (key) {
+                if (typeof face[key] === "string") descriptors[key] = face[key];
+            });
+            return face.data.arrayBuffer().then(function (data) {
+                return new FontFace(face.family, data, descriptors).load();
+            }).catch(function () { return null; });
+        })).then(function (loaded) {
+            if (current !== generation) return;
+            var added = loaded.filter(function (face) { return face !== null; });
+            added.forEach(function (face) { document.fonts.add(face); });
+            faces.forEach(function (face) { document.fonts.delete(face); });
+            faces = added;
+        });
+    }
     window.addEventListener("message", function (event) {
         var data = event.data;
         if (event.source !== window.parent || data === null || typeof data !== "object"
             || data.trilium !== "theme" || typeof data.css !== "string") return;
         style.textContent = data.css;
         document.head.appendChild(style);
+        if (Array.isArray(data.faces)) registerFaces(data.faces);
     });
 })();
 `;
@@ -252,7 +277,7 @@ function notice() {
         `- removed the translations other than English and ${LANGUAGES.join(", ")};`,
         `- added to ${PRE_CONFIG} the list of those languages, for the Language menu, and a`,
         "  replacement for localStorage, which keeps the settings of the editor in Trilium, and a",
-        "  listener that applies the colors of Trilium's theme, which the plugin posts as CSS;",
+        "  listener that applies the colors and the font of Trilium's theme, which the plugin posts;",
         `- added ${LICENSE} and this notice.`,
         ""
     ].join("\n");

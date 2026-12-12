@@ -55,3 +55,15 @@ test("the editor takes the colors of Trilium's theme, and follows them when the 
         expect(await focusColor()).toBe(await trilium.themeColor("--input-focus-outline-color"));
     }
 });
+
+test("the interface of the editor is in the font of Trilium, whose files Trilium gives it", async ({ trilium }) => {
+    await trilium.openNote(await trilium.createNote());
+    const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
+    await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+
+    const family = await trilium.interfaceFontFamily();
+    await expect.poll(() => editor.evaluate((body) => getComputedStyle(body).fontFamily)).toBe(family);
+    // The theme's own font is a file of Trilium, which the editor cannot load: it is registered from its bytes.
+    expect(family).toContain("Inter");
+    await expect.poll(() => editor.evaluate(() => [ ...document.fonts ].some((face) => face.family === "Inter" && face.status === "loaded"))).toBe(true);
+});
