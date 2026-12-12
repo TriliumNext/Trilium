@@ -62,6 +62,30 @@ export function getParentStack(notePath: string | null | undefined, hoistedNoteI
 }
 
 /**
+ * Returns the saved stack when `notePath` and `hoistedNoteId` match;
+ * otherwise returns the stack for the note's parent column.
+ */
+export function getStackedTreeStack(
+    tabId: string | null | undefined,
+    notePath: string | null | undefined,
+    hoistedNoteId: string
+) {
+    const saved = getTabNavigation(tabId)?.tree;
+    if (saved && saved.hoistedNoteId === hoistedNoteId
+        && clampNotePath(saved.notePath, hoistedNoteId) === clampNotePath(notePath, hoistedNoteId)) {
+        return saved.stack;
+    }
+    return getParentStack(notePath, hoistedNoteId);
+}
+
+function clampNotePath(notePath: string | null | undefined, hoistedNoteId: string) {
+    if (!notePath) return notePath;
+    const segments = notePath.split("/");
+    const start = segments.indexOf(hoistedNoteId);
+    return start > 0 ? segments.slice(start).join("/") : notePath;
+}
+
+/**
  * Whether back opens the note of the column in place instead of going up a column. With the tree
  * docked, back opens the parent of the note shown beside it, and while that note is a child listed
  * in the column (`spotlightedNoteId` is the child leading to it), its parent is the column's note.

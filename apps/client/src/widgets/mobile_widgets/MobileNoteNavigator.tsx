@@ -33,7 +33,7 @@ import Icon from "../react/Icon";
 import NoItems from "../react/NoItems";
 import { ParentComponent } from "../react/react_utils";
 import {
-    enterHoistedNote, getLastSegment, getParentStack, getSpotlightedNoteId, getTreeStack,
+    enterHoistedNote, getLastSegment, getSpotlightedNoteId, getStackedTreeStack, getTreeStack,
     isSameStack, leaveHoistedNote, opensColumnNoteOnBack, setTabTree, useNavigatorChildren
 } from "./tab_navigation";
 
@@ -79,7 +79,7 @@ export default function MobileNoteNavigator() {
     useEffect(() => {
         const isNoteShown = utils.isTreeStacked() && activeScreen !== "tree";
         const target = isNoteShown
-            ? getParentStack(activeNotePath, effectiveHoistedId)
+            ? getStackedTreeStack(tabId, activeNotePath, effectiveHoistedId)
             : getTreeStack(tabId, activeNotePath, effectiveHoistedId);
         // With the tree docked, `drillInto()` and `goBack()` open the folder they move to, and
         // commit that column themselves once its subtree is in.
@@ -265,8 +265,15 @@ export default function MobileNoteNavigator() {
 
     const openCurrent = useCallback(() => {
         if (!currentParentPath) return;
+        if (tabId) {
+            setTabTree(tabId, {
+                notePath: currentParentPath,
+                hoistedNoteId: effectiveHoistedId,
+                stack
+            });
+        }
         openNotePath(currentParentPath);
-    }, [currentParentPath, openNotePath]);
+    }, [tabId, currentParentPath, effectiveHoistedId, stack, openNotePath]);
 
     const drillInto = useCallback(
         (childNotePath: string) => {
