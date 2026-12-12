@@ -863,8 +863,6 @@
     "logout": "登出",
     "show-cheatsheet": "顯示快捷鍵說明",
     "toggle-zen-mode": "禪模式",
-    "new-version-available": "發現新更新",
-    "download-update": "取得版本 {{latestVersion}}",
     "search_notes": "搜尋筆記",
     "show_deleted_notes": "顯示已刪除的筆記"
   },
@@ -924,9 +922,6 @@
   "protected_session_status": {
     "active": "已進入受保護的作業階段。點擊退出受保護的作業階段。",
     "inactive": "點擊進入受保護的作業階段"
-  },
-  "update_available": {
-    "update_available": "有更新可用"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "此啟動器未設定目標筆記，因此無法開啟任何內容。請將其「目標」關聯設定為指向某個筆記。"
@@ -1390,11 +1385,6 @@
     "erase_attachments_after": "在此時間後刪除未使用的附件",
     "description": "任何不再被任何筆記引用的附件，將被視為未使用，並可在一段時間後自動刪除。",
     "erase_attachments_after_description": "未使用的附件在永久刪除前的保留時間。"
-  },
-  "network_connections": {
-    "network_connections_title": "網絡",
-    "check_for_updates": "自動檢查更新",
-    "check_for_updates_description": "於 GitHub 檢查是否有新版本，並在有新版本時於全域選單中顯示通知。"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "已刪除的筆記",

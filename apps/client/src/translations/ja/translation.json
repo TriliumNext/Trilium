@@ -135,8 +135,6 @@
     "switch_to_desktop_version": "デスクトップ版に切り替え",
     "configure_launchbar": "ランチャーバーの設定...",
     "show_shared_notes_subtree": "共有ノート",
-    "new-version-available": "新しいアップデートが利用可能",
-    "download-update": "{{latestVersion}} をバージョンを入手",
     "search_notes": "検索ノート",
     "show_deleted_notes": "削除されたノート",
     "show_space_usage": "スペース使用状況",
@@ -2479,11 +2477,6 @@
     "erase_attachments_after_description": "未使用の添付ファイルが完全に削除されるまでの時間。",
     "erase_now_button": "今すぐ削除"
   },
-  "network_connections": {
-    "network_connections_title": "ネットワーク",
-    "check_for_updates": "アップデートを自動的に確認する",
-    "check_for_updates_description": "GitHub で新しいバージョンをチェックし、利用可能な場合はグローバルメニューに通知を表示します。"
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "削除されたノート",
     "erase_notes_after": "ノートを削除するまでの期間",
@@ -2786,9 +2779,6 @@
   },
   "abstract_bulk_action": {
     "remove_this_search_action": "この検索アクションを削除"
-  },
-  "update_available": {
-    "update_available": "アップデートが利用可能"
   },
   "attachment_detail": {
     "open_help_page": "添付ファイルのヘルプページを開く",
@@ -5716,8 +5706,7 @@
     "category-title": {
       "general": "通知",
       "reminder": "リマインダー",
-      "security": "セキュリティ通知",
-      "softwareUpdate": "ソフトウェアアップデート"
+      "security": "セキュリティ通知"
     },
     "copy-message": "通知メッセージをコピー",
     "remove": "削除",

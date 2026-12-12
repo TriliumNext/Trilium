@@ -962,8 +962,6 @@
     "logout": "登出",
     "show-cheatsheet": "键盘快捷键",
     "toggle-zen-mode": "禅模式",
-    "new-version-available": "新更新可用",
-    "download-update": "取得版本 {{latestVersion}}",
     "search_notes": "搜索笔记",
     "show_deleted_notes": "已删除笔记",
     "show_space_usage": "空间占用",
@@ -1044,9 +1042,6 @@
   "protected_session_status": {
     "active": "受保护的会话已激活。点击退出受保护的会话。",
     "inactive": "点击进入受保护的会话"
-  },
-  "update_available": {
-    "update_available": "有更新可用"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "此启动器没有配置目标笔记，因此无法打开。请设置它的\"目标\"关系，将其指向某个笔记。"
@@ -1630,11 +1625,6 @@
     "description": "不再被任何笔记引用的附件被视为未使用，可以在一段时间后自动清理。",
     "erase_attachments_after_description": "未使用附件被永久清理前的时间。",
     "erase_now_button": "立即清理"
-  },
-  "network_connections": {
-    "network_connections_title": "网络",
-    "check_for_updates": "自动检查更新",
-    "check_for_updates_description": "在 GitHub 上检查新版本，并在可用时在全局菜单中显示通知。"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "已删除的笔记",
@@ -5716,8 +5706,7 @@
     "category-title": {
       "general": "通知",
       "reminder": "提醒",
-      "security": "安全提示",
-      "softwareUpdate": "软件更新"
+      "security": "安全提示"
     },
     "copy-message": "复制通知内容",
     "remove": "移除",

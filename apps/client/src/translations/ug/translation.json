@@ -616,8 +616,6 @@
     "show_help": "ياردەمنى كۆرسىتىش",
     "about": "Trilium Notes ھەققىدە",
     "show-cheatsheet": "ئەسكەرتمە تاختىسىنى كۆرسىتىش",
-    "new-version-available": "يېڭى نۇسخا بار",
-    "download-update": "{{latestVersion}} نۇسخىنى ئېلىش",
     "search_notes": "خاتىرىلەرنى ئىزدەش"
   },
   "left_pane_toggle": {
@@ -653,9 +651,6 @@
     "convert_into_attachment_prompt": "'{{title}}' خاتىرىسىنى تۈپ خاتىرىنىڭ قوشۇمچە ھۆججىتىگە ئايلاندۇرۇشنى جەزملەشتۈرەمسىز؟",
     "print_pdf": "PDF قىلىپ چىقىرىش...",
     "note_map": "خاتىرە خەرىتىسى"
-  },
-  "update_available": {
-    "update_available": "يېڭىلانما بار"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "بۇ ئىجرا قىلغۇچىغا نىشان خاتىرە بېكىتىلمىگەن."

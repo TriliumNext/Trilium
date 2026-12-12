@@ -2002,8 +2002,6 @@
     "logout": "Oturumu kapat",
     "show-cheatsheet": "Klavye kısayolları",
     "toggle-zen-mode": "Zen kipi",
-    "new-version-available": "Yeni güncelleme var",
-    "download-update": "{{latestVersion}} sürümünü al",
     "search_notes": "Notlarda ara",
     "fullscreen": "Tam ekran",
     "show_space_usage": "Alan kullanımı",
@@ -2082,9 +2080,6 @@
   "protected_session_status": {
     "active": "Güvenli oturum etkin. Güvenli oturumdan çıkmak için tıklayın.",
     "inactive": "Güvenli oturuma girmek için tıklayın"
-  },
-  "update_available": {
-    "update_available": "Güncelleme mevcut"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Bu başlatıcı için yapılandırılmış bir hedef not yok, bu yüzden açılacak bir şey yok. \"target\" ilişkisini bir nota işaret edecek şekilde ayarlayın."
@@ -2866,11 +2861,6 @@
     "erase_unused_attachments_now": "Kullanılmayan ekleri sil",
     "erase_now_button": "Şimdi sil",
     "unused_attachments_erased": "Kullanılmayan ekler silindi."
-  },
-  "network_connections": {
-    "network_connections_title": "Ağ",
-    "check_for_updates": "Güncellemeleri otomatik olarak denetle",
-    "check_for_updates_description": "GitHub'da yeni sürümleri denetler ve mevcut olduğunda genel menüde bir bildirim gösterir."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Silinmiş Notlar",

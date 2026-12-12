@@ -1218,8 +1218,6 @@
     "logout": "로그아웃",
     "show-cheatsheet": "키보드 단축키",
     "toggle-zen-mode": "젠 모드",
-    "new-version-available": "새 업데이트가 있습니다",
-    "download-update": "버전 {{latestVersion}} 다운로드",
     "search_notes": "노트 검색",
     "show_space_usage": "공간 사용량",
     "theme": "테마",
@@ -1299,9 +1297,6 @@
   "protected_session_status": {
     "active": "보호된 세션이 활성화되어 있습니다. 보호된 세션을 떠나려면 클릭하세요.",
     "inactive": "보호된 세션을 시작하려면 클릭"
-  },
-  "update_available": {
-    "update_available": "업데이트 가능"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "이 실행 항목에는 열 대상 노트가 설정되어 있지 않습니다. target 관계가 노트를 가리키도록 설정하세요."
@@ -2057,11 +2052,6 @@
     "erase_unused_attachments_now": "사용하지 않는 첨부 파일 삭제",
     "erase_now_button": "지금 삭제",
     "unused_attachments_erased": "사용하지 않은 첨부 파일은 삭제되었습니다."
-  },
-  "network_connections": {
-    "network_connections_title": "네트워크",
-    "check_for_updates": "업데이트 자동 확인",
-    "check_for_updates_description": "GitHub에서 새 버전을 확인하고, 제공 시 글로벌 메뉴에 알림을 표시합니다."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "삭제된 노트",
@@ -5712,8 +5702,7 @@
     "category-title": {
       "general": "알림",
       "reminder": "미리 알림",
-      "security": "보안 알림",
-      "softwareUpdate": "소프트웨어 업데이트"
+      "security": "보안 알림"
     },
     "copy-message": "알림 메시지 복사",
     "remove": "제거",

@@ -1694,8 +1694,6 @@
     "show_shared_notes_subtree": "Общедоступные заметки",
     "switch_to_mobile_version": "Переключиться на мобильную версию",
     "switch_to_desktop_version": "Переключиться на настольную версию",
-    "new-version-available": "Доступно обновление",
-    "download-update": "Обновить до {{latestVersion}}",
     "search_notes": "Поиск заметок",
     "show_deleted_notes": "Удалённые заметки",
     "show_space_usage": "Использование места",
@@ -2385,9 +2383,6 @@
     "convert_to_handwriting_skipped_few": "{{count}} элемента, которые не могут быть сохранены в рукописной заметке, были пропущены. Версия сохранённая до конвертирования содержит холст в исходном виде.",
     "convert_to_handwriting_skipped_many": "{{count}} элементов, которые не могут быть сохранены в рукописной заметке, были пропущены. Версия сохранённая до конвертирования содержит холст в исходном виде."
   },
-  "update_available": {
-    "update_available": "Доступно обновление"
-  },
   "code_buttons": {
     "execute_button_title": "Выполнить скрипт",
     "sql_console_saved_message": "Заметка типа \"Консоль SQL\" сохранена в {{note_path}}",
@@ -2514,11 +2509,6 @@
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Сочетания клавиш Vim",
     "enable_vim_keybindings": "Включить сочетания клавиш Vim в заметках кода (без режима ex)"
-  },
-  "network_connections": {
-    "network_connections_title": "Сеть",
-    "check_for_updates": "Проверять наличие обновлений автоматически",
-    "check_for_updates_description": "Проверяет наличие новых версий на GitHub и показывает уведомление в главном меню, если они доступны."
   },
   "tray": {
     "title": "Системный трей",

@@ -965,8 +965,6 @@
     "show-cheatsheet": "Exibir Cheatsheet",
     "toggle-zen-mode": "Modo Zen",
     "reload_hint": "Recarregar pode ajudar com alguns problemas visuais sem reiniciar toda a aplicação.",
-    "new-version-available": "Nova atualização disponível",
-    "download-update": "Obter a versão {{latestVersion}}",
     "show_deleted_notes": "Mostrar notas excluídas",
     "search_notes": "Buscar notas"
   },
@@ -1027,9 +1025,6 @@
   "protected_session_status": {
     "inactive": "Clique para entrar na sessão protegida",
     "active": "Sessão protegida está ativada. Clique para deixar a sessão protegida."
-  },
-  "update_available": {
-    "update_available": "Atualização disponível"
   },
   "code_buttons": {
     "execute_button_title": "Executar script",
@@ -1521,11 +1516,6 @@
     "description": "Anexos que não são mais referenciados por nenhuma nota são considerados não utilizados e podem ser apagados automaticamente após um período de tempo.",
     "erase_attachments_after_description": "Tempo antes de anexos não utilizados serem apagados permanentemente.",
     "erase_now_button": "Apagar agora"
-  },
-  "network_connections": {
-    "network_connections_title": "Conexões de Rede",
-    "check_for_updates": "Verificar atualizações automaticamente",
-    "check_for_updates_description": "Verifica se há novas versões no GitHub e mostra uma notificação no menu global quando disponível."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Tempo Limite para Exclusão de uma Nota",

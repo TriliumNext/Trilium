@@ -956,8 +956,6 @@
     "logout": "Cerrar sesión",
     "show-cheatsheet": "Atajos de teclado",
     "toggle-zen-mode": "Modo Zen",
-    "new-version-available": "Nueva actualización disponible",
-    "download-update": "Obtener versión {{latestVersion}}",
     "search_notes": "Buscar notas",
     "show_deleted_notes": "Notas eliminadas",
     "show_space_usage": "Uso del espacio",
@@ -1039,9 +1037,6 @@
   "protected_session_status": {
     "active": "La sesión protegida está activa. Haga clic para salir de la sesión protegida.",
     "inactive": "Haga clic para iniciar la sesión protegida"
-  },
-  "update_available": {
-    "update_available": "Actualización disponible"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Este lanzador no tiene configurada ninguna nota de destino, por lo que no hay nada que abrir. Establezca su relación \"target\" para que apunte a una nota."
@@ -1643,11 +1638,6 @@
     "description": "Los archivos adjuntos que ya no son referenciados por ninguna nota se consideran no utilizados y se pueden borrar automáticamente después de un período de tiempo.",
     "erase_attachments_after_description": "El tiempo antes del cual los archivos adjuntos no utilizados se borran permanentemente.",
     "erase_now_button": "Borrar ahora"
-  },
-  "network_connections": {
-    "network_connections_title": "Red",
-    "check_for_updates": "Buscar actualizaciones automáticamente",
-    "check_for_updates_description": "Busca nuevas versiones en GitHub y muestra una notificación en el menú global cuando estén disponibles."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Notas eliminadas",
@@ -6305,8 +6295,7 @@
     "category-title": {
       "general": "Notificación",
       "reminder": "Recordatorio",
-      "security": "Aviso de seguridad",
-      "softwareUpdate": "Actualización de software"
+      "security": "Aviso de seguridad"
     },
     "copy-message": "Copiar el mensaje de la notificación",
     "remove": "Quitar",
