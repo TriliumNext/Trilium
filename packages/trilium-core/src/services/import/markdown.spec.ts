@@ -64,6 +64,13 @@ describe("markdown", () => {
         }
     });
 
+    it("keeps tildes in text as text through a round trip", () => {
+        for (const html of [ "<p>a ~~x~~ b</p>", "<p><del>a</del>~~</p>", "<p>~~~ not a fence</p>", "<p>~/path and a~b~c</p>" ]) {
+            const exported = markdownExportService.toMarkdown(html);
+            expect(markdownService.renderToHtml(exported, "Title")).toBe(html);
+        }
+    });
+
     it("rewrites language of unknown language tags", () => {
         const result = markdownService.renderToHtml(trimIndentation`\
             \`\`\`unknownlanguage

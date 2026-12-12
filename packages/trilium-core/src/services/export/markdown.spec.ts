@@ -69,6 +69,13 @@ describe("Markdown export", () => {
             .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
     });
 
+    it("escapes a run of tildes in text but leaves a lone tilde alone", () => {
+        expect(markdownExportService.toMarkdown("<p>a ~~x~~ b and ~/path</p>"))
+            .toBe("a \\~\\~x\\~\\~ b and ~/path");
+        expect(markdownExportService.toMarkdown("<p><s>a</s>~~</p>")).toBe("~~a~~\\~\\~");
+        expect(markdownExportService.toMarkdown("<p>~~~ not a fence</p>")).toBe("\\~\\~\\~ not a fence");
+    });
+
     it("names an unknown language after the last part of its tag", () => {
         expect(markdownExportService.toMarkdown(`<pre><code class="language-text-x-madeup">x</code></pre>`))
             .toBe("```madeup\nx\n```");
