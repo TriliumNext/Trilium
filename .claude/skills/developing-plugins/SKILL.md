@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -256,6 +256,14 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   at load (`dark=0` holds against a dark system) and sends a later change as the message
   `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
   `invokeAction` is documented; the two action names are from the source of draw.io.
+- `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
+  not one of the plugin: `NoteFrame` publishes `contentLoad: "loading"` on the note context, which
+  `NoteDetailLoadingOverlay` reads (its delay, its stall message and its retry, which loads the
+  content again), and hides the frame with `visibility: hidden` (`.plugin-note-frame.loading`) so
+  that it keeps its layout and loads. The frame counts the components that ask. A load of the
+  content that ends meanwhile is marked as loading again, an error of the content stays shown, and
+  a hidden widget, a failure or an unmount ends it. The draw.io sample calls it until the editor
+  posts its first `load` event, which also hides the splash of draw.io, and passes no `spin=1`.
 - Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
 - `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see
@@ -716,7 +724,7 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

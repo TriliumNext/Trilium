@@ -165,6 +165,31 @@ describe("plugin frame", () => {
         expect(renderSvg.first).not.toHaveBeenCalled();
     });
 
+    it("asks the page for the loading spinner while any component of the plugin is loading", async () => {
+        function Loading({ isLoading }: { isLoading: boolean }) {
+            ui().useLoadingSpinner(isLoading);
+            return null;
+        }
+        // The title holds which of the two components load.
+        function Sheet() {
+            const { title } = ui().useNote();
+            return <><Loading isLoading={title.includes("a")} /><Loading isLoading={title.includes("b")} /></>;
+        }
+        const { send, ofType } = startFrame(Sheet, { state: { note: { ...STATE.note, title: "ab" } } });
+        const setLoading = async (title: string) => {
+            send({ type: "state", state: { note: { ...STATE.note, title } } });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        };
+        await vi.waitFor(() => expect(ofType("loading")).toEqual([ { type: "loading", isLoading: true } ]));
+
+        await setLoading("b");
+        expect(ofType("loading")).toHaveLength(1);
+        await setLoading("");
+        expect(ofType("loading")).toEqual([ { type: "loading", isLoading: true }, { type: "loading", isLoading: false } ]);
+        await setLoading("a");
+        expect(ofType("loading").at(-1)).toEqual({ type: "loading", isLoading: true });
+    });
+
     it("gives the editor of a note type its content, and the page what to save", async () => {
         const onContentChange = vi.fn();
         const getContent = vi.fn<PluginUi.NoteContentEditor["getContent"]>();

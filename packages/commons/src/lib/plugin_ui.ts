@@ -165,6 +165,14 @@ export interface NoteContentHandle {
  */
 export declare function useNoteContent(editor: NoteContentEditor): NoteContentHandle;
 
+/**
+ * Shows the note as loading while `isLoading` is `true`, such as while an editor in a frame
+ * starts: Trilium covers it with the spinner that it shows while the content of any note loads,
+ * and offers to load the content again when that takes long. What the component draws stays
+ * hidden, but keeps its size and keeps loading.
+ */
+export declare function useLoadingSpinner(isLoading: boolean): void;
+
 /** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
 export interface NotePreview {
     /**

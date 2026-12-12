@@ -10,6 +10,7 @@ import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
 
+import type { NoteContextDataMap } from "../../components/note_context";
 import type { FrameInit, FrameMessage, FrameState, HostMessage, SplitEditorOptions } from "../../plugins/frame/plugin_frame";
 import { t } from "../../services/i18n";
 import { buildFrameDocument, FRAME_ALLOW, FRAME_SANDBOX, usePluginHighlighting } from "../../plugins/plugin_sandbox";
@@ -18,10 +19,11 @@ import {
 } from "../../plugins/plugin_host";
 import { loadPluginScript } from "../../plugins/plugins";
 import { useNoteProperty } from "../react/hooks/note";
-import { useEffectiveReadOnly } from "../react/hooks/note_context";
+import { useEffectiveReadOnly, useGetContextDataFrom } from "../react/hooks/note_context";
 import { useColorScheme } from "../react/hooks/options";
 import NoItems from "../react/NoItems";
 import { OverlayControlButton } from "../react/OverlayControlGroup";
+import type { TypeWidgetProps } from "./type_widget";
 
 /** How long a save waits for the frame to give the content, after which nothing is saved. */
 const CONTENT_TIMEOUT = 30_000;
@@ -88,9 +90,11 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
     });
     const scheduleSaveRef = useRef(scheduleSave);
     scheduleSaveRef.current = scheduleSave;
+    const [ isLoading, setLoading ] = useState(false);
 
     const frame = useFrame(plugin, readOnly, useCallback((message: FrameMessage) => {
         if (message.type === "scheduleSave") scheduleSaveRef.current();
+        if (message.type === "loading") setLoading(message.isLoading === true);
         if (message.type === "content") contentRequests.current.get(message.id)?.(message);
     }, []));
     frameRef.current = frame;
@@ -98,7 +102,49 @@ function NoteFrame({ plugin }: { plugin: InstalledPlugin }) {
         if (frame.isConnected && contentRef.current !== undefined) frame.post({ type: "content", content: contentRef.current });
     }, [ frame.isConnected ]);
 
-    return <>{frame.failure}{frame.element}</>;
+    const isShownLoading = isLoading && !frame.failure;
+    usePluginLoadState(isShownLoading);
+
+    return (
+        <div className={`plugin-note-frame ${isShownLoading ? "loading" : ""}`}>
+            {frame.failure}
+            {frame.element}
+        </div>
+    );
+}
+
+/**
+ * Shows the note as loading in the note detail, with the overlay that covers any note while its
+ * content loads, for as long as the plugin asks for it. The content of the note also reports to
+ * `contentLoad`, so a load of it that ends meanwhile is marked as loading again.
+ */
+function usePluginLoadState(isLoading: boolean) {
+    const { noteContext, isVisible } = usePluginNote();
+    const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
+    const isPublished = isLoading && isVisible !== false;
+    const wasPublished = useRef(false);
+    const latest = useRef({ noteContext, contentLoad });
+    latest.current = { noteContext, contentLoad };
+
+    useEffect(() => {
+        if (!noteContext) return;
+        const retry = contentLoad?.retry ?? (() => {});
+        // An error of the content stays shown, with its retry.
+        if (isPublished && (contentLoad === undefined || contentLoad.state === "loaded")) {
+            noteContext.setContextData("contentLoad", { state: "loading", retry });
+        } else if (!isPublished && wasPublished.current) {
+            endLoading(noteContext, contentLoad);
+        }
+        wasPublished.current = isPublished;
+    }, [ noteContext, isPublished, contentLoad ]);
+
+    useEffect(() => () => {
+        if (wasPublished.current) endLoading(latest.current.noteContext, latest.current.contentLoad);
+    }, []);
+}
+
+function endLoading(noteContext: TypeWidgetProps["noteContext"], contentLoad: NoteContextDataMap["contentLoad"] | undefined) {
+    if (contentLoad?.state === "loading") noteContext?.setContextData("contentLoad", { state: "loaded", retry: contentLoad.retry });
 }
 
 // Loaded on demand, as the split editor brings in the code editor.

@@ -115,6 +115,19 @@ export class Trilium {
         return this.note.locator("iframe.plugin-frame").contentFrame().locator("iframe").contentFrame();
     }
 
+    /** The frame of the plugin as an element of the page, which is hidden while the plugin calls `useLoadingSpinner(true)`. */
+    get pluginFrameElement() {
+        return this.note.locator("iframe.plugin-frame");
+    }
+
+    /**
+     * The spinner that covers the note while it loads: its content, or the plugin, while it calls
+     * `useLoadingSpinner(true)`. It shows only once a load takes longer than a moment.
+     */
+    get loadingSpinner() {
+        return this.note.locator(".note-detail-loading-overlay");
+    }
+
     /**
      * The document that the `highlight` script of the plugin runs in, which is not shown. It is
      * there once a note of a type that names the script has shown its source.

@@ -69,6 +69,8 @@ export type FrameMessage =
     /** The plugin could not be loaded, or its component failed on the note of the given ID. */
     | { type: "failed", message: string, noteId?: string }
     | { type: "scheduleSave" }
+    /** Whether a component of the plugin asks for the note to show as loading. */
+    | { type: "loading", isLoading: boolean }
     /** Answers `getContent`: what to save, nothing when there is nothing to save, or why the note type could not say. */
     | { type: "content", id: number, toSave?: ui.NoteContentToSave, error?: string }
     | { type: "download", id: number, resourceId: string }
@@ -99,6 +101,9 @@ let splitEditor: { props: { current: ui.SvgSplitEditorProps } } | undefined;
 /** The draw that waits for the split editor to render, or for the draw before it. */
 let waitingDraw: (HostMessage & { type: "draw" }) | undefined;
 let isDrawing = false;
+
+/** How many mounted components ask for the loading spinner. */
+let loadingCount = 0;
 
 let nextRequestId = 0;
 const downloads = new Map<number, (installed: boolean) => void>();
@@ -295,6 +300,16 @@ function useNoteContent(editor: ui.NoteContentEditor): ui.NoteContentHandle {
     return useMemo(() => ({ scheduleSave: () => send({ type: "scheduleSave" }), readOnly }), [ readOnly ]);
 }
 
+function useLoadingSpinner(isLoading: boolean) {
+    useEffect(() => {
+        if (!isLoading) return;
+        if (loadingCount++ === 0) send({ type: "loading", isLoading: true });
+        return () => {
+            if (--loadingCount === 0) send({ type: "loading", isLoading: false });
+        };
+    }, [ isLoading ]);
+}
+
 function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
     return (
         <button type="button" className={primary ? "tn-button tn-button-primary" : "tn-button"} disabled={disabled} onClick={() => onClick()}>
@@ -368,7 +383,7 @@ function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
     ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
-    usePluginOptions, SvgSplitEditor, Button
+    usePluginOptions, useLoadingSpinner, SvgSplitEditor, Button
 };
 
 const BASE_STYLES = `
