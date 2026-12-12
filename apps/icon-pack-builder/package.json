@@ -14,7 +14,7 @@
   },
   "devDependencies": {
     "@ckeditor/ckeditor5-icons": "49.2.1",
-    "@fontsource/arimo": "5.3.0",
+    "@fontsource/arimo": "5.3.1",
     "@mdi/font": "7.4.47",
     "@phosphor-icons/web": "2.1.2",
     "jsdom": "31.0.1",
