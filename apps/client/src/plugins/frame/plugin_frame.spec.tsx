@@ -27,7 +27,8 @@ const STATE: FrameState = {
     preview: { status: "checking" },
     resources: { soundfont: { status: "missing", url: "http://trilium.test/soundfont/", size: 2048 } },
     options: {},
-    themeVariables: "--main-text-color: red;"
+    themeVariables: "--main-text-color: red;",
+    themeColors: { background: "rgb(255, 255, 255)", text: "rgb(0, 0, 0)" } as FrameState["themeColors"]
 };
 
 const ports: MessagePort[] = [];
@@ -78,12 +79,12 @@ describe("plugin frame", () => {
         const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
         const onClick = vi.fn();
         function Sheet() {
-            const { useNote, useColorScheme, useLanguage, useNotePreview, Button, ImageViewer } = ui();
+            const { useNote, useColorScheme, useLanguage, useNotePreview, useThemeColors, Button, ImageViewer } = ui();
             const note = useNote();
             const preview = useNotePreview();
             return (
                 <div class="sheet">
-                    {note.title}|{useColorScheme()}|{useLanguage()}|{preview.status}
+                    {note.title}|{useColorScheme()}|{useLanguage()}|{useThemeColors().background}|{preview.status}
                     {preview.url && <ImageViewer src={preview.url} alt="Preview" />}
                     <Button text="Play" primary onClick={onClick} />
                     <Button text="Stop" disabled onClick={onClick} />
@@ -91,7 +92,7 @@ describe("plugin frame", () => {
             );
         }
         const { send } = startFrame(Sheet);
-        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Sheet|light|en|checking"));
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Sheet|light|en|rgb(255, 255, 255)|checking"));
         expect(document.documentElement.style.colorScheme).toBe("light");
         const themeStyle = [ ...document.head.querySelectorAll("style") ].at(-1);
         expect(themeStyle?.textContent).toBe(":root { --main-text-color: red; }");
@@ -106,9 +107,9 @@ describe("plugin frame", () => {
         const picture = new Blob([ "<svg/>" ], { type: "image/svg+xml" });
         send({ type: "state", state: {
             note: { ...STATE.note, title: "Renamed" }, colorScheme: "dark", language: "de",
-            preview: { status: "saved", picture }
+            themeColors: { ...STATE.themeColors, background: "rgb(36, 36, 36)" }, preview: { status: "saved", picture }
         } });
-        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Renamed|dark|de|saved"));
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Renamed|dark|de|rgb(36, 36, 36)|saved"));
         // The picture arrives as a structured clone of the Blob.
         expect(createObjectURL).toHaveBeenCalledOnce();
         expect(document.querySelector<HTMLImageElement>("img.tn-image-viewer")?.getAttribute("src")).toBe("blob:first");

@@ -67,7 +67,7 @@ import server from "../../services/server";
 import utils from "../../services/utils";
 import { ParentComponent } from "../react/react_utils";
 import Plugin, { Unsupported } from "./Plugin";
-import PluginFrame from "./PluginFrame";
+import PluginFrame, { readThemeColors } from "./PluginFrame";
 import type { TypeWidgetProps } from "./type_widget";
 
 // Custom properties as the app declares them. A plugin frame is given all but the ones of the text editor.
@@ -779,6 +779,38 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "drawn", id: draws()[1].id, picture: "<svg/>" });
         expect(await plain).toBe("<svg/>");
         port.close();
+    });
+
+    it("reads the colors of the theme as plain colors, each from the first property that the theme declares", () => {
+        const theme = Object.assign(document.createElement("style"), { textContent: `body {
+            --main-background-color: #242424;
+            --main-text-color: rgb(200, 200, 200);
+            --left-pane-background-color: var(--main-background-color);
+            --active-item-background-color: #777;
+        }` });
+        document.head.append(theme);
+        try {
+            const colors = readThemeColors();
+            expect(Object.keys(colors).sort()).toEqual([
+                "background", "border", "fieldBackground", "fieldText", "focusOutline", "hoverBackground", "hoverText",
+                "mutedText", "panelBackground", "popupBackground", "selectedBackground", "selectedText", "text"
+            ]);
+            // happy-dom keeps a hex color as written, where a browser gives it as rgb().
+            expect(colors).toMatchObject({
+                background: "#242424",
+                // A reference to another property is resolved.
+                panelBackground: "#242424",
+                // A theme without the first property falls back to the next one it declares.
+                popupBackground: "#242424",
+                selectedBackground: "#777",
+                mutedText: "rgb(200, 200, 200)",
+                // A color that no property of the theme gives is empty.
+                border: ""
+            });
+            expect(document.body.querySelector("span[hidden]")).toBeNull();
+        } finally {
+            theme.remove();
+        }
     });
 
     it("says why a note cannot be displayed", async () => {

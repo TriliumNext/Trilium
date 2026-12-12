@@ -115,6 +115,46 @@ export declare const Button: FunctionComponent<ButtonProps>;
 export declare function useColorScheme(): "light" | "dark";
 
 /**
+ * The colors of the theme of the app at the moment, each as a CSS color such as `rgb(36, 36, 36)`,
+ * for a plugin that embeds another app and gives it the look of Trilium. A color can be
+ * translucent, such as {@link selectedBackground}, which is meant to be drawn over a panel.
+ */
+export interface ThemeColors {
+    /** The background of the content of a note. */
+    background: string;
+    /** The background of a panel or toolbar next to the content, such as the note tree. */
+    panelBackground: string;
+    /** The background of a dialog, a menu or another element that floats over the content. */
+    popupBackground: string;
+    /** The color of text. */
+    text: string;
+    /** The color of secondary text, such as a hint or a placeholder. */
+    mutedText: string;
+    /** The color of borders and separators. */
+    border: string;
+    /** The background of a button or an item of a list under the pointer. */
+    hoverBackground: string;
+    /** The text of a button or an item of a list under the pointer. */
+    hoverText: string;
+    /** The background of a button that is switched on, or of a selected item. */
+    selectedBackground: string;
+    /** The text of a button that is switched on, or of a selected item. */
+    selectedText: string;
+    /** The background of a text box. */
+    fieldBackground: string;
+    /** The text of a text box. */
+    fieldText: string;
+    /** The outline of the element that has the focus. */
+    focusOutline: string;
+}
+
+/**
+ * The colors of the theme of the app. The component renders again when they change, together
+ * with {@link useColorScheme} when the theme switches between light and dark.
+ */
+export declare function useThemeColors(): ThemeColors;
+
+/**
  * The language that Trilium displays, as a BCP 47 tag such as `de`, `zh-CN` or `pt-BR`. A change
  * of language reloads the app, so it does not change while a component is mounted.
  */

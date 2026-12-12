@@ -34,6 +34,7 @@ export interface FrameState {
     options: Partial<Record<ui.PluginOptionScope, Record<string, string>>>;
     /** The custom properties of the theme, as CSS declarations. */
     themeVariables: string;
+    themeColors: ui.ThemeColors;
 }
 
 /** The first message, which the page posts to the window of the frame with the port to talk over. */
@@ -273,6 +274,10 @@ function useLanguage() {
     return useFrameValue(() => state.language);
 }
 
+function useThemeColors() {
+    return useFrameValue(() => state.themeColors);
+}
+
 function useNotePreview() {
     return useFrameValue(() => preview);
 }
@@ -405,7 +410,7 @@ function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
 
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
-    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useResource,
+    ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useThemeColors, useResource,
     usePluginOptions, useLoadingSpinner, downloadFile, SvgSplitEditor, Button
 };
 

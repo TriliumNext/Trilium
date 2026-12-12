@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -260,6 +260,19 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   at load (`dark=0` holds against a dark system) and sends a later change as the message
   `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
   `invokeAction` is documented; the two action names are from the source of draw.io.
+- `useThemeColors()` is a curated set of the theme's colors (`ThemeColors`: background, panel,
+  popup, text, muted text, border, hover, selected, field, focus), never the app's own variable
+  names, which differ between the legacy and the Next theme and would become plugin API.
+  `readThemeColors()` in `PluginFrame.tsx` reads each from the first property of
+  `THEME_COLOR_PROPERTIES` that the theme declares and resolves it through an element of the page
+  to a plain color, so no `var()`, `hsl(var(--custom-color-hue) …)` or `light-dark()` reaches a
+  document where it would mean something else. Popups take the modal background, as the menus of
+  the Next theme are translucent over a blur. It is sent before `colorScheme`, so a plugin that
+  reacts to the scheme reads the new colors. The draw.io sample posts them to the editor as CSS
+  that sets the custom properties of `grapheditor.css` (light and `--dark-` alike) under
+  `:root:root`, as `{ trilium: "theme", css }`, an object that draw.io's own message handler,
+  which parses JSON text, ignores; the listener that applies it is added to `PreConfig.js` by
+  `vendor/build.ts`. The fixture's `themeColor(property)` reads a resolved color of the page.
 - `downloadFile({ name, mime, data })` saves a file to the device, for a plugin whose manifest
   asks for `downloads`. Neither frame can download (`allow-downloads` is in no sandbox, nor in
   the policy of a resource): the frame sends `downloadFile` and the page saves it with
@@ -746,7 +759,7 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

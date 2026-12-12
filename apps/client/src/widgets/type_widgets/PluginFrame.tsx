@@ -5,7 +5,7 @@ import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
 import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
-import type { PluginOptions, PluginResource } from "@triliumnext/commons/src/lib/plugin_ui.js";
+import type { PluginOptions, PluginResource, ThemeColors } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
 import { lazy, Suspense } from "preact/compat";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -306,8 +306,10 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
     const title = useNoteProperty(note, "title");
     useFrameState("note", useMemo(() => ({ noteId: note.noteId, title: note.title, type: note.type, mime: note.mime }), [ note, title ]));
     const colorScheme = useColorScheme();
-    useFrameState("colorScheme", colorScheme);
+    // The colors go first, so a plugin that reads them when the color scheme changes gets the new ones.
+    useFrameState("themeColors", useMemo(() => readThemeColors(), [ colorScheme ]));
     useFrameState("themeVariables", useMemo(() => readThemeVariables(), [ colorScheme ]));
+    useFrameState("colorScheme", colorScheme);
     useFrameState("language", useLanguage());
     useFrameState("readOnly", readOnly);
     useFrameState("preview", usePreviewPicture());
@@ -474,6 +476,52 @@ function usePreviewPicture() {
 /** The addresses under which the files of the plugin's resources are served, which are all that the plugin can request. */
 function getResourceRoots({ manifest }: InstalledPlugin) {
     return (manifest.resources ?? []).map(({ id }) => new URL(`api/plugins/${manifest.id}/resources/${id}/`, document.baseURI).href);
+}
+
+/**
+ * The custom properties that each color of `ThemeColors` is read from, the first that the theme
+ * declares. The legacy themes declare no toolbar button colors, and the menus of the Next theme
+ * are translucent over a blur that a frame does not have, so popups take the modal background.
+ */
+const THEME_COLOR_PROPERTIES: Record<keyof ThemeColors, string[]> = {
+    background: [ "--main-background-color" ],
+    panelBackground: [ "--left-pane-background-color", "--main-background-color" ],
+    popupBackground: [ "--modal-background-color", "--main-background-color" ],
+    text: [ "--main-text-color" ],
+    mutedText: [ "--muted-text-color", "--main-text-color" ],
+    border: [ "--main-border-color" ],
+    hoverBackground: [ "--hover-item-background-color" ],
+    hoverText: [ "--hover-item-text-color", "--main-text-color" ],
+    selectedBackground: [ "--ck-editor-toolbar-button-on-background", "--active-item-background-color" ],
+    selectedText: [ "--ck-editor-toolbar-button-on-color", "--active-item-text-color", "--main-text-color" ],
+    fieldBackground: [ "--input-background-color", "--main-background-color" ],
+    fieldText: [ "--input-text-color", "--main-text-color" ],
+    focusOutline: [ "--input-focus-outline-color" ]
+};
+
+/**
+ * The colors of the theme of the moment, each resolved to a plain color by an element of the page,
+ * so the frame gets no reference to a variable or a `light-dark()` that would mean something else
+ * in its own document.
+ */
+export function readThemeColors(): ThemeColors {
+    const probe = document.createElement("span");
+    probe.hidden = true;
+    document.body.append(probe);
+    try {
+        const declared = getComputedStyle(document.body);
+        const resolved = getComputedStyle(probe);
+        const read = (properties: string[]) => {
+            const property = properties.find((name) => declared.getPropertyValue(name).trim());
+            if (!property) return "";
+            probe.style.color = `var(${property})`;
+            return resolved.color;
+        };
+        return Object.fromEntries(Object.entries(THEME_COLOR_PROPERTIES)
+            .map(([ key, properties ]) => [ key, read(properties) ])) as unknown as ThemeColors;
+    } finally {
+        probe.remove();
+    }
 }
 
 /** The names of the custom properties that the stylesheets of the app declare, which do not change with the theme. */

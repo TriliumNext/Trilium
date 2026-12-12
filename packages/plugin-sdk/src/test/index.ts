@@ -231,6 +231,21 @@ export class Trilium {
         return this.page.locator(".note-split:not(.hidden-ext)");
     }
 
+    /**
+     * The color that a custom property of the theme of the app gives, such as
+     * `--left-pane-background-color`, resolved as a browser computes a color: `rgb(243, 243, 243)`.
+     */
+    async themeColor(property: string) {
+        return this.page.evaluate((name) => {
+            const probe = document.createElement("span");
+            probe.style.color = `var(${name})`;
+            document.body.append(probe);
+            const color = getComputedStyle(probe).color;
+            probe.remove();
+            return color;
+        }, property);
+    }
+
     /** Gives a note a label, such as `readOnly`. */
     async addLabel({ noteId }: CreatedNote, name: string, value = "") {
         const response = await this.request.post("/etapi/attributes", {
