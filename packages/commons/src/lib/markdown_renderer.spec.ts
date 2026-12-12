@@ -642,10 +642,7 @@ describe("renderToHtml", () => {
         });
 
         it("renders a block formula whose body ends with a LaTeX line break (\\\\)", () => {
-            // $$x\\$$ has two backslashes before the closing $$; a single-char lookbehind
-            // incorrectly rejects the closing delimiter because the last char is `\`.
-            // The fix checks whether the number of preceding backslashes is odd (escaping)
-            // vs even (a literal run), so \\$$ is correctly treated as closing delimiters.
+            // An even backslash run leaves the closing dollars unescaped.
             expect(render("$$x\\\\$$")).toBe('<span class="math-tex">\\[x\\\\\\]</span>');
         });
 
