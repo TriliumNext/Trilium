@@ -2196,11 +2196,6 @@
     "erase_now_button": "Erase now",
     "unused_attachments_erased": "Unused attachments have been erased."
   },
-  "network_connections": {
-    "network_connections_title": "Network",
-    "check_for_updates": "Check for updates automatically",
-    "check_for_updates_description": "Checks for new versions on GitHub and shows a notification in the global menu when available."
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Deleted Notes",
     "description": "Deleted notes are first only marked as deleted and can be recovered from Recent Notes. After a period of time, they are permanently erased.",
@@ -5785,8 +5780,7 @@
     "category-title": {
       "general": "Notification",
       "reminder": "Reminder",
-      "security": "Security notice",
-      "softwareUpdate": "Software update"
+      "security": "Security notice"
     },
     "copy-message": "Copy notification message",
     "remove": "Remove",
@@ -5843,7 +5837,8 @@
     "system_notifications_unavailable_unsupported": "This system can't show notifications.",
     "system_notifications_failure_refused": "The system refused the last notification, so alerts show in Trilium for a while. Check that notifications are on for Trilium in the system settings.",
     "system_notifications_failure_no-answer": "The system didn't respond to the last notification, so alerts show in Trilium for a while.",
-    "system_notifications_failure_error": "The last notification couldn't be shown, so alerts show in Trilium for a while."
+    "system_notifications_failure_error": "The last notification couldn't be shown, so alerts show in Trilium for a while.",
+    "software_updates_description": "Checks GitHub for a new version of Trilium every few hours."
   },
   "notification_channels": {
     "title": "Channels",

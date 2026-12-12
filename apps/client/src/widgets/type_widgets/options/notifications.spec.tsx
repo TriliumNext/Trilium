@@ -443,11 +443,23 @@ describe("the categories card", () => {
             const toggles = page.querySelectorAll<HTMLInputElement>(
                 "input[id^='notification-category-']");
             expect([ ...toggles ].map(({ id }) => id.split("-")[2]))
-                .toEqual([ "general", "reminder", "security", "softwareUpdate" ]);
+                .toEqual([ "general", "reminder", "security" ]);
             for (const toggle of toggles) {
                 expect(toggle.checked, value).toBe(true);
             }
         }
+    });
+
+    it("switches the check for updates, last in the card", async () => {
+        options.set("checkForUpdates", "true");
+        const page = await open();
+        const updates = toggleOf(page, "check-for-updates");
+        const card = toggleOf(page, "notification-category-general").closest(".tn-card");
+        const sections = card?.querySelectorAll("input[type=checkbox]") ?? [];
+        expect(sections[sections.length - 1]).toBe(updates);
+        expect(updates.checked).toBe(true);
+        await flip(updates);
+        expect(save).toHaveBeenLastCalledWith("checkForUpdates", "false");
     });
 });
 

@@ -6,17 +6,14 @@
  */
 
 /** The categories of a notification. The settings page turns each one on or off. */
-export const NOTIFICATION_CATEGORIES = [
-    "general", "reminder", "security", "softwareUpdate"
-] as const;
+export const NOTIFICATION_CATEGORIES = [ "general", "reminder", "security" ] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 
 /** The icon of each category, for a notification without an icon of its own or of its note. */
 const CATEGORY_ICONS: Record<NotificationCategory, string> = {
     general: "bx bx-bell",
     reminder: "bx bx-alarm",
-    security: "bx bx-shield-quarter",
-    softwareUpdate: "bx bx-download"
+    security: "bx bx-shield-quarter"
 };
 
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */

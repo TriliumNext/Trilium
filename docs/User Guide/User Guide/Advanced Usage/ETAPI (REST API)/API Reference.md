@@ -3567,7 +3567,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
 | `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
@@ -3624,7 +3624,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -3689,7 +3689,7 @@ A request with an `id` and a `raisedAt` can be sent again after its answer was l
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -4149,7 +4149,7 @@ Returns the notification with the given id
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -4428,7 +4428,7 @@ The text can be changed only by the token that raised the notification. A notifi
     | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
     | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
     | `type` | `string`  <br>One of `standard`, `persistent`. |
-    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+    | `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
     | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
     | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
     | `tag` | [`NotificationId`](#schema-NotificationId) |
@@ -6265,7 +6265,7 @@ Example: `backup`
 
 Type: `string`
 
-One of `general`, `reminder`, `security`, `softwareUpdate`.
+One of `general`, `reminder`, `security`.
 
 ### <a id="schema-NotificationState"></a>`NotificationState`
 
@@ -6296,7 +6296,7 @@ A notification needs a title, a noteId or a link.
 | `noteId` | [`EntityId`](#schema-EntityId)  <br>The note that the notification is about. A click opens it. The note must exist. |
 | `link` | `string`  <br>A place inside a note, as an internal link. Use it instead of noteId. The note must exist. |
 | `tag` | [`NotificationId`](#schema-NotificationId)  <br>A name shared by a group of notifications. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>Defaults to general. A notification of a category that the user turned off is not stored. One of `general`, `reminder`, `security`. |
 | `type` | `string`  <br>A persistent notification stays until its handler or a request dismisses it by its id. One of `standard`, `persistent`. |
 | `attentionLevel` | `string`  <br>low only counts on the bell; medium adds a toast and a sound; high adds a toast that stays, and the enabled notification channels forward it. They also forward a persistent notification of the category reminder at any level. One of `low`, `medium`, `high`. |
 | `progress` | `number`  <br>From 0 to 1. A negative value shows a moving bar. |
@@ -6316,7 +6316,7 @@ A stored notification. The text of a notification about a protected note is priv
 | `updatedAt` | [`UtcDateTime`](#schema-UtcDateTime) |
 | `state` | [`NotificationState`](#schema-NotificationState)  <br>A PATCH can set seen or read. A state never goes back. One of `pending`, `seen`, `read`. |
 | `type` | `string`  <br>One of `standard`, `persistent`. |
-| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`, `softwareUpdate`. |
+| `category` | [`NotificationCategory`](#schema-NotificationCategory)  <br>One of `general`, `reminder`, `security`. |
 | `attentionLevel` | `string`  <br>One of `low`, `medium`, `high`. |
 | `producer` | `string`  <br>What raised the notification: `etapi:<tokenId>`, `script:<noteId>`, `client` for a frontend script, or `trilium:<area>` for Trilium itself. |
 | `tag` | [`NotificationId`](#schema-NotificationId) |

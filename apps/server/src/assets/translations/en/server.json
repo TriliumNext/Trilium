@@ -683,7 +683,6 @@
     "payload-title-general": "Notification",
     "payload-title-reminder": "Reminder",
     "payload-title-security": "Security notice",
-    "payload-title-softwareUpdate": "Software update",
     "software-update-title": "Trilium {{version}} is available",
     "software-update-release-notes": "See release notes",
     "software-update-skip": "Skip this version",

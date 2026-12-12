@@ -9,7 +9,7 @@ import {
 describe("getCategoryIcon", () => {
     it("gives the icon of each category, and the general one for an unknown category", () => {
         expect(NOTIFICATION_CATEGORIES.map(getCategoryIcon)).toEqual(
-            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter", "bx bx-download" ]);
+            [ "bx bx-bell", "bx bx-alarm", "bx bx-shield-quarter" ]);
         expect(getCategoryIcon("future" as never)).toBe("bx bx-bell");
     });
 });

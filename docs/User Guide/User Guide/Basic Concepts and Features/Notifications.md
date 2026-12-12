@@ -79,10 +79,12 @@ _Sound alerts_ plays a sound with each toast or system notification and shakes t
 
 ### Categories
 
-_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_, _Security_ and _Software updates_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back. _Reminders_ is an exception: the reminders that came due while it was off are shown when you turn it on again.
+_Notification categories_ lets you turn off whole groups of notifications: _General_, _Reminders_ and _Security_. Notifications of a category that is off are dropped, and turning the category on again doesn't bring them back. _Reminders_ is an exception: the reminders that came due while it was off are shown when you turn it on again.
 
 > [!WARNING]
 > _Security_ holds Trilium's security notices, such as a warning about wrong codes for the second factor or about a notification channel with a new destination. Turning it off drops these notices.
+
+_Software updates_, at the end of the card, makes Trilium check GitHub for a new version every few hours. When one is out, a card at the top of the list announces it, with _See release notes_ and _Skip this version_. A skipped version isn't announced again on any device, but the next one is. Each device compares the new version with its own, so the card shows only where an older version runs. The web version and the Android app don't check for updates.
 
 ### Reminders
 

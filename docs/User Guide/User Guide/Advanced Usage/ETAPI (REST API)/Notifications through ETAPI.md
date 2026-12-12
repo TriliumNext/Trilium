@@ -31,7 +31,7 @@ The most used fields are:
 | `tag` | A name shared by a group of notifications, used to list or remove them together. |
 | `noteId` | The note that the notification is about. Clicking the notification opens this note. The note must exist. |
 | `attentionLevel` | `low`, `medium` (the default) or `high`. |
-| `category` | `general` (the default), `reminder`, `security` or `softwareUpdate`. The user can turn off each category in the settings. |
+| `category` | `general` (the default), `reminder` or `security`. The user can turn off each category in the settings. |
 | `type` | `standard` (the default) or `persistent`. A persistent notification stays in the list until a request or its handler removes it. |
 
 The other fields, such as `link`, `progress` and `actions`, work the same way as described in <a class="reference-link" href="../../Scripting/Notifications%20in%20scripts.md">Notifications in scripts</a>. Note that the buttons (`actions`) are shown only if a frontend script has registered their `handler`.

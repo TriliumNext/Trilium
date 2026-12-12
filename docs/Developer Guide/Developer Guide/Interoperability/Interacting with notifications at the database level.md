@@ -823,7 +823,7 @@ Each row of the `notifications` table is a generation.
 | `raisedAt` | Text | When the event happened. |
 | `tag` | Text or `NULL` | A name shared by a group of notifications, with the same characters as the ID. |
 | `noteId` | Text or `NULL` | The note that the notification is about. Clicking the notification opens this note. |
-| `category` | Text | `general`, `reminder`, `security` or `softwareUpdate`. The user can disable each category in the settings. |
+| `category` | Text | `general`, `reminder` or `security`. The user can disable each category in the settings. |
 | `type` | Text | `standard`, or `persistent` for a notification that stays until one of its buttons, or _Dismiss anyway_, removes it. |
 | `attentionLevel` | Text | `low`, `medium` or `high`. |
 | `isSensitive` | Integer | `1` if the notification is sensitive and the text in its `content` is public. Otherwise `0`. See [Sensitive notifications](#sensitive-notifications). |
@@ -2444,7 +2444,7 @@ To create a notification, a program raises it: it writes a new generation, and r
 
 Trilium doesn't store a new generation in these cases, and a program must do the same:
 
-*   The user disabled its category. The disabled categories are in the `notificationDisabledCategories` option, as a JSON array such as `["softwareUpdate"]`.
+*   The user disabled its category. The disabled categories are in the `notificationDisabledCategories` option, as a JSON array such as `["security"]`.
 *   The `notifications` table already has 800 rows or more.
 *   The generation isn't new:
     *   The same generation is stored: the event was already raised.

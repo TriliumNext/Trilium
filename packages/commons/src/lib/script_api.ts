@@ -1072,7 +1072,7 @@ export interface ScriptNotificationInput {
     /** Groups notifications for `getByTag()`. Several notifications can share a tag. */
     tag?: string;
     /** `general` by default. The user can turn a category off, and then nothing is stored. */
-    category?: "general" | "reminder" | "security" | "softwareUpdate";
+    category?: "general" | "reminder" | "security";
     /**
      * `standard` by default. A `persistent` notification leaves only when its handler dismisses it,
      * or when the user confirms "Dismiss anyway".
@@ -1117,7 +1117,7 @@ export interface ScriptNotification extends ScriptNotificationInput {
     updatedAt: string;
     /** Changes whenever the stored text changes. `update()` with a notification compares it. */
     revision: string;
-    category: "general" | "reminder" | "security" | "softwareUpdate";
+    category: "general" | "reminder" | "security";
     type: "standard" | "persistent";
     attentionLevel: "low" | "medium" | "high";
     state: "pending" | "seen" | "read";
@@ -1222,7 +1222,7 @@ export interface ScriptChannelPayload {
     key: string;
     title: string;
     description?: string;
-    category: "general" | "reminder" | "security" | "softwareUpdate";
+    category: "general" | "reminder" | "security";
     attentionLevel: "low" | "medium" | "high";
     raisedAt: string;
     noteId?: string;

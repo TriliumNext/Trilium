@@ -52,9 +52,6 @@ describe("getNotificationText", () => {
         expect(getNotificationText(
             makeNotification("a", { title: undefined, category: "security" }), undefined))
             .toMatchObject({ title: "notifications.category-title.security" });
-        expect(getNotificationText(
-            makeNotification("a", { title: undefined, category: "softwareUpdate" }), undefined))
-            .toMatchObject({ title: "notifications.category-title.softwareUpdate" });
     });
 
     it("shows the private text of a sensitive notification only while it has it", () => {
@@ -129,9 +126,6 @@ describe("getNotificationText", () => {
             .toBe(noteIcon);
         expect(getNotificationIcon(makeNotification("a", { category: "reminder" }), undefined))
             .toBe("bx bx-alarm");
-        expect(getNotificationIcon(
-            makeNotification("a", { category: "softwareUpdate" }), undefined))
-            .toBe("bx bx-download");
         expect(getNotificationIcon(makeNotification("a", { category: "security" }), undefined))
             .toBe("bx bx-shield-quarter");
         // A category that this client does not know, from a newer backend, takes the general icon.
