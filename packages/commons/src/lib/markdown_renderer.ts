@@ -335,7 +335,7 @@ function extractFormulas(text: string) {
     // `$` follows a non-space character and is not followed by a digit, so prices such as
     // `$15 and $6` stay literal text. A `$` escaped with a backslash is literal text too, so it
     // neither opens nor closes a formula.
-    const blockFormula = /(?<![\\$])\$\$(?!\$)((?:(?!\n{2,})[^$])+?)(?<!\\)\$\$(?!\$)/g;
+    const blockFormula = /(?<![\\$])\$\$(?!\$)((?:(?!\n{2,})[^$])+?)(?<!(?<!\\)(?:\\\\)*\\)\$\$(?!\$)/g;
     const inlineFormula = /(?<![\\$])\$(?![\s$])([^$\n]*?[^\s$\\])\$(?![$\d])/g;
     let processedText = noCodeText
         .replace(blockFormula, (match, formula: string) => {

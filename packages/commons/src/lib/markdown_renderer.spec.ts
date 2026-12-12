@@ -641,6 +641,14 @@ describe("renderToHtml", () => {
             expect(render("$$x$$")).toBe('<span class="math-tex">\\[x\\]</span>');
         });
 
+        it("renders a block formula whose body ends with a LaTeX line break (\\\\)", () => {
+            // $$x\\$$ has two backslashes before the closing $$; a single-char lookbehind
+            // incorrectly rejects the closing delimiter because the last char is `\`.
+            // The fix checks whether the number of preceding backslashes is odd (escaping)
+            // vs even (a literal run), so \\$$ is correctly treated as closing delimiters.
+            expect(render("$$x\\\\$$")).toBe('<span class="math-tex">\\[x\\\\\\]</span>');
+        });
+
         it("does not convert an escaped dollar to a formula", () => {
             const html = render("price is \\$5 today");
             expect(html).toContain("$5");
