@@ -49,6 +49,10 @@ vi.mock("../widgets/type_widgets/handwriting/handwriting_export", () => ({
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../plugins/plugins", () => ({
+    getPluginNoteTypeManifest: (mime: string) => ({
+        "text/vnd.abc": { mime, title: "Music Sheet", extensions: [ "abc" ] },
+        "text/vnd.widget": { mime, title: "Widget" }
+    })[mime],
     isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc",
     isPluginNoteTypePrintable: () => false
 }));
@@ -331,17 +335,14 @@ describe("buildExportMenuItems", () => {
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_svg"));
     });
 
-    it("offers a plugin note drawn as a picture as SVG and PNG, from its saved picture", async () => {
+    it("offers a plugin note as its file, named by its manifest, and as SVG and PNG where it is drawn as a picture", async () => {
         expect((menuFor("exportChild/exportTune").items ?? []).map(describeRow)).toStrictEqual([
-            "export.format_html_name .html (export.single_html_tooltip)",
-            "export.format_markdown_name .md",
+            "Music Sheet .abc",
             "SVG .svg (export.svg_tooltip)",
             "PNG .png (export.png_tooltip)"
         ]);
-        expect((menuFor("exportChild/exportWidget").items ?? []).map(describeRow)).toStrictEqual([
-            "export.format_html_name .html (export.single_html_tooltip)",
-            "export.format_markdown_name .md"
-        ]);
+        // A manifest without extensions downloads the note under its title alone.
+        expect(itemsFor("exportChild/exportWidget").map(describeRow)).toStrictEqual([ "file_properties.download undefined" ]);
 
         const tune = froca.getNoteFromCache("exportTune");
         if (!tune) throw new Error("expected the plugin note");

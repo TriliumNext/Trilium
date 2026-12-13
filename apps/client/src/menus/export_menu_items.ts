@@ -6,7 +6,7 @@ import {
 
 import appContext from "../components/app_context";
 import type FNote from "../entities/fnote";
-import { isPluginNoteTypeDrawn, isPluginNoteTypePrintable } from "../plugins/plugins";
+import { getPluginNoteTypeManifest, isPluginNoteTypeDrawn, isPluginNoteTypePrintable } from "../plugins/plugins";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
 import open, { downloadFileNote } from "../services/open";
@@ -284,6 +284,7 @@ function getOriginalFormatName(note: FNote) {
     if (note.type === "llmChat") return t("note_types.llm-chat");
     if (note.type === "file") return t("note_types.file");
     if (note.type === "image") return t("note_types.image");
+    if (note.type === "plugin") return getPluginNoteTypeManifest(note.mime)?.title ?? t("note_types.plugin");
     return MIME_TYPES_DICT.find(({ mime }) => mime === note.mime)?.title
         ?? t("export.format_original_name");
 }
@@ -365,7 +366,8 @@ function buildSpreadsheetItems<T>(note: FNote, enabled: boolean): MenuCommandIte
  */
 function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T> {
     const extension = getNoteFileExtension(note.type, note.mime)
-        ?? (KEEPS_TITLE_EXTENSION.includes(note.type) ? getTitleExtension(note.title) : undefined);
+        ?? (KEEPS_TITLE_EXTENSION.includes(note.type) ? getTitleExtension(note.title) : undefined)
+        ?? (note.type === "plugin" ? getPluginNoteTypeManifest(note.mime)?.extensions?.[0] : undefined);
     return {
         title: t("file_properties.download"),
         uiIcon: "bx bx-download",
@@ -380,7 +382,7 @@ function buildDownloadItem<T>(note: FNote, enabled: boolean): MenuCommandItem<T>
 
 /** The note types downloaded as they are stored, beside the pictures of those drawn as pictures. */
 const SAVED_AS_IS_NOTE_TYPES: NoteType[] = [
-    "code", "spreadsheet", "relationMap", "llmChat", "file", "image"
+    "code", "spreadsheet", "relationMap", "llmChat", "file", "image", "plugin"
 ];
 
 /** The note types whose file keeps the name it was uploaded with, extension included. */

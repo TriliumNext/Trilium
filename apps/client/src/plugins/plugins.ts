@@ -46,6 +46,11 @@ export function getPluginManifestOfMime(mime: string) {
     return pluginsByMime.get(mime)?.manifest;
 }
 
+/** The manifest entry of the note type that an installed plugin provides for the given MIME type. */
+export function getPluginNoteTypeManifest(mime: string) {
+    return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime);
+}
+
 /**
  * Whether an installed plugin marks notes of type `plugin` and the given MIME type as honouring
  * `#readOnly`. Notes of a type that does not are always editable.
