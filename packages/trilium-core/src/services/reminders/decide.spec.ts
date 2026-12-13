@@ -239,6 +239,16 @@ describe("a card of an occurrence that the rule now skips", () => {
         }) ]);
         expect(decision.stays).toEqual({ card: null, isVouched: true });
     });
+
+    it("is still taken away when the newer occurrence cannot be raised", () => {
+        const newer = { schedule: due(NEXT, NEXT_DUE), exceptions: [ "2026-12-14" ], card: live,
+            wasFound: true, nowMs: NEXT_DUE };
+        expect(decide(facts({ ...newer, removedBy: "local", capacity: { isCategoryOff: true } }))
+            .writes).toEqual([ { kind: "erase", card: live, mark: "seen" } ]);
+        expect(decide(facts({ ...newer, removedBy: "sync", isNoteWaiting: true }))).toMatchObject({
+            writes: [], stays: { card: live, isVouched: false }, heldSinceMs: NEXT_DUE
+        });
+    });
 });
 
 describe("no reminder gives the ID", () => {

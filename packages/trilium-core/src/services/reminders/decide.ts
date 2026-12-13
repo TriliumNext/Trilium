@@ -200,13 +200,6 @@ function decideWithReminder(
     const { answer, card, capacity, nowMs } = facts;
     const isCovered = !!live && !!answer && isCardCovered(answer, live);
     const raise = findRaise(facts, reminder);
-    // A skipped occurrence keeps the key, so its card is taken away here. A newer occurrence that
-    // is due replaces the card through `raise` instead.
-    if (live && !isCovered && !raise && isSkipped(reminder, live)) {
-        return decideTakenAwayCard(facts, live, []);
-    }
-    const writes: CommitWrite[] = [];
-
     let blocked: CommitBlock | null = null;
     const isNewSlot = !!raise && !live && !raise.isSnoozeReturn;
     if (raise) {
@@ -223,6 +216,12 @@ function decideWithReminder(
         }
     }
 
+    // A skipped occurrence keeps the key, so its card is taken away here, unless a newer
+    // occurrence replaces it through `raise`.
+    if (live && !isCovered && (!raise || blocked) && isSkipped(reminder, live)) {
+        return decideTakenAwayCard(facts, live, []);
+    }
+    const writes: CommitWrite[] = [];
     const isRaised = !!raise && !blocked;
     const isDemoted = isCovered && !isRaised;
     const creates = Number(isRaised) + Number(isDemoted && !capacity.isCategoryOff);
