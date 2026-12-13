@@ -192,7 +192,10 @@
     "format_pdf_name": "PDF…",
     "export_as_pdf": "匯出為 PDF…",
     "format_original_name": "原始格式",
-    "pdf_tooltip": "開啟列印預覽，並選取「另存為 PDF」。"
+    "pdf_tooltip": "開啟列印預覽，並選取「另存為 PDF」。",
+    "format_docx_name": "Word",
+    "svg_tooltip": "￼￼向量圖片，無論大小都清晰銳利。",
+    "png_tooltip": "一張在螢幕上放大兩倍的圖片。"
   },
   "help": {
     "noteNavigation": "筆記導航",
