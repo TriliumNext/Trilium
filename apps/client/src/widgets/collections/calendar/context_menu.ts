@@ -7,15 +7,18 @@ import link_context_menu from "../../../menus/link_context_menu";
 import branches from "../../../services/branches";
 import { t } from "../../../services/i18n";
 import { buildAttributeMenuItems } from "../attribute_menu";
+import { skipOccurrence } from "./api";
 import { type PromotedAttributeSetting, resolvePromotedAttributes } from "../promoted_attributes";
 import { drawnEventLabels } from "./utils";
 
 /**
  * Opens the menu of an event's note: the places to open it in, and on a calendar that is not
- * read-only, setting its attributes, archiving, deleting and coloring it.
+ * read-only, setting its attributes, archiving, deleting and coloring it. `occurrence`, the date
+ * of the chip of a recurring event that was pressed (see `occurrenceKey()`), adds the item that
+ * skips it.
  */
 export function openCalendarContextMenu(e: ContextMenuEvent, note: FNote, parentNote: FNote, componentId?: string, isReadOnly = false,
-    attributeSettings?: PromotedAttributeSetting[]) {
+    attributeSettings?: PromotedAttributeSetting[], occurrence?: string) {
     e.preventDefault();
     e.stopPropagation();
 
@@ -24,14 +27,17 @@ export function openCalendarContextMenu(e: ContextMenuEvent, note: FNote, parent
         y: e.pageY,
         items: [
             ...link_context_menu.getItems(e),
-            ...(isReadOnly ? [] : getEditingItems(note, parentNote, componentId, attributeSettings))
+            ...(isReadOnly
+                ? []
+                : getEditingItems(note, parentNote, componentId, attributeSettings, occurrence))
         ],
         selectMenuItemHandler: ({ command }) =>  link_context_menu.handleLinkContextMenuItem(command, e, note.noteId),
     });
 }
 
 function getEditingItems(note: FNote, calendar: FNote, componentId: string | undefined,
-    attributeSettings: PromotedAttributeSetting[] | undefined): MenuItem<CommandNames>[] {
+    attributeSettings: PromotedAttributeSetting[] | undefined,
+    occurrence: string | undefined): MenuItem<CommandNames>[] {
     // Resolved as `buildEvents()` resolves them, so the menu offers what the events show.
     const attributes = resolvePromotedAttributes(
         calendar, attributeSettings, drawnEventLabels(calendar), [ note ], { unarrangedHidden: true })
@@ -44,6 +50,11 @@ function getEditingItems(note: FNote, calendar: FNote, componentId: string | und
         ...(attributeItems.length ? attributeItems : [ { kind: "separator" } as const ]),
         { kind: "separator" },
         ...getArchiveMenuItems<CommandNames>([ note ]),
+        ...(occurrence ? [ {
+            title: t("calendar_view.skip_occurrence"),
+            uiIcon: "bx bx-calendar-x",
+            handler: () => skipOccurrence(note, occurrence)
+        } ] : []),
         {
             title: t("calendar_view.delete_note"),
             uiIcon: "bx bx-trash",

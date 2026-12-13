@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setAttribute } from "../../../services/attributes";
+import attributes, { setAttribute } from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
+import noteAttributeCache from "../../../services/note_attribute_cache";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
-import { changeEvent, newEvent, removeFromCalendar } from "./api";
+import {
+    changeEvent, newEvent, removeFromCalendar, restoreOccurrence, skipOccurrence
+} from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/attributes")>(),
@@ -255,5 +259,32 @@ describe("removeFromCalendar", () => {
 
         expect(await removeFromCalendar(note, calendar)).toBe(false);
         expect(setAttribute).not.toHaveBeenCalled();
+    });
+});
+
+describe("skipping an occurrence", () => {
+    it("adds one exception per date, and restores only the note's own", async () => {
+        const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        const template = buildNote({
+            title: "Template", "#recurrenceException(inheritable)": "2026-12-25"
+        });
+        const note = buildNote({
+            title: "Standup", "#recurrenceException": "2026-12-22", "~template": template.noteId
+        });
+        // easy-froca caches each note's attributes as built, before the template is known.
+        delete noteAttributeCache.attributes[note.noteId];
+
+        await skipOccurrence(note, "2026-12-15");
+        await skipOccurrence(note, "2026-12-22");
+        await skipOccurrence(note, "2026-12-25");
+        expect(addLabel.mock.calls)
+            .toEqual([ [ note.noteId, "recurrenceException", "2026-12-15" ] ]);
+
+        await restoreOccurrence(note, "2026-12-22");
+        await restoreOccurrence(note, "2026-12-25");
+        const own = note.getOwnedLabels("recurrenceException")[0];
+        expect(remove.mock.calls)
+            .toEqual([ [ `notes/${note.noteId}/attributes/${own?.attributeId}` ] ]);
     });
 });

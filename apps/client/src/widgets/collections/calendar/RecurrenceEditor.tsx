@@ -10,8 +10,11 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
+import { formatDateTime } from "../../../utils/formatters";
 import LabelValueInput from "../../attribute_widgets/label_value_input";
+import Chip from "../../react/Chip";
 import { DropdownPanel } from "../../react/Dropdown";
 import FormCheckbox from "../../react/FormCheckbox";
 import FormSelect from "../../react/FormSelect";
@@ -19,6 +22,7 @@ import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import { useUniqueName } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import SegmentedChoice from "../../react/SegmentedChoice";
+import { restoreOccurrence } from "./api";
 import { EventField, EventFieldControls, EventFieldList } from "./EventField";
 import { useEventLabel } from "./hooks";
 import {
@@ -28,6 +32,7 @@ import {
     serializeRecurrence,
     SimpleRecurrence
 } from "./recurrence_model";
+import { readRecurrenceExceptions } from "./utils";
 
 /**
  * Edits how the event repeats, through the note's `#recurrence` label — or whatever label a
@@ -73,6 +78,7 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
                 {model.kind === "simple" && <SimpleRuleFields rule={model.rule} commit={commit} />}
                 {model.kind === "simple" && model.rule.frequency === "YEARLY" && <YearCountField note={note} />}
                 {model.kind === "custom" && <CustomRuleField value={model.value} commit={commit} />}
+                {model.kind !== "none" && <SkippedDatesField note={note} />}
             </EventFieldList>
         </DropdownPanel>
     );
@@ -322,6 +328,38 @@ function YearCountField({ note }: { note: FNote }) {
                 onChange={(checked) => setTemplate(checked ? YEAR_COUNT_TEMPLATE : null)}
             />
         </div>
+    );
+}
+
+/**
+ * The dates whose occurrence the event skips (`#recurrenceException`), each a chip whose button
+ * brings the occurrence back. An exception the note inherits cannot be removed here. Renders
+ * nothing while no occurrence is skipped: occurrences are skipped from the event itself.
+ */
+function SkippedDatesField({ note }: { note: FNote }) {
+    // Read for its changes; `readRecurrenceExceptions()` reads every value of the label.
+    useNoteLabel(note, "recurrenceException");
+    const dates = readRecurrenceExceptions(note);
+    if (!dates.length) return null;
+
+    const ownedDates = new Set(note.getOwnedLabels("recurrenceException")
+        .map(({ value }) => value.trim()));
+    return (
+        <EventField name={t("calendar.recurrence.skipped_dates")}>
+            <div className="calendar-recurrence-skipped">
+                {dates.map((date) => (
+                    <Chip
+                        key={date}
+                        removeButtonText={t("calendar.recurrence.restore_occurrence")}
+                        disabled={!ownedDates.has(date)}
+                        onRemove={() => void restoreOccurrence(note, date)}
+                    >
+                        <span className="bx bx-calendar-x" aria-hidden="true" />
+                        {formatDateTime(dayjs(date).toDate(), "medium", "none")}
+                    </Chip>
+                ))}
+            </div>
+        </EventField>
     );
 }
 

@@ -2,11 +2,14 @@ import type { AttributeRow } from "@triliumnext/commons";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
 import {
     type EventDateLabelName,
-    planEventDateWrites
+    planEventDateWrites,
+    RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import FNote from "../../../entities/fnote";
-import { setAttribute } from "../../../services/attributes";
+import attributes, {
+    removeOwnedAttributesByNameOrType, setAttribute
+} from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import note_create from "../../../services/note_create";
@@ -135,6 +138,20 @@ export async function removeFromCalendar(note: FNote, calendarNote: FNote) {
     }
 
     return true;
+}
+
+/** Skips the occurrence of a recurring event on `date` (`YYYY-MM-DD`), for the calendar and
+ *  for reminders alike. */
+export async function skipOccurrence(note: FNote, date: string) {
+    if (note.getLabels(RECURRENCE_EXCEPTION_LABEL).some(({ value }) => value.trim() === date)) {
+        return;
+    }
+    await attributes.addLabel(note.noteId, RECURRENCE_EXCEPTION_LABEL, date);
+}
+
+/** Brings back a skipped occurrence. Only the note's own exceptions can be removed. */
+export async function restoreOccurrence(note: FNote, date: string) {
+    await removeOwnedAttributesByNameOrType(note, "label", RECURRENCE_EXCEPTION_LABEL, date);
 }
 
 export async function changeEvent(note: FNote, { startDate, endDate, startTime, endTime, componentId }: ChangeEventOpts) {

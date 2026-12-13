@@ -186,6 +186,7 @@ For each note of the calendar, the following attributes can be used:
 | `#startTime` | The time the event starts at. If this value is missing, then the event is considered a full-day event. The format is `HH:MM` (hours in 24-hour format and minutes). |
 | `#endTime` | Similar to `startTime`, it mentions the time at which the event ends (in relation with `endDate` if present, or `startDate`). |
 | `#recurrence` | This is an optional CalDAV `RRULE` string that if present, determines whether a task should repeat or not. Note that it does not include the `DTSTART` attribute, which is derived from the `#startDate` and `#startTime` directly. For examples of valid `RRULE` strings see [https://icalendar.org/rrule-tool.html](https://icalendar.org/rrule-tool.html) |
+| `#recurrenceException` | The date of an occurrence that a repeating event skips, in the `YYYY-MM-DD` format. Add one label per skipped date. See _Skipping an occurrence_ below. |
 | `#color` | Displays the event with a specified color (named such as `red`, `gray` or hex such as `#FF0000`). This will also change the color of the note in other places such as the note tree. |
 | `#calendar:color` | **❌️ Removed since v0.100.0. Use** `#color` **instead.**       <br>  <br>Similar to `#color`, but applies the color only for the event in the calendar and not for other places such as the note tree. |
 | `#iconClass` | If present, the icon of the note will be displayed to the left of the event title. |
@@ -228,6 +229,21 @@ The built in calendar view also supports repeating tasks (e.g. every week, every
 Starting with v0.105.0, recurrence can be directly edited from the calendar by clicking on an event and then selecting the _Repeats_ option.
 
 Clicking one occurrence of a repeating event selects that occurrence, and the other occurrences of the series are marked with a dashed outline. The popup names the date of the clicked occurrence above the dates of the event, which are those of the whole series: changing the date, time or recurrence there changes every occurrence.
+
+### Skipping an occurrence
+
+To leave out one date of a repeating event, such as a meeting that is canceled on a holiday:
+
+1.  Click the occurrence in the calendar.
+2.  Click the button of the popup and select _Skip occurrence_.
+
+You can also right-click the occurrence and select _Skip occurrence_. The other button of the menu, _Remove series from calendar..._, removes the whole event, as the button does for an event that does not repeat.
+
+A skipped occurrence is also skipped by the [reminders](../Basic%20Concepts%20and%20Features/Notifications/Reminders.md) of the event. If its reminder is already shown, the notification is withdrawn.
+
+The skipped dates are listed under _Skipped dates_ in the _Repeats_ dropdown. To bring an occurrence back, click the button of its date. A date that the event inherits, for example from a template, cannot be removed there.
+
+Each skipped date is stored as a `#recurrenceException` label, such as `#recurrenceException=2026-12-25`, so you can also add or remove them in the attributes of the note. A skipped occurrence still counts towards the number of times of a rule that ends after a number of times.
 
 ### Custom recurrence using a subset of RRULE
 

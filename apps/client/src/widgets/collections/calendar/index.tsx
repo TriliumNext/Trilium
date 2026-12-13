@@ -829,7 +829,7 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
             if (!note) return;
 
             openCalendarContextMenu(contextMenuEvent, note, parentNote, componentId, isReadOnly,
-                attributeSettingsRef.current);
+                attributeSettingsRef.current, occurrence);
         }
 
         // A long press raises it on a phone, as a right-click does on a desktop; the tap itself now

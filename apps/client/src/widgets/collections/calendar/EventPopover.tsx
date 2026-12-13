@@ -17,11 +17,13 @@ import TitleRow from "../../layout/TitleRow";
 import NoteDetail from "../../NoteDetail";
 import PromotedAttributes from "../../PromotedAttributes";
 import ActionButton from "../../react/ActionButton";
+import Dropdown from "../../react/Dropdown";
+import { FormListItem } from "../../react/FormList";
 import { useNote, useNoteColorClass } from "../../react/hooks/note";
 import { useLegacyComponentElement } from "../../react/hooks/legacy";
 import Modal from "../../react/Modal";
 import Popover from "../../react/Popover";
-import { removeFromCalendar } from "./api";
+import { removeFromCalendar, skipOccurrence } from "./api";
 import EventDatesEditor from "./EventDatesEditor";
 import { EventFieldList, EventRow } from "./EventField";
 import { useEventLabel, useEventLabelOmissions } from "./hooks";
@@ -223,7 +225,10 @@ function EventSheet({ note, occurrence, parentNote, isEditable, onClose, onFollo
             onHidden={onClose}
         >
             <EventDetailsBody note={note} occurrence={occurrence} isEditable={isEditable}>
-                <EventActions note={note} parentNote={parentNote} isEditable={isEditable} onClose={() => setShown(false)} />
+                <EventActions
+                    note={note} occurrence={occurrence} parentNote={parentNote}
+                    isEditable={isEditable} onClose={() => setShown(false)}
+                />
             </EventDetailsBody>
         </Modal>
     );
@@ -272,7 +277,10 @@ function EventDetails({ note, occurrence, parentNote, isEditable, maximized, set
                         onClick={onClose}
                     />
                 </div>
-                <EventActions note={note} parentNote={parentNote} isEditable={isEditable} onClose={onClose} />
+                <EventActions
+                    note={note} occurrence={occurrence} parentNote={parentNote}
+                    isEditable={isEditable} onClose={onClose}
+                />
             </div>
 
             <EventDetailsBody note={note} occurrence={occurrence} isEditable={isEditable} maximized={maximized} />
@@ -328,12 +336,19 @@ function EventDetailsBody({ note, occurrence, isEditable, maximized, children }:
  * The event's toolbar: `OpenNoteActions`, then the editing actions, which are omitted when the
  * calendar is read-only.
  */
-function EventActions({ note, parentNote, isEditable, onClose }: {
+function EventActions({ note, occurrence, parentNote, isEditable, onClose }: {
     note: FNote;
+    occurrence?: string;
     parentNote: FNote;
     isEditable: boolean;
     onClose(): void;
 }) {
+    const [ recurrence ] = useEventLabel(note, "recurrence");
+    // Removing clears `#startDate` but keeps the note in the collection's `noteIds`, so the effect in
+    // index.tsx that clears the selection of a missing note does not close the popover.
+    const removeSeries = () => void removeFromCalendar(note, parentNote)
+        .then((removed) => removed && onClose());
+
     return (
         <EmbeddedNoteActions>
             <OpenNoteActions note={note} />
@@ -343,17 +358,33 @@ function EventActions({ note, parentNote, isEditable, onClose }: {
                     the note shows (see NoteColorPicker). */}
                 <NoteColorAction note={note} title={t("calendar_view.event_color")} />
 
-                <ActionButton
-                    className="tn-embedded-note-remove"
-                    icon="bx bx-trash"
-                    text={t("calendar_view.remove_from_calendar")}
-                    // Whether the note goes with its event is asked before anything
-                    // happens, the two being different wishes. Closed by hand where
-                    // something was done: a removed event is still a note of the
-                    // collection, so no watcher stands the popover down.
-                    onClick={() => void removeFromCalendar(note, parentNote)
-                        .then((removed) => removed && onClose())}
-                />
+                {occurrence && recurrence ? (
+                    <Dropdown
+                        buttonClassName="bx bx-trash tn-embedded-note-remove"
+                        title={t("calendar_view.remove_from_calendar")}
+                        iconAction
+                        hideToggleArrow
+                    >
+                        <FormListItem
+                            icon="bx bx-calendar-x"
+                            onClick={() => void skipOccurrence(note, occurrence).then(onClose)}
+                        >
+                            {t("calendar_view.skip_occurrence")}
+                        </FormListItem>
+                        <FormListItem icon="bx bx-trash" onClick={removeSeries}>
+                            {t("calendar_view.remove_series_from_calendar")}
+                        </FormListItem>
+                    </Dropdown>
+                ) : (
+                    <ActionButton
+                        className="tn-embedded-note-remove"
+                        icon="bx bx-trash"
+                        text={t("calendar_view.remove_from_calendar")}
+                        // Whether the note goes with its event is asked before anything happens,
+                        // the two being different wishes.
+                        onClick={removeSeries}
+                    />
+                )}
             </>}
         </EmbeddedNoteActions>
     );

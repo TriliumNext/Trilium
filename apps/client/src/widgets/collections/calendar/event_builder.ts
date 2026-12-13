@@ -19,7 +19,8 @@ import {
 } from "../promoted_attributes";
 import { occurrencesPerWeek, ROUTINE_OCCURRENCES_PER_WEEK } from "./recurrence";
 import {
-    drawnEventLabels, formatDateToLocalISO, getEventLabelReaders, getMonthsInDateRange
+    drawnEventLabels, formatDateToLocalISO, getEventLabelReaders, getMonthsInDateRange,
+    readRecurrenceExceptions
 } from "./utils";
 
 /** The views that summarize many days, where `#calendar:hideRoutineEvents` applies. */
@@ -32,6 +33,8 @@ interface Event {
     endTime?: string | null,
     isArchived?: boolean,
     recurrence?: string | null;
+    /** The dates whose occurrence the recurrence skips (see `readRecurrenceExceptions()`). */
+    recurrenceExceptions?: string[];
     /**
      * The attributes shown on the event, by name and in order, unless the note has its own
      * `#calendar:displayedAttributes` list.
@@ -70,7 +73,8 @@ export async function buildEvents(noteIds: string[], displayed?: {
         const isArchived = note.hasLabel("archived");
         try {
             events.push(await buildEvent(note, {
-                startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes
+                startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes,
+                recurrenceExceptions: readRecurrenceExceptions(note)
             }));
         } catch (error) {
             if (error instanceof Error) {
@@ -130,7 +134,8 @@ export async function buildEventsForCalendar(note: FNote, e: EventSourceFuncInfo
 }
 
 export async function buildEvent(note: FNote, {
-    startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes = []
+    startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes = [],
+    recurrenceExceptions = []
 }: Event) {
     const dates = normalizeEventDates({
         startDate, endDate: endDate ?? null, startTime: startTime ?? null, endTime: endTime ?? null
@@ -197,7 +202,12 @@ export async function buildEvent(note: FNote, {
             // spells the same thing — is not an option: the rrule library drops a DTSTART written
             // that way without a word and starts the series from today instead.
             const dtStart = dates.start.replaceAll("-", "").replace(":", "") + (allDay ? "" : "00");
-            const rruleString = `DTSTART:${dtStart}\n${toLocalDates(recurrence)}`;
+            // An exception names a day; rrule skips an occurrence only at its exact start.
+            const exceptionTime = dtStart.substring(8);
+            const exceptionLines = recurrenceExceptions
+                .map((date) => `\nEXDATE:${date.replaceAll("-", "")}${exceptionTime}`)
+                .join("");
+            const rruleString = `DTSTART:${dtStart}\n${toLocalDates(recurrence)}${exceptionLines}`;
 
             // Validate rrule string
             let rruleValid = true;
