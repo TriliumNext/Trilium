@@ -272,7 +272,8 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   that sets the custom properties of `grapheditor.css` (light and `--dark-` alike) under
   `:root:root`, as `{ trilium: "theme", css }`, an object that draw.io's own message handler,
   which parses JSON text, ignores; the listener that applies it is added to `PreConfig.js` by
-  `vendor/build.ts`. The fixture's `themeColor(property)` reads a resolved color of the page.
+  `vendor/build.ts`. It goes after the `configure` action: until then the `configure=1` listener
+  parses every message and logs "Error in configure message" for the object. The fixture's `themeColor(property)` reads a resolved color of the page.
 - `useThemeFont()` is the interface font: the computed `font-family` list and size of `body`,
   with the files of the families that the app loads itself (`readInterfaceFont()` in
   `custom_fonts.ts`). A family's files come from the `@font-face` rules of the app's stylesheets

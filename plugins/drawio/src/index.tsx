@@ -132,8 +132,9 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
             switch (message?.event) {
                 case "configure":
                     isConfiguredRef.current = true;
-                    sendTheme(frame, themeRef.current.colors, themeRef.current.font);
+                    // The editor parses every message as its configuration until it gets one.
                     send(frame, { action: "configure", config: EDITOR_CONFIG });
+                    sendTheme(frame, themeRef.current.colors, themeRef.current.font);
                     break;
                 case "init":
                     loadDiagram(frame, contentRef.current ?? "", readOnlyRef.current);

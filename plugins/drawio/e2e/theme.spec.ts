@@ -40,10 +40,16 @@ test("the editor opens in the theme of Trilium, whatever theme it was last switc
 });
 
 test("the editor takes the colors of Trilium's theme, and follows them when the theme changes", async ({ trilium, page }) => {
+    // The editor reads every message as its configuration until it has one.
+    const configureErrors: string[] = [];
+    page.on("console", (message) => {
+        if (message.text().startsWith("Error in configure message")) configureErrors.push(message.text());
+    });
     await page.emulateMedia({ colorScheme: "light" });
     await trilium.openNote(await trilium.createNote());
     const editor = trilium.pluginFrame.locator("iframe").contentFrame().locator("body");
     await expect(editor.locator(".geDiagramContainer")).toBeVisible({ timeout: 45_000 });
+    expect(configureErrors).toEqual([]);
     const panelColor = () => editor.evaluate((body) => getComputedStyle(body).backgroundColor);
     const focusColor = () => editor.evaluate((body) => getComputedStyle(body).getPropertyValue("--focus-color").trim());
 
