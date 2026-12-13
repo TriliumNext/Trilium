@@ -3,6 +3,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../entities/fnote";
+import options from "../../services/options";
 import UserAttributesDisplay from "./UserAttributesList";
 
 // i18next is never initialised under test, so every label would read as undefined.
@@ -94,6 +95,33 @@ describe("UserAttributesDisplay", () => {
         draw({ shownAttributes: [ "stage", "owner" ] });
 
         expect(values()).toEqual([ "Doing", "Ada" ]);
+    });
+
+    /** A date-only value is a calendar day, which must not move with the viewer's UTC offset. */
+    it("draws a date label as the stored calendar day in a negative UTC offset", () => {
+        const note = {
+            noteId: "card1",
+            getAttributeDefinitions: () => [ {
+                name: "label:dueDate",
+                getDefinition: () => ({ isPromoted: true, labelType: "date" })
+            } ],
+            getLabels: () => [ { value: "2026-12-14" } ],
+            getRelations: () => []
+        } as unknown as FNote;
+        const originalTimeZone = process.env.TZ;
+        options.set("formattingLocale", "en-US");
+        process.env.TZ = "America/New_York";
+        try {
+            draw({ note });
+
+            expect(values()).toEqual([ "12/14/26" ]);
+        } finally {
+            if (originalTimeZone === undefined) {
+                delete process.env.TZ;
+            } else {
+                process.env.TZ = originalTimeZone;
+            }
+        }
     });
 
     function draw({ note = NOTE, ignoredAttributes, shownAttributes, badges }: {
