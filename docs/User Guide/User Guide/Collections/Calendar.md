@@ -253,6 +253,21 @@ The moved occurrence is an ordinary event: dragging it again moves only it, and 
 
 Because the moved occurrence is a child of the event's note, it doesn't show when the calendar's _Maximum nesting depth_ stops at the event's level, for example `0` for an event that is a child note of the calendar.
 
+### Splitting a series
+
+To change a repeating event from one occurrence onward, for example a weekly meeting that moves to another time from March, split the series at that occurrence:
+
+1.  Click the occurrence in the calendar.
+2.  Click the <span class="tn-icon bx bx-cut"></span> _Split series here_ button of the popup.
+
+You can also right-click the occurrence and select _Split series here_.
+
+The event's note keeps the occurrences before the split: its recurrence now ends the day before. A copy of the note, placed right after it, takes the occurrence and the ones after it, repeating by the same rule. The copy has the same title, content, attachments and attributes, so you can then change its time, its recurrence or anything else without changing the earlier occurrences. For a rule that ends after a number of times, the two parts share the remaining number of times between them.
+
+The skipped dates on or after the split move to the copy. Moved occurrences stay where they are, as children of the original note.
+
+Only a series whose recurrence the _Repeats_ dropdown can show in its fields can be split, and not at its first occurrence. A reminder of the copy starts afresh: snoozing or dismissing an occurrence before the split doesn't carry over.
+
 ### Custom recurrence using a subset of RRULE
 
 If the existing recurrence editor from the event popup is not sufficient, more complex rules can be manually set via the `#recurrence` label.

@@ -7,15 +7,15 @@ import link_context_menu from "../../../menus/link_context_menu";
 import branches from "../../../services/branches";
 import { t } from "../../../services/i18n";
 import { buildAttributeMenuItems } from "../attribute_menu";
-import { skipOccurrence } from "./api";
+import { canSplitSeries, skipOccurrence, splitSeries } from "./api";
 import { type PromotedAttributeSetting, resolvePromotedAttributes } from "../promoted_attributes";
 import { drawnEventLabels } from "./utils";
 
 /**
  * Opens the menu of an event's note: the places to open it in, and on a calendar that is not
  * read-only, setting its attributes, archiving, deleting and coloring it. `occurrence`, the date
- * of the chip of a recurring event that was pressed (see `occurrenceKey()`), adds the item that
- * skips it.
+ * of the chip of a recurring event that was pressed (see `occurrenceKey()`), adds the items that
+ * skip it and split the series at it.
  */
 export function openCalendarContextMenu(e: ContextMenuEvent, note: FNote, parentNote: FNote, componentId?: string, isReadOnly = false,
     attributeSettings?: PromotedAttributeSetting[], occurrence?: string) {
@@ -54,6 +54,11 @@ function getEditingItems(note: FNote, calendar: FNote, componentId: string | und
             title: t("calendar_view.skip_occurrence"),
             uiIcon: "bx bx-calendar-x",
             handler: () => skipOccurrence(note, occurrence)
+        } ] : []),
+        ...(occurrence && canSplitSeries(note, occurrence) ? [ {
+            title: t("calendar_view.split_series"),
+            uiIcon: "bx bx-cut",
+            handler: () => splitSeries(note, occurrence, calendar)
         } ] : []),
         {
             title: t("calendar_view.delete_note"),

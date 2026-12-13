@@ -4087,6 +4087,7 @@
     "event_color": "Event color",
     "remove_from_calendar": "Remove from calendar",
     "skip_occurrence": "Skip occurrence",
+    "split_series": "Split series here",
     "remove_series_from_calendar": "Remove series from calendar...",
     "remove_from_calendar_confirmation": "Are you sure you want to remove the event \"{{title}}\" from the calendar?",
     "new_event": "New event",

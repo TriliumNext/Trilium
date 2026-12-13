@@ -9,7 +9,8 @@ import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import {
-    changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence, skipOccurrence
+    canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
+    skipOccurrence, splitSeries
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -350,5 +351,36 @@ describe("moving an occurrence", () => {
         await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
             .rejects.toThrow("offline");
         expect(addLabel).not.toHaveBeenCalled();
+    });
+});
+
+describe("splitting a series", () => {
+    it("offers the split after the first occurrence of a rule the editor can show", () => {
+        const event = (recurrence?: string) => buildNote({
+            title: "Event", "#startDate": "2026-12-01", ...(recurrence ? { "#recurrence": recurrence } : {})
+        });
+        const weekly = event("RRULE:FREQ=WEEKLY");
+        const custom = event("RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15");
+        expect([
+            canSplitSeries(weekly, "2026-12-08"),
+            canSplitSeries(weekly, "2026-12-01"),
+            canSplitSeries(custom, "2026-12-15"),
+            canSplitSeries(event(), "2026-12-08")
+        ]).toEqual([ true, false, false, false ]);
+    });
+
+    it("splits under the parent through which the calendar shows the note", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "part" } });
+        // A clone outside the calendar comes first among the parents of the note.
+        const elsewhere = buildNote({ title: "Elsewhere", children: [ { title: "Standup" } ] });
+        const [ note ] = await elsewhere.getChildNotes();
+        const calendar = buildNote({ title: "Calendar", children: [ { title: "Group" } ] });
+        const [ group ] = await calendar.getChildNotes();
+        group.addChild(note.noteId, "groupBranch", false);
+        note.addParent(group.noteId, "groupBranch", false);
+
+        expect(await splitSeries(note, "2026-12-08", calendar)).toBe("part");
+        expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/calendar/split-series`,
+            { occurrence: "2026-12-08", parentNoteId: group.noteId });
     });
 });

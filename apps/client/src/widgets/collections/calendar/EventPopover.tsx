@@ -23,7 +23,7 @@ import { useNote, useNoteColorClass } from "../../react/hooks/note";
 import { useLegacyComponentElement } from "../../react/hooks/legacy";
 import Modal from "../../react/Modal";
 import Popover from "../../react/Popover";
-import { removeFromCalendar, skipOccurrence } from "./api";
+import { canSplitSeries, removeFromCalendar, skipOccurrence, splitSeries } from "./api";
 import EventDatesEditor from "./EventDatesEditor";
 import { EventFieldList, EventRow } from "./EventField";
 import { useEventLabel, useEventLabelOmissions } from "./hooks";
@@ -357,6 +357,14 @@ function EventActions({ note, occurrence, parentNote, isEditable, onClose }: {
                 {/* Named for the chip it dresses, the colour it sets being worn everywhere
                     the note shows (see NoteColorPicker). */}
                 <NoteColorAction note={note} title={t("calendar_view.event_color")} />
+
+                {occurrence && recurrence && canSplitSeries(note, occurrence) && (
+                    <ActionButton
+                        icon="bx bx-cut"
+                        text={t("calendar_view.split_series")}
+                        onClick={() => void splitSeries(note, occurrence, parentNote).then(onClose)}
+                    />
+                )}
 
                 {occurrence && recurrence ? (
                     <Dropdown
