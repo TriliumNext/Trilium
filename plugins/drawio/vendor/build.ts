@@ -26,7 +26,8 @@ const configPath = join(vendorDir, "drawio.json");
  * editor never loads it.
  */
 const LANGUAGES = [
-    "cs", "da", "de", "es", "fr", "id", "it", "ja", "ko", "pl", "pt", "pt-br", "ro", "ru", "tr", "uk", "vi", "zh", "zh-tw"
+    "ar", "cs", "da", "de", "es", "fa", "fr", "id", "it", "ja", "ko", "pl", "pt", "pt-br", "ro", "ru", "tr", "uk", "vi",
+    "zh", "zh-tw"
 ];
 
 /**
