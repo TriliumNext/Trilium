@@ -344,6 +344,26 @@ describe("moving an occurrence", () => {
                 .toBeGreaterThan(vi.mocked(note_create.createNote).mock.invocationCallOrder[0]);
         });
 
+    it("stops the child from repeating by a rule it inherits", async () => {
+        vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-12-01", "#calendar:recurrence": "repeats",
+            "#repeats(inheritable)": "RRULE:FREQ=WEEKLY",
+            // The copy of the series' own attributes, which `createNote()` would write.
+            children: [ { title: "Standup", "#calendar:recurrence": "repeats" } ]
+        });
+        const part = froca.getNoteFromCache(note.getChildNoteIds()[0] ?? "");
+        if (!part) throw new Error("expected the child to be built");
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: part, branch: undefined });
+
+        await moveOccurrence(note, "2026-12-15", { startDate: "2026-12-16" });
+
+        expect(vi.mocked(setAttribute).mock.calls
+            .filter(([ target ]) => target === part)
+            .map((call) => [ call[2], call[3] ]))
+            .toEqual(expect.arrayContaining([ [ "repeats", "" ] ]));
+    });
+
     it("skips nothing when the child could not be made", async () => {
         const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
         vi.mocked(note_create.createNote).mockRejectedValue(new Error("offline"));

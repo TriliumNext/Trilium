@@ -218,6 +218,15 @@ export async function createSeriesPart(source: FNote, dates: EventDates, compone
         startTime: dates.startTime ?? null,
         endTime: dates.endTime ?? null
     }, componentId, { skipsUnchanged: true });
+
+    // The child is one occurrence, so a rule it inherits from `source` or a template is emptied.
+    const labels = getEventLabelReaders(note);
+    const customName = labels.read("calendar:recurrence");
+    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
+        if (labels.readInherited(name)) {
+            await setAttribute(note, "label", name, "", componentId);
+        }
+    }
     return note;
 }
 
