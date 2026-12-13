@@ -5763,7 +5763,8 @@
     "system_notifications_unavailable_unsupported": "このシステムでは通知を表示できません。",
     "system_notifications_failure_refused": "前回の通知がシステムに拒否されたため、しばらくの間アラートは Trilium 内に表示されます。システム設定で Trilium の通知が有効になっているか確認してください。",
     "system_notifications_failure_no-answer": "前回の通知にシステムが応答しなかったため、しばらくの間アラートは Trilium 内に表示されます。",
-    "system_notifications_failure_error": "前回の通知を表示できなかったため、しばらくの間アラートは Trilium 内に表示されます。"
+    "system_notifications_failure_error": "前回の通知を表示できなかったため、しばらくの間アラートは Trilium 内に表示されます。",
+    "software_updates_description": "数時間ごとに GitHub で Trilium の新しいバージョンがないか確認します。"
   },
   "notification_channels": {
     "title": "チャネル",
