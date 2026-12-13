@@ -75,6 +75,7 @@ the walk:
 | Label | Read |
 | --- | --- |
 | `#startDate`, `#startTime`, `#endDate`, `#endTime`, `#recurrence` | the first label of the name that `#calendar:<name>` names when that label has a value, else the stock name; only a value counts |
+| `#recurrenceException` | every label of the walk, no `#calendar:` rename; with a rule only, an existing `YYYY-MM-DD` each (`withExceptions()`), the rest ignored without a fault. Not in the key and not among the dated rows, so a skip moves neither the states nor `effectiveSince`; in the revision |
 | `#reminder:notifyBeforeStart`, `#reminder:notifyInAdvance` (its alias) | as one list in the order of the walk, the first 50: one reminder of the edge `start` per notice; without any, one at the start (`0m`) |
 | `#reminder:notifyBeforeEnd` | the same for the edge `end`, but without any, none; read only for an event with an end (below), so a value that does not read is no fault on an event without one |
 | `#reminder:snooze` | the first; a value that is no snooze duration is a fault, and the note has no longhand |
@@ -198,7 +199,9 @@ that the rule does not match is no occurrence. Each question takes constant time
 which steps at its first read and keeps the value, and `lastOccurrences` of `definitions.ts`
 keeps the answers of counted rules by start and rule for every reader: up to 10,000 keys, the
 one read longest ago dropped first. Its value is a pure function of its key, so it never goes
-stale. `isSurelyWithinCount()` tells without stepping that an occurrence lies inside the count,
+stale. The key includes the rule's `exceptions`: the days that `#recurrenceException` skips,
+which `getOccurrenceAtOrBefore()` and `getOccurrenceAfter()` step over and which still count
+towards `COUNT`, as an `EXDATE` does. `isSurelyWithinCount()` tells without stepping that an occurrence lies inside the count,
 from the periods before it; `false` means only the last occurrence can tell. The client spec
 `recurrence_reference.spec.ts` checks the occurrences against `rrule`.
 

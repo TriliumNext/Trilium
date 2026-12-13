@@ -20,6 +20,12 @@ export const EVENT_LABELS = [
 ] as const;
 export type EventLabelName = typeof EVENT_LABELS[number];
 
+/**
+ * The label of a skipped occurrence of an event's recurrence, one per date. Not one of the
+ * `EVENT_LABELS`: it can hold several values, and no `#calendar:` label renames it.
+ */
+export const RECURRENCE_EXCEPTION_LABEL = "recurrenceException";
+
 /** The labels that a new date is written to. */
 export const EVENT_DATE_LABELS = [ "startDate", "endDate", "startTime", "endTime" ] as const;
 export type EventDateLabelName = typeof EVENT_DATE_LABELS[number];

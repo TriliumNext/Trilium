@@ -10,7 +10,7 @@ No single device raises the reminders. The server and each desktop app or mobile
 
 A note defines a reminder with one of two syntaxes:
 
-*   The _longhand_ is a `#reminder` label without a value, on a calendar event: a note with the `#startDate` label. The reminder takes its dates from the labels of the event: `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence`. Its options are labels of their own, such as `#reminder:notifyBeforeStart=1d`. The note can also inherit these labels, for example a `#reminder` that a calendar gives to all its events.
+*   The _longhand_ is a `#reminder` label without a value, on a calendar event: a note with the `#startDate` label. The reminder takes its dates from the labels of the event: `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence`, and skips the dates of its `#recurrenceException` labels (`YYYY-MM-DD`, one per date). A skipped date still counts towards `COUNT`, and the exceptions are not part of the key, so skipping a date keeps the states of the other occurrences. Its options are labels of their own, such as `#reminder:notifyBeforeStart=1d`. The note can also inherit these labels, for example a `#reminder` that a calendar gives to all its events.
 *   The _shorthand_ is a `#reminder` label with a value, such as `#reminder="2027-03-16 14:30 | Call the dentist"`. The value has the dates and the options of the reminder. Only the note that owns the label has this reminder.
 
 It is recommended to use the longhand when the date of the reminder is shared with a collection, such as an event of a [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar). The calendar and the reminder then read the same labels. When the user moves the event in the calendar, the reminder moves with it, and a new date given at a _Dismiss_ moves the event.
@@ -177,7 +177,7 @@ withdrawn = card [ ":" at ] ":withdrawn:" line [ ":seen" | ":read" ]
 | `back` | a card | One millisecond after the `withdrawn` entry. | A withdrawn card is valid again, for example because the user set its date back. |
 | `snoozed` | an entry | One millisecond after the card. | The card is snoozed. |
 | `dismissed` | an entry | One millisecond after the card. | The card is dismissed. |
-| `withdrawn` | an entry | One millisecond after the card. | The reminder of a waiting card changed or was removed, the reminder settings changed, or Trilium held the card without its reminder for at least an hour. `seen` or `read` keeps the mark of the card. |
+| `withdrawn` | an entry | One millisecond after the card. | The reminder of a waiting card changed or was removed, a `#recurrenceException` skips the date of the card, the reminder settings changed, or Trilium held the card without its reminder for at least an hour. `seen` or `read` keeps the mark of the card. |
 
 *   Only a card waits for an answer. An entry has no buttons, and Trilium marks it as read.
 *   The tag of an entry repeats the answer, so a program can read the answer without reading the label of the answer.

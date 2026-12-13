@@ -139,7 +139,12 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
     const decision = decide({
         nowMs: env.nowMs,
         reminder: definition
-            ? { key: definition.key, isAllDay: definition.schedule.isAllDay, schedule }
+            ? {
+                key: definition.key,
+                isAllDay: definition.schedule.isAllDay,
+                schedule,
+                exceptions: definition.schedule.rule?.exceptions ?? null
+            }
             : null,
         wasFound: target.wasFound,
         removedBy: target.removedBy,

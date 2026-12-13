@@ -461,6 +461,38 @@ describe("the notifications about the start and the end", () => {
     });
 });
 
+describe("recurrence exceptions", () => {
+    it("skip their dates in the longhand's schedule, changing neither key nor effectiveSince",
+        () => {
+        calendar();
+        makeNote("entry", { parents: [ "calendar" ] });
+        makeLabel("entry", "startDate", "2026-12-14", T0);
+        makeLabel("entry", "startTime", "09:00", T0);
+        makeLabel("entry", "recurrence", "RRULE:FREQ=DAILY;COUNT=3", T0);
+        const [ before ] = read("entry").reminders;
+
+        makeLabel("entry", "recurrenceException", "2026-12-16", T2);
+        makeLabel("entry", "recurrenceException", "not a date", T2);
+        const [ after ] = read("entry").reminders;
+        expect(after.schedule.rule?.exceptions)
+            .toEqual(new Set([ local("2026-12-16") / (24 * 60) ]));
+        expect(after.schedule.lastOccurrence).toBe(local("2026-12-15T09:00"));
+        expect([ after.key, after.effectiveSinceMs ])
+            .toEqual([ before.key, before.effectiveSinceMs ]);
+        expect(after.revision).not.toBe(before.revision);
+    });
+
+    it("do nothing without a rule, nor to a shorthand", () => {
+        makeNote("note");
+        makeLabel("note", "startDate", "2026-12-14", T0);
+        makeLabel("note", "reminder", "", T0);
+        makeLabel("note", "reminder", "2026-12-14 RRULE:FREQ=DAILY", T0);
+        makeLabel("note", "recurrenceException", "2026-12-15", T0);
+        expect(read("note").reminders.map(({ schedule }) => schedule.rule?.exceptions ?? null))
+            .toEqual([ null, null ]);
+    });
+});
+
 describe("effectiveSince", () => {
     it("is the newest of the reminder's rows, each by the way that carried it first", () => {
         calendar(T1);

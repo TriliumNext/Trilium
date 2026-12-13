@@ -6,7 +6,9 @@
  * card that stays. `commit.ts` gathers the facts and applies the writes in one transaction.
  */
 
-import { formatLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    formatLocalDateTime, parseLocalDate
+} from "@triliumnext/commons/src/lib/reminders/local_time.js";
 
 import type { ReminderMarkKind } from "./identity.js";
 import type { ReminderSchedule } from "./schedule.js";
@@ -57,6 +59,8 @@ export interface CommitFacts {
         isAllDay: boolean;
         /** What `schedule.ts` gives, `null` while the zone is not known. */
         schedule: ReminderSchedule | null;
+        /** The days, as day numbers, whose occurrence the rule skips (`#recurrenceException`). */
+        exceptions: ReadonlySet<number> | null;
     } | null;
     /** Whether the last read found the reminder, and what took it away since then. */
     wasFound: boolean;
@@ -145,11 +149,22 @@ export function getLineMs(card: CardFacts) {
  * end. A state is removed only where the change was made (design 6.6).
  */
 function decideWithoutReminder(facts: CommitFacts, live: CardFacts | null): CommitDecision {
-    const { nowMs, capacity } = facts;
     const writes: CommitWrite[] = [];
     if (facts.wasFound && facts.removedBy === "local") {
         writes.push({ kind: "remove-state" });
     }
+    return decideTakenAwayCard(facts, live, writes);
+}
+
+/**
+ * Withdraws a live card that its reminder no longer gives, where a change made here or a change of
+ * an option took it away, and holds it otherwise, until it has been held an hour where a hold can
+ * end. Used for a card without its reminder, and for a card of an occurrence that the rule skips.
+ */
+function decideTakenAwayCard(
+    facts: CommitFacts, live: CardFacts | null, writes: CommitWrite[]
+): CommitDecision {
+    const { nowMs, capacity } = facts;
     const none = {
         writes, blocked: null, stays: null, heldSinceMs: null, holdsSlot: false, needsSlot: false
     };
@@ -184,6 +199,12 @@ function decideWithReminder(
 ): CommitDecision {
     const { answer, card, capacity, nowMs } = facts;
     const isCovered = !!live && !!answer && isCardCovered(answer, live);
+    // A skipped occurrence leaves the key as it is, so its card is taken away here rather than by
+    // the reminder going. Nothing can be raised meanwhile: the card is newer than any occurrence
+    // before it.
+    if (live && !isCovered && isSkipped(reminder, live)) {
+        return decideTakenAwayCard(facts, live, []);
+    }
     const raise = findRaise(facts, reminder);
     const writes: CommitWrite[] = [];
 
@@ -326,4 +347,10 @@ function findMarkLabel(marks: MarkFacts[], occurrence: string, lineMs: number) {
         }
     }
     return strongest;
+}
+
+/** Whether the rule now skips the day of a card's occurrence. */
+function isSkipped(reminder: NonNullable<CommitFacts["reminder"]>, card: CardFacts) {
+    const day = parseLocalDate(card.tag.occurrence.substring(0, 10));
+    return day !== null && !!reminder.exceptions?.has(day);
 }
