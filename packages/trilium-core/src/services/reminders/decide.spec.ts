@@ -243,11 +243,17 @@ describe("a card of an occurrence that the rule now skips", () => {
     it("is still taken away when the newer occurrence cannot be raised", () => {
         const newer = { schedule: due(NEXT, NEXT_DUE), exceptions: [ "2026-12-14" ], card: live,
             wasFound: true, nowMs: NEXT_DUE };
-        expect(decide(facts({ ...newer, removedBy: "local", capacity: { isCategoryOff: true } }))
-            .writes).toEqual([ { kind: "erase", card: live, mark: "seen" } ]);
+        // The block is kept, so the service raises the newer occurrence once it lifts.
+        expect(decide(facts({ ...newer, removedBy: "local", capacity: { isCategoryOff: true } })))
+            .toMatchObject({ writes: [ { kind: "erase", card: live, mark: "seen" } ],
+                blocked: "category" });
         expect(decide(facts({ ...newer, removedBy: "sync", isNoteWaiting: true }))).toMatchObject({
-            writes: [], stays: { card: live, isVouched: false }, heldSinceMs: NEXT_DUE
+            writes: [], blocked: "sync", stays: { card: live, isVouched: false },
+            heldSinceMs: NEXT_DUE
         });
+        // A withdrawal that waits for the pace reads the note again then.
+        expect(decide(facts({ ...newer, removedBy: "local", isNoteWaiting: true,
+            capacity: { paceLeft: 0 } })).blocked).toBe("pace");
     });
 });
 

@@ -217,9 +217,11 @@ function decideWithReminder(
     }
 
     // A skipped occurrence keeps the key, so its card is taken away here, unless a newer
-    // occurrence replaces it through `raise`.
+    // occurrence replaces it through `raise`. A blocked raise keeps its block, so the service
+    // tries it again once the block lifts.
     if (live && !isCovered && (!raise || blocked) && isSkipped(reminder, live)) {
-        return decideTakenAwayCard(facts, live, []);
+        const takenAway = decideTakenAwayCard(facts, live, []);
+        return takenAway.blocked ? takenAway : { ...takenAway, blocked };
     }
     const writes: CommitWrite[] = [];
     const isRaised = !!raise && !blocked;
