@@ -360,9 +360,11 @@ function EventActions({ note, occurrence, parentNote, isEditable, onClose }: {
 
                 {occurrence && recurrence ? (
                     <Dropdown
-                        buttonClassName="bx bx-trash tn-embedded-note-remove"
+                        buttonClassName="tn-embedded-note-remove"
+                        icon="bx-trash"
                         title={t("calendar_view.remove_from_calendar")}
                         iconAction
+                        menuArrow
                         hideToggleArrow
                     >
                         <FormListItem
