@@ -1187,6 +1187,11 @@
       "add_time": "Add time",
       "remove_time": "Remove time"
     },
+    "occurrence": {
+      "title": "Occurrence",
+      "date": "Occurrence on {{date}}",
+      "series_hint": "Changes to the date, time and recurrence apply to every occurrence."
+    },
     "recurrence": {
       "repeats": "Repeats",
       "frequency": "Frequency",

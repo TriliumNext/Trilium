@@ -210,6 +210,7 @@ export async function buildEvent(note: FNote, {
             if (rruleValid) {
                 delete eventData.end;
                 eventData.rrule = rruleString;
+                eventData.recurring = true;
                 if (end) {
                     eventData.duration = buildOccurrenceDuration(start, end);
                 }

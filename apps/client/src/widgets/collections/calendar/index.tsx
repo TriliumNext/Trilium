@@ -49,7 +49,7 @@ import type { PromotedAttributeSetting } from "../promoted_attributes";
 import { type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, newEvent } from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
-import { CalendarSelection, EventDraft } from "./selection";
+import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
 import {
     buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay
 } from "./event_builder";
@@ -293,7 +293,7 @@ export default function CalendarView({
 
         // Where the chip is named by the anchor of last resort: null, there being no press on the
         // grid to name one — the popover re-anchors to the first chip drawn (see eventAnchorRect).
-        setSelection({ noteId, anchor: null });
+        setSelection({ noteId, occurrence: occurrenceKey(event), anchor: null });
         if (event.start) calendarRef.current?.gotoDate(event.start);
         return true;
     }, []);
@@ -322,7 +322,11 @@ export default function CalendarView({
             onOpenNote(noteId);
         } else if (noteId) {
             // The click names which of the event's chips to stand by (see eventAnchorRect).
-            setSelection({ noteId, anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY } });
+            setSelection({
+                noteId,
+                occurrence: occurrenceKey(e.event),
+                anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY }
+            });
         }
     }, [ onOpenNote ]);
 
@@ -411,14 +415,18 @@ export default function CalendarView({
                 // preview would, at full length and editable, and the two are drawn beside the
                 // same chip. The geo map's marker previews keep clear of its detail pane the same
                 // way (see Tooltips there).
-                eventClass={(arg) => clsx(
-                    // What the chip's own colouring hangs off, Forma's single-accent chip not
-                    // being able to say Trilium's pair of a dark bar over a flat body (see
-                    // index.css).
-                    "calendar-event",
-                    selection && "noteId" in selection && arg.event.extendedProps.noteId === selection.noteId
-                        && "calendar-event-selected no-tooltip-preview"
-                )}
+                eventClass={(arg) => {
+                    const match = selectionMatch(selection, arg.event);
+                    return clsx(
+                        // What the chip's own colouring hangs off, Forma's single-accent chip not
+                        // being able to say Trilium's pair of a dark bar over a flat body (see
+                        // index.css).
+                        "calendar-event",
+                        match === "selected" && "calendar-event-selected no-tooltip-preview",
+                        // The other occurrences of a selected recurring event.
+                        match === "series" && "calendar-event-series"
+                    );
+                }}
                 eventContent={eventContent}
                 eventInnerClass={eventInnerClass}
                 eventDidMount={eventDidMount}
@@ -441,6 +449,7 @@ export default function CalendarView({
                 <Suspense fallback={null}>
                     <EventPopover
                         noteId={selection.noteId}
+                        occurrence={selection.occurrence}
                         anchor={selection.anchor}
                         container={containerRef.current}
                         parentNote={note}
@@ -792,6 +801,11 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
         // stale (see eventAnchorRect in EventPopover).
         if (e.event.extendedProps.noteId) {
             e.el.dataset.eventNoteId = String(e.event.extendedProps.noteId);
+        }
+        // Tells the occurrences of a recurring event apart for `eventAnchorRect()`.
+        const occurrence = occurrenceKey(e.event);
+        if (occurrence) {
+            e.el.dataset.eventOccurrence = occurrence;
         }
 
         // Disable the default context menu.

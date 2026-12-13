@@ -13,6 +13,7 @@ import { buildEventTree, buildNote, buildNotes } from "../../../test/easy-froca.
 import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
 import { serializeRecurrence } from "./recurrence_model.js";
+import { occurrenceKey } from "./selection.js";
 import { isValidDuration, parseDurationSeconds } from "./utils.js";
 
 describe("Building events", () => {
@@ -670,6 +671,38 @@ describe("Routine events", () => {
             hideRoutineEvents = false;
             calendar.setOption("eventDisplay", routineEventDisplay(hideRoutineEvents, "dayGridMonth"));
             expect(shown()).toEqual([ "Dentist", "Gym", "Medication", "Sleep", "Work" ]);
+        } finally {
+            calendar.destroy();
+            element.remove();
+        }
+    });
+});
+
+describe("Occurrence keys", () => {
+    it("tells the occurrences of a recurring event apart, and leaves a single event without one", async () => {
+        const noteIds = buildNotes([
+            { title: "Gym", "#startDate": "2026-10-05", "#startTime": "18:00", "#recurrence": "RRULE:FREQ=WEEKLY;COUNT=3" },
+            { title: "Dentist", "#startDate": "2026-10-14", "#startTime": "10:00" }
+        ]);
+        const events = await buildEvents(noteIds);
+
+        const element = document.createElement("div");
+        document.body.append(element);
+        const calendar = new Calendar(element, {
+            plugins: [ themePlugin, dayGridPlugin, rrulePlugin ],
+            initialView: "dayGridMonth",
+            initialDate: "2026-10-12",
+            events
+        });
+        try {
+            calendar.render();
+            const keys = calendar.getEvents()
+                .map((event) => [ event.title, occurrenceKey(event) ])
+                .sort(([ a, x ], [ b, y ]) => `${a}${x}`.localeCompare(`${b}${y}`));
+            expect(keys).toEqual([
+                [ "Dentist", undefined ],
+                [ "Gym", "2026-10-05" ], [ "Gym", "2026-10-12" ], [ "Gym", "2026-10-19" ]
+            ]);
         } finally {
             calendar.destroy();
             element.remove();

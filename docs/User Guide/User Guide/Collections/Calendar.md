@@ -227,6 +227,8 @@ The built in calendar view also supports repeating tasks (e.g. every week, every
 
 Starting with v0.105.0, recurrence can be directly edited from the calendar by clicking on an event and then selecting the _Repeats_ option.
 
+Clicking one occurrence of a repeating event selects that occurrence, and the other occurrences of the series are marked with a dashed outline. The popup names the date of the clicked occurrence above the dates of the event, which are those of the whole series: changing the date, time or recurrence there changes every occurrence.
+
 ### Custom recurrence using a subset of RRULE
 
 If the existing recurrence editor from the event popup is not sufficient, more complex rules can be manually set via the `#recurrence` label.
