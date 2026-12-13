@@ -11,7 +11,7 @@ import eventService from "../../services/events.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
-import { getPluginNoteTypeIcon } from "../../services/plugins.js";
+import { getPluginNoteTypeExtension, getPluginNoteTypeIcon } from "../../services/plugins.js";
 import protectedSessionService from "../../services/protected_session.js";
 import searchService from "../../services/search/services/search.js";
 import { normalizeSearchText, tokenizeNormalizedText } from "../../services/search/utils/text_utils.js";
@@ -1538,7 +1538,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getFileName() {
-        return formatDownloadTitle(this.title, this.type, this.mime);
+        const pluginExtension = this.type === "plugin" ? getPluginNoteTypeExtension(this.mime) : undefined;
+        return formatDownloadTitle(this.title, this.type, this.mime, pluginExtension);
     }
 
     /**

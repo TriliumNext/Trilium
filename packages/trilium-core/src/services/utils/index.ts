@@ -242,13 +242,18 @@ export function getContentDisposition(filename: string) {
     return `attachment; filename="${uriEncodedFilename}"; filename*=UTF-8''${uriEncodedFilename}`;
 }
 
-export function formatDownloadTitle(fileName: string, type: string | null, mime: string) {
+/**
+ * The name of the file that a download of a note, an attachment or a revision gives it.
+ * `typeExtension` names the file of a note type that this module cannot know, such as one of a
+ * plugin.
+ */
+export function formatDownloadTitle(fileName: string, type: string | null, mime: string, typeExtension?: string) {
     const fileNameBase = !fileName ? "untitled" : sanitizeFileName(fileName);
 
     const getExtension = () => {
         const ext = extname(fileName).toLowerCase().replace(".", "");
 
-        const noteTypeExtension = getNoteFileExtension(type, mime);
+        const noteTypeExtension = getNoteFileExtension(type, mime) ?? typeExtension;
         if (noteTypeExtension) return ext === noteTypeExtension ? "" : `.${noteTypeExtension}`;
         if (!mime) return "";
 

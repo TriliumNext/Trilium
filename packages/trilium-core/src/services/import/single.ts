@@ -17,7 +17,9 @@ import importUtils, { addImportedAttribute } from "./utils.js";
 import { getNoteTitle } from "../utils/index.js";
 import { sanitizeHtml } from "../sanitizer.js";
 import { processStringOrBuffer, wrapStringOrBuffer } from "../utils/binary.js";
+import { basename, extname } from "../utils/path.js";
 import { getLog } from "../log.js";
+import { getPluginNoteTypeOfFile } from "../plugins.js";
 
 // MIME of an `.xlsx` upload (Office Open XML spreadsheet), as resolved by `mime-types`.
 const XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
@@ -106,6 +108,14 @@ async function importSingleFileAs(taskContext: TaskContext<"importNotes">, file:
         if (note) return note;
     }
 
+    const pluginMime = getPluginNoteTypeOfFile(file.originalname);
+    if (pluginMime) {
+        // `getNoteTitle()` drops only the extensions it knows, and would drop one that precedes the plugin's.
+        const fileName = basename(file.originalname.slice(0, -extname(file.originalname).length));
+        const title = taskContext.data?.replaceUnderscoresWithSpaces ? fileName.replace(/_/g, " ").trim() : fileName;
+        return importCustomType(taskContext, file, parentNote, "plugin", pluginMime, title);
+    }
+
     if (taskContext?.data?.codeImportedAsCode && mimeService.getType(taskContext.data, mime) === "code") {
         return importCodeNote(taskContext, file, parentNote);
     }
@@ -173,8 +183,8 @@ function importCodeNote(taskContext: TaskContext<"importNotes">, file: File, par
     return note;
 }
 
-function importCustomType(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote, type: NoteType, mime: string) {
-    const title = getNoteTitle(file.originalname, !!taskContext.data?.replaceUnderscoresWithSpaces);
+function importCustomType(taskContext: TaskContext<"importNotes">, file: File, parentNote: BNote, type: NoteType, mime: string,
+    title = getNoteTitle(file.originalname, !!taskContext.data?.replaceUnderscoresWithSpaces)) {
     const content = processStringOrBuffer(file.buffer);
 
     const { note } = noteService.createNewNote({

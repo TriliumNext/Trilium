@@ -9,6 +9,7 @@
             "mime": "text/vnd.abc",
             "title": "Music Sheet",
             "icon": "bx-music",
+            "extensions": [ "abc" ],
             "readOnly": true,
             "editor": "split",
             "highlight": "src/highlight.ts",

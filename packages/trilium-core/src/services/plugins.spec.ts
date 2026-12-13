@@ -1,4 +1,4 @@
-import { type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE } from "@triliumnext/commons";
+import { type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE, type NoteType } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -6,11 +6,15 @@ import becca from "../becca/becca.js";
 import { CoreApiTester } from "../test/api_tester";
 import config from "./config.js";
 import { getContext } from "./context.js";
+import { mapByNoteType } from "./export/single.js";
+import { ZipExportProvider } from "./export/zip/abstract_provider.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
+import singleImportService from "./import/single.js";
 import { getPlatform } from "./platform.js";
 import noteService from "./notes.js";
 import { getPluginFile, getPluginNoteTypeIcon, installPlugin, PLUGIN_FILE_PART_SIZE } from "./plugins.js";
 import { getSql } from "./sql/index.js";
+import TaskContext from "./task_context.js";
 
 function buildPackage(manifest: object | null, files: Record<string, string>) {
     return zipSync({
@@ -185,6 +189,35 @@ describe("plugins", () => {
 
         await install("bx-star");
         expect(iconOf("text/x-with-icon")).toBe("tn-icon bx bx-star");
+    });
+
+    it("imports a file with an extension of a plugin note type as such a note, and exports it with that extension", async () => {
+        await getContext().init(() => installPlugin(buildPackage({
+            ...MANIFEST, id: "extension_plugin",
+            noteTypes: [ { mime: "application/x-diagram", title: "Diagram", extensions: [ "diagram", "dgm" ] } ]
+        }, { "index.js": "" })));
+        const importFile = (originalname: string) => getContext().init(() => singleImportService.importSingleFile(
+            TaskContext.getInstance(`import-${originalname}`, "importNotes", { codeImportedAsCode: true }),
+            { originalname, mimetype: "application/octet-stream", buffer: strToU8("<mxfile/>") },
+            becca.getNoteOrThrow("root")
+        ));
+
+        const note = await importFile("Flow.DGM");
+        expect(note).toMatchObject({ type: "plugin", mime: "application/x-diagram", title: "Flow" });
+        expect(note.getContent()).toBe("<mxfile/>");
+        // The first extension names the file, whichever one the file came with.
+        expect(mapByNoteType(note, note.getContent(), "html")).toMatchObject({ extension: "diagram", mime: "application/x-diagram" });
+        expect(note.getFileName()).toBe("Flow.diagram");
+        const zipExtension = (type: NoteType, mime: string) => ZipExportProvider.prototype.mapExtension(type, mime, "", "html");
+        expect(zipExtension("plugin", "application/x-diagram")).toBe("diagram");
+        expect(zipExtension("plugin", "application/x-not-installed")).toBe("dat");
+
+        // Only the extension of the plugin is dropped from the title.
+        expect(await importFile("Notes.md.diagram")).toMatchObject({ type: "plugin", title: "Notes.md" });
+
+        config.Security.pluginsEnabled = false;
+        expect(await importFile("Other.diagram")).toMatchObject({ type: "file", title: "Other.diagram" });
+        expect(mapByNoteType(note, note.getContent(), "html").extension).toBe("dat");
     });
 
     it("skips a note under the plugins that is no loadable plugin, and lists none without the plugins note", async () => {

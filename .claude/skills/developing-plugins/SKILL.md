@@ -119,6 +119,18 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   in `note_wrapper.ts`. The commons `isFullWidthNoteType()`, which shared pages and attachments
   read, knows no manifest, so a shared plugin note keeps the width of text. Leaving it out is
   not worth a lint warning: the note just keeps the width of text.
+- **File extensions.** `"extensions": [ "drawio", "dio" ]` on a manifest note type (lowercase, no
+  dot, one segment: `PLUGIN_EXTENSION_PATTERN`) routes a file to that note type on import and
+  names the file of one of its notes with the first entry. Core reads it through
+  `getPluginNoteTypeOfFile()` and `getPluginNoteTypeExtension()` (core `plugins.ts`, cached with
+  the icons). `importSingleFileAs()` checks it after Trilium's own formats and before the code,
+  image and file fallbacks, and drops only that extension from the title. `mapByNoteType()`
+  (single export), `BNote.getFileName()` (downloads), revision downloads and `mapExtension()`
+  (ZIP export) name the file with it; `formatDownloadTitle()` takes it as `typeExtension`, as
+  `utils/index.ts` must not import `plugins.ts`. Two plugins that list one extension: the first
+  plugin note under `_plugins` wins. `.drawio.svg` keeps `.svg` as its extension, so it stays an
+  image. Without the plugin, or with plugins disabled, the file imports as a file note and is not
+  converted later.
 - `id` allows only lowercase letters, digits and underscores, because it becomes part of a note
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The

@@ -36,6 +36,12 @@ A plugin is distributed as a `.triliumplugin` file. There is no screen to instal
 
 Reload the application afterwards for the plugin to load.
 
+## Importing and exporting
+
+The note type of a plugin can have file extensions of its own (for example `.drawio` for draw.io diagrams). Importing a file with such an extension creates a note of that type instead of a file note, and an exported or downloaded note of that type is saved with that extension.
+
+This needs the plugin to be installed and plugins to be enabled at the time. Without them, such a file is imported as a file note, and is not converted when the plugin is installed later.
+
 ## Security
 
 Every plugin runs in a sandbox: an isolated frame that is separate from the rest of the application. A plugin can:

@@ -118,6 +118,12 @@ export interface PluginNoteTypeManifest {
     /** A Boxicons class without the `bx ` prefix, for example `bx-extension`. */
     icon?: string;
     /**
+     * The extensions of the files that hold a note of this type, lowercase and without the dot,
+     * such as `drawio`. Trilium imports such a file as a note of this type, and names the file of
+     * an exported or downloaded note with the first one.
+     */
+    extensions?: string[];
+    /**
      * Whether a note of this type can be printed and exported as PDF, as the picture that the
      * note type saves of the note. A note type that names a {@link print} script is printable
      * without it.
@@ -218,6 +224,9 @@ export const PLUGIN_URL_PATTERN = /^https:\/\/[^\s/]+\/\S*$/;
 
 /** Must match the `icon` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_ICON_PATTERN = /^bx[sl]?-[a-z0-9-]+$/;
+
+/** Must match the pattern of the `extensions` items in `packages/plugin-sdk/manifest.schema.json`. */
+export const PLUGIN_EXTENSION_PATTERN = /^[a-z0-9]+$/;
 
 /**
  * Validates the parsed content of a manifest.
@@ -345,7 +354,7 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
 
     const noteTypes: PluginNoteTypeManifest[] = [];
     for (const item of value) {
-        const { mime, title, icon, printable, readOnly, fullWidth, editor, highlight, print } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+        const { mime, title, icon, extensions, printable, readOnly, fullWidth, editor, highlight, print } = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
         if (typeof mime !== "string" || !PLUGIN_MIME_PATTERN.test(mime)) {
             throw new Error("Each note type in the plugin manifest needs a lowercase 'mime', such as 'application/x-example'.");
         }
@@ -357,6 +366,9 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
         }
         if (icon !== undefined && (typeof icon !== "string" || !PLUGIN_ICON_PATTERN.test(icon))) {
             throw new Error(`The note type '${mime}' in the plugin manifest needs an 'icon' such as 'bx-extension'.`);
+        }
+        if (extensions !== undefined && !isExtensionList(extensions)) {
+            throw new Error(`The note type '${mime}' in the plugin manifest needs 'extensions' to be a list of distinct lowercase extensions without the dot, such as [ "drawio" ].`);
         }
         if (printable !== undefined && typeof printable !== "boolean") {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'printable' to be true or false.`);
@@ -382,11 +394,17 @@ function parseNoteTypes(value: unknown): PluginNoteTypeManifest[] {
             throw new Error(`The note type '${mime}' in the plugin manifest needs 'print' and 'highlight' to be two scripts.`);
         }
         noteTypes.push({
-            mime, title, ...(icon !== undefined && { icon }), ...(printable !== undefined && { printable }),
+            mime, title, ...(icon !== undefined && { icon }), ...(extensions !== undefined && { extensions }),
+            ...(printable !== undefined && { printable }),
             ...(readOnly !== undefined && { readOnly }), ...(fullWidth !== undefined && { fullWidth }),
             ...(editor !== undefined && { editor }), ...(highlight !== undefined && { highlight }),
             ...(print !== undefined && { print })
         });
     }
     return noteTypes;
+}
+
+function isExtensionList(value: unknown): value is string[] {
+    return Array.isArray(value) && value.length > 0 && new Set(value).size === value.length
+        && value.every((extension) => typeof extension === "string" && PLUGIN_EXTENSION_PATTERN.test(extension));
 }

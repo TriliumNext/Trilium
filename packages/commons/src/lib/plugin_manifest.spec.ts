@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    getPluginManifestWarnings, getPluginResourceId, hasPluginPermission, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_PERMISSIONS, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    getPluginManifestWarnings, getPluginResourceId, hasPluginPermission, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_EXTENSION_PATTERN, PLUGIN_ICON_PATTERN, PLUGIN_PERMISSIONS, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
     PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SCRIPT_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
@@ -42,6 +42,11 @@ describe("parsePluginManifest", () => {
         expect(parse([ noteType, noteType ])).toThrow("more than once");
         expect(parse([ { ...noteType, title: "" } ])).toThrow("'title'");
         expect(parse([ { ...noteType, icon: "bx bx-extension" } ])).toThrow("'icon'");
+        for (const extensions of [ "drawio", [], [ ".drawio" ], [ "Drawio" ], [ "drawio.svg" ], [ "drawio", "drawio" ], [ 1 ] ]) {
+            expect(parse([ { ...noteType, extensions } ])).toThrow("'extensions'");
+        }
+        expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, extensions: [ "drawio", "dio" ] } ] }).noteTypes)
+            .toEqual([ { ...noteType, extensions: [ "drawio", "dio" ] } ]);
         expect(parse([ { ...noteType, printable: "yes" } ])).toThrow("'printable'");
         expect(parsePluginManifest({ ...valid, noteTypes: [ { ...noteType, printable: true } ] }).noteTypes)
             .toEqual([ { ...noteType, printable: true } ]);
@@ -163,9 +168,10 @@ describe("parsePluginManifest", () => {
         expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", "permissions", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
-        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);
+        expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "extensions", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);
         expect(noteType.properties.mime.pattern).toBe(PLUGIN_MIME_PATTERN.source);
         expect(noteType.properties.icon.pattern).toBe(PLUGIN_ICON_PATTERN.source);
+        expect(noteType.properties.extensions.items.pattern).toBe(PLUGIN_EXTENSION_PATTERN.source);
         expect(noteType.properties.highlight.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
         expect(noteType.properties.print.pattern).toBe(PLUGIN_SCRIPT_PATTERN.source);
         const [ resourceSchema, bundledSchema ] = schema.properties.resources.items.oneOf;

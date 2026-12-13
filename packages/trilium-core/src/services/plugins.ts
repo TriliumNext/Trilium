@@ -1,6 +1,6 @@
 import {
     getPluginScriptFile, getPluginScriptSources, type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE,
-    PLUGIN_MANIFEST_FILE, type PluginManifest
+    PLUGIN_MANIFEST_FILE, type PluginManifest, type PluginNoteTypeManifest
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
@@ -13,6 +13,7 @@ import noteService from "./notes.js";
 import { getPlatform } from "./platform.js";
 import { getSql } from "./sql/index.js";
 import { decodeUtf8, wrapStringOrBuffer } from "./utils/binary.js";
+import { extname } from "./utils/path.js";
 import { getZipProvider } from "./zip_provider.js";
 
 /** The hidden note whose children are the installed plugins. */
@@ -178,33 +179,66 @@ export function getInstalledPlugins(): InstalledPlugin[] {
 
 /**
  * The icon classes that an installed plugin gives to notes of type `plugin` and the given MIME
- * type, if a manifest names one. A note entity reads it for every plugin note it gives an icon to,
- * so the manifests are parsed once and again only after a plugin is installed or changed.
+ * type, if a manifest names one.
  */
 export function getPluginNoteTypeIcon(mime: string) {
+    const icon = getPluginNoteTypes()?.byMime.get(mime)?.icon;
+    return icon ? `bx ${icon}` : undefined;
+}
+
+/**
+ * The extension, without the dot, of the file that holds a note of type `plugin` and the given
+ * MIME type: the first that its manifest lists.
+ */
+export function getPluginNoteTypeExtension(mime: string) {
+    return getPluginNoteTypes()?.byMime.get(mime)?.extensions?.[0];
+}
+
+/**
+ * The MIME type of the plugin note type whose manifest lists the extension of `fileName`. Where
+ * two plugins list the same extension, the plugin note that comes first under `_plugins` wins.
+ */
+export function getPluginNoteTypeOfFile(fileName: string) {
+    const extension = extname(fileName).slice(1).toLowerCase();
+    return extension ? getPluginNoteTypes()?.byExtension.get(extension) : undefined;
+}
+
+/**
+ * The note types of the installed plugins. A note entity reads them for every plugin note it gives
+ * an icon to, so the manifests are parsed once and again only after a plugin is installed or changed.
+ */
+function getPluginNoteTypes() {
     if (!arePluginsEnabled()) {
         return undefined;
     }
 
     const pluginNotes = becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? [];
     const version = pluginNotes.map((note) => `${note.noteId}:${note.blobId}`).join(",");
-    if (noteTypeIcons?.version !== version) {
-        const icons = new Map<string, string>();
+    if (pluginNoteTypes?.version !== version) {
+        const byMime = new Map<string, PluginNoteTypeManifest>();
+        const byExtension = new Map<string, string>();
         for (const note of pluginNotes) {
             try {
-                for (const { mime, icon } of parsePluginManifest(JSON.parse(String(note.getContent()))).noteTypes ?? []) {
-                    if (icon) icons.set(mime, `bx ${icon}`);
+                for (const noteType of parsePluginManifest(JSON.parse(String(note.getContent()))).noteTypes ?? []) {
+                    byMime.set(noteType.mime, noteType);
+                    for (const extension of noteType.extensions ?? []) {
+                        if (!byExtension.has(extension)) byExtension.set(extension, noteType.mime);
+                    }
                 }
             } catch {
                 // The note does not hold a valid manifest, so it is not a plugin.
             }
         }
-        noteTypeIcons = { version, icons };
+        pluginNoteTypes = { version, byMime, byExtension };
     }
-    return noteTypeIcons.icons.get(mime);
+    return pluginNoteTypes;
 }
 
-let noteTypeIcons: { version: string, icons: Map<string, string> } | undefined;
+let pluginNoteTypes: {
+    version: string,
+    byMime: Map<string, PluginNoteTypeManifest>,
+    byExtension: Map<string, string>
+} | undefined;
 
 function getPluginNoteId(pluginId: string) {
     return `_plugin_${pluginId}`;

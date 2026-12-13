@@ -9,6 +9,7 @@
             "mime": "application/vnd.jgraph.mxfile",
             "title": "Draw.io Diagram",
             "icon": "bx-customize",
+            "extensions": [ "drawio", "dio" ],
             "readOnly": true,
             "fullWidth": true
         }
