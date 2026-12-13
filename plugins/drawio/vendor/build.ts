@@ -143,6 +143,14 @@ const THEME = `// Added by Trilium: the colors and the font of Trilium's theme, 
     });
 })();
 `;
+/**
+ * Added to `PreConfig.js`. The sandboxed page cannot use service workers: Firefox rejects
+ * `navigator.serviceWorker.ready`, which `App.main()` waits on outside its `try`. Every use in the
+ * editor first checks `"serviceWorker" in navigator`, so removing the property skips them all.
+ */
+const SERVICE_WORKER = `// Added by Trilium: no service worker, which the sandboxed page cannot register.
+delete Navigator.prototype.serviceWorker;
+`;
 const NOTICE = "TRILIUM-NOTICE.txt";
 const LICENSE = "LICENSE.txt";
 
@@ -171,7 +179,7 @@ if (unmatched.length) {
 }
 
 const files: OutputFile[] = kept.map((entry) => (entry.name === PRE_CONFIG
-    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}\n${THEME}`)
+    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}\n${THEME}\n${SERVICE_WORKER}`)
     : copiedFile(war, entry)));
 files.push(storedFile(LICENSE, readFileSync(join(vendorDir, "LICENSE.txt"), "utf8")));
 files.push(storedFile(NOTICE, notice()));
@@ -277,7 +285,8 @@ function notice() {
         `- removed the translations other than English and ${LANGUAGES.join(", ")};`,
         `- added to ${PRE_CONFIG} the list of those languages, for the Language menu, and a`,
         "  replacement for localStorage, which keeps the settings of the editor in Trilium, and a",
-        "  listener that applies the colors and the font of Trilium's theme, which the plugin posts;",
+        "  listener that applies the colors and the font of Trilium's theme, which the plugin posts,",
+        "  and removed navigator.serviceWorker, which the sandboxed page cannot use;",
         `- added ${LICENSE} and this notice.`,
         ""
     ].join("\n");
