@@ -1,5 +1,6 @@
 import "./RecurrenceEditor.css";
 
+import { RECURRENCE_EXCEPTION_LABEL } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     FREQUENCIES,
     type Frequency,
@@ -10,6 +11,7 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
 import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
 import { formatDateTime } from "../../../utils/formatters";
@@ -20,6 +22,7 @@ import FormCheckbox from "../../react/FormCheckbox";
 import FormSelect from "../../react/FormSelect";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import { useUniqueName } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import { restoreOccurrence } from "./api";
@@ -332,13 +335,18 @@ function YearCountField({ note }: { note: FNote }) {
 }
 
 /**
- * The dates whose occurrence the event skips (`#recurrenceException`), each a chip whose button
- * brings the occurrence back. An exception the note inherits cannot be removed here. Renders
- * nothing while no occurrence is skipped: occurrences are skipped from the event itself.
+ * Lists the dates of `#recurrenceException` as chips that restore their occurrence. An inherited
+ * exception cannot be removed here. Renders nothing while no date is skipped.
  */
 function SkippedDatesField({ note }: { note: FNote }) {
-    // Read for its changes; `readRecurrenceExceptions()` reads every value of the label.
-    useNoteLabel(note, "recurrenceException");
+    // `useNoteLabel()` keeps one value, which two removals in a row leave the same.
+    const [ , setRevision ] = useState(0);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttributeRows().some((attr) => attr.type === "label"
+            && attr.name === RECURRENCE_EXCEPTION_LABEL && attributes.isAffecting(attr, note))) {
+            setRevision((revision) => revision + 1);
+        }
+    });
     const dates = readRecurrenceExceptions(note);
     if (!dates.length) return null;
 

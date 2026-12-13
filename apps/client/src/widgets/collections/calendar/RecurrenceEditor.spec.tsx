@@ -4,8 +4,10 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
+import type { EntityChange } from "../../../server_types";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
+import LoadResults from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
 import { buildNote } from "../../../test/easy-froca";
 import { preloadDropdownPopups } from "../../react/Dropdown";
@@ -114,6 +116,7 @@ describe("RecurrenceEditor's year count", () => {
 
 describe("RecurrenceEditor's skipped dates", () => {
     let container: HTMLElement;
+    let parent: Component;
 
     beforeEach(() => {
         container = document.createElement("div");
@@ -126,8 +129,9 @@ describe("RecurrenceEditor's skipped dates", () => {
     });
 
     function open(note: FNote) {
+        parent = new Component();
         act(() => render(
-            <ParentComponent.Provider value={new Component()}>
+            <ParentComponent.Provider value={parent}>
                 <RecurrenceEditor note={note} />
             </ParentComponent.Provider>,
             container));
@@ -163,6 +167,36 @@ describe("RecurrenceEditor's skipped dates", () => {
         expect(buttons.map((button) => button?.disabled)).toEqual([ true, false, false ]);
         act(() => buttons[1]?.click());
         expect(restore).toHaveBeenCalledWith(note, "2026-12-15");
+    });
+
+    it("drops each restored date from the list, one after the other", async () => {
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-12-01", "#recurrence": "RRULE:FREQ=WEEKLY",
+            "#recurrenceException": [ "2026-12-08", "2026-12-15", "2026-12-22" ]
+        });
+        open(note);
+
+        // Deletes the exception of `date` from Froca, then reports it as `entitiesReloaded` does.
+        async function restore(date: string) {
+            const label = note.getOwnedLabels("recurrenceException")
+                .find(({ value }) => value === date);
+            if (!label) throw new Error(`expected an exception for ${date}`);
+            note.attributes = note.attributes.filter((id) => id !== label.attributeId);
+            delete noteAttributeCache.attributes[note.noteId];
+            const loadResults = new LoadResults([ {
+                entityName: "attributes",
+                entityId: label.attributeId,
+                entity: { ...label.dto, isDeleted: true }
+            } as unknown as EntityChange ]);
+            loadResults.addAttribute(label.attributeId, "other");
+            await act(async () => {
+                await parent.handleEvent("entitiesReloaded", { loadResults });
+            });
+        }
+
+        await restore("2026-12-22");
+        await restore("2026-12-15");
+        expect(chips()).toHaveLength(1);
     });
 
     it("shows nothing for an event that skips no date or does not repeat", () => {

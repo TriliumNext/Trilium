@@ -156,15 +156,9 @@ export function narrowAnchorRect(rect: DOMRect, point: AnchorPoint | null): DOMR
 }
 
 /**
- * Where the popover stands: beside the event's own chip, read back off the grid by the note id the
- * chips are tagged with (see eventDidMount in index.tsx). For a recurring event, the chips of the
- * selected `occurrence` are preferred over those of the rest of the series. An event crossing rows
- * draws a chip per row, so the one under the click is the one pointed at, falling back to the
- * first drawn, and to the bare click point where no chip is on the grid at all. Read afresh on
- * every reposition (see Popover), so the popover follows the chip through scrolls and redraws.
- *
- * A chip too wide to be stood beside — an event spanning the whole week, which is drawn the width
- * of the grid — is narrowed to the click within it (see {@link narrowAnchorRect}).
+ * Returns the rect of the chip the popover points at: a chip of `occurrence` if any, else of the
+ * note; the one under `point`, else the first; `point` itself when no chip is drawn. A chip wider
+ * than the popover is narrowed to `point` by {@link narrowAnchorRect}.
  */
 export function eventAnchorRect(container: HTMLElement | null, noteId: string, occurrence: string | undefined, point: AnchorPoint | null): DOMRect {
     const noteSelector = `[data-event-note-id="${CSS.escape(noteId)}"]`;
