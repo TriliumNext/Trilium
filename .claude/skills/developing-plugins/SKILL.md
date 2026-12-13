@@ -550,11 +550,18 @@ embeds. It comes in one of two forms, which the plugin reads the same way:
   package. `file` is its path in the plugin directory and its name in the package (a relative
   path to a `.zip`, no segment starting with a dot). `trilium-plugin build` adds it, stored
   without compressing it again, and watches it in `dev`; `installPlugin()` keeps it as an
-  attachment of the plugin note (`getPluginFile()` in core), so it syncs with the plugin. The
-  server reads it from the attachment into memory (`yauzl.fromBufferPromise`), and the key of
-  its files is derived from the attachment's blob ID instead of a SHA-256. It is never
-  registered with the resource manager and is `installed` once the attachment is there. The
+  attachment of the plugin note, so it syncs with the plugin. The server reads it through
+  `getPluginFile()` in core into memory (`yauzl.fromBufferPromise`), and the key of its files is
+  derived from the `version` that `getPluginFile()` gives (blob IDs) instead of a SHA-256. It is
+  never registered with the resource manager and is `installed` once the attachment is there. The
   draw.io sample builds its archive reproducibly with `vendor/build.ts` and bundles it.
+- **A file over `PLUGIN_FILE_PART_SIZE` (8 MiB) is stored in parts**, attachments titled
+  `<file>.part<n>of<count>`, as the mobile app pulls no blob over
+  `MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE` (20 MiB) and gets an empty stub instead. The draw.io
+  archive is four. `getPluginFile()` joins them, and its `version` is their blob IDs in order; it
+  returns `null` while a part is missing or a sync stub, so a half-synced archive is never
+  opened. The manifest and the plugin know nothing of it. Scripts are never split, as the client
+  reads each as one attachment by ID: `installPlugin()` refuses a script over the part size.
 - **Downloaded**: too large for the package, fetched by Trilium's resource manager
   (`apps/server/src/services/resources.ts`, the one that downloads the transcription models)
   when the user agrees to. The rest of this section is about this form unless it says otherwise.
@@ -573,7 +580,7 @@ embeds. It comes in one of two forms, which the plugin reads the same way:
   the plugin notes are unchanged.
 - **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>` streams one
   file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
-  archive kept open). `key` changes with the archive (its SHA-256, or the blob of a bundled
+  archive kept open). `key` changes with the archive (its SHA-256, or the blobs of a bundled
   one), so the answer is cached for good (see
   "Sandboxed plugins" for what else it is). There is no directory index: ask for `index.html`
   by name.

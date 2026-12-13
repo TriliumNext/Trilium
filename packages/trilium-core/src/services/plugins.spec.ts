@@ -1,4 +1,4 @@
-import type { InstalledPlugin } from "@triliumnext/commons";
+import { type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE } from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -9,7 +9,8 @@ import { getContext } from "./context.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import { getPlatform } from "./platform.js";
 import noteService from "./notes.js";
-import { getPluginFile, getPluginNoteTypeIcon, installPlugin } from "./plugins.js";
+import { getPluginFile, getPluginNoteTypeIcon, installPlugin, PLUGIN_FILE_PART_SIZE } from "./plugins.js";
+import { getSql } from "./sql/index.js";
 
 function buildPackage(manifest: object | null, files: Record<string, string>) {
     return zipSync({
@@ -109,13 +110,62 @@ describe("plugins", () => {
         await getContext().init(() => installPlugin(pluginPackage));
 
         const file = getPluginFile("file_plugin", "vendor/dist/editor.zip");
-        expect(file?.mime).toBe("application/zip");
+        const attachment = becca.getNoteOrThrow("_plugin_file_plugin").getAttachmentByTitle("vendor/dist/editor.zip");
+        expect(attachment?.mime).toBe("application/zip");
+        expect(file?.version).toBe(attachment?.blobId);
         expect([ ...(file?.getContent() ?? []) ]).toEqual([ ...archive ]);
         expect(getPluginFile("file_plugin", "missing.zip")).toBeNull();
         expect(getPluginFile("other_plugin", "vendor/dist/editor.zip")).toBeNull();
 
         config.Security.pluginsEnabled = false;
         expect(getPluginFile("file_plugin", "vendor/dist/editor.zip")).toBeNull();
+    });
+
+    it("splits a file over the part size into parts that mobile syncs, and joins them back", async () => {
+        const file = "vendor/dist/editor.zip";
+        const archive = Uint8Array.from({ length: 2 * PLUGIN_FILE_PART_SIZE + 3 }, (_, i) => i % 251);
+        const install = (content: Uint8Array) => getContext().init(() => installPlugin(zipSync({
+            "manifest.json": strToU8(JSON.stringify({ ...MANIFEST, id: "split_plugin" })),
+            "index.js": strToU8(""),
+            [file]: [ content, { level: 0 } ]
+        })));
+        const note = () => becca.getNoteOrThrow("_plugin_split_plugin");
+        await install(archive);
+
+        const parts = note().getAttachments().filter((attachment) => attachment.title !== "index.js");
+        expect(parts.map((part) => part.title).sort()).toEqual([ 1, 2, 3 ].map((n) => `${file}.part${n}of3`));
+        for (const part of parts) {
+            expect(part.contentLength).toBeLessThanOrEqual(MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE);
+        }
+        const joined = getPluginFile("split_plugin", file);
+        const content = joined?.getContent() ?? new Uint8Array();
+        expect(content.length).toBe(archive.length);
+        expect(content.findIndex((byte, i) => byte !== archive[i])).toBe(-1);
+
+        // A part that has not synced, or that synced as a stub, leaves the file missing.
+        const second = note().getAttachmentByTitle(`${file}.part2of3`);
+        getSql().execute("UPDATE blobs SET content = '' WHERE blobId = ?", [ second?.blobId ?? "" ]);
+        expect(getPluginFile("split_plugin", file)).toBeNull();
+        getContext().init(() => second?.markAsDeleted());
+        expect(getPluginFile("split_plugin", file)).toBeNull();
+
+        await install(archive.map((byte) => 250 - byte));
+        expect(getPluginFile("split_plugin", file)?.version).not.toBe(joined?.version);
+
+        // A file that fits again replaces its parts.
+        await install(archive.subarray(0, 10));
+        expect(note().getAttachments().map((attachment) => attachment.title).sort()).toEqual([ "index.js", file ]);
+        expect(getPluginFile("split_plugin", file)?.getContent().length).toBe(10);
+    });
+
+    it("refuses a script over the part size, which the client reads as one attachment", async () => {
+        const script = new Uint8Array(PLUGIN_FILE_PART_SIZE + 1).fill(0x20);
+        const pluginPackage = zipSync({
+            "manifest.json": strToU8(JSON.stringify({ ...MANIFEST, id: "huge_script" })),
+            "index.js": [ script, { level: 0 } ]
+        });
+        await expect(getContext().init(() => installPlugin(pluginPackage))).rejects.toThrow("'index.js'");
+        expect(becca.getNote("_plugin_huge_script")).toBeNull();
     });
 
     it("gives a plugin note the icon of its plugin's manifest, also after the plugin changes", async () => {
