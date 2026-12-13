@@ -11,7 +11,8 @@ import LoadResults from "../services/load_results";
 import server from "../services/server";
 import { ParentComponent } from "../widgets/react/react_utils";
 import type { TypeWidgetProps } from "../widgets/type_widgets/type_widget";
-import { PluginNoteContext, usePluginOptions } from "./plugin_host";
+import utils from "../services/utils";
+import { downloadPluginFile, MAX_PLUGIN_DOWNLOAD_SIZE, PluginNoteContext, usePluginOptions } from "./plugin_host";
 
 const container = document.createElement("div");
 document.body.appendChild(container);
@@ -116,5 +117,34 @@ describe("usePluginOptions", () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         await expect(show("synced", "application/x-unknown"))
             .rejects.toThrow("No installed plugin displays this note.");
+    });
+});
+
+describe("downloadPluginFile", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("saves a file only for a plugin with the permission, under a plain file name", async () => {
+        const triggerDownload = vi.spyOn(utils, "triggerDownload").mockImplementation(() => {});
+        const allowed = { id: "drawio", name: "Draw.io", version: "1", apiVersion: 1, permissions: [ "downloads" as const ] };
+
+        await expect(downloadPluginFile({ ...allowed, permissions: undefined }, { name: "a.txt", mime: "text/plain", data: "a" }))
+            .rejects.toThrow("the permission 'downloads'");
+        expect(triggerDownload).not.toHaveBeenCalled();
+
+        await downloadPluginFile(allowed, { name: "Diagram.png", mime: "image/png", data: new Blob([ "png" ]) });
+        expect(triggerDownload).toHaveBeenLastCalledWith("Diagram.png", "data:image/png;base64,cG5n");
+
+        // A path, characters that no file name holds and an unknown type are left out.
+        await downloadPluginFile(allowed, { name: "../../.ssh/<id>.txt", mime: "Text/HTML; x", data: "hi" });
+        expect(triggerDownload).toHaveBeenLastCalledWith("id.txt", "data:application/octet-stream;base64,aGk=");
+        for (const name of [ "", "...", 3 ]) {
+            await downloadPluginFile(allowed, { name, mime: "text/plain", data: "" } as never);
+            expect(triggerDownload.mock.lastCall?.[0]).toBe("download");
+        }
+
+        await expect(downloadPluginFile(allowed, { name: "a", mime: "text/plain", data: 5 } as never)).rejects.toThrow("Blob or a string");
+        const tooLarge = new Blob([ new Uint8Array(MAX_PLUGIN_DOWNLOAD_SIZE + 1) ]);
+        await expect(downloadPluginFile(allowed, { name: "big.bin", mime: "application/octet-stream", data: tooLarge })).rejects.toThrow("at most");
+        expect(triggerDownload).toHaveBeenCalledTimes(5);
     });
 });

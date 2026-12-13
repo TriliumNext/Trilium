@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-    getPluginManifestWarnings, getPluginResourceId, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
+    getPluginManifestWarnings, getPluginResourceId, hasPluginPermission, getPluginScriptFile, getPluginScriptSources, isBundledResource, parsePluginManifest, PLUGIN_API_VERSION, PLUGIN_ICON_PATTERN, PLUGIN_PERMISSIONS, PLUGIN_ID_PATTERN, PLUGIN_MIME_PATTERN,
     PLUGIN_RESOURCE_FILE_PATTERN, PLUGIN_RESOURCE_ID_PATTERN, PLUGIN_SCRIPT_PATTERN, PLUGIN_SHA256_PATTERN, PLUGIN_URL_PATTERN
 } from "./plugin_manifest.js";
 
@@ -142,11 +142,25 @@ describe("parsePluginManifest", () => {
         expect(parse([ { ...bundled, url: resource.url } ])).toThrow("not both");
     });
 
+    it("validates the permissions", () => {
+        const manifest = parsePluginManifest({ ...valid, permissions: [ "downloads" ] });
+        expect(manifest.permissions).toEqual([ "downloads" ]);
+        expect(hasPluginPermission(manifest, "downloads")).toBe(true);
+        expect(hasPluginPermission(parsePluginManifest(valid), "downloads")).toBe(false);
+        expect(hasPluginPermission(parsePluginManifest({ ...valid, permissions: [] }), "downloads")).toBe(false);
+
+        const parse = (permissions: unknown) => () => parsePluginManifest({ ...valid, permissions });
+        expect(parse("downloads")).toThrow("'permissions'");
+        expect(parse([ "network" ])).toThrow("'network', which this version of Trilium does not know");
+        expect(parse([ 1 ])).toThrow("'1'");
+        expect(parse([ "downloads", "downloads" ])).toThrow("more than once");
+    });
+
     it("agrees with the JSON schema of the plugin SDK", () => {
         const schema = JSON.parse(readFileSync(join(__dirname, "../../../plugin-sdk/manifest.schema.json"), "utf8"));
 
         expect([ ...schema.required ].sort()).toEqual(Object.keys(valid).sort());
-        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", ...Object.keys(valid) ].sort());
+        expect(Object.keys(schema.properties).sort()).toEqual([ "$schema", "noteTypes", "resources", "permissions", ...Object.keys(valid) ].sort());
         const noteType = schema.properties.noteTypes.items;
         expect(noteType.required).toEqual([ "mime", "title" ]);
         expect(Object.keys(noteType.properties)).toEqual([ "mime", "title", "icon", "printable", "readOnly", "fullWidth", "editor", "highlight", "print" ]);
@@ -165,6 +179,7 @@ describe("parsePluginManifest", () => {
         expect(resourceSchema.properties.sha256.pattern).toBe(PLUGIN_SHA256_PATTERN.source);
         expect(resourceSchema.properties.url.pattern).toBe(PLUGIN_URL_PATTERN.source);
         expect(resourceSchema.properties.homepage.pattern).toBe(PLUGIN_URL_PATTERN.source);
+        expect(schema.properties.permissions.items.enum).toEqual([ ...PLUGIN_PERMISSIONS ]);
         expect(schema.properties.id.pattern).toBe(PLUGIN_ID_PATTERN.source);
         expect(schema.properties.apiVersion.const).toBe(PLUGIN_API_VERSION);
         expect(parsePluginManifest({ $schema: "./manifest.schema.json", ...valid })).toEqual(valid);
