@@ -701,7 +701,10 @@
     "system-in-progress": "進行中",
     "system-close": "閉じる",
     "system-test-title": "テスト通知",
-    "system-test-description": "Triliumの アラートはこのように表示されます。"
+    "system-test-description": "Triliumの アラートはこのように表示されます。",
+    "software-update-title": "Trilium {{version}} が利用可能です",
+    "software-update-release-notes": "リリースノートを表示",
+    "software-update-skip": "このバージョンをスキップ"
   },
   "keyring": {
     "locked-title": "保存されたシークレットを使用できません",
