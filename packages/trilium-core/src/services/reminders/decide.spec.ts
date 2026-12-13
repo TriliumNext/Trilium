@@ -229,6 +229,16 @@ describe("a card of an occurrence that the rule now skips", () => {
             card: live, wasFound: true, removedBy: "local" })).stays)
             .toEqual({ card: live, isVouched: true });
     });
+
+    it("gives way to a newer occurrence that comes due while it is held", () => {
+        const decision = decide(facts({ schedule: due(NEXT, NEXT_DUE), exceptions: [ "2026-12-14" ],
+            card: live, wasFound: true, removedBy: "sync", heldSinceMs: NOW, nowMs: NEXT_DUE }));
+        expect(decision.writes).toEqual([ expect.objectContaining({
+            kind: "raise", raisedAtMs: NEXT_DUE, replaces: live,
+            tag: expect.objectContaining({ form: "due", occurrence: NEXT })
+        }) ]);
+        expect(decision.stays).toEqual({ card: null, isVouched: true });
+    });
 });
 
 describe("no reminder gives the ID", () => {

@@ -199,13 +199,12 @@ function decideWithReminder(
 ): CommitDecision {
     const { answer, card, capacity, nowMs } = facts;
     const isCovered = !!live && !!answer && isCardCovered(answer, live);
-    // A skipped occurrence leaves the key as it is, so its card is taken away here rather than by
-    // the reminder going. Nothing can be raised meanwhile: the card is newer than any occurrence
-    // before it.
-    if (live && !isCovered && isSkipped(reminder, live)) {
+    const raise = findRaise(facts, reminder);
+    // A skipped occurrence keeps the key, so its card is taken away here. A newer occurrence that
+    // is due replaces the card through `raise` instead.
+    if (live && !isCovered && !raise && isSkipped(reminder, live)) {
         return decideTakenAwayCard(facts, live, []);
     }
-    const raise = findRaise(facts, reminder);
     const writes: CommitWrite[] = [];
 
     let blocked: CommitBlock | null = null;
