@@ -160,8 +160,10 @@ function withRuleEnd(rule: string, end: string) {
 
 /** The readers of a note's labels in the order of the walk, or Becca's for a note it skips. */
 function readersOf(note: BNote) {
-    const list = walkNoteAttributes(note.noteId)?.map(({ attribute }) => attribute)
-        ?? note.getAttributes();
+    const walked = walkNoteAttributes(note.noteId);
+    /* v8 ignore next 2 -- the walk skips only a group of templates past its limits */
+    const list = walked
+        ? walked.map(({ attribute }) => attribute) : note.getAttributes();
     return {
         read: createLabelReader(list),
         readInherited: createLabelReader(list.filter(({ noteId }) => noteId !== note.noteId))
@@ -172,6 +174,7 @@ function readersOf(note: BNote) {
 function writeLabels(note: BNote, writes: { name: string; value: string | null }[]) {
     for (const { name, value } of writes) {
         const owned = note.getOwnedLabels(name).sort(byPositionAndId);
+        /* v8 ignore next 5 -- `moveEventDates()` keeps every date part that the series has */
         if (value === null) {
             for (const label of owned) {
                 label.markAsDeleted();

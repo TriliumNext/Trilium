@@ -50,5 +50,7 @@ describe("planSeriesSplit", () => {
             .toEqual({ fault: "not-an-occurrence" });
         expect(planSeriesSplit(dates("2026-12-01"), "RRULE:FREQ=WEEKLY", "2026-12-02"))
             .toEqual({ fault: "not-an-occurrence" });
+        expect(planSeriesSplit(dates("2026-12-01"), daily, "2026-02-30"))
+            .toEqual({ fault: "not-an-occurrence" });
     });
 });

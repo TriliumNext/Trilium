@@ -62,11 +62,32 @@ describe("Calendar API (core)", () => {
         expect(part.getOwnedLabel("location")?.isInheritable).toBe(true);
     });
 
+    it("writes the rule as the parts' own when the series inherits it", async () => {
+        const calendar = await createTextNote(api, { title: "Calendar" });
+        const group = await createTextNote(api, { parentNoteId: calendar.noteId, title: "Group" });
+        const series = await createTextNote(api, { parentNoteId: group.noteId, title: "Daily" });
+        await addLabel(group.noteId, "recurrence", "RRULE:FREQ=DAILY", true);
+        await addLabel(series.noteId, "startDate", "2026-12-01");
+
+        const res = await api.post<{ note: { noteId: string } }>(
+            `/api/notes/${series.noteId}/calendar/split-series`,
+            { body: { occurrence: "2026-12-05", parentNoteId: group.noteId } });
+        expect(res.status).toBe(200);
+        const ownRule = (noteId: string) =>
+            becca.getNoteOrThrow(noteId).getOwnedLabelValue("recurrence");
+        expect([ ownRule(series.noteId), ownRule(res.body.note.noteId) ])
+            .toEqual([ "RRULE:FREQ=DAILY;UNTIL=20261204T235959", "RRULE:FREQ=DAILY" ]);
+    });
+
     it("answers 400 without writing anything for a date that cannot split the series", async () => {
         const calendar = await createTextNote(api, { title: "Calendar" });
         const series = await createTextNote(api, { parentNoteId: calendar.noteId, title: "Once" });
         await addLabel(series.noteId, "startDate", "2026-12-01");
         await addLabel(series.noteId, "recurrence", "RRULE:FREQ=DAILY");
+        const undated = await createTextNote(api, {
+            parentNoteId: calendar.noteId, title: "Undated"
+        });
+        await addLabel(undated.noteId, "recurrence", "RRULE:FREQ=DAILY");
 
         const url = `/api/notes/${series.noteId}/calendar/split-series`;
         const first = await api.post(url,
@@ -74,9 +95,12 @@ describe("Calendar API (core)", () => {
         const foreignParent = await api.post(url,
             { body: { occurrence: "2026-12-03", parentNoteId: "root" } });
         const missingParent = await api.post(url, { body: { occurrence: "2026-12-03" } });
-        expect([ first.status, foreignParent.status, missingParent.status ])
-            .toEqual([ 400, 400, 400 ]);
-        expect(becca.getNoteOrThrow(calendar.noteId).getChildNotes()).toHaveLength(1);
+        const noBody = await api.post(url);
+        const noStart = await api.post(`/api/notes/${undated.noteId}/calendar/split-series`,
+            { body: { occurrence: "2026-12-03", parentNoteId: calendar.noteId } });
+        expect([ first, foreignParent, missingParent, noBody, noStart ].map(({ status }) => status))
+            .toEqual([ 400, 400, 400, 400, 400 ]);
+        expect(becca.getNoteOrThrow(calendar.noteId).getChildNotes()).toHaveLength(2);
         expect(becca.getNoteOrThrow(series.noteId).getLabelValue("recurrence"))
             .toBe("RRULE:FREQ=DAILY");
     });
