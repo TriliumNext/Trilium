@@ -46,7 +46,9 @@ import { ParentComponent } from "../../react/react_utils";
 import { offeredTemplateIds, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ViewModeProps } from "../interface";
 import type { PromotedAttributeSetting } from "../promoted_attributes";
-import { type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, newEvent } from "./api";
+import {
+    type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, moveOccurrence, newEvent
+} from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
 import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
@@ -673,6 +675,16 @@ function useEditing(note: FNote, isEditable: boolean, isCalendarRoot: boolean, c
         const { startTime, endTime } = parseStartEndTimeFromEvent(e.event);
         const note = await froca.getNote(e.event.extendedProps.noteId);
         if (!note) return;
+
+        // FullCalendar moves every occurrence of a recurring event with the one dragged, so the
+        // grid is put back and only that occurrence moves out of the series.
+        const occurrence = occurrenceKey(e.oldEvent);
+        if (occurrence) {
+            e.revert();
+            await moveOccurrence(note, occurrence, { startDate, endDate, startTime, endTime },
+                componentId);
+            return;
+        }
         changeEvent(note, { startDate, endDate, startTime, endTime, componentId });
     }, [ componentId ]);
 

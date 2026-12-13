@@ -43,7 +43,7 @@ After creating the event, it will show up on the calendar. To edit the content o
     ![](3_Calendar_image.png)
 *   Left clicking the event will open a dedicated popup to quickly configure the event or edit its note content.
 *   Right click will offer more options including opening the note in a new split or window.
-*   Drag and drop an event on the calendar to move it to another day.
+*   Drag and drop an event on the calendar to move it to another day. For a repeating event, this moves only the occurrence that is dragged (see [Moving an occurrence](#moving-an-occurrence)).
 *   The length of an event can be changed by placing the mouse to the right edge of the event and dragging the mouse around.
 
 On a [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) calendar, events can't be dragged, resized or created, their context menu only offers the places to open them in, and the button to pin the current date is hidden. Switching between the month, week and day views still works, but the choice isn't saved.
@@ -235,15 +235,23 @@ Clicking one occurrence of a repeating event selects that occurrence, and the ot
 To leave out one date of a repeating event, such as a meeting that is canceled on a holiday:
 
 1.  Click the occurrence in the calendar.
-2.  Click the button of the popup and select _Skip occurrence_.
+2.  Click the <span class="tn-icon bx bx-trash"></span> button of the popup and select _Skip occurrence_.
 
 You can also right-click the occurrence and select _Skip occurrence_. The other button of the menu, _Remove series from calendar..._, removes the whole event, as the button does for an event that does not repeat.
 
 A skipped occurrence is also skipped by the [reminders](../Basic%20Concepts%20and%20Features/Notifications/Reminders.md) of the event. If its reminder is already shown, the notification is withdrawn.
 
-The skipped dates are listed under _Skipped dates_ in the _Repeats_ dropdown. To bring an occurrence back, click the button of its date. A date that the event inherits, for example from a template, cannot be removed there.
+The skipped dates are listed under _Skipped dates_ in the _Repeats_ dropdown. To bring an occurrence back, click the <span class="tn-icon bx bx-x"></span> button of its date. A date that the event inherits, for example from a template, cannot be removed there.
 
 Each skipped date is stored as a `#recurrenceException` label, such as `#recurrenceException=2026-12-25`, so you can also add or remove them in the attributes of the note. A skipped occurrence still counts towards the number of times of a rule that ends after a number of times.
+
+### Moving an occurrence
+
+Dragging an occurrence of a repeating event to another day or time, or resizing it, moves only that occurrence. The occurrence becomes a note of its own, created as a child of the event's note, with the same title and the attributes that the event's note has for itself, such as its color and its reminder. The series then skips the original date, as _Skip occurrence_ does.
+
+The moved occurrence is an ordinary event: dragging it again moves only it, and it doesn't repeat. Its content starts empty, and later changes to the title or the attributes of the series don't reach it. To bring the occurrence back into the series, delete its note and restore the date under _Skipped dates_.
+
+Because the moved occurrence is a child of the event's note, it doesn't show when the calendar's _Maximum nesting depth_ stops at the event's level, for example `0` for an event that is a child note of the calendar.
 
 ### Custom recurrence using a subset of RRULE
 
