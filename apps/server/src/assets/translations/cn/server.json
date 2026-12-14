@@ -701,7 +701,10 @@
     "system-in-progress": "进行中",
     "system-close": "关闭",
     "system-test-title": "测试通知",
-    "system-test-description": "Trilium 的提示就是这样显示的。"
+    "system-test-description": "Trilium 的提示就是这样显示的。",
+    "software-update-title": "Trilium {{version}} 已可用",
+    "software-update-release-notes": "查看发布说明",
+    "software-update-skip": "跳过此版本"
   },
   "keyring": {
     "locked-title": "已存储的机密无法使用",
