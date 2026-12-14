@@ -8,8 +8,10 @@
 
 import { toLanguageTag } from "@triliumnext/commons/src/lib/i18n.js";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
-import type { PluginOptionScope, PluginOptionValues } from "@triliumnext/commons";
-import { getPluginResourceId, isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import type { PluginManifest, PluginOptionScope, PluginOptionValues } from "@triliumnext/commons";
+import {
+    getPluginResourceId, hasPluginPermission, isBundledResource, PLUGIN_MIME_PATTERN
+} from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { parsePluginOptionName } from "@triliumnext/commons/src/lib/plugin_options.js";
 import type * as ui from "@triliumnext/commons/src/lib/plugin_ui.js";
 import { createContext } from "preact";
@@ -18,6 +20,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "p
 import { getCurrentLanguage } from "../services/i18n.js";
 import { getNoteImageUrl } from "../services/image_urls.js";
 import server from "../services/server.js";
+import utils from "../services/utils.js";
 import { useEditorSpacedUpdate } from "../widgets/react/hooks/editor.js";
 import { useTriliumEvent } from "../widgets/react/hooks/events.js";
 import { useEffectiveReadOnly } from "../widgets/react/hooks/note_context.js";
@@ -210,4 +213,49 @@ export function useNotePreview(): ui.NotePreview {
     });
 
     return preview;
+}
+
+/** The largest file that a plugin can hand to {@link downloadPluginFile}, in bytes. */
+export const MAX_PLUGIN_DOWNLOAD_SIZE = 100 * 1024 * 1024;
+
+/**
+ * Saves a file that the frame of a plugin handed over, as the frame is sandboxed without
+ * downloads. The file goes through a `data:` URL, as the click that asked for it happened in the
+ * frame and leaves the page no user activation, without which a `blob:` download is blocked.
+ *
+ * @throws when the manifest does not ask for the `downloads` permission, or the file is invalid.
+ */
+export async function downloadPluginFile(manifest: PluginManifest, file: ui.DownloadedFile) {
+    if (!hasPluginPermission(manifest, "downloads")) {
+        throw new Error(`The plugin '${manifest.id}' cannot save files, as its manifest does not ask for the permission 'downloads'.`);
+    }
+
+    const { name, mime, data } = (file ?? {}) as Partial<ui.DownloadedFile>;
+    if (typeof data !== "string" && !(data instanceof Blob)) {
+        throw new Error("A file to save needs its data as a Blob or a string.");
+    }
+    const type = typeof mime === "string" && PLUGIN_MIME_PATTERN.test(mime) ? mime : "application/octet-stream";
+    const blob = new Blob([ data ], { type });
+    if (blob.size > MAX_PLUGIN_DOWNLOAD_SIZE) {
+        throw new Error(`A file that a plugin saves can have at most ${MAX_PLUGIN_DOWNLOAD_SIZE} bytes.`);
+    }
+
+    utils.triggerDownload(getDownloadName(name), await readAsDataUrl(blob));
+}
+
+/** The last part of a file name that a plugin gave, without the characters that no file name holds. */
+function getDownloadName(name: unknown) {
+    const lastPart = typeof name === "string" ? name.split(/[\\/]/).pop() ?? "" : "";
+    // eslint-disable-next-line no-control-regex
+    const cleaned = lastPart.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, "").trim().slice(0, 200);
+    return cleaned.replace(/^\.+/, "") || "download";
+}
+
+function readAsDataUrl(blob: Blob) {
+    return new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error ?? new Error("The file could not be read."));
+        reader.readAsDataURL(blob);
+    });
 }

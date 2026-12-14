@@ -6,6 +6,7 @@ import { Autoformat, AutoLink, BlockQuote, BlockToolbar, Bold, CKFinderUploadAda
 import type { Plugin } from "ckeditor5";
 import AdaptiveColors from "./plugins/adaptive_colors.js";
 import ChildNotePlugin from "./plugins/child_note.js";
+import ClipboardPasteTarget from "./plugins/clipboard_paste_target.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
 import UploadimagePlugin from "./plugins/uploadimage.js";
 import ItalicAsEmPlugin from "./plugins/italic_as_em.js";
@@ -218,7 +219,7 @@ const EXTERNAL_PLUGINS: typeof Plugin[] = [
  * The minimal set of plugins required for the editor to work. This is used both in normal text editors (floating or fixed toolbar) and in the attribute editor.
  */
 export const CORE_PLUGINS: typeof Plugin[] = [
-    Clipboard, Enter, SelectAll,
+    Clipboard, ClipboardPasteTarget, Enter, SelectAll,
     ShiftEnter, Typing, Undo,
 	Paragraph,
 

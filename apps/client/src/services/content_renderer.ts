@@ -756,8 +756,11 @@ function getContentEditor(
 
 /** Whether a plugin note has the picture that its plugin drew of it, which only some plugin note types save. */
 async function hasPluginPicture(note: FNote) {
-    const attachments = await note.getAttachments();
-    return attachments.some((attachment) => attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
+    return (await note.getAttachments()).some(isPluginPicture);
+}
+
+function isPluginPicture(attachment: FAttachment) {
+    return attachment.title === NOTE_TYPE_IMAGE_ATTACHMENTS.plugin;
 }
 
 async function renderImage(entity: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
@@ -1408,7 +1411,7 @@ async function showRenderError($content: JQuery<HTMLElement>, error: unknown, no
 
 /**
  * The box size a new embed of `entity` starts with: Compact when the embed shows no preview of
- * it and for audio, Full for code and Resizable for the rest.
+ * it and for audio, Full for code and the picture of a plugin note, and Resizable for the rest.
  */
 export function getEmbedBoxSize(entity: FNote | FAttachment): BoxSize {
     return getBoxSize(getContentType(entity), hasRenderedPreview(entity));
@@ -1443,9 +1446,20 @@ export function getEmbedContentInfo(entity: FNote | FAttachment) {
  */
 export function hasRenderedPreview(entity: FNote | FAttachment) {
     const type = getContentType(entity);
-    return type === "webView"
-        ? entity instanceof FNote && entity.hasLabel("webViewSrc")
-        : PREVIEWED_TYPES.has(type);
+    if (type === "webView") return entity instanceof FNote && entity.hasLabel("webViewSrc");
+    if (type === "plugin") {
+        return entity instanceof FNote && !!entity.attachments?.some(isPluginPicture);
+    }
+    return PREVIEWED_TYPES.has(type);
+}
+
+/**
+ * Loads what the box defaults of `entity` read besides the note itself: the attachments of a
+ * plugin note, which hold the picture its plugin saved. Call it before `getEmbedBoxDefaults()`
+ * and the other box helpers, which only read the cache.
+ */
+export async function loadEmbedBoxInputs(entity: FNote | FAttachment) {
+    if (entity instanceof FNote && entity.type === "plugin") await entity.getAttachments();
 }
 
 /** How a new embed of a file being uploaded starts, from the attachment it becomes. */
@@ -1461,7 +1475,7 @@ function getBoxDefaults(type: string, hasPreview: boolean): EmbedBoxDefaults {
 
 function getBoxSize(type: string, hasPreview: boolean): BoxSize {
     if (!hasPreview || hasCompactContent(type)) return "compact";
-    if (type === "code") return "full";
+    if (type === "code" || type === "plugin") return "full";
     return "resizable";
 }
 

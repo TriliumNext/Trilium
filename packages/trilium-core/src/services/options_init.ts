@@ -253,6 +253,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "downloadImagesAutomatically", value: "true", isSynced: true },
     { name: "highlightsList", value: '["underline","color","bgColor"]', isSynced: true },
     { name: "checkForUpdates", value: "true", isSynced: true },
+    { name: "skippedSoftwareUpdateVersion", value: "", isSynced: true },
     { name: "disableTray", value: "false", isSynced: false },
     { name: "closeToTray", value: "false", isSynced: false },
     { name: "launchOnStartup", value: "false", isSynced: false },

@@ -67,6 +67,11 @@ async function buildContextMenu() {
     return contextMenu;
 }
 
+/** Resolves after the tasks queued so far, as the check `onFramePress()` makes after a blur. */
+function nextTask() {
+    return new Promise((resolve) => setTimeout(resolve));
+}
+
 const items = [ { title: "Add a marker at this location", handler: () => {} } ];
 const builtMenus: (typeof import("./context_menu"))["default"][] = [];
 
@@ -1800,12 +1805,22 @@ describe("contextMenu", () => {
             await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
             const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
             window.dispatchEvent(new Event("blur"));
+            await nextTask();
+            expect(contextMenu.isShown).toBe(false);
+
+            // Firefox fires the blur before the frame becomes the active element.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            activeElement.mockReturnValue(frame);
+            await nextTask();
             expect(contextMenu.isShown).toBe(false);
 
             // Leaving the app, the focus stays on what had it.
             activeElement.mockReturnValue(document.body);
             await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
             window.dispatchEvent(new Event("blur"));
+            await nextTask();
             expect(contextMenu.isShown).toBe(true);
 
             activeElement.mockRestore();

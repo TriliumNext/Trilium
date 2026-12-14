@@ -27,7 +27,9 @@ const STATE: FrameState = {
     preview: { status: "checking" },
     resources: { soundfont: { status: "missing", url: "http://trilium.test/soundfont/", size: 2048 } },
     options: {},
-    themeVariables: "--main-text-color: red;"
+    themeVariables: "--main-text-color: red;",
+    themeColors: { background: "rgb(255, 255, 255)", text: "rgb(0, 0, 0)" } as FrameState["themeColors"],
+    themeFont: { family: "Inter, sans-serif", size: "14px", faces: [] }
 };
 
 const ports: MessagePort[] = [];
@@ -78,12 +80,12 @@ describe("plugin frame", () => {
         const revokeObjectURL = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
         const onClick = vi.fn();
         function Sheet() {
-            const { useNote, useColorScheme, useLanguage, useNotePreview, Button, ImageViewer } = ui();
+            const { useNote, useColorScheme, useLanguage, useNotePreview, useThemeColors, Button, ImageViewer } = ui();
             const note = useNote();
             const preview = useNotePreview();
             return (
                 <div class="sheet">
-                    {note.title}|{useColorScheme()}|{useLanguage()}|{preview.status}
+                    {note.title}|{useColorScheme()}|{useLanguage()}|{useThemeColors().background}|{preview.status}
                     {preview.url && <ImageViewer src={preview.url} alt="Preview" />}
                     <Button text="Play" primary onClick={onClick} />
                     <Button text="Stop" disabled onClick={onClick} />
@@ -91,7 +93,7 @@ describe("plugin frame", () => {
             );
         }
         const { send } = startFrame(Sheet);
-        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Sheet|light|en|checking"));
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Sheet|light|en|rgb(255, 255, 255)|checking"));
         expect(document.documentElement.style.colorScheme).toBe("light");
         const themeStyle = [ ...document.head.querySelectorAll("style") ].at(-1);
         expect(themeStyle?.textContent).toBe(":root { --main-text-color: red; }");
@@ -106,9 +108,9 @@ describe("plugin frame", () => {
         const picture = new Blob([ "<svg/>" ], { type: "image/svg+xml" });
         send({ type: "state", state: {
             note: { ...STATE.note, title: "Renamed" }, colorScheme: "dark", language: "de",
-            preview: { status: "saved", picture }
+            themeColors: { ...STATE.themeColors, background: "rgb(36, 36, 36)" }, preview: { status: "saved", picture }
         } });
-        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Renamed|dark|de|saved"));
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toContain("Renamed|dark|de|rgb(36, 36, 36)|saved"));
         // The picture arrives as a structured clone of the Blob.
         expect(createObjectURL).toHaveBeenCalledOnce();
         expect(document.querySelector<HTMLImageElement>("img.tn-image-viewer")?.getAttribute("src")).toBe("blob:first");
@@ -120,6 +122,41 @@ describe("plugin frame", () => {
         expect(revokeObjectURL).toHaveBeenCalledWith("blob:first");
         expect(document.querySelector("img")).toBeNull();
         expect(themeStyle?.textContent).toBe(":root {  }");
+    });
+
+    it("registers the files of the font of the app in its document, and gives the font to the note type", async () => {
+        const registered = new Set<{ family: string, descriptors: object }>();
+        vi.stubGlobal("FontFace", class {
+            constructor(public family: string, public source: ArrayBuffer, public descriptors: object) {}
+            load() {
+                return this.family === "Broken" ? Promise.reject(new Error("Failed to decode")) : Promise.resolve(this);
+            }
+        });
+        Object.defineProperty(document, "fonts", {
+            configurable: true,
+            value: { add: (face: never) => registered.add(face), delete: (face: never) => registered.delete(face) }
+        });
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const file = new Blob([ new Uint8Array([ 1 ]) ]);
+        function Sheet() {
+            return <div class="sheet">{ui().useThemeFont().family}</div>;
+        }
+        startFrame(Sheet, { state: { themeFont: {
+            family: "Inter, sans-serif", size: "14px",
+            faces: [ { family: "Inter", data: file, weight: "100 900" }, { family: "Broken", data: file } ]
+        } } });
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toBe("Inter, sans-serif"));
+        // A file that does not load is left out.
+        await vi.waitFor(() => expect([ ...registered ]).toMatchObject([ { family: "Inter", descriptors: { weight: "100 900" } } ]));
+        const [ inter ] = registered;
+
+        // A new font replaces the faces of the one before. It comes with a new start of the frame, as
+        // happy-dom clones a Blob over a port as a plain object, where a browser keeps it a Blob.
+        startFrame(Sheet, { state: { themeFont: { family: "\"trilium-font-n1\"", size: "14px", faces: [ { family: "trilium-font-n1", data: file } ] } } });
+        await vi.waitFor(() => expect(document.querySelector(".sheet")?.textContent).toBe("\"trilium-font-n1\""));
+        await vi.waitFor(() => expect([ ...registered ].map(({ family }) => family)).toEqual([ "trilium-font-n1" ]));
+        expect(registered.has(inter)).toBe(false);
+        vi.unstubAllGlobals();
     });
 
     it("shows the note type the failure of one note only, and renders it again for the next", async () => {
@@ -163,6 +200,34 @@ describe("plugin frame", () => {
         await vi.waitFor(() => expect(ofType("drawn")).toEqual([ { type: "drawn", id: 2, picture: "<svg>second</svg>" } ]));
         expect(ofType("content")).toEqual([ { type: "content", id: 1, toSave: { content: "second" } } ]);
         expect(renderSvg.first).not.toHaveBeenCalled();
+    });
+
+    it("asks the page for the loading spinner while any component of the plugin is loading", async () => {
+        function Loading({ isLoading }: { isLoading: boolean }) {
+            ui().useLoadingSpinner(isLoading);
+            return null;
+        }
+        // The title holds which of the two components load.
+        function Sheet() {
+            const { title } = ui().useNote();
+            return <><Loading isLoading={title.includes("a")} /><Loading isLoading={title.includes("b")} /></>;
+        }
+        const { send, ofType, received } = startFrame(Sheet, { state: { note: { ...STATE.note, title: "ab" } } });
+        const setLoading = async (title: string) => {
+            send({ type: "state", state: { note: { ...STATE.note, title } } });
+            await new Promise((resolve) => setTimeout(resolve, 20));
+        };
+        // The page hears of the loading before it hears that the note type rendered.
+        await vi.waitFor(() => expect(received.filter(({ type }) => type === "loading" || type === "rendered")).toEqual([
+            { type: "loading", isLoading: true }, { type: "rendered" }
+        ]));
+
+        await setLoading("b");
+        expect(ofType("loading")).toHaveLength(1);
+        await setLoading("");
+        expect(ofType("loading")).toEqual([ { type: "loading", isLoading: true }, { type: "loading", isLoading: false } ]);
+        await setLoading("a");
+        expect(ofType("loading").at(-1)).toEqual({ type: "loading", isLoading: true });
     });
 
     it("gives the editor of a note type its content, and the page what to save", async () => {
@@ -247,6 +312,21 @@ describe("plugin frame", () => {
         send({ type: "optionSet", id: writes[1].id, error: "Not a number" });
         await expect(written).resolves.toBeUndefined();
         await expect(refused).rejects.toThrow("Not a number");
+
+        // A file goes to the page, which saves it or says why it did not.
+        const picture = new Blob([ "png" ], { type: "image/png" });
+        const saved = ui().downloadFile({ name: "Sheet.png", mime: "image/png", data: picture });
+        const refusedFile = ui().downloadFile({ name: "Sheet.txt", mime: "text/plain", data: "text" });
+        const files = await vi.waitFor(() => ofType("downloadFile").length === 2 ? ofType("downloadFile") : expect.unreachable());
+        expect(files.map(({ file }) => file)).toEqual([
+            // happy-dom clones a Blob over a port as a plain object, where a browser keeps it a Blob.
+            { name: "Sheet.png", mime: "image/png", data: expect.objectContaining({ type: "image/png" }) },
+            { name: "Sheet.txt", mime: "text/plain", data: "text" }
+        ]);
+        send({ type: "fileDownloaded", id: files[0].id });
+        send({ type: "fileDownloaded", id: files[1].id, error: "No permission" });
+        await expect(saved).resolves.toBeUndefined();
+        await expect(refusedFile).rejects.toThrow("No permission");
     });
 
     it("draws the latest content for the split editor of the page, one draw at a time", async () => {

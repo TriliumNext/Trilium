@@ -66,7 +66,7 @@
   "private": true,
   "devDependencies": {
     "@fast-csv/parse": "5.0.8",
-    "@stylistic/eslint-plugin": "6.0.1",
+    "@stylistic/eslint-plugin": "6.1.0",
     "@playwright/test": "1.65.2",
     "@triliumnext/server": "workspace:*",
     "@types/express": "5.0.6",
@@ -85,13 +85,13 @@
     "happy-dom": "21.0.4",
     "http-server": "14.1.1",
     "jiti": "2.7.0",
-    "js-yaml": "5.5.0",
+    "js-yaml": "5.5.1",
     "playwright": "1.65.2",
     "tslib": "2.9.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.74.0",
-    "vite": "8.4.1",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.2",
     "vitest": "5.1.2"
   },
   "license": "AGPL-3.0-or-later",
@@ -108,5 +108,5 @@
     "url": "https://github.com/TriliumNext/Trilium/issues"
   },
   "homepage": "https://triliumnotes.org",
-  "packageManager": "pnpm@12.27.0"
+  "packageManager": "pnpm@12.28.0"
 }

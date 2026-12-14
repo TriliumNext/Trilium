@@ -2563,7 +2563,7 @@ components:
             example: backup
         NotificationCategory:
             type: string
-            enum: [general, reminder, security, softwareUpdate]
+            enum: [general, reminder, security]
         NotificationState:
             type: string
             enum: [pending, seen, read]

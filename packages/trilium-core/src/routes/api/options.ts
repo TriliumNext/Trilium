@@ -109,6 +109,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "downloadImagesAutomatically",
     "highlightsList",
     "checkForUpdates",
+    "skippedSoftwareUpdateVersion",
     "disableTray",
     "closeToTray",
     "launchOnStartup",

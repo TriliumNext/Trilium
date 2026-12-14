@@ -81,6 +81,22 @@ describe("Dropdown", () => {
         element.click();
     };
 
+    it("wears a mark and a menu arrow as spans, named by its title when it has no text", () => {
+        const { toggle } = renderDropdown({
+            text: undefined, icon: "bx-trash", menuArrow: true, iconAction: true, title: "Remove"
+        });
+        expect([ ...toggle.querySelectorAll(".bx") ].map((icon) => icon.className))
+            .toEqual([ "bx bx-trash", "bx bx-chevron-down tn-dropdown-arrow" ]);
+        expect(toggle.classList).toContain("tn-dropdown-with-arrow");
+        expect(toggle.getAttribute("aria-label")).toBe("Remove");
+
+        render(null, host);
+        const { toggle: withText } = renderDropdown({ icon: "bx-sort", title: "Sort by" });
+        expect(withText.querySelector(".tn-dropdown-arrow")).toBeNull();
+        expect(withText.classList).not.toContain("tn-dropdown-with-arrow");
+        expect(withText.hasAttribute("aria-label")).toBe(false);
+    });
+
     it("draws its rows from data, filters them from an input at its top, and runs the one chosen", async () => {
         const picked: string[] = [];
         const row = (title: string) => ({ title, handler: () => picked.push(title) });

@@ -44,7 +44,8 @@ vi.mock("../services/experimental_features", () => ({
 }));
 
 vi.mock("../services/content_renderer", () => ({
-    getEmbedBoxDefaults: mocks.getEmbedBoxDefaults
+    getEmbedBoxDefaults: mocks.getEmbedBoxDefaults,
+    loadEmbedBoxInputs: async () => {}
 }));
 
 vi.mock("./context_menu", () => ({ default: { show: mocks.show } }));

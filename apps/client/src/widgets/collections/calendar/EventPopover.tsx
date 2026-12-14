@@ -5,8 +5,10 @@ import { ComponentChildren } from "preact";
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
+import { formatDateTime } from "../../../utils/formatters";
 import {
     announceEmbeddedNoteClosing, EmbeddedNoteActions, EmbeddedNoteScope, MaximizeAction,
     NoteColorAction, OpenNoteActions, useEmbeddedNoteContext, useFollowLinksWithin
@@ -15,16 +17,18 @@ import TitleRow from "../../layout/TitleRow";
 import NoteDetail from "../../NoteDetail";
 import PromotedAttributes from "../../PromotedAttributes";
 import ActionButton from "../../react/ActionButton";
+import Dropdown from "../../react/Dropdown";
+import { FormListItem } from "../../react/FormList";
 import { useNote, useNoteColorClass } from "../../react/hooks/note";
 import { useLegacyComponentElement } from "../../react/hooks/legacy";
 import Modal from "../../react/Modal";
 import Popover from "../../react/Popover";
-import { removeFromCalendar } from "./api";
+import { canSplitSeries, removeFromCalendar, skipOccurrence, splitSeries } from "./api";
 import EventDatesEditor from "./EventDatesEditor";
-import { EventFieldList } from "./EventField";
-import { useEventLabelOmissions } from "./hooks";
+import { EventFieldList, EventRow } from "./EventField";
+import { useEventLabel, useEventLabelOmissions } from "./hooks";
 import RecurrenceEditor from "./RecurrenceEditor";
-import { AnchorPoint, narrowAnchorRect } from "./selection";
+import { AnchorPoint, eventAnchorRect } from "./selection";
 
 /**
  * The whole of an event: the note's title, its own fields — when it happens, how it repeats — its
@@ -40,8 +44,10 @@ import { AnchorPoint, narrowAnchorRect } from "./selection";
  * One surface for the selection rather than one per event: clicking another chip is a note switch
  * within a standing surface — the editors hear it and save.
  */
-export default function EventPopover({ noteId, anchor, container, parentNote, isEditable, onClose, onFollowLink }: {
+export default function EventPopover({ noteId, occurrence, anchor, container, parentNote, isEditable, onClose, onFollowLink }: {
     noteId: string;
+    /** The occurrence of a recurring event that was selected (see `occurrenceKey()`). */
+    occurrence?: string;
     /** Where the chip was clicked — which of the event's segments to stand by, and the anchor of
      *  last resort where none can be found on the grid. Of no interest to the sheet, which is
      *  anchored to nothing. */
@@ -92,12 +98,13 @@ export default function EventPopover({ noteId, anchor, container, parentNote, is
     return (
         <EmbeddedNoteScope component={component} noteContext={noteContext}>
             {isMobile() ? (
-                <EventSheet note={note} parentNote={parentNote} isEditable={isEditable} onClose={close} onFollowLink={onFollowLink} />
+                <EventSheet note={note} occurrence={occurrence} parentNote={parentNote} isEditable={isEditable} onClose={close} onFollowLink={onFollowLink} />
             ) : (
                 <EventPopoverShell
                     note={note}
-                    anchorRect={() => eventAnchorRect(container, noteId, anchor)}
-                    updateKey={noteId}
+                    occurrence={occurrence}
+                    anchorRect={() => eventAnchorRect(container, noteId, occurrence, anchor)}
+                    updateKey={`${noteId}|${occurrence ?? ""}`}
                     parentNote={parentNote}
                     isEditable={isEditable}
                     maximized={maximized}
@@ -112,8 +119,9 @@ export default function EventPopover({ noteId, anchor, container, parentNote, is
 
 /** The event beside its chip, as a desktop shows it — or grown to the window, which is the same
  *  card and the same standing editors (see {@link maximized} in Popover). */
-function EventPopoverShell({ note, anchorRect, updateKey, parentNote, isEditable, maximized, setMaximized, onClose, onFollowLink }: {
+function EventPopoverShell({ note, occurrence, anchorRect, updateKey, parentNote, isEditable, maximized, setMaximized, onClose, onFollowLink }: {
     note: FNote;
+    occurrence?: string;
     anchorRect(): DOMRect;
     updateKey: string;
     parentNote: FNote;
@@ -155,7 +163,7 @@ function EventPopoverShell({ note, anchorRect, updateKey, parentNote, isEditable
             onDismiss={onClose}
         >
             <EventDetails
-                note={note} parentNote={parentNote} isEditable={isEditable}
+                note={note} occurrence={occurrence} parentNote={parentNote} isEditable={isEditable}
                 maximized={maximized} setMaximized={setMaximized}
                 onClose={onClose} onFollowLink={onFollowLink}
             />
@@ -175,8 +183,9 @@ function EventPopoverShell({ note, anchorRect, updateKey, parentNote, isEditable
  *
  * Escape and the backdrop are the dialog's own to answer.
  */
-function EventSheet({ note, parentNote, isEditable, onClose, onFollowLink }: {
+function EventSheet({ note, occurrence, parentNote, isEditable, onClose, onFollowLink }: {
     note: FNote;
+    occurrence?: string;
     parentNote: FNote;
     isEditable: boolean;
     onClose(): void;
@@ -215,8 +224,11 @@ function EventSheet({ note, parentNote, isEditable, onClose, onFollowLink }: {
             show={shown}
             onHidden={onClose}
         >
-            <EventDetailsBody note={note} isEditable={isEditable}>
-                <EventActions note={note} parentNote={parentNote} isEditable={isEditable} onClose={() => setShown(false)} />
+            <EventDetailsBody note={note} occurrence={occurrence} isEditable={isEditable}>
+                <EventActions
+                    note={note} occurrence={occurrence} parentNote={parentNote}
+                    isEditable={isEditable} onClose={() => setShown(false)}
+                />
             </EventDetailsBody>
         </Modal>
     );
@@ -226,8 +238,9 @@ function EventSheet({ note, parentNote, isEditable, onClose, onFollowLink }: {
 const POPOVER_NTX_ID_PREFIX = "_calendar-event-popover";
 
 /** The popover's contents: what heads it, and the event under that. */
-function EventDetails({ note, parentNote, isEditable, maximized, setMaximized, onClose, onFollowLink }: {
+function EventDetails({ note, occurrence, parentNote, isEditable, maximized, setMaximized, onClose, onFollowLink }: {
     note: FNote;
+    occurrence?: string;
     parentNote: FNote;
     isEditable: boolean;
     maximized: boolean;
@@ -264,10 +277,13 @@ function EventDetails({ note, parentNote, isEditable, maximized, setMaximized, o
                         onClick={onClose}
                     />
                 </div>
-                <EventActions note={note} parentNote={parentNote} isEditable={isEditable} onClose={onClose} />
+                <EventActions
+                    note={note} occurrence={occurrence} parentNote={parentNote}
+                    isEditable={isEditable} onClose={onClose}
+                />
             </div>
 
-            <EventDetailsBody note={note} isEditable={isEditable} maximized={maximized} />
+            <EventDetailsBody note={note} occurrence={occurrence} isEditable={isEditable} maximized={maximized} />
         </div>
     );
 }
@@ -277,8 +293,9 @@ function EventDetails({ note, parentNote, isEditable, maximized, setMaximized, o
  * phone sheet. The popover renders {@link EventActions} in its header; the sheet passes them as
  * `children`, which render above the fields.
  */
-function EventDetailsBody({ note, isEditable, maximized, children }: {
+function EventDetailsBody({ note, occurrence, isEditable, maximized, children }: {
     note: FNote;
+    occurrence?: string;
     isEditable: boolean;
     children?: ComponentChildren;
     /** The card fills the window, so what it holds is laid out for a note's width rather than a
@@ -294,6 +311,8 @@ function EventDetailsBody({ note, isEditable, maximized, children }: {
     return (
         <div className={clsx("calendar-event-popover-body tn-embedded-note-pane", maximized && "tn-embedded-note-pane-wide")}>
                 {children}
+
+                {occurrence && <OccurrenceNotice note={note} occurrence={occurrence} isEditable={isEditable} />}
 
                 {/* The event's own fields — when it happens, how it repeats — which are ways of
                     changing it, so they go where the calendar may be edited: a calendar root's day
@@ -317,12 +336,19 @@ function EventDetailsBody({ note, isEditable, maximized, children }: {
  * The event's toolbar: `OpenNoteActions`, then the editing actions, which are omitted when the
  * calendar is read-only.
  */
-function EventActions({ note, parentNote, isEditable, onClose }: {
+function EventActions({ note, occurrence, parentNote, isEditable, onClose }: {
     note: FNote;
+    occurrence?: string;
     parentNote: FNote;
     isEditable: boolean;
     onClose(): void;
 }) {
+    const [ recurrence ] = useEventLabel(note, "recurrence");
+    // Removing clears `#startDate` but keeps the note in the collection's `noteIds`, so the effect in
+    // index.tsx that clears the selection of a missing note does not close the popover.
+    const removeSeries = () => void removeFromCalendar(note, parentNote)
+        .then((removed) => removed && onClose());
+
     return (
         <EmbeddedNoteActions>
             <OpenNoteActions note={note} />
@@ -332,48 +358,66 @@ function EventActions({ note, parentNote, isEditable, onClose }: {
                     the note shows (see NoteColorPicker). */}
                 <NoteColorAction note={note} title={t("calendar_view.event_color")} />
 
-                <ActionButton
-                    className="tn-embedded-note-remove"
-                    icon="bx bx-trash"
-                    text={t("calendar_view.remove_from_calendar")}
-                    // Whether the note goes with its event is asked before anything
-                    // happens, the two being different wishes. Closed by hand where
-                    // something was done: a removed event is still a note of the
-                    // collection, so no watcher stands the popover down.
-                    onClick={() => void removeFromCalendar(note, parentNote)
-                        .then((removed) => removed && onClose())}
-                />
+                {occurrence && recurrence && canSplitSeries(note, occurrence) && (
+                    <ActionButton
+                        icon="bx bx-cut"
+                        text={t("calendar_view.split_series")}
+                        onClick={() => void splitSeries(note, occurrence, parentNote).then(onClose)}
+                    />
+                )}
+
+                {occurrence && recurrence ? (
+                    <Dropdown
+                        buttonClassName="tn-embedded-note-remove"
+                        icon="bx-trash"
+                        title={t("calendar_view.remove_from_calendar")}
+                        iconAction
+                        menuArrow
+                        hideToggleArrow
+                    >
+                        <FormListItem
+                            icon="bx bx-calendar-x"
+                            onClick={() => void skipOccurrence(note, occurrence).then(onClose)}
+                        >
+                            {t("calendar_view.skip_occurrence")}
+                        </FormListItem>
+                        <FormListItem icon="bx bx-trash" onClick={removeSeries}>
+                            {t("calendar_view.remove_series_from_calendar")}
+                        </FormListItem>
+                    </Dropdown>
+                ) : (
+                    <ActionButton
+                        className="tn-embedded-note-remove"
+                        icon="bx bx-trash"
+                        text={t("calendar_view.remove_from_calendar")}
+                        // Whether the note goes with its event is asked before anything happens,
+                        // the two being different wishes.
+                        onClick={removeSeries}
+                    />
+                )}
             </>}
         </EmbeddedNoteActions>
     );
 }
 
 /**
- * Where the popover stands: beside the event's own chip, read back off the grid by the note id the
- * chips are tagged with (see eventDidMount in index.tsx). An event crossing rows draws a chip per
- * row, so the one under the click is the one pointed at, falling back to the first drawn, and to
- * the bare click point where no chip is on the grid at all. Read afresh on every reposition (see
- * Popover), so the popover follows the chip through scrolls and redraws.
- *
- * A chip too wide to be stood beside — an event spanning the whole week, which is drawn the width
- * of the grid — is narrowed to the click within it (see {@link narrowAnchorRect}).
+ * Names the occurrence of a recurring event that was clicked, since the dates editor below shows
+ * the start of the whole series. Renders nothing once the note no longer repeats.
  */
-function eventAnchorRect(container: HTMLElement | null, noteId: string, point: AnchorPoint | null): DOMRect {
-    const chips = container?.querySelectorAll<HTMLElement>(`[data-event-note-id="${CSS.escape(noteId)}"]`);
+function OccurrenceNotice({ note, occurrence, isEditable }: {
+    note: FNote;
+    occurrence: string;
+    isEditable: boolean;
+}) {
+    const [ recurrence ] = useEventLabel(note, "recurrence");
+    if (!recurrence) return null;
 
-    if (chips?.length) {
-        let pick: HTMLElement | undefined;
-        if (point) {
-            for (const el of chips) {
-                const r = el.getBoundingClientRect();
-                if (r.left <= point.x && point.x <= r.right && r.top <= point.y && point.y <= r.bottom) {
-                    pick = el;
-                    break;
-                }
-            }
-        }
-        return narrowAnchorRect((pick ?? chips[0]).getBoundingClientRect(), point);
-    }
-
-    return new DOMRect(point?.x ?? 0, point?.y ?? 0, 0, 0);
+    return (
+        <div className="calendar-event-occurrence">
+            <EventRow icon="bx-calendar-event" title={t("calendar.occurrence.title")}>
+                <span>{t("calendar.occurrence.date", { date: formatDateTime(dayjs(occurrence).toDate(), "full", "none") })}</span>
+            </EventRow>
+            {isEditable && <p className="calendar-event-occurrence-hint">{t("calendar.occurrence.series_hint")}</p>}
+        </div>
+    );
 }

@@ -298,6 +298,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imagePngHandling: ImagePngHandling;
     downloadImagesAutomatically: boolean;
     checkForUpdates: boolean;
+    /** The release whose notice the user skipped, or an empty string. */
+    skippedSoftwareUpdateVersion: string;
     disableTray: boolean;
     /** When closing the window on desktop, hide it to the system tray instead of quitting. Requires the tray icon to be enabled. */
     closeToTray: boolean;

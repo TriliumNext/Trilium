@@ -14,15 +14,15 @@
     "run:ios": "cap run ios"
   },
   "dependencies": {
-    "@capacitor/android": "9.1.0",
-    "@capacitor/core": "9.1.0",
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1",
     "@capacitor/filesystem": "^9.0.0",
-    "@capacitor/ios": "9.1.0",
+    "@capacitor/ios": "9.1.1",
     "@capacitor/keyboard": "9.0.0",
     "@capacitor/share": "^9.0.0",
     "@capacitor/splash-screen": "9.0.2"
   },
   "devDependencies": {
-    "@capacitor/cli": "9.1.0"
+    "@capacitor/cli": "9.1.1"
   }
 }

@@ -245,6 +245,9 @@ export interface ElectronClipboardApi {
      * `electron.clipboard`. Used instead of `navigator.clipboard.readText()`
      * so the renderer's deny-by-default permission policy does not have to
      * grant the sensitive `clipboard-read` permission to the whole session.
+     *
+     * Without a text flavor, reads the files on the clipboard as their paths, one per line, as a
+     * file manager that offers only `text/uri-list` (Dolphin) leaves them.
      */
     readText(): Promise<string>;
 

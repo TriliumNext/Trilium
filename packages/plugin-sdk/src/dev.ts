@@ -27,6 +27,8 @@ Object.assign(process.env, {
     // Without authentication, the instance must not be reachable from other machines.
     TRILIUM_HOST: "127.0.0.1",
     TRILIUM_GENERAL_NOAUTHENTICATION: "true",
+    // Every rebuild reloads the page, as does every test, which soon exceeds the limit on page loads.
+    TRILIUM_NO_RATE_LIMIT: "true",
     TRILIUM_SECURITY_PLUGINS_ENABLED: "true",
     TRILIUM_ENV: "dev",
     NODE_ENV: "development"

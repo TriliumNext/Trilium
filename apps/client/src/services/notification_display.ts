@@ -176,8 +176,6 @@ function getCategoryTitle(category: NotificationCategory) {
             return t("notifications.category-title.reminder");
         case "security":
             return t("notifications.category-title.security");
-        case "softwareUpdate":
-            return t("notifications.category-title.softwareUpdate");
         default:
             return t("notifications.category-title.general");
     }

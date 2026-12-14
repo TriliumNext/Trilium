@@ -251,6 +251,36 @@ describe("a change of a reminder", () => {
     });
 });
 
+describe("a recurrence exception", () => {
+    it("withdraws the card of the occurrence it skips, and raises none for a skipped date", () => {
+        const noteId = instances.run(server, () => {
+            const entry = createChild("root", "Standup");
+            entry.setLabel("startDate", "2026-12-14");
+            entry.setLabel("startTime", "09:00");
+            entry.setLabel("recurrence", "RRULE:FREQ=DAILY");
+            entry.addLabel("reminder", "");
+            entry.addLabel("recurrenceException", "2026-12-15");
+            return entry.noteId;
+        });
+        instances.startServices(server);
+        moveTo(DUE, [ server ]);
+        const occurrences = () => cardsOf(server, noteId)
+            .map(({ tag, form }) => `${form} ${parseReminderTag(tag ?? "")?.occurrence}`);
+        expect(occurrences()).toEqual([ "due 2026-12-14T09:00" ]);
+
+        instances.run(server, () =>
+            becca.getNoteOrThrow(noteId).addLabel("recurrenceException", "2026-12-14"));
+        instances.tick(server);
+        // The entry takes the row of the card it withdraws.
+        expect(occurrences()).toEqual([ "withdrawn 2026-12-14T09:00" ]);
+
+        moveTo(DUE + DAY, [ server ]);
+        expect(liveCardsOf(server, noteId)).toEqual([]);
+        moveTo(DUE + 2 * DAY, [ server ]);
+        expect(occurrences().at(-1)).toBe("due 2026-12-16T09:00");
+    });
+});
+
 describe("a sync that is not complete", () => {
     it("lets a note of a stopped pull wait, and raises nothing for it after the run (25)", () => {
         const { entry } = createCalendarEntry(server, "off");

@@ -1,5 +1,6 @@
 import "./RecurrenceEditor.css";
 
+import { RECURRENCE_EXCEPTION_LABEL } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     FREQUENCIES,
     type Frequency,
@@ -10,15 +11,21 @@ import clsx from "clsx";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
+import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
+import { formatDateTime } from "../../../utils/formatters";
 import LabelValueInput from "../../attribute_widgets/label_value_input";
+import Chip from "../../react/Chip";
 import { DropdownPanel } from "../../react/Dropdown";
 import FormCheckbox from "../../react/FormCheckbox";
 import FormSelect from "../../react/FormSelect";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import { useUniqueName } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import SegmentedChoice from "../../react/SegmentedChoice";
+import { restoreOccurrence } from "./api";
 import { EventField, EventFieldControls, EventFieldList } from "./EventField";
 import { useEventLabel } from "./hooks";
 import {
@@ -28,6 +35,7 @@ import {
     serializeRecurrence,
     SimpleRecurrence
 } from "./recurrence_model";
+import { readRecurrenceExceptions } from "./utils";
 
 /**
  * Edits how the event repeats, through the note's `#recurrence` label — or whatever label a
@@ -73,6 +81,7 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
                 {model.kind === "simple" && <SimpleRuleFields rule={model.rule} commit={commit} />}
                 {model.kind === "simple" && model.rule.frequency === "YEARLY" && <YearCountField note={note} />}
                 {model.kind === "custom" && <CustomRuleField value={model.value} commit={commit} />}
+                {model.kind !== "none" && <SkippedDatesField note={note} />}
             </EventFieldList>
         </DropdownPanel>
     );
@@ -322,6 +331,43 @@ function YearCountField({ note }: { note: FNote }) {
                 onChange={(checked) => setTemplate(checked ? YEAR_COUNT_TEMPLATE : null)}
             />
         </div>
+    );
+}
+
+/**
+ * Lists the dates of `#recurrenceException` as chips that restore their occurrence. An inherited
+ * exception cannot be removed here. Renders nothing while no date is skipped.
+ */
+function SkippedDatesField({ note }: { note: FNote }) {
+    // `useNoteLabel()` keeps one value, which two removals in a row leave the same.
+    const [ , setRevision ] = useState(0);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttributeRows().some((attr) => attr.type === "label"
+            && attr.name === RECURRENCE_EXCEPTION_LABEL && attributes.isAffecting(attr, note))) {
+            setRevision((revision) => revision + 1);
+        }
+    });
+    const dates = readRecurrenceExceptions(note);
+    if (!dates.length) return null;
+
+    const ownedDates = new Set(note.getOwnedLabels("recurrenceException")
+        .map(({ value }) => value.trim()));
+    return (
+        <EventField name={t("calendar.recurrence.skipped_dates")}>
+            <div className="calendar-recurrence-skipped">
+                {dates.map((date) => (
+                    <Chip
+                        key={date}
+                        removeButtonText={t("calendar.recurrence.restore_occurrence")}
+                        disabled={!ownedDates.has(date)}
+                        onRemove={() => void restoreOccurrence(note, date)}
+                    >
+                        <span className="bx bx-calendar-x" aria-hidden="true" />
+                        {formatDateTime(dayjs(date).toDate(), "medium", "none")}
+                    </Chip>
+                ))}
+            </div>
+        </EventField>
     );
 }
 

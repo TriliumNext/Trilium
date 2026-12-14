@@ -64,9 +64,10 @@ import {
     PluginNoteContext, useLanguage, useNoteContent, useNotePreview, useResource
 } from "../../plugins/plugin_host";
 import server from "../../services/server";
+import utils from "../../services/utils";
 import { ParentComponent } from "../react/react_utils";
 import Plugin, { Unsupported } from "./Plugin";
-import PluginFrame from "./PluginFrame";
+import PluginFrame, { readThemeColors } from "./PluginFrame";
 import type { TypeWidgetProps } from "./type_widget";
 
 // Custom properties as the app declares them. A plugin frame is given all but the ones of the text editor.
@@ -323,7 +324,7 @@ describe("Plugin type widget", () => {
         await show("n1", "Flow");
         const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
         expect(loadPluginScript).toHaveBeenCalledWith(plugin);
-        expect(frame.getAttribute("sandbox")).toBe("allow-scripts allow-downloads");
+        expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
         const resourceRoot = new URL("api/plugins/boxed/resources/big_editor/", document.baseURI).href;
         expect(frame.getAttribute("srcdoc")).toContain(`frame-src ${resourceRoot};`);
         expect(frame.getAttribute("srcdoc")).toContain("RUNTIME");
@@ -601,6 +602,155 @@ describe("Plugin type widget", () => {
         }
     });
 
+    it("shows the note as loading until the plugin has rendered, and while it asks for it, with the frame hidden", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        const published: string[] = [];
+        const noteContext = {
+            setContextData: (key: string, value: { noteId: string, isLoading: boolean }) => {
+                if (key === "typeWidgetLoading") published.push(`${value.noteId}:${value.isLoading}`);
+            }
+        };
+        const show = (isVisible: boolean, noteId = "n1") => act(async () => render((
+            <ParentComponent.Provider value={widgetHost}>
+                <Plugin {...{ ...props({ noteId, type: "plugin", mime: "application/x-boxed", getAttachments: async () => [] } as unknown as Partial<FNote>), noteContext, isVisible } as unknown as TypeWidgetProps} />
+            </ParentComponent.Provider>
+        ), container));
+        const isFrameHidden = () => container.querySelector(".plugin-note-frame")?.classList.contains("loading");
+
+        // Loading from the start, as the frame and the script of the plugin load.
+        await show(true);
+        expect(published).toEqual([ "n1:true" ]);
+        expect(isFrameHidden()).toBe(true);
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        const { port, sendFromFrame } = await connectFrame(frame);
+        expect(published).toEqual([ "n1:true" ]);
+
+        // The plugin asks before its first render ends, so the note stays loading.
+        await sendFromFrame({ type: "loading", isLoading: true });
+        await sendFromFrame({ type: "rendered" });
+        expect(published).toEqual([ "n1:true" ]);
+        await sendFromFrame({ type: "loading", isLoading: false });
+        expect(published).toEqual([ "n1:true", "n1:false" ]);
+        expect(isFrameHidden()).toBe(false);
+
+        // A hidden widget leaves the note detail to the one shown, and so does a failed plugin.
+        await sendFromFrame({ type: "loading", isLoading: true });
+        await show(false);
+        await show(true);
+        await sendFromFrame({ type: "failed", message: "boom", noteId: "n1" });
+        expect(container.textContent).toContain("boom");
+        expect(published.slice(2)).toEqual([ "n1:true", "n1:false", "n1:true", "n1:false" ]);
+
+        // Another note is published under its own ID, and an unmount ends the loading.
+        published.length = 0;
+        await show(true, "n2");
+        port.close();
+        await act(async () => render(null, container));
+        expect(published).toEqual([ "n2:true", "n2:false" ]);
+    });
+
+    it("starts the frame again when the loading overlay retries a plugin that does not finish loading", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const published: { noteId: string, isLoading: boolean, retry?: () => void }[] = [];
+        const noteContext = {
+            setContextData: (key: string, value: { noteId: string, isLoading: boolean, retry?: () => void }) => {
+                if (key === "typeWidgetLoading") published.push(value);
+            }
+        };
+        await act(async () => render((
+            <ParentComponent.Provider value={widgetHost}>
+                <Plugin {...{ ...props({ noteId: "n1", type: "plugin", mime: "application/x-boxed", getAttachments: async () => [] } as unknown as Partial<FNote>), noteContext, isVisible: true } as unknown as TypeWidgetProps} />
+            </ParentComponent.Provider>
+        ), container));
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        const first = await connectFrame(frame);
+        await act(async () => spacedUpdates.at(-1)?.options.onContentChange("<loaded/>"));
+        await first.sendFromFrame({ type: "rendered" });
+        await first.sendFromFrame({ type: "loading", isLoading: true });
+
+        // The plugin never ends its loading, so the overlay's retry replaces the frame.
+        const loading = published.findLast(({ isLoading }) => isLoading);
+        expect(loading?.retry).toBeTypeOf("function");
+        await act(async () => loading?.retry?.());
+        const restarted = await vi.waitFor(() => {
+            const next = container.querySelector("iframe");
+            return next && next !== frame ? next : expect.unreachable();
+        });
+        expect(loadPluginScript).toHaveBeenCalledTimes(2);
+        expect(published.at(-1)?.isLoading).toBe(true);
+
+        // The new frame is given the content again, and its render ends the loading.
+        const second = await connectFrame(restarted);
+        await vi.waitFor(() => expect(second.received).toContainEqual({ type: "content", content: "<loaded/>" }));
+        await second.sendFromFrame({ type: "rendered" });
+        expect(published.at(-1)?.isLoading).toBe(false);
+        first.port.close();
+        second.port.close();
+    });
+
+    it("sends the frame the colors, variables and font of a new theme of the same color scheme", async () => {
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const theme = Object.assign(document.createElement("style"), {
+            textContent: "body { --main-background-color: rgb(1, 2, 3); font-family: OldFont; }"
+        });
+        document.head.append(theme);
+        try {
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const { port, known } = await connectFrame(frame);
+            expect(known("themeColors")).toMatchObject({ background: "rgb(1, 2, 3)" });
+
+            // Another theme of the same scheme: its stylesheet is in place when `themeChanged` fires.
+            theme.textContent = "body { --main-background-color: rgb(4, 5, 6); font-family: NewFont; }";
+            await act(async () => void widgetHost.handleEvent("themeChanged", { themeStyle: "light" }));
+            await vi.waitFor(() => {
+                expect(known("themeColors")).toMatchObject({ background: "rgb(4, 5, 6)" });
+                expect(known("themeVariables")).toContain("font-family: NewFont");
+                expect(known("themeFont")).toMatchObject({ family: "NewFont" });
+            });
+            port.close();
+        } finally {
+            theme.remove();
+        }
+    });
+
+    it("saves a file that the frame hands over only for a plugin with the permission", async () => {
+        const triggerDownload = vi.spyOn(utils, "triggerDownload").mockImplementation(() => {});
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const file = { name: "Flow.svg", mime: "image/svg+xml", data: "<svg/>" };
+
+        for (const permissions of [ undefined, [ "downloads" ] ]) {
+            const plugin = { manifest: { id: "boxed", name: "Boxed", permissions }, entryAttachmentId: "e1" };
+            getPluginOfMime.mockReturnValue(plugin);
+            getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const { port, received, sendFromFrame } = await connectFrame(frame);
+            await sendFromFrame({ type: "downloadFile", id: 4, file });
+            const answer = await vi.waitFor(() => received.find((message) => message.type === "fileDownloaded") ?? expect.unreachable());
+            if (permissions) {
+                expect(answer).toEqual({ type: "fileDownloaded", id: 4 });
+                expect(triggerDownload).toHaveBeenCalledWith("Flow.svg", expect.stringMatching(/^data:image\/svg\+xml;base64,/));
+            } else {
+                expect(answer).toMatchObject({ id: 4, error: expect.stringContaining("'downloads'") });
+                expect(triggerDownload).not.toHaveBeenCalled();
+            }
+            port.close();
+            await act(async () => render(null, container));
+        }
+    });
+
     it("sends the frame the saved picture, and the content that loaded before it connected", async () => {
         const mime = "application/x-boxed";
         const plugin = {
@@ -700,6 +850,38 @@ describe("Plugin type widget", () => {
         await sendFromFrame({ type: "drawn", id: draws()[1].id, picture: "<svg/>" });
         expect(await plain).toBe("<svg/>");
         port.close();
+    });
+
+    it("reads the colors of the theme as plain colors, each from the first property that the theme declares", () => {
+        const theme = Object.assign(document.createElement("style"), { textContent: `body {
+            --main-background-color: #242424;
+            --main-text-color: rgb(200, 200, 200);
+            --left-pane-background-color: var(--main-background-color);
+            --active-item-background-color: #777;
+        }` });
+        document.head.append(theme);
+        try {
+            const colors = readThemeColors();
+            expect(Object.keys(colors).sort()).toEqual([
+                "background", "border", "fieldBackground", "fieldText", "focusOutline", "hoverBackground", "hoverText",
+                "mutedText", "panelBackground", "popupBackground", "selectedBackground", "selectedText", "text"
+            ]);
+            // happy-dom keeps a hex color as written, where a browser gives it as rgb().
+            expect(colors).toMatchObject({
+                background: "#242424",
+                // A reference to another property is resolved.
+                panelBackground: "#242424",
+                // A theme without the first property falls back to the next one it declares.
+                popupBackground: "#242424",
+                selectedBackground: "#777",
+                mutedText: "rgb(200, 200, 200)",
+                // A color that no property of the theme gives is empty.
+                border: ""
+            });
+            expect(document.body.querySelector("span[hidden]")).toBeNull();
+        } finally {
+            theme.remove();
+        }
     });
 
     it("says why a note cannot be displayed", async () => {

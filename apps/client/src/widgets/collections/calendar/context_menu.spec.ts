@@ -54,6 +54,12 @@ describe("openCalendarContextMenu", () => {
         expect(titles(items)).not.toContain("attribute_menu.attributes");
     });
 
+    it("offers to skip the occurrence pressed, only for a chip of a recurring event", () => {
+        expect(titles(open([], false, "2026-10-28"))).toContain("calendar_view.skip_occurrence");
+        expect(titles(open([]))).not.toContain("calendar_view.skip_occurrence");
+        expect(titles(open([], true, "2026-10-28"))).not.toContain("calendar_view.skip_occurrence");
+    });
+
     it("offers no attributes on a read-only calendar", () => {
         const items = open([ { name: "done" } ], true);
 
@@ -62,7 +68,7 @@ describe("openCalendarContextMenu", () => {
 });
 
 /** Opens the menu of an event on a calendar defining a flag, a state, text and a start date. */
-function open(settings: PromotedAttributeSetting[], isReadOnly = false) {
+function open(settings: PromotedAttributeSetting[], isReadOnly = false, occurrence?: string) {
     const calendar = buildNote({
         title: "Calendar",
         "#label:done(inheritable)": "promoted,single,boolean",
@@ -75,7 +81,8 @@ function open(settings: PromotedAttributeSetting[], isReadOnly = false) {
     if (!event) throw new Error("expected the event to be built");
 
     const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
-    openCalendarContextMenu(fakeEvent(), event, calendar, undefined, isReadOnly, settings);
+    openCalendarContextMenu(fakeEvent(), event, calendar, undefined, isReadOnly, settings,
+        occurrence);
     const items = show.mock.calls.at(-1)?.[0].items;
     if (!items) throw new Error("expected the menu to open");
     return items;

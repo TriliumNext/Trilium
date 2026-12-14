@@ -21,12 +21,22 @@ export function closeOpenPopups() {
  * Calls `listener` with the frame that a press inside an iframe or an Electron `<webview>` moved
  * the focus to. The page hears no `pointerdown` for such a press, only the window's `blur`.
  * Returns the function that stops listening.
+ *
+ * The check waits for the next task: Firefox fires the `blur` before the frame becomes
+ * `document.activeElement`.
  */
 export function onFramePress(listener: (frame: Element) => void) {
+    let pendingCheck: ReturnType<typeof setTimeout> | undefined;
     const onBlur = () => {
-        const frame = document.activeElement;
-        if (frame?.matches("iframe, webview")) listener(frame);
+        clearTimeout(pendingCheck);
+        pendingCheck = setTimeout(() => {
+            const frame = document.activeElement;
+            if (frame?.matches("iframe, webview")) listener(frame);
+        });
     };
     window.addEventListener("blur", onBlur);
-    return () => window.removeEventListener("blur", onBlur);
+    return () => {
+        clearTimeout(pendingCheck);
+        window.removeEventListener("blur", onBlur);
+    };
 }

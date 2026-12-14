@@ -46,6 +46,11 @@ export function getPluginManifestOfMime(mime: string) {
     return pluginsByMime.get(mime)?.manifest;
 }
 
+/** The manifest entry of the note type that an installed plugin provides for the given MIME type. */
+export function getPluginNoteTypeManifest(mime: string) {
+    return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime);
+}
+
 /**
  * Whether an installed plugin marks notes of type `plugin` and the given MIME type as honouring
  * `#readOnly`. Notes of a type that does not are always editable.
@@ -57,6 +62,14 @@ export function isPluginNoteTypeReadOnlyCapable(mime: string) {
 /** Whether an installed plugin marks notes of type `plugin` and the given MIME type as full width. */
 export function isPluginNoteTypeFullWidth(mime: string) {
     return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.fullWidth === true;
+}
+
+/**
+ * Whether an installed plugin draws notes of type `plugin` and the given MIME type as an SVG
+ * picture, which its note type does with the `split` editor.
+ */
+export function isPluginNoteTypeDrawn(mime: string) {
+    return getPluginManifestOfMime(mime)?.noteTypes?.find((noteType) => noteType.mime === mime)?.editor === "split";
 }
 
 /** Whether an installed plugin marks notes of type `plugin` and the given MIME type as printable. */

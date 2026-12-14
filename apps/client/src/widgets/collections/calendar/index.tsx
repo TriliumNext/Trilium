@@ -46,10 +46,12 @@ import { ParentComponent } from "../../react/react_utils";
 import { offeredTemplateIds, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ViewModeProps } from "../interface";
 import type { PromotedAttributeSetting } from "../promoted_attributes";
-import { type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, newEvent } from "./api";
+import {
+    type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, moveOccurrence, newEvent
+} from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
-import { CalendarSelection, EventDraft } from "./selection";
+import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
 import {
     buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay
 } from "./event_builder";
@@ -293,7 +295,7 @@ export default function CalendarView({
 
         // Where the chip is named by the anchor of last resort: null, there being no press on the
         // grid to name one — the popover re-anchors to the first chip drawn (see eventAnchorRect).
-        setSelection({ noteId, anchor: null });
+        setSelection({ noteId, occurrence: occurrenceKey(event), anchor: null });
         if (event.start) calendarRef.current?.gotoDate(event.start);
         return true;
     }, []);
@@ -322,7 +324,11 @@ export default function CalendarView({
             onOpenNote(noteId);
         } else if (noteId) {
             // The click names which of the event's chips to stand by (see eventAnchorRect).
-            setSelection({ noteId, anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY } });
+            setSelection({
+                noteId,
+                occurrence: occurrenceKey(e.event),
+                anchor: { x: e.jsEvent.clientX, y: e.jsEvent.clientY }
+            });
         }
     }, [ onOpenNote ]);
 
@@ -411,14 +417,18 @@ export default function CalendarView({
                 // preview would, at full length and editable, and the two are drawn beside the
                 // same chip. The geo map's marker previews keep clear of its detail pane the same
                 // way (see Tooltips there).
-                eventClass={(arg) => clsx(
-                    // What the chip's own colouring hangs off, Forma's single-accent chip not
-                    // being able to say Trilium's pair of a dark bar over a flat body (see
-                    // index.css).
-                    "calendar-event",
-                    selection && "noteId" in selection && arg.event.extendedProps.noteId === selection.noteId
-                        && "calendar-event-selected no-tooltip-preview"
-                )}
+                eventClass={(arg) => {
+                    const match = selectionMatch(selection, arg.event);
+                    return clsx(
+                        // What the chip's own colouring hangs off, Forma's single-accent chip not
+                        // being able to say Trilium's pair of a dark bar over a flat body (see
+                        // index.css).
+                        "calendar-event",
+                        match === "selected" && "calendar-event-selected no-tooltip-preview",
+                        // The other occurrences of a selected recurring event.
+                        match === "series" && "calendar-event-series"
+                    );
+                }}
                 eventContent={eventContent}
                 eventInnerClass={eventInnerClass}
                 eventDidMount={eventDidMount}
@@ -441,6 +451,7 @@ export default function CalendarView({
                 <Suspense fallback={null}>
                     <EventPopover
                         noteId={selection.noteId}
+                        occurrence={selection.occurrence}
                         anchor={selection.anchor}
                         container={containerRef.current}
                         parentNote={note}
@@ -664,6 +675,16 @@ function useEditing(note: FNote, isEditable: boolean, isCalendarRoot: boolean, c
         const { startTime, endTime } = parseStartEndTimeFromEvent(e.event);
         const note = await froca.getNote(e.event.extendedProps.noteId);
         if (!note) return;
+
+        // FullCalendar moves every occurrence of a recurring event with the one dragged, so the
+        // grid is put back and only that occurrence moves out of the series.
+        const occurrence = occurrenceKey(e.oldEvent);
+        if (occurrence) {
+            e.revert();
+            await moveOccurrence(note, occurrence, { startDate, endDate, startTime, endTime },
+                componentId);
+            return;
+        }
         changeEvent(note, { startDate, endDate, startTime, endTime, componentId });
     }, [ componentId ]);
 
@@ -793,6 +814,11 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
         if (e.event.extendedProps.noteId) {
             e.el.dataset.eventNoteId = String(e.event.extendedProps.noteId);
         }
+        // Tells the occurrences of a recurring event apart for `eventAnchorRect()`.
+        const occurrence = occurrenceKey(e.event);
+        if (occurrence) {
+            e.el.dataset.eventOccurrence = occurrence;
+        }
 
         // Disable the default context menu.
         e.el.dataset.noContextMenu = "true";
@@ -815,7 +841,7 @@ function useEventDisplayCustomization(parentNote: FNote, componentId: string | u
             if (!note) return;
 
             openCalendarContextMenu(contextMenuEvent, note, parentNote, componentId, isReadOnly,
-                attributeSettingsRef.current);
+                attributeSettingsRef.current, occurrence);
         }
 
         // A long press raises it on a phone, as a right-click does on a desktop; the tap itself now

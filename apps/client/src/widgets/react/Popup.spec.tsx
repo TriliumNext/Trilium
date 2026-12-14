@@ -304,19 +304,20 @@ describe("Popup", () => {
         anchorAt(100, 50);
         const onDismiss = vi.fn();
         const popup = await open({ onDismiss });
-        const focusFrameIn = (parent: Element) => {
+        const focusFrameIn = async (parent: Element) => {
             const frame = document.createElement("iframe");
             parent.append(frame);
             const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
             window.dispatchEvent(new Event("blur"));
+            await new Promise((resolve) => setTimeout(resolve));
             activeElement.mockRestore();
             frame.remove();
         };
 
-        focusFrameIn(popup);
+        await focusFrameIn(popup);
         expect(onDismiss).not.toHaveBeenCalled();
 
-        focusFrameIn(document.body);
+        await focusFrameIn(document.body);
         expect(onDismiss).toHaveBeenCalledExactlyOnceWith("outside");
     });
 

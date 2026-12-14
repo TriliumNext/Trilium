@@ -6,17 +6,14 @@
  */
 
 /** The categories of a notification. The settings page turns each one on or off. */
-export const NOTIFICATION_CATEGORIES = [
-    "general", "reminder", "security", "softwareUpdate"
-] as const;
+export const NOTIFICATION_CATEGORIES = [ "general", "reminder", "security" ] as const;
 export type NotificationCategory = typeof NOTIFICATION_CATEGORIES[number];
 
 /** The icon of each category, for a notification without an icon of its own or of its note. */
 const CATEGORY_ICONS: Record<NotificationCategory, string> = {
     general: "bx bx-bell",
     reminder: "bx bx-alarm",
-    security: "bx bx-shield-quarter",
-    softwareUpdate: "bx bx-download"
+    security: "bx bx-shield-quarter"
 };
 
 /** A persistent notification is dismissed only by its handler, or by "Dismiss anyway". */
@@ -263,6 +260,10 @@ export const REMINDER_HANDLER = "trilium:reminders";
 /** The actions of a card of a reminder. */
 export const REMINDER_ACTIONS = [ "snooze", "dismiss" ] as const;
 export type ReminderActionId = typeof REMINDER_ACTIONS[number];
+/** The producer, the ID and the handler of the transient notice of a newer release. */
+export const SOFTWARE_UPDATE_NOTIFICATION = "trilium:software-update";
+/** The prefix of the action that skips a release, followed by its version: `skip:0.105.0`. */
+export const SOFTWARE_UPDATE_SKIP_ACTION_PREFIX = "skip:";
 /** The producer of an ETAPI request without a token, and the prefix of a token's producer. */
 export const ETAPI_NOTIFICATION_PRODUCER = "etapi";
 /** The request header that names the note of the frontend script that sends the request. */
