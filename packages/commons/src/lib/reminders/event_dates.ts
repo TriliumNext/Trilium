@@ -149,6 +149,23 @@ export function checkEventDates(
 }
 
 /**
+ * The local minutes from the anchor of the start to that of the end: the length of a timed event,
+ * or the days from the first to the last day of an event without a time. `null` for an event
+ * without an end: its end does not come after its start, or it has no time and lasts one day.
+ */
+export function getAnchorDistance({ start, end, isAllDay }: EventTimes): number | null {
+    if (end === null || end <= start) {
+        return null;
+    }
+    if (!isAllDay) {
+        return end - start;
+    }
+    const lastDay = Math.floor(end / MINUTES_PER_DAY) - 1;
+    const distance = lastDay * MINUTES_PER_DAY - start;
+    return distance > 0 ? distance : null;
+}
+
+/**
  * The label writes that turn the dates of a note into `draft`, for the names that `draft` has. A
  * date is written under the name that `#calendar:` gives it. A cleared date clears the renamed and
  * the stock label: `null` removes a label that only the note has, and an empty value is written

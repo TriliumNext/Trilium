@@ -51,6 +51,7 @@ import {
 } from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
+import type { ReminderDraft } from "./reminder_model";
 import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
 import {
     buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay
@@ -214,7 +215,8 @@ export default function CalendarView({
      * — which is where such a surface would have opened anyway.
      */
     const commitDraft = useCallback(async (
-        title: string, draft: EventDraft, template: NoteTypeOption | undefined
+        title: string, draft: EventDraft, template: NoteTypeOption | undefined,
+        reminder: ReminderDraft | null
     ) => {
         if (!selection || !("draft" in selection)) return;
 
@@ -222,6 +224,7 @@ export default function CalendarView({
             title: title.trim() || undefined,
             ...draft,
             template,
+            reminder: reminder ?? undefined,
             componentId: parentComponent?.componentId
         });
 
@@ -467,6 +470,7 @@ export default function CalendarView({
                         draft={selection.draft}
                         anchor={selection.anchor}
                         container={containerRef.current}
+                        parentNote={note}
                         templates={eventTemplates}
                         /* Handed over whole rather than fired and forgotten: a creation that fails has
                            to reach the ghost, which is what opens its form again for another try. */

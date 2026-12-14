@@ -32,6 +32,8 @@ The <span class="tn-icon bx bx-detail"></span> template field below the date and
 
 To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts; setting the end time before the start time moves the end date to the next day.
 
+To be reminded of the event, use the <span class="tn-icon bx bx-alarm"></span> reminder row below the time, the same way as in the popup of an existing event (see [Reminders](#reminders)). The row shows the reminder that the calendar or the template gives the event, if any.
+
 After creating the event, it will show up on the calendar. To edit the content of the event (including recurrence), click on it to bring it into the popup view.
 
 > [!NOTE]
@@ -63,6 +65,7 @@ When an event is clicked, a popup will show near the event which contains the fo
     *   A full recurrence editor, opened from the dropdown below the time, to have the same event show up weekly, monthly, etc.
 *   The <a class="reference-link" href="../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Promoted Attributes</a> of the marker, if any.
 *   The note's content which can be edited directly from the panel.
+*   The reminder of the event, below the content (see [Reminders](#reminders)).
 
 To dismiss the popup:
 
@@ -314,7 +317,19 @@ The day and week views always show routine events. To show them everywhere again
 
 ## Reminders
 
-To be reminded of an event, add the `#reminder` flag to its note. To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The notification comes at the start of the event. To be notified at the end of the event too, also add `#reminder:notifyBeforeEnd=on`. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+To be reminded of an event, click it and turn on _Remind_ in the row of the <span class="tn-icon bx bx-alarm"></span> icon, below the date and time in the popup. The notification comes at the start of the event. To be notified earlier, select a time in the list at the end of the line, from 5 minutes to 14 days before, or select _Custom_ and enter a number of minutes, hours or days in _Remind before_, on the line that appears below.
+
+To be notified about the end of the event as well, turn on _Remind at end_, below _Remind_, and select a time in its list. It is available only for an event that has an end, and its notification can't come before the start of the event.
+
+The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list of _Remind_ opens a menu with the other settings. They can be changed while _Remind_ or _Remind at end_ is on:
+
+*   _Track ongoing progress_: meant for showing how far an event has run. It has no effect yet.
+*   _Request reschedule_: after you press _Dismiss_ on the notification, Trilium asks for a new date and moves the event to it. This doesn't apply to a repeating event.
+*   _Priority_: how much attention the notifications ask for: _High_, _Normal_ or _Low_.
+
+The popup writes these settings as `#reminder` labels of the event's note. Turning off both _Remind_ and _Remind at end_ removes those labels. The popup of a new event has the same row, and writes its settings when the event is created.
+
+To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The popup can't change a time that the calendar note sets, or a notification that has several times. Change those in the attributes of the notes. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Customizing the slot duration and label interval
 

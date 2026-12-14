@@ -2,6 +2,7 @@ import "./GhostPopover.css";
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 
+import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { type NoteTypeOption } from "../../../services/note_types";
 import { isMobile } from "../../../services/utils";
@@ -14,11 +15,14 @@ import Popover from "../../react/Popover";
 import TemplateDropdown, { type TemplateChoice } from "../../react/TemplateDropdown";
 import { EventDatesFields } from "./EventDatesEditor";
 import { EventRow } from "./EventField";
+import type { ReminderDraft } from "./reminder_model";
+import { NewEventReminderEditor } from "./ReminderEditor";
 import { AnchorPoint, EventDraft, narrowAnchorRect, normalizeEventDates } from "./selection";
 
 /**
- * The form for a new event before its note exists: a title field and the date and time fields
- * (`EventDatesFields`). Dismissing it (Escape, the close button, a click outside) creates nothing.
+ * The form for a new event before its note exists: a title field, the date and time fields
+ * (`EventDatesFields`), the reminder row and the template field. Dismissing it (Escape, the close
+ * button, a click outside) creates nothing.
  *
  * A desktop stands it beside the range that called for it, a draft being born of a place: the form
  * appears where the eye already is, and the grid does not reflow under the very range just dragged.
@@ -31,7 +35,7 @@ import { AnchorPoint, EventDraft, narrowAnchorRect, normalizeEventDates } from "
  * the old title prompt used to override with whatever stood in its box.
  */
 export default function GhostPopover({
-    draft: initialDraft, anchor, container, templates, onCommit, onCancel, onDismiss
+    draft: initialDraft, anchor, container, parentNote, templates, onCommit, onCancel, onDismiss
 }: {
     draft: EventDraft;
     /** Where the drag ended, in viewport coordinates — which of the shading's pieces to stand by,
@@ -39,11 +43,17 @@ export default function GhostPopover({
     anchor: AnchorPoint | null;
     /** The calendar the range's shading is read out of (see {@link ghostAnchorRect}). */
     container: HTMLElement | null;
+    /** The calendar's note, whose labels can give the new event a reminder. */
+    parentNote: FNote;
     /** What the event is made from, picked in the row below the dates. */
     templates: TemplateChoice;
     /** Answers when the note has been made, or rejects having failed to make one — the ghost stays
-     *  up for a second try either way it is told (see {@link commit}). */
-    onCommit(title: string, draft: EventDraft, template: NoteTypeOption | undefined): Promise<void> | void;
+     *  up for a second try either way it is told (see {@link commit}). `reminder` is `null` when
+     *  the reminder row was not changed. */
+    onCommit(
+        title: string, draft: EventDraft, template: NoteTypeOption | undefined,
+        reminder: ReminderDraft | null
+    ): Promise<void> | void;
     /** The draft given up on: Escape, or the close button. */
     onCancel(): void;
     /**
@@ -57,6 +67,7 @@ export default function GhostPopover({
     // The range as dragged, until the user changes whether it is all-day or edits its hours.
     const [ draft, setDraft ] = useState(() => normalizeEventDates(initialDraft));
     useEffect(() => setDraft(normalizeEventDates(initialDraft)), [ initialDraft ]);
+    const [ reminder, setReminder ] = useState<ReminderDraft | null>(null);
     // Committing is asked for once, however many times Enter falls before the note arrives and
     // the form goes: each ask would make its own note.
     const [ committing, setCommitting ] = useState(false);
@@ -85,7 +96,7 @@ export default function GhostPopover({
         if (committing) return;
         setCommitting(true);
         try {
-            await onCommit(title, draft, templates.current);
+            await onCommit(title, draft, templates.current, reminder);
         } catch {
             setCommitting(false);
         }
@@ -117,6 +128,13 @@ export default function GhostPopover({
 
             <div className="calendar-ghost-when">
                 <EventDatesFields value={draft} onChange={setDraft} />
+                <NewEventReminderEditor
+                    parentNote={parentNote}
+                    templateNoteId={templates.current?.options.templateNoteId}
+                    dates={draft}
+                    draft={reminder}
+                    onChange={setReminder}
+                />
                 <EventRow icon="bx-detail" title={t("calendar_view.template")}>
                     <TemplateDropdown
                         {...templates}
@@ -138,7 +156,7 @@ export default function GhostPopover({
     );
 
     // A sheet rather than a card beside the range: a phone has no beside. Left at the height a
-    // dialog rises to rather than given the whole page — the form is three lines, and a page of it
+    // dialog rises to rather than given the whole page — the form is short, and a page of it
     // would hide the calendar for no gain. Backdrop and Escape are the dialog's own way out, which
     // is a giving-up rather than a pressing-away: there is no grid under a backdrop to press on.
     if (isMobile()) {

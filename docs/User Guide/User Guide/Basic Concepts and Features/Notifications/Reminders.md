@@ -5,7 +5,7 @@ The notification appears in the panel which opens after pressing the <span class
 
 ## Creating a reminder
 
-For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event.
+For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event. In the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, you can also click the event and turn on _Remind_ in its popup.
 
 For other notes, specify the date in the label:
 
@@ -204,7 +204,7 @@ A reminder that repeats every month on the 29th, 30th or 31st skips the months t
 
 On an event of a <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, the `#reminder` flag uses the dates of the event, from its `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence` labels. When you move the event in the calendar, the reminder moves with it. The flag also works outside a calendar, on any note where `#startDate` is defined.
 
-The options of such a reminder are labels of their own:
+The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Track ongoing progress_, _Request reschedule_ and _Priority_, where _Normal_ is `medium`.
 
 | Label | Description |
 | --- | --- |
@@ -214,6 +214,7 @@ The options of such a reminder are labels of their own:
 | `#reminder:snooze` | The duration that the _Snooze_ button suggests. |
 | `#reminder:askForReschedule` | Asks for a new date after you press _Dismiss_. The new date moves the event. |
 | `#reminder:description` | The text of the notification. |
+| `#reminder:trackOngoingProgress` | Meant for showing how far an event has run. It has no effect yet. |
 
 ### Reminders for every event of a calendar
 

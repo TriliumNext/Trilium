@@ -1,0 +1,80 @@
+:where(:root) {
+    --calendar-event-reminder-disabled-color: var(--muted-text-color);
+}
+
+.calendar-event-row.calendar-event-reminder-row {
+    align-items: flex-start;
+
+    > .calendar-event-row-icon {
+        line-height: var(--calendar-event-control-height);
+    }
+}
+
+.calendar-event-reminders {
+    display: grid;
+    flex: 1;
+    grid-template-columns: auto 1fr minmax(0, max-content) auto;
+    align-items: center;
+    gap: 4px 6px;
+    min-width: 0;
+
+    .calendar-event-reminder,
+    .calendar-event-reminder-custom {
+        > label {
+            margin: 0;
+        }
+
+        &.is-disabled > label {
+            color: var(--calendar-event-reminder-disabled-color);
+        }
+    }
+
+    .calendar-event-reminder {
+        display: grid;
+        grid-column: 1 / 4;
+        grid-template-columns: subgrid;
+        align-items: center;
+        min-height: var(--calendar-event-control-height);
+
+        > .form-select {
+            min-width: 0;
+        }
+
+        .switch-button {
+            margin-inline-start: 0;
+        }
+    }
+
+    .calendar-event-reminder-menu {
+        grid-row: 1;
+        grid-column: 4;
+    }
+
+    .calendar-event-reminder-custom {
+        display: flex;
+        grid-column: 2 / 4;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+
+        > label {
+            flex: 1;
+            min-width: 0;
+        }
+
+        > .form-select {
+            width: auto;
+        }
+    }
+
+    .form-select {
+        padding-block: 0;
+        height: var(--calendar-event-control-height);
+    }
+
+    .calendar-event-reminder-amount {
+        padding: 0.25rem 0.5rem;
+        width: 5em;
+        height: var(--calendar-event-control-height);
+    }
+}

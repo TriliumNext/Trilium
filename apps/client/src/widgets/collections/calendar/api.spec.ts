@@ -7,10 +7,11 @@ import noteAttributeCache from "../../../services/note_attribute_cache";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
     canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
-    skipOccurrence, splitSeries
+    skipOccurrence, splitSeries, writeEventReminder
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -96,6 +97,52 @@ describe("changeEvent", () => {
             [ "startTime", "" ],
             [ "endTime", "" ]
         ]);
+    });
+});
+
+describe("writeEventReminder", () => {
+    it("sends the planned writes one after the other, then waits for Froca", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: object
+        ) => {
+            requests.push([ "put", url, data ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        const note = buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
+            "#endTime": "10:00", "#reminder": "", "#reminder:notifyBeforeStart": "15m",
+            "#reminder:notifyBeforeEnd": "on"
+        });
+
+        await writeEventReminder(note, {
+            start: { isOn: true, leadTime: { days: 0, minutes: 30 } },
+            end: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+            priority: "high",
+            tracksOngoingProgress: false,
+            asksForReschedule: false
+        });
+
+        const url = `notes/${note.noteId}/attribute`;
+        expect(requests).toEqual([
+            [ "put", url, {
+                attributeId: note.getOwnedLabel("reminder:notifyBeforeStart")?.attributeId,
+                type: "label", name: "reminder:notifyBeforeStart", value: "30m",
+                isInheritable: false
+            } ],
+            [ "remove", `${url}s/${note.getOwnedLabel("reminder:notifyBeforeEnd")?.attributeId}` ],
+            [ "put", url, {
+                attributeId: undefined,
+                type: "label", name: "reminder:priority", value: "high", isInheritable: false
+            } ]
+        ]);
+        expect(wait).toHaveBeenCalledOnce();
+        put.mockRestore();
+        remove.mockRestore();
+        wait.mockRestore();
     });
 });
 
@@ -215,6 +262,47 @@ describe("newEvent", () => {
             [ "endTime", "11:00" ]
         ]);
     });
+
+    it("creates the note with its reminder, over what the calendar and the template give",
+        async () => {
+            const reminder = {
+                start: { isOn: true, leadTime: { days: 1, minutes: 0 } },
+                end: { isOn: true, leadTime: { days: 0, minutes: 15 } },
+                priority: "high" as const,
+                tracksOngoingProgress: false,
+                asksForReschedule: false
+            };
+            const birthdays = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
+            await newEvent(birthdays, {
+                startDate: "2026-06-05", startTime: "09:00", endTime: "10:00", reminder
+            });
+            expect(creationRequest().opts.attributes).toEqual([
+                { type: "label", name: "startDate", value: "2026-06-05" },
+                { type: "label", name: "startTime", value: "09:00" },
+                { type: "label", name: "endTime", value: "10:00" },
+                { type: "label", name: "reminder:notifyBeforeStart", value: "1d" },
+                { type: "label", name: "reminder:notifyBeforeEnd", value: "15m" },
+                { type: "label", name: "reminder:priority", value: "high" }
+            ]);
+
+            vi.mocked(note_create.createNote).mockClear();
+            const exam = buildNote({
+                title: "Exam", "#template": "", "#reminder:priority": "high"
+            });
+            await newEvent(buildNote({ title: "School" }), {
+                startDate: "2026-06-05",
+                template: {
+                    id: `template:${exam.noteId}`, title: "Exam", icon: "bx bx-file", group: "user",
+                    options: { type: "text", templateNoteId: exam.noteId }
+                },
+                reminder
+            });
+            expect(creationRequest().opts.attributes).toEqual([
+                { type: "label", name: "startDate", value: "2026-06-05" },
+                { type: "label", name: "reminder:notifyBeforeStart", value: "1d" },
+                { type: "label", name: "reminder", value: "" }
+            ]);
+        });
 });
 
 describe("removeFromCalendar", () => {

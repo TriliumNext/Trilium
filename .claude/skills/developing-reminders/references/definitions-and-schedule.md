@@ -240,7 +240,10 @@ A start without a time uses no end time: `2027-03-16 -> 2027-03-18` and
 `2027-03-16 -> 2027-03-18 17:00` both end on 18 March, and `2027-03-16 -> 17:00` has no end.
 `2027-03-16 -> 2027-03-16` is one day and has none either. `getEndAnchor(times)` of
 `definitions.ts` gives the anchor that the key hashes (the date and time of the end, or the last
-day), or `null`; the methods of scripts read the same test for `no-end`.
+day), or `null`; the methods of scripts read the same test for `no-end`. The test itself is
+`getAnchorDistance(times)` of commons `event_dates.ts`: the local minutes from the anchor of the
+start to that of the end, or `null`. The calendar's reminder row reads it too, to offer the end
+and to limit its lead time, so a notification about the end never comes before the start there.
 
 `applyEndRules()` still adds the end time to the midnight that ends the last day, because the
 calendar draws with it. The end time must not count for a reminder, so `toDefinition()` gives

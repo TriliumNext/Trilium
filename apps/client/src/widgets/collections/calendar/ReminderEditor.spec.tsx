@@ -1,0 +1,464 @@
+import { render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import Component from "../../../components/component";
+import FAttribute from "../../../entities/fattribute";
+import type FNote from "../../../entities/fnote";
+import type { EntityChange } from "../../../server_types";
+import froca from "../../../services/froca";
+import LoadResults from "../../../services/load_results";
+import noteAttributeCache from "../../../services/note_attribute_cache";
+import server from "../../../services/server";
+import { buildNote } from "../../../test/easy-froca";
+import { preloadDropdownPopups } from "../../react/Dropdown";
+import { ParentComponent } from "../../react/react_utils";
+import type { EventDateValues, ReminderDraft } from "./reminder_model";
+import ReminderEditor, { NewEventReminderEditor } from "./ReminderEditor";
+
+vi.mock("../../../services/i18n", () => ({
+    t: (key: string) => key
+}));
+
+beforeAll(() => preloadDropdownPopups());
+
+describe("ReminderEditor", () => {
+    let container: HTMLElement;
+    let parent: Component;
+    const put = vi.spyOn(server, "put");
+    const remove = vi.spyOn(server, "remove");
+
+    beforeEach(() => {
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        put.mockReset().mockResolvedValue(undefined);
+        remove.mockReset().mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+    });
+
+    function open(note: FNote) {
+        parent = new Component();
+        act(() => render(
+            <ParentComponent.Provider value={parent}>
+                <ReminderEditor note={note} />
+            </ParentComponent.Provider>,
+            container));
+    }
+
+    /** The rows of the two notifications: the start and the end. */
+    function groups() {
+        const found = [ ...container.querySelectorAll<HTMLElement>(".calendar-event-reminder") ];
+        expect(found).toHaveLength(2);
+        return found;
+    }
+
+    function menuToggle() {
+        const toggle = container.querySelector<HTMLButtonElement>(
+            ".calendar-event-reminder-menu > button");
+        if (!toggle) throw new Error("expected the toggle of the menu");
+        return toggle;
+    }
+
+    /**
+     * Opens the menu of the row and gives its rows: the progress flag, the reschedule request,
+     * then the priorities.
+     */
+    function openMenu() {
+        const toggle = menuToggle();
+        act(() => toggle.click());
+        const rows = [ ...document.querySelectorAll<HTMLElement>(
+            ".tn-dropdown-portal.calendar-event-reminder-menu li.dropdown-item") ];
+        expect(rows).toHaveLength(5);
+        return rows;
+    }
+
+    /** The labels that the row wrote, as the name and the value, or the ID of a removed one. */
+    function writes() {
+        return [
+            ...put.mock.calls.map(([ , body ]) => {
+                const { name, value } = body as { name: string; value: string };
+                return [ name, value ];
+            }),
+            ...remove.mock.calls.map(([ url ]) => [ "removed", url.split("/").pop() ])
+        ];
+    }
+
+    it("enables each time with its switch, and the end's presets up to the event's length", () => {
+        open(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:00"
+        }));
+        const [ start, end ] = groups();
+
+        expect(toggleOf(start).checked).toBe(false);
+        expect(selectOf(start).disabled).toBe(true);
+        expect(selectOf(start).getAttribute("aria-label"))
+            .toBe("calendar.reminders.start_lead_time");
+        // The menu ends the row of the start, and is disabled while both notifications are off.
+        expect(start.nextElementSibling?.classList.contains("calendar-event-reminder-menu"))
+            .toBe(true);
+        expect(end.nextElementSibling).toBeNull();
+        expect(menuToggle().disabled).toBe(true);
+
+        expect(options(selectOf(start)).every(([ , isDisabled ]) => !isDisabled)).toBe(true);
+        expect(options(selectOf(end))).toEqual([
+            [ "0m", false ], [ "5m", false ], [ "15m", false ], [ "30m", false ], [ "60m", false ],
+            [ "1d", true ], [ "2d", true ], [ "7d", true ], [ "14d", true ], [ "custom", false ]
+        ]);
+    });
+
+    it("writes the flag when Remind is switched on, and a preset time once it is on", async () => {
+        const note = buildNote({
+            title: "Dentist", "#startDate": "2027-03-16", "#startTime": "14:30"
+        });
+        open(note);
+        await flip(toggleOf(groups()[0]));
+        expect(put).toHaveBeenCalledWith(`notes/${note.noteId}/attribute`, {
+            attributeId: undefined, type: "label", name: "reminder", value: "", isInheritable: false
+        });
+        // Once the writes end, the row shows the labels, which the mocked server left as they were.
+        expect(toggleOf(groups()[0]).checked).toBe(false);
+
+        act(() => render(null, container));
+        put.mockClear();
+        open(buildNote({
+            title: "Dentist", "#startDate": "2027-03-16", "#startTime": "14:30", "#reminder": ""
+        }));
+        const [ start ] = groups();
+        expect(toggleOf(start).checked).toBe(true);
+        await pick(selectOf(start), "15m");
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "15m" ] ]);
+    });
+
+    it("shows a custom time in its unit, and writes a new number or a new unit", async () => {
+        open(buildNote({
+            title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+            "#reminder": "", "#reminder:notifyBeforeStart": "45m"
+        }));
+        // happy-dom does not follow which option Preact marks as selected, so the custom mode
+        // shows by its row.
+        const custom = customOf(groups()[0]);
+        const amount = custom?.querySelector<HTMLInputElement>("input[type='number']");
+        if (!amount) throw new Error("expected the number of the custom time");
+        expect(amount.value).toBe("45");
+        // The menu comes first, as it ends the row of the start.
+        expect(custom?.previousElementSibling?.classList.contains("calendar-event-reminder-menu"))
+            .toBe(true);
+        // The label leads the row and names the number.
+        const label = custom?.firstElementChild;
+        expect(label instanceof HTMLLabelElement
+            ? [ label.textContent, label.htmlFor ]
+            : null).toEqual([ "calendar.reminders.remind_before", amount.id ]);
+        expect(amount.id).not.toBe("");
+
+        await type(amount, "90");
+        await pick(selectOf(custom), "h");
+        expect(writes()).toEqual([
+            [ "reminder:notifyBeforeStart", "1h30m" ],
+            [ "reminder:notifyBeforeStart", "45h" ]
+        ]);
+        // The labels still give 45 minutes, which are no whole number of hours.
+        expect(amount.value).toBe("45");
+    });
+
+    it("lowers a custom time of the end to the length of the event", async () => {
+        open(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
+            "#endTime": "10:30", "#reminder": "", "#reminder:notifyBeforeEnd": "45m"
+        }));
+        const amount = customOf(groups()[1])?.querySelector<HTMLInputElement>(
+            "input[type='number']");
+        if (!amount) throw new Error("expected the number of the custom time of the end");
+        await type(amount, "200");
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeEnd", "1h30m" ] ]);
+    });
+
+    it("follows the labels when they change elsewhere", async () => {
+        const note = buildNote({
+            title: "Dentist", "#startDate": "2027-03-16", "#startTime": "14:30",
+            "#reminder:notifyBeforeStart": "15m"
+        });
+        open(note);
+        expect(toggleOf(groups()[0]).checked).toBe(false);
+        expect(customOf(groups()[0])).toBeNull();
+
+        const notice = note.getOwnedLabel("reminder:notifyBeforeStart");
+        if (!notice) throw new Error("expected the lead time of the note");
+        notice.value = "45m";
+        const flag = new FAttribute(froca, {
+            noteId: note.noteId, attributeId: `${note.noteId}flag`, type: "label", name: "reminder",
+            value: "", position: 10, isInheritable: false
+        });
+        froca.attributes[flag.attributeId] = flag;
+        note.attributes.push(flag.attributeId);
+        delete noteAttributeCache.attributes[note.noteId];
+        const loadResults = new LoadResults([ flag, notice ].map(({ attributeId, dto }) => ({
+            entityName: "attributes", entityId: attributeId, entity: dto
+        }) as unknown as EntityChange));
+        for (const { attributeId } of [ flag, notice ]) {
+            loadResults.addAttribute(attributeId, "other");
+        }
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+
+        expect(toggleOf(groups()[0]).checked).toBe(true);
+        // A time that no preset gives shows as a custom one.
+        expect(customOf(groups()[0])?.querySelector<HTMLInputElement>("input[type='number']")
+            ?.value).toBe("45");
+    });
+
+    it("offers a custom time for a preset one, and takes it away for a preset", async () => {
+        open(buildNote({
+            title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+            "#reminder": "", "#reminder:notifyBeforeStart": "15m"
+        }));
+        const [ start ] = groups();
+        expect(customOf(start)).toBeNull();
+
+        await pick(selectOf(start), "custom");
+        expect(customOf(start)?.querySelector<HTMLInputElement>("input[type='number']")?.value)
+            .toBe("15");
+        expect(writes()).toEqual([]);
+
+        await pick(selectOf(start), "30m");
+        expect(customOf(start)).toBeNull();
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "30m" ] ]);
+    });
+
+    it("locks the time that a calendar sets, and keeps the end off without an end", () => {
+        const calendar = buildNote({
+            title: "Birthdays",
+            "#reminder(inheritable)": "",
+            "#reminder:notifyBeforeStart(inheritable)": "3d",
+            children: [ { title: "John Smith", "#startDate": "1990-03-14" } ]
+        });
+        const event = froca.notes[calendar.getChildNoteIds()[0] ?? ""];
+        if (!event) throw new Error("expected the event to be built");
+        open(event);
+        const [ start, end ] = groups();
+
+        expect(toggleOf(start).checked).toBe(true);
+        expect(selectOf(start).disabled).toBe(true);
+        expect(start.title).toBe("calendar.reminders.inherited_hint");
+        const custom = customOf(start);
+        const amount = custom?.querySelector<HTMLInputElement>("input[type='number']");
+        expect([ custom?.title, amount?.value, amount?.disabled ])
+            .toEqual([ "calendar.reminders.inherited_hint", "3", true ]);
+        expect(toggleOf(end).disabled).toBe(true);
+        expect(end.title).toBe("calendar.reminders.no_end_hint");
+
+        act(() => render(null, container));
+        open(buildNote({
+            title: "Exam", "#startDate": "2027-06-01", "#reminder": "",
+            "#reminder:notifyBeforeStart": [ "45m", "1d" ]
+        }));
+        const [ several ] = groups();
+        expect(selectOf(several).disabled).toBe(true);
+        expect(options(selectOf(several)).at(-1)).toEqual([ "several", false ]);
+        expect(customOf(several)).toBeNull();
+        expect(several.title).toBe("calendar.reminders.several_hint");
+        expect(several.classList.contains("is-disabled")).toBe(false);
+
+        act(() => render(null, container));
+        const holidays = buildNote({
+            title: "Holidays",
+            "#reminder(inheritable)": "off",
+            children: [ {
+                title: "Trip", "#startDate": "2027-07-01", "#reminder:notifyBeforeStart": "45m"
+            } ]
+        });
+        const trip = froca.notes[holidays.getChildNoteIds()[0] ?? ""];
+        if (!trip) throw new Error("expected the trip to be built");
+        open(trip);
+        // An off from the calendar dims the row of the start and the row of its custom time.
+        const [ blocked ] = groups();
+        expect([ blocked.classList.contains("is-disabled"), toggleOf(blocked).disabled ])
+            .toEqual([ true, true ]);
+        expect(customOf(blocked)?.classList.contains("is-disabled")).toBe(true);
+    });
+
+    it("writes the priority and the flags, and removes the reminder with its last switch",
+        async () => {
+            const note = buildNote({
+                title: "Report", "#startDate": "2027-03-16",
+                "#reminder": "", "#reminder:notifyBeforeStart": "1d",
+                "#reminder:askForReschedule": ""
+            });
+            open(note);
+            const [ track, reschedule, ...priorities ] = openMenu();
+            // Two switches with their icons, then the priorities.
+            expect([ track, reschedule ].map((row) => [
+                row.classList.contains("tn-menu-toggle"),
+                row.querySelector<HTMLInputElement>("input.switch-toggle")?.checked
+            ])).toEqual([ [ true, false ], [ true, true ] ]);
+            expect([ track.querySelector(".bx-timer"), reschedule.querySelector(".bx-calendar") ])
+                .not.toContain(null);
+            expect(priorities.map((row) => [ row.textContent, row.getAttribute("aria-checked") ]))
+                .toEqual([
+                    [ "calendar.reminders.priority_high", "false" ],
+                    [ "calendar.reminders.priority_medium", "true" ],
+                    [ "calendar.reminders.priority_low", "false" ]
+                ]);
+
+            // The switches keep the menu open.
+            await click(track);
+            await click(reschedule);
+            await click(priorities[0]);
+            const rescheduleId = note.getOwnedLabel("reminder:askForReschedule")?.attributeId;
+            expect(writes()).toEqual([
+                [ "reminder:trackOngoingProgress", "" ],
+                [ "reminder:priority", "high" ],
+                [ "removed", rescheduleId ]
+            ]);
+
+            put.mockClear();
+            remove.mockClear();
+            await flip(toggleOf(groups()[0]));
+            // The flag goes before its parameters.
+            expect(writes()).toEqual([
+                [ "removed", note.getOwnedLabel("reminder")?.attributeId ],
+                [ "removed", note.getOwnedLabel("reminder:notifyBeforeStart")?.attributeId ],
+                [ "removed", rescheduleId ]
+            ]);
+        });
+
+    it("shows what the calendar and the template give a new event, and passes a change on",
+        async () => {
+            const birthdays = buildNote({
+                title: "Birthdays",
+                "#reminder(inheritable)": "",
+                "#reminder:notifyBeforeStart(inheritable)": "1d"
+            });
+            const onChange = openNew(birthdays, { startDate: "2027-03-16" });
+            const [ start, end ] = groups();
+            expect([ toggleOf(start).checked, selectOf(start).disabled, start.title ])
+                .toEqual([ true, true, "calendar.reminders.inherited_hint" ]);
+            expect([ toggleOf(end).disabled, end.title ])
+                .toEqual([ true, "calendar.reminders.no_end_hint" ]);
+
+            await flip(toggleOf(start));
+            expect(onChange).toHaveBeenCalledWith({
+                start: { isOn: false, leadTime: { days: 1, minutes: 0 } },
+                end: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+                priority: "medium",
+                tracksOngoingProgress: false,
+                asksForReschedule: false
+            });
+            expect(writes()).toEqual([]);
+
+            act(() => render(null, container));
+            const exam = buildNote({ title: "Exam", "#template": "", "#reminder": "" });
+            const school = buildNote({ title: "School" });
+            openNew(school, { startDate: "2027-06-01" }, null, exam.noteId);
+            expect(toggleOf(groups()[0]).checked).toBe(true);
+        });
+
+    it("shows the draft of a new event, with the end off while the event has no end", () => {
+        const draft: ReminderDraft = {
+            start: { isOn: true, leadTime: { days: 0, minutes: 15 } },
+            end: { isOn: true, leadTime: { days: 0, minutes: 30 } },
+            priority: "high",
+            tracksOngoingProgress: false,
+            asksForReschedule: false
+        };
+        const calendar = buildNote({ title: "Calendar" });
+        const meeting = { startDate: "2027-03-16", startTime: "09:00", endTime: "10:00" };
+        openNew(calendar, meeting, draft);
+        expect(groups().map((group) => toggleOf(group).checked)).toEqual([ true, true ]);
+        expect(menuToggle().disabled).toBe(false);
+
+        act(() => render(null, container));
+        openNew(calendar, { startDate: "2027-03-16" }, draft);
+        const [ start, end ] = groups();
+        expect(toggleOf(start).checked).toBe(true);
+        expect([ toggleOf(end).checked, toggleOf(end).disabled ]).toEqual([ false, true ]);
+    });
+
+    /** Opens the row of the form of a new event in `parentNote`, and gives its `onChange`. */
+    function openNew(
+        parentNote: FNote, dates: EventDateValues, draft: ReminderDraft | null = null,
+        templateNoteId?: string
+    ) {
+        const onChange = vi.fn();
+        act(() => render(
+            <NewEventReminderEditor
+                parentNote={parentNote}
+                templateNoteId={templateNoteId}
+                dates={dates}
+                draft={draft}
+                onChange={onChange}
+            />,
+            container));
+        return onChange;
+    }
+});
+
+function toggleOf(group: HTMLElement | undefined) {
+    const toggle = group?.querySelector<HTMLInputElement>("input.switch-toggle");
+    if (!toggle) throw new Error("expected the switch of the group");
+    return toggle;
+}
+
+function selectOf(group: HTMLElement | null | undefined) {
+    const select = group?.querySelector<HTMLSelectElement>("select");
+    if (!select) throw new Error("expected the select of the group");
+    return select;
+}
+
+/** The row of the custom time of an edge, which follows the row of the edge. */
+function customOf(group: HTMLElement | undefined) {
+    let next = group?.nextElementSibling;
+    while (next instanceof HTMLElement && !next.classList.contains("calendar-event-reminder")) {
+        if (next.classList.contains("calendar-event-reminder-custom")) {
+            return next;
+        }
+        next = next.nextElementSibling;
+    }
+    return null;
+}
+
+/** The options of a select, as the value and whether it is disabled. */
+function options(select: HTMLSelectElement) {
+    return [ ...select.options ].map(({ value, disabled }) => [ value, disabled ]);
+}
+
+/** Lets the writes that a change started finish. */
+function settle() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function click(element: HTMLElement | undefined) {
+    await act(async () => {
+        element?.click();
+        await settle();
+    });
+}
+
+/** Operates a switch the way a click on it does. */
+async function flip(toggle: HTMLInputElement) {
+    await act(async () => {
+        toggle.dispatchEvent(new Event("input", { bubbles: true }));
+        await settle();
+    });
+}
+
+/** Types a number and commits it, as leaving the box does. */
+async function type(input: HTMLInputElement, value: string) {
+    await act(async () => {
+        input.value = value;
+        input.dispatchEvent(new Event("change"));
+        await settle();
+    });
+}
+
+async function pick(select: HTMLSelectElement, value: string) {
+    await act(async () => {
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+        await settle();
+    });
+}

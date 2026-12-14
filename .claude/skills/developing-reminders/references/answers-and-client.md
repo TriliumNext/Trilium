@@ -294,6 +294,7 @@ count as the commit counts:
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `reminder_model.ts` | The reminder row of the event popup and of the form of a new event (below). `api.ts` writes its plans with `writeEventReminder()`, and those of a new event with `newEvent()` |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -316,6 +317,24 @@ count as the commit counts:
   reminder dismissed.
 - **Refusals**: the requests are silent (`postWithSilentErrors()`, silent `GET`), and the handler
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
+- **The reminder row of the event popup** edits the longhand of a calendar entry: _Remind_ and
+  _Remind at end_ with a lead time each (a preset, or a custom number of minutes, hours or
+  days on a line of its own, _Remind before_), and a ⋮ menu with _Track ongoing progress_,
+  _Request reschedule_ (`askForReschedule`) and _Priority_, which is disabled while both switches
+  are off. It stands with the dates, above
+  the note's content. `reminder_model.ts` reads the labels through
+  the walk, as `readLonghand()` does, and plans the writes of a draft on the note's own labels:
+  the flag comes last when the longhand turns on, and both switches off remove the longhand as
+  `removeLonghand()` does, the flag first. A lead time from another note, or one of several, is
+  locked, since only an `off` can change it; the switch then adds or removes an `off` of the
+  note's own. The row writes through the attribute routes as the user, with no route of its own.
+- **The form of a new event** (`GhostPopover.tsx`) has the same row, `NewEventReminderEditor`.
+  It reads the labels that will reach the note through a walk over a note that does not exist
+  yet, with the calendar as its parent and a `template` relation to the chosen template
+  (`readNewEventReminderLabels()`), so a calendar's inheritable `#reminder` shows. The form
+  hands over a draft only once the row is changed, and `newEvent()` adds the labels that
+  `planNewEventReminder()` plans to the request that creates the note, in one transaction. A
+  `child:` label that the calendar copies at creation is not in that walk.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

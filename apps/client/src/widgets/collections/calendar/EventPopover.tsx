@@ -28,6 +28,7 @@ import EventDatesEditor from "./EventDatesEditor";
 import { EventFieldList, EventRow } from "./EventField";
 import { useEventLabel, useEventLabelOmissions } from "./hooks";
 import RecurrenceEditor from "./RecurrenceEditor";
+import ReminderEditor from "./ReminderEditor";
 import { AnchorPoint, eventAnchorRect } from "./selection";
 
 /**
@@ -323,6 +324,8 @@ function EventDetailsBody({ note, occurrence, isEditable, maximized, children }:
                             all-day switch, the two being the one line of shape-of-the-event
                             switches (see EventDatesEditor). */}
                         <EventDatesEditor note={note} repeats={<RecurrenceEditor note={note} />} />
+                        {/* The key resets the state of the row when another event opens. */}
+                        <ReminderEditor key={note.noteId} note={note} />
                     </EventFieldList>
                 )}
 

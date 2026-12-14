@@ -19,9 +19,14 @@ import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import { type NoteTypeOption } from "../../../services/note_types";
 import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
 import { parseRecurrence } from "./recurrence_model";
+import {
+    planNewEventReminder, planReminderWrites, readEndLeadLimit, readReminderLabels,
+    type ReminderDraft
+} from "./reminder_model";
 import { getEventLabelReaders } from "./utils";
 
 /** What the calendar stores in its view config. */
@@ -44,6 +49,9 @@ interface NewEventOpts {
     componentId?: string;
     /** What the note is made from, a text note where absent. */
     template?: NoteTypeOption;
+    /** The reminder to give the note. Left out, the note gets only the reminder that the
+     *  calendar and the template give. */
+    reminder?: ReminderDraft;
 }
 
 interface ChangeEventOpts {
@@ -55,7 +63,7 @@ interface ChangeEventOpts {
 }
 
 export async function newEvent(parentNote: FNote, {
-    title, startDate, endDate, startTime, endTime, componentId, template
+    title, startDate, endDate, startTime, endTime, componentId, template, reminder
 }: NewEventOpts) {
     const attributes: Omit<AttributeRow, "noteId" | "attributeId">[] = [];
     attributes.push({
@@ -83,6 +91,14 @@ export async function newEvent(parentNote: FNote, {
             name: "endTime",
             value: endTime
         });
+    }
+    if (reminder) {
+        const dates = { startDate, endDate, startTime, endTime };
+        const labels = planNewEventReminder(
+            parentNote, template?.options.templateNoteId, dates, reminder);
+        for (const { name, value } of labels) {
+            attributes.push({ type: "label", name, value });
+        }
     }
 
     // Create the note, and hand it back for the detail dock to open on.
@@ -250,6 +266,29 @@ export async function splitSeries(note: FNote, occurrence: string, calendar: FNo
     const { note: part } = await server.post<{ note: { noteId: string } }>(
         `notes/${note.noteId}/calendar/split-series`, { occurrence, parentNoteId: parent.noteId });
     return part.noteId;
+}
+
+/**
+ * Gives `note` the reminder of `draft` with the writes of `planReminderWrites()`, one after the
+ * other, and waits until Froca has them.
+ */
+export async function writeEventReminder(note: FNote, draft: ReminderDraft) {
+    const labels = readReminderLabels(note);
+    const writes = planReminderWrites(labels, draft, readEndLeadLimit(note) !== null);
+    for (const write of writes) {
+        if (write.kind === "remove") {
+            await server.remove(`notes/${note.noteId}/attributes/${write.attributeId}`);
+            continue;
+        }
+        await server.put(`notes/${note.noteId}/attribute`, {
+            attributeId: write.kind === "update" ? write.attributeId : undefined,
+            type: "label",
+            name: write.name,
+            value: write.value,
+            isInheritable: false
+        });
+    }
+    await ws.waitForMaxKnownEntityChangeId();
 }
 
 export async function changeEvent(note: FNote, { startDate, endDate, startTime, endTime, componentId }: ChangeEventOpts) {
