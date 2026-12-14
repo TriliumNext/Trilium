@@ -5763,7 +5763,8 @@
     "system_notifications_unavailable_unsupported": "此系统无法显示通知。",
     "system_notifications_failure_refused": "系统拒绝了上次的通知，因此提示会暂时在 Trilium 中显示。请检查系统设置中是否为 Trilium 开启了通知。",
     "system_notifications_failure_no-answer": "系统未响应上次的通知，因此提示会暂时在 Trilium 中显示。",
-    "system_notifications_failure_error": "无法显示上次的通知，因此提示会暂时在 Trilium 中显示。"
+    "system_notifications_failure_error": "无法显示上次的通知，因此提示会暂时在 Trilium 中显示。",
+    "software_updates_description": "每隔几小时检查 GitHub 上是否有 Trilium 的新版本。"
   },
   "notification_channels": {
     "title": "渠道",
