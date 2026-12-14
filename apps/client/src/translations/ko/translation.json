@@ -926,7 +926,8 @@
     "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다.",
     "reminder_notify_before_start": "시작 알림을 받을 시점을 설정합니다. 시작 시점은 <code>on</code> 값을 사용합니다. 미리 받으려면 <code>1d</code> 또는 <code>1h30m</code>, 받지 않으려면 <code>off</code> 값으로 설정합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
     "reminder_priority": "미리 알림 우선순위는 <code>low</code>, <code>medium</code> 또는 <code>high</code>. 기본값은 <code>medium</code>.",
-    "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다."
+    "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다.",
+    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1170,10 +1171,17 @@
       "custom_rule": "규칙",
       "custom_hint": "위 필드보다 더 세부적으로 설정할 수 있는 iCalendar 반복 규칙(RRULE)입니다. 비우면 반복이 중지됩니다.",
       "count_years": "제목에 경과 연수 표시",
-      "count_years_locked": "이 일정에는 노트에 설정되었거나 상속받은 제목 템플릿이 이미 있습니다. 노트의 속성에서 변경하세요."
+      "count_years_locked": "이 일정에는 노트에 설정되었거나 상속받은 제목 템플릿이 이미 있습니다. 노트의 속성에서 변경하세요.",
+      "skipped_dates": "건너뛴 날짜",
+      "restore_occurrence": "이 회차 복원"
     },
     "expand_details": "일정 세부 정보 창을 창 전체 크기로 확대",
-    "restore_details": "일정 세부 정보 창을 달력의 해당 일정 옆으로 되돌리기"
+    "restore_details": "일정 세부 정보 창을 달력의 해당 일정 옆으로 되돌리기",
+    "occurrence": {
+      "title": "반복 회차",
+      "date": "{{date}} 반복 회차",
+      "series_hint": "날짜, 시간, 반복 규칙을 변경하면 모든 회차에 적용됩니다."
+    }
   },
   "close_pane_button": {
     "close_this_pane": "이 창 닫기"
@@ -3765,7 +3773,10 @@
     "event_attributes": "일정 속성",
     "event_attributes_hint": "일정에 표시할 속성과 표시 순서를 선택하세요. 새 속성은 직접 켜기 전까지 숨겨집니다.",
     "event_attributes_overridden": "이 달력에는 calendar:displayedAttributes 라벨이 있으므로 여기서 선택한 속성 대신 해당 라벨에 나열된 속성이 일정에 표시됩니다.",
-    "properties-title": "달력 속성"
+    "properties-title": "달력 속성",
+    "skip_occurrence": "이 회차 건너뛰기",
+    "split_series": "이 회차부터 반복 일정 나누기",
+    "remove_series_from_calendar": "달력에서 반복 일정 제거..."
   },
   "ocr": {
     "extracted_text": "추출된 텍스트 (OCR)",
