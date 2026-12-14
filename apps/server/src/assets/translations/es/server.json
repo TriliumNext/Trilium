@@ -740,14 +740,17 @@
     "channel-replaced-title": "Un canal de notificaciones tiene un destino nuevo",
     "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones.",
     "system-hint": "Abra Trilium para ver los detalles.",
-    "system-summary_one": "{{count}} recordatorio está esperando",
-    "system-summary_other": "{{count}} recordatorios están esperando",
-    "system-summary_many": "{{count}} recordatorios están esperando",
-    "system-progress": "{{percentage}}% completado",
+    "system-summary_one": "{{count}} recordatorio pendiente",
+    "system-summary_other": "{{count}} recordatorios pendientes",
+    "system-summary_many": "{{count}} recordatorios pendientes",
+    "system-progress": "{{percentage}} % completado",
     "system-in-progress": "En progreso",
     "system-close": "Cerrar",
     "system-test-title": "Notificación de prueba",
-    "system-test-description": "Trilium muestra sus alertas de esta manera."
+    "system-test-description": "Trilium muestra sus alertas de esta manera.",
+    "software-update-title": "Trilium {{version}} está disponible",
+    "software-update-release-notes": "Ver las notas de la versión",
+    "software-update-skip": "Omitir esta versión"
   },
   "reminders": {
     "snooze": "Posponer",
