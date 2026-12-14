@@ -1068,6 +1068,36 @@ describe("window service", () => {
             expect(await fireHandle("read-clipboard-html", makeEvent())).toBe("");
         });
 
+        it("read-clipboard-text reads copied files as their paths when there is no text", async () => {
+            // Dolphin offers a copied file only as `text/uri-list`, with no `text/plain`.
+            const uris = "file:///home/user/My%20Notes.txt\r\n# comment\r\nfile:///tmp/b.txt\r\n"
+                + "https://example.com/x\r\nfile://server/share/c.txt\r\n";
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([
+                new FakeClipboardItem({ "text/uri-list": new Blob([uris], { type: "text/uri-list" }) })
+            ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent()))
+                .toBe("/home/user/My Notes.txt\n/tmp/b.txt\nhttps://example.com/x\nfile://server/share/c.txt");
+
+            // The text flavor wins, as GNOME Files offers the path there itself.
+            electronSurface.clipboard.read.mockClear();
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve("/home/user/a.txt"));
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("/home/user/a.txt");
+            expect(electronSurface.clipboard.read).not.toHaveBeenCalled();
+
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([ new FakeClipboardItem({}) ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("");
+
+            // An item whose `text/uri-list` is no Blob is skipped for the next one.
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([
+                new FakeClipboardItem({ "text/uri-list": "file:///tmp/skipped.txt" }),
+                new FakeClipboardItem({ "text/uri-list": new Blob([ "file:///tmp/read.txt" ]) })
+            ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("/tmp/read.txt");
+        });
+
         it("show-window shows the resolved window (and tolerates null)", () => {
             const win = state.windows[state.windows.length - 1];
             fireOn("show-window", makeEvent());

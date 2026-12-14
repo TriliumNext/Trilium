@@ -502,6 +502,30 @@ describe("main() bootstrap", () => {
         }
     });
 
+    it("moves TMPDIR to the per-app runtime directory inside Flatpak", async () => {
+        const originalEnv = process.env;
+        process.env = { ...originalEnv, XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" };
+        setPlatform("linux");
+        try {
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+
+            vi.resetModules();
+            process.env.FLATPAK_ID = "com.triliumnext.notes";
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/run/user/1000/app/com.triliumnext.notes");
+
+            // Without a runtime directory, TMPDIR stays where it was.
+            vi.resetModules();
+            process.env.TMPDIR = "/tmp";
+            delete process.env.XDG_RUNTIME_DIR;
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+        } finally {
+            process.env = originalEnv;
+        }
+    });
+
     it("ignores Squirrel handling when launched with no arguments", async () => {
         const originalArgv = process.argv;
         setPlatform("win32");

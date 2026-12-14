@@ -9,7 +9,8 @@ import {
     isSurelyWithinCount,
     parseSimpleRule,
     type SimpleRule,
-    WEEKDAY_CODES
+    WEEKDAY_CODES,
+    withExceptions
 } from "./recurrence_rules.js";
 
 describe("parseSimpleRule", () => {
@@ -166,6 +167,47 @@ describe("occurrences", () => {
         expect(last("RRULE:FREQ=YEARLY;INTERVAL=1000;COUNT=9")).toBe(Infinity);
         expect(last("RRULE:FREQ=YEARLY;INTERVAL=1000;COUNT=10000")).toBe(Infinity);
         expect(last("RRULE:FREQ=MONTHLY;INTERVAL=1000;COUNT=10000")).toBe(Infinity);
+    });
+});
+
+describe("exceptions", () => {
+    const start = localTime("2026-12-14T09:00");
+
+    it("reads existing dates only, and leaves a rule without any as it is", () => {
+        const rule = simpleRule("RRULE:FREQ=DAILY");
+        expect(withExceptions(rule, [])).toBe(rule);
+        expect(withExceptions(rule, [ "2026-02-30", "soon", "" ])).toBe(rule);
+        expect(withExceptions(rule, [ " 2026-12-15 ", "2026-12-15", "2026-02-30" ]).exceptions)
+            .toEqual(new Set([ localTime("2026-12-15") / (24 * 60) ]));
+    });
+
+    it("skips the occurrences on the excluded days, forwards and backwards", () => {
+        const rule = withExceptions(simpleRule("RRULE:FREQ=DAILY"), [ "2026-12-15", "2026-12-16" ]);
+        expect(series(rule, start, 3)).toEqual([
+            "2026-12-14T09:00", "2026-12-17T09:00", "2026-12-18T09:00"
+        ]);
+        expect(after(rule, start, localTime("2026-12-14T12:00"))).toBe("2026-12-17T09:00");
+        expect(atOrBefore(rule, start, localTime("2026-12-16T23:00"))).toBe("2026-12-14T09:00");
+        expect(before(rule, start, localTime("2026-12-17T09:00"))).toBe("2026-12-14T09:00");
+
+        // An excluded start leaves nothing before the next occurrence.
+        const fromStart = withExceptions(simpleRule("RRULE:FREQ=WEEKLY"), [ "2026-12-14" ]);
+        expect(after(fromStart, start, start - 1)).toBe("2026-12-21T09:00");
+        expect(atOrBefore(fromStart, start, localTime("2026-12-20T09:00"))).toBeNull();
+    });
+
+    it("counts skipped occurrences towards COUNT and leaves none past UNTIL", () => {
+        const last = (text: string, exceptions: string[]) =>
+            format(getLastOccurrence(withExceptions(simpleRule(text), exceptions), start));
+        expect(last("RRULE:FREQ=DAILY;COUNT=3", [ "2026-12-15" ])).toBe("2026-12-16T09:00");
+        expect(last("RRULE:FREQ=DAILY;COUNT=3", [ "2026-12-16" ])).toBe("2026-12-15T09:00");
+        expect(last("RRULE:FREQ=DAILY;UNTIL=20261216T235959", [ "2026-12-16" ]))
+            .toBe("2026-12-15T09:00");
+        expect(getLastOccurrence(withExceptions(simpleRule("RRULE:FREQ=WEEKLY;COUNT=2"),
+            [ "2026-12-14", "2026-12-21" ]), start)).toBe(-Infinity);
+        // Without an end, the series never ends, whatever it skips.
+        const endless = withExceptions(simpleRule("RRULE:FREQ=DAILY"), [ "2026-12-15" ]);
+        expect(getLastOccurrence(endless, start)).toBe(Infinity);
     });
 });
 

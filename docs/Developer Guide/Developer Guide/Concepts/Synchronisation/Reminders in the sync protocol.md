@@ -169,7 +169,7 @@ Half of a sync might bring the new date of an event without the label that turne
 
 *   The labels of reminders: `#reminder` and its `reminder:` parameters, `#notificationGroup`, and the three labels of the reminder service.
 *   `#archived` and `#template`.
-*   The labels of the dates of an event: `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence`, the `#calendar:` labels that rename them, such as `#calendar:startDate`, and the labels that these name.
+*   The labels of the dates of an event: `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence`, the `#calendar:` labels that rename them, such as `#calendar:startDate`, and the labels that these name, as well as `#recurrenceException`.
 *   The `template` and `inherit` relations.
 *   The branches.
 

@@ -202,6 +202,61 @@ describe("a reminder that gives the ID", () => {
     });
 });
 
+describe("a card of an occurrence that the rule now skips", () => {
+    const live = card("due", DUE, { mark: "seen" });
+    // What the schedule gives once the occurrence of the card is skipped.
+    const previous = due("2026-12-07T09:00", DUE - 7 * 24 * 60 * 60 * 1000);
+
+    it("is withdrawn where the change was made, and nothing is raised in its place", () => {
+        for (const removedBy of [ "local", "option" ] as const) {
+            expect(decide(facts({ schedule: previous, exceptions: [ "2026-12-14" ], card: live,
+                wasFound: true, removedBy }))).toEqual({
+                writes: [ { kind: "withdraw", card: live, mark: "seen" } ],
+                blocked: null, stays: null, heldSinceMs: null, holdsSlot: false, needsSlot: false
+            });
+        }
+    });
+
+    it("is held where sync brought the change, and left alone when answered or not skipped", () => {
+        expect(decide(facts({ schedule: previous, exceptions: [ "2026-12-14" ], card: live,
+            wasFound: true, removedBy: "sync" }))).toEqual({ writes: [], blocked: null,
+            stays: { card: live, isVouched: false }, heldSinceMs: NOW, holdsSlot: false,
+            needsSlot: false });
+        expect(decide(facts({ schedule: previous, exceptions: [ "2026-12-14" ], card: live,
+            wasFound: true, removedBy: "local", answer: dismissal(NOW) })).writes)
+            .toEqual([ { kind: "demote", card: live, answer: dismissal(NOW) } ]);
+        expect(decide(facts({ schedule: due(OCCURRENCE, DUE), exceptions: [ "2026-12-21" ],
+            card: live, wasFound: true, removedBy: "local" })).stays)
+            .toEqual({ card: live, isVouched: true });
+    });
+
+    it("gives way to a newer occurrence that comes due while it is held", () => {
+        const decision = decide(facts({ schedule: due(NEXT, NEXT_DUE), exceptions: [ "2026-12-14" ],
+            card: live, wasFound: true, removedBy: "sync", heldSinceMs: NOW, nowMs: NEXT_DUE }));
+        expect(decision.writes).toEqual([ expect.objectContaining({
+            kind: "raise", raisedAtMs: NEXT_DUE, replaces: live,
+            tag: expect.objectContaining({ form: "due", occurrence: NEXT })
+        }) ]);
+        expect(decision.stays).toEqual({ card: null, isVouched: true });
+    });
+
+    it("is still taken away when the newer occurrence cannot be raised", () => {
+        const newer = { schedule: due(NEXT, NEXT_DUE), exceptions: [ "2026-12-14" ], card: live,
+            wasFound: true, nowMs: NEXT_DUE };
+        // The block is kept, so the service raises the newer occurrence once it lifts.
+        expect(decide(facts({ ...newer, removedBy: "local", capacity: { isCategoryOff: true } })))
+            .toMatchObject({ writes: [ { kind: "erase", card: live, mark: "seen" } ],
+                blocked: "category" });
+        expect(decide(facts({ ...newer, removedBy: "sync", isNoteWaiting: true }))).toMatchObject({
+            writes: [], blocked: "sync", stays: { card: live, isVouched: false },
+            heldSinceMs: NEXT_DUE
+        });
+        // A withdrawal that waits for the pace reads the note again then.
+        expect(decide(facts({ ...newer, removedBy: "local", isNoteWaiting: true,
+            capacity: { paceLeft: 0 } })).blocked).toBe("pace");
+    });
+});
+
 describe("no reminder gives the ID", () => {
     const live = card("return", UNTIL, { atMs: NOW, mark: "seen" });
 
@@ -265,14 +320,19 @@ describe("the helpers", () => {
 
 interface FactsOverrides extends Partial<Omit<CommitFacts, "capacity" | "reminder">> {
     schedule?: ReminderSchedule | null;
+    /** The dates whose occurrence the rule skips. */
+    exceptions?: string[];
     reminder?: null;
     capacity?: Partial<CommitFacts["capacity"]>;
 }
 
-function facts({ schedule = null, capacity, ...overrides }: FactsOverrides): CommitFacts {
+function facts(
+    { schedule = null, capacity, exceptions, ...overrides }: FactsOverrides
+): CommitFacts {
+    const days = exceptions && new Set(exceptions.map((date) => local(date) / (24 * 60)));
     return {
         nowMs: NOW,
-        reminder: { key: KEY, isAllDay: false, schedule },
+        reminder: { key: KEY, isAllDay: false, schedule, exceptions: days ?? null },
         wasFound: false,
         removedBy: null,
         answer: null,

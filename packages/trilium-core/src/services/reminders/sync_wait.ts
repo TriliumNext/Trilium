@@ -16,7 +16,9 @@
  */
 
 import { compareText, REMINDER_GRANT_LABELS, REMINDER_SERVICE_LABELS } from "@triliumnext/commons";
-import { EVENT_LABELS } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    EVENT_LABELS, RECURRENCE_EXCEPTION_LABEL
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import becca from "../../becca/becca.js";
 import events from "../events.js";
@@ -57,7 +59,7 @@ interface WaitState {
 const HOUR_MS = 60 * 60 * 1000;
 const READ_LABELS = new Set<string>([
     ...REMINDER_GRANT_LABELS, ...REMINDER_SERVICE_LABELS, "archived", "template",
-    ...EVENT_LABELS, ...EVENT_LABELS.map((name) => `calendar:${name}`)
+    ...EVENT_LABELS, ...EVENT_LABELS.map((name) => `calendar:${name}`), RECURRENCE_EXCEPTION_LABEL
 ]);
 const TEMPLATE_RELATIONS = new Set([ "template", "inherit" ]);
 

@@ -1,6 +1,7 @@
 import {
     EVENT_LABELS,
-    type EventLabelReaders
+    type EventLabelReaders,
+    RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     createLabelReader,
@@ -9,6 +10,7 @@ import {
     type WalkNote,
     type WalkPass
 } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { CalendarApi, DateSelectInfo, EventApi } from "fullcalendar";
 
 import type FAttribute from "../../../entities/fattribute";
@@ -157,6 +159,18 @@ export function drawnEventLabels(note: FNote): string[] {
         .map((name) => note.getLabelValue(`calendar:${name}`))
         .filter((name): name is string => !!name);
     return [ ...EVENT_LABELS, ...customNames ];
+}
+
+/**
+ * The dates whose occurrence the note's recurrence skips, from its own and inherited
+ * `#recurrenceException` labels: sorted, without repeats, and without values that are not an
+ * existing `YYYY-MM-DD` date, which `withExceptions()` of commons ignores too.
+ */
+export function readRecurrenceExceptions(note: FNote): string[] {
+    const dates = note.getLabels(RECURRENCE_EXCEPTION_LABEL)
+        .map(({ value }) => value.trim())
+        .filter((value) => parseExistingDate(value) !== null);
+    return [ ...new Set(dates) ].sort();
 }
 
 /**

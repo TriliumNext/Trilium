@@ -24,6 +24,7 @@ import relationMapApiRoute from "./api/relation-map";
 import recentChangesApiRoute from "./api/recent_changes";
 import deletedNotesApiRoute from "./api/deleted_notes";
 import boardRoute from "./api/board";
+import calendarRoute from "./api/calendar";
 import bulkActionRoute from "./api/bulk_action";
 import searchRoute from "./api/search";
 import specialNotesRoute from "./api/special_notes";
@@ -435,6 +436,7 @@ export function buildSharedApiRoutes({
 
     apiRoute(PUT, "/api/notes/:noteId/board/rename-column", boardRoute.renameColumn);
     apiRoute(PUT, "/api/notes/:noteId/board/column-id", boardRoute.ensureColumnId);
+    apiRoute(PST, "/api/notes/:noteId/calendar/split-series", calendarRoute.splitSeries);
 
     apiRoute(PST, "/api/bulk-action/execute", bulkActionRoute.execute);
     apiRoute(PST, "/api/bulk-action/affected-notes", bulkActionRoute.getAffectedNoteCount);

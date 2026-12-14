@@ -192,9 +192,11 @@ The days of `BYDAY` are `MO`, `TU`, `WE`, `TH`, `FR`, `SA` and `SU`.
 
 The `RRULE:` prefix is required. In the value of `#reminder`, a rule without it is ignored, like any word that Trilium doesn't recognize, and the reminder comes only once.
 
-Other rules don't remind yet, such as “the second Tuesday of every month”, a rule with exceptions, or a `#recurrence` label without the `RRULE:` prefix. The calendar still shows such an event. When you save such a rule for a reminder, Trilium shows the notification _The recurrence of a reminder of this note is not supported yet_. However, an event whose rule was written earlier doesn't show this notification. If a repeating event doesn't remind, check that its `#recurrence` label starts with `RRULE:`.
+Other rules don't remind yet, such as “the second Tuesday of every month”, a rule with `EXDATE` exceptions written into it, or a `#recurrence` label without the `RRULE:` prefix. The calendar still shows such an event. When you save such a rule for a reminder, Trilium shows the notification _The recurrence of a reminder of this note is not supported yet_. However, an event whose rule was written earlier doesn't show this notification. If a repeating event doesn't remind, check that its `#recurrence` label starts with `RRULE:`.
 
 A repeating reminder shows one notification at a time. When you dismiss it, only that date is done, and the next date reminds as usual. If you don't answer the notification before the next date, the next date replaces it.
+
+A calendar event skips the dates of its `#recurrenceException` labels, which _Skip occurrence_ in the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a> adds, and its reminder skips them too. Skipping the date of a notification that is already shown withdraws it. These labels apply only to the `#reminder` flag of an event, not to a reminder written in the value of `#reminder`.
 
 A reminder that repeats every month on the 29th, 30th or 31st skips the months that don't have that day. A reminder that repeats every year on 29 February comes only in leap years.
 

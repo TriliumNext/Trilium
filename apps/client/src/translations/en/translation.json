@@ -881,6 +881,7 @@
     "start_time": "The time an event starts at, as <code>HH:MM</code> in 24-hour form. Without it the event lasts the whole day.",
     "end_time": "The time an event ends at, read against <code>#endDate</code> where there is one and <code>#startDate</code> otherwise.",
     "recurrence": "A CalDAV <code>RRULE</code> string making the event repeat. The start is taken from <code>#startDate</code> and <code>#startTime</code>, so the rule leaves <code>DTSTART</code> out.",
+    "recurrence_exception": "The date of an occurrence that a repeating event skips, e.g. <code>2026-12-25</code>. Add one label per skipped date. Reminders skip the date too.",
     "geolocation": "The latitude and longitude the note is placed at on a geo map.",
     "geo_shape": "A shape the note is drawn as on a geo map: the kind of shape, then the latitude and longitude of each point, e.g. <code>line:48.85,2.29 48.86,2.35</code> — or a circle as its center and reach in meters, <code>circle:48.85,2.29 500</code>.",
     "map_position": "The position of the note on an image map, as <code>x,y</code> in the map's coordinates: the pixels of the image, unless <code>map:imageBounds</code> names others.",
@@ -1187,6 +1188,11 @@
       "add_time": "Add time",
       "remove_time": "Remove time"
     },
+    "occurrence": {
+      "title": "Occurrence",
+      "date": "Occurrence on {{date}}",
+      "series_hint": "Changes to the date, time and recurrence apply to every occurrence."
+    },
     "recurrence": {
       "repeats": "Repeats",
       "frequency": "Frequency",
@@ -1197,6 +1203,8 @@
       "monthly": "Monthly",
       "yearly": "Yearly",
       "custom": "Custom",
+      "skipped_dates": "Skipped dates",
+      "restore_occurrence": "Restore this occurrence",
       "repeat_every": "Repeat every",
       "unit_days": "days",
       "unit_weeks": "weeks",
@@ -4079,6 +4087,9 @@
     "delete_note": "Delete note...",
     "event_color": "Event color",
     "remove_from_calendar": "Remove from calendar",
+    "skip_occurrence": "Skip occurrence",
+    "split_series": "Split series here",
+    "remove_series_from_calendar": "Remove series from calendar...",
     "remove_from_calendar_confirmation": "Are you sure you want to remove the event \"{{title}}\" from the calendar?",
     "new_event": "New event",
     "draft_title_placeholder": "Add a title",
