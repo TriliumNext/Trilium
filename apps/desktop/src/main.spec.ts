@@ -514,6 +514,13 @@ describe("main() bootstrap", () => {
             process.env.FLATPAK_ID = "com.triliumnext.notes";
             await (await importMain()).main();
             expect(process.env.TMPDIR).toBe("/run/user/1000/app/com.triliumnext.notes");
+
+            // Without a runtime directory, TMPDIR stays where it was.
+            vi.resetModules();
+            process.env.TMPDIR = "/tmp";
+            delete process.env.XDG_RUNTIME_DIR;
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
         } finally {
             process.env = originalEnv;
         }

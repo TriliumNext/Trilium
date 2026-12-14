@@ -1088,6 +1088,14 @@ describe("window service", () => {
             electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
             electronSurface.clipboard.read.mockResolvedValueOnce([ new FakeClipboardItem({}) ]);
             expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("");
+
+            // An item whose `text/uri-list` is no Blob is skipped for the next one.
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([
+                new FakeClipboardItem({ "text/uri-list": "file:///tmp/skipped.txt" }),
+                new FakeClipboardItem({ "text/uri-list": new Blob([ "file:///tmp/read.txt" ]) })
+            ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("/tmp/read.txt");
         });
 
         it("show-window shows the resolved window (and tolerates null)", () => {
