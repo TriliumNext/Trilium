@@ -711,7 +711,10 @@
     "system-in-progress": "В процессе",
     "system-close": "Закрыть",
     "system-test-title": "Тестовое уведомление",
-    "system-test-description": "Trilium показывает свои оповещения вот так."
+    "system-test-description": "Trilium показывает свои оповещения вот так.",
+    "software-update-title": "Доступен Trilium {{version}}",
+    "software-update-release-notes": "См. примечания к выпуску",
+    "software-update-skip": "Пропустить эту версию"
   },
   "keyring": {
     "locked-title": "Сохраненные секреты не могут быть использованы",
