@@ -19,14 +19,17 @@ import type { EntityChange } from "../server_types.js";
 import treeService from "../services/tree.js";
 import ws from "../services/ws.js";
 import { buildNote } from "../test/easy-froca.js";
+import { formatDateTime } from "../utils/formatters.js";
 import NoteTreeWidget, { publishDropMarkerShift } from "./note_tree.js";
 
 vi.mock("../services/import.js", () => ({ uploadFiles: vi.fn() }));
 vi.mock("../plugins/plugins.js", () => ({ whenPluginsListed: () => Promise.resolve() }));
 vi.mock("../services/i18n.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../services/i18n.js")>()),
-    t: (key: string) => key
+    t: (key: string, values?: object) => (values ? `${key} ${JSON.stringify(values)}` : key)
 }));
+
+type EnhanceTitle = (event: Event, data: unknown) => Promise<void>;
 
 describe("fancytree scrollIntoView patch", () => {
     it("resolves instead of crashing for a node without rendered markup (#10407)", async () => {
@@ -418,6 +421,124 @@ describe("NoteTreeWidget", () => {
             expect(widget.getNodesByNoteId("hiddenExpanded")[0].isExpanded()).toBe(true);
         });
     });
+
+    describe("the reminder icon", () => {
+        /** 08:00 UTC on 20 December, the next time in the mocked response. */
+        const TIME_MS = Date.UTC(2026, 11, 20, 8, 0);
+        const HOUR = 60 * 60_000;
+
+        afterEach(() => {
+            vi.useRealTimers();
+            document.body.replaceChildren();
+        });
+
+        it("follows a title with a reminder ahead, with the time as its tooltip", async () => {
+            buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
+            buildNote({ id: "offNote", title: "Off", "#reminder": "off" });
+            buildNote({ id: "plainNote", title: "Plain" });
+            const post = vi.spyOn(server, "postWithSilentErrors")
+                .mockResolvedValue({ remindedNote: "2026-12-20 08:00:00.000Z" });
+            const enhanceTitle = await captureEnhanceTitle();
+
+            const nodes = [ "remindedNote", "offNote", "plainNote" ].map(createTitledNode);
+            await Promise.all(nodes.map((node) =>
+                enhanceTitle(new Event("render"), { node, noteId: node.data.noteId })));
+
+            expect(post).toHaveBeenCalledExactlyOnceWith("reminders/next",
+                { noteIds: [ "remindedNote", "offNote" ] });
+            const time = formatDateTime(TIME_MS, "medium", "short");
+            const tooltipOf = ({ span }: { span: HTMLElement }) =>
+                span.querySelector(".fancytree-title .reminder-indicator")?.getAttribute("title");
+            expect(nodes.map(tooltipOf)).toEqual([
+                `note_tree.reminder-indicator-tooltip {"time":"${time}"}`, undefined, undefined ]);
+        });
+
+        it("skips a replaced title, and renders the title again at the reminder time", async () => {
+            buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
+            vi.spyOn(server, "postWithSilentErrors")
+                .mockResolvedValue({ remindedNote: "2026-12-20 08:00:00.000Z" });
+            const enhanceTitle = await captureEnhanceTitle();
+            // Loaded before the timers are faked, since the tree imports it on demand.
+            await import("../services/reminders.js");
+            vi.useFakeTimers({ now: TIME_MS - HOUR,
+                toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+
+            const replaced = createTitledNode("remindedNote");
+            const shown = createTitledNode("remindedNote");
+            const rendered = [ replaced, shown ].map((node) =>
+                enhanceTitle(new Event("render"), { node, noteId: "remindedNote" }));
+            const replacedTitle = replaced.span.querySelector(".fancytree-title");
+            // Fancytree replaces the markup of a title that it renders again.
+            replaced.span.innerHTML = `<span class="fancytree-title">Reminded</span>`;
+            await vi.advanceTimersByTimeAsync(0);
+            await Promise.all(rendered);
+
+            expect(replacedTitle?.querySelector(".reminder-indicator")).toBeNull();
+            expect(replaced.span.querySelector(".reminder-indicator")).toBeNull();
+            expect(shown.span.querySelector(".reminder-indicator")).not.toBeNull();
+
+            await vi.advanceTimersByTimeAsync(HOUR - 1);
+            expect(shown.renderTitle).not.toHaveBeenCalled();
+            await vi.advanceTimersByTimeAsync(1);
+            expect(shown.renderTitle).toHaveBeenCalledOnce();
+            expect(replaced.renderTitle).not.toHaveBeenCalled();
+        });
+
+        it("renders a note again when its reminder labels or the zone change", async () => {
+            buildNote({ id: "eventNote", title: "Event", "#reminder": "" });
+            buildNote({ id: "plainNote", title: "Plain" });
+            const widget = await renderWidget();
+            vi.spyOn(widget, "activityDetected").mockImplementation(() => {});
+            vi.spyOn(widget, "getActiveNode").mockReturnValue(null);
+            vi.spyOn(widget, "filterHoistedBranch").mockResolvedValue(undefined);
+            const nodes = new Map<string, ReturnType<typeof createTitledNode>>();
+            const nodeOf = (noteId: string) => {
+                const node = nodes.get(noteId) ?? createTitledNode(noteId);
+                nodes.set(noteId, node);
+                return node;
+            };
+            vi.spyOn(widget, "getNodesByNoteId").mockImplementation((noteId) =>
+                [ nodeOf(noteId) as unknown as Fancytree.FancytreeNode ]);
+            const updateNode = vi.spyOn(widget, "updateNode").mockResolvedValue(undefined);
+
+            const label = (noteId: string, name: string, isInheritable = false) =>
+                ({ type: "label", noteId, name, isInheritable });
+            await widget.entitiesReloadedEvent({
+                loadResults: {
+                    isOptionReloaded: () => false,
+                    isEmptyForTree: () => false,
+                    // A deleted `#reminder`, a date of a reminder note, an inheritable `#reminder`,
+                    // and a date of a note without a reminder.
+                    getAttributeRows: () => [ label("deletedNote", "reminder"),
+                        label("eventNote", "startTime"), label("calendarNote", "reminder", true),
+                        label("plainNote", "startTime") ],
+                    getBranchRows: () => [],
+                    getNoteIds: () => [],
+                    getNoteReorderings: () => []
+                }
+            } as unknown as EventData<"entitiesReloaded">);
+            expect(updateNode.mock.calls.map(([ node ]) => node.data.noteId))
+                .toEqual([ "deletedNote", "eventNote", "calendarNote" ]);
+            expect(nodeOf("calendarNote").load).toHaveBeenCalledWith(true);
+            expect(nodeOf("eventNote").load).not.toHaveBeenCalled();
+
+            (widget as unknown as { tree: unknown }).tree = {
+                visit: (visitor: (node: unknown) => void) => {
+                    for (const noteId of [ "eventNote", "plainNote" ]) {
+                        visitor(nodeOf(noteId));
+                    }
+                }
+            };
+            await widget.entitiesReloadedEvent({
+                loadResults: {
+                    isOptionReloaded: (name: string) => name === "reminderTimeZone",
+                    isEmptyForTree: () => true
+                }
+            } as unknown as EventData<"entitiesReloaded">);
+            expect(nodeOf("eventNote").renderTitle).toHaveBeenCalledOnce();
+            expect(nodeOf("plainNote").renderTitle).not.toHaveBeenCalled();
+        });
+    });
 });
 
 describe("the drop marker's distance from the row boundary", () => {
@@ -523,24 +644,13 @@ describe("rendering before the tabs exist", () => {
 
     it("renders a note's title while the tab manager is not created yet", async () => {
         buildNote({ id: "early", title: "Early" });
-        const widget = new NoteTreeWidget();
-        let treeOptions: Fancytree.FancytreeOptions | undefined;
-        vi.spyOn(widget, "prepareRootNode").mockReturnValue({ key: "root" } as never);
-        vi.spyOn($.fn, "fancytree").mockImplementation(function (this: JQuery, opts: unknown) {
-            treeOptions = opts as Fancytree.FancytreeOptions;
-            return this;
-        } as never);
-        vi.spyOn($.ui.fancytree, "getTree").mockReturnValue({} as never);
-        widget.doRender();
-        await new Promise((resolve) => setTimeout(resolve));
-        widget.initFancyTree();
+        const enhanceTitle = await captureEnhanceTitle();
 
         appContext.tabManager = undefined as unknown as TabManager;
         const span = document.createElement("span");
         span.innerHTML = `<span class="fancytree-title">Early</span>`;
-        const enhanceTitle = treeOptions?.enhanceTitle as ((event: Event, data: unknown) => Promise<void>) | undefined;
-        expect(enhanceTitle).toBeDefined();
-        await expect(enhanceTitle?.(new Event("render"), { node: { data: { noteId: "early" }, span, extraClasses: "" }, noteId: "early" }))
+        const node = { data: { noteId: "early" }, span, extraClasses: "" };
+        await expect(enhanceTitle(new Event("render"), { node, noteId: "early" }))
             .resolves.toBeUndefined();
     });
 });
@@ -625,3 +735,32 @@ describe("drags onto the tree", () => {
         expect(moveBefore).not.toHaveBeenCalled();
     });
 });
+
+/** The `enhanceTitle` option that the widget passes to Fancytree, which is stubbed out. */
+async function captureEnhanceTitle() {
+    const widget = new NoteTreeWidget();
+    let treeOptions: Fancytree.FancytreeOptions | undefined;
+    vi.spyOn(widget, "prepareRootNode").mockReturnValue({ key: "root" } as never);
+    vi.spyOn($.fn, "fancytree").mockImplementation(function (this: JQuery, opts: unknown) {
+        treeOptions = opts as Fancytree.FancytreeOptions;
+        return this;
+    } as never);
+    vi.spyOn($.ui.fancytree, "getTree").mockReturnValue({} as never);
+    widget.doRender();
+    await new Promise((resolve) => setTimeout(resolve));
+    widget.initFancyTree();
+
+    const enhanceTitle = treeOptions?.enhanceTitle as EnhanceTitle | undefined;
+    if (!enhanceTitle) {
+        throw new Error("The tree passes no enhanceTitle option.");
+    }
+    return enhanceTitle;
+}
+
+/** A node in the page with the markup that Fancytree renders before `enhanceTitle`. */
+function createTitledNode(noteId: string) {
+    const span = document.createElement("span");
+    span.innerHTML = `<span class="fancytree-title">${noteId}</span>`;
+    document.body.append(span);
+    return { data: { noteId }, span, extraClasses: "", renderTitle: vi.fn(), load: vi.fn() };
+}

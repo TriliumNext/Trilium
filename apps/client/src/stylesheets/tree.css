@@ -198,6 +198,10 @@ span.fancytree-node.protected > span.fancytree-custom-icon {
     content: "\ec03"; /* bx-share-alt */
 }
 
+.note-indicator-icon.reminder-indicator::before {
+    content: "\e9a1"; /* bx-alarm */
+}
+
 span.fancytree-node.fancytree-active-clone:not(.fancytree-active) .fancytree-title {
     font-weight: bold;
 }

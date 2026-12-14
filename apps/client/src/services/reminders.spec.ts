@@ -10,7 +10,7 @@ vi.mock("./ws.js", () => ({
 }));
 
 import options from "./options.js";
-import { ensureReminderZone } from "./reminders.js";
+import { ensureReminderZone, getNextReminderTime } from "./reminders.js";
 import server from "./server.js";
 
 const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -94,6 +94,29 @@ describe("ensureReminderZone", () => {
         await done;
 
         expect(save).not.toHaveBeenCalled();
+    });
+});
+
+describe("getNextReminderTime", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("asks once for the notes of one task, and answers null for a note left out", async () => {
+        const post = vi.spyOn(server, "postWithSilentErrors")
+            .mockResolvedValue({ first: "2026-12-20 08:00:00.000Z" });
+        const timeMs = Date.UTC(2026, 11, 20, 8, 0);
+
+        expect(await Promise.all([ getNextReminderTime("first"), getNextReminderTime("second"),
+            getNextReminderTime("first") ])).toEqual([ timeMs, null, timeMs ]);
+        // Waits one task, so that a second request, if any, has been sent.
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/next",
+            { noteIds: [ "first", "second" ] });
+
+        post.mockRejectedValue(new Error("offline"));
+        expect(await getNextReminderTime("first")).toBeNull();
+        expect(post).toHaveBeenCalledTimes(2);
     });
 });
 

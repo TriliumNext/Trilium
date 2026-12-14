@@ -134,6 +134,7 @@ holds equal to the commons types.
 | `POST /api/reminders/search` | `{ range, params }` | An array of reminders |
 | `GET /api/reminders/note/:noteId` | | An array of reminders |
 | `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
+| `POST /api/reminders/next` | `{ noteIds }` | `ReminderNextTimes`: the time of `readNextReminderTimes()` for each note that has one, in UTC to the millisecond |
 | `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |
 
 The internal routes refuse `not-initialized` themselves (409) and answer the codes of
@@ -153,15 +154,19 @@ can correct throws `ReminderAnswerError`. Every check comes before the first wri
 awaits, since an AI tool that writes must run synchronously. **An answer needs no definition**:
 the tag of the card names the key and the occurrence.
 
-Two reads of the module serve the AI tools, and read the facts of a notification ID through
-`readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they count as
-the commit counts:
+Three reads of the module serve the AI tools and the tree, and read the facts of a notification
+ID through `readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they
+count as the commit counts:
 
 - `listPendingSnoozes({ nowMs })`: the snoozes that have not ended, from the state labels and the
   stored entries, since an answer can leave no entry. A later date that has come ends a snooze.
 - `readRaiseOutlook(definition, { nowMs })`: whether the service shows a reminder: `scheduled`,
   `waiting`, `dismissed`, `past`, `reminders-off` (in place of `scheduled` alone) or
   `no-time-zone` (before all).
+- `readNextReminderTimes(noteIds, { nowMs })`: for each note, the earliest `nextWakeMs` of its
+  reminders: the due time of an occurrence ahead, or the end of a snooze. A note without one is
+  left out: no reminder, all of them off or past, a skipped note, or no zone. The category switch
+  does not count. The tree's icon reads it through `POST /api/reminders/next`.
 
 - **The lookup** (`findShownCard()`): the newest generation of the ID that `isShownRow()` admits
   under `getViewContext(nowMs)`, the rule of `getCurrent()`, so the list, the `GET` of a
@@ -283,17 +288,20 @@ the commit counts:
 | Module | Does |
 | --- | --- |
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
-| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have |
+| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getNextReminderTime(noteId)`: the time of `POST /api/reminders/next`, one request for the notes asked in one task, `null` for a note left out or a failed request |
+| `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a time ahead, with "Reminder set to <time>." as its tooltip; the title renders again at that time, a minute later at the earliest. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` renders the reminder notes again. The mobile navigator shows no icon |
 | `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
-- **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set, and
+- **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
+  when the tree renders a note that a `#reminder` label reaches (a dynamic import), and
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
-  allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`. A
-  new import into either from a module that loads at start shows in `pnpm dev:check-startup`.
+  allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`, and
+  the desktop one for `/api/reminders/next`. A new import into either from a module that loads at
+  start shows in `pnpm dev:check-startup`.
 - **The handler never sees the default click.** `runPress()` of `notification_presses.ts` opens a
   click on a reminder card or toast through `openNotification()` itself, also with the handler
   registered, which marks the generation read and answers nothing, and returns the outcome

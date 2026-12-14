@@ -33,6 +33,7 @@ import toastService from "../services/toast.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import ws from "../services/ws.js";
+import { formatDateTime } from "../utils/formatters.js";
 import NoteContextAwareWidget from "./note_context_aware_widget.js";
 import { disposeReactWidget, renderReactWidgetAtElement } from "./react/react_utils.jsx";
 
@@ -149,6 +150,15 @@ interface RefreshContext {
 
 /** Entity changes below the given threshold will be processed without batching to avoid performance degradation. */
 const BATCH_UPDATE_THRESHOLD = 10;
+
+/** The longest delay that `setTimeout()` takes, about 24.8 days. */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
+
+/** The shortest wait before a reminder icon is read again: client and server clocks can differ. */
+const MIN_REMINDER_REFRESH_MS = 60_000;
+
+/** A timer per node, to render its title again when the time of its reminder icon passes. */
+const reminderRefreshTimers = new WeakMap<Fancytree.FancytreeNode, ReturnType<typeof setTimeout>>();
 
 export default class NoteTreeWidget extends NoteContextAwareWidget {
     private $tree!: JQuery<HTMLElement>;
@@ -1230,6 +1240,11 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             this.applyDensity();
         }
 
+        if (loadResults.isOptionReloaded("reminderTimeZone")
+            || loadResults.isOptionReloaded("reminderAllDayTime")) {
+            this.renderReminderTitles();
+        }
+
         if (loadResults.isEmptyForTree()) {
             return;
         }
@@ -1308,8 +1323,26 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                     // then it is assumed to be "contained" in the note and thus does not have to be displayed in the tree)
                     refreshCtx.noteIdsToReload.add(attrRow.noteId);
                 }
+            } else if (attrRow.type === "label" && attrRow.noteId && affectsReminders(attrRow)) {
+                if (attrRow.isInheritable) {
+                    refreshCtx.noteIdsToReload.add(attrRow.noteId);
+                } else {
+                    refreshCtx.noteIdsToUpdate.add(attrRow.noteId);
+                }
             }
         }
+    }
+
+    /** Renders again the titles of the notes that a `#reminder` label reaches. */
+    private renderReminderTitles() {
+        if (!this.tree) {
+            return;
+        }
+        this.tree.visit((node) => {
+            if (froca.getNoteFromCache(node.data.noteId)?.hasLabel("reminder")) {
+                node.renderTitle();
+            }
+        });
     }
 
     async #processBranchRows(branchRows: BranchRow[], refreshCtx: RefreshContext) {
@@ -1953,7 +1986,48 @@ function buildEnhanceTitle() {
             $badge.attr("title", t("note_tree.subtree-hidden-tooltip", { count }));
             $span.append($badge);
         }
+
+        if (note.hasLabel("reminder")) {
+            await addReminderIndicator(node);
+        }
     };
+}
+
+/**
+ * Whether a changed label can change the next time of a reminder: `#reminder`, a `#reminder:`
+ * parameter, or any label of a note that a `#reminder` label reaches, such as its start date.
+ */
+function affectsReminders({ name, noteId }: AttributeRow) {
+    return name === "reminder" || !!name?.startsWith("reminder:")
+        || !!(noteId && froca.getNoteFromCache(noteId)?.hasLabel("reminder"));
+}
+
+/**
+ * Adds the reminder icon after the title of a node whose note has a reminder ahead, and renders the
+ * title again when that time passes.
+ */
+async function addReminderIndicator(node: Fancytree.FancytreeNode) {
+    const title = node.span.querySelector(".fancytree-title");
+    const { getNextReminderTime } = await import("../services/reminders.js");
+    const timeMs = await getNextReminderTime(node.data.noteId);
+    // A new render of the title replaces the element.
+    if (timeMs === null || !title?.isConnected) {
+        return;
+    }
+
+    const indicator = document.createElement("span");
+    indicator.className = "note-indicator-icon reminder-indicator";
+    indicator.title = t("note_tree.reminder-indicator-tooltip",
+        { time: formatDateTime(timeMs, "medium", "short") });
+    title.append(indicator);
+
+    const delayMs = Math.max(timeMs - Date.now(), MIN_REMINDER_REFRESH_MS);
+    clearTimeout(reminderRefreshTimers.get(node));
+    reminderRefreshTimers.set(node, setTimeout(() => {
+        if (title.isConnected) {
+            node.renderTitle();
+        }
+    }, Math.min(delayMs, MAX_TIMEOUT_MS)));
 }
 
 /**

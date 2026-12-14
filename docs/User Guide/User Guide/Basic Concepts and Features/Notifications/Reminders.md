@@ -282,6 +282,8 @@ The same entry appears when you remove a reminder, archive its note, or change t
 
 To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 
+In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder ahead. Its tooltip gives the date and time of the next notification: with `notifyBeforeStart=1d`, the day before the event, and for a snoozed reminder, the time when it comes back. A note whose reminders are all off, or all past, has no icon.
+
 ## Reminders in scripts
 
 [Scripts](../../Scripting.md) can create, find and remove reminders with four methods. Frontend and backend scripts have the same methods. In a frontend script, each method returns a promise, so use `await` before it.

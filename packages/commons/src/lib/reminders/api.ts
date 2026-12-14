@@ -210,6 +210,17 @@ export interface ReminderSearchRequest {
     params?: ReminderSearchParams;
 }
 
+/** `POST /api/reminders/next`. */
+export interface ReminderNextRequest {
+    noteIds: string[];
+}
+
+/**
+ * The answer of `POST /api/reminders/next`: for each note, the next time at which one of its
+ * reminders notifies, in UTC to the millisecond. A note without such a time is left out.
+ */
+export type ReminderNextTimes = Record<string, string>;
+
 /** `POST /api/reminders/remove`. */
 export interface ReminderRemoveRequest {
     definition: string;

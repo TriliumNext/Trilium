@@ -398,6 +398,7 @@ ws://*/
 ? /api/notes/download/*
 ? /api/options
 ? /api/recent-notes
+? /api/reminders/next
 ? /api/search-templates
 ? /api/tree/load
 ? /api/tree?subTreeNoteId=*
