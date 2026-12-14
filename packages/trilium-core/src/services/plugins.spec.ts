@@ -12,7 +12,9 @@ import hiddenSubtreeService from "./hidden_subtree.js";
 import singleImportService from "./import/single.js";
 import { getPlatform } from "./platform.js";
 import noteService from "./notes.js";
-import { getPluginFile, getPluginNoteTypeIcon, installPlugin, PLUGIN_FILE_PART_SIZE } from "./plugins.js";
+import {
+    getPluginFile, getPluginNoteTypeIcon, getPluginNoteTypeOfFile, installPlugin, PLUGIN_FILE_PART_SIZE
+} from "./plugins.js";
 import { getSql } from "./sql/index.js";
 import TaskContext from "./task_context.js";
 
@@ -146,8 +148,10 @@ describe("plugins", () => {
         expect(content.length).toBe(archive.length);
         expect(content.findIndex((byte, i) => byte !== archive[i])).toBe(-1);
 
-        // A part that has not synced, or that synced as a stub, leaves the file missing.
+        // A part without content, as a stub or not, or that has not synced, leaves the file missing.
         const second = note().getAttachmentByTitle(`${file}.part2of3`);
+        getSql().execute("UPDATE blobs SET content = NULL WHERE blobId = ?", [ second?.blobId ?? "" ]);
+        expect(getPluginFile("split_plugin", file)).toBeNull();
         getSql().execute("UPDATE blobs SET content = '' WHERE blobId = ?", [ second?.blobId ?? "" ]);
         expect(getPluginFile("split_plugin", file)).toBeNull();
         getContext().init(() => second?.markAsDeleted());
@@ -196,8 +200,8 @@ describe("plugins", () => {
             ...MANIFEST, id: "extension_plugin",
             noteTypes: [ { mime: "application/x-diagram", title: "Diagram", extensions: [ "diagram", "dgm" ] } ]
         }, { "index.js": "" })));
-        const importFile = (originalname: string) => getContext().init(() => singleImportService.importSingleFile(
-            TaskContext.getInstance(`import-${originalname}`, "importNotes", { codeImportedAsCode: true }),
+        const importFile = (originalname: string, replaceUnderscoresWithSpaces = false) => getContext().init(() => singleImportService.importSingleFile(
+            TaskContext.getInstance(`import-${originalname}`, "importNotes", { codeImportedAsCode: true, replaceUnderscoresWithSpaces }),
             { originalname, mimetype: "application/octet-stream", buffer: strToU8("<mxfile/>") },
             becca.getNoteOrThrow("root")
         ));
@@ -214,6 +218,20 @@ describe("plugins", () => {
 
         // Only the extension of the plugin is dropped from the title.
         expect(await importFile("Notes.md.diagram")).toMatchObject({ type: "plugin", title: "Notes.md" });
+        expect(await importFile("Data_flow.diagram", true)).toMatchObject({ type: "plugin", title: "Data flow" });
+        expect(getPluginNoteTypeOfFile("diagram")).toBeUndefined();
+
+        // A revision downloads with the extension too.
+        const api = CoreApiTester.build();
+        const { revisionId } = (await api.post<{ revisionId: string }>(`/api/notes/${note.noteId}/revision`, { body: {} })).body;
+        expect((await api.get(`/api/revisions/${revisionId}/download`)).headers["Content-Disposition"]).toMatch(/"Flow-[\d_]+\.diagram"/);
+
+        // Where two plugins list an extension, the one installed first keeps it.
+        await getContext().init(() => installPlugin(buildPackage({
+            ...MANIFEST, id: "extension_plugin_later",
+            noteTypes: [ { mime: "application/x-later", title: "Later", extensions: [ "dgm", "later" ] } ]
+        }, { "index.js": "" })));
+        expect([ "a.dgm", "a.later" ].map(getPluginNoteTypeOfFile)).toEqual([ "application/x-diagram", "application/x-later" ]);
 
         config.Security.pluginsEnabled = false;
         expect(await importFile("Other.diagram")).toMatchObject({ type: "file", title: "Other.diagram" });
