@@ -1,19 +1,27 @@
 import type { AttributeRow } from "@triliumnext/commons";
+import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
 import {
+    EVENT_LABELS,
     type EventDateLabelName,
-    planEventDateWrites
+    planEventDateWrites,
+    readEventLabels,
+    RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 
 import FNote from "../../../entities/fnote";
-import { setAttribute } from "../../../services/attributes";
+import attributes, {
+    removeOwnedAttributesByNameOrType, setAttribute
+} from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import { type NoteTypeOption } from "../../../services/note_types";
+import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
+import { parseRecurrence } from "./recurrence_model";
 import { getEventLabelReaders } from "./utils";
 
 /** What the calendar stores in its view config. */
@@ -135,6 +143,113 @@ export async function removeFromCalendar(note: FNote, calendarNote: FNote) {
     }
 
     return true;
+}
+
+/** Skips the occurrence of a recurring event on `date` (`YYYY-MM-DD`), for the calendar and
+ *  for reminders alike. */
+export async function skipOccurrence(note: FNote, date: string) {
+    if (note.getLabels(RECURRENCE_EXCEPTION_LABEL).some(({ value }) => value.trim() === date)) {
+        return;
+    }
+    await attributes.addLabel(note.noteId, RECURRENCE_EXCEPTION_LABEL, date);
+}
+
+/** Brings back a skipped occurrence. Only the note's own exceptions can be removed. */
+export async function restoreOccurrence(note: FNote, date: string) {
+    await removeOwnedAttributesByNameOrType(note, "label", RECURRENCE_EXCEPTION_LABEL, date);
+}
+
+/** The dates of an event, as its date labels hold them. */
+export interface EventDates {
+    startDate: string;
+    endDate?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+}
+
+/**
+ * Moves one occurrence of a recurring event: a child of the series note takes the occurrence at
+ * `dates` (see {@link createSeriesPart}), and the series skips `occurrence` (`YYYY-MM-DD`). The
+ * date is skipped only once the child exists, so a failure leaves the series as it was.
+ */
+export async function moveOccurrence(
+    note: FNote, occurrence: string, dates: EventDates, componentId?: string
+) {
+    const part = await createSeriesPart(note, dates, componentId);
+    await skipOccurrence(note, occurrence);
+    return part;
+}
+
+/**
+ * Creates a child of the series note `source` that carries one occurrence on its own. The child
+ * takes the title and the non-inheritable attributes that `source` owns, except the dates, the
+ * recurrence, its exceptions and the labels of the reminder service. Inheritable attributes reach
+ * it from `source`, its parent.
+ */
+export async function createSeriesPart(source: FNote, dates: EventDates, componentId?: string) {
+    const { read } = getEventLabelReaders(source);
+    const seriesLabels = new Set<string>([ RECURRENCE_EXCEPTION_LABEL ]);
+    for (const name of EVENT_LABELS) {
+        seriesLabels.add(name);
+        const renamed = read(`calendar:${name}`);
+        if (renamed) seriesLabels.add(renamed);
+    }
+
+    const copied = source.getOwnedAttributes()
+        .filter(({ type, name, isInheritable }) => !isInheritable
+            && !(type === "label" && (seriesLabels.has(name) || isReminderServiceLabel(name))))
+        .map(({ type, name, value, isInheritable }) => ({ type, name, value, isInheritable }));
+
+    const { note } = await note_create.createNote(source.noteId, {
+        title: source.title,
+        isProtected: source.isProtected,
+        content: "",
+        type: "text",
+        attributes: copied,
+        activate: false
+    }, componentId);
+    if (!note) {
+        throw new Error(`The part of the series ${source.noteId} could not be created.`);
+    }
+
+    await writeEventDates(note, {
+        startDate: dates.startDate,
+        endDate: dates.endDate === dates.startDate ? null : dates.endDate ?? null,
+        startTime: dates.startTime ?? null,
+        endTime: dates.endTime ?? null
+    }, componentId, { skipsUnchanged: true });
+
+    // The child is one occurrence, so a rule it inherits from `source` or a template is emptied.
+    const labels = getEventLabelReaders(note);
+    const customName = labels.read("calendar:recurrence");
+    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
+        if (labels.readInherited(name)) {
+            await setAttribute(note, "label", name, "", componentId);
+        }
+    }
+    return note;
+}
+
+/**
+ * Whether the series of `note` can be split at `occurrence` (`YYYY-MM-DD`): only a rule that
+ * the recurrence editor can show in its fields, after the first occurrence.
+ */
+export function canSplitSeries(note: FNote, occurrence: string) {
+    const { startDate, recurrence } = readEventLabels(getEventLabelReaders(note).read);
+    return !!startDate && occurrence > startDate && parseRecurrence(recurrence).kind === "simple";
+}
+
+/**
+ * Splits the series of `note` at `occurrence`: a duplicate placed after it takes that occurrence
+ * and the ones after it, and the series ends the day before (see `splitSeries()` in core). The
+ * duplicate goes under the parent through which `calendar` shows the note.
+ */
+export async function splitSeries(note: FNote, occurrence: string, calendar: FNote) {
+    const parent = note.getParentNotes().find((candidate) =>
+        candidate.noteId === calendar.noteId || candidate.hasAncestor(calendar.noteId)) ?? calendar;
+    const { note: part } = await server.post<{ note: { noteId: string } }>(
+        `notes/${note.noteId}/calendar/split-series`, { occurrence, parentNoteId: parent.noteId });
+    return part.noteId;
 }
 
 export async function changeEvent(note: FNote, { startDate, endDate, startTime, endTime, componentId }: ChangeEventOpts) {

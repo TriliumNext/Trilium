@@ -151,6 +151,7 @@ waited (a retry, a parked reminder, a late tick) reads the labels again first.
 | A live card that the answer covers | `demote`; `erase` instead while the category is off |
 | A live card with a weaker mark than a mark label of its occurrence and line | `mark` |
 | A live card of a protected note without private text, in a protected session | `complete`: the card raised again with its private text |
+| A live card, not covered by the answer, of a day that the rule's `exceptions` now skip | as a card without its reminder (below): `withdraw` for a change made here or of an option, else held, and withdrawn after an hour where a hold can end (`decideTakenAwayCard()`). Nothing is raised meanwhile: the card is newer than any occurrence before it |
 
 A raise is blocked, in this order, by: the category being off (`category`), the note waiting for
 a sync (`sync`), the first sync after a start or a wake for an occurrence due over a minute ago

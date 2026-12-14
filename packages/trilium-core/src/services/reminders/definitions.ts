@@ -19,7 +19,8 @@ import {
     EVENT_LABELS,
     type EventDates,
     type EventTimes,
-    readEventLabels
+    readEventLabels,
+    RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { createLabelReader } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import {
@@ -31,7 +32,8 @@ import {
 import {
     getLastOccurrence,
     parseSimpleRule,
-    type SimpleRule
+    type SimpleRule,
+    withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
     getReminderMode,
@@ -85,7 +87,9 @@ export class LastOccurrenceMemo {
         }
         // A rule with `COUNT` has no `UNTIL`, and the order of `BYDAY` changes no occurrence.
         const weekdays = [ ...new Set(rule.weekdays) ].sort().join(",");
-        const key = `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count}`;
+        const exceptions = [ ...rule.exceptions ?? [] ].sort((a, b) => a - b).join(",");
+        const key =
+            `${start} ${rule.frequency} ${rule.interval} ${weekdays} ${rule.count} ${exceptions}`;
         let last = this.kept.get(key);
         if (last === undefined) {
             last = this.step(rule, start);
@@ -364,11 +368,16 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
             [ startDate, startTime, endDate, endTime ].flatMap((row) => row?.rows ?? []));
         return [];
     }
-    const rule = recurrence ? parseSimpleRule(recurrence.value) : null;
-    if (recurrence && !rule) {
+    const parsedRule = recurrence ? parseSimpleRule(recurrence.value) : null;
+    if (recurrence && !parsedRule) {
         addFault(labels, faults, "unsupported", recurrence.rows);
         return [];
     }
+    // Not among the dated rows: skipping one occurrence must not move `effectiveSince` past the
+    // start of the current one.
+    const exceptions = parsedRule ? getLabels(labels, RECURRENCE_EXCEPTION_LABEL) : [];
+    const rule = parsedRule && withExceptions(parsedRule,
+        exceptions.map(({ attribute }) => attribute.value));
 
     const snoozeLabel = labels.first.get("reminder:snooze");
     const snooze = snoozeLabel?.attribute.value
@@ -398,6 +407,7 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
     const revisionRows = [
         ...[ startDate, startTime, endDate, endTime, recurrence ].flatMap((row) => row?.rows ?? []),
         ...flags,
+        ...exceptions,
         ...[ "reminder:snooze", "reminder:askForReschedule", "reminder:trackOngoingProgress",
             "reminder:description", "reminder:priority" ]
             .flatMap((name) => labels.first.get(name) ?? [])

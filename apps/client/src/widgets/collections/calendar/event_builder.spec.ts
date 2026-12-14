@@ -13,6 +13,7 @@ import { buildEventTree, buildNote, buildNotes } from "../../../test/easy-froca.
 import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
 import { serializeRecurrence } from "./recurrence_model.js";
+import { occurrenceKey } from "./selection.js";
 import { isValidDuration, parseDurationSeconds } from "./utils.js";
 
 describe("Building events", () => {
@@ -670,6 +671,62 @@ describe("Routine events", () => {
             hideRoutineEvents = false;
             calendar.setOption("eventDisplay", routineEventDisplay(hideRoutineEvents, "dayGridMonth"));
             expect(shown()).toEqual([ "Dentist", "Gym", "Medication", "Sleep", "Work" ]);
+        } finally {
+            calendar.destroy();
+            element.remove();
+        }
+    });
+});
+
+describe("Recurrence exceptions", () => {
+    it("skips the dates of #recurrenceException, timed or all-day, ignoring what is no date",
+        async () => {
+        const noteIds = buildNotes([
+            {
+                title: "Timed", "#startDate": "2026-10-05", "#startTime": "18:30",
+                "#recurrence": "RRULE:FREQ=DAILY;UNTIL=20261009T235959Z",
+                "#recurrenceException": [ "2026-10-06", "2026-10-08", "soon", "2026-02-30" ]
+            },
+            {
+                title: "All day", "#startDate": "2026-10-05",
+                "#recurrence": "RRULE:FREQ=WEEKLY;COUNT=3",
+                "#recurrenceException": "2026-10-12"
+            }
+        ]);
+        const events = await buildEvents(noteIds);
+
+        expect(renderOccurrences(events, "2026-10-01").map(({ start }) => start)).toEqual([
+            "2026-10-05 00:00", "2026-10-05 18:30", "2026-10-07 18:30", "2026-10-09 18:30",
+            "2026-10-19 00:00"
+        ]);
+    });
+});
+
+describe("Occurrence keys", () => {
+    it("tells the occurrences of a recurring event apart, and leaves a single event without one", async () => {
+        const noteIds = buildNotes([
+            { title: "Gym", "#startDate": "2026-10-05", "#startTime": "18:00", "#recurrence": "RRULE:FREQ=WEEKLY;COUNT=3" },
+            { title: "Dentist", "#startDate": "2026-10-14", "#startTime": "10:00" }
+        ]);
+        const events = await buildEvents(noteIds);
+
+        const element = document.createElement("div");
+        document.body.append(element);
+        const calendar = new Calendar(element, {
+            plugins: [ themePlugin, dayGridPlugin, rrulePlugin ],
+            initialView: "dayGridMonth",
+            initialDate: "2026-10-12",
+            events
+        });
+        try {
+            calendar.render();
+            const keys = calendar.getEvents()
+                .map((event) => [ event.title, occurrenceKey(event) ])
+                .sort(([ a, x ], [ b, y ]) => `${a}${x}`.localeCompare(`${b}${y}`));
+            expect(keys).toEqual([
+                [ "Dentist", undefined ],
+                [ "Gym", "2026-10-05" ], [ "Gym", "2026-10-12" ], [ "Gym", "2026-10-19" ]
+            ]);
         } finally {
             calendar.destroy();
             element.remove();

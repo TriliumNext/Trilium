@@ -337,6 +337,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "startTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "endTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "recurrence", valueType: "text", hasUserValue: true },
+    // One label per skipped occurrence of the recurrence, by its date.
+    { type: "label", name: "recurrenceException", valueType: "date", hasUserValue: true },
     { type: "label", name: "geolocation", valueType: "text", hasUserValue: true },
     // A shape drawn onto a geo map: a kind, a colon, then a `lat,lng` per vertex (see the
     // client's geomap/shapes.ts).

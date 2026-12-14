@@ -203,10 +203,8 @@ export function OverlayControlDropdown({
                     : [ "tn-overlay-icon-button bx", icon ],
                 active && "active"
             )}
-            text={menuIndicator && <>
-                <span className={clsx("bx", icon)} aria-hidden="true" />
-                <span className="bx bx-chevron-down tn-overlay-menu-arrow" aria-hidden="true" />
-            </>}
+            icon={menuIndicator ? icon : undefined}
+            menuArrow={menuIndicator}
             buttonProps={{ "aria-label": title }}
             title={title}
             titlePosition={direction}

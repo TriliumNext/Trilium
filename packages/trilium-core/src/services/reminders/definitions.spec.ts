@@ -6,7 +6,8 @@ import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local
 import {
     getLastOccurrence,
     parseSimpleRule,
-    type SimpleRule
+    type SimpleRule,
+    withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -461,6 +462,38 @@ describe("the notifications about the start and the end", () => {
     });
 });
 
+describe("recurrence exceptions", () => {
+    it("skip their dates in the longhand's schedule, changing neither key nor effectiveSince",
+        () => {
+        calendar();
+        makeNote("entry", { parents: [ "calendar" ] });
+        makeLabel("entry", "startDate", "2026-12-14", T0);
+        makeLabel("entry", "startTime", "09:00", T0);
+        makeLabel("entry", "recurrence", "RRULE:FREQ=DAILY;COUNT=3", T0);
+        const [ before ] = read("entry").reminders;
+
+        makeLabel("entry", "recurrenceException", "2026-12-16", T2);
+        makeLabel("entry", "recurrenceException", "not a date", T2);
+        const [ after ] = read("entry").reminders;
+        expect(after.schedule.rule?.exceptions)
+            .toEqual(new Set([ local("2026-12-16") / (24 * 60) ]));
+        expect(after.schedule.lastOccurrence).toBe(local("2026-12-15T09:00"));
+        expect([ after.key, after.effectiveSinceMs ])
+            .toEqual([ before.key, before.effectiveSinceMs ]);
+        expect(after.revision).not.toBe(before.revision);
+    });
+
+    it("do nothing without a rule, nor to a shorthand", () => {
+        makeNote("note");
+        makeLabel("note", "startDate", "2026-12-14", T0);
+        makeLabel("note", "reminder", "", T0);
+        makeLabel("note", "reminder", "2026-12-14 RRULE:FREQ=DAILY", T0);
+        makeLabel("note", "recurrenceException", "2026-12-15", T0);
+        expect(read("note").reminders.map(({ schedule }) => schedule.rule?.exceptions ?? null))
+            .toEqual([ null, null ]);
+    });
+});
+
 describe("effectiveSince", () => {
     it("is the newest of the reminder's rows, each by the way that carried it first", () => {
         calendar(T1);
@@ -595,8 +628,8 @@ describe("the revision", () => {
 describe("the last occurrence of a rule", () => {
     const start = local("2026-12-14T09:00");
 
-    it("equals the stepped one, and is kept for a rule with COUNT, whatever the order of BYDAY",
-        () => {
+    it("equals the stepped one, and is kept for a rule with COUNT, whatever the order of BYDAY "
+        + "or of the exceptions", () => {
             const steps: string[] = [];
             const memo = new LastOccurrenceMemo(10, (rule, from) => {
                 steps.push(`${rule.frequency} ${rule.count}`);
@@ -618,7 +651,14 @@ describe("the last occurrence of a rule", () => {
             memo.get(rule("RRULE:FREQ=DAILY"), start);
             memo.get(rule("RRULE:FREQ=DAILY;COUNT=3"), start + 1);
             memo.get(rule("RRULE:FREQ=DAILY;INTERVAL=2;COUNT=3"), start);
-            expect(steps).toEqual([ "DAILY null", "DAILY null", "DAILY 3", "DAILY 3" ]);
+            const skipping = (...days: string[]) =>
+                withExceptions(rule("RRULE:FREQ=DAILY;COUNT=4"), days);
+            expect(memo.get(skipping("2026-12-17", "2026-12-15"), start))
+                .toBe(local("2026-12-16T09:00"));
+            memo.get(skipping("2026-12-15", "2026-12-17"), start);
+            memo.get(skipping("2026-12-17"), start);
+            expect(steps).toEqual([ "DAILY null", "DAILY null", "DAILY 3", "DAILY 3", "DAILY 4",
+                "DAILY 4" ]);
         });
 
     it("drops the key read longest ago past its capacity", () => {

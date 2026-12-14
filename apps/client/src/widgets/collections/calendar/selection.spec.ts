@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { narrowAnchorRect, normalizeEventDates, withAllDay, withStart } from "./selection";
+import {
+    type CalendarSelection, eventAnchorRect, narrowAnchorRect, normalizeEventDates, occurrenceKey,
+    selectionMatch, withAllDay, withStart
+} from "./selection";
 
 describe("narrowAnchorRect", () => {
     afterEach(() => {
@@ -38,6 +41,58 @@ describe("narrowAnchorRect", () => {
 
         window.glob.isRtl = true;
         expect(narrowAnchorRect(span, null)).toEqual(new DOMRect(1580, 200, 0, 20));
+    });
+});
+
+describe("occurrences of a recurring event", () => {
+    const recurring = (date: string, noteId = "series") =>
+        ({ start: new Date(`${date}T09:30:00`), extendedProps: { noteId, recurring: true } });
+    const single = (noteId: string) =>
+        ({ start: new Date("2026-12-15T09:30:00"), extendedProps: { noteId } });
+
+    it("keys an occurrence by its local date, and a single event by nothing", () => {
+        expect(occurrenceKey(recurring("2026-12-15"))).toBe("2026-12-15");
+        expect(occurrenceKey(single("single"))).toBeUndefined();
+    });
+
+    it("selects only the occurrence the selection names and marks the rest of the series", () => {
+        const selection: CalendarSelection = { noteId: "series", occurrence: "2026-12-15", anchor: null };
+        expect(selectionMatch(selection, recurring("2026-12-15"))).toBe("selected");
+        expect(selectionMatch(selection, recurring("2026-12-22"))).toBe("series");
+        expect(selectionMatch(selection, recurring("2026-12-15", "other"))).toBeNull();
+        expect(selectionMatch({ draft: { startDate: "2026-12-15" }, anchor: null }, recurring("2026-12-15"))).toBeNull();
+        expect(selectionMatch(null, recurring("2026-12-15"))).toBeNull();
+    });
+
+    it("selects every chip when either side names no occurrence", () => {
+        // A link followed to a series before any occurrence was clicked.
+        expect(selectionMatch({ noteId: "series", anchor: null }, recurring("2026-12-22"))).toBe("selected");
+        // A note that stopped repeating while its occurrence was selected.
+        expect(selectionMatch({ noteId: "single", occurrence: "2026-12-01", anchor: null }, single("single"))).toBe("selected");
+    });
+});
+
+describe("eventAnchorRect", () => {
+    function chip(container: HTMLElement, noteId: string, occurrence: string | null, rect: DOMRect) {
+        const el = document.createElement("a");
+        el.dataset.eventNoteId = noteId;
+        if (occurrence) el.dataset.eventOccurrence = occurrence;
+        el.getBoundingClientRect = () => rect;
+        container.append(el);
+    }
+
+    it("stands beside the selected occurrence rather than the first of the series", () => {
+        const container = document.createElement("div");
+        chip(container, "series", "2026-12-01", new DOMRect(10, 10, 100, 20));
+        chip(container, "series", "2026-12-15", new DOMRect(10, 200, 100, 20));
+        chip(container, "series", "2026-12-15", new DOMRect(10, 300, 100, 20));
+
+        expect(eventAnchorRect(container, "series", "2026-12-15", null)).toEqual(new DOMRect(10, 200, 100, 20));
+        // Of the occurrence's own chips, the one under the press.
+        expect(eventAnchorRect(container, "series", "2026-12-15", { x: 50, y: 310 })).toEqual(new DOMRect(10, 300, 100, 20));
+        // An occurrence no longer drawn falls back to the chips of the whole series.
+        expect(eventAnchorRect(container, "series", "2027-01-05", null)).toEqual(new DOMRect(10, 10, 100, 20));
+        expect(eventAnchorRect(container, "series", undefined, null)).toEqual(new DOMRect(10, 10, 100, 20));
     });
 });
 

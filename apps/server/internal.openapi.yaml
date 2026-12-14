@@ -1094,7 +1094,51 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Note'
-                
+
+  /api/notes/{noteId}/calendar/split-series:
+    post:
+      tags: [Notes]
+      summary: Split a recurring event at an occurrence
+      description: >-
+        Duplicates the note, without its children, after it under `parentNoteId`, the parent
+        through which the calendar shows the note. The duplicate starts at `occurrence` and
+        repeats by the same rule, with a `COUNT` reduced by the occurrences before it; the
+        recurrence of the original ends the day before. The
+        `#recurrenceException` labels the note owns on or after `occurrence` move to the
+        duplicate. Answers 400 for a recurrence that the calendar's editor cannot show in its
+        fields, for the first occurrence, for a date that is not an occurrence, and for a missing
+        `parentNoteId` or one that is not a parent of the note.
+      operationId: splitSeries
+      parameters:
+        - $ref: '#/components/parameters/noteId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [occurrence, parentNoteId]
+              properties:
+                occurrence:
+                  type: string
+                  format: date
+                  description: The date of the occurrence that starts the second part, `YYYY-MM-DD`.
+                parentNoteId:
+                  type: string
+                  description: The parent of the note that the copy is placed under.
+      responses:
+        '200':
+          description: The series was split.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  note:
+                    $ref: '#/components/schemas/Note'
+        '400':
+          description: The series cannot be split at this date.
+
   /api/notes/{noteId}/revision:
     post:
       tags: [Notes, Revisions]
