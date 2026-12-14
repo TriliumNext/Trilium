@@ -97,9 +97,8 @@ function buildUserAttribute(attr: AttributeWithDefinitions): ComponentChildren {
             case "date":
             case "datetime": {
                 const timeFormat = attr.def.labelType !== "date" ? "short" : "none";
-                // Passed as the stored string so that formatDateTime() reads a date-only value
-                // ("YYYY-MM-DD") as a local calendar day; `new Date(value)` would parse it as UTC
-                // midnight and show the previous day in a negative UTC offset.
+                // formatDateTime() takes the stored string so it reads a date-only value as a local
+                // calendar day, not as UTC midnight.
                 const formattedValue = formatDateTime(value, "short", timeFormat);
                 content = <>{defaultLabel}{formattedValue}</>;
                 break;
