@@ -634,6 +634,11 @@
       "output": 10,
       "ctx": 922000
     },
+    "gpt-6.3-astra": {
+      "input": 8,
+      "output": 40,
+      "ctx": 922000
+    },
     "gpt-audio": {
       "input": 2.5,
       "output": 10,
