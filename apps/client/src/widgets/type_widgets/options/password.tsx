@@ -16,7 +16,7 @@ import { oauthAccountLabel, oauthProviderDisplayName } from "../../../services/o
 import protectedSessionService from "../../../services/protected_session";
 import server, { type Credentials } from "../../../services/server";
 import toast from "../../../services/toast";
-import { isElectron } from "../../../services/utils";
+import { isElectron, isStandalone } from "../../../services/utils";
 import { ExtendedAdmonition } from "../../react/Admonition";
 import Button from "../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
@@ -39,11 +39,12 @@ export default function PasswordSettings() {
             <OptionsPageHeader />
             {/* The sign-in method (and its two-factor / OAuth settings) is only available on the server
                 build — the desktop app authenticates differently — matching the former MFA page's
-                serverOnly scope. */}
-            {!isElectron() && <SignInMethod />}
+                serverOnly scope. Standalone is served to no one, so it has no sign-in either, and its
+                routes live on the server alone: asking for them there would only draw an error. */}
+            {!isElectron() && !isStandalone && <SignInMethod />}
             <ChangePassword />
             <ProtectedSessionTimeout />
-            <SecurityRecordsCard />
+            {!isStandalone && <SecurityRecordsCard />}
         </>
     );
 }

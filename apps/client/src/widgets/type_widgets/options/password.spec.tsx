@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
     const state = {
         electron: false,
+        standalone: false,
         stored: {} as Record<string, string>,
         oauth: {} as Partial<OAuthStatus>,
         totpSet: false,
@@ -36,10 +37,13 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-// The whole sign-in section is server-only; the desktop app authenticates differently.
+// The whole sign-in section is served by the server alone: the desktop app authenticates
+// differently, and the standalone build is served to no one. `isStandalone` is a const rather than
+// a function, hence the getter, which reads the scenario's answer while the page renders.
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/utils")>()),
-    isElectron: () => mocks.state.electron
+    isElectron: () => mocks.state.electron,
+    get isStandalone() { return mocks.state.standalone; }
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -105,6 +109,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
     mocks.state.electron = false;
+    mocks.state.standalone = false;
     // What a real install holds for the protected-session row: a figure and the scale it is read at.
     mocks.state.stored = { protectedSessionTimeout: "600", protectedSessionTimeoutTimeScale: "1" };
     mocks.state.oauth = {};
@@ -170,6 +175,22 @@ describe("the page on a desktop build", () => {
             "sign_in_records.title"
         ]);
         expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+    });
+});
+
+describe("the page in the standalone build", () => {
+    it("offers the password settings alone, no sign-in records route existing there", async () => {
+        mocks.state.standalone = true;
+        await open();
+
+        // The password still opens protected notes here, so the page is listed and keeps what sets
+        // it. Signing in, and the records it leaves, are the server's: its routes are absent here.
+        expect(cardHeadings()).toEqual([
+            "password.heading",
+            "password.protected_session_timeout"
+        ]);
+        expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+        expect(mocks.get).not.toHaveBeenCalledWith("sign-in/records");
     });
 });
 

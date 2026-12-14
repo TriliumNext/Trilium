@@ -9,6 +9,12 @@ export function getMaxMigrationVersion() {
 
 // Migrations should be kept in descending order, so the latest migration is first.
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
+    // Drops the `#notInStandalone` label of the password settings page, which would otherwise keep
+    // hiding it in the standalone build and the Android app.
+    {
+        version: 249,
+        module: async () => import("./0249__list_password_options_in_standalone.js")
+    },
     // Deletes the rows of the five new device options below, since earlier versions stored a
     // peer's option row under any name and `repairPlantedDeviceOptions()` keeps their value.
     // Deletes every session, since every route refuses one without `sessionKind`. Creates the
