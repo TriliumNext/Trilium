@@ -59,7 +59,7 @@
     "note": "筆記",
     "search_note": "依名稱搜尋筆記",
     "link_title": "連結標題",
-    "button_add_link": "新增連結",
+    "button_add_link": "插入連結",
     "edit_link": "編輯連結",
     "button_edit_link": "儲存連結",
     "fix_link": "修復連結",
@@ -112,9 +112,9 @@
     "bulk_actions": "批次操作",
     "include_descendants": "包括所選筆記的子筆記",
     "chosen_actions": "已選操作",
-    "execute_bulk_actions": "執行批次操作",
+    "execute_bulk_actions_one": "應用於 {{count}} 筆記",
     "bulk_actions_executed": "已成功執行批次操作。",
-    "none_yet": "暫無操作…透過點擊上方的可用操作新增一個操作。",
+    "none_yet": "￼￼尚無動作。請使用下方的「新增動作」來選擇一個動作。",
     "labels": "標籤",
     "relations": "關聯",
     "notes": "筆記",
@@ -173,15 +173,15 @@
   },
   "export": {
     "close": "關閉",
-    "export_type_subtree": "此筆記及其所有子筆記",
+    "export_type_subtree": "這筆記及子筆記",
     "export_type_single": "僅此筆記",
     "export": "匯出",
     "choose_export_type": "請先選擇匯出類型",
     "export_finished_successfully": "成功匯出。",
     "format_pdf": "PDF - 用於列印或與他人分享。",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "OPML",
+    "format_html_name": "以 HTML 格式顯示文字",
+    "format_markdown_name": "以 Markdown 格式顯示文字",
+    "format_opml_name": "OPML範本範圍",
     "format_share_name": "靜態網站",
     "preparing_export": "正在準備匯出……",
     "export_in_progress_with_total": "已匯出 {{progressCount}}/ {{totalCount}} 則筆記",
@@ -195,7 +195,13 @@
     "pdf_tooltip": "開啟列印預覽，並選取「另存為 PDF」。",
     "format_docx_name": "Word",
     "svg_tooltip": "￼￼向量圖片，無論大小都清晰銳利。",
-    "png_tooltip": "一張在螢幕上放大兩倍的圖片。"
+    "png_tooltip": "一張在螢幕上放大兩倍的圖片。",
+    "format_image_options_name": "圖像…",
+    "image_options_tooltip": "開啟畫布的匯出對話方塊，其中包含深色或透明背景和縮放比例等選項。",
+    "format_xlsx_name": "Excel",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "包含多個工作表的活頁簿會以下載 ZIP 封存檔的方式提供，每個工作表對應一個 CSV 檔案。",
+    "docx_tooltip": "可在 Word、Google 文件和 LibreOffice 中開啟，並保留顏色、表格、清單和圖片。圖表和內嵌備註將被省略。"
   },
   "help": {
     "noteNavigation": "筆記導航",
@@ -252,7 +258,8 @@
     "newTabWithActivationNoteLink": "在新分頁開啟並切換至筆記連結",
     "editShortcuts": "編輯鍵盤快捷鍵",
     "toggleArchivedNotes": "顯示/隱藏已歸檔的筆記",
-    "openAiAssistant": "在選取上打開 AI 助手"
+    "openAiAssistant": "在選取上打開 AI 助手",
+    "moveActiveTab": "將作用中分頁向左／向右移動"
   },
   "import": {
     "importIntoNote": "匯入至筆記",
@@ -289,7 +296,8 @@
     "extracting": "已提取 {{progress}}/{{total}} 項內容",
     "processing": "已處理 {{progress}}/{{total}} 則筆記",
     "throttled": "服務正在對請求進行速率限制；導入正在等待訪問恢復…",
-    "throttled-with-total": "已匯入 {{progress}} 筆，共 {{total}} 筆筆記 — 服務正在限制請求，正在等待重新獲取存取權…"
+    "throttled-with-total": "已匯入 {{progress}} 筆，共 {{total}} 筆筆記 — 服務正在限制請求，正在等待重新獲取存取權…",
+    "drawingImportedAsHandwriting": "將 RNote 和 Xournal++ 繪圖匯入為手寫筆記，而非檔案"
   },
   "include_note": {
     "dialog_title": "內嵌筆記",
@@ -381,9 +389,9 @@
     "sort_children_by": "依…排序子筆記",
     "sorting_criteria": "排序條件",
     "title": "標題",
-    "date_created": "新增日期",
+    "date_created": "建立日期",
     "date_modified": "修改日期",
-    "ascending": "升冪",
+    "ascending": "升序",
     "descending": "降冪",
     "sort_folders_at_top": "將資料夾置頂排序",
     "natural_sort": "自然排序",
@@ -476,10 +484,10 @@
     "workspace_inbox": "當聚焦至此工作區筆記的某個父級筆記時，新筆記的預設收件匣位置",
     "sql_console_home": "SQL 控制台筆記的預設位置",
     "bookmark_folder": "含有此標籤的筆記將作為資料夾出現在書籤中（允許訪問其子筆記）",
-    "share_hidden_from_tree": "此筆記從左側導航樹中隱藏，但仍可透過其URL訪問",
-    "share_external_link": "筆記將在分享樹中作為指向外部網站的連結",
-    "share_alias": "使用此別名定義將在 https://您的trilium域名/share/[別名] 下可用的筆記",
-    "share_omit_default_css": "將省略預設的分享頁面CSS。當您進行廣泛的樣式修改時使用。",
+    "share_hidden_from_tree": "此筆記從左側導航樹中隱藏起來，但仍然可以通過其URL訪問。",
+    "share_external_link": "注意將作為分享樹中外部網站的鏈接。",
+    "share_alias": "使用別名來定義筆記，該筆記將可在 https://your_trilium_host/share/[your_alias] 下使用。",
+    "share_omit_default_css": "預設分享頁面的CSS將被省略。當你進行大量樣式變更時使用。",
     "share_root": "標記作為在 /share 地址分享的根節點筆記。",
     "share_description": "定義要新增至 HTML meta 標籤以供描述的文字",
     "share_raw": "筆記將以其原始格式提供，不帶 HTML 包裝器",
@@ -489,8 +497,8 @@
     "display_relations": "應顯示的逗號分隔關聯名稱。將隱藏所有其他關聯。",
     "hide_relations": "應隱藏的逗號分隔關聯名稱。將顯示所有其他關聯。",
     "title_template": "新增為此筆記的子筆記時的預設標題。該值將作為 JavaScript 字串評估\n                        並因此可以透過注入的 <code>now</code> 和 <code>parentNote</code> 變數豐富動態內容。範例：\n                        \n                        <ul>\n                            <li><code>${parentNote.getLabelValue('authorName')}的文學作品</code></li>\n                            <li><code>Log for ${now.format('YYYY-MM-DD HH:mm:ss')}</code></li>\n                        </ul>\n                        \n                        有關詳細資訊，請參見<a href=\"https://triliumnext.github.io/Docs/Wiki/default-note-title.html\">詳細資訊 wiki</a>，API 文件<a href=\"https://zadam.github.io/trilium/backend_api/Note.html\">parentNote</a>和<a href=\"https://day.js.org/docs/en/display/format\">now</a>。",
-    "template": "新增新筆記時將出現在可用模板的選擇中的筆記",
-    "color": "定義筆記樹、連結等中筆記的顏色。使用任何有效的CSS顏色值，如'red'或#a13d5f",
+    "template": "建立新記事時，此記事會出現在可用範本的選項中。",
+    "color": "定義備註樹、連結等中的備註顏色。使用任何有效的 CSS 顏色值，例如「紅色」或 #a13d5f。",
     "keyboard_shortcut": "定義立即跳轉至此筆記的鍵盤快捷鍵。示例：'ctrl+alt+e'。需要前端重新載入才能生效。",
     "keep_current_hoisting": "即使筆記不在目前聚焦的子階層中顯示，打開此連結也不會修改聚焦。",
     "execute_button": "將執行目前程式碼筆記按鈕的標題",
@@ -502,7 +510,7 @@
     "run_on_note_title_change": "當筆記標題修改時執行（包括筆記新增）",
     "run_on_note_content_change": "當筆記內容修改時執行（包括筆記新增）。",
     "run_on_note_change": "當筆記修改時執行（包括筆記新增）。不包括內容修改",
-    "run_on_note_deletion": "在刪除筆記時執行",
+    "run_on_note_deletion": "當刪除筆記時執行。",
     "run_on_branch_creation": "在新增分支時執行。分支是父級筆記和子筆記之間的連結，並且在克隆或移動筆記時新增。",
     "run_on_branch_change": "在分支更新時執行。",
     "run_on_branch_deletion": "在刪除分支時執行。分支是父級筆記和子筆記之間的連結，例如在移動筆記時刪除（刪除舊的分支 / 連結）。",
@@ -694,7 +702,14 @@
     "share_html": "插入至共享頁面中的 HTML 筆記，位址由 <code>#shareHtmlLocation</code> 指定。該筆記必須位於共享子樹內。",
     "meeting_recording": "標記由啟動列中的「轉錄會議」按鈕所建立的筆記，該筆記內含會議的文字紀錄。",
     "template_title_template": "在範本筆記中設定：由該範本建立的筆記預設標題，將取代父筆記的 <code>#titleTemplate</code>。其評估方式與 <code>#titleTemplate</code> 相同，但會注入 <code>now</code> 和 <code>parentNote</code> 變數，例如 <code>會議 ${now.format('YYYY-MM-DD')}</code>。",
-    "calendar_hide_routine_events": "將每週重複 {{days}} 天或以上的定時事件從「月份」、「年度」及「清單」檢視中隱藏。無論其值為何皆會生效。"
+    "calendar_hide_routine_events": "將每週重複 {{days}} 天或以上的定時事件從「月份」、「年度」及「清單」檢視中隱藏。無論其值為何皆會生效。",
+    "vim_mode": "在此文字記事中開啟 Vim 模式，或使用<code>false </code>，無論此裝置的 Vim 模式選項為何。",
+    "docx_template": "當記事匯出為 Word 文件時，記事內容會寫入的 Word 文件（檔案記事），並採用其樣式、頁首、頁尾和頁面設定。通常會設為可繼承。",
+    "map_show_all_notes": "繪製此筆記的筆記地圖，不論筆記有多少筆，都不會先詢問是否要繪製。",
+    "map_depth": "連結地圖從其根節點開始追蹤的連結數量，範圍從 1 到 5（預設為 2）。",
+    "notification_channel": "將這個 JavaScript 記錄變成一個通知頻道，將重要的通知傳遞到 Trilium 以外。這個腳本只有在您在 <i>通知 </i>選項的 <i>頻道 </i>卡片中啟用後才會運行。",
+    "secret": "透過<code>api.secrets</code>為此後端指令碼使用的機密命名。您可以在<i>指令碼的機密</i>卡中<i>進階</i>選項設定其值。",
+    "config_widget": "一個前端備註，其組件顯示此通知頻道的設定。啟用此頻道的對話框只會在您要求時運行，在您檢查頻道後。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -2582,7 +2597,12 @@
     "source_description_restore": "在還原至先前版本之前已儲存",
     "source_description_unknown": "來源不可用",
     "back": "返回",
-    "diff_identical": "此修訂內容與目前筆記內容相同。"
+    "diff_identical": "此修訂內容與目前筆記內容相同。",
+    "diff_too_large": "此修訂版本與目前備註的差異過大，無法凸顯變更內容。",
+    "source_description_draft": "未儲存的變更，在備註於其他地方變更後仍會保留",
+    "source_description_fragment": "未儲存的變更，該摘錄的段落已經消失",
+    "fragment_not_restorable": "此版本僅保留筆記中部分區塊，這些區塊已不再存在於筆記中。無法還原，但可以複製。",
+    "copy_button": "複製"
   },
   "database": {
     "title": "資料庫"
@@ -2672,7 +2692,8 @@
       "collapsible_details": "內容",
       "table_column": "第 {{number}} 欄",
       "tab_title": "分頁{{number}}",
-      "tab_content": "內容"
+      "tab_content": "內容",
+      "aside": "補充說明"
     },
     "tabs": "插入帶有標題的分頁，每次僅顯示一個面板",
     "titles": {
@@ -2693,8 +2714,10 @@
       "important": "重要",
       "caution": "注意",
       "warning": "警告",
-      "todo": "任務：{{title}}"
-    }
+      "todo": "任務：{{title}}",
+      "aside": "旁白"
+    },
+    "aside": "插入一個文字方塊，讓主文環繞在周圍"
   },
   "file_upload": {
     "drop_or_browse_single": "將檔案拖曳至此處，或點擊瀏覽並選擇",
@@ -2871,5 +2894,12 @@
     "back": "返回屬性",
     "inheritable": "可繼承：適用於此筆記及其整個子樹",
     "delete": "刪除此屬性"
+  },
+  "samsung_notes_import": {
+    "name": "三星筆記",
+    "description": "來自 .sdocx 檔案",
+    "description_long": "在 Samsung Notes 中，將記事分享或儲存為「Samsung Notes 檔案」，然後在此處選擇一個或多個 .sdocx 檔案。每個檔案都會以獨立的記事匯入。",
+    "choose_file": "￼￼Samsung Notes 檔案 (.sdocx)",
+    "import": "導入"
   }
 }
