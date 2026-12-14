@@ -6,7 +6,8 @@ import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local
 import {
     getLastOccurrence,
     parseSimpleRule,
-    type SimpleRule
+    type SimpleRule,
+    withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -627,8 +628,8 @@ describe("the revision", () => {
 describe("the last occurrence of a rule", () => {
     const start = local("2026-12-14T09:00");
 
-    it("equals the stepped one, and is kept for a rule with COUNT, whatever the order of BYDAY",
-        () => {
+    it("equals the stepped one, and is kept for a rule with COUNT, whatever the order of BYDAY "
+        + "or of the exceptions", () => {
             const steps: string[] = [];
             const memo = new LastOccurrenceMemo(10, (rule, from) => {
                 steps.push(`${rule.frequency} ${rule.count}`);
@@ -650,7 +651,14 @@ describe("the last occurrence of a rule", () => {
             memo.get(rule("RRULE:FREQ=DAILY"), start);
             memo.get(rule("RRULE:FREQ=DAILY;COUNT=3"), start + 1);
             memo.get(rule("RRULE:FREQ=DAILY;INTERVAL=2;COUNT=3"), start);
-            expect(steps).toEqual([ "DAILY null", "DAILY null", "DAILY 3", "DAILY 3" ]);
+            const skipping = (...days: string[]) =>
+                withExceptions(rule("RRULE:FREQ=DAILY;COUNT=4"), days);
+            expect(memo.get(skipping("2026-12-17", "2026-12-15"), start))
+                .toBe(local("2026-12-16T09:00"));
+            memo.get(skipping("2026-12-15", "2026-12-17"), start);
+            memo.get(skipping("2026-12-17"), start);
+            expect(steps).toEqual([ "DAILY null", "DAILY null", "DAILY 3", "DAILY 3", "DAILY 4",
+                "DAILY 4" ]);
         });
 
     it("drops the key read longest ago past its capacity", () => {
