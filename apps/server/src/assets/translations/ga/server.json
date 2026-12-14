@@ -719,7 +719,10 @@
     "system-in-progress": "Ar siúl",
     "system-close": "Dún",
     "system-test-title": "Fógra tástála",
-    "system-test-description": "Taispeánann Trilium a chuid foláirimh mar seo."
+    "system-test-description": "Taispeánann Trilium a chuid foláirimh mar seo.",
+    "software-update-title": "Tá Trilium {{version}} ar fáil",
+    "software-update-release-notes": "Féach na nótaí eisiúna",
+    "software-update-skip": "Léim thar an leagan seo"
   },
   "keyring": {
     "locked-title": "Ní féidir rúin stóráilte a úsáid",
