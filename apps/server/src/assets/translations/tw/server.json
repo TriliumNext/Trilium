@@ -67,7 +67,7 @@
     "show-space-usage": "開啟「儲存空間佔用」頁面",
     "show-shortcut-hints": "顯示當前焦點所在小工具的鍵盤快捷鍵",
     "note-panels": "筆記面板",
-    "show-note-map": "在右側窗格中顯示筆記地圖",
+    "show-note-map": "在彈出式視窗中顯示備註的地圖",
     "peek-right-pane": "將右側窗格設為暫時性面板，使其懸浮於內容上方，並在失去焦點時關閉",
     "focus-collection-properties": "將焦點移至該集合的檢視類型選取器",
     "focus-formatting-toolbar": "在固定格式工具列與編輯器之間切換焦點",
@@ -78,7 +78,9 @@
     "split-view": "分割視圖",
     "move-split-left": "將目前選中的分割區與其左側的分割區互換位置，使筆記及焦點移動",
     "move-split-right": "將目前選中的分割區與其右側的分割區互換位置，使筆記及焦點移動",
-    "peek-left-pane": "將筆記樹以暫時性面板的形式顯示，使其懸浮於內容上方"
+    "peek-left-pane": "將筆記樹以暫時性面板的形式顯示，使其懸浮於內容上方",
+    "move-tab-left": "將活動分頁向左移動一個位置",
+    "move-tab-right": "將活動分頁向右移動一個位置"
   },
   "login": {
     "title": "登入",
@@ -250,14 +252,16 @@
     "move-split-right": "向右移動分割",
     "focus-split-left": "將焦點移至左側分割",
     "focus-split-right": "將焦點移至右側分割",
-    "peek-left-pane": "預覽筆記樹面板"
+    "peek-left-pane": "預覽筆記樹面板",
+    "move-tab-left": "將分頁左移",
+    "move-tab-right": "將分頁右移"
   },
   "weekdayNumber": "第 {weekNumber} 週",
   "quarterNumber": "第 {quarterNumber} 季度",
   "hidden-subtree": {
     "root-title": "隱藏的筆記",
     "search-history-title": "搜尋歷史",
-    "note-map-title": "筆記地圖",
+    "note-map-title": "全球備註地圖",
     "sql-console-history-title": "SQL 控制台歷史",
     "shared-notes-title": "分享筆記",
     "bulk-action-title": "批次操作",
@@ -285,7 +289,7 @@
     "quick-search-title": "快速搜尋",
     "protected-session-title": "受保護的作業階段",
     "sync-status-title": "同步狀態",
-    "settings-title": "設定",
+    "settings-title": "選項",
     "options-title": "選項",
     "appearance-title": "外觀",
     "shortcuts-title": "快捷鍵",
@@ -331,7 +335,12 @@
     "database-title": "資料庫",
     "record-meeting-title": "轉錄會議",
     "transcription-title": "轉錄",
-    "resources-title": "已下載的資源"
+    "resources-title": "已下載的資源",
+    "plugins-title": "外掛程式",
+    "handwriting-title": "手寫",
+    "notifications-title": "通知",
+    "resources-folder-title": "資源",
+    "notification-sound-title": "通知聲音"
   },
   "notes": {
     "new-note": "新增筆記",
@@ -342,7 +351,8 @@
   "backend_log": {
     "log-does-not-exist": "後端日誌文件 '{{ fileName }}' 暫不存在。",
     "reading-log-failed": "讀取後端日誌文件 '{{ fileName }}' 失敗。",
-    "log-file-unavailable": "無法開啟日誌檔案，因此僅顯示記憶體中保留的最新條目。Trilium 會持續嘗試開啟該檔案，並在成功開啟後將這些條目寫入其中。"
+    "log-file-unavailable": "無法開啟日誌檔案，因此僅顯示記憶體中保留的最新條目。Trilium 會持續嘗試開啟該檔案，並在成功開啟後將這些條目寫入其中。",
+    "earlier-entries-omitted": "此記錄檔過長，無法完整顯示，因此省略了前 {{size}} MiB 的內容。整個記錄檔位於檔案 {{fileName}} 中。"
   },
   "content_renderer": {
     "note-cannot-be-displayed": "無法顯示此類型筆記。",
@@ -452,18 +462,28 @@
       "misplaced-expression": "\"{{- token}}\" 的表達式位置不當或不完整",
       "fulltext-after-expression": "\"{{- token}}\" 不是有效的表達式。若要搜尋文字，請將其置於屬性篩選條件之前（例如：\"{{- token}} #label\"，而非 \"#label {{- token}}\"）。",
       "unrecognized-expression": "無法辨識的表達式 \"{{- token}}\"",
-      "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。"
+      "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。",
+      "reminder-operator": "「note.reminder」只能與「=」比較。範例：note.reminder = TODAY",
+      "reminder-date-missing": "在「note.reminder =」後面新增一個日期或一段日期範圍。範例：note.reminder = TODAY",
+      "reminder-range": "「{{- value}}」不是日期或日期範圍。範例：note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "範圍「{{- value}}」的結束日期早於開始日期。",
+      "reminder-not-available": "無法在此處搜尋提醒。",
+      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)"
     }
   },
   "password": {
-    "incorrect": "您輸入的密碼不正確。"
+    "incorrect": "您輸入的密碼不正確。",
+    "change-data-key-unreadable": "無法讀取受保護記事的密碼，因此密碼未變更。",
+    "restore-refused": "此知識庫的密碼已被移除。請輸入原本的密碼。",
+    "session-data-key-unreadable": "密碼正確，但無法讀取受保護備註的密鑰。"
   },
   "script": {
     "wrong-environment": "無法執行筆記「{{- noteTitle}}」（{{- noteId}}）。這是一個 {{- actualEnv}} 腳本，但嘗試在 {{- expectedEnv}} 中執行。"
   },
   "note_conversion": {
     "revision_before_markdown": "轉換為 Markdown 之前",
-    "revision_before_text": "轉換為文字筆記之前"
+    "revision_before_text": "轉換為文字筆記之前",
+    "revision_before_handwriting": "轉換為手寫筆記之前"
   },
   "onenote_import": {
     "root-title": "OneNote 匯入",
@@ -608,5 +628,47 @@
   },
   "llm_providers": {
     "flatpak_sandbox": "Trilium 是以 Flatpak 形式運作的，因此無法啟動安裝在其沙盒外的程式，例如 {{- cli}}。若要使用 {{- cli}}：\n\n1. 將其安裝在此電腦上，並透過終端機登入該程式。\n2. 在終端機中執行以下指令，允許 Trilium 啟動沙盒外的程式：\n\n{{- grantCommand}}\n\n3. 重新啟動 Trilium。\n\n此操作將使 Trilium 對您的電腦擁有與非 Flatpak 安裝相同的存取權限。若要撤銷此權限，請執行：\n\n{{- revokeCommand}}"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（註釋）"
+  },
+  "oauth_loopback": {
+    "page-title": "Trilium 登入",
+    "signed-in": "已登入。您可以關閉此視窗並返回 Trilium。",
+    "declined": "登入已被拒絕。您可以關閉此視窗，並返回 Trilium。",
+    "failed": "無法完成登入。您可以關閉此視窗，然後在 Trilium 中再試一次。",
+    "declined-error": "登入已被拒絕。",
+    "failed-error": "無法完成登入。",
+    "expired-error": "未能在十分鐘內完成登入。請再試一次。",
+    "cancelled-error": "登入已取消。"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "此檔案不是 Samsung Notes 的記事。請將備註從 Samsung Notes 以「Samsung Notes 檔案」(.sdocx) 格式匯出，然後改為匯入該檔案。"
+  },
+  "open-executable-dialog": {
+    "title": "開啟程式",
+    "message": "要開啟「{{- name}}」嗎？",
+    "detail": "{{- path}}↵\n\n此檔案可以在您的電腦上執行程式。只有在您自己建立此連結且信任該檔案時，才可開啟。",
+    "cancel": "取消",
+    "open": "開啟"
+  },
+  "revisions": {
+    "draft_description": "未儲存的變更",
+    "fragment_description": "摘要的未儲存變更"
+  },
+  "second_factor": {
+    "refused-wait": "錯誤的驗證碼次數過多。請在 {{time}} 後再試一次。",
+    "refused-step-ahead": "在伺服器時間超前時使用了代碼。代碼在{{time}}後再次生效。",
+    "refused-unreadable": "第二個因素無法檢查。請使用 TRILIUM_RESET_SECOND_FACTOR 重新啟動伺服器以刪除它。",
+    "refused-removed": "第二個因素無法檢查。請使用 TRILIUM_RESET_SECOND_FACTOR 重新啟動伺服器以刪除它。",
+    "download-refused": "在再次設定第二個因素之前，下載時會要求輸入密碼和當前驗證碼。"
+  },
+  "notifications": {
+    "budget-toast": "通知被丟棄，因為一個腳本或客戶在短時間內觸發太多通知。",
+    "full-toast": "當此裝置持有這麼多通知時，就無法再產生新的通知。請關閉一些通知，以騰出空間。",
+    "startup-repair-title": "此裝置的設定已復原",
+    "startup-repair-description": "同步對等端已變更保留在此裝置上的設定，且已將其復原：{{- names}}。登入設定會保留記錄。",
+    "wrong-codes-title": "第二道驗證的驗證碼有誤",
+    "wrong-codes-description_one": "在輸入正確的密碼後，輸入了 {{count}} 個錯誤的驗證碼。如果不是您本人，請變更密碼。\n在輸入正確的密碼後，連續輸入了 {{count}} 個錯誤的驗證碼，因此現在驗證碼需要等待一段時間才能進行檢查。如果不是您本人操作，請變更密碼。"
   }
 }
