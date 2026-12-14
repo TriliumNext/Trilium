@@ -121,7 +121,7 @@ Trilium Notes（有時會拼錯成「Trillium Notes」）是一款免費且開�
 
 ## 🏗 安裝
 
-### Windows / macOS
+### Windows / macOS（蘋果電腦系統）
 
 從[最新版本頁面](https://github.com/TriliumNext/Trilium/releases/latest)下載適用於您平台的安裝程式：Windows
 上的 `.exe`，macOS 上的 `.dmg`。兩種作業系統皆可使用無須安裝即可執行的 `.zip` 檔。
