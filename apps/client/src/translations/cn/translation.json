@@ -943,7 +943,8 @@
       "more_options": "更多选项",
       "no_end_hint": "此事件没有结束时间。请先设置结束日期或结束时间。",
       "off_elsewhere_hint": "此提醒已被事件继承的某个标签关闭，例如来自其日历。",
-      "inherited_hint": "此时间由事件继承的某个标签设置，例如来自其日历。"
+      "inherited_hint": "此时间由事件继承的某个标签设置，例如来自其日历。",
+      "several_hint": "此事件有多个提醒时间。要修改它们，请编辑笔记的属性。"
     }
   },
   "close_pane_button": {
@@ -2157,7 +2158,8 @@
     "back-to-tree": "笔记树",
     "display-density": "显示密度",
     "display-density-relaxed": "宽松",
-    "display-density-dense": "紧凑"
+    "display-density-dense": "紧凑",
+    "reminder-indicator-tooltip": "安排在 {{time}}。"
   },
   "title_bar_buttons": {
     "window-on-top": "始终置顶"
@@ -2693,7 +2695,9 @@
     "vector_auto": "矢量（自动）",
     "max-nesting-depth-description": "显示集合子笔记之下多少层：0 只显示子笔记，1 还会显示子笔记的子笔记，依此类推。留空则显示所有层级。",
     "hide-routine-events": "隐藏常规事件",
-    "hide-routine-events-help": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。日视图和周视图仍会显示它们。"
+    "hide-routine-events-help": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。日视图和周视图仍会显示它们。",
+    "remind-for": "提醒时机",
+    "remind-for-start": "事件开始"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
