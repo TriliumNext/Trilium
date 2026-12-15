@@ -100,8 +100,9 @@ In the <a class="reference-link" href="Collection%20Properties.md">Collection P
 *   Hide routine events from the month, year and list views (see [Hiding routine events](#hiding-routine-events)).
 *   Set the slot duration (the length of each time row in day/week view).
 *   Set the slot label interval (how often time labels appear on the axis in day/week view).
+*   Be reminded of the start or the end of every event, under _Remind for_ (see [Reminders](#reminders)).
 
-The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it). The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
+The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it), except for the reminders, which have a _Remind for_ section of their own. The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
 
 ### Event templates
 
@@ -329,7 +330,9 @@ The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the l
 
 The popup writes these settings as `#reminder` labels of the event's note. Turning off both _Remind_ and _Remind at end_ removes those labels. The popup of a new event has the same row, and writes its settings when the event is created.
 
-To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The popup can't change a time that the calendar note sets, or a notification that has several times. Change those in the attributes of the notes. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+To be reminded of every event of a calendar, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of an event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder`, `#reminder:notifyBeforeStart` and `#reminder:notifyBeforeEnd` labels of the calendar note. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
+
+An event can still turn off its own notifications in its popup. However, the popup can't change a time that the calendar note sets, or a notification that has several times. Change those in the attributes of the notes. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Customizing the slot duration and label interval
 

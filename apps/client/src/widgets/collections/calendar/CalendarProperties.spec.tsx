@@ -4,9 +4,15 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
+import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
-import type { CalendarViewData } from "./api";
+import { type CalendarViewData, writeCalendarReminder } from "./api";
 import CalendarProperties from "./CalendarProperties";
+
+vi.mock("./api", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./api")>(),
+    writeCalendarReminder: vi.fn(async () => {})
+}));
 
 // i18next is never initialised under test, so every label would read as undefined.
 vi.mock("../../../services/i18n", () => ({
@@ -144,6 +150,55 @@ describe("CalendarProperties", () => {
         ]);
         expect(general?.compareDocumentPosition(document.querySelector(".templates-stub") as Node))
             .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+
+    it("holds the reminder of every event on a card after General, writing one edge", async () => {
+        const birthdays = buildNote({
+            title: "Birthdays", "#reminder(inheritable)": ""
+        }) as unknown as FNote;
+        draw(undefined, birthdays);
+        const cards = [
+            ...document.querySelectorAll<HTMLElement>(".calendar-properties-dialog .tn-card")
+        ];
+        expect(cards.map((card) => card.querySelector(".tn-card-heading")?.textContent)).toEqual([
+            "calendar_view.general", "book_properties_config.remind-for",
+            "book_properties.included_notes"
+        ]);
+        const reminders = cards[1];
+        expect([ ...reminders?.querySelectorAll(".tn-card-option-title") ?? [] ]
+            .map((title) => title.textContent)).toEqual([
+            "book_properties_config.remind-for-start", "book_properties_config.remind-for-end"
+        ]);
+        const switches = [ ...reminders?.querySelectorAll<HTMLElement>(".switch-button") ?? [] ];
+        expect(switches.map((button) => button.classList.contains("on"))).toEqual([ true, false ]);
+
+        act(() => switches[1]?.click());
+        await vi.waitFor(() => expect(writeCalendarReminder)
+            .toHaveBeenCalledExactlyOnceWith(birthdays, "end", true));
+    });
+
+    it("blocks the reminder switches under an off, and leaves them out for a saved search", () => {
+        buildNote({
+            title: "Archive", "#reminder(inheritable)": "off",
+            children: [ { id: "oldCalendar", title: "2019" } ]
+        });
+        const old = froca.notes.oldCalendar;
+        if (!old) throw new Error("expected the calendar to be built");
+        draw(undefined, old);
+        const reminders = [ ...document.querySelectorAll(".calendar-properties-dialog .tn-card") ][1];
+        expect([ ...reminders?.querySelectorAll(".switch-button") ?? [] ]
+            .map((button) => button.classList.contains("disabled"))).toEqual([ true, true ]);
+        expect([ ...reminders?.querySelectorAll(".tn-card-option-description") ?? [] ]
+            .map((description) => description.textContent)).toEqual([
+            "book_properties_config.remind-for-off-elsewhere",
+            "book_properties_config.remind-for-off-elsewhere"
+        ]);
+
+        const search = buildNote({ title: "Due", type: "search" }) as unknown as FNote;
+        draw(undefined, search);
+        expect([ ...document.querySelectorAll(".calendar-properties-dialog .tn-card-heading") ]
+            .map((heading) => heading.textContent))
+            .not.toContain("book_properties_config.remind-for");
     });
 
     it("holds which notes the calendar gathers in a card of their own, after General", () => {

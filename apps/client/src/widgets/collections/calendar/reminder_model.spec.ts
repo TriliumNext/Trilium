@@ -9,8 +9,10 @@ import {
     getLeadTimeLimit,
     getLeadTimeUnit,
     MAX_LEAD_MINUTES,
+    planCalendarReminderWrites,
     planNewEventReminder,
     planReminderWrites,
+    readCalendarReminderLabels,
     readEndLeadLimit,
     readEventReminder,
     readNewEventReminderLabels,
@@ -423,11 +425,86 @@ describe("the reminder of a new event", () => {
         });
 });
 
+describe("the reminder of every event of a calendar", () => {
+    it("reads the labels that reach a new event, the calendar's inheritable ones as owned", () => {
+        const planner = buildNote({
+            title: "Planner",
+            "#reminder:priority(inheritable)": "high",
+            children: [ {
+                title: "Calendar",
+                "#reminder(inheritable)": "",
+                "#reminder:notifyBeforeEnd": "on",
+                "#reminder:notifyBeforeStart(inheritable)": "1d"
+            } ]
+        });
+        const calendar = froca.notes[planner.getChildNoteIds()[0] ?? ""];
+        if (!calendar) throw new Error("expected the calendar to be built");
+
+        expect(readCalendarReminderLabels(calendar)
+            .map(({ name, value, isOwned }) => [ name, value, isOwned ])).toEqual([
+            [ "reminder", "", true ],
+            [ START, "1d", true ],
+            [ "reminder:priority", "high", false ]
+        ]);
+    });
+
+    it("switches one notification with the labels that the event popup writes", () => {
+        expect(planCalendar([], "start", true))
+            .toEqual([ { kind: "add", name: "reminder", value: "" } ]);
+        expect(planCalendar([], "end", true)).toEqual([
+            { kind: "add", name: START, value: "off" },
+            { kind: "add", name: END, value: "on" },
+            { kind: "add", name: "reminder", value: "" }
+        ]);
+
+        const start = [ calendarOwn("reminder") ];
+        expect(planCalendar(start, "end", true))
+            .toEqual([ { kind: "add", name: END, value: "on" } ]);
+        expect(planCalendar(start, "start", true)).toEqual([]);
+
+        const both = [ calendarOwn("reminder"), calendarOwn(END, "on") ];
+        expect(planCalendar(both, "start", false))
+            .toEqual([ { kind: "add", name: START, value: "off" } ]);
+
+        const endOnly = [
+            calendarOwn("reminder"), calendarOwn(START, "off", "a"), calendarOwn(END, "on")
+        ];
+        expect(planCalendar(endOnly, "start", true))
+            .toEqual([ { kind: "remove", attributeId: "a" } ]);
+    });
+
+    it("removes the flag and the notice labels once both are off, and keeps the others", () => {
+        expect(planCalendar([
+            calendarOwn(START, "off", "s"), calendarOwn("reminder:priority", "high"),
+            calendarOwn("reminder", "", "f"), calendarOwn(END, "on", "e")
+        ], "end", false)).toEqual([
+            { kind: "remove", attributeId: "f" },
+            { kind: "remove", attributeId: "s" },
+            { kind: "remove", attributeId: "e" }
+        ]);
+
+        // A flag from an ancestor of the calendar would still reach the events.
+        const fromAncestor = [ inherited("reminder"), calendarOwn(START, "15m", "l") ];
+        expect(planCalendar(fromAncestor, "start", false)).toEqual([
+            { kind: "add", name: "reminder", value: "off" },
+            { kind: "remove", attributeId: "l" }
+        ]);
+        const offHere = [ inherited("reminder"), calendarOwn("reminder", "off", "o") ];
+        expect(planCalendar(offHere, "start", true))
+            .toEqual([ { kind: "remove", attributeId: "o" } ]);
+    });
+});
+
 let nextAttributeId = 0;
 
 /** A label that the note owns. */
 function own(name: string, value = "", attributeId = `own${++nextAttributeId}`): ReminderLabel {
     return { attributeId, name, value, isInheritable: false, isOwned: true };
+}
+
+/** An inheritable label that the calendar owns. */
+function calendarOwn(name: string, value = "", attributeId?: string): ReminderLabel {
+    return { ...own(name, value, attributeId), isInheritable: true };
 }
 
 /** A label that reaches the note from its calendar. */
@@ -459,4 +536,8 @@ function draft(changes: Partial<ReminderDraft>): ReminderDraft {
 
 function plan(labels: ReminderLabel[], changes: Partial<ReminderDraft>, hasEnd = true) {
     return planReminderWrites(labels, draft(changes), hasEnd);
+}
+
+function planCalendar(labels: ReminderLabel[], edge: "start" | "end", isOn: boolean) {
+    return planCalendarReminderWrites(labels, edge, isOn);
 }

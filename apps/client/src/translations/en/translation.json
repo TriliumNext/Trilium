@@ -3914,7 +3914,11 @@
     "presentation-theme": "Theme",
     "max-nesting-depth-description": "How many levels below the collection's children are shown: 0 shows only the children, 1 also shows their children, and so on. Leave it empty to show every level.",
     "hide-routine-events": "Hide routine events",
-    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them."
+    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
+    "remind-for": "Remind for",
+    "remind-for-start": "Start of an event",
+    "remind-for-end": "End of an event",
+    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
   },
   "table_context_menu": {
     "delete_row": "Delete row...",

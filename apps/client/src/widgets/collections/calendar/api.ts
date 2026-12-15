@@ -1,6 +1,7 @@
 import type { AttributeRow } from "@triliumnext/commons";
 import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { buildNoteTypeId } from "@triliumnext/commons/src/lib/note_type_ids.js";
+import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     EVENT_LABELS,
     type EventDateLabelName,
@@ -24,8 +25,9 @@ import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
 import { parseRecurrence } from "./recurrence_model";
 import {
-    planNewEventReminder, planReminderWrites, readEndLeadLimit, readReminderLabels,
-    type ReminderDraft
+    planCalendarReminderWrites, planNewEventReminder, planReminderWrites,
+    readCalendarReminderLabels, readEndLeadLimit, readReminderLabels, type ReminderDraft,
+    type ReminderLabelWrite
 } from "./reminder_model";
 import { getEventLabelReaders } from "./utils";
 
@@ -275,6 +277,32 @@ export async function splitSeries(note: FNote, occurrence: string, calendar: FNo
 export async function writeEventReminder(note: FNote, draft: ReminderDraft) {
     const labels = readReminderLabels(note);
     const writes = planReminderWrites(labels, draft, readEndLeadLimit(note) !== null);
+    await writeReminderLabels(note, writes, false);
+}
+
+/** The last call of `writeCalendarReminder()`, which the next one waits for. */
+let calendarReminderWrite: Promise<void> = Promise.resolve();
+
+/**
+ * Switches the notification of `edge` on or off for every event of `calendar`, with the
+ * inheritable labels that `planCalendarReminderWrites()` plans. Each call waits for the writes of
+ * the one before it, so that it plans from the labels that they left.
+ */
+export function writeCalendarReminder(calendar: FNote, edge: ReminderEdge, isOn: boolean) {
+    const write = calendarReminderWrite.then(async () => {
+        const labels = readCalendarReminderLabels(calendar);
+        await writeReminderLabels(calendar, planCalendarReminderWrites(labels, edge, isOn), true);
+    }).catch(() => {
+        // `server` shows the error of the failed request, and the switches read the labels again.
+    });
+    calendarReminderWrite = write;
+    return write;
+}
+
+/** Sends `writes` one after the other, and waits until Froca has them. */
+async function writeReminderLabels(
+    note: FNote, writes: ReminderLabelWrite[], isInheritable: boolean
+) {
     for (const write of writes) {
         if (write.kind === "remove") {
             await server.remove(`notes/${note.noteId}/attributes/${write.attributeId}`);
@@ -285,7 +313,7 @@ export async function writeEventReminder(note: FNote, draft: ReminderDraft) {
             type: "label",
             name: write.name,
             value: write.value,
-            isInheritable: false
+            isInheritable
         });
     }
     await ws.waitForMaxKnownEntityChangeId();

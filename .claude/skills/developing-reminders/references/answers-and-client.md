@@ -294,7 +294,7 @@ count as the commit counts:
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
-| `widgets/collections/calendar/ReminderEditor.tsx`, `reminder_model.ts` | The reminder row of the event popup and of the form of a new event (below). `api.ts` writes its plans with `writeEventReminder()`, and those of a new event with `newEvent()` |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `reminder_model.ts` | The reminder row of the event popup and of the form of a new event, and the calendar's _Remind for_ switches (below). `api.ts` writes their plans with `writeEventReminder()`, `newEvent()` and `writeCalendarReminder()` |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -335,6 +335,17 @@ count as the commit counts:
   hands over a draft only once the row is changed, and `newEvent()` adds the labels that
   `planNewEventReminder()` plans to the request that creates the note, in one transaction. A
   `child:` label that the calendar copies at creation is not in that walk.
+- **The _Remind for_ switches** of a calendar's settings menu and properties dialog
+  (`calendarReminderToggle()` in `note_bars/collection-properties-config.tsx`, `toggle`
+  properties of `NotePropertyMenu.tsx` in a `group`) give every event the longhand through
+  inheritable labels of the calendar note. `readCalendarReminderLabels()` walks a new child of the
+  calendar, with the calendar's inheritable labels as owned, and `planCalendarReminderWrites()`
+  plans one edge through `planReminderWrites()`, so the labels are the popup's: the flag, `on` for
+  the end, `off` for the start while only the end is on. Both off removes the calendar's own flags
+  and notice labels, keeps its other parameters, and adds `#reminder=off` where a flag of an
+  ancestor still reaches. `writeCalendarReminder()` writes as inheritable and queues each call
+  behind the last, which plans from the labels that it left. An `off` from another note disables
+  a switch, and a search note gets no group, since its results inherit nothing from it.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

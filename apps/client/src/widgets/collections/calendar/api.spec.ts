@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import FAttribute from "../../../entities/fattribute";
+import type FNote from "../../../entities/fnote";
 import attributes, { setAttribute } from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
@@ -11,7 +13,7 @@ import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
     canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
-    skipOccurrence, splitSeries, writeEventReminder
+    skipOccurrence, splitSeries, writeCalendarReminder, writeEventReminder
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -142,6 +144,72 @@ describe("writeEventReminder", () => {
         expect(wait).toHaveBeenCalledOnce();
         put.mockRestore();
         remove.mockRestore();
+        wait.mockRestore();
+    });
+});
+
+describe("writeCalendarReminder", () => {
+    /**
+     * Makes `server.put` store each label on `calendar` in Froca, as the server and the sync would,
+     * the first one once `firstRequest()` settles.
+     */
+    function storeLabels(calendar: FNote, firstRequest: () => Promise<void>) {
+        const sent: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            _url: string, data?: object
+        ) => {
+            const { name, value, isInheritable } = data as {
+                name: string; value: string; isInheritable: boolean
+            };
+            sent.push([ name, value, isInheritable ]);
+            if (sent.length === 1) {
+                await firstRequest();
+            }
+            const attributeId = `${calendar.noteId}stored${sent.length}`;
+            froca.attributes[attributeId] = new FAttribute(froca, {
+                attributeId, noteId: calendar.noteId, type: "label", name, value,
+                position: sent.length, isInheritable
+            });
+            calendar.attributes.push(attributeId);
+        }) as typeof server.put);
+        return { sent, put };
+    }
+
+    it("adds inheritable labels, each call planned from what the one before left", async () => {
+        const calendar = buildNote({ title: "Birthdays" });
+        let release = () => {};
+        const { sent, put } = storeLabels(calendar, () => new Promise((resolve) => {
+            release = resolve;
+        }));
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+
+        const first = writeCalendarReminder(calendar, "start", true);
+        const second = writeCalendarReminder(calendar, "end", true);
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(sent).toHaveLength(1);
+
+        release();
+        await Promise.all([ first, second ]);
+        expect(sent).toEqual([
+            [ "reminder", "", true ],
+            [ "reminder:notifyBeforeEnd", "on", true ]
+        ]);
+        expect(wait).toHaveBeenCalledTimes(2);
+        put.mockRestore();
+        wait.mockRestore();
+    });
+
+    it("goes on with the next call after a request fails", async () => {
+        const calendar = buildNote({ title: "Holidays" });
+        const { sent, put } = storeLabels(calendar, () => Promise.reject(new Error("offline")));
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+
+        await expect(writeCalendarReminder(calendar, "start", true)).resolves.toBeUndefined();
+        await writeCalendarReminder(calendar, "start", true);
+        expect(sent).toEqual([ [ "reminder", "", true ], [ "reminder", "", true ] ]);
+        expect(calendar.getOwnedLabels("reminder")).toHaveLength(1);
+        put.mockRestore();
         wait.mockRestore();
     });
 });

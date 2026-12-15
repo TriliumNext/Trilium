@@ -3,7 +3,8 @@
  *
  * The model of the reminder row of the event popup and of the form of a new event: the longhand
  * reminder of an event as its labels give it, read in the order of the walk as `readLonghand()`
- * of core reads them, and the label writes that give the note the reminder of a draft.
+ * of core reads them, and the label writes that give the note the reminder of a draft. The
+ * switches of the calendar's settings plan the inheritable labels of every event's reminder here.
  */
 
 import { REMINDER_GRANT_LABELS } from "@triliumnext/commons/src/lib/builtin_attributes.js";
@@ -141,22 +142,16 @@ export function readReminderLabels(note: FNote): ReminderLabel[] {
 export function readNewEventReminderLabels(
     parent: FNote, templateNoteId?: string
 ): ReminderLabel[] {
-    const owned: WalkAttribute[] = templateNoteId
-        ? [ {
-            attributeId: "", type: "relation", name: "template", value: templateNoteId,
-            position: 0, isInheritable: false
-        } ]
-        : [];
-    const newNote: WalkNote<WalkAttribute> = {
-        noteId: "",
-        getOwnedAttributes: () => owned,
-        getParents: () => [ { branchId: "", note: toWalkNote(parent) } ],
-        getTarget: (noteId) => {
-            const target = froca.notes[noteId];
-            return target ? toWalkNote(target) : null;
-        }
-    };
-    return toReminderLabels(walkAttributes(newNote) ?? [], () => false);
+    return toReminderLabels(walkNewChild(parent, templateNoteId), () => false);
+}
+
+/**
+ * The labels of the longhand that reach the events of the calendar `calendar`, as they reach a new
+ * child of it, in the order of the walk. The calendar owns its inheritable labels among them.
+ */
+export function readCalendarReminderLabels(calendar: FNote): ReminderLabel[] {
+    const ownIds = new Set(calendar.getOwnedAttributes().map(({ attributeId }) => attributeId));
+    return toReminderLabels(walkNewChild(calendar), ({ attributeId }) => ownIds.has(attributeId));
 }
 
 /**
@@ -233,7 +228,9 @@ export function planReminderWrites(
     labels: ReminderLabel[], draft: ReminderDraft, hasEnd: boolean
 ): ReminderLabelWrite[] {
     if (!draft.start.isOn && !(draft.end.isOn && hasEnd)) {
-        return planRemoval(labels);
+        // As `removeLonghand()` of core does, the labels that the note does not pass on go.
+        return planRemoval(labels, (label) => label.isOwned && !label.isInheritable
+            && (isLonghandFlag(label) || LONGHAND_PARAMETERS.includes(label.name)));
     }
 
     const writes = [
@@ -265,6 +262,24 @@ export function planNewEventReminder(
     return writes.flatMap((write) => (write.kind === "add"
         ? [ { name: write.name, value: write.value } ]
         : []));
+}
+
+/**
+ * The writes that switch the notification of `edge` on or off for every event of a calendar, on
+ * the labels that `readCalendarReminderLabels()` reads. Only labels that the calendar owns change,
+ * and the caller adds labels as inheritable, so that they reach the events. With both
+ * notifications off, the calendar's flags and notice labels go, and its other parameters stay.
+ */
+export function planCalendarReminderWrites(
+    labels: ReminderLabel[], edge: ReminderEdge, isOn: boolean
+): ReminderLabelWrite[] {
+    const draft = toReminderDraft(readEventReminder(labels, true), null);
+    draft[edge] = { ...draft[edge], isOn };
+    if (draft.start.isOn || draft.end.isOn) {
+        return planReminderWrites(labels, draft, true);
+    }
+    return planRemoval(labels, (label) => label.isOwned
+        && (isLonghandFlag(label) || isNoticeLabel(label)));
 }
 
 /** The unit that shows a lead time as a whole number: days, hours, or else minutes. */
@@ -300,6 +315,29 @@ export function fromLeadTimeAmount(amount: number, unit: LeadTimeUnit): Reminder
 /** The longest lead time of an edge, in minutes. The end's must not come before the start. */
 export function getLeadTimeLimit(edge: ReminderEdge, endLeadLimit: number | null) {
     return edge === "start" ? MAX_LEAD_MINUTES : Math.min(endLeadLimit ?? 0, MAX_LEAD_MINUTES);
+}
+
+/**
+ * The attributes that reach a new child of `parent` made from the template `templateNoteId`, in
+ * the order of the walk.
+ */
+function walkNewChild(parent: FNote, templateNoteId?: string): WalkAttribute[] {
+    const owned: WalkAttribute[] = templateNoteId
+        ? [ {
+            attributeId: "", type: "relation", name: "template", value: templateNoteId,
+            position: 0, isInheritable: false
+        } ]
+        : [];
+    const newNote: WalkNote<WalkAttribute> = {
+        noteId: "",
+        getOwnedAttributes: () => owned,
+        getParents: () => [ { branchId: "", note: toWalkNote(parent) } ],
+        getTarget: (noteId) => {
+            const target = froca.notes[noteId];
+            return target ? toWalkNote(target) : null;
+        }
+    };
+    return walkAttributes(newNote) ?? [];
 }
 
 /** The labels of the longhand among `attributes`, with whether the note owns each. */
@@ -398,12 +436,13 @@ function planEdge(
 }
 
 /**
- * The writes of `removeLonghand()` of core: the labels of the longhand that the note owns and does
- * not pass on go, and `#reminder=off` comes where an empty `#reminder` still reaches the note.
+ * The writes that switch the longhand off by removing the labels that `isRemoved()` picks, with
+ * `#reminder=off` where an empty `#reminder` still reaches the note.
  */
-function planRemoval(labels: ReminderLabel[]): ReminderLabelWrite[] {
-    const removed = labels.filter((label) => label.isOwned && !label.isInheritable
-        && (isLonghandFlag(label) || LONGHAND_PARAMETERS.includes(label.name)));
+function planRemoval(
+    labels: ReminderLabel[], isRemoved: (label: ReminderLabel) => boolean
+): ReminderLabelWrite[] {
+    const removed = labels.filter(isRemoved);
     const kept = labels.filter((label) => !removed.includes(label));
     const writes: ReminderLabelWrite[] = [];
     if (kept.some(isLonghandFlag) && !kept.some(isOffFlag)) {
@@ -499,6 +538,10 @@ function isLonghandFlag({ name, value }: ReminderLabel) {
 
 function isOffFlag({ name, value }: ReminderLabel) {
     return name === FLAG && getReminderMode(value) === "off";
+}
+
+function isNoticeLabel({ name }: ReminderLabel) {
+    return NOTICE_LABELS.start.includes(name) || NOTICE_LABELS.end.includes(name);
 }
 
 function isOffNotice({ value }: ReminderLabel) {
