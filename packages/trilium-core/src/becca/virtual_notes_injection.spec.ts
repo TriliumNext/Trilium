@@ -277,4 +277,37 @@ describe("virtual note injection", () => {
             unregisterVirtualNoteProvider("_vbad");
         }
     });
+
+    it("keeps a persisted note on a virtual ID, skipping that item and its children", () => {
+        getContext().init(() =>
+            noteService.createNewNote({
+                noteId: "_vcollide",
+                parentNoteId: "root",
+                title: "Persisted note",
+                content: "",
+                type: "text"
+            })
+        );
+        registerVirtualNoteProvider({
+            namespace: "_vcollide",
+            parentNoteId: "_hidden",
+            getSubtree: () => [{
+                id: "_vcollide",
+                title: "Virtual twin",
+                type: "text",
+                children: [{ id: "_vcollideChild", title: "Child", type: "text" }]
+            }]
+        });
+
+        try {
+            reloadBecca();
+            const note = becca.getNoteOrThrow("_vcollide");
+            expect(note.isVirtual).not.toBe(true);
+            expect(note.title).toBe("Persisted note");
+            expect(note.getParentNotes().map((parent) => parent.noteId)).toEqual(["root"]);
+            expect(becca.getNote("_vcollideChild")).toBeNull();
+        } finally {
+            unregisterVirtualNoteProvider("_vcollide");
+        }
+    });
 });
