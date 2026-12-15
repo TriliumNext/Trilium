@@ -22,7 +22,7 @@ import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
 import {
-    fitNewEventDraft, getEndLeadLimit, planReminderWrites, readReminderLabels, type ReminderDraft,
+    planReminderWrites, readNewEventReminder, readReminderLabels, type ReminderDraft,
     writeReminderLabels
 } from "../reminder_model";
 import { parseRecurrence } from "./recurrence_model";
@@ -111,7 +111,13 @@ export async function newEvent(parentNote: FNote, {
     // Planned from the labels that the note got from the calendar and the template.
     if (reminder && note) {
         const dates = { startDate, endDate, startTime, endTime };
-        await writeEventReminder(note, fitNewEventDraft(reminder, getEndLeadLimit(dates)));
+        const { draft } = readNewEventReminder(
+            parentNote, template?.options.templateNoteId, dates, reminder);
+        try {
+            await writeEventReminder(note, draft);
+        } catch {
+            // The note exists, so the creation succeeds. `server` shows the error of the request.
+        }
     }
 
     return note;

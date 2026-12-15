@@ -17,6 +17,7 @@ import {
     planReminderDefaultWrites,
     planReminderWrites,
     readEventReminder,
+    readNewEventReminder,
     readNewEventReminderLabels,
     readReminderDefaultLabels,
     readReminderDefaults,
@@ -419,13 +420,31 @@ describe("the reminder of a new event", () => {
 
     it("drops the notification about the end without an end, and keeps it after the start", () => {
         const both = draft({ start: on(15), end: on(60) });
-        expect(fitNewEventDraft(both, null)).toEqual({ ...both, end: offAt(60) });
-        expect(fitNewEventDraft(both, 90)).toBe(both);
-        expect(fitNewEventDraft(both, 30)).toEqual({ ...both, end: on(30) });
+        expect(fitNewEventDraft(both, null, false)).toEqual({ ...both, end: offAt(60) });
+        expect(fitNewEventDraft(both, 90, false)).toBe(both);
+        expect(fitNewEventDraft(both, 30, false)).toEqual({ ...both, end: on(30) });
+        expect(fitNewEventDraft(both, 30, true)).toBe(both);
 
         const days = draft({ end: { isOn: true, leadTime: { days: 3, minutes: 0 } } });
-        expect(fitNewEventDraft(days, 2 * 24 * 60).end.leadTime).toEqual({ days: 2, minutes: 0 });
+        expect(fitNewEventDraft(days, 2 * 24 * 60, false).end.leadTime)
+            .toEqual({ days: 2, minutes: 0 });
     });
+
+    it("fits the draft that the form shows, and keeps a lead time that the form can't change",
+        () => {
+            const meeting = { startDate: "2027-03-16", startTime: "09:00", endTime: "09:30" };
+            const calendar = buildNote({
+                title: "Meetings", "#reminder(inheritable)": "",
+                "#reminder:notifyBeforeEnd(inheritable)": "2h"
+            });
+            const locked = readNewEventReminder(calendar, undefined, meeting, null);
+            expect([ locked.endLeadLimit, locked.reminder.end.lock, locked.draft.end ])
+                .toEqual([ 30, "inherited", on(120) ]);
+
+            const plain = buildNote({ title: "Calendar" });
+            const cut = readNewEventReminder(plain, undefined, meeting, draft({ end: on(60) }));
+            expect(cut.draft.end).toEqual(on(30));
+        });
 });
 
 describe("the reminder defaults of a note", () => {
@@ -509,7 +528,7 @@ describe("the reminder defaults of a note", () => {
             .toEqual([ { kind: "remove", attributeId: "a" } ]);
     });
 
-    it("drop the flag, the offs and the end's labels once both are off, and keep the rest", () => {
+    it("drop the flag, the offs and the end's labels once both go off, and keep the rest", () => {
         expect(planSwitch([
             calendarOwn(START, "off", "s"), calendarOwn("reminder:priority", "high"),
             calendarOwn("reminder", "", "f"), calendarOwn(END, "on", "e")
@@ -518,6 +537,13 @@ describe("the reminder defaults of a note", () => {
             { kind: "remove", attributeId: "s" },
             { kind: "remove", attributeId: "e" }
         ]);
+
+        // While both stay off, another change keeps them, for the events with their own reminder.
+        const priority = { kind: "add", name: "reminder:priority", value: "high" };
+        expect(planDefaults([ calendarOwn(START, "off"), calendarOwn(END, "1h") ],
+            { priority: "high" })).toEqual([ priority ]);
+        expect(planDefaults([ calendarOwn("reminder"), calendarOwn(START, "off") ],
+            { priority: "high" })).toEqual([ priority ]);
 
         // A flag from an ancestor of the calendar would still reach the events.
         const fromAncestor = [ inherited("reminder"), calendarOwn(START, "15m") ];

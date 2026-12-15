@@ -309,6 +309,10 @@ describe("newEvent", () => {
             [ "put", url, "reminder:notifyBeforeStart", "off" ],
             [ "put", url, "reminder:notifyBeforeEnd", "30m" ]
         ]);
+
+        // The note exists after a failed write, so the form closes rather than offer a retry.
+        put.mockRejectedValueOnce(new Error("offline"));
+        expect(await newEvent(calendar, { ...dates, reminder: { ...draft, end } })).toBe(exam);
         put.mockRestore();
         remove.mockRestore();
     });

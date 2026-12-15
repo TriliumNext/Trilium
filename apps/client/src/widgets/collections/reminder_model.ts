@@ -281,15 +281,35 @@ export function planReminderWrites(
 }
 
 /**
+ * The reminder that the labels give a new child of `parent` made from the template
+ * `templateNoteId` on `dates`, and the draft that the new event gets: `draft`, or else that
+ * reminder, fitted to the dates.
+ */
+export function readNewEventReminder(
+    parent: FNote, templateNoteId: string | undefined, dates: EventDateValues,
+    draft: ReminderDraft | null
+) {
+    const endLeadLimit = getEndLeadLimit(dates);
+    const labels = readNewEventReminderLabels(parent, templateNoteId);
+    const reminder = readEventReminder(labels, endLeadLimit !== null);
+    const fitted = fitNewEventDraft(draft ?? toReminderDraft(reminder, null), endLeadLimit,
+        reminder.end.lock !== null);
+    return { reminder, endLeadLimit, draft: fitted };
+}
+
+/**
  * `draft` as a new event with `endLeadLimit` gets it: no notification about the end without an
  * end, and the lead time of the end cut to the limit, so that it does not come before the start.
+ * A locked lead time stays, as `planEdge()` keeps it.
  */
-export function fitNewEventDraft(draft: ReminderDraft, endLeadLimit: number | null): ReminderDraft {
+export function fitNewEventDraft(
+    draft: ReminderDraft, endLeadLimit: number | null, isEndLocked: boolean
+): ReminderDraft {
     if (endLeadLimit === null) {
         return { ...draft, end: { ...draft.end, isOn: false } };
     }
     const limit = getLeadTimeLimit("end", endLeadLimit);
-    if (reminderDurationToMinutes(draft.end.leadTime) <= limit) {
+    if (isEndLocked || reminderDurationToMinutes(draft.end.leadTime) <= limit) {
         return draft;
     }
     return { ...draft, end: { ...draft.end, leadTime: minutesToReminderDuration(limit) } };
@@ -300,8 +320,9 @@ export function fitNewEventDraft(draft: ReminderDraft, endLeadLimit: number | nu
  * `readReminderDefaultLabels()` reads. Only labels that the note owns change, and the caller adds
  * labels as inheritable, so that they reach the children. While the start is off, the note keeps
  * its lead time for the reminders of children that have a `#reminder` of their own, beside an
- * `off` while the end is on. With both notifications off, the note's flags and the labels of the
- * end go, and its other labels stay for those reminders.
+ * `off` while the end is on. Switching the last notification off removes the note's flags and the
+ * labels of the end, and its other labels stay for those reminders. While both stay off, the
+ * labels of the switches do not change.
  */
 export function planReminderDefaultWrites(
     labels: ReminderLabel[], draft: ReminderDefaultsDraft
@@ -311,17 +332,25 @@ export function planReminderDefaultWrites(
         ...planValue(labels, SNOOZE, formatSnooze(draft.snooze), readSnoozeValue, (value) => value)
     ];
     if (draft.start.isOn || draft.end.isOn) {
+        // The `off` comes first, so that the start never reads on while its lead time changes.
         const start = draft.start.isOn
             ? planEdge(labels, "start", draft.start)
-            : planStartLeadTime(labels, draft.start.leadTime, true);
+            : [ ...planStartOff(labels, true), ...planStartLeadTime(labels, draft.start.leadTime) ];
         return [ ...writes, ...planLonghand(labels, draft, true, start) ];
+    }
+
+    const current = readReminderDefaults(labels);
+    const startLeadTime = planStartLeadTime(labels, draft.start.leadTime);
+    if (!current.start.isOn && !current.end.isOn) {
+        return [ ...writes, ...planParameters(labels, draft), ...startLeadTime ];
     }
     return [
         ...writes,
         ...planParameters(labels, draft),
         // The flag goes first, so that the longhand is off before the `off` of the start goes.
         ...planRemoval(labels, (label) => label.isOwned && isLonghandFlag(label)),
-        ...planStartLeadTime(labels, draft.start.leadTime, false),
+        ...planStartOff(labels, false),
+        ...startLeadTime,
         ...labels.filter((label) => label.isOwned && NOTICE_LABELS.end.includes(label.name))
             .map(toRemoval)
     ];
@@ -577,30 +606,34 @@ function planEdge(
 }
 
 /**
- * The writes of the start of the reminder defaults while it is off. The note keeps its lead time,
- * which the reminders of children with a `#reminder` of their own take. While `isFlagKept`, an
- * `off` of the note's own keeps the start off, unless an `off` from another note does.
+ * The writes of the `off` of the start of the reminder defaults while it is off. While
+ * `isFlagKept`, an `off` of the note's own keeps the start off, unless an `off` from another note
+ * does. Else the note's own `off` goes.
+ */
+function planStartOff(labels: ReminderLabel[], isFlagKept: boolean): ReminderLabelWrite[] {
+    const { notices, offs } = readNotices(labels, "start");
+    const ownOffs = notices.filter((label) => label.isOwned && isOffNotice(label));
+    const hasOwnOff = ownOffs.length > 0;
+    const keepsOff = isFlagKept && (hasOwnOff || offs.length === 0);
+    return keepsOff === hasOwnOff
+        ? []
+        : setOwnValues(ownOffs, WRITTEN_NOTICE.start, keepsOff ? [ "off" ] : []);
+}
+
+/**
+ * The writes of the lead time of the start of the reminder defaults while it is off. The note
+ * keeps it for the reminders of children with a `#reminder` of their own.
  */
 function planStartLeadTime(
-    labels: ReminderLabel[], leadTime: ReminderDuration, isFlagKept: boolean
+    labels: ReminderLabel[], leadTime: ReminderDuration
 ): ReminderLabelWrite[] {
-    const { notices, offs, durations, lock } = readNotices(labels, "start");
-    const name = WRITTEN_NOTICE.start;
-    const own = notices.filter(({ isOwned }) => isOwned);
-    const hasOwnOff = own.some(isOffNotice);
-    const keepsOff = isFlagKept && (hasOwnOff || offs.length === 0);
-    const offWrites = keepsOff === hasOwnOff
-        ? []
-        : setOwnValues(own.filter(isOffNotice), name, keepsOff ? [ "off" ] : []);
-
+    const { notices, durations, lock } = readNotices(labels, "start");
     // A locked start keeps its lead times, as in `planEdge()`.
-    const leadWrites = lock || isSameDuration(durations[0] ?? atTheTime(), leadTime)
-        ? []
-        : setOwnValues(own.filter((label) => !isOffNotice(label)), name,
-            toNoticeValues("start", leadTime));
-
-    // The `off` comes first, so that the start never reads on while its lead time changes.
-    return [ ...offWrites, ...leadWrites ];
+    if (lock || isSameDuration(durations[0] ?? atTheTime(), leadTime)) {
+        return [];
+    }
+    return setOwnValues(notices.filter((label) => label.isOwned && !isOffNotice(label)),
+        WRITTEN_NOTICE.start, toNoticeValues("start", leadTime));
 }
 
 /**

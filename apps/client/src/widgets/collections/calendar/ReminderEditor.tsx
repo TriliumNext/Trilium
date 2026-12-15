@@ -26,11 +26,9 @@ import {
     type EdgeReminder,
     type EventDateValues,
     type EventReminder,
-    fitNewEventDraft,
-    getEndLeadLimit,
     getLeadTimeLimit,
     readEventReminder,
-    readNewEventReminderLabels,
+    readNewEventReminder,
     readReminderLabels,
     type ReminderDraft,
     toReminderDraft
@@ -75,10 +73,8 @@ interface NewEventReminderEditorProps {
 export function NewEventReminderEditor({
     parentNote, templateNoteId, dates, draft, onChange
 }: NewEventReminderEditorProps) {
-    const endLeadLimit = getEndLeadLimit(dates);
-    const labels = readNewEventReminderLabels(parentNote, templateNoteId);
-    const reminder = readEventReminder(labels, endLeadLimit !== null);
-    const shown = fitNewEventDraft(draft ?? toReminderDraft(reminder, null), endLeadLimit);
+    const { reminder, endLeadLimit, draft: shown } =
+        readNewEventReminder(parentNote, templateNoteId, dates, draft);
 
     return (
         <ReminderFields
