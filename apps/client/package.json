@@ -79,7 +79,7 @@
     "@types/jquery": "4.0.1",
     "@types/tabulator-tables": "6.3.6",
     "happy-dom": "21.0.4",
-    "jsdom": "31.0.1",
+    "jsdom": "31.2.0",
     "lightningcss": "1.33.0",
     "sass": "1.109.0",
     "stylelint": "18.2.0",
