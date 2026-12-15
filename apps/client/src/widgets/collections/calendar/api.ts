@@ -22,7 +22,7 @@ import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
 import {
-    planNewEventReminder, planReminderWrites, readReminderLabels, type ReminderDraft,
+    fitNewEventDraft, getEndLeadLimit, planReminderWrites, readReminderLabels, type ReminderDraft,
     writeReminderLabels
 } from "../reminder_model";
 import { parseRecurrence } from "./recurrence_model";
@@ -48,8 +48,8 @@ interface NewEventOpts {
     componentId?: string;
     /** What the note is made from, a text note where absent. */
     template?: NoteTypeOption;
-    /** The reminder to give the note. Left out, the note gets only the reminder that the
-     *  calendar and the template give. */
+    /** The reminder to give the note once it exists. Left out, the note gets only the reminder
+     *  that the calendar and the template give. */
     reminder?: ReminderDraft;
 }
 
@@ -91,15 +91,6 @@ export async function newEvent(parentNote: FNote, {
             value: endTime
         });
     }
-    if (reminder) {
-        const dates = { startDate, endDate, startTime, endTime };
-        const labels = planNewEventReminder(
-            parentNote, template?.options.templateNoteId, dates, reminder);
-        for (const { name, value } of labels) {
-            attributes.push({ type: "label", name, value });
-        }
-    }
-
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {
         title,
@@ -115,6 +106,12 @@ export async function newEvent(parentNote: FNote, {
     if (template?.options.templateNoteId && note) {
         await writeEventDates(note, { startDate, endDate, startTime, endTime }, componentId,
             { skipsUnchanged: true });
+    }
+
+    // Planned from the labels that the note got from the calendar and the template.
+    if (reminder && note) {
+        const dates = { startDate, endDate, startTime, endTime };
+        await writeEventReminder(note, fitNewEventDraft(reminder, getEndLeadLimit(dates)));
     }
 
     return note;

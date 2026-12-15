@@ -26,6 +26,7 @@ import {
     type EdgeReminder,
     type EventDateValues,
     type EventReminder,
+    fitNewEventDraft,
     getEndLeadLimit,
     getLeadTimeLimit,
     readEventReminder,
@@ -69,7 +70,7 @@ interface NewEventReminderEditorProps {
 /**
  * The reminder row of the form of a new event. It shows the reminder that the labels of the
  * calendar and of the template give the new note, and passes a change to `onChange`, for
- * `newEvent()` to write with the note.
+ * `newEvent()` to write once the note exists.
  */
 export function NewEventReminderEditor({
     parentNote, templateNoteId, dates, draft, onChange
@@ -77,9 +78,7 @@ export function NewEventReminderEditor({
     const endLeadLimit = getEndLeadLimit(dates);
     const labels = readNewEventReminderLabels(parentNote, templateNoteId);
     const reminder = readEventReminder(labels, endLeadLimit !== null);
-    const base = draft ?? toReminderDraft(reminder, null);
-    // Without an end, `newEvent()` writes no notification about the end.
-    const shown = { ...base, end: { ...base.end, isOn: base.end.isOn && endLeadLimit !== null } };
+    const shown = fitNewEventDraft(draft ?? toReminderDraft(reminder, null), endLeadLimit);
 
     return (
         <ReminderFields

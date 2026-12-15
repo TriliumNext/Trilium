@@ -102,7 +102,7 @@ describe("getNextReminderTime", () => {
         vi.restoreAllMocks();
     });
 
-    it("asks once for the notes of one task, and answers null for a note left out", async () => {
+    it("asks once per task, gives null for a note left out, rejects on failure", async () => {
         const post = vi.spyOn(server, "postWithSilentErrors")
             .mockResolvedValue({ first: "2026-12-20 08:00:00.000Z" });
         const timeMs = Date.UTC(2026, 11, 20, 8, 0);
@@ -115,7 +115,8 @@ describe("getNextReminderTime", () => {
             { noteIds: [ "first", "second" ] });
 
         post.mockRejectedValue(new Error("offline"));
-        expect(await getNextReminderTime("first")).toBeNull();
+        await expect(Promise.all([ getNextReminderTime("first"), getNextReminderTime("second") ]))
+            .rejects.toThrow("offline");
         expect(post).toHaveBeenCalledTimes(2);
     });
 });

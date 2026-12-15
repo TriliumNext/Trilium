@@ -11,6 +11,7 @@
 import { REMINDER_GRANT_LABELS } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
+    minutesToReminderDuration,
     parseNoticeLabel,
     parseReminderDuration,
     REMINDER_DURATION_MAX_DAYS,
@@ -158,12 +159,15 @@ export function readReminderLabels(note: FNote): ReminderLabel[] {
 
 /**
  * The reminder labels that will reach a new child of `parent` made from the template
- * `templateNoteId`, in the order of the walk. The new note owns none of them.
+ * `templateNoteId`, in the order of the walk. The new note owns only the copies of the `child:`
+ * labels of `parent`.
  */
 export function readNewEventReminderLabels(
     parent: FNote, templateNoteId?: string
 ): ReminderLabel[] {
-    return toReminderLabels(walkNewChild(parent, templateNoteId), () => false);
+    const copies = copyChildLabels(parent);
+    return toReminderLabels(walkNewChild(parent, templateNoteId, copies),
+        (attribute) => copies.includes(attribute));
 }
 
 /**
@@ -277,17 +281,18 @@ export function planReminderWrites(
 }
 
 /**
- * The labels that give a new child of `parent`, made from the template `templateNoteId` on
- * `dates`, the reminder of `draft`. The new note owns no label, so the plan only adds labels.
+ * `draft` as a new event with `endLeadLimit` gets it: no notification about the end without an
+ * end, and the lead time of the end cut to the limit, so that it does not come before the start.
  */
-export function planNewEventReminder(
-    parent: FNote, templateNoteId: string | undefined, dates: EventDateValues, draft: ReminderDraft
-): { name: string; value: string }[] {
-    const labels = readNewEventReminderLabels(parent, templateNoteId);
-    const writes = planReminderWrites(labels, draft, getEndLeadLimit(dates) !== null);
-    return writes.flatMap((write) => (write.kind === "add"
-        ? [ { name: write.name, value: write.value } ]
-        : []));
+export function fitNewEventDraft(draft: ReminderDraft, endLeadLimit: number | null): ReminderDraft {
+    if (endLeadLimit === null) {
+        return { ...draft, end: { ...draft.end, isOn: false } };
+    }
+    const limit = getLeadTimeLimit("end", endLeadLimit);
+    if (reminderDurationToMinutes(draft.end.leadTime) <= limit) {
+        return draft;
+    }
+    return { ...draft, end: { ...draft.end, leadTime: minutesToReminderDuration(limit) } };
 }
 
 /**
@@ -418,15 +423,17 @@ export function toWalkNote(note: FNote): WalkNote<FAttribute> {
 
 /**
  * The attributes that reach a new child of `parent` made from the template `templateNoteId`, in
- * the order of the walk.
+ * the order of the walk. The new note owns `copies` as well.
  */
-function walkNewChild(parent: FNote, templateNoteId?: string): WalkAttribute[] {
+function walkNewChild(
+    parent: FNote, templateNoteId?: string, copies: WalkAttribute[] = []
+): WalkAttribute[] {
     const owned: WalkAttribute[] = templateNoteId
         ? [ {
             attributeId: "", type: "relation", name: "template", value: templateNoteId,
             position: 0, isInheritable: false
-        } ]
-        : [];
+        }, ...copies ]
+        : copies;
     const newNote: WalkNote<WalkAttribute> = {
         noteId: "",
         getOwnedAttributes: () => owned,
@@ -437,6 +444,19 @@ function walkNewChild(parent: FNote, templateNoteId?: string): WalkAttribute[] {
         }
     };
     return walkAttributes(newNote) ?? [];
+}
+
+/**
+ * The labels that `copyChildAttributes()` of core copies onto a new child of `parent`: each
+ * `child:` label without its prefix. A copy keeps the ID of its label.
+ */
+function copyChildLabels(parent: FNote): WalkAttribute[] {
+    return parent.getAttributes("label")
+        .filter(({ name }) => name.startsWith("child:"))
+        .map(({ attributeId, name, value, position, isInheritable }) => ({
+            attributeId, type: "label", name: name.substring("child:".length), value, position,
+            isInheritable
+        }));
 }
 
 /** The reminder labels among `attributes`, with whether the note owns each. */

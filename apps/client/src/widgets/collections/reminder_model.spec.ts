@@ -8,12 +8,12 @@ import ws from "../../services/ws";
 import { buildNote } from "../../test/easy-froca";
 import {
     type EdgeDraft,
+    fitNewEventDraft,
     fromLeadTimeAmount,
     getEndLeadLimit,
     getLeadTimeLimit,
     getLeadTimeUnit,
     MAX_LEAD_MINUTES,
-    planNewEventReminder,
     planReminderDefaultWrites,
     planReminderWrites,
     readEventReminder,
@@ -401,28 +401,31 @@ describe("the reminder of a new event", () => {
         expect(read()).toEqual([ [ "reminder", "", false ], [ START, "1d", false ] ]);
     });
 
-    it("adds only the labels that the draft needs, and none for the end of an event without one",
-        () => {
-            const birthdays = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
-            expect(planNewEventReminder(birthdays, undefined, { startDate: "2027-03-16" },
-                draft({ start: on(15), end: on(30), priority: "high" }))).toEqual([
-                { name: START, value: "15m" },
-                { name: "reminder:priority", value: "high" }
-            ]);
-
-            const calendar = buildNote({ title: "Calendar" });
-            const meeting = { startDate: "2027-03-16", startTime: "09:00", endTime: "10:00" };
-            expect(planNewEventReminder(calendar, undefined, meeting, draft({ end: on(30) })))
-                .toEqual([
-                    { name: START, value: "off" },
-                    { name: END, value: "30m" },
-                    { name: "reminder", value: "" }
-                ]);
-
-            const exam = buildNote({ title: "Exam", "#template": "", "#reminder": "" });
-            expect(planNewEventReminder(calendar, exam.noteId, meeting, draft({ start: on(0) })))
-                .toEqual([]);
+    it("reads the copies of the calendar's `child:` labels as owned, as core makes them", () => {
+        const calendar = buildNote({
+            title: "Exams",
+            "#child:reminder": "",
+            "#child:reminder:notifyBeforeEnd": "1h",
+            "#child:reminder:priority(inheritable)": "low",
+            "#child:child:reminder": ""
         });
+        expect(readNewEventReminderLabels(calendar)
+            .map(({ name, value, isOwned }) => [ name, value, isOwned ])).toEqual([
+            [ "reminder", "", true ],
+            [ END, "1h", true ],
+            [ "reminder:priority", "low", true ]
+        ]);
+    });
+
+    it("drops the notification about the end without an end, and keeps it after the start", () => {
+        const both = draft({ start: on(15), end: on(60) });
+        expect(fitNewEventDraft(both, null)).toEqual({ ...both, end: offAt(60) });
+        expect(fitNewEventDraft(both, 90)).toBe(both);
+        expect(fitNewEventDraft(both, 30)).toEqual({ ...both, end: on(30) });
+
+        const days = draft({ end: { isOn: true, leadTime: { days: 3, minutes: 0 } } });
+        expect(fitNewEventDraft(days, 2 * 24 * 60).end.leadTime).toEqual({ days: 2, minutes: 0 });
+    });
 });
 
 describe("the reminder defaults of a note", () => {

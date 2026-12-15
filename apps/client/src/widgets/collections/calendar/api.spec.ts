@@ -263,46 +263,55 @@ describe("newEvent", () => {
         ]);
     });
 
-    it("creates the note with its reminder, over what the calendar and the template give",
-        async () => {
-            const reminder = {
-                start: { isOn: true, leadTime: { days: 1, minutes: 0 } },
-                end: { isOn: true, leadTime: { days: 0, minutes: 15 } },
-                priority: "high" as const,
-                tracksOngoingProgress: false,
-                asksForReschedule: false
-            };
-            const birthdays = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
-            await newEvent(birthdays, {
-                startDate: "2026-06-05", startTime: "09:00", endTime: "10:00", reminder
-            });
-            expect(creationRequest().opts.attributes).toEqual([
-                { type: "label", name: "startDate", value: "2026-06-05" },
-                { type: "label", name: "startTime", value: "09:00" },
-                { type: "label", name: "endTime", value: "10:00" },
-                { type: "label", name: "reminder:notifyBeforeStart", value: "1d" },
-                { type: "label", name: "reminder:notifyBeforeEnd", value: "15m" },
-                { type: "label", name: "reminder:priority", value: "high" }
-            ]);
-
-            vi.mocked(note_create.createNote).mockClear();
-            const exam = buildNote({
-                title: "Exam", "#template": "", "#reminder:priority": "high"
-            });
-            await newEvent(buildNote({ title: "School" }), {
-                startDate: "2026-06-05",
-                template: {
-                    id: `template:${exam.noteId}`, title: "Exam", icon: "bx bx-file", group: "user",
-                    options: { type: "text", templateNoteId: exam.noteId }
-                },
-                reminder
-            });
-            expect(creationRequest().opts.attributes).toEqual([
-                { type: "label", name: "startDate", value: "2026-06-05" },
-                { type: "label", name: "reminder:notifyBeforeStart", value: "1d" },
-                { type: "label", name: "reminder", value: "" }
-            ]);
+    it("writes the reminder once the note exists, over the labels that the note got", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: { name?: string; value?: string }
+        ) => {
+            requests.push([ "put", url, data?.name, data?.value ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        // The note as core creates it, with the `#reminder` that `#child:reminder` gives.
+        const calendar = buildNote({
+            title: "Exams", "#child:reminder": "",
+            children: [ {
+                id: "examNote", title: "Exam", "#startDate": "2026-06-05",
+                "#startTime": "09:00", "#endTime": "09:30", "#reminder": ""
+            } ]
         });
+        const exam = froca.getNoteFromCache("examNote");
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: exam } as never);
+        const dates = { startDate: "2026-06-05", startTime: "09:00", endTime: "09:30" };
+        const off = { isOn: false, leadTime: { days: 0, minutes: 0 } };
+        const draft = {
+            start: off, end: off, priority: "medium" as const,
+            tracksOngoingProgress: false, asksForReschedule: false
+        };
+
+        await newEvent(calendar, { ...dates, reminder: draft });
+        expect(creationRequest().opts.attributes).toEqual([
+            { type: "label", name: "startDate", value: "2026-06-05" },
+            { type: "label", name: "startTime", value: "09:00" },
+            { type: "label", name: "endTime", value: "09:30" }
+        ]);
+        const url = "notes/examNote/attribute";
+        expect(requests).toEqual([
+            [ "remove", `${url}s/${exam?.getOwnedLabel("reminder")?.attributeId}` ]
+        ]);
+
+        // A lead time of the end longer than the event is cut to the event.
+        requests.length = 0;
+        const end = { isOn: true, leadTime: { days: 0, minutes: 60 } };
+        await newEvent(calendar, { ...dates, reminder: { ...draft, end } });
+        expect(requests).toEqual([
+            [ "put", url, "reminder:notifyBeforeStart", "off" ],
+            [ "put", url, "reminder:notifyBeforeEnd", "30m" ]
+        ]);
+        put.mockRestore();
+        remove.mockRestore();
+    });
 });
 
 describe("removeFromCalendar", () => {
