@@ -2697,7 +2697,9 @@
     "hide-routine-events": "隐藏常规事件",
     "hide-routine-events-help": "将每周重复 {{days}} 天或以上的定时事件从月视图、年视图和列表视图中隐藏。日视图和周视图仍会显示它们。",
     "remind-for": "提醒时机",
-    "remind-for-start": "事件开始"
+    "remind-for-start": "事件开始",
+    "remind-for-end": "事件结束",
+    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
@@ -2989,7 +2991,10 @@
     "event_attributes": "事件属性",
     "event_attributes_hint": "选择要在事件上显示哪些属性以及显示顺序。新属性在开启前处于隐藏状态。",
     "event_attributes_overridden": "此日历带有 calendar:displayedAttributes 标签，因此事件会显示该标签中列出的属性，而不是此处选择的属性。",
-    "properties-title": "日历属性"
+    "properties-title": "日历属性",
+    "skip_occurrence": "跳过此次出现",
+    "split_series": "在此处拆分系列",
+    "remove_series_from_calendar": "从日历中移除系列…"
   },
   "read-only-info": {
     "edit-note": "编辑笔记"
@@ -6224,7 +6229,18 @@
     "read_only": "数据库为只读，因此无法回应提醒。",
     "not_ready": "Trilium 尚未就绪。请稍后再试。",
     "answer_failed": "无法回应提醒。",
-    "date_unwritable": "无法将这条提醒移到该日期。请输入其他日期。"
+    "date_unwritable": "无法将这条提醒移到该日期。请输入其他日期。",
+    "start_lead_time": "提醒时间",
+    "end_lead_time": "结束时的提醒时间",
+    "at_start": "开始时",
+    "at_end": "结束时",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} 分钟前",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} 小时前",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} 天前",
+    "custom": "自定义"
   },
   "always_light_switch": {
     "title": "始终浅色"
