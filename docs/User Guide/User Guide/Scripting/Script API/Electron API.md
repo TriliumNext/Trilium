@@ -176,7 +176,7 @@ Renderer access to the system clipboard for cases the standard Web API can't cov
         </tr>
         <tr>
             <td><code>readText</code></td>
-            <td><pre><code class="language-application-typescript">readText(): Promise&lt;string&gt;</code></pre><p>Reads plain text from the system clipboard via the main-process <code>electron.clipboard</code>. Used instead of <code>navigator.clipboard.readText()</code> so the renderer's deny-by-default permission policy does not have to grant the sensitive <code>clipboard-read</code> permission to the whole session.</p></td>
+            <td><pre><code class="language-application-typescript">readText(): Promise&lt;string&gt;</code></pre><p>Reads plain text from the system clipboard via the main-process <code>electron.clipboard</code>. Used instead of <code>navigator.clipboard.readText()</code> so the renderer's deny-by-default permission policy does not have to grant the sensitive <code>clipboard-read</code> permission to the whole session.</p><p>Without a text flavor, reads the files on the clipboard as their paths, one per line, as a file manager that offers only <code>text/uri-list</code> (Dolphin) leaves them.</p></td>
         </tr>
         <tr>
             <td><code>readHTML</code></td>

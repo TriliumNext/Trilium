@@ -134,6 +134,7 @@ holds equal to the commons types.
 | `POST /api/reminders/search` | `{ range, params }` | An array of reminders |
 | `GET /api/reminders/note/:noteId` | | An array of reminders |
 | `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
+| `POST /api/reminders/next` | `{ noteIds }` | `ReminderNextTimes`: the time of `readNextReminderTimes()` for each note that has one, in UTC to the millisecond |
 | `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |
 
 The internal routes refuse `not-initialized` themselves (409) and answer the codes of
@@ -153,15 +154,19 @@ can correct throws `ReminderAnswerError`. Every check comes before the first wri
 awaits, since an AI tool that writes must run synchronously. **An answer needs no definition**:
 the tag of the card names the key and the occurrence.
 
-Two reads of the module serve the AI tools, and read the facts of a notification ID through
-`readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they count as
-the commit counts:
+Three reads of the module serve the AI tools and the tree, and read the facts of a notification
+ID through `readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they
+count as the commit counts:
 
 - `listPendingSnoozes({ nowMs })`: the snoozes that have not ended, from the state labels and the
   stored entries, since an answer can leave no entry. A later date that has come ends a snooze.
 - `readRaiseOutlook(definition, { nowMs })`: whether the service shows a reminder: `scheduled`,
   `waiting`, `dismissed`, `past`, `reminders-off` (in place of `scheduled` alone) or
   `no-time-zone` (before all).
+- `readNextReminderTimes(noteIds, { nowMs })`: for each note, the earliest `nextWakeMs` of its
+  reminders: the due time of an occurrence ahead, or the end of a snooze. A note without one is
+  left out: no reminder, all of them off or past, a skipped note, or no zone. The category switch
+  does not count. The tree's icon reads it through `POST /api/reminders/next`.
 
 - **The lookup** (`findShownCard()`): the newest generation of the ID that `isShownRow()` admits
   under `getViewContext(nowMs)`, the rule of `getCurrent()`, so the list, the `GET` of a
@@ -283,17 +288,23 @@ the commit counts:
 | Module | Does |
 | --- | --- |
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
-| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have |
+| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getNextReminderTime(noteId)`: the time of `POST /api/reminders/next`, one request for the notes asked in one task, `null` for a note left out or a failed request |
+| `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a time ahead, with "Reminder set to <time>." as its tooltip; the title renders again at that time, a minute later at the earliest. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` renders the reminder notes again. The mobile navigator shows no icon |
 | `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
+| `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
+| `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
-- **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set, and
+- **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
+  when the tree renders a note that a `#reminder` label reaches (a dynamic import), and
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
-  allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`. A
-  new import into either from a module that loads at start shows in `pnpm dev:check-startup`.
+  allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`, and
+  the desktop one for `/api/reminders/next`. A new import into either from a module that loads at
+  start shows in `pnpm dev:check-startup`.
 - **The handler never sees the default click.** `runPress()` of `notification_presses.ts` opens a
   click on a reminder card or toast through `openNotification()` itself, also with the handler
   registered, which marks the generation read and answers nothing, and returns the outcome
@@ -308,6 +319,53 @@ the commit counts:
   reminder dismissed.
 - **Refusals**: the requests are silent (`postWithSilentErrors()`, silent `GET`), and the handler
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
+- **The reminder row of the event popup** edits the longhand of a calendar entry: _Remind_ and
+  _Remind at end_ with a lead time each (a preset, or a custom number of minutes, hours or
+  days on a line of its own, _Remind before_), and a ⋮ menu with _Track ongoing progress_,
+  _Request reschedule_ (`askForReschedule`) and _Priority_, which is disabled while both switches
+  are off. It stands with the dates, above
+  the note's content. `reminder_model.ts` reads the labels through
+  the walk, as `readLonghand()` does, and plans the writes of a draft on the note's own labels:
+  the flag comes last when the longhand turns on, and both switches off remove the longhand as
+  `removeLonghand()` does, the flag first. A lead time from another note, or one of several, is
+  locked, since only an `off` can change it; the switch then adds or removes an `off` of the
+  note's own. The row writes through the attribute routes as the user, with no route of its own.
+- **The form of a new event** (`GhostPopover.tsx`) has the same row, `NewEventReminderEditor`.
+  It reads the labels that will reach the note through a walk over a note that does not exist
+  yet, with the calendar as its parent and a `template` relation to the chosen template
+  (`readNewEventReminderLabels()`), so a calendar's inheritable `#reminder` shows. The form
+  hands over a draft only once the row is changed, and `newEvent()` adds the labels that
+  `planNewEventReminder()` plans to the request that creates the note, in one transaction. A
+  `child:` label that the calendar copies at creation is not in that walk.
+- **The _Remind for_ switches** of a calendar's settings menu (`CALENDAR_REMINDER_GROUP` in
+  `note_bars/collection-properties-config.tsx`, `toggle` properties of `NotePropertyMenu.tsx` in
+  a `group`) give every event the longhand through inheritable labels of the calendar note.
+  `readReminderDefaultLabels()` walks a new child of the calendar, with the calendar's inheritable
+  labels as owned, and `planReminderDefaultWrites()` plans the switched edge through
+  `planLonghand()`, as `planReminderWrites()` does, so the labels are the popup's: the flag, `on`
+  for the end, `off` for the start while only the end is on. The start keeps its lead time while
+  it is off (`planStartLeadTime()`): beside its `off` while only the end is on, and alone once both
+  are off, where it reaches the events that turn on their own `#reminder`. The `off` goes in
+  before a new lead time, and the flag goes before the `off`, so the start never reads on in
+  between. The end keeps no lead time, since core reads every `reminder:notifyBeforeEnd` that
+  reaches an event as a notification. Both off removes the calendar's own flags, the start's `off`
+  and the end's notice labels, keeps its other parameters, and adds `#reminder=off` where a flag
+  of an ancestor still reaches.
+  `writeReminderDefaults()` writes as inheritable and queues each call behind the last, which
+  plans from the labels that it left. An `off` from another note disables a switch, and a search
+  note gets no group, since its results inherit nothing from it. The properties dialog leaves the
+  group out, since its _Reminder defaults_ card has the same switches.
+- **The _Reminder defaults_ card** (`ReminderDefaultOptions`, after _General_ in the calendar's
+  properties dialog, and meant for any collection) edits the same inheritable labels: the two
+  switches with a _Notify_ time each (the popup's list, with the custom number and unit after it
+  rather than on a line of their own; the start's always, the end's only while it is on),
+  `#notificationGroup` as _Notification title prefix_, _Priority_, the two flags, and
+  `#reminder:snooze` (_Default_, a preset, or a custom duration of a minute at least).
+  `readReminderDefaults()` adds the group and the snooze to `readEventReminder()`.
+  `toReminderDefaultsDraft()` reads the start's lead time and the other values from the labels,
+  which keep them while the switches are off, and remembers the end's lead time, which the labels
+  drop, as the popup does. To clear a group or a snooze that the note inherits, the plan writes
+  an empty label of its own, which core reads as none. A search note shows no card.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

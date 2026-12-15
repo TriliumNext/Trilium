@@ -14,12 +14,14 @@ import type {
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
+    ReminderNextTimes,
     ReminderPromptInfo,
     ReminderRemoveResponse
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
+import { formatUtcDateTime } from "../../services/notifications/model.js";
 import {
     createReminder,
     findReminders,
@@ -33,6 +35,7 @@ import {
     getDefaultSnooze,
     isReminderCardId,
     readCard,
+    readNextReminderTimes,
     ReminderAnswerError,
     rescheduleReminder,
     snoozeCard,
@@ -149,6 +152,21 @@ function remove(req: Request) {
     });
 }
 
+/** `{ noteIds }`: the next time at which a reminder of each note notifies. */
+function getNextTimes(req: Request) {
+    return runMethod((): ReminderNextTimes => {
+        const { noteIds } = (req.body ?? {}) as { noteIds?: unknown };
+        if (!Array.isArray(noteIds) || !noteIds.every((noteId) => typeof noteId === "string")) {
+            throw new ReminderApiError("invalid-input");
+        }
+        const times: ReminderNextTimes = {};
+        for (const [ noteId, timeMs ] of readNextReminderTimes(noteIds)) {
+            times[noteId] = formatUtcDateTime(timeMs);
+        }
+        return times;
+    });
+}
+
 /**
  * Runs a method on an opened database. The methods that write refuse a read-only database
  * themselves. `internal`, and another error than a refusal, is logged and thrown again without
@@ -216,5 +234,6 @@ export default {
     create,
     search,
     getNoteReminders,
-    remove
+    remove,
+    getNextTimes
 };

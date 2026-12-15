@@ -7,10 +7,11 @@ import noteAttributeCache from "../../../services/note_attribute_cache";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
 import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
     canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
-    skipOccurrence, splitSeries
+    skipOccurrence, splitSeries, writeEventReminder
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -96,6 +97,52 @@ describe("changeEvent", () => {
             [ "startTime", "" ],
             [ "endTime", "" ]
         ]);
+    });
+});
+
+describe("writeEventReminder", () => {
+    it("sends the planned writes one after the other, then waits for Froca", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: object
+        ) => {
+            requests.push([ "put", url, data ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        const note = buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
+            "#endTime": "10:00", "#reminder": "", "#reminder:notifyBeforeStart": "15m",
+            "#reminder:notifyBeforeEnd": "on"
+        });
+
+        await writeEventReminder(note, {
+            start: { isOn: true, leadTime: { days: 0, minutes: 30 } },
+            end: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+            priority: "high",
+            tracksOngoingProgress: false,
+            asksForReschedule: false
+        });
+
+        const url = `notes/${note.noteId}/attribute`;
+        expect(requests).toEqual([
+            [ "put", url, {
+                attributeId: note.getOwnedLabel("reminder:notifyBeforeStart")?.attributeId,
+                type: "label", name: "reminder:notifyBeforeStart", value: "30m",
+                isInheritable: false
+            } ],
+            [ "remove", `${url}s/${note.getOwnedLabel("reminder:notifyBeforeEnd")?.attributeId}` ],
+            [ "put", url, {
+                attributeId: undefined,
+                type: "label", name: "reminder:priority", value: "high", isInheritable: false
+            } ]
+        ]);
+        expect(wait).toHaveBeenCalledOnce();
+        put.mockRestore();
+        remove.mockRestore();
+        wait.mockRestore();
     });
 });
 
@@ -214,6 +261,60 @@ describe("newEvent", () => {
             [ "startTime", "" ],
             [ "endTime", "11:00" ]
         ]);
+    });
+
+    it("writes the reminder once the note exists, over the labels that the note got", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: { name?: string; value?: string }
+        ) => {
+            requests.push([ "put", url, data?.name, data?.value ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        // The note as core creates it, with the `#reminder` that `#child:reminder` gives.
+        const calendar = buildNote({
+            title: "Exams", "#child:reminder": "",
+            children: [ {
+                id: "examNote", title: "Exam", "#startDate": "2026-06-05",
+                "#startTime": "09:00", "#endTime": "09:30", "#reminder": ""
+            } ]
+        });
+        const exam = froca.getNoteFromCache("examNote");
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: exam } as never);
+        const dates = { startDate: "2026-06-05", startTime: "09:00", endTime: "09:30" };
+        const off = { isOn: false, leadTime: { days: 0, minutes: 0 } };
+        const draft = {
+            start: off, end: off, priority: "medium" as const,
+            tracksOngoingProgress: false, asksForReschedule: false
+        };
+
+        await newEvent(calendar, { ...dates, reminder: draft });
+        expect(creationRequest().opts.attributes).toEqual([
+            { type: "label", name: "startDate", value: "2026-06-05" },
+            { type: "label", name: "startTime", value: "09:00" },
+            { type: "label", name: "endTime", value: "09:30" }
+        ]);
+        const url = "notes/examNote/attribute";
+        expect(requests).toEqual([
+            [ "remove", `${url}s/${exam?.getOwnedLabel("reminder")?.attributeId}` ]
+        ]);
+
+        // A lead time of the end longer than the event is cut to the event.
+        requests.length = 0;
+        const end = { isOn: true, leadTime: { days: 0, minutes: 60 } };
+        await newEvent(calendar, { ...dates, reminder: { ...draft, end } });
+        expect(requests).toEqual([
+            [ "put", url, "reminder:notifyBeforeStart", "off" ],
+            [ "put", url, "reminder:notifyBeforeEnd", "30m" ]
+        ]);
+
+        // The note exists after a failed write, so the form closes rather than offer a retry.
+        put.mockRejectedValueOnce(new Error("offline"));
+        expect(await newEvent(calendar, { ...dates, reminder: { ...draft, end } })).toBe(exam);
+        put.mockRestore();
+        remove.mockRestore();
     });
 });
 

@@ -78,6 +78,7 @@ import {
     type NoteReminders,
     readAllDayTime,
     readDefinitionSettings,
+    readNoteReminders,
     readRemindersFrom,
     readStoredOption,
     type ReminderDefinition,
@@ -85,6 +86,7 @@ import {
     walkReminderNote
 } from "./definitions.js";
 import { isCardHeld, isReminderCategoryOff } from "./index.js";
+import { createLabelWalkPass } from "./label_walk.js";
 import { AnswerBudget } from "./limits.js";
 import { removeStateAndMarks } from "./marks.js";
 import { buildLiveCard, describeAnswer, REMINDER_PRODUCER, toLiveCard } from "./payload.js";
@@ -544,6 +546,36 @@ export function listPendingSnoozes(
         }
     }
     return snoozes.sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
+}
+
+/**
+ * The next time at which a reminder of each note notifies, read at `nowMs` as the commit reads
+ * it: the due time of an occurrence ahead, or the end of a snooze. A note without one is left
+ * out: it has no reminder, its reminders are off or past, or no reminder zone is set.
+ */
+export function readNextReminderTimes(
+    noteIds: Iterable<string>, { nowMs = Date.now() }: { nowMs?: number } = {}
+): Map<string, number> {
+    const times = new Map<string, number>();
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
+    if (!zone) {
+        return times;
+    }
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const settings = readDefinitionSettings();
+    const pass = createLabelWalkPass();
+    for (const noteId of noteIds) {
+        for (const definition of readNoteReminders(noteId, settings, pass).reminders) {
+            const { schedule } = readScheduleFacts(toTarget(definition),
+                { zone, allDayTime, nowMs });
+            const wakeMs = schedule?.nextWakeMs ?? null;
+            const timeMs = times.get(noteId);
+            if (wakeMs !== null && (timeMs === undefined || wakeMs < timeMs)) {
+                times.set(noteId, wakeMs);
+            }
+        }
+    }
+    return times;
 }
 
 /** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */

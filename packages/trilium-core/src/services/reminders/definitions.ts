@@ -9,8 +9,8 @@
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
+    parseNoticeLabel,
     parseReminderDuration,
-    parseReminderNotice,
     type ReminderDuration,
     type ReminderNotice
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
@@ -19,6 +19,7 @@ import {
     EVENT_LABELS,
     type EventDates,
     type EventTimes,
+    getAnchorDistance,
     readEventLabels,
     RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
@@ -464,7 +465,7 @@ function readNoticeLabels(
 ): LonghandNotice[] {
     const rows = labels.list.filter(({ attribute }) =>
         attribute.type === "label" && names.includes(attribute.name));
-    const notices = rows.map(({ attribute }) => readNotice(attribute.value));
+    const notices = rows.map(({ attribute }) => parseNoticeLabel(attribute.value));
     if (notices.includes("off")) {
         return [];
     }
@@ -482,11 +483,6 @@ function readNoticeLabels(
         result.push({ leadTime: notice, label });
     }
     return result;
-}
-
-/** The value of a notice label: empty reads as `on`. */
-function readNotice(value: string): ReminderNotice | null {
-    return value.trim() === "" ? NO_LEAD : parseReminderNotice(value);
 }
 
 /**
@@ -551,15 +547,12 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
  * end, or the last day for a start without a time. `null` for an event without an end: its end
  * does not come after its start, or its start has no time and it lasts one day.
  */
-export function getEndAnchor({ start, end, isAllDay }: EventTimes): string | null {
-    if (end === null || end <= start) {
+export function getEndAnchor(times: EventTimes): string | null {
+    const { end, isAllDay } = times;
+    if (end === null || getAnchorDistance(times) === null) {
         return null;
     }
-    if (!isAllDay) {
-        return formatLocalDateTime(end, true);
-    }
-    const lastDay = getLastDay(end);
-    return lastDay > Math.floor(start / MINUTES_PER_DAY) ? formatLocalDate(lastDay) : null;
+    return isAllDay ? formatLocalDate(getLastDay(end)) : formatLocalDateTime(end, true);
 }
 
 function toDefinition(

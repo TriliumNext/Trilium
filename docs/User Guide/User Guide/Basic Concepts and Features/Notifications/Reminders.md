@@ -5,7 +5,7 @@ The notification appears in the panel which opens after pressing the <span class
 
 ## Creating a reminder
 
-For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event.
+For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event. In the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, you can also click the event and turn on _Remind_ in its popup.
 
 For other notes, specify the date in the label:
 
@@ -204,7 +204,7 @@ A reminder that repeats every month on the 29th, 30th or 31st skips the months t
 
 On an event of a <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, the `#reminder` flag uses the dates of the event, from its `#startDate`, `#startTime`, `#endDate`, `#endTime` and `#recurrence` labels. When you move the event in the calendar, the reminder moves with it. The flag also works outside a calendar, on any note where `#startDate` is defined.
 
-The options of such a reminder are labels of their own:
+The options of such a reminder are labels of their own. The popup of the event in the calendar sets the most common ones for you: _Remind_ and _Remind at end_ with their times, _Track ongoing progress_, _Request reschedule_ and _Priority_, where _Normal_ is `medium`.
 
 | Label | Description |
 | --- | --- |
@@ -214,10 +214,13 @@ The options of such a reminder are labels of their own:
 | `#reminder:snooze` | The duration that the _Snooze_ button suggests. |
 | `#reminder:askForReschedule` | Asks for a new date after you press _Dismiss_. The new date moves the event. |
 | `#reminder:description` | The text of the notification. |
+| `#reminder:trackOngoingProgress` | Meant for showing how far an event has run. It has no effect yet. |
 
 ### Reminders for every event of a calendar
 
-To make every event of a calendar remind, add the labels to the calendar note and make them inheritable (see <a class="reference-link" href="../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a>). For example, for a calendar of birthdays:
+To make every event of a calendar remind, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the calendar (see <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>). These switches add `#reminder` labels to the calendar note and make them inheritable. The _Reminder defaults_ section of the _Calendar properties_ dialog has the same switches, and also sets the time of the notifications, the title prefix, the priority and the other options for all the events.
+
+These labels can also be added to the calendar note by hand, as inheritable labels (see <a class="reference-link" href="../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a>). For example, for a calendar of birthdays:
 
 ```
 #reminder(inheritable)
@@ -283,6 +286,8 @@ The same entry appears when you remove a reminder, archive its note, or change t
 ## Finding reminders
 
 To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
+
+In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder ahead. Its tooltip gives the date and time of the next notification: with `notifyBeforeStart=1d`, the day before the event, and for a snoozed reminder, the time when it comes back. A note whose reminders are all off, or all past, has no icon.
 
 ## Reminders in scripts
 

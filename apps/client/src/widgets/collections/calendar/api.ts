@@ -21,8 +21,12 @@ import { type NoteTypeOption } from "../../../services/note_types";
 import server from "../../../services/server";
 import { type TemplateChoiceConfig } from "../../react/TemplateDropdown";
 import { type PromotedAttributeSetting } from "../promoted_attributes";
+import {
+    planReminderWrites, readNewEventReminder, readReminderLabels, type ReminderDraft,
+    writeReminderLabels
+} from "../reminder_model";
 import { parseRecurrence } from "./recurrence_model";
-import { getEventLabelReaders } from "./utils";
+import { getEventLabelReaders, readEndLeadLimit } from "./utils";
 
 /** What the calendar stores in its view config. */
 export interface CalendarViewData extends TemplateChoiceConfig {
@@ -44,6 +48,9 @@ interface NewEventOpts {
     componentId?: string;
     /** What the note is made from, a text note where absent. */
     template?: NoteTypeOption;
+    /** The reminder to give the note once it exists. Left out, the note gets only the reminder
+     *  that the calendar and the template give. */
+    reminder?: ReminderDraft;
 }
 
 interface ChangeEventOpts {
@@ -55,7 +62,7 @@ interface ChangeEventOpts {
 }
 
 export async function newEvent(parentNote: FNote, {
-    title, startDate, endDate, startTime, endTime, componentId, template
+    title, startDate, endDate, startTime, endTime, componentId, template, reminder
 }: NewEventOpts) {
     const attributes: Omit<AttributeRow, "noteId" | "attributeId">[] = [];
     attributes.push({
@@ -84,7 +91,6 @@ export async function newEvent(parentNote: FNote, {
             value: endTime
         });
     }
-
     // Create the note, and hand it back for the detail dock to open on.
     const { note } = await note_create.createNote(parentNote.noteId, {
         title,
@@ -100,6 +106,18 @@ export async function newEvent(parentNote: FNote, {
     if (template?.options.templateNoteId && note) {
         await writeEventDates(note, { startDate, endDate, startTime, endTime }, componentId,
             { skipsUnchanged: true });
+    }
+
+    // Planned from the labels that the note got from the calendar and the template.
+    if (reminder && note) {
+        const dates = { startDate, endDate, startTime, endTime };
+        const { draft } = readNewEventReminder(
+            parentNote, template?.options.templateNoteId, dates, reminder);
+        try {
+            await writeEventReminder(note, draft);
+        } catch {
+            // The note exists, so the creation succeeds. `server` shows the error of the request.
+        }
     }
 
     return note;
@@ -250,6 +268,16 @@ export async function splitSeries(note: FNote, occurrence: string, calendar: FNo
     const { note: part } = await server.post<{ note: { noteId: string } }>(
         `notes/${note.noteId}/calendar/split-series`, { occurrence, parentNoteId: parent.noteId });
     return part.noteId;
+}
+
+/**
+ * Gives `note` the reminder of `draft` with the writes of `planReminderWrites()`, one after the
+ * other, and waits until Froca has them.
+ */
+export async function writeEventReminder(note: FNote, draft: ReminderDraft) {
+    const labels = readReminderLabels(note);
+    const writes = planReminderWrites(labels, draft, readEndLeadLimit(note) !== null);
+    await writeReminderLabels(note, writes, false);
 }
 
 export async function changeEvent(note: FNote, { startDate, endDate, startTime, endTime, componentId }: ChangeEventOpts) {

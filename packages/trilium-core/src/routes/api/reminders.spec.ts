@@ -3,7 +3,8 @@ import type {
     ReminderApiErrorBody,
     ReminderDismissResponse,
     ReminderErrorBody,
-    ReminderInfo
+    ReminderInfo,
+    ReminderNextTimes
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -321,6 +322,25 @@ describe("the routes of the methods of scripts", () => {
         vi.restoreAllMocks();
         expect(becca.getNoteOrThrow(note.noteId).getOwnedLabelValues("reminder"))
             .toEqual([ "2026-12-20" ]);
+    });
+});
+
+describe("the route of the next times", () => {
+    it("answers the next time of each note in UTC, and refuses another body", async () => {
+        const ahead = createNote("2026-12-20 10:00");
+        const off = createNote("off");
+        const response = await api.post<ReminderNextTimes>("/api/reminders/next",
+            { body: { noteIds: [ ahead.noteId, off.noteId, "unknownNote1" ] } });
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({ [ahead.noteId]: "2026-12-20 08:00:00.000Z" });
+
+        for (const body of [ undefined, { noteIds: ahead.noteId }, { noteIds: [ 1 ] } ]) {
+            expect(await api.post("/api/reminders/next", { body }), JSON.stringify(body))
+                .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+        }
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        expect(await api.post("/api/reminders/next", { body: { noteIds: [] } }))
+            .toMatchObject({ status: 409, body: { code: "not-initialized" } });
     });
 });
 

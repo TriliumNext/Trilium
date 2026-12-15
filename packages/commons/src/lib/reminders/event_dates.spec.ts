@@ -4,6 +4,7 @@ import { EVENT_DATE_FIXTURES } from "./event_date_fixtures.js";
 import {
     checkEventDates,
     type EventDates,
+    getAnchorDistance,
     type LabelReader,
     listEventDateWriteNames,
     moveEventDates,
@@ -99,6 +100,35 @@ describe("checkEventDates", () => {
         })).toBe("end-before-start");
         expect(fault({ startDate: "2026-12-16", startTime: "09:00", endDate: "2026-12-15" }))
             .toBe("end-before-start");
+    });
+});
+
+describe("getAnchorDistance", () => {
+    const distance = (value: Partial<EventDates>) => {
+        const result = checkEventDates(dates(value));
+        return "fault" in result ? undefined : getAnchorDistance(result.times);
+    };
+
+    it("gives the length of a timed event, and the days from the first to the last day", () => {
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00", endTime: "10:30" }))
+            .toBe(90);
+        expect(distance({ startDate: "2026-12-16", startTime: "23:00", endTime: "01:00" }))
+            .toBe(120);
+        expect(distance({ startDate: "2026-12-16", startTime: "13:30", endDate: "2026-12-16" }))
+            .toBe(630);
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-18" })).toBe(2 * 1440);
+        // A start without a time uses no end time.
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-18", endTime: "17:00" }))
+            .toBe(2 * 1440);
+    });
+
+    it("gives null for an event without an end", () => {
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", startTime: "09:00", endTime: "09:00" }))
+            .toBeNull();
+        expect(distance({ startDate: "2026-12-16" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", endDate: "2026-12-16" })).toBeNull();
+        expect(distance({ startDate: "2026-12-16", endTime: "17:00" })).toBeNull();
     });
 });
 

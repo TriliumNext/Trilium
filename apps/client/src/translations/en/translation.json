@@ -1220,6 +1220,16 @@
       "custom_hint": "An iCalendar recurrence rule (RRULE) that says more than the fields above can. Clearing it stops the repetition.",
       "count_years": "Show the number of years in the title",
       "count_years_locked": "This event already has a title template, set on the note or inherited by it. Change it in the note's attributes."
+    },
+    "reminders": {
+      "title": "Reminder",
+      "remind": "Remind",
+      "remind_at_end": "Remind at end",
+      "more_options": "More options",
+      "no_end_hint": "This event has no end. Set an end date or an end time first.",
+      "off_elsewhere_hint": "This reminder is turned off by a label that the event inherits, for example from its calendar.",
+      "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
+      "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
     }
   },
   "close_pane_button": {
@@ -3043,7 +3053,8 @@
     "back-to-tree": "Note tree",
     "display-density": "Display density",
     "display-density-relaxed": "Relaxed",
-    "display-density-dense": "Dense"
+    "display-density-dense": "Dense",
+    "reminder-indicator-tooltip": "Reminder set to {{time}}."
   },
   "mobile_note_navigator": {
     "back": "Go up one level",
@@ -3880,7 +3891,11 @@
     "presentation-theme": "Theme",
     "max-nesting-depth-description": "How many levels below the collection's children are shown: 0 shows only the children, 1 also shows their children, and so on. Leave it empty to show every level.",
     "hide-routine-events": "Hide routine events",
-    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them."
+    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
+    "remind-for": "Remind for",
+    "remind-for-start": "Start of an event",
+    "remind-for-end": "End of an event",
+    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
   },
   "table_context_menu": {
     "delete_row": "Delete row...",
@@ -6302,9 +6317,45 @@
     "read_only": "The database is read-only, so the reminder cannot be answered.",
     "not_ready": "Trilium is not ready yet. Try again in a moment.",
     "answer_failed": "The reminder could not be answered.",
-    "date_unwritable": "This reminder can't be moved to this date. Enter another one."
+    "date_unwritable": "This reminder can't be moved to this date. Enter another one.",
+    "start_lead_time": "Time of the reminder",
+    "end_lead_time": "Time of the reminder at the end",
+    "at_start": "At start time",
+    "at_end": "At end time",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} min before",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} hours before",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} days before",
+    "custom": "Custom",
+    "several": "Several times",
+    "remind_before": "Remind before",
+    "custom_unit": "Unit",
+    "unit_minutes": "min",
+    "unit_hours": "hours",
+    "unit_days": "days",
+    "priority_high": "High",
+    "priority_medium": "Normal",
+    "priority_low": "Low",
+    "track_progress": "Track ongoing progress",
+    "request_reschedule": "Request reschedule",
+    "priority": "Priority"
   },
   "always_light_switch": {
     "title": "Always light"
+  },
+  "reminder_default_options": {
+    "title": "Reminder defaults",
+    "title_prefix": "Notification title prefix",
+    "remind_at_start": "Remind at the start of an event",
+    "remind_at_end": "Remind at the end of an event",
+    "notify": "Notify",
+    "snooze": "Snooze duration",
+    "snooze_default": "Default",
+    "snooze_for": "Snooze for",
+    "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
+    "inherited_hint": "This time is set by a label that the collection inherits.",
+    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
   }
 }
