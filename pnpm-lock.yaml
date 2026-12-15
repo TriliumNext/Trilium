@@ -571,8 +571,8 @@ importers:
         specifier: 31.2.0
         version: 31.2.0(@napi-rs/canvas@1.1.0)(@noble/hashes@2.5.0)
       opentype.js:
-        specifier: 2.0.0
-        version: 2.0.0
+        specifier: 2.0.2
+        version: 2.0.2
       paper:
         specifier: 0.17.0
         version: 0.17.0
@@ -9229,8 +9229,8 @@ packages:
   openid-client@6.9.1:
     resolution: {integrity: sha512-wysSRjtNRRpu1S/HCVaQ7LRPSNc42lhS1szB1SihVTcA2kAarpzKyvAd+sjFX41ky7iDblGerORC8ASwpt3zqA==}
 
-  opentype.js@2.0.0:
-    resolution: {integrity: sha512-kCyjv6xdDY1W/jLWZ/L3QhhTlKUqDZMQ5+Jdlw12b3dXkKNpYBqqlMMj0YDQPShWFTMwgZI1hG14kN3XUDSg/A==}
+  opentype.js@2.0.2:
+    resolution: {integrity: sha512-LliKRkSHBh8+muxnIv+d+C09WDH8KOJWttdsbRDpekgfSet0KkhbVVFPci+W8D+ijV52VhPvTipL+6FuYL0F+w==}
     hasBin: true
 
   optionator@0.9.4:
@@ -14109,7 +14109,7 @@ snapshots:
       '@jimp/plugin-draw': 2.3.0
       '@jimp/types': 2.3.0
       buffer: 6.0.3
-      opentype.js: 2.0.0
+      opentype.js: 2.0.2
       parse-bmfont-ascii: 1.0.6
       parse-bmfont-binary: 1.0.6
       parse-bmfont-xml: 1.1.6
@@ -21332,7 +21332,7 @@ snapshots:
       jose: 6.2.18
       oauth4webapi: 3.8.9
 
-  opentype.js@2.0.0: {}
+  opentype.js@2.0.2: {}
 
   optionator@0.9.4:
     dependencies:
