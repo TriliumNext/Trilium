@@ -13,7 +13,12 @@
 *   **План**: план рецензии на книгу, включая разделы вроде тем, заключения и т.д.
 *   **Дочерние заметки**: дополнительные заметки для цитат, краткого содержания и т.д.
 
-![Template Example](Templates_template.png)
+```mermaid
+flowchart LR
+    template["Book<br>#template"] -->|"attributes, inherited"| instance["Instance note<br>~template=Book"]
+    template -->|"content, copied once"| instance
+    template -->|"child notes, deep-duplicated"| instance
+```
 
 ## Заметка-экземпляр
 

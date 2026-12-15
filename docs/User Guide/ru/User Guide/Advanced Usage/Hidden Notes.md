@@ -28,8 +28,8 @@
     </thead>
     <tbody>
         <tr>
-            <td><a class="reference-link" href="#root/_hidden/_globalNoteMap">Карта заметок</a></td>
-            <td><p>Эта заметка фактически открывается, когда используется возможность <a class="reference-link" href="../Note%20Types/Note%20Map.md">Карта заметок</a>, доступная из <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Панели запуска</a>.</p><p>В ней можно создавать любые дочерние заметки без дополнительного смысла. Например, её можно использовать для хранения списка карт заметок, на которые можно ссылаться из других заметок или которые можно <a href="../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">добавить в закладки</a>.</p></td>
+            <td><a class="reference-link" href="#root/_hidden/_globalNoteMap">Глобальная карта заметок</a></td>
+            <td><p>Эта заметка типа «<a class="reference-link" href="../Note%20Types/Note%20Map.md">Карта заметок</a>» открывается по кнопке <em>Глобальная карта заметок</em> на <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">панели запуска</a>.</p><p>Её дочерние заметки не играют особой роли, поэтому здесь можно создавать любые заметки. Например, можно хранить список карт заметок, на которые удобно ссылаться из других заметок или которые можно <a href="../Basic%20Concepts%20and%20Features/Navigation/Bookmarks.md">добавить в закладки</a>.</p></td>
         </tr>
         <tr>
             <td><a class="reference-link" href="#root/_hidden/_sqlConsole">История SQL-консоли</a></td>

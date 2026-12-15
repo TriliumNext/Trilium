@@ -108,12 +108,6 @@ scrape_configs:
 
 ## Дашборд Grafana
 
-<figure class="image"><img style="aspect-ratio:2594/1568;" src="1_Metrics_image.png" width="2594" height="1568"></figure>
+<figure class="image"><img style="aspect-ratio:2594/1568;" src="Metrics_image.png" width="2594" height="1568"></figure>
 
-Вы также можете использовать дашборд Grafana, созданный для TriliumNext, — просто возьмите JSON из <a class="reference-link" href="Metrics/grafana-dashboard.json">grafana-dashboard.json</a>, а затем импортируйте дашборд, следуя этим снимкам экрана:
-
-<figure class="image"><img style="aspect-ratio:1881/282;" src="2_Metrics_image.png" width="1881" height="282"></figure>
-
-Затем вставьте JSON и нажмите «Загрузить» (load):
-
-<figure class="image"><img style="aspect-ratio:1055/830;" src="Metrics_image.png" width="1055" height="830"></figure>
+Можно воспользоваться готовым дашбордом Grafana для Trilium. Скопируйте JSON из файла <a class="reference-link" href="Metrics/grafana-dashboard.json">grafana-dashboard.json</a>. В Grafana выберите _Dashboards_ → _New_ → _Import_, вставьте JSON и нажмите _Load_.

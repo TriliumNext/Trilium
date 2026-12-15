@@ -5,8 +5,6 @@
 
 Поэтому первый шаг — создать новую заметку, в которой будут собраны все темы.
 
-![](Creating%20a%20custom%20theme_5_Creating%20a%20custom%20theme_im.jpg)
-
 ## Шаг 2. Создайте тему
 
 <table>
@@ -19,12 +17,10 @@
             <td><img src="Creating a custom theme_1_Creating a custom theme_im.jpg"></td>
             <td>Затем измените тип кода заметки на CSS.</td>
         </tr>
-        <tr>
-            <td><img src="Creating a custom theme_Creating a custom theme_im.jpg"></td>
-            <td>В атрибутах заметки (кнопка&nbsp;<span class="tn-icon bx bx-list-check"></span> в&nbsp;<a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">строке состояния</a>) задайте атрибут <code>#appTheme</code> со значением любого желаемого названия. Именно это название будет отображаться в разделе внешнего вида в настройках.</td>
-        </tr>
     </tbody>
 </table>
+
+Затем откройте атрибуты заметки (кнопка <span class="tn-icon bx bx-list-check"></span> в <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Status%20bar.md">строке состояния</a>) и присвойте метке `#appTheme` любое имя. Под этим именем тема появится в разделе оформления в настройках.
 
 ## Шаг 3. Определите CSS темы
 

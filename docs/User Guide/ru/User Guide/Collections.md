@@ -7,31 +7,31 @@
 
     <a class="reference-link" href="Collections/Calendar.md">Календарь</a> отображает календарь недели, месяца или года с заметками, показанными как события. Новые события можно легко добавлять перетаскиванием по календарю.
 
-    <figure class="image"><img style="aspect-ratio:1651/810;" src="Collections_collection_calendar.webp" width="1651" height="810"></figure>
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_calendar.webp" width="1152" height="720"></figure>
 
 === "<span class="tn-icon bx bx-table"></span> Таблица"
 
     <a class="reference-link" href="Collections/Table.md">Таблица</a> отображает каждую заметку как строку в таблице, с <a class="reference-link" href="Advanced%20Usage/Attributes/Promoted%20Attributes.md">Продвигаемыми атрибутами</a>, также показанными. Это облегчает визуализацию атрибутов заметок, а также делает их легко редактируемыми.
 
-    <figure class="image"><img style="aspect-ratio:1643/647;" src="Collections_collection_table.webp" width="1643" height="647"></figure>
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_table.webp" width="1152" height="720"></figure>
 
 === "<span class="tn-icon bx bx-columns"></span> Kanban-доска"
 
     <a class="reference-link" href="Collections/Kanban%20Board.md">Kanban-доска</a> отображает заметки в колонках, сгруппированных по значению метки. Элементы и колонки можно легко создавать или перетаскивать, чтобы менять их статус.
 
-    <figure class="image"><img style="aspect-ratio:1174/850;" src="Collections_collection_board.webp" width="1174" height="850"></figure>
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_board.webp" width="1152" height="720"></figure>
 
 === "<span class="tn-icon bx bx-map-alt"></span> Геокарта"
 
     <a class="reference-link" href="Collections/Geo%20Map.md">Геокарта</a>, отображающая географическую карту, на которой заметки представлены как метки на карте. Новые метки можно легко добавлять, указывая на карте. Кроме того, можно добавлять [фигуры](Collections/Geo%20Map/Drawing%20shapes.md), такие как пути, прямоугольники и круги, а также GPX-треки.
 
-    <figure class="image"><img style="aspect-ratio:844/639;" src="Collections_collection_geomap.webp" width="844" height="639"></figure>
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_geomap.webp" width="1152" height="720"></figure>
 
 === "<span class="tn-icon bx bx-slideshow"></span> Презентация"
 
     <a class="reference-link" href="Collections/Presentation.md">Презентация</a>, которая показывает каждую заметку как слайд и может демонстрироваться в полноэкранном режиме с плавными переходами или экспортироваться в PDF для распространения.
 
-    <figure class="image"><img style="aspect-ratio:1120/763;" src="Collections_collection_presentation.webp" width="1120" height="763"></figure>
+    <figure class="image"><img style="aspect-ratio:1152/720;" src="Collections_collection_presentation.webp" width="1152" height="720"></figure>
 
 ## Классические коллекции
 

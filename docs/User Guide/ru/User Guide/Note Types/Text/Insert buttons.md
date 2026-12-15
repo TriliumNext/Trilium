@@ -49,7 +49,7 @@
 
 ## Холст для рисования
 
-Выберите <span class="tn-icon bx bx-pen"></span> _Холст для рисования_, чтобы рисовать на холсте Excalidraw прямо в тексте. См. раздел _Холсты для рисования_ на странице <a class="reference-link" href="Include%20Note.md">Включение заметки</a>.
+Выберите <span class="tn-icon bx bx-chalkboard"></span> _Холст для рисования_, чтобы рисовать на холсте Excalidraw прямо в тексте. См. раздел «Холсты для рисования» на странице <a class="reference-link" href="Include%20Note.md">Включение заметки</a>.
 
 ## Диаграмма Mermaid
 
@@ -57,7 +57,7 @@
 
 Эта функция похожа на тип заметки <a class="reference-link" href="../Mermaid%20Diagrams.md">Диаграммы Mermaid</a> и предназначена для простых диаграмм. Для более сложных диаграмм используйте <a class="reference-link" href="Include%20Note.md">Включение заметки</a> для отдельной заметки Mermaid.
 
-<figure class="image"><img style="aspect-ratio:1174/358;" src="2_Insert buttons_image.png" width="1174" height="358"></figure>
+<figure class="image"><img style="aspect-ratio:1174/358;" src="1_Insert buttons_image.png" width="1174" height="358"></figure>
 
 Диаграмма отображается в блоке, аналогичном включённой заметке, поэтому её размер можно изменять, выбирать другой размер блока (_Изменяемый_ или _Полный_) из меню <span class="tn-icon cke cke-three-vertical-dots"></span> _Дополнительные действия_ или открывать на весь экран, как описано в <a class="reference-link" href="Include%20Note.md">Включение заметки</a>.
 
@@ -82,13 +82,11 @@
 
 Эта функция добавляет горизонтальную линию, удобную для разделения разных разделов текста. Для этого нажмите кнопку <span class="tn-icon cke cke-horizontal-line"></span> на <a class="reference-link" href="Formatting%20toolbar.md">Панели форматирования</a>.
 
-<img src="1_Insert buttons_image.png" width="502" height="95">
-
 Также горизонтальную линию можно вставить, введя `---`.
 
 ## Разрыв страницы
 
-<figure class="image image-style-align-right"><img style="aspect-ratio:371/79;" src="3_Insert buttons_image.png" width="371" height="79"></figure>
+<figure class="image image-style-align-right"><img style="aspect-ratio:371/79;" src="2_Insert buttons_image.png" width="371" height="79"></figure>
 
 Разрывы страниц позволяют принудительно перенести следующий абзац или блок (таблицу, изображение и т. д.) на новую страницу при печати (как на физическом принтере, так и [при экспорте в PDF](../../Basic%20Concepts%20and%20Features/Notes/Printing%20%26%20Exporting%20as%20PDF.md)).
 

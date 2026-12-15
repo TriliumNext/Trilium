@@ -1,54 +1,19 @@
-# Статус русского перевода Trilium (форк Nikitamce/Trilium)
+# Русская версия демонстрационных заметок и встроенной справки Trilium
 
-Дата: 2026-11-19
+Сверено 15 декабря 2026 года с `TriliumNext/Trilium@e7abebb24`.
+Это сведения о содержимом демобазы и справки, а не отчёт о переводе интерфейса в Weblate.
 
-## Что уже сделано
+## Демонстрационные заметки
 
-### 1. Механизм многоязычной загрузки демо-заметок
+- `apps/edit-docs/demo-ru/` содержит **229 самостоятельных заметок и 16 клонов**. В это число входят корень, папки и служебные заметки. В сравнении с предыдущим вариантом добавлена 51 самостоятельная заметка. Среди примеров теперь есть поездка в Рим с доской, календарём и бюджетом, презентация о Trilium и рукописный конспект.
+- Архив для первого запуска: `apps/server/src/assets/db/demo-ru.zip`. Имена файлов совпадают с английскими. Заголовки при импорте берутся из `!!!meta.json`. Идентификаторы, ссылки, формулы, имена вызываемых скриптов и исходные вложения (например, PDF бронирования и рукописные штрихи) сохранены.
+- Сервер и настольное приложение вызывают `readDemoArchive` из `apps/server/src/services/resource_dir.ts`, автономная версия — `fetchDemoArchive` из `apps/standalone/src/lightweight/demo_archive.ts`. При отсутствии локализованного архива используется `demo.zip`. Установка обновления не заменяет личные заметки существующей базы.
 
-- Добавлен `apps/server/src/services/demo_archive.ts` — выбор архива `demo-<locale>.zip`
-  с откатом на английский `demo.zip`.
-- `packages/trilium-core/src/services/sql_init.ts` — `initDemoArchive` теперь принимает
-  локаль, выбранную при установке, и передаёт её провайдеру архива.
-- `apps/server/src/core_init.ts`, `apps/desktop/src/main.ts` — используют `readDemoArchive`.
-- `apps/standalone/src/local-server-worker.ts` — загружает `demo-<locale>.zip` через fetch
-  с откатом на английский архив.
-- Добавлен готовый переведённый архив `apps/server/src/assets/db/demo-ru.zip`
-  и его исходники в `apps/edit-docs/demo-ru/` (переведены заголовки, содержимое заметок
-  и `navigation.html`; пути файлов оставлены английскими — импортёр Trilium берёт
-  заголовки из `!!!meta.json`).
+## Руководство пользователя
 
-### 2. Механизм многоязычной встроенной справки (User Guide внутри приложения)
+В `docs/User Guide/ru/` переведены **302 авторских Markdown-файла**. Обновлены 97 файлов и добавлены 11. Исправлены также пропуски в трёх уже переведённых статьях: установка на компьютер, устранение неполадок при запуске и пользовательский обработчик запросов.
 
-- `packages/trilium-core/src/services/in_app_help.ts` — активная локаль (`i18next.language`)
-  передаётся провайдеру справки; добавлен параметр `locale` в `getHelpHiddenSubtreeData`,
-  `getHelpContent` и `getHelpPageAssets`.
-- `apps/server/src/in_app_help_provider.ts` — кэширование дерева и контента справки
-  **по локали**; предпочитает `help_meta.<locale>.json` / `help_content.<locale>.json`,
-  откат на английские файлы, когда перевода нет.
-- `apps/standalone/src/lightweight/in_app_help_provider.ts` — загружает все языки,
-  перечисленные в `help_locales.json`, с откатом на английский.
-- `apps/edit-docs/src/docs_pipeline.ts` — новая опция конфигурации `helpLocales`:
-  для каждого языка собираются `help_meta.<locale>.json` и `help_content.<locale>.json`
-  из каталога перевода, плюс пишется индекс `help_locales.json`.
-- `edit-docs-config.yaml` — добавлен русский язык справки:
-  `docs/User Guide/ru` → `help_meta.ru.json` / `help_content.ru.json`.
-
-### 3. Полный перевод руководства пользователя на русский
-
-- Дерево `docs/User Guide/ru/` полностью переведено: **291 из 291** не-автогенерируемых
-  markdown-файлов (все разделы: `Basic Concepts and Features`, `Installation & Setup`,
-  `Note Types`, `Collections`, `AI`, `Advanced Usage`, `Scripting`, `Theme development`,
-  `Troubleshooting`, `Miscellaneous`, корневые страницы).
-- Переведены заголовки (`"title"`) в `docs/User Guide/ru/!!!meta.json` (285 узлов,
-  синхронизировано с русскими H1-заголовками и названиями разделов).
-- Сохранена вся разметка Markdown/HTML, пути к изображениям, `href` внутренних ссылок
-  `<a class="reference-link">`, блоки кода, идентификаторы API и атрибуты.
-
-### 4. Автогенерируемые страницы (намеренно НЕ переведены)
-
-Эти 5 файлов перезаписываются при каждой сборке (`edit-docs` генерирует их из
-OpenAPI/TypeDoc), перевод будет потерян:
+Ещё пять файлов формируются из OpenAPI и TypeDoc. Их копии синхронизируются с английскими и не входят в число переведённых:
 
 - `Advanced Usage/Internal API/API Reference.md`
 - `Advanced Usage/ETAPI (REST API)/API Reference.md`
@@ -56,15 +21,22 @@ OpenAPI/TypeDoc), перевод будет потерян:
 - `Scripting/Script API/Frontend API.md`
 - `Scripting/Script API/Electron API.md`
 
-Для их перевода нужен отдельный шаг в конвейере сборки (машинный перевод артефактов
-после генерации).
+Соответствие каталогов и выходных файлов задаёт `edit-docs-config.yaml`. Клиенты читают из `apps/server/src/assets/help/` дерево `help_meta.ru.json` и содержимое `help_content.ru.json`. Индекс `help_locales.json` перечисляет `en` и `ru`. Английские файлы не имеют языкового суффикса.
 
-## Осталось сделать
+## Как обновить перевод
 
-1. **Собрать артефакты справки**: в окружении с установленным `pnpm` (`pnpm install`)
-   выполнить `edit-docs`/build-docs, чтобы сгенерировать
-   `apps/server/src/assets/help/help_meta.ru.json`, `help_content.ru.json` и
-   `help_locales.json` из `docs/User Guide/ru`.
-2. **Прогнать тесты/сборку** (`packages/trilium-core` spec'и на `in_app_help` и
-   `sql_init`, спеки standalone-провайдера) и поправить их при необходимости.
-3. (Опционально) Машинный перевод автогенерируемых API-справок на этапе сборки.
+1. Сравните английские страницы с версией, по которой выполнен предыдущий перевод. Изменения структуры сверяйте по `noteId` и `notePath`, а не только по заголовкам. Учитывайте перемещения, клоны, вложения и удалённые изображения.
+2. Исправьте русские Markdown-файлы и заголовки в `docs/User Guide/ru/!!!meta.json`. Проверьте адреса ссылок и регистр имён файлов, а также соответствие примеров кода оригиналу.
+3. Только для проверенных страниц занесите в `docs/User Guide/ru/.translation-hashes.json` SHA-256 **английского** файла в UTF-8 после замены CRLF на LF. Ключ — путь относительно `docs/User Guide/` с разделителями `/`. Не меняйте все хеши оптом: при несовпадении во встроенной справке появляется предупреждение со ссылкой на английский оригинал. У новой страницы без записи в реестре такого предупреждения не будет, поэтому отдельно сверяйте списки файлов.
+4. На чистой рабочей копии с зависимостями из `pnpm install --frozen-lockfile` запустите `pnpm edit-docs:sync-docs`. Эта команда заново импортирует и экспортирует **все** разделы из конфигурации. Проверьте результат через `git diff`, не включайте посторонние изменения. Команда `pnpm edit-docs:build` собирает сам редактор и не заменяет синхронизацию справки.
+5. Если менялась демобаза, пересоберите архив из корня репозитория тем же упаковщиком, что использует `edit-demo`:
+
+```sh
+node --import tsx --input-type=module -e '
+  import { createZipFromDirectory } from "./apps/edit-docs/src/docs_pipeline.ts";
+  await createZipFromDirectory("apps/edit-docs/demo-ru", "apps/server/src/assets/db/demo-ru.zip");
+  process.exit(0);
+'
+```
+
+6. Проверьте, что при распаковке в корне находится `!!!meta.json`, а набор файлов и их содержимое совпадают с `demo-ru/`. Сравните деревья справки EN/RU по ID и структуре, проверьте переходы между страницами, локальные изображения, возврат к английскому и повторный запуск с существующей базой.

@@ -33,6 +33,10 @@
 *   Создайте дочернюю заметку любого типа — дашборд автоматически подхватит её и добавит на сетку.
 *   Из <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Дерева заметок</a> перетащите существующую заметку на дашборд, и она будет размещена там. Это [клонирует](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) заметку в коллекцию.
 
+## Цвета виджетов
+
+Цвет заметки определяет оттенок фона, заголовка и значка виджета (см. <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Note%20Icons%20%26%20Colors.md">Значки и цвета заметок</a>). Чтобы изменить его, откройте меню <span class="tn-icon bx bx-dots-vertical-rounded"></span> в заголовке виджета и выберите цвет внизу меню.
+
 ## Дашборды только для чтения
 
-На [дашборде только для чтения](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) виджеты нельзя перемещать или изменять в размере, заметки, перетащенные из <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Дерева заметок</a>, не добавляются, а меню виджета больше не предлагает его удалить.
+На [доступном только для чтения](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) дашборде нельзя перемещать виджеты и менять их размер, а заметки, перетащенные из <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">дерева заметок</a>, не добавляются. В меню виджета нет команд удаления и изменения цвета.

@@ -1,8 +1,6 @@
 # Другие функции
 ## Отступы
 
-<figure class="image image-style-align-right"><img style="aspect-ratio:201/124;" src="1_Other features_image.png" width="201" height="124"></figure>
-
 Для абзацев можно задавать отступы с помощью следующих кнопок на <a class="reference-link" href="Formatting%20toolbar.md">Панели форматирования</a>:
 
 *   Нажмите <span class="tn-icon cke cke-indent"></span>, чтобы увеличить отступ текущего абзаца на один уровень. Можно нажимать несколько раз.

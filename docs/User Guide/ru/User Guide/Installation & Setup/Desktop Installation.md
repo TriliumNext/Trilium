@@ -5,6 +5,8 @@
 2.  **Распакуйте пакет**: разархивируйте скачанный пакет в место по вашему выбору.
 3.  **Запустите приложение**: запустите Trilium, выполнив исполняемый файл `trilium` внутри распакованной папки.
 
+В Ubuntu 23.10 и новее для запуска версии из архива `.zip` требуется дополнительная настройка (см. <a class="reference-link" href="Desktop%20Installation/Troubleshooting.md">Устранение неполадок</a>). При установке пакета `.deb` или версии из Flathub она не нужна.
+
 ## Установка из Flathub
 
 В Linux Trilium также доступен на [Flathub](https://flathub.org/en/apps/org.triliumnotes.Trilium) для x86\_64 и ARM (aarch64). Установите его из центра приложений (например, GNOME Software или KDE Discover) или из терминала:

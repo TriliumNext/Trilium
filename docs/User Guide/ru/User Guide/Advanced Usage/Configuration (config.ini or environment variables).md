@@ -75,6 +75,14 @@ Trilium поддерживает несколько шаблонов имён п
     | --- | --- | --- | --- |
     | `TRILIUM_LOGGING_RETENTIONDAYS` | integer | 90 | Количество дней хранения файлов журнала |
 
+=== "Security"
+
+    | Переменная окружения | Тип | По умолчанию | Описание |
+    | --- | --- | --- | --- |
+    | `TRILIUM_SECURITY_BACKEND_SCRIPTING_ENABLED` | boolean | false | Разрешить выполнение бэкенд-скриптов |
+    | `TRILIUM_SECURITY_SQL_CONSOLE_ENABLED` | boolean | false | Включить SQL-консоль |
+    | `TRILIUM_SECURITY_PLUGINS_ENABLED` | boolean | false | Включить экспериментальную поддержку плагинов. Механизм их изоляции появился недавно. См. раздел [Плагины](Plugins.md) |
+
 === "Development"
 
     | Переменная окружения | Тип | По умолчанию | Описание |

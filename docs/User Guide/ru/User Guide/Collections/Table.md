@@ -1,5 +1,5 @@
 # Таблица
-<figure class="image"><img style="aspect-ratio:1050/259;" src="Table_image.png" width="1050" height="259"></figure>
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Table_demo.webp" width="1152" height="720"></figure>
 
 Вид таблицы отображает информацию в виде сетки, где строки — отдельные заметки, а столбцы — <a class="reference-link" href="../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Продвигаемые атрибуты</a>. Кроме того, значения можно редактировать.
 

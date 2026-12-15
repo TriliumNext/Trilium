@@ -94,3 +94,7 @@ curl -X PUT "$SERVER/etapi/attachments/$ATTACHMENT_ID/content" \
 ```
 
 Используйте `--data-binary`, а не `-d`, который удаляет из файла разрывы строк. Для изображения задайте `role` равным `image`, а `mime` — типом изображения, например `image/png`.
+
+## Уведомления
+
+Через ETAPI программы могут создавать, читать и удалять уведомления, показывать ход выполнения задачи и ждать новых уведомлений. Подробнее см. в разделе <a class="reference-link" href="ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Уведомления через ETAPI</a>.

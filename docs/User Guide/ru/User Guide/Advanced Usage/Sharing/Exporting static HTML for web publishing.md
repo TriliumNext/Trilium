@@ -46,4 +46,10 @@ npm i -g http-server
 
 ## Автоматизация
 
-<a class="reference-link" href="../ETAPI%20(REST%20API).md">ETAPI (REST API)</a> потенциально можно использовать для автоматизации экспорта по расписанию.
+Чтобы автоматизировать экспорт, например запускать его по расписанию, используйте <a class="reference-link" href="../ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. При экспорте с параметром `format=share` создаётся статическая HTML-версия для публикации.
+
+```sh
+curl -H "Authorization: $ETAPI_TOKEN" -o export.zip "http://localhost:8080/etapi/notes/<noteId>/export?format=share"
+```
+
+Структура архива такая же, как при экспорте через интерфейс. Распакуйте и опубликуйте его тем же способом. Если в поддереве есть хотя бы одна защищённая заметка, ETAPI отклонит запрос на экспорт.

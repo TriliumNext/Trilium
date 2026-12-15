@@ -2,7 +2,7 @@ import {
     ActionButton, Button, LinkButton,
     Admonition, Collapsible,
     FormCheckbox, FormDropdownList, FormFileUploadButton, FormGroup, FormRadioGroup, FormTextArea,
-    FormTextBox, FormToggle, Slider, RawHtml, LoadingSpinner, Icon,
+    FormTextBox, FormToggle, SegmentedChoice, Slider, RawHtml, LoadingSpinner, Icon,
     ColorPicker,
     Dropdown, FormListItem, FormDropdownDivider, FormDropdownSubmenu,
     NoteAutocomplete, NoteLink, Modal,
@@ -63,6 +63,7 @@ function FormElements() {
     const [ dropdownValue, setDropdownValue ] = useState("key-1");
     const [ radioGroupValue, setRadioGroupValue ] = useState("key-1");
     const [ sliderValue, setSliderValue ] = useState(50);
+    const [ segmentedValue, setSegmentedValue ] = useState("list");
     const [ color, setColor ] = useState("#43a047");
 
     return (
@@ -115,6 +116,16 @@ function FormElements() {
                     <Slider
                         min={1} max={100}
                         value={sliderValue} onChange={setSliderValue}
+                    />
+                </FormGroup>
+                <FormGroup name="segmented-choice" label="Segmented choice">
+                    <SegmentedChoice
+                        options={[
+                            { value: "list", label: "List", icon: "bx-list-ul" },
+                            { value: "grid", label: "Grid", icon: "bx-grid-alt" },
+                            { value: "table", label: "Table", icon: "bx-table" },
+                        ]}
+                        currentValue={segmentedValue} onChange={setSegmentedValue}
                     />
                 </FormGroup>
                 <FormGroup name="file-upload" label="File upload">

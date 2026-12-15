@@ -1,4 +1,6 @@
 # Kanban-доска
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Kanban Board_demo.webp" width="1152" height="720"></figure>
+
 Вид Доска позволяет размещать подзаметки как карточки на [канбан-доске](https://en.wikipedia.org/wiki/Kanban_board).
 
 ## Создание Kanban-доски

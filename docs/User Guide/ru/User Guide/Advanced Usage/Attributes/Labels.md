@@ -91,6 +91,8 @@
 | `geoShape` | Указывает координаты точек [фигуры](../../Collections/Geo%20Map/Drawing%20shapes.md), нарисованной на <a class="reference-link" href="../../Collections/Geo%20Map.md">Геокарте</a> (например, области, прямоугольника, круга). |
 | `map:*` | Задаёт определённые опции для <a class="reference-link" href="../../Collections/Geo%20Map.md">Геокарты</a>. |
 | `calendar:*` | Задаёт определённые опции для <a class="reference-link" href="../../Collections/Calendar.md">Календаря</a>. |
+| `reminder*` | Показывает уведомление в указанную дату. См. раздел <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Напоминания</a>. |
+| `notificationGroup` | Добавляет слово перед заголовком напоминаний для этой заметки, например: _День рождения: Иван Петров_. См. раздел <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Напоминания</a>. |
 | `viewType` | Задаёт вид дочерних заметок (например, сетка или список). Подробнее см. <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Note%20List.md">Список заметок</a>. |
 | `webViewSrc` | Задаёт URL для <a class="reference-link" href="../../Note%20Types/Web%20View.md">Веб-представления (Web View)</a>. |
 | `tabWidth`, `indentWithTabs`, `wrapLines` | Настройки редактора кода для отдельной заметки: ширина отступа, отступы табуляцией или пробелами и перенос строк. См. <a class="reference-link" href="../../Note%20Types/Code.md">Код</a>. |

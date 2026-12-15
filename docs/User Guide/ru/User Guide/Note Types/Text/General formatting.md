@@ -33,8 +33,6 @@ Trilium предоставляет заголовки для выделения 
 
 ## Полужирный, курсив, подчёркивание, зачёркивание
 
-<figure class="image image-style-align-right"><img style="aspect-ratio:215/71;" src="3_General formatting_image.png" width="215" height="71"></figure>
-
 Текст можно оформить как **полужирный**, _курсив_, подчёркнутый или ~~зачёркнутый~~ с помощью соответствующих кнопок (<span class="tn-icon cke cke-bold"></span>, <span class="tn-icon cke cke-italic"></span>, <span class="tn-icon cke cke-underline"></span>, <span class="tn-icon cke cke-strikethrough"></span>) на панели форматирования.
 
 Это форматирование легко снять с помощью кнопки _Remove formatting_ (<span class="tn-icon cke cke-remove-format"></span>).

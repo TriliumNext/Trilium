@@ -1,5 +1,5 @@
 # Mind Map
-<figure class="image image-style-align-center"><img style="aspect-ratio:892/675;" src="Mind Map_image.png" width="892" height="675"></figure>
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Mind Map_demo.webp" width="1152" height="720"></figure>
 
 Mind Map позволяет легко набрасывать идеи и хранить их иерархически.
 
@@ -20,5 +20,5 @@ Mind Map позволяет легко набрасывать идеи и хра
 *   Щёлкните правой кнопкой по узлу, чтобы вызвать контекстное меню с опциями, такими как создание новых узлов, фокусировка на конкретной заметке или создание ссылок между ними.
 *   Используйте кнопки в левом верхнем углу, чтобы изменить размещение узлов относительно корневого узла (слева, справа или с обеих сторон).
 *   В области <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20buttons.md">Кнопок заметки</a> можно скопировать [ссылку на изображение](Text/Images/Image%20references.md), нажав кнопку <span class="tn-icon bx bx-copy"></span>, чтобы вставить mind map в текстовую заметку.
-*   Из <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Меню заметки</a> диаграмму можно экспортировать как SVG (векторный) или PNG (растр), выбрав _Экспортировать как изображение_.
+*   Выберите _Экспорт_ в <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">меню заметки</a> или в контекстном меню <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">дерева заметок</a>. Интеллект-карту можно скачать в векторном формате _SVG_, растровом формате _PNG_ или собственном формате _Интеллект-карта_ (`.triliummind`). При импорте такого файла вы снова получите интеллект-карту. Если карта не открыта, используется её последняя сохранённая версия.
 *   Заметку можно установить как [только для чтения](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md), что отключит все возможности редактирования.

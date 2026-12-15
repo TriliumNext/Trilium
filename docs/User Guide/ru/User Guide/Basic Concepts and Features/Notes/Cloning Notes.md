@@ -39,6 +39,18 @@
                 *   некоторые подзаметки …
         *   Windows
 
+В дереве Bash видна дважды, но это одна заметка с двумя родительскими заметками:
+
+```mermaid
+flowchart TD
+    technology["Technology"] --> programming["Programming"]
+    technology --> os["Operating systems"]
+    os --> linux["Linux"]
+    programming --> bash["Bash"]
+    linux --> bash
+    bash --> subnotes["some sub-notes ..."]
+```
+
 Теперь поддерево «Bash» появляется в нескольких местах иерархии. Оба поддерева Bash — одно и то же и содержат те же подкатегории и заметки.
 
 ### Демонстрация

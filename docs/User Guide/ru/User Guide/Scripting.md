@@ -13,6 +13,8 @@ Trilium поддерживает создание заметок типа <a cl
 ## Примеры использования
 
 *   <a class="reference-link" href="Scripting/Frontend%20Basics/Examples/New%20Task%20launcher%20button.md">Кнопка панели запуска «Новая задача»</a>
+*   <a class="reference-link" href="Scripting/Notifications%20in%20scripts.md">Уведомления в скриптах</a>
+*   <a class="reference-link" href="Scripting/Secrets%20in%20scripts.md">Секреты в скриптах</a>
 
 ## Обработчик действий
 

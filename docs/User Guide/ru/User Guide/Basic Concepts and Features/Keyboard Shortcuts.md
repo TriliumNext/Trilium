@@ -46,6 +46,7 @@
 *   <kbd>Ctrl</kbd>+<kbd>W</kbd> – закрыть активную вкладку
 *   <kbd>Ctrl</kbd>+<kbd>Tab</kbd> – активировать следующую вкладку
 *   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> – активировать предыдущую вкладку
+*   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Up</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Down</kbd> – переместить активную вкладку влево / вправо
 
 ### Разделение
 

@@ -16,7 +16,7 @@
         ```jsx
         export default function() {
             return (
-                <MyComponent />        
+                <MyComponent name="Trilium" count={3} />
             );
         }
         ```
@@ -25,10 +25,17 @@
             Тип: Код / JSX
             
             ```jsx
-            export default function MyComponent() {
-                return <p>Hi</p>;
+            export default function MyComponent({ name, count }) {
+                return <p>Hi {name}, you have {count} new notes.</p>;
             }
             ```
+
+## Передача аргументов
+
+Аргументы передают компоненту в виде атрибутов (props), а не как аргументы функции. Компонент получает один объект, в котором каждому атрибуту соответствует отдельное свойство. Поэтому в примере выше объект разбирается с помощью деструктуризации `{ name, count }`. Строки можно заключать в кавычки, а остальные значения (числа, объекты, функции) указывают в фигурных скобках.
+
+> [!NOTE]
+> При отрисовке Preact сам вызывает компонент. Если вызвать его как обычную функцию, например `MyComponent("Trilium", 3)`, вместо объекта props он получит строку `"Trilium"` и на экране ничего не появится. Компонент должен возвращать непосредственно JSX, а не `Promise` или HTML-строку. Для отображения данных, которые загружаются асинхронно, храните их с помощью `useState` и загружайте в `useEffect` (см. раздел <a class="reference-link" href="Hooks.md">Хуки</a>).
 
 ## Несколько компонентов в одной заметке
 
@@ -67,3 +74,5 @@ export default function() {
 <MyComponents.MyFirstComponent />
 <MyComponents.MySecondComponent />
 ```
+
+В обоих случаях атрибуты передают одинаково, например `<MyComponents.MyFirstComponent title="Hello" />`.

@@ -85,6 +85,7 @@ Trilium отображает информацию о GPS-треках в фор�
     *   <span class="tn-icon bx bx-download"></span> (Скачать), которая скачает файл для локального использования.
     *   <span class="tn-icon bx bx-link-external"></span> (Открыть), которая откроет файл в приложении по умолчанию системы.
     *   <span class="tn-icon bx bx-folder-open"></span> (Загрузить новую ревизию), чтобы заменить файл новым.
+*   Команда _Скачать_ доступна также в <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">меню заметки</a> и в контекстном меню <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">дерева заметок</a> вместо команды _Экспорт_. Если у файловой заметки есть дочерние заметки, выберите _Экспорт_ → _Только эта заметка_ → _Файл_. На мобильных устройствах скачать файл можно только через меню, а не с помощью кнопок, перечисленных выше.
 *   Изменить тип заметки _Файл_ **невозможно**.
 *   Преобразуйте во [вложение](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) из [меню заметки](../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md).
 
