@@ -162,6 +162,8 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
     private lastFilteredHoistedNotePath?: string | null;
     private spotlightedNotePath?: string | null;
     private spotlightedNode: Fancytree.FancytreeNode | null = null;
+    /** The last reminder status read for each note, which a new icon shows until its own read. */
+    private readonly reminderStatuses = new Map<string, NoteReminderStatus>();
     private tree!: Fancytree.Fancytree;
     /** Set while a focus asked for before the tree was built waits for it. */
     private focusesOnBuild = false;
@@ -605,7 +607,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             clones: {
                 highlightActiveClones: true
             },
-            enhanceTitle: buildEnhanceTitle(),
+            enhanceTitle: buildEnhanceTitle(this.reminderStatuses),
             // this is done to automatically lazy load all expanded notes after tree load
             loadChildren: (event, data) => {
                 data.node.visit((subNode) => {
@@ -1234,7 +1236,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
         if (loadResults.isOptionReloaded("reminderTimeZone")
             || loadResults.isOptionReloaded("reminderAllDayTime")) {
-            this.renderReminderTitles();
+            this.refreshReminderIcons();
         }
 
         if (loadResults.isEmptyForTree()) {
@@ -1321,30 +1323,41 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
         }
     }
 
-    /** Renders again the titles of the notes whose reminder status can have changed. */
+    /** Reads again the reminder status of the notes whose status can have changed. */
     reminderStatusChangedEvent({ noteIds }: EventData<"reminderStatusChanged">) {
         if (noteIds === null) {
-            this.renderReminderTitles();
+            this.refreshReminderIcons();
             return;
         }
         if (!this.tree) {
             return;
         }
         for (const node of noteIds.flatMap((noteId) => this.getNodesByNoteId(noteId))) {
-            node.renderTitle();
+            this.refreshReminderIcon(node);
         }
     }
 
-    /** Renders again the titles of the notes that a `#reminder` label reaches. */
-    private renderReminderTitles() {
+    /** Reads again the reminder status of the notes that a `#reminder` label reaches. */
+    private refreshReminderIcons() {
         if (!this.tree) {
             return;
         }
         this.tree.visit((node) => {
             if (froca.getNoteFromCache(node.data.noteId)?.hasLabel("reminder")) {
-                node.renderTitle();
+                this.refreshReminderIcon(node);
             }
         });
+    }
+
+    /** Reads the status of the node's reminder icon again, or renders a title without one. */
+    private refreshReminderIcon(node: Fancytree.FancytreeNode) {
+        const indicator = node.span?.querySelector<HTMLElement>(
+            ".fancytree-title .reminder-indicator");
+        if (indicator) {
+            void readReminderStatus(node.data.noteId, indicator, this.reminderStatuses);
+        } else {
+            node.renderTitle();
+        }
     }
 
     async #processBranchRows(branchRows: BranchRow[], refreshCtx: RefreshContext) {
@@ -1889,7 +1902,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
 }
 
-function buildEnhanceTitle() {
+function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
     const createChildTemplate = document.createElement("span");
     createChildTemplate.className = "tree-item-button tn-icon add-note-button bx bx-plus";
     createChildTemplate.title = t("note_tree.create-child-note");
@@ -1990,7 +2003,7 @@ function buildEnhanceTitle() {
         }
 
         if (note.hasLabel("reminder")) {
-            await addReminderIndicator(node);
+            await addReminderIndicator(node, reminderStatuses);
         }
     };
 }
@@ -2038,28 +2051,50 @@ function getLabelReach(noteId: string, isInheritable: boolean) {
 }
 
 /**
- * Adds the reminder icon after the title of a node whose note has a reminder, with the class of its
- * status. A failed read adds none.
+ * Adds the reminder icon after the title of a node whose note has a reminder, in the render of the
+ * row, since a later insertion costs a restyle of its own. Until its read answers, the icon shows
+ * the last status read for the note, or stays hidden.
  */
-async function addReminderIndicator(node: Fancytree.FancytreeNode) {
-    const title = node.span.querySelector(".fancytree-title");
+async function addReminderIndicator(
+    node: Fancytree.FancytreeNode, statuses: Map<string, NoteReminderStatus>
+) {
+    const { noteId } = node.data;
+    const indicator = document.createElement("span");
+    showReminderStatus(indicator, statuses.get(noteId));
+    node.span.querySelector(".fancytree-title")?.append(indicator);
+    await readReminderStatus(noteId, indicator, statuses);
+}
+
+/**
+ * Reads the status of the note's reminders into its icon and into `statuses`. A note without a
+ * status loses the icon; a failed read leaves the icon as it is.
+ */
+async function readReminderStatus(
+    noteId: string, indicator: HTMLElement, statuses: Map<string, NoteReminderStatus>
+) {
     const { getReminderStatus } = await import("../services/reminders.js");
-    let reminderStatus: NoteReminderStatus | null;
+    let status: NoteReminderStatus | null;
     try {
-        reminderStatus = await getReminderStatus(node.data.noteId);
+        status = await getReminderStatus(noteId);
     } catch {
         return;
     }
-    // A new render of the title replaces the element.
-    if (reminderStatus === null || !title?.isConnected) {
+    if (!status) {
+        statuses.delete(noteId);
+        indicator.remove();
         return;
     }
+    statuses.set(noteId, status);
+    showReminderStatus(indicator, status);
+}
 
-    const indicator = document.createElement("span");
-    indicator.className =
-        `note-indicator-icon reminder-indicator reminder-${reminderStatus.status}`;
-    indicator.title = describeReminderStatus(reminderStatus);
-    title.append(indicator);
+/** Gives the icon the class and the tooltip of `status`; without a status, the icon is hidden. */
+function showReminderStatus(indicator: HTMLElement, status: NoteReminderStatus | undefined) {
+    const state = status?.status ?? "pending";
+    indicator.className = `note-indicator-icon reminder-indicator reminder-${state}`;
+    if (status) {
+        indicator.title = describeReminderStatus(status);
+    }
 }
 
 /** The tooltip of the reminder icon: the time of the notification, with the snooze or Dismiss. */

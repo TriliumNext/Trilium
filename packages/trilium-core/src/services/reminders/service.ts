@@ -109,9 +109,11 @@ interface CardEntry {
     key: string;
 }
 
-/** The cost of a build, which the log gives. */
+/** A read of every note: the horizon when it began, and its cost, which the log gives. */
 interface BuildStats {
     reason: string;
+    /** A reminder that came due at or after it was no candidate, so `takeDue()` did not send it. */
+    horizonMs: number;
     totalMs: number;
     slices: number;
     longestMs: number;
@@ -447,7 +449,10 @@ export default class ReminderService {
     }
 
     private readAll(reason: string) {
-        this.build = { reason, totalMs: 0, slices: 0, longestMs: 0, notes: 0, differences: 0 };
+        this.build = {
+            reason, horizonMs: this.queue.getHorizonMs(),
+            totalMs: 0, slices: 0, longestMs: 0, notes: 0, differences: 0
+        };
         this.queue.beginRead();
         for (const noteId of this.getAllNotes()) {
             this.pending.add(noteId);
@@ -675,10 +680,13 @@ export default class ReminderService {
 
         const found = new Map<string, string>();
         let isChanged = false;
+        let isDueUnsent = false;
         for (const target of targets) {
-            const { isWritten, hasState, isOver } = this.commit(target, nowMs, settings,
-                { canEndUnresolved, isNoteWaiting });
+            const { isWritten, hasState, isOver, currentDueMs } = this.commit(target, nowMs,
+                settings, { canEndUnresolved, isNoteWaiting });
             isChanged = isWritten || isChanged;
+            isDueUnsent ||= currentDueMs !== null
+                && currentDueMs >= (this.build?.horizonMs ?? Infinity);
             // A reminder that is over is kept only for its card: its state decides no raise.
             if (target.definition && (this.cards.has(target.id) || (hasState && !isOver))) {
                 found.set(target.id, target.key);
@@ -689,7 +697,7 @@ export default class ReminderService {
         } else {
             this.found.delete(noteId);
         }
-        if (isChanged) {
+        if (isChanged || isDueUnsent) {
             this.changedNotes.add(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
@@ -797,7 +805,10 @@ export default class ReminderService {
             this.deferred[block].add(noteId);
             this.retryAtMs = block === "retry" ? nowMs + RETRY_MS : this.retryAtMs;
         }
-        return { isWritten, hasState: result.hasState, isOver: result.isOver };
+        return {
+            isWritten, hasState: result.hasState, isOver: result.isOver,
+            currentDueMs: result.currentDueMs
+        };
     }
 
     /**

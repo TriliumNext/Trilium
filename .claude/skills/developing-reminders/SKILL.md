@@ -251,7 +251,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
 | `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the prompts |
-| `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
+| `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `readReminderStatus()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
 | `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |

@@ -473,30 +473,72 @@ describe("NoteTreeWidget", () => {
             ]);
         });
 
-        it("skips a replaced title, and adds no icon after a failed read", async () => {
+        it("adds the icon with the row, with the last status read until its own read", async () => {
             buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
             const post = vi.spyOn(server, "postWithSilentErrors")
                 .mockResolvedValue({ remindedNote: { status: "scheduled", time: TIME } });
             const { enhanceTitle } = await captureEnhanceTitle();
+            const classes = "note-indicator-icon reminder-indicator";
+            const render = (node: ReturnType<typeof createTitledNode>) =>
+                enhanceTitle(new Event("render"), { node, noteId: node.data.noteId });
 
-            const replaced = createTitledNode("remindedNote");
-            const shown = createTitledNode("remindedNote");
-            const rendered = [ replaced, shown ].map((node) =>
-                enhanceTitle(new Event("render"), { node, noteId: node.data.noteId }));
-            const replacedTitle = replaced.span.querySelector(".fancytree-title");
-            // Fancytree replaces the markup of a title that it renders again.
-            replaced.span.innerHTML = `<span class="fancytree-title">Reminded</span>`;
-            await Promise.all(rendered);
+            // Before the first read, the icon waits hidden.
+            const first = createTitledNode("remindedNote");
+            const firstRead = render(first);
+            expect(reminderIconOf(first)?.className).toBe(`${classes} reminder-pending`);
+            await firstRead;
+            expect(reminderIconOf(first)?.className).toBe(`${classes} reminder-scheduled`);
 
-            expect(replacedTitle?.querySelector(".reminder-indicator")).toBeNull();
-            expect(replaced.span.querySelector(".reminder-indicator")).toBeNull();
-            expect(shown.span.querySelector(".reminder-indicator")).not.toBeNull();
+            // A new render shows the last status at once, and switches it when its read answers.
+            post.mockResolvedValue({ remindedNote: { status: "due", time: TIME } });
+            const second = createTitledNode("remindedNote");
+            const secondRead = render(second);
+            const icon = reminderIconOf(second);
+            expect(icon?.className).toBe(`${classes} reminder-scheduled`);
+            await secondRead;
+            expect(reminderIconOf(second)).toBe(icon);
+            expect(icon?.className).toBe(`${classes} reminder-due`);
 
+            // A failed read leaves the icon as it is.
             post.mockRejectedValue(new Error("offline"));
             const failed = createTitledNode("remindedNote");
-            await enhanceTitle(new Event("render"), { node: failed, noteId: "remindedNote" });
-            expect(post).toHaveBeenCalledTimes(2);
-            expect(failed.span.querySelector(".reminder-indicator")).toBeNull();
+            await render(failed);
+            expect(reminderIconOf(failed)?.className).toBe(`${classes} reminder-due`);
+
+            // A read without a status removes the icon, and the next render waits hidden again.
+            post.mockResolvedValue({});
+            const ended = createTitledNode("remindedNote");
+            await render(ended);
+            expect(reminderIconOf(ended)).toBeNull();
+            post.mockReturnValue(new Promise(() => {}));
+            const next = createTitledNode("remindedNote");
+            void render(next);
+            expect(reminderIconOf(next)?.className).toBe(`${classes} reminder-pending`);
+        });
+
+        it("reads the status of a shown icon again in place, for a changed status", async () => {
+            buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
+            const post = vi.spyOn(server, "postWithSilentErrors")
+                .mockResolvedValue({ remindedNote: { status: "scheduled", time: TIME } });
+            const { widget, enhanceTitle } = await captureEnhanceTitle();
+            const reminded = createTitledNode("remindedNote");
+            await enhanceTitle(new Event("render"), { node: reminded, noteId: "remindedNote" });
+            const icon = reminderIconOf(reminded);
+            vi.spyOn(widget, "getNodesByNoteId")
+                .mockReturnValue([ reminded as unknown as Fancytree.FancytreeNode ]);
+            (widget as unknown as { tree: unknown }).tree = {
+                visit: (visitor: (node: unknown) => void) => visitor(reminded)
+            };
+
+            post.mockResolvedValue({ remindedNote: { status: "due", time: TIME } });
+            widget.reminderStatusChangedEvent({ noteIds: [ "remindedNote" ] });
+            await vi.waitFor(() => expect(icon?.className).toContain("reminder-due"));
+            post.mockResolvedValue({ remindedNote: { status: "dismissed", time: TIME } });
+            widget.reminderStatusChangedEvent({ noteIds: null });
+            await vi.waitFor(() => expect(icon?.className).toContain("reminder-dismissed"));
+
+            expect(reminderIconOf(reminded)).toBe(icon);
+            expect(reminded.renderTitle).not.toHaveBeenCalled();
         });
 
         it("renders again what a changed reminder label, zone or status affects", async () => {
@@ -817,4 +859,8 @@ function createTitledNode(noteId: string) {
     span.innerHTML = `<span class="fancytree-title">${noteId}</span>`;
     document.body.append(span);
     return { data: { noteId }, span, extraClasses: "", renderTitle: vi.fn(), load: vi.fn() };
+}
+
+function reminderIconOf({ span }: { span: HTMLElement }) {
+    return span.querySelector<HTMLElement>(".fancytree-title .reminder-indicator");
 }

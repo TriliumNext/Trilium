@@ -210,22 +210,34 @@ span.fancytree-node.protected > span.fancytree-custom-icon {
         content: "\e9a1"; /* bx-alarm */
     }
 
+    &.reminder-pending { display: none; }
     &.reminder-scheduled { color: var(--tree-reminder-scheduled-color); }
     &.reminder-snoozed { color: var(--tree-reminder-snoozed-color); }
     &.reminder-dismissed { color: var(--tree-reminder-dismissed-color); }
 
     &.reminder-due {
-        color: var(--tree-reminder-due-color);
-        animation: tree-reminder-due-pulse 1s steps(10, jump-none) alternate infinite;
+        display: inline-grid;
+        color: var(--tree-reminder-dismissed-color);
 
-        @media (prefers-reduced-motion: reduce) {
-            animation: none;
+        &::before,
+        &::after {
+            grid-area: 1 / 1;
+        }
+
+        &::after {
+            content: "\e9a1"; /* bx-alarm */
+            color: var(--tree-reminder-due-color);
+            animation: tree-reminder-due-pulse 1s steps(10, jump-none) alternate infinite;
+
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
         }
     }
 }
 
 @keyframes tree-reminder-due-pulse {
-    to { color: var(--tree-reminder-dismissed-color); }
+    to { opacity: 0; }
 }
 
 span.fancytree-node.fancytree-active-clone:not(.fancytree-active) .fancytree-title {

@@ -208,6 +208,21 @@ describe("the message of a changed status", () => {
             expect(cardsOf(note)).toEqual([]);
             expect(statusChanges()).toEqual([ [ note.noteId ] ]);
         });
+
+    it("names the notes that came due at the horizon, which the limit dropped", () => {
+        isCategoryOff = true;
+        const tied = [ 0, 1, 2 ].map((index) => createNote(`Tied ${index}`, "2026-12-14 09:00"));
+        restart(2);
+        expect(service.getCandidateCount()).toBe(0);
+
+        moveTo(DUE - REFILL_LEAD_MS);
+        expect(statusChanges()).toEqual([]);
+        moveTo(DUE);
+        expect(statusChanges().map((noteIds) => [ ...noteIds ].sort()))
+            .toEqual([ tied.map(({ noteId }) => noteId).sort() ]);
+        moveTo(DUE + CHECK_INTERVAL_MS);
+        expect(statusChanges()).toHaveLength(1);
+    });
 });
 
 describe("the read at a start", () => {
