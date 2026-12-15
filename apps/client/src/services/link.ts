@@ -327,42 +327,75 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
     return true;
 }
 
+interface HelpPageContent {
+    content: string;
+    blobId?: string;
+}
+
+type HelpPageRenderer = (noteId: string, page: HelpPageContent) => void;
+const helpPageRenderers = new WeakMap<HTMLElement, HelpPageRenderer>();
+
+/** Lets the mounted note render the alternate language with its own read-only lifecycle. */
+export function registerHelpPageRenderer(
+    container: HTMLElement, render: HelpPageRenderer
+) {
+    helpPageRenderers.set(container, render);
+    return () => { helpPageRenderers.delete(container); };
+}
+
 /** Switches an outdated translated help note in place between English and the active locale. */
 async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>) {
     const match = /^#help-locale:(_help_[a-zA-Z0-9_]+):(en|)$/.exec(hrefLink);
     const $ckContent = $link.closest(".ck-content");
-    if (!match || !$ckContent.length) {
+    const container = $ckContent[0];
+    if (!match || !container) {
         return;
     }
     const [ , noteId, targetLocale ] = match;
+    const renderPage = helpPageRenderers.get(container);
+    const wasConnected = container.isConnected;
+    const stillShowingLink = () => container.contains($link[0])
+        && (!wasConnected || container.isConnected);
 
     try {
-        const [ blob, note, { renderTextContent } ] = await Promise.all([
-            server.get<{ content?: string }>(`notes/${noteId}/blob?locale=${targetLocale}`),
-            froca.getNote(noteId),
-            import("./content_renderer_text.js")
-        ]);
-        if (!note || !$ckContent[0].contains($link[0])) {
+        const blob = await server.get<HelpPageContent>(
+            `notes/${noteId}/blob?locale=${targetLocale}`
+        );
+        if (!stillShowingLink() || typeof blob?.content !== "string") {
             return;
         }
-        let content = typeof blob?.content === "string" ? blob.content : "";
+        let content = blob.content;
         if (targetLocale === "en") {
             const returnLabel = t("help_outdated_return");
-            content = '<blockquote class="help-outdated-banner"><p>'
+            content = `<blockquote class="help-outdated-banner"><p>`
                 + `<a href="#help-locale:${noteId}:">${returnLabel}</a></p></blockquote>\n`
                 + content;
         }
+        if (renderPage) {
+            // Navigation can reuse the same element for another note while the request is pending.
+            if (helpPageRenderers.get(container) === renderPage) {
+                renderPage(noteId, { content, blobId: blob.blobId });
+            }
+            return;
+        }
+
+        // Rendered snippets outside the read-only widget still use the standalone HTML renderer.
+        const [ note, { renderTextContent }, { disposeInteractiveContent } ] = await Promise.all([
+            froca.getNote(noteId),
+            import("./content_renderer_text.js"),
+            import("./content_renderer.js")
+        ]);
+        if (!note || !stillShowingLink()) {
+            return;
+        }
         const $tmp = $("<div>");
         await renderTextContent(note, content, $tmp);
-        // The user may have followed another link while the request was in flight.
-        // Keep the original root Preact owns; never overwrite a newly opened page.
-        const { disposeInteractiveContent } = await import("./content_renderer.js");
-        if (!$ckContent[0].contains($link[0])) {
+        if (!stillShowingLink()) {
             disposeInteractiveContent($tmp);
             return;
         }
         disposeInteractiveContent($ckContent);
-        $ckContent.empty().append($tmp.find(".ck-content").contents());
+        $ckContent.empty().append($tmp.children(".ck-content").contents());
     } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
         logError(`Failed to switch help note locale for '${noteId}': ${message}`);

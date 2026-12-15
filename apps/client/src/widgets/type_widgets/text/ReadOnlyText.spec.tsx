@@ -25,8 +25,10 @@ import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
+import { goToLinkExt } from "../../../services/link";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import ReadOnlyText, { ReadOnlyTextContent } from "./ReadOnlyText";
@@ -89,12 +91,14 @@ vi.mock("@triliumnext/ckeditor5/src/plugins/table_sticky_header_read_only.js", (
 vi.stubGlobal("logError", vi.fn());
 vi.stubGlobal("logInfo", vi.fn());
 
-function setupHarness({ isVisible: initialIsVisible, language, content = "<p>hello</p>" }: {
+function setupHarness({ id, isVisible: initialIsVisible, language, content = "<p>hello</p>" }: {
+    id?: string;
     isVisible: boolean;
     language?: string;
     content?: string;
 }) {
     const note = buildNote({
+        ...(id ? { id } : {}),
         title: "Big note",
         type: "text",
         content,
@@ -956,6 +960,75 @@ describe("ReadOnlyText tables", () => {
 });
 
 describe("ReadOnlyText tabs", () => {
+    it("initializes the displayed OS tabs on each help language switch and disposes them", async () => {
+        const id = "_help_Rp0q8bSP6Ayl";
+        const tabs = (windows: string, linux: string) => `<div class="trilium-tabs">
+            <section class="trilium-tab"><p class="trilium-tab-title">Windows</p>
+            <div class="trilium-tab-panel"><p>${windows}</p></div></section>
+            <section class="trilium-tab"><p class="trilium-tab-title">Linux</p>
+            <div class="trilium-tab-panel"><p>${linux}</p></div></section></div>`;
+        const ru = `<blockquote class="help-outdated-banner">
+            <p><a href="#help-locale:${id}:en">Открыть оригинал</a></p></blockquote>`
+            + tabs("Требования Windows", "Требования Linux");
+        const en = tabs("Windows requirements", "Linux requirements");
+        const harness = setupHarness({ id, isVisible: true, content: ru });
+        const observed = new Set<Element>();
+        const observers: Set<Element>[] = [];
+        const originalResizeObserver = globalThis.ResizeObserver;
+        globalThis.ResizeObserver = class {
+            private elements = new Set<Element>();
+            constructor() { observers.push(this.elements); }
+            observe(element: Element) {
+                observed.add(element);
+                this.elements.add(element);
+            }
+            unobserve(element: Element) { this.elements.delete(element); }
+            disconnect() { this.elements.clear(); }
+        } as typeof ResizeObserver;
+        const get = vi.spyOn(server, "get")
+            .mockResolvedValueOnce({ content: en, blobId: "english-blob" })
+            .mockResolvedValueOnce({ content: ru, blobId: "russian-blob" });
+        try {
+            await harness.mount();
+            const root = harness.container.querySelector(".ck-content")!;
+            const assertTabs = (linuxText: string) => {
+                const linux = root.querySelector<HTMLElement>(".trilium-tab-title:nth-child(2)")!;
+                const panels = root.querySelectorAll<HTMLElement>(".trilium-tab-panel");
+                expect(linux.getAttribute("aria-expanded")).toBe("false");
+                linux.click();
+                expect(linux.getAttribute("aria-expanded")).toBe("true");
+                expect(panels[1].textContent).toBe(linuxText);
+                expect(panels[1].parentElement?.classList.contains("trilium-tab--active")).toBe(true);
+                expect(panels[0].parentElement?.classList.contains("trilium-tab--active")).toBe(false);
+            };
+            const switchLanguage = async (target: string, linuxText: string, blobId: string) => {
+                await act(async () => {
+                    const $switch = $(root).find<HTMLAnchorElement>(".help-outdated-banner a");
+                    expect(goToLinkExt(null, $switch.attr("href"), $switch)).toBe(true);
+                });
+                expect(get).toHaveBeenLastCalledWith(`notes/${id}/blob?locale=${target}`);
+                expect(harness.container.querySelector(".ck-content")).toBe(root);
+                await vi.waitFor(() => expect(root.textContent).toContain(linuxText));
+                assertTabs(linuxText);
+                expect(root.getAttribute("data-blob-id")).toBe(blobId);
+            };
+            assertTabs("Требования Linux");
+            await switchLanguage("en", "Linux requirements", "english-blob");
+            await switchLanguage("", "Требования Linux", "russian-blob");
+            expect(observed.size).toBeGreaterThan(0);
+            for (const element of observers.flatMap(set => [ ...set ])) {
+                expect(root.contains(element)).toBe(true);
+            }
+            await act(async () => render(null, harness.container));
+            expect(observers.flatMap(set => [ ...set ])).toEqual([]);
+        } finally {
+            await act(async () => render(null, harness.container));
+            harness.container.remove();
+            get.mockRestore();
+            globalThis.ResizeObserver = originalResizeObserver;
+        }
+    });
+
     it("shows each tab title with text as a scrollable label", async () => {
         const harness = setupHarness({ isVisible: true });
         harness.note.getBlob = async () => ({

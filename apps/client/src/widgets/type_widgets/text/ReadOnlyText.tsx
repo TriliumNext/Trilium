@@ -17,7 +17,7 @@ import { CLASSES as TAB_CLASSES } from "@triliumnext/ckeditor5/src/plugins/tabs/
 import { applyTabs } from "@triliumnext/ckeditor5/src/plugins/tabs/tabs_read_only.js";
 import clsx from "clsx";
 import { Ref } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef as usePreactRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef as usePreactRef, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
@@ -25,6 +25,7 @@ import { consumeBlockReference } from "../../../services/block_reference";
 import { consumeBookmark } from "../../../services/bookmark_jump";
 import { t } from "../../../services/i18n";
 import { applyNoteImageVersions } from "../../../services/image_urls";
+import { registerHelpPageRenderer } from "../../../services/link";
 import { applyLinkEmbeds } from "../../../services/link_embed";
 import { trackPendingRender } from "../../../services/pending_renders";
 import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
@@ -78,13 +79,32 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
     useSearchTermsConsumer(note, noteContext, ntxId);
     useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
         () => readOnlyContentRef.current);
-    const html = useMemo(() => sanitizeNoteContentHtml(blob?.content ?? ""), [ blob?.content ]);
+    const [ localizedPage, setLocalizedPage ] = useState<{
+        noteId: string;
+        sourceBlob: typeof blob;
+        content: string;
+        blobId?: string;
+    }>();
+    useLayoutEffect(() => {
+        setLocalizedPage(undefined);
+        const container = readOnlyContentRef.current;
+        if (!container) return;
+        return registerHelpPageRenderer(container, (noteId, page) => {
+            if (noteId === note.noteId) {
+                setLocalizedPage({ noteId, sourceBlob: blob, ...page });
+            }
+        });
+    }, [ note.noteId, blob ]);
+    // Feed the alternate HTML through the same rendering and cleanup as opening the note.
+    const renderedPage = localizedPage?.noteId === note.noteId && localizedPage.sourceBlob === blob
+        ? localizedPage : blob;
+    const html = useMemo(() => sanitizeNoteContentHtml(renderedPage?.content ?? ""), [ renderedPage?.content ]);
 
     return (
         <>
             <ReadOnlyTextContent
                 html={html}
-                blobId={blob?.blobId}
+                blobId={renderedPage?.blobId}
                 noteId={note.noteId}
                 ntxId={ntxId}
                 dir={isRtl ? "rtl" : "ltr"}
