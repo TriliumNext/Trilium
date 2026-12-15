@@ -3,7 +3,7 @@ import "./DesktopLayout.css";
 import clsx from "clsx";
 import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
 
-import appContext, { type EventNames } from "../components/app_context.js";
+import appContext from "../components/app_context.js";
 import type NoteContext from "../components/note_context.js";
 import type { ParentName, WidgetsByParent } from "../services/bundle.js";
 import { areWindowControlsOnLeft, isElectron } from "../services/utils.js";
@@ -23,7 +23,7 @@ import { useTriliumOption } from "../widgets/react/hooks/options.js";
 import { useNoteContext } from "../widgets/react/hooks/note_context.js";
 import ScrollRail from "../widgets/scroll_rail.js";
 import RightPanelContainer from "../widgets/sidebar/RightPanelContainer.js";
-import { LazyDialog, Modals, NoteSplits, type NoteSplitParts, triggerLegacyCommand, useAppearance } from "./layout_commons.js";
+import { Modals, NoteSplits, type NoteSplitParts, triggerLegacyCommand, useAppearance } from "./layout_commons.js";
 import TabBar from "./TabBar.js";
 
 /** The desktop layout, as a single Preact tree. */
@@ -83,7 +83,6 @@ export default function DesktopLayout() {
             </div>
             {isHorizontal && <StatusBar />}
             <CloseZenModeButton />
-            <LazyDialog triggerEvents={PASSWORD_NOT_SET_EVENTS} loader={loadPasswordNotSetDialog} />
             <Modals />
         </div>
     );
@@ -100,10 +99,6 @@ const NOTE_SPLIT_PARTS: NoteSplitParts = {
         <CustomWidgets key={gap} parent="note-detail-pane" slot={split} gap={gap} builtInCount={builtInCount} keepsRoot />
     ]
 };
-
-const PASSWORD_NOT_SET_EVENTS: EventNames[] = [ "showPasswordNotSet" ];
-const loadPasswordNotSetDialog = () => import("../widgets/dialogs/password_not_set.js");
-
 
 /**
  * The widgets that `#widget` notes add to `parent`, once they have loaded, that go in gap `gap` of

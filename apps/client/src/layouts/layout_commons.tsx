@@ -54,6 +54,7 @@ export function modals(): VNode[] {
         <LazyDialog key="markdown_import" triggerEvents={["showPasteMarkdownDialog"]} loader={() => import("../widgets/dialogs/markdown_import.js")} />,
         <LazyDialog key="protected_session_password" triggerEvents={["showProtectedSessionPasswordDialog"]} loader={() => import("../widgets/dialogs/protected_session_password.js")} />,
         <LazyDialog key="protect_subtree" triggerEvents={["showProtectSubtreeDialog"]} loader={() => import("../widgets/dialogs/protect_subtree.js")} />,
+        <LazyDialog key="password_not_set" triggerEvents={["showPasswordNotSet"]} loader={() => import("../widgets/dialogs/password_not_set.js")} />,
         <LazyDialog key="revisions" triggerEvents={["showRevisions"]} loader={() => import("../widgets/dialogs/revisions.js")} />,
         <LazyDialog key="delete_notes" triggerEvents={["showDeleteNotesDialog"]} loader={() => import("../widgets/dialogs/delete_notes.js")} />,
         <LazyDialog key="print_preview" triggerEvents={["showPrintPreview"]} loader={() => import("../widgets/dialogs/print_preview.jsx")} />,

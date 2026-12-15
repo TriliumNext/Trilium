@@ -16,7 +16,7 @@ To protect or unprotect a whole subtree at once, right-click its top note in the
 
 ### Setting a password
 
-Protected notes need a password. If none is set yet, protecting a note, or opening a protected one, shows a dialog with a single button that leads to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Password & Auth_. There, _Change password_ sets the password that encrypts protected notes; the same page changes it later, resets it, and sets how long a protected session stays open.
+Protected notes need a password. If none is set yet, protecting a note or a subtree shows a dialog with a single button that leads to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Password & Auth_. There, _Change password_ sets the password that encrypts protected notes; the same page changes it later, resets it, and sets how long a protected session stays open.
 
 The Android app and the standalone build show the page too, with the password settings alone: these builds have no sign-in, so the sign-in method, two-factor authentication and the records of past sign-ins are not shown.
 

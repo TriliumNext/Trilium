@@ -128,8 +128,7 @@ describe("hidden_subtree (real DB)", () => {
             // The client's settings navigation reads these (isOptionPageVisibleOnPlatform); a rename
             // here would silently put the pages back rather than fail anywhere.
             expect(becca.notes._optionsEtapi?.isLabelTruthy("notInStandalone")).toBe(true);
-            // The password page is not among them: its password opens protected notes, which the
-            // standalone build keeps. It hides only its sign-in sections there.
+            // The password page protects notes in the standalone build too, so it stays listed.
             expect(becca.notes._optionsPassword?.isLabelTruthy("notInStandalone")).toBe(false);
             // Not a blanket mark: the pages that do apply everywhere carry nothing.
             expect(becca.notes._optionsAppearance?.isLabelTruthy("notInStandalone")).toBe(false);
