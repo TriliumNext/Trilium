@@ -1,3 +1,8 @@
+:where(:root) {
+    --calendar-day-range-background:
+        color-mix(in srgb, var(--calendar-color, var(--main-text-color)) 25%, transparent);
+}
+
 .calendar-dropdown-widget *,
 .calendar-dropdown-widget *:before,
 .calendar-dropdown-widget *:after {
@@ -147,7 +152,9 @@
     text-decoration: underline;
 }
 
-.calendar-dropdown-widget .calendar-date-active {
+.calendar-dropdown-widget .calendar-date-active,
+.calendar-dropdown-widget .calendar-date-range-start,
+.calendar-dropdown-widget .calendar-date-range-end {
     background-color: var(--active-item-background-color);
     color: var(--active-item-text-color);
 }
@@ -184,4 +191,32 @@
 
 .calendar-dropdown-widget .form-control {
     padding: 0;
+}
+
+.calendar-dropdown-widget {
+    .calendar-body .calendar-date-in-range {
+        background-image: linear-gradient(transparent 10%,
+            var(--calendar-day-range-background) 10% 90%, transparent 90%);
+    }
+
+    :is(.calendar-date-prev-month, .calendar-date-next-month) {
+        &.calendar-date-in-range,
+        &.calendar-date-active:is(.calendar-date-range-start, .calendar-date-range-end) {
+            opacity: 1;
+        }
+
+        &.calendar-date-in-range:not(:hover) > span {
+            opacity: 0.6;
+        }
+    }
+
+    .calendar-date-range-start:not(.calendar-date-active),
+    .calendar-date-range-end:not(.calendar-date-active) {
+        opacity: 0.5;
+    }
+
+    .calendar-date.calendar-date-disabled {
+        opacity: 0.3;
+        pointer-events: none;
+    }
 }

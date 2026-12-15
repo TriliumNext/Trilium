@@ -417,7 +417,9 @@ body .calendar-dropdown-widget .calendar-body a:hover {
     text-decoration: unset;
 }
 
-body .calendar-dropdown-widget .calendar-body a.calendar-date-active {
+body .calendar-dropdown-widget .calendar-body a.calendar-date-active,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-start,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-end {
     border-radius: 6px;
     background: var(--calendar-day-selected-background);
     color: var(--calendar-day-selected-color) !important;

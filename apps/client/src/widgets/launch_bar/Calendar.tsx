@@ -30,9 +30,13 @@ interface DateRangeInfo {
     dates: Dayjs[];
 }
 
+/** What a click on a day picks: a single day, or the start or the end of a range. */
+export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
+
 export interface CalendarArgs {
     date: Dayjs;
     todaysDate: Dayjs;
+    /** The day marked as picked in the `single` mode. */
     activeDate: Dayjs | null;
     onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>): void;
     onWeekClicked?: (week: string, e: TargetedMouseEvent<HTMLAnchorElement>) => void;
@@ -41,6 +45,12 @@ export interface CalendarArgs {
     markDayNotes?: boolean;
     /** The day that takes focus in the grid. When set, every other day is left out of the tab order. */
     focusDate?: Dayjs;
+    /** `single` by default. */
+    mode?: CalendarMode;
+    /** The first day of the range. The `rangeEnd` mode disables the days before it. */
+    startDate?: Dayjs | null;
+    /** The last day of the range. The `rangeStart` mode disables the days after it. */
+    endDate?: Dayjs | null;
 }
 
 export default function Calendar(args: CalendarArgs) {
@@ -75,23 +85,28 @@ export default function Calendar(args: CalendarArgs) {
 export interface MonthCalendarProps {
     /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
     month?: string;
-    /** The day marked as active, as `YYYY-MM-DD`. */
+    /** The day marked as active in the `single` mode, as `YYYY-MM-DD`. */
     activeDate?: string;
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
     /** Whether days that have a day note are underlined. On by default. */
     markDayNotes?: boolean;
+    /** `single` by default. */
+    mode?: CalendarMode;
+    /** The first day of the range, as `YYYY-MM-DD`. */
+    startDate?: string;
+    /** The last day of the range, as `YYYY-MM-DD`. */
+    endDate?: string;
 }
 
 /** The month grid with its styles, taking dates as strings, for scripts (`trilium:preact`). */
 export function MonthCalendar({
-    month, activeDate, onDateClicked, markDayNotes
+    month, activeDate, onDateClicked, markDayNotes, mode, startDate, endDate
 }: MonthCalendarProps) {
     const shownMonth = useMemo(() => {
         const date = dayjs(month);
         return (date.isValid() ? date : dayjs()).startOf("month");
     }, [ month ]);
-    const active = activeDate ? dayjs(activeDate) : null;
     // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
     const gridKey = markDayNotes === false ? "unmarked" : "marked";
 
@@ -101,9 +116,12 @@ export function MonthCalendar({
                 key={gridKey}
                 date={shownMonth}
                 todaysDate={dayjs()}
-                activeDate={active?.isValid() ? active : null}
+                activeDate={parseDay(activeDate)}
                 weekNotes={[]}
                 markDayNotes={markDayNotes}
+                mode={mode}
+                startDate={parseDay(startDate)}
+                endDate={parseDay(endDate)}
                 onDateClicked={(date) => onDateClicked?.(date)}
             />
         </div>
@@ -179,26 +197,68 @@ function NextMonthDays({ date, dates, ...args }: { date: Dayjs, dates: Dayjs[] }
     ));
 }
 
-function CalendarDay({ date, dateNotesForMonth, className, activeDate, todaysDate, focusDate, onDateClicked }: { date: Dayjs, dateNotesForMonth?: DateNotesForMonth, className?: string } & CalendarArgs) {
+function CalendarDay({
+    date, dateNotesForMonth, className, todaysDate, focusDate, onDateClicked, ...args
+}: { date: Dayjs, dateNotesForMonth?: DateNotesForMonth, className?: string } & CalendarArgs) {
     const dateString = date.local().format('YYYY-MM-DD');
     const dateNoteId = dateNotesForMonth?.[dateString];
+    const { isActive, isRangeStart, isRangeEnd, isInRange, isDisabled } = getDayState(date, args);
     return (
         <a
             className={clsx("calendar-date", className,
                 dateNoteId && "calendar-date-exists",
-                date.isSame(activeDate, "day") && "calendar-date-active",
+                isActive && "calendar-date-active",
+                isRangeStart && "calendar-date-range-start",
+                isRangeEnd && "calendar-date-range-end",
+                isInRange && "calendar-date-in-range",
+                isDisabled && "calendar-date-disabled",
                 date.isSame(todaysDate, "day") && "calendar-date-today"
             )}
+            aria-disabled={isDisabled || undefined}
             data-calendar-date={date.local().format("YYYY-MM-DD")}
-            data-href={dateNoteId && `#root/${dateNoteId}`}
+            data-href={dateNoteId && !isDisabled ? `#root/${dateNoteId}` : undefined}
             tabIndex={focusDate ? (date.isSame(focusDate, "day") ? 0 : -1) : undefined}
-            onClick={(e) => onDateClicked(dateString, e)}
+            onClick={(e) => {
+                if (!isDisabled) onDateClicked(dateString, e);
+            }}
         >
             <span>
                 {date.date()}
             </span>
         </a>
     );
+}
+
+type DayStateArgs = Pick<CalendarArgs, "mode" | "activeDate" | "startDate" | "endDate">;
+
+/** How `date` is marked. Only the range modes mark a range and disable days. */
+function getDayState(date: Dayjs, { mode, activeDate, startDate, endDate }: DayStateArgs) {
+    if (mode === "rangeStart" || mode === "rangeEnd") {
+        const isPickingStart = mode === "rangeStart";
+        // The other end of the range: the days past it cannot be picked.
+        const limit = isPickingStart ? endDate : startDate;
+        return {
+            isActive: isSameDay(date, isPickingStart ? startDate : endDate),
+            isRangeStart: isSameDay(date, startDate),
+            isRangeEnd: isSameDay(date, endDate),
+            isInRange: !!startDate && !!endDate
+                && date.isAfter(startDate, "day") && date.isBefore(endDate, "day"),
+            isDisabled: !!limit
+                && (isPickingStart ? date.isAfter(limit, "day") : date.isBefore(limit, "day"))
+        };
+    }
+
+    return {
+        isActive: isSameDay(date, activeDate),
+        isRangeStart: false,
+        isRangeEnd: false,
+        isInRange: false,
+        isDisabled: false
+    };
+}
+
+function isSameDay(date: Dayjs, other: Dayjs | null | undefined) {
+    return !!other && date.isSame(other, "day");
 }
 
 function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: { weekNumber: number, weekYear: number, weekNotes: string[] } & Pick<CalendarArgs, "date" | "onWeekClicked">) {
@@ -261,4 +321,10 @@ function getNextMonthDays(date: Dayjs, firstDayOfWeek: number): DateRangeInfo {
         }
     }
     return { weekNumbers: [], weekYears: [], dates };
+}
+
+/** `value` as a day, or `null` when it is missing or not a valid date. */
+function parseDay(value: string | undefined) {
+    const date = value ? dayjs(value) : null;
+    return date?.isValid() ? date : null;
 }

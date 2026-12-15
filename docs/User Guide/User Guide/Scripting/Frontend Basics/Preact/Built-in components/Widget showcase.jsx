@@ -155,6 +155,18 @@ function FormElements() {
 
 function DateElements() {
     const [ date, setDate ] = useState();
+    const [ rangeMode, setRangeMode ] = useState("rangeStart");
+    const [ startDate, setStartDate ] = useState();
+    const [ endDate, setEndDate ] = useState();
+
+    function onRangeDateClicked(clickedDate) {
+        if (rangeMode === "rangeStart") {
+            setStartDate(clickedDate);
+            setRangeMode("rangeEnd");
+        } else {
+            setEndDate(clickedDate);
+        }
+    }
 
     return (
         <>
@@ -165,6 +177,19 @@ function DateElements() {
                 </FormGroup>
                 <FormGroup name="date-picker" label="Date picker">
                     <DatePicker value={date} onChange={setDate} onClear={() => setDate(undefined)} />
+                </FormGroup>
+                <FormGroup name="date-range" label="Date range">
+                    <SegmentedChoice
+                        options={[
+                            { value: "rangeStart", label: "Start" },
+                            { value: "rangeEnd", label: "End" }
+                        ]}
+                        currentValue={rangeMode} onChange={setRangeMode}
+                    />
+                    <MonthCalendar
+                        mode={rangeMode} startDate={startDate} endDate={endDate}
+                        onDateClicked={onRangeDateClicked}
+                    />
                 </FormGroup>
             </div>
         </>

@@ -71,6 +71,79 @@ describe("MonthCalendar", () => {
             "special-notes/notes-for-month/2027-01"
         ]);
     });
+
+    describe("in a range mode", () => {
+        it("picks the start, marking the range and disabling the days after its end", async () => {
+            vi.spyOn(server, "get").mockImplementation((url: string) => Promise.resolve(
+                url.endsWith("/2026-10") ? { "2026-10-05": "before", "2026-10-25": "after" } : {}
+            ) as never);
+            const onDateClicked = vi.fn();
+            renderCalendar({
+                month: "2026-10", mode: "rangeStart", startDate: "2026-10-14",
+                endDate: "2026-10-20", activeDate: "2026-10-02", onDateClicked
+            });
+
+            expect(marks("2026-10-14")).toEqual([ "active", "range-start" ]);
+            expect(marks("2026-10-15")).toEqual([ "in-range" ]);
+            expect(marks("2026-10-19")).toEqual([ "in-range" ]);
+            expect(marks("2026-10-20")).toEqual([ "range-end" ]);
+            expect(marks("2026-10-21")).toEqual([ "disabled" ]);
+            expect(marks("2026-11-01")).toEqual([ "disabled" ]);
+            expect(marks("2026-10-13")).toEqual([]);
+            expect(marks("2026-10-02")).toEqual([]);
+            expect(day("2026-10-21")?.getAttribute("aria-disabled")).toBe("true");
+            expect(day("2026-10-20")?.hasAttribute("aria-disabled")).toBe(false);
+
+            act(() => day("2026-10-21")?.click());
+            act(() => day("2026-10-13")?.click());
+            expect(onDateClicked.mock.calls).toEqual([ [ "2026-10-13" ] ]);
+
+            // A disabled day keeps its day note mark, but is no link to the note.
+            await vi.waitFor(() => {
+                expect(day("2026-10-05")?.getAttribute("data-href")).toBe("#root/before");
+            });
+            expect(day("2026-10-25")?.classList.contains("calendar-date-exists")).toBe(true);
+            expect(day("2026-10-25")?.hasAttribute("data-href")).toBe(false);
+        });
+
+        it("picks the end, disabling the days before the start", () => {
+            vi.spyOn(server, "get").mockResolvedValue({} as never);
+            renderCalendar({
+                month: "2026-10", mode: "rangeEnd", startDate: "2026-10-14", endDate: "2026-10-20"
+            });
+
+            expect(marks("2026-10-20")).toEqual([ "active", "range-end" ]);
+            expect(marks("2026-10-14")).toEqual([ "range-start" ]);
+            expect(marks("2026-10-17")).toEqual([ "in-range" ]);
+            expect(marks("2026-10-13")).toEqual([ "disabled" ]);
+            expect(marks("2026-09-28")).toEqual([ "disabled" ]);
+            expect(marks("2026-10-21")).toEqual([]);
+        });
+
+        it("marks no range until both ends are set, and none in the single mode", () => {
+            vi.spyOn(server, "get").mockResolvedValue({} as never);
+
+            renderCalendar({ month: "2026-10", mode: "rangeStart", startDate: "2026-10-14" });
+            expect(marks("2026-10-14")).toEqual([ "active", "range-start" ]);
+            expect(host.querySelectorAll(".calendar-date-in-range, .calendar-date-disabled"))
+                .toHaveLength(0);
+
+            renderCalendar({ month: "2026-10", mode: "rangeEnd", startDate: "2026-10-14" });
+            expect(marks("2026-10-14")).toEqual([ "range-start" ]);
+            expect(marks("2026-10-13")).toEqual([ "disabled" ]);
+            expect(host.querySelectorAll(".calendar-date-active, .calendar-date-in-range"))
+                .toHaveLength(0);
+
+            renderCalendar({
+                month: "2026-10", startDate: "2026-10-14", endDate: "2026-10-20",
+                activeDate: "2026-10-05"
+            });
+            expect(marks("2026-10-05")).toEqual([ "active" ]);
+            expect(host.querySelectorAll(
+                ".calendar-date-range-start, .calendar-date-range-end, .calendar-date-in-range, "
+                + ".calendar-date-disabled")).toHaveLength(0);
+        });
+    });
 });
 
 function renderCalendar(props: MonthCalendarProps) {
@@ -79,4 +152,14 @@ function renderCalendar(props: MonthCalendarProps) {
 
 function day(date: string) {
     return host.querySelector<HTMLAnchorElement>(`[data-calendar-date="${date}"]`);
+}
+
+/** The classes `date` gets from the picked day and the range, without `calendar-date-`. */
+function marks(date: string) {
+    const element = day(date);
+    if (!element) throw new Error(`The grid has no day ${date}.`);
+    return [ ...element.classList ]
+        .filter((name) => /^calendar-date-(active|range-\w+|in-range|disabled)$/.test(name))
+        .map((name) => name.slice("calendar-date-".length))
+        .sort();
 }

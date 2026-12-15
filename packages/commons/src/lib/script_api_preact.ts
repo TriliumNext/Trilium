@@ -367,12 +367,22 @@ export declare const Modal: FunctionComponent<ModalProps>;
 interface MonthCalendarProps {
     /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
     month?: string;
-    /** The day marked as active, as `YYYY-MM-DD`. */
+    /** The day marked as active in the `single` mode, as `YYYY-MM-DD`. */
     activeDate?: string;
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
     /** Whether days that have a day note are underlined. On by default. */
     markDayNotes?: boolean;
+    /**
+     * What a click picks: a single day (`single`, the default), or the start (`rangeStart`) or the
+     * end (`rangeEnd`) of the range from `startDate` to `endDate`. In a range mode, the days that
+     * would put the start after the end are disabled.
+     */
+    mode?: "single" | "rangeStart" | "rangeEnd";
+    /** The first day of the range, as `YYYY-MM-DD`. */
+    startDate?: string;
+    /** The last day of the range, as `YYYY-MM-DD`. */
+    endDate?: string;
 }
 /**
  * The month grid of the calendar launcher, with week numbers and the days of the adjacent months.
