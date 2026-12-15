@@ -254,10 +254,27 @@
       "custom_rule": "ルール",
       "custom_hint": "上記のフィールドでは指定できない追加条件を含む iCalendar の繰り返しルール（RRULE）です。これをクリアすると、繰り返し設定が解除されます。",
       "count_years": "タイトルに経過年数を表示",
-      "count_years_locked": "このイベントには、すでにタイトルテンプレートが設定されています。ノートで設定されているか、ノートから継承されています。変更する場合は、ノートの属性で行ってください。"
+      "count_years_locked": "このイベントには、すでにタイトルテンプレートが設定されています。ノートで設定されているか、ノートから継承されています。変更する場合は、ノートの属性で行ってください。",
+      "skipped_dates": "スキップした日付",
+      "restore_occurrence": "この回の予定を復元"
     },
     "expand_details": "イベントを最大化してウィンドウ全体に表示",
-    "restore_details": "イベントをカレンダー上の元の位置の横に戻す"
+    "restore_details": "イベントをカレンダー上の元の位置の横に戻す",
+    "occurrence": {
+      "title": "各回の予定",
+      "date": "{{date}} の予定",
+      "series_hint": "日付、時刻、および繰り返しの変更は、各回の予定すべてに適用されます。"
+    },
+    "reminders": {
+      "title": "リマインダー",
+      "remind": "通知",
+      "remind_at_end": "終了時に通知",
+      "more_options": "その他のオプション",
+      "no_end_hint": "この予定には終了日時がありません。先に終了日または終了時刻を設定してください。",
+      "off_elsewhere_hint": "このリマインダーは、カレンダーなどから予定が継承したラベルによって無効になっています。",
+      "inherited_hint": "この時刻は、カレンダーなどから予定が継承したラベルによって設定されています。",
+      "several_hint": "この予定には複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+    }
   },
   "note_icon": {
     "change_note_icon": "ノートアイコンの変更",
@@ -1745,7 +1762,8 @@
     "always_light": "ダークテーマでもノートの内容を明るい色で表示し、ウィンドウのその他の部分はダークのまま維持します。キャンバスノート、スプレッドシートノート、手書きノートに適用されます。",
     "reminder_notify_before_start": "開始通知のタイミング: 開始時刻ちょうどなら <code>on</code>、事前通知なら <code>1d</code> や <code>1h30m</code> のように時間を指定、通知しない場合は <code>off</code>。この名前のラベルを追加するごとに通知が1 件追加されます。",
     "reminder_notify_before_end": "予定の終了通知の追加: 終了時刻ちょうどなら <code>on</code>、事前通知なら <code>10m</code> のように指定します。<code>off</code> にすると、ノートが継承している通知を無効にします。",
-    "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。"
+    "reminder_priority": "リマインダーの重要度: <code>low</code> (低)、<code>medium</code> (中)、または <code>high</code> (高) で指定します。指定がない場合、優先度は <code>medium</code> になります。",
+    "recurrence_exception": "繰り返し予定をスキップする日付（例: <code>2026-12-25</code>）。スキップする日付ごとに 1 つのラベルを追加します。リマインダーもその日はスキップされます。"
   },
   "link_context_menu": {
     "open_note_in_popup": "クイック編集",
@@ -1845,7 +1863,8 @@
     "back-to-tree": "ノートツリー",
     "display-density": "表示密度",
     "display-density-relaxed": "ゆったり",
-    "display-density-dense": "コンパクト"
+    "display-density-dense": "コンパクト",
+    "reminder-indicator-tooltip": "リマインダーは {{time}} に設定されています。"
   },
   "bulk_actions": {
     "bulk_actions": "一括操作",
@@ -2742,7 +2761,11 @@
     "vector_auto": "Vector (自動)",
     "max-nesting-depth-description": "コレクションの子要素から何階層下まで表示するかを指定: 0 は子要素のみを表示し、1 はその子要素のさらに下の階層まで表示され、空欄にすると、すべての階層が表示されます。",
     "hide-routine-events": "定期的な予定を非表示",
-    "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。"
+    "hide-routine-events-help": "週に {{days}} 日以上繰り返される予定を、月、年、リスト、の各表示から非表示にします。日、および、週 の表示では、引き続きこれらの予定が表示されます。",
+    "remind-for": "通知のタイミング",
+    "remind-for-start": "予定の開始時",
+    "remind-for-end": "予定の終了時",
+    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによって無効になっています。"
   },
   "call_to_action": {
     "next_theme_title": "新しいTriliumテーマをお試しください",
@@ -2952,7 +2975,10 @@
     "event_attributes": "イベントの属性",
     "event_attributes_hint": "イベントに表示する属性と、その表示順序を選択します。新しい属性は、有効にするまで非表示になっています。",
     "event_attributes_overridden": "このカレンダーには calendar:displayedAttributes ラベルが設定されているため、ここで選択した属性ではなく、そのラベルにリストされている属性がイベントに表示されます。",
-    "properties-title": "カレンダーのプロパティ"
+    "properties-title": "カレンダーのプロパティ",
+    "skip_occurrence": "この回をスキップ",
+    "split_series": "ここから繰り返し予定を分割",
+    "remove_series_from_calendar": "カレンダーから繰り返し予定を削除..."
   },
   "read-only-info": {
     "edit-note": "ノートを編集"
@@ -6203,9 +6229,45 @@
     "read_only": "データベースが読み取り専用のため、リマインダーを操作できません。",
     "not_ready": "Trilium の準備がまだ完了していません。しばらくしてからもう一度お試しください。",
     "answer_failed": "リマインダーに応答できませんでした。",
-    "date_unwritable": "このリマインダーはこの日時に移動できません。別の日時を入力してください。"
+    "date_unwritable": "このリマインダーはこの日時に移動できません。別の日時を入力してください。",
+    "start_lead_time": "通知時刻",
+    "end_lead_time": "終了時の通知時刻",
+    "at_start": "開始時刻",
+    "at_end": "終了時刻",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} 分前",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} 時間前",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} 日前",
+    "custom": "カスタム",
+    "several": "複数回",
+    "remind_before": "事前に通知",
+    "custom_unit": "単位",
+    "unit_minutes": "分",
+    "unit_hours": "時間",
+    "unit_days": "日",
+    "priority_high": "高",
+    "priority_medium": "中",
+    "priority_low": "低",
+    "track_progress": "進行状況を追跡",
+    "request_reschedule": "予定変更をリクエスト",
+    "priority": "優先度"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
+  },
+  "reminder_default_options": {
+    "title": "リマインダーのデフォルト設定",
+    "title_prefix": "通知タイトルの接頭辞",
+    "remind_at_start": "予定の開始時に通知",
+    "remind_at_end": "予定の終了時に通知",
+    "notify": "通知",
+    "snooze": "スヌーズ間隔",
+    "snooze_default": "デフォルト",
+    "snooze_for": "スヌーズ間隔",
+    "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによって無効になっています。",
+    "inherited_hint": "この時刻は、コレクションが継承したラベルによって設定されています。",
+    "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
   }
 }
