@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
+import options from "../../../services/options";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
@@ -151,6 +152,22 @@ describe("RemindersDialog", () => {
         expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(6);
         expect(puts).toEqual([]);
     });
+
+    it("turns the hands of the alarm clock to the start, or to the time of a whole day",
+        async () => {
+            options.set("reminderAllDayTime", "07:30");
+            const note = buildNote({
+                title: "Errands", "#reminder": [ "2099-01-01 15:45 | Tea", "2099-01-02 | Day" ]
+            });
+            const container = await open(note);
+            // The hour hand, then the minute hand.
+            const hands = [ ...container.querySelectorAll(".reminder-list-icon") ].map((icon) =>
+                [ ...icon.querySelectorAll("rect") ].map((hand) => hand.getAttribute("transform")));
+            expect(hands).toEqual([
+                [ "rotate(112.5 12 13)", "rotate(270 12 13)" ],
+                [ "rotate(225 12 13)", "rotate(180 12 13)" ]
+            ]);
+        });
 
     it("offers to add a reminder, not another one, in an empty list", () => {
         const container = renderInto(

@@ -7,14 +7,17 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     getDateParts,
-    MINUTES_PER_DAY
+    MINUTES_PER_DAY,
+    parseLocalTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import clsx from "clsx";
 
 import { t } from "../../../services/i18n";
+import options from "../../../services/options";
 import { formatDateTime } from "../../../utils/formatters";
 import { describeRecurrence } from "../../collections/calendar/RecurrenceEditor";
 import ActionButton from "../../react/ActionButton";
+import AlarmClockIcon from "../../react/AlarmClockIcon";
 import { Badge } from "../../react/Badge";
 import { Card, CardSection, ItemCreationRow } from "../../react/Card";
 import Icon from "../../react/Icon";
@@ -23,6 +26,7 @@ import {
     isDraftOff,
     type ItemAnswer,
     readOccurrenceFacts,
+    type ReminderFormDraft,
     type ReminderItem,
     toEventDates
 } from "./reminder_items";
@@ -92,11 +96,15 @@ function ReminderRow({ item, answer, now, isBusy, onEdit, onDelete }: ReminderRo
     return (
         <CardSection className={clsx("reminder-list-item", isOff && "is-off")}>
             <div className="reminder-list-text">
-                <Icon
-                    className="reminder-list-icon"
-                    icon={getItemIcon(item, isOff)}
-                    title={isOff ? t("reminder_dialog.notifications_off") : undefined}
-                />
+                {draft && !isOff && !item.isLonghand ? (
+                    <AlarmClockIcon className="reminder-list-icon" time={getClockTime(draft)} />
+                ) : (
+                    <Icon
+                        className="reminder-list-icon"
+                        icon={getItemIcon(item, isOff)}
+                        title={isOff ? t("reminder_dialog.notifications_off") : undefined}
+                    />
+                )}
                 <div className="reminder-list-when">
                     <span className="reminder-list-dates">{dates}</span>
                     {!draft && (
@@ -161,15 +169,20 @@ function AnswerBadge({ answer }: { answer: ItemAnswer }) {
     );
 }
 
-/** The icon of a reminder: a struck alarm while it notifies nothing, a calendar for a longhand. */
+/** The start time of a reminder, or the time of the reminders of a whole day. */
+function getClockTime(draft: ReminderFormDraft) {
+    return parseLocalTime(draft.startTime || options.get("reminderAllDayTime")) ?? 0;
+}
+
+/**
+ * The icon of a reminder that shows no clock: an error for a label that does not read, a struck
+ * alarm while it notifies nothing, a calendar for a longhand.
+ */
 function getItemIcon(item: ReminderItem, isOff: boolean) {
     if (!item.draft) {
         return "bx bx-error-circle";
     }
-    if (isOff) {
-        return "bx bx-alarm-off";
-    }
-    return item.isLonghand ? "bx bx-calendar-event" : "bx bx-alarm";
+    return isOff ? "bx bx-alarm-off" : "bx bx-calendar-event";
 }
 
 /**
