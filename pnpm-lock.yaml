@@ -623,8 +623,8 @@ importers:
   apps/server:
     dependencies:
       '@agentclientprotocol/codex-acp':
-        specifier: 2.13.0
-        version: 2.13.0
+        specifier: 2.14.1
+        version: 2.14.1
       '@ai-sdk/anthropic':
         specifier: 4.0.118
         version: 4.0.118(zod@4.6.7)
@@ -1604,12 +1604,12 @@ packages:
   '@actions/io@3.0.2':
     resolution: {integrity: sha512-nRBchcMM+QK1pdjO7/idu86rbJI5YHUKCvKs0KxnSYbVe3F51UfGxuZX4Qy/fWlp6l7gWFwIkrOzN+oUK03kfw==}
 
-  '@agentclientprotocol/codex-acp@2.13.0':
-    resolution: {integrity: sha512-qOQd2/H2o7vILcjkSome6njdXgBym5wg8csZCucDuPzgyuy4zkLpuGjrgM+XvpkLEt7zEizXg8bMKOhXhsV4ZQ==}
+  '@agentclientprotocol/codex-acp@2.14.1':
+    resolution: {integrity: sha512-EMERhUTjDFSj1w/yt5f/dp3uSri+cn0qmrPpGE0ez5dDjdmDUouqGYKDJBcWwAcD1NXJ0CG4wspCilLct+hxuw==}
     hasBin: true
 
-  '@agentclientprotocol/sdk@2.12.1':
-    resolution: {integrity: sha512-STHv/LxeTJaJyZkEsz0HxMxNY3Vmqflh4IZiJcmn/1XdzVRtV8Mte5AKbyNycK4eNav8/B20ThkzVxi2E8jmEg==}
+  '@agentclientprotocol/sdk@2.14.0':
+    resolution: {integrity: sha512-gIfxCVWL2utf8I84YBmQZN69QodUSrgAyaU2rWyd2eNQ+ZXQbue/hPGIAPye4x3zJ4RwAjJpe9qdaRg59xhjyg==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: 4.6.7
@@ -11577,9 +11577,9 @@ snapshots:
 
   '@actions/io@3.0.2': {}
 
-  '@agentclientprotocol/codex-acp@2.13.0':
+  '@agentclientprotocol/codex-acp@2.14.1':
     dependencies:
-      '@agentclientprotocol/sdk': 2.12.1(zod@4.6.7)
+      '@agentclientprotocol/sdk': 2.14.0(zod@4.6.7)
       cross-spawn: 7.0.6
       diff: 9.0.0
       open: 11.0.4
@@ -11588,7 +11588,7 @@ snapshots:
     transitivePeerDependencies:
       - '@modelcontextprotocol/server'
 
-  '@agentclientprotocol/sdk@2.12.1(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.14.0(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
 
