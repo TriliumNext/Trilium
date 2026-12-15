@@ -14,9 +14,10 @@ import type {
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
-    ReminderNextTimes,
+    ReminderNoteAnswer,
     ReminderPromptInfo,
-    ReminderRemoveResponse
+    ReminderRemoveResponse,
+    ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 
 import type { Request } from "../../http_interface";
@@ -35,7 +36,8 @@ import {
     getDefaultSnooze,
     isReminderCardId,
     readCard,
-    readNextReminderTimes,
+    readNoteAnswers,
+    readReminderStatuses,
     ReminderAnswerError,
     rescheduleReminder,
     snoozeCard,
@@ -144,6 +146,11 @@ function getNoteReminders(req: Request<{ noteId: string }>) {
     return runMethod((): ReminderInfo[] => listReminders(req.params.noteId));
 }
 
+/** The answers that count now for the notifications of the note's reminders. */
+function getNoteAnswers(req: Request<{ noteId: string }>) {
+    return runMethod((): ReminderNoteAnswer[] => readNoteAnswers(req.params.noteId));
+}
+
 /** `{ definition }`: `removeReminder()` of a frontend script. */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
@@ -152,18 +159,22 @@ function remove(req: Request) {
     });
 }
 
-/** `{ noteIds }`: the next time at which a reminder of each note notifies. */
-function getNextTimes(req: Request) {
-    return runMethod((): ReminderNextTimes => {
+/** `{ noteIds }`: the status of each note's reminders, for the reminder icon of the tree. */
+function getStatuses(req: Request) {
+    return runMethod((): ReminderStatuses => {
         const { noteIds } = (req.body ?? {}) as { noteIds?: unknown };
         if (!Array.isArray(noteIds) || !noteIds.every((noteId) => typeof noteId === "string")) {
             throw new ReminderApiError("invalid-input");
         }
-        const times: ReminderNextTimes = {};
-        for (const [ noteId, timeMs ] of readNextReminderTimes(noteIds)) {
-            times[noteId] = formatUtcDateTime(timeMs);
+        const statuses: ReminderStatuses = {};
+        for (const [ noteId, { status, timeMs, untilMs } ] of readReminderStatuses(noteIds)) {
+            statuses[noteId] = {
+                status,
+                time: formatUtcDateTime(timeMs),
+                ...(untilMs === null ? {} : { until: formatUtcDateTime(untilMs) })
+            };
         }
-        return times;
+        return statuses;
     });
 }
 
@@ -234,6 +245,7 @@ export default {
     create,
     search,
     getNoteReminders,
+    getNoteAnswers,
     remove,
-    getNextTimes
+    getStatuses
 };

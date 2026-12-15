@@ -171,6 +171,60 @@ describe("a reminder that comes due", () => {
     });
 });
 
+describe("the message of a changed status", () => {
+    it("names the notes whose cards a read wrote, and whose reminders came due", () => {
+        const dueNow = createNote("Now", "2026-12-14 08:00");
+        const later = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        expect(statusChanges()).toEqual([ [ dueNow.noteId ] ]);
+
+        moveTo(DUE);
+        expect(cardsOf(later)).toHaveLength(1);
+        expect(statusChanges()).toEqual([ [ dueNow.noteId ], [ later.noteId ] ]);
+    });
+
+    it("names a note whose snooze ended, and none at the read after the answer", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        getContext().init(() => getSql().transactional(() => snoozeCard(
+            toCardRef(card.id, card.raisedAt), { duration: "10m" },
+            { nowMs: DUE, source: "user", notifications: notificationService })));
+        sent.length = 0;
+        settle();
+        expect(statusChanges()).toEqual([]);
+
+        moveTo(DUE + 10 * MINUTE);
+        expect(statusChanges()).toEqual([ [ note.noteId ] ]);
+    });
+
+    it("names a note whose reminder came due while the category is off, which raises nothing",
+        () => {
+            isCategoryOff = true;
+            const note = createNote("Dentist", "2026-12-14 09:00");
+            start();
+            moveTo(DUE);
+            expect(cardsOf(note)).toEqual([]);
+            expect(statusChanges()).toEqual([ [ note.noteId ] ]);
+        });
+
+    it("names the notes that came due at the horizon, which the limit dropped", () => {
+        isCategoryOff = true;
+        const tied = [ 0, 1, 2 ].map((index) => createNote(`Tied ${index}`, "2026-12-14 09:00"));
+        restart(2);
+        expect(service.getCandidateCount()).toBe(0);
+
+        moveTo(DUE - REFILL_LEAD_MS);
+        expect(statusChanges()).toEqual([]);
+        moveTo(DUE);
+        expect(statusChanges().map((noteIds) => [ ...noteIds ].sort()))
+            .toEqual([ tied.map(({ noteId }) => noteId).sort() ]);
+        moveTo(DUE + CHECK_INTERVAL_MS);
+        expect(statusChanges()).toHaveLength(1);
+    });
+});
+
 describe("the read at a start", () => {
     it("finds the notes that take a #reminder through an inherited relation or the hidden root",
         () => {
@@ -1477,6 +1531,12 @@ function alerts() {
 
 function summaries() {
     return sent.flatMap((message) => message.type === "reminder-summary" ? [ message ] : []);
+}
+
+/** The notes of each message of a changed status, in their order. */
+function statusChanges() {
+    return sent.flatMap((message) =>
+        message.type === "reminder-status-changed" ? [ message.noteIds ] : []);
 }
 
 /**

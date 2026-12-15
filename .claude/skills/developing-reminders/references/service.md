@@ -47,6 +47,7 @@ entity goes stale.
 | `found` | of each note, the IDs and keys of the reminders that its last read found with a card, or with a state of a reminder that is not over |
 | `vouched` | the generations that the service vouches for |
 | `marked`, `pending` | notes to read, with the strongest reason; notes to read in the next slice |
+| `changedNotes` | the notes whose reminder status the slice can have changed; `finishSlice()` sends and empties it |
 | `deferred` | notes waiting for a sync, the first sync, the category, or a retry |
 | `paced` | notes whose writes wait for the pace, by due time |
 | `limits` (`ReminderLimits`) | slots, reminders parked at the cap or at the store's limit, the pace |
@@ -97,8 +98,13 @@ A tick (`onTimer()`) runs inside `cls.init()`:
    computer slept or the clock was set, and the tick runs `wake()` first.
 2. `runSlice()` gathers what is due (`gatherDue()`), then reads pending notes, one walk pass for
    the slice, until 15 ms of work are used (`SLICE_MS`).
-3. `finishSlice()` writes `reminderHeldSince` when it changed, raises or dismisses the cap notice,
-   and logs a build that ended.
+3. `finishSlice()` sends `reminder-status-changed` to the clients with the notes of the slice
+   whose reminder came due (a candidate taken from the queue, raised or not) or whose commit
+   wrote, writes `reminderHeldSince` when it changed, raises or dismisses the cap notice, and logs
+   a build that ended. A read of every note also sends the notes whose current occurrence came due
+   at or after the horizon that the read began with (`BuildStats.horizonMs`): the limit kept them
+   out of the queue, so no `takeDue()` sent them. The message is not logged
+   (`UNLOGGED_MESSAGE_TYPES`).
 4. The timer is armed again: at once when notes are left, else for the earliest work.
 
 `runDue()` runs everything that is due without the timer, slice after slice. The harness and the
@@ -109,7 +115,9 @@ specs call it.
 - **A candidate** is a reminder with a due time ahead, by notification ID (`CandidateQueue`).
   The queue keeps at most 500 (`CANDIDATE_LIMIT`): past the limit it keeps the earliest three
   quarters and moves its horizon back to the first wake it dropped. A candidate at or after the
-  horizon is not kept.
+  horizon is not kept: when three quarters of the limit share the earliest wake, the horizon is
+  that wake and the queue keeps none of them, so the refill at the horizon reads them as they come
+  due.
 - **A refill** reads every note again ten minutes before the horizon (`REFILL_LEAD_MS`), at least
   ten minutes after the last such read, and at the horizon at the latest.
 - **The full check** reads every note that can have reminders every six hours

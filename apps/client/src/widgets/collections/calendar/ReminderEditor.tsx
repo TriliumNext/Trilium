@@ -290,7 +290,7 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
 }
 
 /** The tooltip of an edge: why it can't be switched on, or why its time can't change. */
-function getEdgeHint(reminder: EdgeReminder, isBlocked: boolean) {
+export function getEdgeHint(reminder: EdgeReminder, isBlocked: boolean) {
     if (isBlocked) {
         return reminder.blocker === "no-end"
             ? t("calendar.reminders.no_end_hint")

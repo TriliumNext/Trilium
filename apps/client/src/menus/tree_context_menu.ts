@@ -321,6 +321,13 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
         { kind: "separator" },
 
         {
+            title: t("reminder_dialog.set_reminder"),
+            uiIcon: "bx bx-alarm",
+            enabled: noSelectedNotes && notOptionsOrHelp,
+            handler: () => appContext.triggerCommand("showReminderDialog", { noteId: note.noteId })
+        },
+
+        {
             title: t("tree-context-menu.search-in-subtree"),
             command: "searchInSubtree",
             keyboardShortcut: "searchInSubtree",

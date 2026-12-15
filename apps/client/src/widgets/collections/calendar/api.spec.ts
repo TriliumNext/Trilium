@@ -11,7 +11,7 @@ import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
     canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
-    skipOccurrence, splitSeries, writeEventReminder
+    skipOccurrence, splitSeries, writeEventRecurrence, writeEventReminder
 } from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
@@ -96,6 +96,29 @@ describe("changeEvent", () => {
             [ "endDate", null ],
             [ "startTime", "" ],
             [ "endTime", "" ]
+        ]);
+    });
+});
+
+describe("writeEventRecurrence", () => {
+    beforeEach(() => vi.mocked(setAttribute).mockClear());
+
+    it("writes the rule under its renamed name, and clears a rule that the note inherits", async () => {
+        const template = buildNote({
+            title: "Meeting", "#calendar:recurrence": "repeats", "#repeats": "RRULE:FREQ=DAILY"
+        });
+        const note = buildNote({
+            title: "Standup", "#recurrence": "RRULE:FREQ=WEEKLY", "~template": template.noteId
+        });
+
+        await writeEventRecurrence(note, "RRULE:FREQ=MONTHLY");
+        await writeEventRecurrence(note, null);
+
+        // A label that the note does not own cannot be removed from it.
+        expect(writtenLabels()).toEqual([
+            [ "repeats", "RRULE:FREQ=MONTHLY" ],
+            [ "repeats", "" ],
+            [ "recurrence", null ]
         ]);
     });
 });
