@@ -1436,8 +1436,8 @@ importers:
   packages/splitjs:
     devDependencies:
       '@rollup/plugin-buble':
-        specifier: 1.0.3
-        version: 1.0.3
+        specifier: 1.1.0
+        version: 1.1.0
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
@@ -4522,8 +4522,8 @@ packages:
   '@rolldown/pluginutils@1.0.1':
     resolution: {integrity: sha512-2j9bGt5Jh8hj+vPtgzPtl72j0yRxHAyumoo6TNfAjsLB04UtpSvPbPcDcBMxz7n+9CYB0c1GxQFxYRg2jimqGw==}
 
-  '@rollup/plugin-buble@1.0.3':
-    resolution: {integrity: sha512-QYD9BKkJoof0FdCFeSYYhF6/Y8e0Mnf+098xGgmWOFJ4UPHlWujjqOYeVwEm2hJPOmlR5k7HPUdAjqtOWhN64Q==}
+  '@rollup/plugin-buble@1.1.0':
+    resolution: {integrity: sha512-dPQ1MbolH2Pv2T7Qqftlpsv+EfNqdyyGl0jKhh99+HAXB7N6K/FjAcq3PvK6ilgsum8DeIAG87c136l0qOBlmw==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       rollup: '>=4.59.0'
@@ -4537,6 +4537,15 @@ packages:
 
   '@rollup/pluginutils@5.4.0':
     resolution: {integrity: sha512-MfPp06CjRLfXQ3wY0R8vJDYBy/MvVcc9OulEfR0B8Iv9ko+GCNaRZ+EpJYFl27LhKsZK0o420sYCRHCjfCgeUg==}
+    engines: {node: '>=14.0.0'}
+    peerDependencies:
+      rollup: '>=4.59.0'
+    peerDependenciesMeta:
+      rollup:
+        optional: true
+
+  '@rollup/pluginutils@5.6.1':
+    resolution: {integrity: sha512-UlITTvTz384lAedpWucinI8jncqZ8tTf4CqupMVwu5NAoLYkugx4qQuw6WhST2gYKjg5UKiklmg32imWF2bX8Q==}
     engines: {node: '>=14.0.0'}
     peerDependencies:
       rollup: '>=4.59.0'
@@ -15443,9 +15452,9 @@ snapshots:
 
   '@rolldown/pluginutils@1.0.1': {}
 
-  '@rollup/plugin-buble@1.0.3':
+  '@rollup/plugin-buble@1.1.0':
     dependencies:
-      '@rollup/pluginutils': 5.4.0
+      '@rollup/pluginutils': 5.6.1
       '@types/buble': 0.19.2
       buble: 0.20.0
 
@@ -15455,6 +15464,12 @@ snapshots:
       picomatch: 4.0.7
 
   '@rollup/pluginutils@5.4.0':
+    dependencies:
+      '@types/estree': 1.0.9
+      estree-walker: 2.0.2
+      picomatch: 4.0.7
+
+  '@rollup/pluginutils@5.6.1':
     dependencies:
       '@types/estree': 1.0.9
       estree-walker: 2.0.2
