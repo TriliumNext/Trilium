@@ -134,7 +134,7 @@ export function MonthCalendar({
     const gridKey = markDayNotes === false ? "unmarked" : "marked";
 
     return (
-        <div className="calendar-dropdown-widget">
+        <div className="calendar-dropdown-widget no-link-navigation">
             <Calendar
                 key={gridKey}
                 date={shownMonth}

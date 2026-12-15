@@ -47,6 +47,12 @@ describe("MonthCalendar", () => {
 
         act(() => day("2026-10-20")?.click());
         expect(onDateClicked).toHaveBeenCalledWith("2026-10-20");
+
+        // `goToLink()` skips `.no-link-navigation`, so picking a day note does not open it.
+        expect(day("2026-10-05")?.getAttribute("data-href")).toBe("#root/dayNote");
+        expect(day("2026-10-05")?.closest(".no-link-navigation")).not.toBeNull();
+        act(() => day("2026-10-05")?.click());
+        expect(onDateClicked).toHaveBeenLastCalledWith("2026-10-05");
     });
 
     it("falls back to this month and refetches day notes only for a new month or marking", () => {
