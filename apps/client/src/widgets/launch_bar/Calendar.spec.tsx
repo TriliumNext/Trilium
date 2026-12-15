@@ -2,9 +2,10 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
-import { MonthCalendar, type MonthCalendarProps } from "./Calendar";
+import Calendar, { MonthCalendar, type MonthCalendarProps } from "./Calendar";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
@@ -144,10 +145,270 @@ describe("MonthCalendar", () => {
                 + ".calendar-date-disabled")).toHaveLength(0);
         });
     });
+
+    describe("from the keyboard", () => {
+        it("moves by day and week, and shows the adjacent month only past the grid", () => {
+            const onMonthChanged = vi.fn();
+            renderCalendar({
+                month: "2026-10", activeDate: "2026-10-14", markDayNotes: false, onMonthChanged
+            });
+            expect(tabStops()).toEqual([ "2026-10-14" ]);
+            // A menu or a panel around the grid leaves these keys to it.
+            expect(host.querySelector<HTMLElement>(".calendar-body")?.dataset.menuKeys)
+                .toBe("ArrowUp ArrowDown");
+            day("2026-10-14")?.focus();
+
+            press("ArrowRight");
+            expect(position()).toEqual([ "2026-10-15", "2026-10" ]);
+            press("ArrowUp");
+            press("ArrowUp");
+            expect(position()).toEqual([ "2026-10-01", "2026-10" ]);
+            // The row continues onto the days of September in the grid.
+            press("ArrowLeft");
+            press("ArrowLeft");
+            press("ArrowLeft");
+            expect(position()).toEqual([ "2026-09-28", "2026-10" ]);
+            expect(tabStops()).toEqual([ "2026-09-28" ]);
+            expect(onMonthChanged).not.toHaveBeenCalled();
+
+            press("ArrowLeft");
+            expect(position()).toEqual([ "2026-09-27", "2026-09" ]);
+            press("ArrowDown");
+            expect(position()).toEqual([ "2026-10-04", "2026-09" ]);
+            press("ArrowDown");
+            expect(position()).toEqual([ "2026-10-11", "2026-10" ]);
+            press("ArrowDown");
+            press("ArrowDown");
+            press("ArrowDown");
+            expect(position()).toEqual([ "2026-11-01", "2026-10" ]);
+            press("ArrowRight");
+            expect(position()).toEqual([ "2026-11-02", "2026-11" ]);
+            press("ArrowUp");
+            expect(position()).toEqual([ "2026-10-26", "2026-11" ]);
+            press("ArrowUp");
+            expect(position()).toEqual([ "2026-10-19", "2026-10" ]);
+            expect(onMonthChanged.mock.calls).toEqual([
+                [ "2026-09" ], [ "2026-10" ], [ "2026-11" ], [ "2026-10" ]
+            ]);
+        });
+
+        it("keeps the day on Page Up and Down; Home and End go to the month's ends", () => {
+            const onMonthChanged = vi.fn();
+            renderCalendar({
+                month: "2026-10", activeDate: "2026-10-31", markDayNotes: false, onMonthChanged
+            });
+            day("2026-10-31")?.focus();
+
+            press("PageDown");
+            expect(position()).toEqual([ "2026-11-30", "2026-11" ]);
+            press("PageUp");
+            expect(position()).toEqual([ "2026-10-30", "2026-10" ]);
+            press("Home");
+            expect(position()).toEqual([ "2026-10-01", "2026-10" ]);
+            press("End");
+            expect(position()).toEqual([ "2026-10-31", "2026-10" ]);
+            press("PageUp");
+            expect(position()).toEqual([ "2026-09-30", "2026-09" ]);
+            // 1 October in the grid of September: the month changes, the day stays.
+            press("ArrowRight");
+            press("PageDown");
+            expect(position()).toEqual([ "2026-10-01", "2026-10" ]);
+            expect(onMonthChanged.mock.calls).toEqual([
+                [ "2026-11" ], [ "2026-10" ], [ "2026-09" ], [ "2026-10" ]
+            ]);
+        });
+
+        it("keeps the focus where a key would move it to a disabled day", () => {
+            const onMonthChanged = vi.fn();
+            renderCalendar({
+                month: "2026-10", mode: "rangeStart", startDate: "2026-10-14",
+                endDate: "2026-10-20", markDayNotes: false, onMonthChanged
+            });
+            expect(tabStops()).toEqual([ "2026-10-14" ]);
+            day("2026-10-14")?.focus();
+
+            // The days after 20 October are disabled.
+            expect(press("ArrowDown").defaultPrevented).toBe(true);
+            expect(focused()).toBe("2026-10-14");
+            press("ArrowRight");
+            expect(focused()).toBe("2026-10-15");
+            press("End");
+            press("PageDown");
+            expect(position()).toEqual([ "2026-10-15", "2026-10" ]);
+
+            // The days before 16 October are disabled, the focused 15 October too, so the tab
+            // stop goes to the end.
+            renderCalendar({
+                month: "2026-10", mode: "rangeEnd", startDate: "2026-10-16", endDate: "2026-10-20",
+                markDayNotes: false, onMonthChanged
+            });
+            expect(tabStops()).toEqual([ "2026-10-20" ]);
+            day("2026-10-16")?.focus();
+            press("ArrowLeft");
+            press("ArrowUp");
+            press("Home");
+            press("PageUp");
+            expect(position()).toEqual([ "2026-10-16", "2026-10" ]);
+            expect(onMonthChanged).not.toHaveBeenCalled();
+        });
+
+        it("mirrors Left and Right right to left", () => {
+            const isRtl = window.glob.isRtl;
+            window.glob.isRtl = true;
+            try {
+                renderCalendar({ month: "2026-10", activeDate: "2026-10-14", markDayNotes: false });
+                day("2026-10-14")?.focus();
+                press("ArrowLeft");
+                expect(focused()).toBe("2026-10-15");
+                press("ArrowRight");
+                press("ArrowRight");
+                expect(focused()).toBe("2026-10-13");
+            } finally {
+                window.glob.isRtl = isRtl;
+            }
+        });
+
+        it("handles only the keys pressed in its own grid", () => {
+            act(() => render(<>
+                <MonthCalendar month="2026-10" activeDate="2026-10-14" markDayNotes={false} />
+                <MonthCalendar month="2026-10" activeDate="2026-10-14" markDayNotes={false} />
+            </>, host));
+            const [ first, second ] =
+                host.querySelectorAll<HTMLElement>(".calendar-dropdown-widget");
+            first?.querySelector<HTMLElement>("[data-calendar-date='2026-10-14']")?.focus();
+
+            press("ArrowRight");
+            expect(focused()).toBe("2026-10-15");
+            expect(first?.contains(document.activeElement)).toBe(true);
+            expect(tabStops(second)).toEqual([ "2026-10-14" ]);
+        });
+
+        it("starts on the active day, then today, then the first day that is not disabled", () => {
+            renderCalendar({ month: "2026-10", activeDate: "2026-10-05", markDayNotes: false });
+            expect(tabStops()).toEqual([ "2026-10-05" ]);
+
+            // The active day is in the grid but not in the month, so today has the focus.
+            renderCalendar({ month: "2026-10", activeDate: "2026-09-29", markDayNotes: false });
+            expect(tabStops()).toEqual([ "2026-10-21" ]);
+
+            renderCalendar({ month: "2026-11", markDayNotes: false });
+            expect(tabStops()).toEqual([ "2026-11-01" ]);
+
+            // Today, 21 October, comes before the start.
+            renderCalendar({
+                month: "2026-10", mode: "rangeEnd", startDate: "2026-10-25", markDayNotes: false
+            });
+            expect(tabStops()).toEqual([ "2026-10-25" ]);
+        });
+
+        it("clicks the focused day on Enter and Space, and leaves modified keys alone", () => {
+            const onDateClicked = vi.fn();
+            renderCalendar({
+                month: "2026-10", activeDate: "2026-10-14", markDayNotes: false, onDateClicked
+            });
+            day("2026-10-14")?.focus();
+
+            press("Enter");
+            press("ArrowRight");
+            press(" ");
+            expect(onDateClicked.mock.calls).toEqual([ [ "2026-10-14" ], [ "2026-10-15" ] ]);
+
+            expect(press("ArrowRight", { ctrlKey: true }).defaultPrevented).toBe(false);
+            expect(press("ArrowRight", { altKey: true }).defaultPrevented).toBe(false);
+            expect(press("PageDown", { metaKey: true }).defaultPrevented).toBe(false);
+            expect(position()).toEqual([ "2026-10-15", "2026-10" ]);
+        });
+
+        it("moves the tab stop to a day focused by a click", () => {
+            renderCalendar({ month: "2026-10", activeDate: "2026-10-14", markDayNotes: false });
+
+            act(() => day("2026-10-20")?.focus());
+            expect(tabStops()).toEqual([ "2026-10-20" ]);
+        });
+
+        it("shows the month a key moved to until the `month` prop changes", () => {
+            renderCalendar({ month: "2026-10", markDayNotes: false });
+            day("2026-10-21")?.focus();
+            press("PageDown");
+            expect(position()).toEqual([ "2026-11-21", "2026-11" ]);
+
+            renderCalendar({ month: "2026-10", activeDate: "2026-11-03", markDayNotes: false });
+            expect(shownMonth()).toBe("2026-11");
+            expect(marks("2026-11-03")).toEqual([ "active" ]);
+
+            renderCalendar({ month: "2026-12", activeDate: "2026-11-03", markDayNotes: false });
+            expect(shownMonth()).toBe("2026-12");
+            expect(tabStops()).toEqual([ "2026-12-01" ]);
+        });
+    });
+});
+
+describe("Calendar", () => {
+    it("focuses its grid once mounted, and stops at its edge without `onMonthChanged`", () => {
+        act(() => render(
+            <Calendar
+                date={dayjs("2026-10-01")} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
+                markDayNotes={false} onDateClicked={vi.fn()} autoFocus
+            />, host));
+        expect(focused()).toBe("2026-10-21");
+
+        press("Home");
+        press("ArrowLeft");
+        press("ArrowLeft");
+        press("ArrowLeft");
+        press("ArrowLeft");
+        expect(position()).toEqual([ "2026-09-28", "2026-10" ]);
+    });
+
+    it("leaves the keys to a parent that sets `focusDate`", () => {
+        const onDateClicked = vi.fn();
+        act(() => render(
+            <Calendar
+                date={dayjs("2026-10-01")} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
+                markDayNotes={false} onDateClicked={onDateClicked} focusDate={dayjs("2026-10-14")}
+            />, host));
+        expect(tabStops()).toEqual([ "2026-10-14" ]);
+        day("2026-10-14")?.focus();
+
+        expect(press("ArrowRight").defaultPrevented).toBe(false);
+        expect(press("Enter").defaultPrevented).toBe(false);
+        expect(focused()).toBe("2026-10-14");
+        expect(onDateClicked).not.toHaveBeenCalled();
+    });
 });
 
 function renderCalendar(props: MonthCalendarProps) {
     act(() => render(<MonthCalendar {...props} />, host));
+}
+
+/** Dispatches a key at the focused element, as a keypress would. */
+function press(key: string, init: KeyboardEventInit = {}) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init });
+    act(() => {
+        (document.activeElement ?? document.body).dispatchEvent(event);
+    });
+    return event;
+}
+
+function focused() {
+    return document.activeElement?.getAttribute("data-calendar-date");
+}
+
+/** The focused day, and the month the grid shows, as `YYYY-MM`. */
+function position() {
+    return [ focused(), shownMonth() ];
+}
+
+function shownMonth() {
+    return host.querySelector("[data-calendar-date]:not(.calendar-date-prev-month)")
+        ?.getAttribute("data-calendar-date")?.slice(0, 7);
+}
+
+/** The days in the tab order. */
+function tabStops(root: HTMLElement | undefined = host) {
+    return [ ...root?.querySelectorAll<HTMLElement>("[data-calendar-date]") ?? [] ]
+        .filter((element) => element.tabIndex === 0)
+        .map((element) => element.dataset.calendarDate);
 }
 
 function day(date: string) {

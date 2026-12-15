@@ -4,11 +4,12 @@ import { type Dayjs, dayjs } from "../../services/dayjs";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import clsx from "clsx";
 import server from "../../services/server";
-import { TargetedMouseEvent, VNode } from "preact";
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { RefObject, TargetedMouseEvent, VNode } from "preact";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { WeekSettings } from "@triliumnext/commons";
-import { getWeekInfo } from "@triliumnext/commons/src/lib/week_utils.js";
+import { getWeekInfo, getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
 import { t } from "../../services/i18n";
+import { isRightToLeft } from "../react/menu_context";
 
 interface DateNotesForMonth {
     [date: string]: string;
@@ -43,8 +44,15 @@ export interface CalendarArgs {
     weekNotes: string[];
     /** Whether days that have a day note are marked, which reads each shown month's day notes. */
     markDayNotes?: boolean;
-    /** The day that takes focus in the grid. When set, every other day is left out of the tab order. */
+    /**
+     * The day that has the focus in the grid, for a parent that moves the focus with keys of its
+     * own. Without it, the grid moves the focus itself.
+     */
     focusDate?: Dayjs;
+    /** Called when a key moves the focus out of the grid, with the first day of the new month. */
+    onMonthChanged?(month: Dayjs): void;
+    /** Focuses the grid once it is mounted. */
+    autoFocus?: boolean;
     /** `single` by default. */
     mode?: CalendarMode;
     /** The first day of the range. The `rangeEnd` mode disables the days before it. */
@@ -69,14 +77,24 @@ export default function Calendar(args: CalendarArgs) {
     const firstDay = date.startOf('month');
     const firstDayISO = firstDay.isoWeekday();
     const monthInfo = getMonthInformation(date, firstDayISO, weekSettings);
+    const bodyRef = useRef<HTMLDivElement>(null);
+    const { focusDate, onFocus } = useKeyboardNavigation(args, firstDayOfWeekISO, bodyRef);
+    const dayArgs = { ...args, focusDate };
 
     return (
         <>
             <CalendarWeekHeader rawFirstDayOfWeek={rawFirstDayOfWeek} />
-            <div className="calendar-body" data-calendar-area="month">
-                {firstDayISO !== firstDayOfWeekISO && <PreviousMonthDays info={monthInfo.prevMonth} weekSettings={weekSettings} {...args} />}
-                <CurrentMonthDays weekSettings={weekSettings} {...args} />
-                <NextMonthDays dates={monthInfo.nextMonth.dates} {...args} />
+            <div
+                ref={bodyRef} className="calendar-body" data-calendar-area="month"
+                data-menu-keys="ArrowUp ArrowDown" onFocus={(e) => onFocus(e.target)}
+            >
+                {firstDayISO !== firstDayOfWeekISO && (
+                    <PreviousMonthDays
+                        info={monthInfo.prevMonth} weekSettings={weekSettings} {...dayArgs}
+                    />
+                )}
+                <CurrentMonthDays weekSettings={weekSettings} {...dayArgs} />
+                <NextMonthDays dates={monthInfo.nextMonth.dates} {...dayArgs} />
             </div>
         </>
     )
@@ -89,6 +107,8 @@ export interface MonthCalendarProps {
     activeDate?: string;
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
+    /** Receives the month a key moved to, as `YYYY-MM`. The grid shows it until `month` changes. */
+    onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */
     markDayNotes?: boolean;
     /** `single` by default. */
@@ -101,12 +121,15 @@ export interface MonthCalendarProps {
 
 /** The month grid with its styles, taking dates as strings, for scripts (`trilium:preact`). */
 export function MonthCalendar({
-    month, activeDate, onDateClicked, markDayNotes, mode, startDate, endDate
+    month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate
 }: MonthCalendarProps) {
-    const shownMonth = useMemo(() => {
+    const givenMonth = useMemo(() => {
         const date = dayjs(month);
         return (date.isValid() ? date : dayjs()).startOf("month");
     }, [ month ]);
+    /** The month a key moved to, which applies while `givenMonth` is still `from`. */
+    const [ movedTo, setMovedTo ] = useState<{ from: Dayjs, month: Dayjs }>();
+    const shownMonth = movedTo?.from === givenMonth ? movedTo.month : givenMonth;
     // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
     const gridKey = markDayNotes === false ? "unmarked" : "marked";
 
@@ -123,6 +146,10 @@ export function MonthCalendar({
                 startDate={parseDay(startDate)}
                 endDate={parseDay(endDate)}
                 onDateClicked={(date) => onDateClicked?.(date)}
+                onMonthChanged={(newMonth) => {
+                    setMovedTo({ from: givenMonth, month: newMonth });
+                    onMonthChanged?.(newMonth.format("YYYY-MM"));
+                }}
             />
         </div>
     );
@@ -217,7 +244,7 @@ function CalendarDay({
             aria-disabled={isDisabled || undefined}
             data-calendar-date={date.local().format("YYYY-MM-DD")}
             data-href={dateNoteId && !isDisabled ? `#root/${dateNoteId}` : undefined}
-            tabIndex={focusDate ? (date.isSame(focusDate, "day") ? 0 : -1) : undefined}
+            tabIndex={isSameDay(date, focusDate) ? 0 : -1}
             onClick={(e) => {
                 if (!isDisabled) onDateClicked(dateString, e);
             }}
@@ -259,6 +286,148 @@ function getDayState(date: Dayjs, { mode, activeDate, startDate, endDate }: DayS
 
 function isSameDay(date: Dayjs, other: Dayjs | null | undefined) {
     return !!other && date.isSame(other, "day");
+}
+
+/** A day the focus moves to, and the first day of the month whose grid shows it. */
+interface KeyTarget {
+    date: Dayjs;
+    month: Dayjs;
+}
+
+/**
+ * Moves the focus over the days in `bodyRef` with the arrow keys, Page Up, Page Down, Home and
+ * End, and clicks the focused day on Enter or Space, unless the parent sets `focusDate`. Returns
+ * the day that has the focus.
+ */
+function useKeyboardNavigation(
+    args: CalendarArgs, firstDayOfWeek: number, bodyRef: RefObject<HTMLDivElement | null>
+) {
+    const month = args.date.startOf("month");
+    /** The day a key or a click last moved the focus to. */
+    const [ lastFocusDate, setLastFocusDate ] = useState<Dayjs>();
+    /** Counts the keys that moved the focus, so each one focuses its day once it is rendered. */
+    const [ focusRequest, setFocusRequest ] = useState(0);
+    const isFocusable = (date: Dayjs | undefined): date is Dayjs => !!date
+        && isInGrid(date, month, firstDayOfWeek) && !getDayState(date, args).isDisabled;
+    const focusDate = args.focusDate
+        ?? (isFocusable(lastFocusDate) ? lastFocusDate : getDefaultFocusDate(month, args));
+
+    useLayoutEffect(() => {
+        if (focusRequest) findDay(bodyRef.current, focusDate)?.focus();
+    }, [ focusRequest ]);
+
+    useEffect(() => {
+        if (args.autoFocus) findDay(bodyRef.current, focusDate)?.focus();
+    }, []);
+
+    // Captured at the window, as `Menu` does: Bootstrap captures Up and Down at the document for
+    // anything in a `.dropdown-menu`, before a handler on the grid.
+    const keyHandler = useRef(onKeyDown);
+    keyHandler.current = onKeyDown;
+    useLayoutEffect(() => {
+        const listener = (e: KeyboardEvent) => keyHandler.current(e);
+        window.addEventListener("keydown", listener, true);
+        return () => window.removeEventListener("keydown", listener, true);
+    }, []);
+
+    function onKeyDown(e: KeyboardEvent) {
+        const day = getDayElement(e.target, bodyRef.current);
+        if (!day || args.focusDate || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Enter" || e.key === " ") {
+            day.click();
+        } else {
+            const from = dayjs(day.dataset.calendarDate);
+            const target = getKeyTarget(e.key, from, month, firstDayOfWeek);
+            if (!target) return;
+            if (!getDayState(target.date, args).isDisabled) moveFocus(target);
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    }
+
+    function moveFocus(target: KeyTarget) {
+        if (!target.month.isSame(month, "month")) {
+            if (!args.onMonthChanged) return;
+            args.onMonthChanged(target.month);
+        }
+        setLastFocusDate(target.date);
+        setFocusRequest((request) => request + 1);
+    }
+
+    /** Moves the grid's tab stop to a day that a click focused. */
+    function onFocus(target: EventTarget | null) {
+        const date = getDayElement(target, bodyRef.current)?.dataset.calendarDate;
+        if (!date || args.focusDate) return;
+        setLastFocusDate((current) => current?.isSame(date, "day") ? current : dayjs(date));
+    }
+
+    return { focusDate, onFocus };
+}
+
+/** Where `key` moves the focus from `from` in the grid of `month`; `undefined` for other keys. */
+function getKeyTarget(
+    key: string, from: Dayjs, month: Dayjs, firstDayOfWeek: number
+): KeyTarget | undefined {
+    // The month stays unless the day is past the edge of the grid.
+    const step = (date: Dayjs) => ({
+        date, month: isInGrid(date, month, firstDayOfWeek) ? month : date.startOf("month")
+    });
+    // The same day of the month, or the last day of a shorter month.
+    const sameDayIn = (other: Dayjs) => ({
+        date: other.date(Math.min(from.date(), other.daysInMonth())), month: other
+    });
+    const rtl = isRightToLeft();
+    switch (key) {
+        case "ArrowLeft": return step(from.add(rtl ? 1 : -1, "day"));
+        case "ArrowRight": return step(from.add(rtl ? -1 : 1, "day"));
+        case "ArrowUp": return step(from.subtract(7, "day"));
+        case "ArrowDown": return step(from.add(7, "day"));
+        case "PageUp": return sameDayIn(month.subtract(1, "month"));
+        case "PageDown": return sameDayIn(month.add(1, "month"));
+        case "Home": return { date: month, month };
+        case "End": return { date: month.date(month.daysInMonth()), month };
+        default: return undefined;
+    }
+}
+
+/** Whether the grid of `month`, the weeks from its first day to its last, shows `date`. */
+function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
+    const start = getWeekStartDate(month, firstDayOfWeek);
+    const end = getWeekStartDate(month.endOf("month"), firstDayOfWeek).add(6, "day");
+    return !date.isBefore(start, "day") && !date.isAfter(end, "day");
+}
+
+/**
+ * The day that has the focus in the grid of `month` until a key or a click moves it: the active
+ * day, today, or else the first day of the month that is not disabled.
+ */
+function getDefaultFocusDate(month: Dayjs, args: CalendarArgs) {
+    const isEnabledInMonth = (date: Dayjs | null | undefined) =>
+        !!date && date.isSame(month, "month") && !getDayState(date, args).isDisabled;
+    const preferred = [ getActiveDate(args), args.todaysDate ].find(isEnabledInMonth);
+    if (preferred) return preferred;
+    for (let date = month; date.isSame(month, "month"); date = date.add(1, "day")) {
+        if (isEnabledInMonth(date)) return date;
+    }
+    return undefined;
+}
+
+/** The day marked as picked: the active day, or in a range mode the end that a click picks. */
+function getActiveDate({ mode, activeDate, startDate, endDate }: DayStateArgs) {
+    if (mode === "rangeStart") return startDate;
+    if (mode === "rangeEnd") return endDate;
+    return activeDate;
+}
+
+/** `target` if it is a day of the grid in `body`. */
+function getDayElement(target: EventTarget | null, body: HTMLElement | null) {
+    if (!(target instanceof HTMLElement) || !target.dataset.calendarDate) return null;
+    return body?.contains(target) ? target : null;
+}
+
+function findDay(body: HTMLElement | null, date: Dayjs | undefined) {
+    if (!date) return null;
+    return body?.querySelector<HTMLElement>(`[data-calendar-date="${date.format("YYYY-MM-DD")}"]`);
 }
 
 function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: { weekNumber: number, weekYear: number, weekNotes: string[] } & Pick<CalendarArgs, "date" | "onWeekClicked">) {

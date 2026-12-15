@@ -1,6 +1,7 @@
 :where(:root) {
     --calendar-day-range-background:
         color-mix(in srgb, var(--calendar-color, var(--main-text-color)) 25%, transparent);
+    --calendar-day-focus-outline-color: var(--input-focus-outline-color);
 }
 
 .calendar-dropdown-widget *,
@@ -218,5 +219,10 @@
     .calendar-date.calendar-date-disabled {
         opacity: 0.3;
         pointer-events: none;
+    }
+
+    .calendar-date:focus-visible {
+        outline: 2px solid var(--calendar-day-focus-outline-color);
+        opacity: 1;
     }
 }

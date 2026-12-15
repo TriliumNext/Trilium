@@ -86,6 +86,8 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
             <CalendarHeader date={date} setDate={setDate} />
             <Calendar
                 date={date}
+                onMonthChanged={setDate}
+                autoFocus
                 onDateClicked={async (date, e) => {
                     const note = await date_notes.getDayNote(date);
                     if (note) {
