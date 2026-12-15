@@ -1,3 +1,4 @@
+import { ALLOWED_NOTE_TYPES } from "@triliumnext/commons/src/lib/rows.js";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import server from "../../services/server";
@@ -90,6 +91,12 @@ describe("searchCompletionAt", () => {
         // The last segment decides, and a name the user chose after `labels.` restricts nothing.
         expect(await titlesOf(complete("note.parents.title >"))).toContain(">");
         expect(await titlesOf(complete("note.labels.text ="))).toContain("=");
+
+        // The path is read as the parser reads it: a relation may be named `labels` or `relations`.
+        expect(await titlesOf(complete("note.reminder >"))).toEqual([ "=" ]);
+        expect(await titlesOf(complete("note.relations.labels.reminder >"))).toEqual([ "=" ]);
+        expect(await titlesOf(complete("note.relations.relations.title >"))).toContain(">");
+        expect(await titlesOf(complete("note.labels.reminder >"))).toContain(">");
     });
 
     it("offers path segments after a dot, anchored at the segment being typed", async () => {
@@ -104,6 +111,11 @@ describe("searchCompletionAt", () => {
         expect((await entryFor(root, "utcDateModified"))?.icon).toBe("bx bx-calendar");
         expect((await entryFor(root, "labelCount"))?.icon).toBe("bx bx-hash");
         expect((await entryFor(root, "relations"))?.icon).toBe("bx bx-transfer");
+        expect(await entryFor(root, "reminder")).toMatchObject({
+            icon: "bx bx-alarm", description: "search_completion.property_reminder"
+        });
+        const titles = await titlesOf(root);
+        expect(titles.indexOf("reminder")).toBe(titles.indexOf("text") + 1);
 
         const partial = complete("#book AND note.date");
 
@@ -114,6 +126,8 @@ describe("searchCompletionAt", () => {
     it("walks a path through a relation and through a traversal", async () => {
         expect(await titlesOf(complete("~author."))).toContain("title");
         expect(await titlesOf(complete("note.parents."))).toContain("title");
+        expect(await titlesOf(complete("note.parents."))).toContain("reminder");
+        expect(await titlesOf(complete("~event."))).toContain("reminder");
         expect(await titlesOf(complete("~author.relations.son."))).toContain("title");
     });
 
@@ -123,7 +137,9 @@ describe("searchCompletionAt", () => {
 
         const sortKey = await titlesOf(complete("#book orderBy note."));
         expect(sortKey).toEqual(expect.arrayContaining([ "title", "parents", "children", "labels", "relations" ]));
-        for (const unsortable of [ "ancestors", "links", "backlinks", "content", "rawContent", "text" ]) {
+        for (const unsortable of [
+            "ancestors", "links", "backlinks", "content", "rawContent", "text", "reminder"
+        ]) {
             expect(sortKey).not.toContain(unsortable);
         }
 
@@ -299,6 +315,180 @@ describe("searchCompletionAt", () => {
         });
     });
 
+    describe("values along a path", () => {
+        it("offers the dates of a reminder's start, and of its end after an arrow", async () => {
+            await expectValues([
+                [ "note.reminder = to", start("to") ],
+                [ "note.reminder = ", start("") ],
+                [ "O'Connor note.reminder = to", start("to") ],
+                [ "=note.reminder = to", start("to") ],
+                [ "note.REMINDER = to", start("to") ],
+                [ "note.parents.reminder = to", start("to") ],
+                [ "#scope and\nnote.reminder = to", start("to") ],
+                [ "note.reminder = today -> to", end("to") ],
+                [ "note.reminder = today->to", end("to") ],
+                [ "note.reminder = today → to", end("to") ],
+                [ "note.reminder = today→to", end("to") ],
+                [ "note.reminder = today-7→to", end("to") ],
+                [ "note.reminder = today + 6→to", end("to") ],
+                [ "note.reminder = \"today\"→to", end("to") ],
+                [ "note.reminder = 2026-12-01 12:00 → 1", end("1") ],
+                [ "note.reminder = 2026-12-01->2026-12", end("2026-12") ],
+                [ "#x and note.reminder=TODAY→mo", end("mo") ],
+                [ "#scope and not(note.reminder = today→to", end("to") ],
+                [ "O'Connor note.reminder = today→to", end("to") ],
+                [ "(note.reminder = today→to", end("to") ],
+                [ "~event.reminder = today→to", end("to") ],
+                [ "note.relations.labels.reminder = today→to", end("to") ],
+                [ "#title = 'a' and note.reminder = today→to", end("to") ],
+                [ "note.title = x and note.reminder = today→to", end("to") ]
+            ]);
+
+            // Each is inserted as written, so the parser reads it as a date.
+            const offered = await entriesOf(complete("note.reminder = to"));
+            expect(offered.every(({ insert, title, description, icon }) =>
+                insert === title && description && icon === "bx bx-calendar")).toBe(true);
+        });
+
+        it("opens the end right after an arrow, and the start after a space", async () => {
+            await expectValues([
+                [ "note.reminder = today→", end("") ],
+                [ "note.reminder = today->", end("") ],
+                [ "note.reminder = today -> ", end("") ]
+            ]);
+            // Right after `=` the operator can still grow, so the operators come first.
+            expect(complete("note.reminder =")).toMatchObject({ key: "operators" });
+            expect(await titlesOf(complete("note.reminder ="))).toEqual([ "=" ]);
+        });
+
+        it("offers what the end of the path takes: a label's values, a property's or none",
+            async () => {
+                await expectValues([
+                    [ "note.relations.labels.type = te", types("te") ],
+                    [ "note.labels.reminder = today→to", label("reminder", "today→to") ],
+                    [ "note.labels.type = te", label("type", "te") ],
+                    [ "~event.labels.type = te", label("type", "te") ],
+                    [ "#reminder = to", label("reminder", "to") ],
+                    [ "#x = \"note.type = te", label("x", "note.type = te") ],
+                    [ "#title = 'note.reminder = today→to",
+                        label("title", "note.reminder = today→to") ],
+                    [ "note.title = x and #genre = fic", label("genre", "fic") ],
+                    [ "note.relations.labels = x", null ],
+                    [ "~event = x", null ]
+                ]);
+            });
+
+        it("offers none inside a quote, past the operand, or in the full-text part", async () => {
+            await expectValues([
+                [ "note.reminder = \"today→to", null ],
+                [ "note.reminder = today→\"to", null ],
+                [ "note.reminder = \"to", null ],
+                [ "note.reminder = today→tomorrow and #x", null ],
+                [ "note.reminder = today→tomorrow an", null ],
+                // A range has one arrow and a start before it.
+                [ "note.reminder = today→today→to", null ],
+                [ "note.reminder = today -> today -> ", null ],
+                [ "note.reminder = ->", null ],
+                [ "note.reminder = → to", null ],
+                [ "note.reminder = today→ and", null ],
+                [ "note.reminder = today→to note.title", null ],
+                [ "note.reminder = today -> today+6 and note.title = x→y", null ],
+                [ "not(note.reminder = today→to", null ],
+                [ "NOT(note.reminder = today→to", null ],
+                [ "not(note.type = te", null ],
+                [ "foo(note.type = te", null ],
+                // A `#label` operand, too, only in the expression part and outside a quote.
+                [ "not(#x = te", null ],
+                [ "towers#book = te", null ],
+                [ "c#x = te", null ],
+                [ "not (#x = te", label("x", "te") ],
+                [ "#y = \"#x = te", label("y", "#x = te") ],
+                [ "#y = '#x = 1' #x = te", label("x", "te") ],
+                [ "#x =\nfic", label("x", "fic") ]
+            ]);
+        });
+
+        it("offers none in a value of an earlier comparison, or after a longer word", async () => {
+            await expectValues([
+                [ "note.title = \"note.reminder = today→to", null ],
+                [ "note.title = \"note.reminder = to", null ],
+                [ "note.title = \"a \\\" note.reminder = today→to", null ],
+                [ "note.title = \"x note.reminder = today→to", null ],
+                [ "note.title = \"#x = te", null ],
+                [ "denote.reminder = today→to", null ],
+                [ "denote.reminder = to", null ],
+                // A `=` before a path is the label's operator, and the path its value.
+                [ "#x =note.reminder = to", null ],
+                [ "denote.type = te", null ]
+            ]);
+        });
+
+        it("offers none after an operator that the path does not take", async () => {
+            await expectValues([
+                [ "note.reminder != today→to", null ],
+                [ "note.reminder != to", null ],
+                [ "note.reminder =* to", null ],
+                [ "note.reminder >= today→to", null ],
+                [ "note.relations.labels.reminder != today→to", null ],
+                [ "note.labels.reminder != x", label("reminder", "x") ],
+                [ "note.type =* te", types("te") ]
+            ]);
+        });
+
+        it("offers none among the sort keys, reading a sort word as the parser does", async () => {
+            await expectValues([
+                [ "#scope orderBy note.reminder = today→to", null ],
+                [ "#scope orderBy note.reminder = to", null ],
+                [ "#scope orderBy note.type = te", null ],
+                [ "#scope limit 5 note.type = te", null ],
+                [ "#x orderBy note.title, note.reminder = to", null ],
+                [ "#scope = ')' orderBy note.reminder = to", null ],
+                // A value, a segment, a quoted word, a part of a name, or a word inside a group.
+                [ "#x = limit and note.reminder = today→to", end("to") ],
+                [ "note.labels.limit = x and note.reminder = today→to", end("to") ],
+                [ "note.labels. limit = x and note.reminder = today→to", end("to") ],
+                [ "#title = \"orderBy\" and note.reminder = today→to", end("to") ],
+                [ "#title = \"a orderBy b\" and note.reminder = today→to", end("to") ],
+                [ "#reorderBy and note.reminder = today→to", end("to") ],
+                [ "(#a orderBy #b) and note.reminder = today→to", end("to") ],
+                [ "#scope = '(' and note.reminder = to", start("to") ]
+            ]);
+            // The sort keys themselves are offered as before.
+            expect(await titlesOf(complete("#scope orderBy note."))).toContain("title");
+        });
+
+        it("reads the comparison on the whole query, which spans lines", async () => {
+            // The expression part starts on the first line, so `not(` on the second one is no text.
+            const lines = "note.reminder = month\nand not(note.reminder = to";
+            const line = "and not(note.reminder = to";
+            expect(complete(line)).toBeNull();
+            expect(searchCompletionAt(line, false, lines))
+                .toMatchObject({ key: "property:reminder", from: line.length - 2, query: "to" });
+            // A comparison whose operand starts on the line after its path.
+            expect(searchCompletionAt("te", false, "note.type =\nte"))
+                .toMatchObject({ key: "property:type", from: 0, query: "te" });
+            // A quoted value that started on an earlier line cannot be replaced from this one.
+            expect(searchCompletionAt("b", false, "note.labels.x = \"a\nb")).toBeNull();
+            // An open quote on an earlier line makes this one a quoted value too.
+            expect(searchCompletionAt("note.reminder = to", false, "#x = \"a\nnote.reminder = to"))
+                .toBeNull();
+        });
+
+        it("keeps the values of the other properties, for the last comparison", async () => {
+            await expectValues([
+                [ "note.type = te", types("te") ],
+                [ "note.type != te", types("te") ],
+                [ "not (note.type = te", types("te") ],
+                [ "note.dateCreated < 2020 note.type = te", types("te") ],
+                [ "note.reminder = today -> today+6 and note.type = te", types("te") ],
+                [ "note.title = a and note.dateCreated >= 20", dates("datecreated", "20") ],
+                [ "note.dateCreated > 2020 and note.dateModified > 20",
+                    dates("datemodified", "20") ],
+                [ "note.reminder = today and note.dateCreated > 20", dates("datecreated", "20") ]
+            ]);
+        });
+    });
+
     describe("note mentions", () => {
         it("offers the notes for a standalone @, from the marker, and leaves one inside an attribute name to the names", () => {
             expect(complete("@Al")).toEqual({ kind: "notes", from: 0, query: "Al" });
@@ -333,4 +523,53 @@ async function titlesOf(result: SearchCompletion | null) {
 
 async function entryFor(result: SearchCompletion | null, title: string) {
     return (await entriesOf(result)).find((entry) => entry.title === title);
+}
+
+const REMINDER_START = [
+    "now", "today", "today+7", "today -> today+6", "month", "month+1", "year"
+];
+const REMINDER_END = REMINDER_START.filter((title) => title !== "today -> today+6");
+const DATES = [ "now", "now-60", "today", "today-30", "month", "month-1", "year", "year-1" ];
+/** The values that the server stub returns for any label. */
+const LABEL_VALUES = [ "fiction", "science fiction" ];
+
+/** A list of values: its key, the text that a pick replaces, and the titles of its entries. */
+type Values = { key: string; query: string; titles: string[] } | null;
+
+function start(query: string): Values {
+    return { key: "property:reminder", query, titles: REMINDER_START };
+}
+
+function end(query: string): Values {
+    return { key: "property:reminder:end", query, titles: REMINDER_END };
+}
+
+function label(name: string, query: string): Values {
+    return { key: `values:${name}`, query, titles: LABEL_VALUES };
+}
+
+function types(query: string): Values {
+    return { key: "property:type", query, titles: [ ...ALLOWED_NOTE_TYPES ] };
+}
+
+function dates(property: string, query: string): Values {
+    return { key: `property:${property}`, query, titles: DATES };
+}
+
+/** Checks the values offered at the end of each text, where a pick starts, or that none are. */
+async function expectValues(cases: [ string, Values ][]) {
+    for (const [ text, expected ] of cases) {
+        const from = expected && text.length - expected.query.length;
+        expect(await valuesAt(text), text).toEqual(expected && { ...expected, from });
+    }
+}
+
+/** The list of values offered at the end of `text`, or `null` where another list or none is. */
+async function valuesAt(text: string) {
+    const result = complete(text);
+    if (result?.kind !== "entries" || !/^(?:values|property):/.test(result.key)) {
+        return null;
+    }
+    const { key, from, query } = result;
+    return { key, from, query, titles: await titlesOf(result) };
 }

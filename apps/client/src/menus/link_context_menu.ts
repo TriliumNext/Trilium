@@ -648,7 +648,7 @@ async function getConvertToEmbedItem(
     }
 
     // Imported on demand: `content_renderer` imports `link`, which imports this module.
-    const [ entity, { getEmbedBoxDefaults } ] = await Promise.all([
+    const [ entity, { getEmbedBoxDefaults, loadEmbedBoxInputs } ] = await Promise.all([
         getLinkedEntity(),
         import("../services/content_renderer.js")
     ]);
@@ -656,6 +656,7 @@ async function getConvertToEmbedItem(
         return null;
     }
 
+    await loadEmbedBoxInputs(entity);
     const box = getEmbedBoxDefaults(entity);
     return {
         title,

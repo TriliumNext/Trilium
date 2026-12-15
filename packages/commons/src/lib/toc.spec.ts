@@ -2,9 +2,12 @@ import { createHash } from "node:crypto";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { DOCX_MIME, EPUB_MIME_TYPES, ODT_MIME } from "./office.js";
 import {
-    assignHeadingIds, findHeading, getBlobTag, getTocCacheTitle, hashHeadingSource, headingSource,
-    MAX_TOC_HEADINGS, MAX_TOC_TITLE_LENGTH, normalizeTocTitle, type TocOutlineItem
+    assignHeadingIds, findHeading, findTocFormatName, getBlobTag, getHeadingAncestors,
+    getTocCacheTitle,
+    hashHeadingSource, headingSource, MAX_TOC_HEADINGS, MAX_TOC_TITLE_LENGTH, normalizeTocTitle,
+    type TocOutlineItem
 } from "./toc.js";
 import { blobIdFromDigest, fnv1aUpdate, PROTECTED_BLOB_PREFIX } from "./utils.js";
 
@@ -22,6 +25,19 @@ const OTHER_TAG = "Zz9yXw8vU7";
 afterEach(() => {
     vi.mocked(fnv1aUpdate).mockImplementation(actualUtils.fnv1aUpdate);
     vi.mocked(fnv1aUpdate).mockClear();
+});
+
+describe("findTocFormatName", () => {
+    it("names the format of each document type of a file, and none for anything else", () => {
+        expect(findTocFormatName("file", "application/pdf")).toBe("pdf");
+        expect(findTocFormatName("file", DOCX_MIME)).toBe("docx");
+        expect(findTocFormatName("file", ODT_MIME)).toBe("odt");
+        for (const mime of EPUB_MIME_TYPES) {
+            expect(findTocFormatName("file", mime)).toBe("epub");
+        }
+        expect(findTocFormatName("file", "application/zip")).toBeUndefined();
+        expect(findTocFormatName("text", "application/pdf")).toBeUndefined();
+    });
 });
 
 describe("getTocCacheTitle", () => {
@@ -345,6 +361,51 @@ describe("a table of contents cut at MAX_TOC_HEADINGS", () => {
         expect(await findHeading(freeId, inserted, isOwnTag)).toBe(100);
         expect(await findHeading(freeId, kept, isOwnTag, { isCut: true })).toBe(-1);
         expect(isOwnTag).not.toHaveBeenCalled();
+    });
+});
+
+describe("getHeadingAncestors", () => {
+    interface Item { title: string; level?: number; group?: string }
+    const titlesOf = (ancestors: readonly (readonly Item[])[]) =>
+        ancestors.map((items) => items.map((item) => item.title).join(" > "));
+
+    it("nests each item under the closest earlier item of a lower level", () => {
+        const items = outline("Intro", "Setup", "  Linux", "    Kernel", "  Windows", "Usage");
+
+        expect(titlesOf(getHeadingAncestors(items, (item) => item.level))).toStrictEqual([
+            "", "", "Setup", "Setup > Linux", "Setup", ""
+        ]);
+    });
+
+    it("nests an item without a level under nothing, and keeps the items around it nested", () => {
+        const items: Item[] = [
+            { title: "Setup", level: 1 },
+            { title: "Anchor" },
+            { title: "Linux", level: 2 }
+        ];
+
+        expect(titlesOf(getHeadingAncestors(items, (item) => item.level)))
+            .toStrictEqual([ "", "", "Setup" ]);
+    });
+
+    it("keeps one stack per group", () => {
+        const items: Item[] = [
+            { title: "Chapter", level: 1, group: "heading" },
+            { title: "Top", level: 1, group: "anchor" },
+            { title: "Section", level: 2, group: "heading" },
+            { title: "Inner", level: 2, group: "anchor" }
+        ];
+
+        expect(titlesOf(getHeadingAncestors(items, (item) => item.level, (item) => item.group)))
+            .toStrictEqual([ "", "", "Chapter", "Top" ]);
+    });
+
+    it("skips levels and closes deeper items at a shallower one", () => {
+        const items = outline("A", "    Deep", "  B", "C");
+
+        expect(titlesOf(getHeadingAncestors(items, (item) => item.level)))
+            .toStrictEqual([ "", "A", "A", "" ]);
+        expect(getHeadingAncestors([], () => 1)).toStrictEqual([]);
     });
 });
 

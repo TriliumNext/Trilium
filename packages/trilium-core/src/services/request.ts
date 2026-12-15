@@ -20,7 +20,38 @@ export interface ExecOpts {
         totpToken?: string;
     };
     timeout: number;
-    body?: string | {};
+    /** Sent as JSON, or, as a `Uint8Array`, as is with `Content-Type: application/octet-stream`. */
+    body?: string | Uint8Array | {};
+    /**
+     * `bytes` resolves to the response body as a `Uint8Array`, or to `null` for a 404, instead of
+     * parsing it as JSON. Any other non-2xx status rejects, as it does for JSON.
+     */
+    responseType?: "json" | "bytes";
+    /**
+     * Rejects with {@link RequestStallError} once no part of the response has arrived for this many
+     * milliseconds; each chunk received restarts it. Unlike `timeout`, it lets a large body take as
+     * long as it keeps arriving. Supported by the Node and fetch providers.
+     */
+    idleTimeout?: number;
+    /**
+     * Called once the request has left this thread, so that work blocking the thread no longer
+     * delays it: when Node or Electron has written it, or once `fetch()` or the native bridge has it.
+     */
+    onSent?: () => void;
+}
+
+/** A request the server answered with a status other than the ones the caller accepts. */
+export class RequestStatusError extends Error {
+    override name = "RequestStatusError";
+
+    constructor(message: string, readonly status: number) {
+        super(message);
+    }
+}
+
+/** A request whose response stopped arriving for longer than its {@link ExecOpts.idleTimeout}. */
+export class RequestStallError extends Error {
+    override name = "RequestStallError";
 }
 
 /** What a resource fetch is allowed to cost, and what it asks for. */

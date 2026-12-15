@@ -10,8 +10,8 @@ import type { MenuCommandItem, MenuHeader, MenuItem } from "../menus/context_men
 import {
     type BlockHandleMenuActions,
     buildBlockReferenceMenuItems, buildReferenceConfig, consumeBlockReference, copyBlockReference,
-    copyBlockShareLink, copyTabReference, getClipboardBlockReference, highlightBlockReference,
-    openBlockHandleMenu, revealHighlightedBlocks
+    copyBlockShareLink, copyTabReference, flashBlockRange, getClipboardBlockReference,
+    highlightBlockReference, openBlockHandleMenu, revealHighlightedBlocks
 } from "./block_reference.js";
 import type { ViewScope } from "./link.js";
 
@@ -51,13 +51,21 @@ vi.mock("../menus/text_editor_context_menu.js", async (importOriginal) => ({
     ...await importOriginal<typeof import("../menus/text_editor_context_menu.js")>(),
     buildSortSelectionMenuItem, buildAiAssistantMenuItem, getTextEditorContaining
 }));
-vi.mock("./clipboard_ext.js", () => ({ copyHtml, copyHtmlWithToast, copyTextWithToast }));
+vi.mock("./clipboard_ext.js", async (importOriginal) => ({
+    toReferenceLinkHtml:
+        (await importOriginal<typeof import("./clipboard_ext.js")>()).toReferenceLinkHtml,
+    copyHtml, copyHtmlWithToast, copyTextWithToast
+}));
 vi.mock("./froca.js", () => ({ default: { getNote, attachments } }));
 vi.mock("./content_renderer.js", () => ({
     getEmbedBoxSize: () => "medium"
 }));
 
-vi.mock("./share_link.js", () => ({ getNoteShareLink }));
+vi.mock("./share_link.js", async (importOriginal) => ({
+    getSharedPageLink:
+        (await importOriginal<typeof import("./share_link.js")>()).getSharedPageLink,
+    getNoteShareLink
+}));
 
 const scrollBy = vi.fn();
 
@@ -725,10 +733,12 @@ describe("buildReferenceConfig", () => {
 
         config.blockReference?.openHandleMenu?.(
             new MouseEvent("contextmenu"), [ buildBlock("paragraph") ], onClose);
-        const { onShow, onHide } = showMenu.mock.calls[0][0];
+        const { onShow, onHide, selectMenuItemHandler } = showMenu.mock.calls[0][0];
         onShow?.(container);
         expect(focusTracker.add).toHaveBeenCalledWith(container);
         expect(focusTracker.remove).not.toHaveBeenCalled();
+        // Each item runs its own handler, so the menu-wide one closes nothing.
+        selectMenuItemHandler({}, {});
         expect(onClose).not.toHaveBeenCalled();
         onHide?.();
         expect(focusTracker.remove).toHaveBeenCalledWith(container);
@@ -778,6 +788,13 @@ describe("getClipboardBlockReference", () => {
         for (const text of texts) {
             expect(getClipboardBlockReference({ html: "", text })).toBeNull();
         }
+    });
+});
+
+describe("flashBlockRange", () => {
+    it("finds no blocks without a root to look in", () => {
+        expect(flashBlockRange(null, { startId: "a", endId: "a" })).toBeNull();
+        expect(flashBlockRange(undefined, { startId: "a", endId: "b" })).toBeNull();
     });
 });
 
@@ -911,6 +928,15 @@ describe("buildBlockReferenceMenuItems", () => {
             [ "block_reference.not_found" ], [ "block_reference.not_found" ]
         ]);
         expect(pasteTarget.paste).not.toHaveBeenCalled();
+
+        // A refused clipboard read is logged, not thrown at the menu.
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        clipboard.read.mockRejectedValue(new Error("denied"));
+        runItem(paste[0]);
+        await vi.waitFor(() => expect(pasteTarget.release).toHaveBeenCalledTimes(4));
+        expect(warn).toHaveBeenCalledWith("Failed to paste a block reference:", expect.any(Error));
+        expect(pasteTarget.paste).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });
 

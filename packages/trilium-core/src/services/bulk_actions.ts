@@ -1,4 +1,6 @@
-import { ActionHandlers, BulkAction, BulkActionData, evaluateTemplate } from "@triliumnext/commons";
+import {
+    ActionHandlers, BulkAction, BulkActionData, evaluateTemplate, isReminderServiceLabel
+} from "@triliumnext/commons";
 import branchService from "./branches";
 import eraseService from "./erase.js";
 
@@ -19,7 +21,9 @@ type ActionHandlerMap = {
 
 const ACTION_HANDLERS: ActionHandlerMap = {
     addLabel: (action, note) => {
-        note.addLabel(action.labelName, action.labelValue);
+        if (!isReminderServiceLabel(action.labelName)) {
+            note.addLabel(action.labelName, action.labelValue);
+        }
     },
     addRelation: (action, note) => {
         note.addRelation(action.relationName, action.targetNoteId);
@@ -46,7 +50,7 @@ const ACTION_HANDLERS: ActionHandlerMap = {
         eraseService.eraseRevisions(revisionIds);
     },
     deleteLabel: (action, note) => {
-        for (const label of note.getOwnedLabels(action.labelName)) {
+        for (const label of getChangeableLabels(note, action.labelName)) {
             label.markAsDeleted();
         }
     },
@@ -66,7 +70,10 @@ const ACTION_HANDLERS: ActionHandlerMap = {
         }
     },
     renameLabel: (action, note) => {
-        for (const label of note.getOwnedLabels(action.oldLabelName)) {
+        if (isReminderServiceLabel(action.newLabelName)) {
+            return;
+        }
+        for (const label of getChangeableLabels(note, action.oldLabelName)) {
             // attribute name is immutable, renaming means delete old + create new
             const newLabel = label.createClone("label", action.newLabelName, label.value);
 
@@ -84,7 +91,7 @@ const ACTION_HANDLERS: ActionHandlerMap = {
         }
     },
     updateLabelValue: (action, note) => {
-        for (const label of note.getOwnedLabels(action.labelName)) {
+        for (const label of getChangeableLabels(note, action.labelName)) {
             label.value = action.labelValue;
             label.save();
         }
@@ -206,3 +213,8 @@ export default {
     executeActions,
     executeActionsFromNote
 };
+
+/** The labels of a name that a bulk action changes, which no label of the reminder service is. */
+function getChangeableLabels(note: BNote, name: string) {
+    return isReminderServiceLabel(name) ? [] : note.getOwnedLabels(name);
+}

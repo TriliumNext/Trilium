@@ -139,10 +139,6 @@ export type CommandMappings = {
         section?: string;
     };
     showContentLanguagesDialog: CommandData;
-    showExportDialog: CommandData & {
-        notePath: string;
-        defaultType: "single" | "subtree";
-    };
     showDeleteNotesDialog: CommandData & {
         branchIdsToDelete: string[];
         callback: (value: ResolveOptions) => void;
@@ -226,7 +222,6 @@ export type CommandMappings = {
     cloneNotesTo: ContextMenuCommandData;
     deleteNotes: ContextMenuCommandData;
     importIntoNote: ContextMenuCommandData;
-    exportNote: ContextMenuCommandData;
     searchInSubtree: CommandData & { notePath: string; };
     moveNoteUp: ContextMenuCommandData;
     moveNoteDown: ContextMenuCommandData;
@@ -348,6 +343,8 @@ export type CommandMappings = {
     openNewTab: CommandData;
     activateNextTab: CommandData;
     activatePreviousTab: CommandData;
+    moveActiveTabLeft: CommandData;
+    moveActiveTabRight: CommandData;
     openNewWindow: CommandData;
     toggleTray: CommandData;
     firstTab: CommandData;
@@ -402,11 +399,6 @@ export type CommandMappings = {
          * at the tab and shouldn't reflow the content around it. An already docked pane stays docked.
          */
         peek?: boolean;
-        /**
-         * The id of a widget of that tab (see `RightPanelWidget`) to expand, so that an entry point
-         * aimed at one widget doesn't land on it collapsed.
-         */
-        expandWidgetId?: string;
     };
     printActiveNote: CommandData;
     exportAsPdf: CommandData;
@@ -569,6 +561,8 @@ type EventMappings = {
     };
     exportSvg: { ntxId: string | null | undefined; };
     exportPng: { ntxId: string | null | undefined; };
+    /** Opens the export dialog of the open canvas, with its options. */
+    showImageExportDialog: { ntxId: string | null | undefined; };
     exportXlsx: { ntxId: string | null | undefined; };
     exportCsv: { ntxId: string | null | undefined; };
     geoMapCreateChildNote: {
@@ -585,6 +579,8 @@ type EventMappings = {
         ntxId: string | null;
         pinned: boolean;
     };
+    /** The tab manager reordered its tabs; the tab row follows the model order. */
+    tabsReordered: {};
     refreshNoteList: {
         noteId: string;
     };

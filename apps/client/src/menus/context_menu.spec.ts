@@ -62,13 +62,28 @@ function setFullscreenElement(element: Element | null) {
 /** A fresh menu service, built against the page as it now stands. */
 async function buildContextMenu() {
     vi.resetModules();
-    return (await import("./context_menu")).default;
+    const contextMenu = (await import("./context_menu")).default;
+    builtMenus.push(contextMenu);
+    return contextMenu;
+}
+
+/** Resolves after the tasks queued so far, as the check `onFramePress()` makes after a blur. */
+function nextTask() {
+    return new Promise((resolve) => setTimeout(resolve));
 }
 
 const items = [ { title: "Add a marker at this location", handler: () => {} } ];
+const builtMenus: (typeof import("./context_menu"))["default"][] = [];
 
 beforeEach(() => {
     setFullscreenElement(null);
+});
+
+// A menu a spec leaves up would keep cancelling the tooltips of the next ones.
+afterEach(async () => {
+    for (const contextMenu of builtMenus.splice(0)) {
+        await contextMenu.hide();
+    }
 });
 
 describe("contextMenu", () => {
@@ -1636,6 +1651,19 @@ describe("contextMenu", () => {
             expect(layout.onChange.size).toBe(0);
         });
 
+        it("closes on the system back gesture, and leaves the next one to what lies below", async () => {
+            layout.onMobile = true;
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const { handleSystemBack } = await import("../services/system_back");
+            await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {} });
+
+            expect(handleSystemBack()).toBe(true);
+            await vi.waitFor(() => expect(menuElement()).toBeNull());
+            expect(contextMenu.isShown).toBe(false);
+            expect(handleSystemBack()).toBe(false);
+        });
+
         it("opens at the pointer instead when the caller asks", async () => {
             layout.onMobile = true;
             buildPage();
@@ -1768,6 +1796,37 @@ describe("contextMenu", () => {
             expect(contextMenu.isShown).toBe(false);
         });
 
+        it("hides on a press inside an iframe, which the page hears only as a blur", async () => {
+            buildPage();
+            const contextMenu = await buildContextMenu();
+            const frame = document.createElement("iframe");
+            document.body.append(frame);
+
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            await nextTask();
+            expect(contextMenu.isShown).toBe(false);
+
+            // Firefox fires the blur before the frame becomes the active element.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            activeElement.mockReturnValue(frame);
+            await nextTask();
+            expect(contextMenu.isShown).toBe(false);
+
+            // Leaving the app, the focus stays on what had it.
+            activeElement.mockReturnValue(document.body);
+            await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+            window.dispatchEvent(new Event("blur"));
+            await nextTask();
+            expect(contextMenu.isShown).toBe(true);
+
+            activeElement.mockRestore();
+            frame.remove();
+        });
+
         it("stays up on a press or a click inside it that runs nothing", async () => {
             buildPage();
             const contextMenu = await buildContextMenu();
@@ -1869,6 +1928,7 @@ describe("contextMenu", () => {
         expect(document.querySelector(".tooltip")).toBeNull();
         expect(button.hasAttribute("aria-describedby")).toBe(false);
         expect(field.getAttribute("aria-describedby")).toBe("field-help");
+        await contextMenu.hide();
 
         // A right-click also focuses the trigger, which keeps the focus trigger active. Bootstrap
         // shows the tooltip from a timer, so the spec waits for it.
@@ -1882,6 +1942,37 @@ describe("contextMenu", () => {
         tooltip.dispose();
         button.remove();
         field.remove();
+    });
+
+    it("shows no Bootstrap tooltip outside it while it is up, so none covers its rows", async () => {
+        buildPage();
+        const contextMenu = await buildContextMenu();
+        const { Tooltip } = await import("bootstrap");
+
+        const badge = document.createElement("a");
+        document.body.append(badge);
+        const tooltip = new Tooltip(badge, { title: "Web clip", animation: false });
+        await contextMenu.show({ x: 10, y: 10, items, selectMenuItemHandler: () => {} });
+
+        const menu = menuElement();
+        expect(menu).not.toBeNull();
+        const row = document.createElement("button");
+        menu?.append(row);
+        const rowTooltip = new Tooltip(row, { title: "Open in a new tab", animation: false });
+
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(false);
+        rowTooltip.show();
+        expect(row.hasAttribute("aria-describedby")).toBe(true);
+        expect(document.querySelectorAll(".tooltip")).toHaveLength(1);
+
+        rowTooltip.dispose();
+        await contextMenu.hide();
+        tooltip.show();
+        expect(badge.hasAttribute("aria-describedby")).toBe(true);
+
+        tooltip.dispose();
+        badge.remove();
     });
 
     it("tells its listeners that it opens, before the menu is up", async () => {

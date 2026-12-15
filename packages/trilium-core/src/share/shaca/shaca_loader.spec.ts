@@ -15,7 +15,9 @@ const ROWS: Record<string, unknown[][]> = {
         [ "_share_locked", "locked", "_share", "", false, "2025-01-01" ]
     ],
     attributes: [
-        [ "attr1", "_share", "label", "shareIndex", "", false, 10 ]
+        [ "attr1", "_share", "label", "shareIndex", "", false, 10 ],
+        [ "attr2", "open", "label", "reminder:state", "x", false, 0 ],
+        [ "attr3", "open", "label", "reminder", "2026-12-16", false, 10 ]
     ],
     attachments: [
         [ "openAttachment", "open", "file", "text/plain", "Notes", "blob4", "2025-01-01" ],
@@ -54,6 +56,8 @@ describe("shaca loader", () => {
             .toEqual([ "open", "locked" ]);
         expect(shaca.getNote("locked").title).toBe("[protected]");
         expect(shaca.shareIndexEnabled).toBe(true);
+        expect(shaca.getNote("open").ownedAttributes.map((attribute) => attribute.name))
+            .toEqual([ "reminder" ]);
         expect(Object.keys(shaca.attachments)).toEqual([ "openAttachment" ]);
         expect(shaca.getNote("open").getAttachments().map((a) => a.title)).toEqual([ "Notes" ]);
         expect(shaca.getNote("locked").getAttachments()).toEqual([]);

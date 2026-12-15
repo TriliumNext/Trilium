@@ -156,6 +156,9 @@ never a `-left` var falling back to `env(…-right)`.
   `apps/client/src/stylesheets/style.css` — platform-scoped to where `env()` is the real source.
 - **`body.desktop` rules are in scope too.** An Android tablet WebView has no `Mobi` in its UA, so
   `isMobile()` is false and `index.ts` picks the desktop layout for it.
+- **The mobile layout's inset rules live with the layout**: `apps/client/src/layouts/MobileLayout.phone.css`
+  (bottom bar, bottom sheets) and `MobileLayout.tablet.css` (the panes run under the status and
+  navigation bars and pad what they hold), not `style.css`.
 - **`--keyboard-height` is injected but read by nothing.** `MainActivity` resizes the WebView through
   `bottomMargin` instead, so the CSS viewport shrinks on its own. iOS drives `--tn-keyboard-gap` from
   `ViewController` for a different purpose; the two are not a pair.
@@ -178,7 +181,7 @@ pnpm --filter @triliumnext/mobile open:android   # Android Studio
 pnpm --filter @triliumnext/mobile run:ios | open:ios   # Xcode (macOS)
 ```
 
-CI: `mobile.yml` (pull requests) builds a debug APK via `.github/actions/build-mobile` and an unsigned iOS **Simulator** `.app` on macOS; `nightly.yml` calls the same action with `nightly: "true"` for the signed `assembleRelease` build under the `.nightly` app id. The action runs the Android JVM unit tests before assembling, and `mobile.yml` uploads their JaCoCo report to Codecov under the `mobile` flag; a separate Ubuntu job runs `swift test` on `apps/mobile/ios/RequestBroker`; the JS unit tests live in the standalone suite.
+CI: `mobile.yml` (pull requests) builds a debug APK via `.github/actions/build-mobile` and an unsigned iOS **Simulator** `.app` on macOS; `nightly.yml` calls the same action with `variant: nightly` for the signed `assembleRelease` build under the `.nightly` app id, and `release.yml` with `variant: stable`: the bare app id, the `package.json` version and a `versionCode` from `scripts/android-version-code.mts` (semver order, pre-releases below their release, since Play rejects a code that does not go up). A stable build makes an APK signed with the app signing key (`ANDROID_*` secrets), attached to the GitHub release, and an AAB signed with the Play upload key (`ANDROID_UPLOAD_*`), kept as the `play-bundle-android` workflow artifact; Gradle runs once per key, each run with its own `TRILIUM_ANDROID_KEYSTORE_*` environment. The action runs the Android JVM unit tests before assembling, and `mobile.yml` uploads their JaCoCo report to Codecov under the `mobile` flag; a separate Ubuntu job runs `swift test` on `apps/mobile/ios/RequestBroker`; the JS unit tests live in the standalone suite.
 
 **Debugging on a device:** a *release*-type build (what `nightly.yml` produces) suppresses WebView
 console→logcat forwarding, so anything logged from JS is invisible to `adb logcat` and log-based
@@ -208,11 +211,11 @@ cd apps/mobile/android
 ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport  # + app/build/reports/coverage/test/debug/
 ```
 
-The project needs `cap sync android` (or `cap update android`) once first, for the generated `capacitor-cordova-android-plugins/`.
+The project needs `cap sync android` (or `cap update android`) once first, for the generated `capacitor.build.gradle` and `capacitor.settings.gradle`.
 
 - **Only Android-free classes are testable.** Unit tests compile against `android.jar`, whose classes (`Uri`, `Handler`, `Log`, `Base64`, `WebResourceResponse`) are stubs that throw "Method not mocked". Logic therefore lives in classes that import none of them (`LocalRequestBroker`, `NativeHttpProxy`, `InterceptedResponse`), with the WebView, the main thread, base64 and logging passed in; the `Trilium*` classes and `MainActivity` are thin adapters with no tests, and the request-path ones (`TriliumRequestBridge`, `TriliumWebViewClient`, `MainActivity`) are listed under `ignore:` in `codecov.yml` so the patch check does not count them. Keep new native logic on the same side of that line, and a new adapter goes on that list.
 - **`org.json` comes from a `testImplementation` dependency**, since `android.jar`'s copy is a stub too. **`com.sun.net.httpserver` is not on the test classpath**, so `NativeHttpProxyTest` serves canned responses from a `ServerSocket` (`StubServer`).
-- **`minSdk` is 24**: `String.join` and `java.util.Base64` need API 26, so production code avoids them; tests can use them.
+- **`minSdk` is 26**, the floor of Capacitor 9, so `String.join` and `java.util.Base64` are available to production code.
 
 Client behavior that differs on the device itself (the keyboard, the visual viewport, touch scrolling) can't be reproduced by these suites or by Playwright. When the device's browser shows it against `pnpm server:start`, log readings into the dev server's log and replay them: the `building-client-ui` skill, `references/measuring-on-a-device.md`.
 The iOS request logic has XCTest tests in a Swift package, `apps/mobile/ios/RequestBroker/`:

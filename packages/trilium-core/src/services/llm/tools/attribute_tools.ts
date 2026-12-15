@@ -2,7 +2,9 @@
  * LLM tools for attribute operations (get, set, delete labels/relations).
  */
 
-import type { AttributeType } from "@triliumnext/commons";
+import {
+    type AttributeType, isReminderGrantLabel, isReminderServiceLabel
+} from "@triliumnext/commons";
 import { z } from "zod";
 
 import becca from "../../../becca/becca.js";
@@ -59,7 +61,7 @@ export const attributeTools = defineTools({
     },
 
     set_attribute: {
-        description: "Add or update an attribute on a note. In the default mode 'set', an existing attribute with the same type and name is updated (the reply gives the value it replaced); otherwise a new one is created. Mode 'add' always creates a new attribute, so a note can carry several values of one name (e.g. #tag=MCP and #tag=Blender). To change one of several same-name attributes, pass its attributeId from get_attributes. Use type 'label' for text values, 'relation' for linking to another note (value must be a noteId). Attributes that run code (such as #run, #widget, ~renderNote) are saved with a 'disabled:' prefix (e.g. #disabled:run) and stay inactive until the user enables them; when that happens, tell the user which note to open and how to enable it (the reply says how).",
+        description: "Add or update an attribute on a note. In the default mode 'set', an existing attribute with the same type and name is updated (the reply gives the value it replaced); otherwise a new one is created. Mode 'add' always creates a new attribute, so a note can carry several values of one name (e.g. #tag=MCP and #tag=Blender). To change one of several same-name attributes, pass its attributeId from get_attributes. Use type 'label' for text values, 'relation' for linking to another note (value must be a noteId). Attributes that run code (such as #run, #widget, ~renderNote) are saved with a 'disabled:' prefix (e.g. #disabled:run) and stay inactive until the user enables them; when that happens, tell the user which note to open and how to enable it (the reply says how). Labels of reminders (#reminder, #reminder:..., #notificationGroup) are saved disabled in the same way, beside the active ones, which stay as they are. To give a note a reminder, use create_reminder or create_event_reminder instead.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note"),
             type: z.enum(["label", "relation"]).describe("The attribute type"),
@@ -83,6 +85,9 @@ export const attributeTools = defineTools({
             }
 
             const sigil = type === "label" ? "#" : "~";
+            if (isReminderServiceLabel(name)) {
+                return { error: `${sigil}${name.trim()} is kept by Trilium, and no tool sets it` };
+            }
 
             const target = attributeId ? becca.getAttribute(attributeId) : null;
             if (attributeId) {
@@ -102,6 +107,28 @@ export const attributeTools = defineTools({
 
             if (attributeService.isAttributeDangerous(type, name)) {
                 const disabledName = `disabled:${name.trim()}`;
+                // A model neither arms nor disarms a reminder, so its active labels stay.
+                const isReminder = type === "label" && isReminderGrantLabel(name);
+                if (isReminder) {
+                    note.addAttribute(type, disabledName, value, isInheritable ?? false);
+                    return {
+                        success: true,
+                        noteId: note.noteId,
+                        type,
+                        name: disabledName,
+                        value,
+                        ...(isInheritable === undefined ? {} : { isInheritable }),
+                        disabled: true,
+                        message: `${sigil}${name.trim()} belongs to a reminder, which `
+                            + `raises notifications, so it was saved as ${sigil}${disabledName} `
+                            + `and is inactive. The active ${sigil}${name.trim()} labels of the `
+                            + "note stay as they were. Tell the user which note to open, and "
+                            + "that they enable the new label by editing it and removing "
+                            + '"disabled:" from its name. To give the note an active reminder, '
+                            + "use create_reminder or create_event_reminder; this disabled label "
+                            + "can then be deleted."
+                    };
+                }
                 // An active attribute left in place would keep running its old value while the reply says it is inactive.
                 const activeAttributes = target ? [ target ]
                     : mode === "set" ? note.getOwnedAttributes(type, name.trim())
@@ -170,7 +197,9 @@ export const attributeTools = defineTools({
     },
 
     delete_attribute: {
-        description: "Remove an attribute from a note by its attribute ID.",
+        description: "Remove an attribute from a note by its attribute ID. Labels of reminders "
+            + "(#reminder, #reminder:..., #notificationGroup) are not deleted here: "
+            + "delete_reminder removes a reminder.",
         inputSchema: z.object({
             noteId: z.string().describe("The ID of the note that owns the attribute"),
             attributeId: z.string().describe("The ID of the attribute to delete")
@@ -188,6 +217,14 @@ export const attributeTools = defineTools({
             const note = getLlmNote(noteId);
             if (note?.isProtected) {
                 return { error: "Note is protected and cannot be modified" };
+            }
+            if (attribute.type === "label" && isReminderGrantLabel(attribute.name)) {
+                return {
+                    error: `#${attribute.name} belongs to a reminder, which delete_attribute does `
+                        + "not remove. To remove the reminder, find its definition with "
+                        + "get_note_reminders and pass it to delete_reminder. To change this "
+                        + "label alone, tell the user which note to open."
+                };
             }
 
             attribute.markAsDeleted();

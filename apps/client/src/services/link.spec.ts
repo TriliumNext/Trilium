@@ -1203,6 +1203,19 @@ describe("the labels of links to PDF headings", () => {
         get.mockRestore();
     });
 
+    it("shows the page for a document whose cache is unavailable, and asks again later",
+        async () => {
+        const pdf = buildNote({ title: "Paper" });
+        const get = answerToc(
+            { status: "unavailable" }, { status: "ready", blobId: pdf.blobId, headings });
+        const href = `#root/${pdf.noteId}?page=12&heading=h1`;
+
+        expect((await label(href)).text()).toBe("Paperpdf.page_reference");
+        expect((await label(href)).text()).toBe("PaperMethods");
+        expect(get).toHaveBeenCalledTimes(2);
+        get.mockRestore();
+    });
+
     it("shows the title from a stale cache without remembering it", async () => {
         const pdf = buildNote({ title: "Paper" });
         const get = answerToc({ status: "stale", blobId: "older", headings },
@@ -1478,6 +1491,19 @@ describe("loadReferenceLinkTitle", () => {
 describe("setupLinkHandlers", () => {
     beforeAll(() => setupLinkHandlers());
 
+    it("leaves the links of a printed note as they are", () => {
+        const device = glob.device;
+        const on = vi.spyOn($.fn, "on");
+        glob.device = "print";
+        try {
+            setupLinkHandlers();
+            expect(on).not.toHaveBeenCalled();
+        } finally {
+            glob.device = device;
+            on.mockRestore();
+        }
+    });
+
     it("prevents default paste on middle mouse button down on an anchor", () => {
         const $a = $("<a href='#root/aaaaaaaaaaaa'>link</a>");
         $("body").append($a);
@@ -1722,5 +1748,18 @@ describe("block references", () => {
         await linkService.loadReferenceLinkTitle($el, `#root/${note.noteId}?block=b1`);
 
         expect($el.find("small")).toHaveLength(0);
+
+        // In the note itself, the unreadable content leaves the plain title.
+        const $own = $("<span>");
+        await linkService.loadReferenceLinkTitle($own, `#root/${note.noteId}?block=b1`, note.noteId);
+        expect($own.text()).toBe("Code");
+        expect($own.hasClass("block-reference-broken")).toBe(false);
+
+        // An excerpt missing the block cannot read it from the note, so it stays broken.
+        const $excerpt = $("<span>");
+        await linkService.loadReferenceLinkTitle(
+            $excerpt, `#root/${note.noteId}?block=gone`, undefined, undefined,
+            document.createElement("div"), true);
+        expect($excerpt.hasClass("block-reference-broken")).toBe(true);
     });
 });

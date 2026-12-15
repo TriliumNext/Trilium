@@ -1,5 +1,5 @@
 # Mind Map
-<figure class="image image-style-align-center"><img style="aspect-ratio:892/675;" src="Mind Map_image.png" width="892" height="675"></figure>
+<figure class="image"><img style="aspect-ratio:1152/720;" src="Mind Map_demo.webp" width="1152" height="720"></figure>
 
 The mindmap allows for easy jotting down of ideas and storing them in a hierarchical fashion.
 
@@ -20,5 +20,5 @@ The mindmap allows for easy jotting down of ideas and storing them in a hierarch
 *   Right click the node to bring a contextual menu with options such as creating new nodes, focusing on a particular notes or creating links between them.
 *   Use the buttons at the top-left to change the positioning of the nodes relative to the root node (to the left, to the right, or to both sides).
 *   In the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20buttons.md">Note buttons</a> area, an [image reference](Text/Images/Image%20references.md) can be copied by pressing the <span class="tn-icon bx bx-copy"></span> button, to paste the mind map in a text note.
-*   From the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>, the diagram can be exported either as SVG (vectorial) or PNG (raster) by selecting _Export as image_.
+*   From _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, the mind map can be downloaded as _SVG_ (vector) or _PNG_ (raster), or as its own _Mind Map_ file (`.triliummind`), which importing brings back as a mind map. A mind map that is not open is drawn as it was last saved.
 *   The note can be set as [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) which will disable all editing features.

@@ -24,5 +24,8 @@
         "auth_content": "Beskyt dit serverlogin med tofaktorgodkendelse (TOTP), eller log ind via din identitetsudbyder med OpenID Connect.",
         "search_title": "Søgning og hurtig navigation",
         "search_content": "Gå til en vilkårlig note eller kommando ved at søge på titlen med fuzzy matching, eller foretag en fuldtekstsøgning i dine noter – også i tekst i billeder og PDF-filer via OCR."
+    },
+    "import": {
+        "pillar_export_opml": "OPML for dispositioner"
     }
 }

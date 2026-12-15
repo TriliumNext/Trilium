@@ -76,7 +76,7 @@ const scopedOutput = new WeakMap<HTMLStyleElement, string>();
 
 function scopeStyleElements(styles: Iterable<HTMLStyleElement>) {
     for (const style of styles) {
-        const css = style.textContent ?? "";
+        const css = style.textContent;
         if (scopedOutput.get(style) === css) {
             continue;
         }
@@ -174,8 +174,8 @@ function serialize(node: CssNode, rewrite: boolean): string {
         return `${node.prelude} {\n${body}\n}`;
     }
 
-    const selector = rewrite ? rewriteSelector(node.prelude) : node.prelude;
-    return `${selector} {${node.block}}`;
+    // Only at-rules are hoisted, so a style rule is always serialized with `rewrite` set.
+    return `${rewriteSelector(node.prelude)} {${node.block}}`;
 }
 
 /** Rewrites document-root selectors to `:scope`, leaving every other selector untouched. */

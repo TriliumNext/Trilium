@@ -1,7 +1,7 @@
 import { attachmentIcon } from "@triliumnext/commons/src/lib/attachment_roles.js";
 import { CONTENT_RENDERER_GROUPS } from "@triliumnext/commons/src/lib/notes.js";
 import { h, render, VNode } from "preact";
-import { useLayoutEffect } from "preact/hooks";
+import { useContext, useLayoutEffect } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -82,6 +82,12 @@ vi.mock("./bookmark_jump.js", async (importOriginal) => ({
     showDocumentTarget
 }));
 
+const refreshBlobId = vi.fn<(ref: object) => Promise<string | null>>();
+vi.mock("../widgets/type_widgets/file/toc_build.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../widgets/type_widgets/file/toc_build.js")>(),
+    refreshBlobId: (ref: object) => refreshBlobId(ref)
+}));
+
 const mermaidRender = vi.fn(async (..._args: any[]) => ({ svg: "<g/>" }));
 vi.mock("mermaid", () => ({
     default: {
@@ -107,7 +113,12 @@ const imageViewerComponent = vi.fn((_props: any): VNode<any> =>
     h("span", { class: "mock-image-viewer-marker" }));
 vi.mock("../widgets/react/ImageViewer", () => ({ default: imageViewerComponent }));
 
-const embeddedNoteListComponent = vi.fn((_props: any) => null);
+/** The `CollectionControls` that each render of the embedded note list read. */
+const collectionControls: unknown[] = [];
+const embeddedNoteListComponent = vi.fn((_props: any) => {
+    collectionControls.push(useContext(CollectionControls));
+    return null;
+});
 vi.mock("../widgets/collections/NoteList", () => ({ EmbeddedNoteList: embeddedNoteListComponent }));
 
 const iconPackPreviewComponent = vi.fn((_props: any) => null);
@@ -169,9 +180,10 @@ import Component from "../components/component.js";
 import type { SaveState } from "../components/note_context.js";
 import FAttachment from "../entities/fattachment.js";
 import { buildNote } from "../test/easy-froca.js";
+import { CollectionControls } from "../widgets/note_bars/CollectionProperties.js";
 import { useLegacyImperativeHandlers } from "../widgets/react/hooks/legacy.js";
 import EmbedHistories from "../widgets/type_widgets/text/embed_history.js";
-import {
+import contentRenderer, {
     addContentDisposer,
     CONTENT_RENDERERS,
     disposeInteractiveContent,
@@ -180,6 +192,7 @@ import {
     getRenderedContent as rawGetRenderedContent,
     getUploadBoxDefaults,
     hasRenderedPreview,
+    loadEmbedBoxInputs,
     snapshotAndDispose
 } from "./content_renderer.js";
 import froca from "./froca.js";
@@ -274,6 +287,20 @@ describe("getEmbedBoxSize", () => {
             buildAttachment({ role: "file", mime: "text/markdown" }),
             buildAttachment({ role: "file", mime: "text/plain", title: "readme.md" })
         ].map(getEmbedBoxSize)).toEqual(Array(11).fill("resizable"));
+    });
+
+    it("sizes a plugin note by whether its plugin saved a picture of it", async () => {
+        const drawn = buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" });
+        const undrawn = buildNote({ title: "Hello", type: "plugin", mime: "text/vnd.hello" });
+        const picture = buildAttachment({ ownerId: drawn.noteId, title: "plugin-export.svg" });
+        vi.spyOn(froca, "getAttachmentsForNote").mockImplementation(async (noteId) =>
+            noteId === drawn.noteId ? [ picture ] : []);
+
+        await Promise.all([ drawn, undrawn ].map(loadEmbedBoxInputs));
+        expect([ drawn, undrawn ].map(getEmbedBoxDefaults)).toEqual([
+            { boxSize: "full", isTitleHidden: false },
+            { boxSize: "compact", isTitleHidden: false }
+        ]);
     });
 
     const getUploadBoxSize = (mime: string, size?: number) =>
@@ -583,10 +610,15 @@ describe("getRenderedContent editable code", () => {
         await props.renderPreview("");
         expect(renderChildrenList).not.toHaveBeenCalled();
 
+        att.getBlob = (async () => null) as any;
+        await getRenderedContent(att, { interactive: true, hasDisplayModes: true });
+        expect(markdownEmbedComponent.mock.lastCall?.[0].content).toBe("");
+        att.getBlob = (async () => ({ content: "# A" })) as any;
+
         // Elsewhere, the rendering shows alone.
         await getRenderedContent(att, { interactive: true });
         expect(renderToHtml).toHaveBeenCalledWith("# A", "readme.md", expect.anything());
-        expect(markdownEmbedComponent).toHaveBeenCalledOnce();
+        expect(markdownEmbedComponent).toHaveBeenCalledTimes(2);
     });
 
     it("mounts CodeEmbed for an interactive code file, saved by `attachmentEditor`", async () => {
@@ -602,7 +634,9 @@ describe("getRenderedContent editable code", () => {
         expect(props.mime).toBe("application/json");
         const onSaved = () => {};
         props.editor.scheduleSave(() => "[]", onSaved);
+        props.editor.postponeSave();
         props.editor.release();
+        expect(attachmentEditor.postponeSave).toHaveBeenCalledOnce();
         expect(attachmentEditor.getUnsavedContent).toHaveBeenCalledWith(att.attachmentId);
         expect(attachmentEditor.scheduleSave)
             .toHaveBeenCalledWith(att, expect.any(Function), onSaved);
@@ -692,6 +726,11 @@ describe("getRenderedContent editable code", () => {
         const again = await props.renderPreview("<p>Edited</p>");
         expect(again).not.toBe(props.preview);
         expect(rendered(again)).toBe("<p>Edited</p>");
+
+        const empty = buildNote({ title: "Empty", type: "text" });
+        empty.getBlob = (async () => null) as any;
+        await getRenderedContent(empty, { interactive: true, noteEditor });
+        expect(textEmbedComponent.mock.lastCall?.[0].content).toBe("");
     });
 
     it("mounts TextEmbed for blocks, with an editor where they can be edited apart", async () => {
@@ -770,6 +809,19 @@ describe("getRenderedContent image rendering", () => {
         expect($img.attr("src")).toContain(`api/images/${note.noteId}/`);
         expect($img.attr("id")).toMatch(/^attachment-image-\d+$/);
         expect(setupContextMenu).toHaveBeenCalledOnce();
+    });
+
+    it("shows the picture of a plugin note that has one, and its icon otherwise", async () => {
+        const drawn = buildNote({ title: "Sheet", type: "plugin" });
+        drawn.attachments = [ buildAttachment({ role: "image", title: "plugin-export.svg" }) ];
+        const picture = await getRenderedContent(drawn);
+        expect(picture.$renderedContent.find("img").attr("src")).toContain(`api/images/${drawn.noteId}/`);
+
+        const undrawn = buildNote({ title: "Hello", type: "plugin" });
+        undrawn.attachments = [];
+        const icon = await getRenderedContent(undrawn);
+        expect(icon.$renderedContent.find("img")).toHaveLength(0);
+        expect(icon.$renderedContent.hasClass("no-preview")).toBe(true);
     });
 
     it("renders an FAttachment image with an api/attachments url", async () => {
@@ -874,11 +926,111 @@ describe("getRenderedContent file rendering", () => {
         expect(openNoteExternally).toHaveBeenCalledWith(note.noteId, note.mime);
     });
 
+    it("asks for the blob of a PDF attachment, and loads the current one after a failed load",
+        async () => {
+        const att = buildAttachment({ role: "file", mime: "application/pdf", blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        await getRenderedContent(att, { onDocumentState });
+        const first = pdfViewerComponent.mock.calls.at(-1)?.[0];
+        expect(first.pdfUrl).toBe(`/api/attachments/${att.attachmentId}/open?blobId=blobA`);
+
+        first.onDocumentLoaded();
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "shown", blobId: "blobA" });
+
+        refreshBlobId.mockResolvedValueOnce("blobB");
+        first.onDocumentError();
+        await vi.waitFor(() => expect(pdfViewerComponent.mock.calls.at(-1)?.[0].pdfUrl)
+            .toBe(`/api/attachments/${att.attachmentId}/open?blobId=blobB`));
+        const second = pdfViewerComponent.mock.calls.at(-1)?.[0];
+        expect(second.loadToken).not.toBe(first.loadToken);
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "rendering" });
+
+        // A report of the earlier load changes nothing; one of the current load shows its blob.
+        first.onDocumentLoaded();
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "rendering" });
+        second.onDocumentLoaded();
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "shown", blobId: "blobB" });
+
+        // Without the report, a viewer requests no blob.
+        await getRenderedContent(att);
+        expect(pdfViewerComponent.mock.calls.at(-1)?.[0].pdfUrl)
+            .toBe(`/api/attachments/${att.attachmentId}/open`);
+    });
+
+    it("reads the current blob of a PDF note, and ignores a failed load without the report", async () => {
+        // A failed read counts as no blob to load.
+        const note = buildNote({ title: "P", type: "file" });
+        note.mime = "application/pdf";
+        note.blobId = "blobA";
+        const onDocumentState = vi.fn();
+        refreshBlobId.mockRejectedValueOnce(new Error("offline"));
+        await getRenderedContent(note, { onDocumentState });
+
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+        await vi.waitFor(() => expect(onDocumentState)
+            .toHaveBeenLastCalledWith({ status: "unavailable" }));
+        expect(refreshBlobId).toHaveBeenCalledExactlyOnceWith({ kind: "note", noteId: note.noteId });
+
+        await getRenderedContent(note);
+        const viewers = pdfViewerComponent.mock.calls.length;
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+        await Promise.resolve();
+        expect(refreshBlobId).toHaveBeenCalledOnce();
+        expect(pdfViewerComponent).toHaveBeenCalledTimes(viewers);
+    });
+
+    it("drops the blob read after a failed load once an earlier read has loaded another", async () => {
+        const att = buildAttachment({ role: "file", mime: "application/pdf", blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        const reads: ((blobId: string) => void)[] = [];
+        refreshBlobId.mockImplementation(() => new Promise((resolve) => reads.push(resolve)));
+        await getRenderedContent(att, { onDocumentState });
+        const first = pdfViewerComponent.mock.calls.at(-1)?.[0];
+
+        // Fails, loads, then fails again before the first read of the current blob comes back.
+        first.onDocumentError();
+        await vi.waitFor(() => expect(reads).toHaveLength(1));
+        first.onDocumentLoaded();
+        first.onDocumentError();
+        await vi.waitFor(() => expect(reads).toHaveLength(2));
+
+        reads[0]("blobB");
+        await vi.waitFor(() => expect(pdfViewerComponent.mock.calls.at(-1)?.[0].pdfUrl)
+            .toBe(`/api/attachments/${att.attachmentId}/open?blobId=blobB`));
+        const viewers = pdfViewerComponent.mock.calls.length;
+        reads[1]("blobC");
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(pdfViewerComponent).toHaveBeenCalledTimes(viewers);
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "rendering" });
+        refreshBlobId.mockReset();
+    });
+
+    it("gives up on a PDF attachment whose blob fails to load twice", async () => {
+        const att = buildAttachment({ role: "file", mime: "application/pdf", blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        refreshBlobId.mockResolvedValue("blobA");
+        await getRenderedContent(att, { onDocumentState });
+
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+        await vi.waitFor(() => expect(onDocumentState)
+            .toHaveBeenCalledWith({ status: "rendering" }));
+        pdfViewerComponent.mock.calls.at(-1)?.[0].onDocumentError();
+
+        await vi.waitFor(() => expect(onDocumentState)
+            .toHaveBeenLastCalledWith({ status: "unavailable" }));
+        expect(refreshBlobId).toHaveBeenCalledOnce();
+        refreshBlobId.mockReset();
+    });
+
     it("opens a PDF attachment at each target in one viewer, and lets it build a cache", async () => {
         const att = buildAttachment({ role: "file", mime: "application/pdf" });
-        const { showTarget } = await getRenderedContent(att, { buildsPdfToc: true });
+        const onReadingChange = vi.fn();
+        const { showTarget } = await getRenderedContent(att, {
+            buildsPdfToc: true, onReadingChange
+        });
         expect(pdfViewerComponent.mock.calls.at(-1)?.[0]).toMatchObject({
-            tocDocument: { tocUrl: `attachments/${att.attachmentId}/toc`, isProtected: false }
+            tocDocument: { tocUrl: `attachments/${att.attachmentId}/toc`, isProtected: false },
+            onReadingChange
         });
         expect(pdfViewerComponent.mock.calls.at(-1)?.[0].target).toBeUndefined();
 
@@ -1013,10 +1165,57 @@ describe("getRenderedContent office rendering", () => {
 
         const body = $renderedContent.find(".office-preview-body")[0];
         await vi.waitFor(() => expect(showDocumentTarget)
-            .toHaveBeenCalledExactlyOnceWith(body, { heading: "h1" }));
+            .toHaveBeenCalledExactlyOnceWith(body, { heading: "h1" }, undefined));
 
         renderOfficeToHtml.mockRejectedValueOnce(new Error("bad zip"));
         expect((await getRenderedContent(note)).showTarget).toBeUndefined();
+    });
+
+    it("previews the blob an attachment holds, reading it again after the server refused another",
+        async () => {
+        const { OfficePreviewChangedError } = await import("./office_renderer.js");
+        const att = buildAttachment({ role: "file", mime: DOCX, blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        renderOfficeToHtml.mockRejectedValueOnce(new OfficePreviewChangedError());
+        refreshBlobId.mockResolvedValueOnce("blobB");
+
+        const { showTarget } = await getRenderedContent(att, { onDocumentState });
+
+        expect(renderOfficeToHtml.mock.calls.map(([ , , options ]) => options.blobId))
+            .toStrictEqual([ "blobA", "blobB" ]);
+        expect(refreshBlobId).toHaveBeenCalledWith(
+            { kind: "attachment", attachmentId: att.attachmentId, ownerId: att.ownerId });
+        expect(onDocumentState)
+            .toHaveBeenCalledExactlyOnceWith({ status: "shown", blobId: "blobB" });
+
+        showTarget?.({ heading: "gone" }, { isFallbackToTop: false });
+        await vi.waitFor(() => expect(showDocumentTarget).toHaveBeenCalledWith(
+            expect.anything(), { heading: "gone" }, { isFallbackToTop: false }));
+    });
+
+    it("reports a removed attachment, and three refusals in a row, as unavailable", async () => {
+        const { OfficePreviewChangedError } = await import("./office_renderer.js");
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        const att = buildAttachment({ role: "file", mime: DOCX, blobId: "blobA" });
+        const onDocumentState = vi.fn();
+        renderOfficeToHtml.mockRejectedValueOnce(new OfficePreviewChangedError());
+        refreshBlobId.mockResolvedValueOnce(null);
+        await getRenderedContent(att, { onDocumentState });
+        expect(onDocumentState).toHaveBeenLastCalledWith({ status: "unavailable" });
+
+        renderOfficeToHtml.mockClear();
+        renderOfficeToHtml.mockRejectedValue(new OfficePreviewChangedError());
+        refreshBlobId.mockResolvedValue("blobN");
+        try {
+            await getRenderedContent(att, { onDocumentState });
+            expect(renderOfficeToHtml).toHaveBeenCalledTimes(3);
+            expect(onDocumentState).toHaveBeenLastCalledWith({ status: "unavailable" });
+        } finally {
+            renderOfficeToHtml.mockReset();
+            renderOfficeToHtml.mockImplementation(async () => (
+                { css: "", html: `<div class="office-doc">converted</div>` }));
+            refreshBlobId.mockReset();
+        }
     });
 
     it("attaches a spreadsheet's stylesheet inside the preview body, as an element", async () => {
@@ -1117,6 +1316,18 @@ describe("getRenderedContent render / doc / protectedSession / mermaid", () => {
         const $err = $renderedContent.find(".admonition.caution.render-error-card");
         expect($err.length).toBe(1);
         expect($err.find(".render-error-message").text()).toContain("kaput");
+    });
+
+    it("logs an error card that fails to render", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        // `String()` throws for an object without a prototype, so the card cannot name the error.
+        renderServiceRender.mockImplementationOnce(async (_n: any, _$content: any, onError: any) => {
+            onError(Object.create(null));
+        });
+        await getRenderedContent(buildNote({ title: "RErr", type: "render" }));
+        await vi.waitFor(() => expect(consoleError)
+            .toHaveBeenCalledWith("Failed to render the script error card:", expect.any(TypeError)));
+        consoleError.mockRestore();
     });
 
     it("render error callback accepts a string error directly", async () => {
@@ -1306,8 +1517,17 @@ describe("generic FNote fallback / webView", () => {
         expect(type).toBe("book");
         expect(loadSpy).not.toHaveBeenCalled();
         expect(embeddedNoteListComponent).toHaveBeenCalledOnce();
-        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({ note, media: "screen", showTextRepresentation: false });
+        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({
+            note, media: "screen", showTextRepresentation: false, isReadOnly: false
+        });
+        expect(collectionControls.at(-1)).toEqual({ viewTypeSwitcher: true, viewOptions: true });
         expect($renderedContent.find(".rendered-collection").length).toBe(1);
+
+        // A caller can ask for the collection read-only, without the controls that change it.
+        embeddedNoteListComponent.mockClear();
+        await getRenderedContent(note, { interactive: true, isCollectionReadOnly: true });
+        expect(embeddedNoteListComponent.mock.calls[0]?.[0]).toMatchObject({ note, isReadOnly: true });
+        expect(collectionControls.at(-1)).toEqual({ viewTypeSwitcher: false, viewOptions: false });
 
         loadSpy.mockRestore();
     });
@@ -1388,6 +1608,15 @@ describe("generic FNote fallback / webView", () => {
         expect(chatPreviewComponent.mock.calls[1][0].messages).toHaveLength(25);
     });
 
+    it("previews nothing for a chat without content, with null content or without messages", async () => {
+        const chat = buildNote({ title: "Chat", type: "llmChat" });
+        for (const content of [ null, "null", "{}", "{ broken" ]) {
+            chat.getBlob = (async () => (content === null ? null : { content })) as any;
+            expect((await getRenderedContent(chat)).$renderedContent.html()).toBe("");
+        }
+        expect(chatPreviewComponent).not.toHaveBeenCalled();
+    });
+
     it("keeps a title-only tooltip for a chat with no messages", async () => {
         const { $renderedContent } = await getRenderedContent(buildChatNote([]), { tooltip: true });
 
@@ -1434,7 +1663,7 @@ describe("getRenderedContent canvas drawing rendering", () => {
         const { $renderedContent: $empty } = await getRenderedContent(note, { interactive: true });
         expect(renderCanvasDrawingPicture).toHaveBeenLastCalledWith(note);
         expect($empty.hasClass("no-preview")).toBe(true);
-        expect($empty.find(".bx-pen").length).toBe(1);
+        expect($empty.find(".bx-chalkboard").length).toBe(1);
     });
 });
 
@@ -1453,6 +1682,19 @@ describe("Mermaid diagram attachments", () => {
         expect($live.find(".mock-mermaid-diagram-marker").length).toBe(1);
         expect(mermaidDiagramComponent.mock.calls[0][0].content).toBe("graph TD;");
         disposeInteractiveContent($live);
+
+        att.getBlob = async () => null as never;
+        await getRenderedContent(att);
+        expect(renderMermaidSvg).toHaveBeenLastCalledWith("");
+        const { $renderedContent: $empty } = await getRenderedContent(att, { interactive: true });
+        expect(mermaidDiagramComponent.mock.lastCall?.[0].content).toBe("");
+        disposeInteractiveContent($empty);
+    });
+
+    it("reloads code, Markdown, drawings and source embeds after a save, and nothing else", () => {
+        expect([ "code", "markdown", "canvasDrawing", "mermaidDiagram", "text", "image" ]
+            .map(contentRenderer.isSelfUpdatingType))
+            .toEqual([ true, true, true, true, false, false ]);
     });
 });
 
@@ -1490,6 +1732,12 @@ describe("interactive content disposal", () => {
         for (const dispose of disposers) {
             expect(dispose).toHaveBeenCalledTimes(1);
         }
+    });
+
+    it("clears the marker of an element that has no disposer registered, such as a copy", () => {
+        const $root = $("<div data-content-disposer>");
+        disposeInteractiveContent($root);
+        expect($root[0].hasAttribute("data-content-disposer")).toBe(false);
     });
 
     it("snapshots the markup without the markers before disposing of the content", async () => {
@@ -1576,5 +1824,18 @@ describe("getRenderingType detection", () => {
         iconPack.getBlob = (async () => ({ content: "{}" })) as any;
         // Tagged as an icon pack -> renders the glyph-grid preview, not raw file/code content.
         expect((await getRenderedContent(iconPack)).type).toBe("iconPack");
+    });
+
+    it("shows the children of an icon pack without a manifest, unless told not to", async () => {
+        const iconPack = buildNote({ title: "icons", type: "file", "#iconPack": "" });
+        iconPack.mime = "application/json";
+        iconPack.getBlob = (async () => null) as any;
+
+        await getRenderedContent(iconPack);
+        expect(renderChildrenList).toHaveBeenCalledExactlyOnceWith(expect.anything(), iconPack, false);
+        iconPack.getBlob = (async () => ({ content: "  " })) as any;
+        await getRenderedContent(iconPack, { noChildrenList: true });
+        expect(renderChildrenList).toHaveBeenCalledOnce();
+        expect(iconPackPreviewComponent).not.toHaveBeenCalled();
     });
 });

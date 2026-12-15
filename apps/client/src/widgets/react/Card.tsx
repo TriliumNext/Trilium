@@ -193,6 +193,8 @@ export interface OptionCardSectionProps extends CardSectionProps {
     inline?: boolean;
     /** The controls the option is operated with, placed on the trailing edge. */
     children?: ComponentChildren;
+    /** Small buttons acting on the option, placed before its control, which `name` still binds. */
+    actions?: ComponentChildren;
     /**
      * Words the setting is found by that are not written on it.
      * See {@link CardProps.filterExtraKeywords}.
@@ -213,7 +215,7 @@ export interface OptionCardSectionProps extends CardSectionProps {
 export function OptionCardSection(props: OptionCardSectionProps) {
     const {
         label, description, error, name, stacked, inline, children, className, subSections,
-        filterExtraKeywords, ...rest
+        filterExtraKeywords, actions, ...rest
     } = props;
     const matched = useFilterMatch(label, description, filterExtraKeywords);
     const filtering = useIsFiltering();
@@ -233,6 +235,7 @@ export function OptionCardSection(props: OptionCardSectionProps) {
 
     if (!matched && !subSections) return null;
 
+    const control = bound ? cloneElement(children, { id }) : children;
     return <CardSection elementRef={keepRow}
                         className={clsx("tn-card-option", className, {
                             "tn-card-option-stacked": stacked,
@@ -252,7 +255,7 @@ export function OptionCardSection(props: OptionCardSectionProps) {
             {description && <small className="tn-card-option-description">{description}</small>}
         </label>
 
-        {bound ? cloneElement(children, { id }) : children}
+        {actions ? <span className="tn-card-option-actions">{actions}{control}</span> : control}
         {error && <small className="form-field-error" role="alert">{error}</small>}
     </CardSection>;
 }

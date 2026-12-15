@@ -53,9 +53,7 @@ const UNSORTED_LOCALES = [
     },
 
     /*
-     * Right to left languages
-     *
-     * Currently they are only for setting the language of text notes.
+     * Right to left languages. Those marked `contentOnly` are only for the language of text notes.
      */
     { // Arabic
         id: "ar",

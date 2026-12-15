@@ -3,10 +3,14 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import * as cls from "./context.js";
+import { getLog } from "./log.js";
 import { initMessaging } from "./messaging/index.js";
+import { getNotificationService } from "./notifications/index.js";
+import { NotificationError } from "./notifications/model.js";
 import type { ClientMessageHandler } from "./messaging/types.js";
 import protectedSessionService from "./protected_session.js";
 import { getSql } from "./sql/index.js";
+import sqlInit from "./sql_init.js";
 import dateUtils from "./utils/date.js";
 import { randomString } from "./utils/index.js";
 import ws from "./ws.js";
@@ -265,6 +269,21 @@ describe("ws service (real DB)", () => {
         expect(message.data.entityChanges.find((c) => c.entityName === "note_reordering")?.positions).toEqual({});
     });
 
+    it("neither builds nor sends a frontend-update while the database is not initialized", () => {
+        // No page holding froca loads before the first sync has converged.
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        const getManyRows = vi.spyOn(getSql(), "getManyRows");
+
+        const before = sentAll.length;
+        cls.init(() => {
+            cls.set("entityChangeIds", [ ecIds[0] ]);
+            ws.sendTransactionEntityChangesToAllClients();
+            expect(cls.getAndClearEntityChangeIds()).toEqual([]);
+        });
+        expect(getManyRows).not.toHaveBeenCalled();
+        expect(sentAll.length).toBe(before);
+    });
+
     it("swallows errors thrown while filling in a single entity change", () => {
         vi.spyOn(protectedSessionService, "decryptString").mockImplementation(() => {
             throw new Error("decrypt failed");
@@ -281,6 +300,67 @@ describe("ws service (real DB)", () => {
         // The message is still sent despite the per-entity error.
         expect(sentAll.length).toBe(before + 1);
     });
+
+    it("tells the notification service of a transaction with entity changes", () => {
+        const notifyChanged = vi.spyOn(getNotificationService(), "notifyChanged");
+        const ids = [ insertEntityChange("notifications", "wsSyncedNotification"), ecIds[0] ];
+        cls.init(() => {
+            cls.set("entityChangeIds", ids);
+            ws.sendTransactionEntityChangesToAllClients();
+        });
+        expect(notifyChanged).toHaveBeenCalledOnce();
+
+        cls.init(() => ws.sendTransactionEntityChangesToAllClients());
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        cls.init(() => {
+            cls.set("entityChangeIds", ids);
+            ws.sendTransactionEntityChangesToAllClients();
+        });
+        expect(notifyChanged).toHaveBeenCalledOnce();
+    });
+
+    it("sends the update when a notification row or a listener fails, and logs only codes",
+        () => {
+            const error = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+            const service = getNotificationService();
+            vi.spyOn(service, "getClientEntity")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specRowFault");
+                });
+            vi.spyOn(service, "notifyChanged")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specListenerFault");
+                });
+            const ids = [
+                insertEntityChange("notifications", "wsBrokenNotification"),
+                insertEntityChange("notification_marks", "wsBrokenMark")
+            ];
+
+            const before = sentAll.length;
+            for (const entityChangeIds of [ ids, [ ecIds[0] ] ]) {
+                cls.init(() => {
+                    cls.set("entityChangeIds", entityChangeIds);
+                    ws.sendTransactionEntityChangesToAllClients();
+                });
+            }
+            expect(sentAll.length).toBe(before + 2);
+            const message = sentAll[before];
+            if (message.type !== "frontend-update") throw new Error("expected frontend-update");
+            expect(message.data.entityChanges.map((c) => [ c.entityId, c.entity ])).toEqual([
+                [ "wsBrokenNotification", undefined ], [ "wsBrokenMark", undefined ]
+            ]);
+
+            const lines = error.mock.calls.map(([ line ]) => String(line));
+            expect(lines.map((line) => /: ([a-z-]+)\.$/.exec(line)?.[1]))
+                .toEqual([ "invalid-row", "internal", "invalid-row", "internal" ]);
+            expect(lines.join("\n")).not.toMatch(/specRowFault|specListenerFault/);
+        });
 
     it("does not send when the entity changes query yields no rows", () => {
         const sql = getSql();

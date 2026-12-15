@@ -141,13 +141,6 @@ export default class MainTreeExecutors extends Component {
         clipboard.pasteAfter(targetBranchId);
     }
 
-    async exportNoteCommand({ node, notePath }: CommandListenerData<"exportNote">) {
-        const path = notePath ?? (node ? treeService.getNotePath(node) : undefined);
-        if (!path) return;
-
-        this.triggerCommand("showExportDialog", { notePath: path, defaultType: "subtree" });
-    }
-
     async importIntoNoteCommand({ node, noteId }: CommandListenerData<"importIntoNote">) {
         const targetNoteId = noteId ?? node?.data.noteId;
         if (!targetNoteId) return;

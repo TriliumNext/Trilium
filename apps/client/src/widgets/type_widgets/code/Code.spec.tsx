@@ -13,7 +13,7 @@ import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import { EditableCode, ReadOnlyCode } from "./Code";
+import { EditableCode, formatViewSource, getReadOnlyMime, ReadOnlyCode } from "./Code";
 import type { CodeMirrorProps } from "./CodeMirror";
 
 // While `deferEditor.on` is set, the editor is created one render after `CodeEditor` mounts, after
@@ -32,6 +32,13 @@ vi.mock("./CodeMirror", async (importOriginal) => {
 
 // The `/` list of a Markdown editor loads the task states from the `_taskStates` subtree.
 vi.mock("../../../services/task_states", () => ({ getTaskStateDefinitions: async () => [] }));
+
+// A script note starts a TypeScript language service build that no test awaits, and its lazy
+// imports would otherwise still be loading when the test environment is torn down.
+vi.mock("@triliumnext/codemirror/src/type_completion/index.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("@triliumnext/codemirror/src/type_completion/index.js")>(),
+    buildTypeCompletion: async () => ({ extensions: [], complete: null })
+}));
 
 // jsdom has no `checkVisibility()`, and lays nothing out, so an editor counts as hidden unless a
 // test says otherwise.
@@ -172,6 +179,33 @@ describe("EditableCode", () => {
         expect(onDataTaken).toHaveBeenCalledOnce();
         expect(onDataTaken.mock.invocationCallOrder[0])
             .toBeLessThan(put.mock.invocationCallOrder[0]);
+    });
+});
+
+describe("note source", () => {
+    it("shows a handwriting note with one stroke per line", () => {
+        const note = buildNote({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json", title: "H", content: "" });
+        const content = JSON.stringify({
+            version: 2, paper: "grid", objects: [ { id: "a", w: 3, p: [ 1, 2, 128, 3, 4, 0 ] }, { o: "text", id: "b", html: "" } ]
+        });
+        const source = formatViewSource(note, content);
+        expect(source).toBe([
+            "{",
+            "    \"version\": 2,",
+            "    \"paper\": \"grid\",",
+            "    \"objects\": [",
+            "        {\"id\":\"a\",\"w\":3,\"p\":[1,2,128,3,4,0]},",
+            "        {\"o\":\"text\",\"id\":\"b\",\"html\":\"\"}",
+            "    ]",
+            "}"
+        ].join("\n"));
+        expect(JSON.parse(source)).toEqual(JSON.parse(content));
+        expect(formatViewSource(note, "{ not json")).toBe("{ not json");
+        // The source is highlighted as JSON, which the media type of the note does not name.
+        expect(getReadOnlyMime(note, note.mime)).toBe("application/json");
+        const script = buildNote({ type: "code", mime: "application/javascript;env=frontend", title: "S", content: "" });
+        expect(getReadOnlyMime(script, script.mime)).toBe("application/javascript;env=frontend");
+        expect(getReadOnlyMime(script, undefined)).toBe("text/plain");
     });
 });
 

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import shortcuts, { canonicalizeShortcut, type Handler, isIMEComposing, keyMatches, matchesShortcut, removeIndividualBinding } from "./shortcuts.js";
+import shortcuts, {
+    canonicalizeShortcut, type Handler, isAppShortcutChord, isIMEComposing, keyMatches, matchesShortcut,
+    removeIndividualBinding
+} from "./shortcuts.js";
 import utils from "./utils.js";
 
 // Mock utils module
@@ -62,6 +65,21 @@ describe("shortcuts", () => {
 
         it("returns an empty string for an empty shortcut", () => {
             expect(canonicalizeShortcut("")).toBe("");
+            expect(canonicalizeShortcut(null as unknown as string)).toBe("");
+        });
+
+        it("keeps unknown modifiers and drops empty ones", () => {
+            expect(canonicalizeShortcut("Shift+Hyper++a")).toBe("hyper+shift+a");
+        });
+    });
+
+    describe("isAppShortcutChord", () => {
+        it("is true for Ctrl, Meta or Alt and false for Shift alone", () => {
+            const chord = { ctrlKey: false, metaKey: false, altKey: false };
+            expect(isAppShortcutChord(chord)).toBe(false);
+            expect(isAppShortcutChord({ ...chord, ctrlKey: true })).toBe(true);
+            expect(isAppShortcutChord({ ...chord, metaKey: true })).toBe(true);
+            expect(isAppShortcutChord({ ...chord, altKey: true })).toBe(true);
         });
     });
 

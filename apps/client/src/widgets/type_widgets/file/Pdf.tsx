@@ -1,5 +1,6 @@
-import { escapeHtml } from "@triliumnext/commons/src/lib/utils.js";
-import { useEffect, useRef } from "preact/hooks";
+import type { ReferenceParams } from "@triliumnext/commons";
+import { findActivePdfHeading, type PdfTocHeading } from "@triliumnext/commons/src/lib/pdf_toc.js";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
 import type NoteContext from "../../../components/note_context";
@@ -8,15 +9,20 @@ import FBlob from "../../../entities/fblob";
 import FNote from "../../../entities/fnote";
 import { copyReferenceWithToast } from "../../../services/clipboard_ext";
 import { getTocUrl } from "../../../services/link";
-import { takeLinkTarget } from "../../../services/link_targets";
+import {
+    type LandingTarget, takeLinkTarget, toLandingTarget
+} from "../../../services/link_targets";
 import open from "../../../services/open";
 import options from "../../../services/options";
 import { useViewModeConfig } from "../../collections/NoteList";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useEffectiveReadOnly, useLinkTargetLanding } from "../../react/hooks/note_context";
 import { useBlobEditorSpacedUpdate } from "../../react/hooks/editor";
-import PdfViewer, { getPdfUrl } from "./PdfViewer";
-import { useTocBuild } from "./toc_build";
+import type { TocDocumentState } from "../../sidebar/CachedToCProvider";
+import PdfViewer, {
+    applyReadingMessage, getPdfUrl, nextPdfLoadToken, type PdfReading
+} from "./PdfViewer";
+import { refreshBlobId, useTocBuild } from "./toc_build";
 
 /**
  * How long annotating is left to settle before a save. Longer than the second an editor of text
@@ -31,7 +37,41 @@ const SAVE_INTERVAL = 5_000;
  */
 const STORED_ANNOTATION_ID = /^\d+R\d*$/;
 
-type PdfContextDataKey = "toc" | "pdfPages" | "pdfAttachments" | "pdfAnnotations" | "pdfLayers";
+/** How many loads in a row can fail before the viewer gives the document up. */
+const MAX_FAILED_LOADS = 3;
+
+type PdfSectionKey = "pdfPages" | "pdfAttachments" | "pdfAnnotations" | "pdfLayers";
+type PdfContextDataKey = "tocDocument" | PdfSectionKey;
+
+const PDF_SECTION_KEYS: PdfSectionKey[] = [
+    "pdfPages", "pdfAttachments", "pdfLayers", "pdfAnnotations"
+];
+
+/** The sections that only an editable viewer reports (see `bootstrap.ts`). */
+const EDITABLE_SECTION_KEYS: PdfSectionKey[] = [ "pdfPages", "pdfAttachments", "pdfLayers" ];
+
+/** One navigation of the viewer's frame, and where its viewer reads. */
+interface PdfLoad extends PdfReading {
+    /** Names the navigation; every message of the load includes it. */
+    token: string;
+    noteId: string;
+    /** The blob that the open route serves to the load, or refuses with 409 for another. */
+    blobId: string;
+    /** Whether the frame loads the viewer in editable mode. */
+    isEditable: boolean;
+    /** Whether the viewer reported that the document loaded. */
+    isConfirmed: boolean;
+    /** Whether the viewer cannot show the document. */
+    isUnavailable: boolean;
+    /** The blob that the viewer shows: the load's, then the blob of each own save. */
+    renderedBlobId: string;
+    /**
+     * What the load published for the sidebar. `NoteContext.setNote()` clears the context data
+     * when the pane leaves the note, and a viewer kept mounted does not send its data again, so
+     * the pane gets this map back when it shows the PDF again.
+     */
+    published: Map<PdfContextDataKey, unknown>;
+}
 
 export default function PdfPreview({ note, blob, componentId, noteContext, isVisible = true }: {
     note: FNote;
@@ -46,22 +86,43 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
     const historyConfig = useViewModeConfig<HistoryData>(note, "pdfHistory");
     const isVisibleRef = useRef(isVisible);
     isVisibleRef.current = isVisible;
-    /**
-     * What the viewer last sent for each sidebar panel. `NoteContext.setNote()` clears the context
-     * data when the pane leaves the note, and a viewer kept mounted has loaded already, so it does
-     * not send its data again on the way back.
-     */
-    const publishedRef = useRef(new Map<PdfContextDataKey, unknown>());
-    /** How many times the iframe has loaded a viewer. */
-    const loadCountRef = useRef(0);
-    /** The load count when the viewer was asked for the bytes of each save. */
-    const saveLoadsRef = useRef(new WeakMap<Blob, number>());
+    /** The current load; a note of its own starts one, and so does a switch of the mode. */
+    const loadRef = useRef<PdfLoad | null>(null);
+    const isEditable = !isReadOnly;
+    if (!loadRef.current || loadRef.current.noteId !== note.noteId) {
+        loadRef.current = createLoad(note.noteId, note.blobId, isEditable);
+    } else if (loadRef.current.isEditable !== isEditable) {
+        loadRef.current = createLoad(note.noteId, loadRef.current.renderedBlobId, isEditable);
+    }
+    const load = loadRef.current;
+    const [ , setLoadCount ] = useState(0);
+    /** The blobs of the loads that failed in a row. */
+    const failedLoadsRef = useRef<string[]>([]);
+    /** The token of the load when the viewer was asked for the bytes of each save. */
+    const saveLoadsRef = useRef(new WeakMap<Blob, string>());
     const tocBuild = useTocBuild(iframeRef, getTocUrl("notes", note.noteId), !!note.isProtected);
 
     function publish<K extends PdfContextDataKey>(key: K, value: NoteContextDataMap[K]) {
-        publishedRef.current.set(key, value);
+        loadRef.current?.published.set(key, value);
         if (isShown()) {
             noteContext.setContextData(key, value);
+        }
+    }
+
+    /**
+     * Writes what the current load published to the note context, and clears each section that
+     * the load lacks. It never clears `tocDocument`, which attachments publish too.
+     */
+    function syncSidebar() {
+        const published = loadRef.current?.published;
+        if (!published) return;
+        for (const [ key, value ] of published) {
+            noteContext.setContextData(key, value as NoteContextDataMap[typeof key]);
+        }
+        for (const key of PDF_SECTION_KEYS) {
+            if (!published.has(key)) {
+                noteContext.clearContextData(key);
+            }
         }
     }
 
@@ -75,23 +136,108 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
     }
 
     function getPublished<K extends PdfContextDataKey>(key: K) {
-        return publishedRef.current.get(key) as NoteContextDataMap[K] | undefined;
+        return loadRef.current?.published.get(key) as NoteContextDataMap[K] | undefined;
     }
 
     /**
      * Scrolls to the heading, page or annotation a link opened the note at, once the viewer is
-     * shown and has listed its annotations, which it does once it can scroll to one.
+     * shown and the current load has listed its annotations, which it does once it can scroll.
      */
     function revealLinkTarget() {
-        if (!isShown() || !publishedRef.current.has("pdfAnnotations")) return;
+        if (!isShown() || getPublished("pdfAnnotations")?.status !== "ready") return;
         const target = takeLinkTarget(noteContext.viewScope, [ "page", "annotation", "heading" ]);
-        if (!target) return;
+        if (target) {
+            landOn(target);
+        }
+    }
 
-        const { page, annotation: annotationId, heading: headingId } = target;
+    /** Posts `target` to the viewer. Returns whether it names a place to show. */
+    function landOn({ page, annotation: annotationId, heading: headingId }: LandingTarget) {
         if (headingId) {
             postToViewer({ type: "trilium-scroll-to-heading", headingId, pageNumber: page });
-        } else if (page) {
+            return true;
+        }
+        if (page) {
             postToViewer({ type: "trilium-scroll-to-annotation", annotationId, pageNumber: page });
+            return true;
+        }
+        return false;
+    }
+
+    /** Navigates the frame to a new load of the blob `blobId`. */
+    function startLoad(blobId: string) {
+        const mode = loadRef.current?.isEditable ?? isEditable;
+        loadRef.current = createLoad(note.noteId, blobId, mode);
+        setLoadCount((count) => count + 1);
+    }
+
+    /** Lands on `params` for the outline, while `shownLoad` is the current, confirmed load. */
+    function showTarget(shownLoad: PdfLoad, params: ReferenceParams) {
+        if (loadRef.current !== shownLoad || !shownLoad.isConfirmed) {
+            return false;
+        }
+        return landOn(toLandingTarget(params));
+    }
+
+    /** What the outline needs to know about the current load. */
+    function getTocDocument(): TocDocumentState {
+        const current = loadRef.current;
+        if (!current || current.isUnavailable) {
+            return { status: "unavailable" };
+        }
+        if (!current.isConfirmed) {
+            return { status: "rendering" };
+        }
+        return {
+            status: "shown",
+            tocUrl: getTocUrl("notes", note.noteId),
+            renderedBlobId: current.renderedBlobId,
+            ownerNoteId: note.noteId,
+            linkPath: noteContext.notePath ?? note.noteId,
+            title: note.title,
+            showTarget: (params) => showTarget(current, params),
+            findActiveHeading: (headings) => (current.position
+                ? findActivePdfHeading(headings as PdfTocHeading[], current.position,
+                    current.rotations)
+                : null),
+            clientBuild: tocBuild.clientBuild
+        };
+    }
+
+    function publishTocDocument() {
+        publish("tocDocument", getTocDocument());
+    }
+
+    /**
+     * Loads the current blob again after the load `failedLoad` failed: pdf.js reports a refused
+     * fetch and a file it cannot open alike. Two failures in a row for one blob, or three in all,
+     * make the document unavailable.
+     */
+    async function recoverFromLoadError(failedLoad: PdfLoad) {
+        tocBuild.onLoadError();
+        const failed = failedLoadsRef.current;
+        const isRepeated = failed.at(-1) === failedLoad.blobId;
+        failed.push(failedLoad.blobId);
+        let blobId: string | null = null;
+        if (!isRepeated && failed.length < MAX_FAILED_LOADS) {
+            blobId = await refreshBlobId({ kind: "note", noteId: failedLoad.noteId })
+                .catch(() => null);
+        }
+        if (loadRef.current !== failedLoad) {
+            return;
+        }
+        if (blobId) {
+            startLoad(blobId);
+        } else {
+            // The viewer of a load given up sends no section.
+            failedLoad.isUnavailable = true;
+            for (const key of PDF_SECTION_KEYS) {
+                failedLoad.published.delete(key);
+            }
+            failedLoad.published.set("tocDocument", getTocDocument());
+            if (isShown()) {
+                syncSidebar();
+            }
         }
     }
 
@@ -112,12 +258,12 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                     reject(new Error("Timeout while waiting for blob response"));
                 }, 10_000);
 
-                const loadCount = loadCountRef.current;
+                const loadToken = loadRef.current?.token ?? "";
                 const onMessageReceived = (event: PdfMessageEvent) => {
                     if (event.data.type !== "pdfjs-viewer-blob") return;
                     if (event.data.noteId !== note.noteId || event.data.ntxId !== noteContext.ntxId) return;
                     const blob = new Blob([event.data.data as Uint8Array<ArrayBuffer>], { type: note.mime });
-                    saveLoadsRef.current.set(blob, loadCount);
+                    saveLoadsRef.current.set(blob, loadToken);
 
                     clearTimeout(timeout);
                     window.removeEventListener("message", onMessageReceived);
@@ -130,17 +276,27 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                 }, window.location.origin);
             });
         },
-        onContentChange() {
-            if (iframeRef.current?.contentWindow) {
-                publishedRef.current.clear();
-                iframeRef.current.contentWindow.location.reload();
+        onContentChange(newBlob) {
+            if (newBlob.blobId === loadRef.current?.renderedBlobId) {
+                return;
             }
+            failedLoadsRef.current = [];
+            startLoad(newBlob.blobId);
         },
-        dataSaved(savedData) {
-            // A save that completes after the viewer loaded another document starts nothing.
-            if (saveLoadsRef.current.get(savedData) !== loadCountRef.current) return;
-            void savedData.arrayBuffer()
-                .then((buffer) => tocBuild.requestBuild(new Uint8Array(buffer)));
+        dataSaved(savedData, answer) {
+            // A save that completes after the viewer loaded another document changes nothing.
+            const current = loadRef.current;
+            if (!current || saveLoadsRef.current.get(savedData) !== current.token) return;
+            tocBuild.onSave(savedData);
+            if (answer?.blobId) {
+                // The viewer made these bytes: the frame stays, and accepts the save's tag.
+                current.renderedBlobId = answer.blobId;
+                postToViewer({
+                    type: "trilium-saved-revision", loadToken: current.token,
+                    blobId: answer.blobId, isProtected: !!note.isProtected
+                });
+                publishTocDocument();
+            }
         },
         replaceWithoutRevision: true
     });
@@ -173,43 +329,21 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                 void tocBuild.saveBuild(event.data);
             }
 
-            if (event.data.type === "pdfjs-viewer-toc") {
-                if (event.data.data) {
-                    // Convert PDF outline to HeadingContext format
-                    const headings = convertPdfOutlineToHeadings(event.data.data);
-                    publish("toc", {
-                        headings,
-                        activeHeadingId: null,
-                        scrollToHeading: (heading) => {
-                            postToViewer({
-                                type: "trilium-scroll-to-heading", headingKey: heading.id
-                            });
-                        }
-                    });
-                } else {
-                    // No ToC available, use empty headings
-                    publish("toc", {
-                        headings: [],
-                        activeHeadingId: null,
-                        scrollToHeading: () => {}
-                    });
-                }
-            }
+            handleLoadMessage(event.data);
+            handleSectionMessage(event.data);
+        }
 
-            if (event.data.type === "pdfjs-viewer-active-heading") {
-                const currentToc = getPublished("toc");
-                if (currentToc) {
-                    publish("toc", {
-                        ...currentToc,
-                        activeHeadingId: event.data.headingId
-                    });
-                }
-            }
+        /** Publishes the sidebar sections that the viewer of the current load sends. */
+        function handleSectionMessage(data: PdfMessageEvent["data"]) {
+            const loadToken = loadRef.current?.token;
+            if (!loadToken || !("loadToken" in data) || data.loadToken !== loadToken) return;
 
-            if (event.data.type === "pdfjs-viewer-page-info") {
+            if (data.type === "pdfjs-viewer-page-info") {
                 publish("pdfPages", {
-                    totalPages: event.data.totalPages,
-                    currentPage: event.data.currentPage,
+                    status: "ready",
+                    loadToken,
+                    totalPages: data.totalPages,
+                    currentPage: data.currentPage,
                     scrollToPage: (page: number) => {
                         iframeRef.current?.contentWindow?.postMessage({
                             type: "trilium-scroll-to-page",
@@ -228,32 +362,35 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                 });
             }
 
-            if (event.data.type === "pdfjs-viewer-current-page") {
+            if (data.type === "pdfjs-viewer-current-page") {
                 const currentPages = getPublished("pdfPages");
-                if (currentPages) {
+                if (currentPages?.status === "ready") {
                     publish("pdfPages", {
                         ...currentPages,
-                        currentPage: event.data.currentPage
+                        currentPage: data.currentPage
                     });
                 }
             }
 
-            if (event.data.type === "pdfjs-viewer-thumbnail") {
+            if (data.type === "pdfjs-viewer-thumbnail") {
                 // Relayed on the window rather than through context data because thumbnails
-                // arrive one at a time; the page list keys them itself. It carries the context it
-                // was rendered for, since a second viewer relays onto the same window.
+                // arrive one at a time; the page list keys them itself. It carries the context and
+                // the load it was rendered for, since a second viewer relays onto the same window.
                 window.dispatchEvent(new CustomEvent("pdf-thumbnail", {
                     detail: {
                         ntxId: noteContext.ntxId,
-                        pageNumber: event.data.pageNumber,
-                        dataUrl: event.data.dataUrl
+                        loadToken,
+                        pageNumber: data.pageNumber,
+                        dataUrl: data.dataUrl
                     }
                 }));
             }
 
-            if (event.data.type === "pdfjs-viewer-attachments") {
+            if (data.type === "pdfjs-viewer-attachments") {
                 publish("pdfAttachments", {
-                    attachments: event.data.attachments,
+                    status: "ready",
+                    loadToken,
+                    attachments: data.attachments,
                     downloadAttachment: (id: string) => {
                         iframeRef.current?.contentWindow?.postMessage({
                             type: "trilium-download-attachment",
@@ -263,9 +400,11 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                 });
             }
 
-            if (event.data.type === "pdfjs-viewer-annotations") {
+            if (data.type === "pdfjs-viewer-annotations") {
                 publish("pdfAnnotations", {
-                    annotations: event.data.annotations,
+                    status: "ready",
+                    loadToken,
+                    annotations: data.annotations,
                     scrollToAnnotation: (annotationId: string, pageNumber: number) => {
                         iframeRef.current?.contentWindow?.postMessage({
                             type: "trilium-scroll-to-annotation",
@@ -281,9 +420,11 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                 revealLinkTarget();
             }
 
-            if (event.data.type === "pdfjs-viewer-layers") {
+            if (data.type === "pdfjs-viewer-layers") {
                 publish("pdfLayers", {
-                    layers: event.data.layers,
+                    status: "ready",
+                    loadToken,
+                    layers: data.layers,
                     toggleLayer: (layerId: string, visible: boolean) => {
                         iframeRef.current?.contentWindow?.postMessage({
                             type: "trilium-toggle-layer",
@@ -299,28 +440,53 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
             return noteContext.notePath ?? note.noteId;
         }
 
+        /** Follows the messages of the current load; those of an earlier one are dropped. */
+        function handleLoadMessage(data: PdfMessageEvent["data"]) {
+            const current = loadRef.current;
+            if (!current || !("loadToken" in data) || data.loadToken !== current.token) return;
+
+            switch (data.type) {
+                case "pdfjs-viewer-document-loaded":
+                    current.isConfirmed = true;
+                    failedLoadsRef.current = [];
+                    break;
+                case "pdfjs-viewer-document-error":
+                    void recoverFromLoadError(current);
+                    return;
+                default:
+                    if (!applyReadingMessage(current, data)) return;
+            }
+            publishTocDocument();
+        }
+
         window.addEventListener("message", handleMessage);
         return () => {
             window.removeEventListener("message", handleMessage);
         };
     }, [ note, historyConfig, componentId, blob, noteContext, isReadOnly, spacedUpdate ]);
 
-    // A different PDF reloads the viewer, which sends everything again.
-    useEffect(() => () => publishedRef.current.clear(), [ note.noteId ]);
+    // Runs before the frame of the load can send anything: the sections that the load reports
+    // wait for its viewer, and the others go.
+    useLayoutEffect(() => {
+        const loading = { status: "loading", loadToken: load.token } as const;
+        load.published.set("pdfAnnotations", loading);
+        if (load.isEditable) {
+            for (const key of EDITABLE_SECTION_KEYS) {
+                load.published.set(key, loading);
+            }
+        }
+        if (isShown()) {
+            syncSidebar();
+        }
+    }, [ load.token ]);
+
+    useEffect(publishTocDocument, [ load.token, tocBuild.version ]);
 
     useEffect(() => {
-        if (!isShown()) return;
-        for (const key of publishedRef.current.keys()) {
-            republish(key);
+        if (isShown()) {
+            syncSidebar();
         }
     }, [ isVisible ]);
-
-    function republish<K extends PdfContextDataKey>(key: K) {
-        const value = getPublished(key);
-        if (value) {
-            noteContext.setContextData(key, value);
-        }
-    }
 
     useLinkTargetLanding({ note, ntxId: noteContext.ntxId, isVisible }, revealLinkTarget);
 
@@ -354,10 +520,10 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
         <PdfViewer
             iframeRef={iframeRef}
             tabIndex={300}
-            pdfUrl={getPdfUrl(`notes/${note.noteId}/open`)}
+            pdfUrl={`${getPdfUrl(`notes/${note.noteId}/open`)}?blobId=${load.blobId}`}
+            loadToken={load.token}
             onLoad={() => {
-                loadCountRef.current++;
-                void tocBuild.requestBuild();
+                tocBuild.onLoad();
                 const win = iframeRef.current?.contentWindow;
                 if (win) {
                     win.TRILIUM_VIEW_HISTORY_STORE = historyConfig.config;
@@ -370,7 +536,7 @@ export default function PdfPreview({ note, blob, componentId, noteContext, isVis
                     });
                 }
             }}
-            editable={!isReadOnly}
+            editable={load.isEditable}
             noteId={note.noteId}
             ntxId={noteContext.ntxId}
         />
@@ -389,18 +555,10 @@ function pdfReference(notePath: string, pageNumber: number, annotationId?: strin
     return reference;
 }
 
-interface PdfHeading {
-    level: number;
-    /** HTML, as the sidebar renders the headings of every note type. */
-    text: string;
-    /** The key of the heading in the viewer. */
-    id: string;
-    element: null;
-}
-
-/** The headings of the sidebar. The titles of a PDF are plain text, so they are escaped. */
-function convertPdfOutlineToHeadings(outline: PdfOutlineItem[]): PdfHeading[] {
-    return outline.map(({ id, title, level }) => ({
-        id, level, text: escapeHtml(title), element: null
-    }));
+function createLoad(noteId: string, blobId: string, isEditable: boolean): PdfLoad {
+    return {
+        token: nextPdfLoadToken(), noteId, blobId, isEditable, isConfirmed: false,
+        isUnavailable: false, renderedBlobId: blobId, position: null, rotations: [],
+        published: new Map()
+    };
 }

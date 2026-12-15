@@ -70,6 +70,38 @@ describe("etapi_tokens", () => {
         });
     });
 
+    describe("getTokenByAuthHeader + getPermissions", () => {
+        it("finds the token of each form of the header and of the old form of a token", () => {
+            const { authToken } = cls.init(() => etapiTokens.createToken("Finder"));
+            const [ etapiTokenId, secret ] = authToken.split("_");
+            for (const header of [ authToken, `Bearer ${authToken}`,
+                `Basic ${toBase64(`etapi:${authToken}`)}`, secret ]) {
+                expect(etapiTokens.getTokenByAuthHeader(header)?.etapiTokenId, header)
+                    .toBe(etapiTokenId);
+            }
+
+            for (const header of [ undefined, "a_b_c", `${etapiTokenId}_wrongsecret`,
+                "nonexistentid_sometoken", "unmatchedlegacytoken",
+                `Basic ${toBase64(`other:${authToken}`)}` ]) {
+                expect(etapiTokens.getTokenByAuthHeader(header), header).toBeNull();
+            }
+
+            cls.init(() => etapiTokens.deleteToken(etapiTokenId));
+            expect(etapiTokens.getTokenByAuthHeader(authToken)).toBeNull();
+            expect(etapiTokens.getTokenByAuthHeader(secret)).toBeNull();
+        });
+
+        it("gives every token, and a request without one, both flags of notifications", () => {
+            const { authToken } = cls.init(() => etapiTokens.createToken("Flags"));
+            const token = etapiTokens.getTokenByAuthHeader(authToken);
+            expect(token).not.toBeNull();
+            for (const holder of [ token, null ]) {
+                expect([ ...etapiTokens.getPermissions(holder) ].sort())
+                    .toEqual([ "notifications:read", "notifications:write" ]);
+            }
+        });
+    });
+
     describe("rename / delete / get", () => {
         it("renames an existing token and lists it", () => {
             const { authToken } = cls.init(() => etapiTokens.createToken("Before"));

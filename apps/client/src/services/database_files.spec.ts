@@ -7,7 +7,7 @@ vi.mock("./i18n.js", () => ({
         [ key, ...Object.values(values ?? {}) ].join(" ")
 }));
 
-import { describeDatabaseFile } from "./database_files.js";
+import { describeDatabaseFile, describeDatabaseFormat, summarizeBackups } from "./database_files.js";
 
 const FILE = {
     fileName: "backup-daily.tnbackup",
@@ -20,6 +20,10 @@ describe("the line under a backup's name", () => {
     it("states when it was taken and how big it is", () => {
         expect(describeDatabaseFile(FILE)).toContain("2 MiB");
         expect(describeDatabaseFile(FILE)).not.toContain("database_file_list");
+    });
+
+    it("shows a dash for a file without a date", () => {
+        expect(describeDatabaseFile({ ...FILE, mtime: undefined as unknown as Date }).startsWith("- • ")).toBe(true);
     });
 
     it("states both sizes for a backup smaller than the database it was made from", () => {
@@ -42,5 +46,38 @@ describe("the line under a backup's name", () => {
         // The date and the size stay: a backup that stopped halfway is the size of how far it got,
         // which is what tells the user why this one is no good.
         expect(described).toContain("2 MiB");
+    });
+});
+
+describe("describeDatabaseFormat", () => {
+    it("labels a backup by how it was written", () => {
+        expect(describeDatabaseFormat({})).toEqual([]);
+        expect(describeDatabaseFormat({ compressed: true })).toEqual([ "backup.compressed" ]);
+        expect(describeDatabaseFormat({ encrypted: true })).toEqual([ "backup.encrypted" ]);
+        expect(describeDatabaseFormat({ compressed: true, encrypted: true }))
+            .toEqual([ "backup.compressed", "backup.encrypted" ]);
+    });
+});
+
+describe("summarizeBackups", () => {
+    it("says nothing while there are no backups", () => {
+        expect(summarizeBackups([])).toBeNull();
+    });
+
+    it("counts the backups and dates the most recent one", () => {
+        vi.useFakeTimers({ now: new Date("2026-02-10T00:00:00Z") });
+        try {
+            const oldest = { mtime: new Date("2026-02-01T00:00:00Z") };
+            const newest = { mtime: new Date("2026-02-09T00:00:00Z") };
+            const middle = { mtime: new Date("2026-02-05T00:00:00Z") };
+
+            const summary = summarizeBackups([ oldest, newest, middle ]);
+
+            expect(summary?.startsWith("backup.backups_summary 3 ")).toBe(true);
+            expect(summary).toBe(summarizeBackups([ newest, newest, newest ]));
+            expect(summary).not.toBe(summarizeBackups([ oldest, oldest, oldest ]));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });

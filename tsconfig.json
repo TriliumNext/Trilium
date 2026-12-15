@@ -7,6 +7,9 @@
       "path": "./packages/commons"
     },
     {
+      "path": "./packages/plugin-sdk"
+    },
+    {
       "path": "./packages/turndown-plugin-gfm"
     },
     {
@@ -62,6 +65,9 @@
     },
     {
       "path": "./apps/script-deployer"
+    },
+    {
+      "path": "./apps/showcase"
     }
   ]
 }

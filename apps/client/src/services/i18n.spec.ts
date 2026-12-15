@@ -15,6 +15,7 @@ vi.mock("./catalogue_requests", async (importOriginal) => ({
     ...await importOriginal<typeof import("./catalogue_requests")>(),
     takeCatalogue: async (lng: string, ns: string) => {
         backendReads.push(`${lng}/${ns}`);
+        if (lng === "xx") throw new Error("No catalogue");
         return {};
     }
 }));
@@ -409,6 +410,12 @@ describe("i18n", () => {
             await i18next.changeLanguage("de");
 
             expect(backendReads).toEqual([ "de/entry" ]);
+        });
+
+        it("still initializes when a catalogue cannot be read", async () => {
+            await initLocale("xx" as never);
+            expect(getCurrentLanguage()).toBe("xx");
+            expect(i18next.hasResourceBundle("xx", "translation")).toBe(false);
         });
 
         it("uses the default 'en' locale when called without arguments", async () => {

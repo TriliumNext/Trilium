@@ -1,5 +1,6 @@
 import type { Tooltip } from "bootstrap";
-import { HTMLAttributes } from "preact";
+import clsx from "clsx";
+import { HTMLAttributes, VNode } from "preact";
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { CommandNames } from "../../components/app_context";
@@ -21,7 +22,8 @@ export interface ActionButtonProps extends Pick<
     tooltipClass?: string;
     /** Renders `text` as (sanitized) HTML in the tooltip instead of plain text. Only pass trusted, non-user content. */
     tooltipHtml?: boolean;
-    icon: string;
+    /** The classes of the icon, such as `bx bx-bell`, or an `svg.tn-icon` element to hold. */
+    icon: string | VNode;
     className?: string;
     /**
      * Keeps the tooltip off a touch screen, where there is no hover to open it with: the tap that
@@ -90,12 +92,17 @@ export default function ActionButton({ text, icon, className, triggerCommand, sh
         // inside a <form>, pressing Enter could activate it instead of submitting
         // (e.g. the error-dismiss button stealing the login form's Enter).
         type="button"
-        class={`${className ?? ""} ${!noIconActionClass ? "icon-action" : "btn"} ${icon} ${frame ? "btn btn-primary" : ""} ${disabled ? "disabled" : ""} ${active ? "active" : ""}`}
+        class={clsx(
+            className, noIconActionClass ? "btn" : "icon-action", typeof icon === "string" && icon,
+            frame && "btn btn-primary", { disabled, active }
+        )}
         onClick={triggerOwnCommand}
         // Only where the tooltip that would otherwise carry it has been declined: elsewhere the
         // tooltip is the button's name, and a second one here would be read out beside it.
         aria-label={declined ? title : undefined}
         disabled={disabled}
         {...restProps}
-    />;
+    >
+        {typeof icon !== "string" && icon}
+    </button>;
 }

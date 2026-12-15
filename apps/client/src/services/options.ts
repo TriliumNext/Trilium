@@ -10,15 +10,16 @@ class Options {
     private arr!: Record<string, OptionValue>;
     /** Which save was the most recent for a key, so a failing one knows whether it still speaks for it. */
     private latestSave: Record<string, number> = {};
+    private readonly listeners = new Set<(key: OptionNames) => void>();
 
     constructor() {
         // `/bootstrap` brings them to a signed-in client. Don't fetch on the share view, nor on the
         // login / set-password pre-auth screens, where an unauthenticated GET /api/options would 401
-        // (#10589). Options aren't needed to render those.
+        // (#10589), nor on the setup screen, which the server refuses before the database opens.
         if (window.glob?.options) {
             this.load(window.glob.options);
             this.initializedPromise = Promise.resolve();
-        } else if (!isShare && !isPreAuthScreen()) {
+        } else if (!isShare && !isPreAuthScreen() && window.glob?.dbInitialized !== false) {
             this.initializedPromise = server.get<Record<string, OptionValue>>("options").then((data) => this.load(data));
         } else {
             this.initializedPromise = Promise.resolve();
@@ -75,6 +76,17 @@ class Options {
 
     set(key: OptionNames, value: OptionValue) {
         this.arr[key] = value;
+        for (const listener of [ ...this.listeners ]) {
+            listener(key);
+        }
+    }
+
+    /** Calls the listener with the name of each option that `set()` writes. */
+    subscribe(listener: (key: OptionNames) => void) {
+        this.listeners.add(listener);
+        return () => {
+            this.listeners.delete(listener);
+        };
     }
 
     async save(key: OptionNames, value: OptionValue) {

@@ -1,38 +1,48 @@
 import "./RecurrenceEditor.css";
 
+import { RECURRENCE_EXCEPTION_LABEL } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    FREQUENCIES,
+    type Frequency,
+    WEEKDAY_CODES,
+    type WeekdayCode
+} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import clsx from "clsx";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
+import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
+import { formatDateTime } from "../../../utils/formatters";
 import LabelValueInput from "../../attribute_widgets/label_value_input";
+import Chip from "../../react/Chip";
 import { DropdownPanel } from "../../react/Dropdown";
 import FormCheckbox from "../../react/FormCheckbox";
 import FormSelect from "../../react/FormSelect";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import { useUniqueName } from "../../react/hooks/dom";
+import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import SegmentedChoice from "../../react/SegmentedChoice";
+import { restoreOccurrence } from "./api";
 import { EventField, EventFieldControls, EventFieldList } from "./EventField";
 import { useEventLabel } from "./hooks";
 import {
-    FREQUENCIES,
-    Frequency,
     ParsedRecurrence,
     parseRecurrence,
     RecurrenceEnd,
     serializeRecurrence,
-    SimpleRecurrence,
-    WEEKDAY_CODES,
-    WeekdayCode
-} from "./recurrence";
+    SimpleRecurrence
+} from "./recurrence_model";
+import { readRecurrenceExceptions } from "./utils";
 
 /**
  * Edits how the event repeats, through the note's `#recurrence` label — or whatever label a
  * `#calendar:recurrence` renaming points at instead (see useEventLabel) — structured fields for
- * the everyday rules, the raw RRULE string for one saying more than they can (see recurrence.ts
- * for where that line runs). Renders a dropdown whose button names the rule; the rule's fields open
- * inside it.
+ * the everyday rules, the raw RRULE string for one saying more than they can (see
+ * recurrence_model.ts for where that line runs). Renders a dropdown whose button names the rule;
+ * the rule's fields open inside it.
  */
 export default function RecurrenceEditor({ note }: { note: FNote }) {
     const [ storedValue, setStoredValue ] = useEventLabel(note, "recurrence");
@@ -42,7 +52,7 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
     // but not where the label already says what the fields say: that is the editor's own write
     // echoing back, and re-parsing it would flatten a state the string spells more loosely than the
     // fields hold it — an "until" whose date is still being picked is stored as never ending (see
-    // recurrence.ts), and must not snap back to "never" under the user mid-pick.
+    // recurrence_model.ts), and must not snap back to "never" under the user mid-pick.
     useEffect(() => {
         setModel((current) =>
             serializeRecurrence(current) === (storedValue?.trim() || null)
@@ -71,6 +81,7 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
                 {model.kind === "simple" && <SimpleRuleFields rule={model.rule} commit={commit} />}
                 {model.kind === "simple" && model.rule.frequency === "YEARLY" && <YearCountField note={note} />}
                 {model.kind === "custom" && <CustomRuleField value={model.value} commit={commit} />}
+                {model.kind !== "none" && <SkippedDatesField note={note} />}
             </EventFieldList>
         </DropdownPanel>
     );
@@ -252,7 +263,8 @@ function EndsField({ ends, onChange }: {
         if (key === ends.type) return;
 
         if (key === "until") {
-            // The date comes second: the rule stays unbounded until one is picked (see recurrence.ts).
+            // The date comes second: the rule stays unbounded until one is picked (see
+            // recurrence_model.ts).
             onChange({ type: "until", date: "" });
         } else if (key === "count") {
             onChange({ type: "count", count: DEFAULT_COUNT });
@@ -322,7 +334,44 @@ function YearCountField({ note }: { note: FNote }) {
     );
 }
 
-/** The raw RRULE string, for a rule the structured fields cannot say (see recurrence.ts). */
+/**
+ * Lists the dates of `#recurrenceException` as chips that restore their occurrence. An inherited
+ * exception cannot be removed here. Renders nothing while no date is skipped.
+ */
+function SkippedDatesField({ note }: { note: FNote }) {
+    // `useNoteLabel()` keeps one value, which two removals in a row leave the same.
+    const [ , setRevision ] = useState(0);
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        if (loadResults.getAttributeRows().some((attr) => attr.type === "label"
+            && attr.name === RECURRENCE_EXCEPTION_LABEL && attributes.isAffecting(attr, note))) {
+            setRevision((revision) => revision + 1);
+        }
+    });
+    const dates = readRecurrenceExceptions(note);
+    if (!dates.length) return null;
+
+    const ownedDates = new Set(note.getOwnedLabels("recurrenceException")
+        .map(({ value }) => value.trim()));
+    return (
+        <EventField name={t("calendar.recurrence.skipped_dates")}>
+            <div className="calendar-recurrence-skipped">
+                {dates.map((date) => (
+                    <Chip
+                        key={date}
+                        removeButtonText={t("calendar.recurrence.restore_occurrence")}
+                        disabled={!ownedDates.has(date)}
+                        onRemove={() => void restoreOccurrence(note, date)}
+                    >
+                        <span className="bx bx-calendar-x" aria-hidden="true" />
+                        {formatDateTime(dayjs(date).toDate(), "medium", "none")}
+                    </Chip>
+                ))}
+            </div>
+        </EventField>
+    );
+}
+
+/** The raw RRULE string, for a rule the structured fields cannot say (see recurrence_model.ts). */
 function CustomRuleField({ value, commit }: {
     value: string;
     commit(next: ParsedRecurrence): void;

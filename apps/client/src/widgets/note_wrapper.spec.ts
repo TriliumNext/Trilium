@@ -6,6 +6,8 @@ import type FAttachment from "../entities/fattachment";
 import type FNote from "../entities/fnote";
 import froca from "../services/froca";
 import LoadResults from "../services/load_results";
+import { loadPlugins } from "../plugins/plugins";
+import server from "../services/server";
 import { buildNote } from "../test/easy-froca";
 import NoteWrapperWidget, {
     hasBackgroundEffects, isAlwaysFullWidthByType, isFullWidthNote, markVisibleSplits
@@ -107,7 +109,7 @@ describe("NoteWrapperWidget", () => {
         for (const stop of [ split.firstElementChild, split.lastElementChild ]) {
             expect(stop?.classList.contains("caret-stop")).toBe(true);
             expect(stop?.getAttribute("aria-hidden")).toBe("true");
-            expect(stop?.textContent).toBe("​");
+            expect(stop?.textContent).toBe("\u200B");
         }
     });
 
@@ -220,6 +222,28 @@ describe("isAlwaysFullWidthByType", () => {
     });
 });
 
+describe("isAlwaysFullWidthByType for plugin notes", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is true where the manifest marks the note type full width", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([ {
+            manifest: {
+                id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+                noteTypes: [
+                    { mime: "application/x-wide", title: "Wide", fullWidth: true },
+                    { mime: "application/x-narrow", title: "Narrow" }
+                ]
+            },
+            entryAttachmentId: "shapes"
+        } ]);
+        await loadPlugins();
+
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Wide", type: "plugin", mime: "application/x-wide" }))).toBe(true);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Narrow", type: "plugin", mime: "application/x-narrow" }))).toBe(false);
+        expect(isAlwaysFullWidthByType(buildNote({ title: "Missing", type: "plugin", mime: "application/x-missing" }))).toBe(false);
+    });
+});
+
 describe("NoteWrapperWidget attachment width", () => {
     afterEach(() => {
         delete froca.attachments.pdfAttachment;
@@ -239,6 +263,19 @@ describe("NoteWrapperWidget attachment width", () => {
         await vi.waitFor(() => expect(widget.$widget.hasClass("full-content-width")).toBe(true));
         showAttachment(widget, note, "zipAttachment");
         expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+        showNote(widget, note);
+        expect(widget.$widget.hasClass("full-content-width")).toBe(false);
+    });
+
+    it("widens the split for the note map of a note, not for the note", () => {
+        const note = buildNote({ title: "Text", type: "text" });
+        const widget = new NoteWrapperWidget();
+        widget.render();
+
+        widget.setNoteContextEvent({
+            noteContext: { note, viewScope: { viewMode: "note-map" } } as unknown as NoteContext
+        });
+        expect(widget.$widget.hasClass("full-content-width")).toBe(true);
         showNote(widget, note);
         expect(widget.$widget.hasClass("full-content-width")).toBe(false);
     });

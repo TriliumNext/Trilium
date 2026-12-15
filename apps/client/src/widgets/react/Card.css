@@ -247,7 +247,7 @@ body[dir=rtl] .tn-card-option::after {
        on it beside the pair. */
     .tn-card-option:has(> :is(
         .switch-widget, .tn-card-section-chevron, input[type="number"]
-    )):has(.tn-card-option-description) {
+    ), > .tn-card-option-actions > .switch-widget):has(.tn-card-option-description) {
         display: grid;
         grid-template-columns: 1fr auto;
         grid-template-areas:

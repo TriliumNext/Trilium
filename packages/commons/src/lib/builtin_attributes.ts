@@ -117,6 +117,10 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "runAtHour", valueType: "number", isDangerous: false },
     { type: "label", name: "customRequestHandler", valueType: "text", isDangerous: true },
     { type: "label", name: "customResourceProvider", valueType: "text", isDangerous: true },
+    // Makes the note a channel that forwards notifications, once the user enables it.
+    { type: "label", name: "notificationChannel", valueType: "boolean", isDangerous: true },
+    // Names a secret that the script's note uses through `api.secrets`.
+    { type: "label", name: "secret", valueType: "text" },
     { type: "label", name: "widget", valueType: "boolean", isDangerous: true },
     { type: "label", name: "workspace", valueType: "boolean" },
     { type: "label", name: "workspaceIconClass", valueType: "text" },
@@ -149,6 +153,10 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
     { type: "label", name: "mapIncludeRelation", valueType: "text" },
+    // How many relations the link map follows away from its root, 1 to 5.
+    { type: "label", name: "mapDepth", valueType: "number", hasUserValue: true },
+    // Draws the note map however many notes it holds, without the warning shown above 4,000.
+    { type: "label", name: "mapShowAllNotes", valueType: "boolean" },
     // Keeps a note out of the note map -- unless the map is rooted at it, which journals rely on.
     { type: "label", name: "excludeFromNoteMap", valueType: "boolean" },
     { type: "label", name: "excludeFromLlm", valueType: "boolean" },
@@ -165,6 +173,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "top", valueType: "boolean" },
     { type: "label", name: "bottom", valueType: "boolean" },
     { type: "label", name: "fullContentWidth", valueType: "boolean" },
+    { type: "label", name: "alwaysLight", valueType: "boolean" },
     { type: "label", name: "subtreeHidden", valueType: "boolean", hasUserValue: true },
     { type: "label", name: "expanded", valueType: "text", hasUserValue: true },
 
@@ -265,7 +274,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "builtinWidget", valueType: "select", selectOptions: [
         "calendar", "spacer", "bookmarks", "protectedSession", "syncStatus", "backInHistoryButton",
         "forwardInHistoryButton", "todayInJournal", "quickSearch", "mobileTabSwitcher", "sidebarChat",
-        "colorSchemeSwitcher", "recordMeeting"
+        "colorSchemeSwitcher", "recordMeeting", "notifications"
     ] },
     // Dangerous together with `~script` below: it makes the launcher run its own content instead, so
     // neutralising only the relation would leave this as a way around it.
@@ -328,6 +337,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "startTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "endTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "recurrence", valueType: "text", hasUserValue: true },
+    // One label per skipped occurrence of the recurrence, by its date.
+    { type: "label", name: "recurrenceException", valueType: "date", hasUserValue: true },
     { type: "label", name: "geolocation", valueType: "text", hasUserValue: true },
     // A shape drawn onto a geo map: a kind, a colon, then a `lat,lng` per vertex (see the
     // client's geomap/shapes.ts).
@@ -338,9 +349,9 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "mapShape", valueType: "text", hasUserValue: true },
     // The coordinates of an image map's top-left and bottom-right corners, as `x,y x,y`.
     { type: "label", name: "map:imageBounds", valueType: "text", hasUserValue: true },
-    // Which note map a note map note draws; anything but `tree` is read as `link`.
+    // Which view a note map note draws; anything but `rootLinks` or `tree` is read as `link`.
     { type: "label", name: "mapType", valueType: "select", hasUserValue: true, selectOptions: [
-        "link", "tree"
+        "rootLinks", "link", "tree"
     ] },
     // A built-in style's name, or the URL of a raster tileset. A tileset is switched off rather than
     // removed when the map goes back to a built-in style, so its URL is kept for switching back.
@@ -358,6 +369,27 @@ const BUILTIN_ATTRIBUTES = [
         "solarized", "moon", "dracula", "sky", "blood", "league", "night"
     ] },
     { type: "label", name: "slide:background", valueType: "text", hasUserValue: true },
+
+    // Reminders. Writing one of the first ten raises notifications, so they are guarded as code.
+    { type: "label", name: "reminder", valueType: "text", isDangerous: true, hasUserValue: true },
+    { type: "label", name: "reminder:notifyBeforeStart", valueType: "text", isDangerous: true },
+    // The old name of `reminder:notifyBeforeStart`, read until the release.
+    { type: "label", name: "reminder:notifyInAdvance", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:notifyBeforeEnd", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:priority", valueType: "select", isDangerous: true,
+        selectOptions: [ "low", "medium", "high" ] },
+    { type: "label", name: "reminder:snooze", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:askForReschedule", valueType: "boolean", isDangerous: true },
+    { type: "label", name: "reminder:trackOngoingProgress", valueType: "boolean",
+        isDangerous: true },
+    { type: "label", name: "reminder:description", valueType: "textarea", isDangerous: true,
+        hasUserValue: true },
+    { type: "label", name: "notificationGroup", valueType: "text", isDangerous: true,
+        hasUserValue: true },
+    // Written only by the reminder code, under attribute IDs that it computes from the note.
+    { type: "label", name: "reminder:state", valueType: "text" },
+    { type: "label", name: "reminder:activated", valueType: "text" },
+    { type: "label", name: "reminder:mark", valueType: "text" },
 
     // Code notes
     { type: "label", name: "tabWidth", valueType: "number" },
@@ -402,6 +434,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "relation", name: "monthTemplate" },
     { type: "relation", name: "quarterTemplate" },
     { type: "relation", name: "yearTemplate" },
+    // The Word document whose styles, headers, footers and page setup a note exported as DOCX takes.
+    { type: "relation", name: "docxTemplate" },
     { type: "relation", name: "widget", isDangerous: true },
     { type: "relation", name: "renderNote", isDangerous: true },
     { type: "relation", name: "searchScript", isDangerous: true },
@@ -410,6 +444,8 @@ const BUILTIN_ATTRIBUTES = [
     // Both execute a script, unlike the handlers above only once the user opens or clicks something.
     // Flagged all the same, so a safe import cannot leave one primed behind a single keystroke.
     { type: "relation", name: "script", isDangerous: true },
+    // The settings widget of a notification channel.
+    { type: "relation", name: "configWidget", isDangerous: true },
     { type: "relation", name: "hoistedNote" },
     { type: "relation", name: "shareCss" },
     { type: "relation", name: "shareLogo" },
@@ -459,3 +495,40 @@ export type RelationNames = RelationEntry["name"] | DisabledForms<RelationEntry>
 
 /** The names of the labels whose value is read as `U`, e.g. `FilterLabelsByType<boolean>` for flags. */
 export type FilterLabelsByType<U> = LabelsWithValueType<U>["name"] | DisabledForms<LabelsWithValueType<U>>;
+
+/** The labels that define a reminder. Whoever can write one can raise a notification. */
+export const REMINDER_GRANT_LABELS = [
+    "reminder", "reminder:notifyBeforeStart", "reminder:notifyInAdvance",
+    "reminder:notifyBeforeEnd", "reminder:priority", "reminder:snooze", "reminder:askForReschedule",
+    "reminder:trackOngoingProgress", "reminder:description", "notificationGroup"
+] as const satisfies readonly LabelNames[];
+
+/** The labels that only the reminder code writes: the state, the activation record, the mark. */
+export const REMINDER_SERVICE_LABELS = [
+    "reminder:state", "reminder:activated", "reminder:mark"
+] as const satisfies readonly LabelNames[];
+
+const GRANT_LABEL_KEYS = new Set<string>(REMINDER_GRANT_LABELS.map((name) => name.toLowerCase()));
+const SERVICE_LABEL_KEYS = new Set<string>(
+    REMINDER_SERVICE_LABELS.map((name) => name.toLowerCase()));
+
+/**
+ * Whether an attribute of this name is one of {@link REMINDER_GRANT_LABELS}. The name is read as
+ * `isAttributeDangerous()` reads it, so `child:reminder` is one too.
+ */
+export function isReminderGrantLabel(name: string) {
+    return GRANT_LABEL_KEYS.has(toGuardedName(name));
+}
+
+/**
+ * Whether an attribute of this name is one of {@link REMINDER_SERVICE_LABELS}, read as
+ * {@link isReminderGrantLabel} reads a name.
+ */
+export function isReminderServiceLabel(name: string) {
+    return SERVICE_LABEL_KEYS.has(toGuardedName(name));
+}
+
+/** The name trimmed, in lower case and without its leading `child:` prefixes. */
+function toGuardedName(name: string) {
+    return name.trim().toLowerCase().replace(/^(child:)+/, "");
+}

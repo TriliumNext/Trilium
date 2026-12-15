@@ -27,6 +27,7 @@ import { t } from "../../../services/i18n";
 import { applyNoteImageVersions } from "../../../services/image_urls";
 import { applyLinkEmbeds } from "../../../services/link_embed";
 import { trackPendingRender } from "../../../services/pending_renders";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import { formatCodeBlocks } from "../../../services/syntax_highlight";
 import { isContentRightToLeft } from "../../../utils/formatters";
@@ -37,6 +38,7 @@ import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/option
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
 import { RawHtmlBlock } from "../../react/RawHtml";
 import { mountScrollableLabel } from "../../react/ScrollableLabel";
+import { useScrollRailHighlights } from "../../scroll_rail_markers";
 import { TypeWidgetProps } from "../type_widget";
 import { hasSourceEmbedBoxes, prepareEmbedBoxes } from "./embed_boxes";
 import { applyReferenceLinks } from "./read_only_helper";
@@ -74,11 +76,15 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
         if (blob) consumeSearchTerms(noteContext, ntxId);
     }, [blob]);
     useSearchTermsConsumer(note, noteContext, ntxId);
+    useScrollRailHighlights(noteContext, note.noteId, !!isVisible,
+        () => readOnlyContentRef.current);
+    const html = useMemo(() => sanitizeNoteContentHtml(blob?.content ?? ""), [ blob?.content ]);
 
     return (
         <>
             <ReadOnlyTextContent
-                html={blob?.content ?? ""}
+                html={html}
+                blobId={blob?.blobId}
                 noteId={note.noteId}
                 ntxId={ntxId}
                 dir={isRtl ? "rtl" : "ltr"}
@@ -92,6 +98,8 @@ export default function ReadOnlyText({ note, noteContext, ntxId, parentComponent
 interface ReadOnlyTextContentProps {
     /** CKEditor-compatible HTML to render. */
     html: string;
+    /** The blob that `html` is the content of, which the outline links headings of. */
+    blobId?: string;
     /** The note `html` belongs to. Reference links to its own blocks show only their text. */
     noteId?: string;
     /** Note context id — enables `contentElRefreshed` / `executeWithContentElement` integrations when provided. */
@@ -120,8 +128,8 @@ interface ReadOnlyTextContentProps {
  * whenever `html` changes.
  */
 export function ReadOnlyTextContent({
-    html, noteId, ntxId, dir, className, contentRef: externalContentRef, isChanging = false,
-    canCollapseHeadings = false
+    html, blobId, noteId, ntxId, dir, className, contentRef: externalContentRef,
+    isChanging = false, canCollapseHeadings = false
 }: ReadOnlyTextContentProps) {
     const hasEmbedBoxes = hasSourceEmbedBoxes(isChanging);
     const contentRef = useSyncedRef(externalContentRef);
@@ -221,6 +229,7 @@ export function ReadOnlyTextContent({
             tabindex={100}
             dir={dir}
             html={html}
+            blobId={blobId}
         />
     );
 }

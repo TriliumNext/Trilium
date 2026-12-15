@@ -9,20 +9,18 @@ const mocks = vi.hoisted(() => ({
     loadFromFile: vi.fn(),
     loadFromBuffer: vi.fn(),
     sendTransactionEntityChangesToAllClients: vi.fn(),
-    getAndClearEntityChangeIds: vi.fn(),
-    loadBecca: vi.fn(),
-    recalculateMaxEntityChangeId: vi.fn(),
+    recoverFromRollback: vi.fn(),
     setupMarker: { kind: "restore" },
-    setupPlatform: { name: "server" }
+    setupPlatform: { name: "server" },
+    keyring: { store: "sealed table" },
+    createServerKeyring: vi.fn()
 }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
     initializeCore: mocks.initializeCore,
     ws: { sendTransactionEntityChangesToAllClients: mocks.sendTransactionEntityChangesToAllClients },
-    cls: { getAndClearEntityChangeIds: mocks.getAndClearEntityChangeIds },
-    becca_loader: { load: mocks.loadBecca },
-    entity_changes: { recalculateMaxEntityChangeId: mocks.recalculateMaxEntityChangeId }
+    becca_loader: { recoverFromRollback: mocks.recoverFromRollback }
 }));
 vi.mock("./sql_provider.js", () => ({
     default: class {
@@ -38,6 +36,7 @@ vi.mock("./services/setup_marker.js", () => ({
     consumeSetupMarker: () => mocks.setupMarker,
     setupPlatform: mocks.setupPlatform
 }));
+vi.mock("./services/keyring/index.js", () => ({ createServerKeyring: mocks.createServerKeyring }));
 
 import { initializeServerCore } from "./core_init.js";
 import NodejsCryptoProvider from "./crypto_provider.js";
@@ -73,6 +72,7 @@ describe("initializeServerCore", () => {
 
     beforeEach(() => {
         vi.clearAllMocks();
+        mocks.createServerKeyring.mockReturnValue(mocks.keyring);
         vi.spyOn(fs, "readFileSync").mockImplementation(((file: fs.PathOrFileDescriptor, options?: unknown) => {
             if (file === dataDirs.DOCUMENT_PATH) {
                 return documentBuffer;
@@ -118,8 +118,10 @@ describe("initializeServerCore", () => {
         expect(args.platform).toBeInstanceOf(ServerPlatformProvider);
         expect(args.inAppHelp).toBeInstanceOf(NodejsInAppHelpProvider);
         expect(args.schema).toEqual(expect.stringContaining("CREATE TABLE"));
+        expect(mocks.createServerKeyring).toHaveBeenCalledExactlyOnceWith("server");
         expect(args).toMatchObject({
             config,
+            keyring: mocks.keyring,
             zipExportProviderFactory: serverZipExportProviderFactory,
             translations: initializeTranslationsWithParams,
             image: serverImageProvider,
@@ -144,23 +146,16 @@ describe("initializeServerCore", () => {
         expect(args.dbConfig.isReadOnly).toBe(true);
     });
 
-    it("pushes committed changes to clients and reloads becca after a rollback that dirtied it", async () => {
+    it("pushes committed changes to clients and recovers from a rollback in core", async () => {
         const args = await initialize();
-        const logInfo = vi.spyOn(args.log, "info").mockImplementation(() => {});
 
         args.dbConfig.onTransactionCommit();
         await vi.waitFor(() => expect(mocks.sendTransactionEntityChangesToAllClients).toHaveBeenCalledOnce());
 
-        mocks.getAndClearEntityChangeIds.mockReturnValueOnce([]);
+        // The recovery runs once the import resolves, and keeps the surviving entity changes.
         args.dbConfig.onTransactionRollback();
-        await vi.waitFor(() => expect(mocks.recalculateMaxEntityChangeId).toHaveBeenCalledOnce());
-        expect(mocks.loadBecca).not.toHaveBeenCalled();
-        expect(logInfo).not.toHaveBeenCalled();
-
-        mocks.getAndClearEntityChangeIds.mockReturnValueOnce([ 12, 13 ]);
-        args.dbConfig.onTransactionRollback();
-        await vi.waitFor(() => expect(mocks.recalculateMaxEntityChangeId).toHaveBeenCalledTimes(2));
-        expect(mocks.loadBecca).toHaveBeenCalledOnce();
-        expect(logInfo).toHaveBeenCalledWith("Transaction rollback dirtied the becca, forcing reload.");
+        expect(mocks.recoverFromRollback).not.toHaveBeenCalled();
+        await vi.waitFor(() => expect(mocks.recoverFromRollback).toHaveBeenCalledOnce());
+        expect(mocks.recoverFromRollback).toHaveBeenCalledWith();
     });
 });

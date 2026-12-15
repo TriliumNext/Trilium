@@ -187,7 +187,8 @@ export function toCoreConfig(settings: StandaloneSecuritySettings): CoreConfig {
         Security: {
             backendScriptingEnabled: settings.backendScriptingEnabled,
             sqlConsoleEnabled: settings.sqlConsoleEnabled,
-            allowLanAccess: false
+            allowLanAccess: false,
+            pluginsEnabled: false
         }
     };
 }

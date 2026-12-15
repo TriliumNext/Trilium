@@ -11,12 +11,14 @@ import { Card, OptionCardSection } from "../../react/Card";
 import FormToggle from "../../react/FormToggle";
 import { useTriliumOptionJson } from "../../react/hooks/options";
 import OptionsPageHeader from "./components/OptionsPageHeader";
+import KeyringCards from "./keyring/KeyringCards";
 
 export default function AdvancedSettings() {
     return <>
         <OptionsPageHeader />
         <ExperimentalOptions />
         <AdvancedSyncOptions />
+        <KeyringCards />
     </>;
 }
 

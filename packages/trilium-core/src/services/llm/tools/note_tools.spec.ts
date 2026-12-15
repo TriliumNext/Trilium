@@ -51,6 +51,41 @@ describe("note_tools — write tools return post-write content", () => {
         vi.clearAllMocks();
     });
 
+    describe("structured note access", () => {
+        it("blocks raw content mutations without saving a revision", () => {
+            const note = buildNote({ id: "sheet", type: "spreadsheet", content: '{"secret":true}' });
+            withMutableContent(note, '{"secret":true}');
+            for (const [name, args] of [
+                ["set_note_content", { content: "bad" }],
+                ["append_to_note", { content: "bad" }],
+                ["edit_note_content", { edits: [{ oldText: "true", newText: "false" }] }]
+            ] as const) {
+                expect(getTool(name).execute({ noteId: "sheet", ...args }))
+                    .toEqual({ error: expect.stringContaining("edit_note_data") });
+            }
+            expect(note.setContent).not.toHaveBeenCalled();
+            expect(note.saveRevision).not.toHaveBeenCalled();
+        });
+
+        it("does not allow a raw update to convert another note to an adapter-backed type", () => {
+            const note = buildNote({ id: "text", type: "text", content: "old" });
+            withMutableContent(note, "old");
+            expect(getTool("set_note_content").execute({ noteId: "text", type: "spreadsheet", content: "{}" }))
+                .toEqual({ error: expect.stringContaining("edit_note_data") });
+            expect(note.setContent).not.toHaveBeenCalled();
+        });
+
+        it("directs raw readers and metadata previews to the structured tool", () => {
+            const note = buildNote({ id: "sheet", type: "spreadsheet", content: '{"secret":true}' });
+            const read = vi.spyOn(note, "getContent");
+            expect(getTool("get_note_content").execute({ noteId: "sheet" }))
+                .toEqual({ noteId: "sheet", content: expect.stringContaining("read_note_data") });
+            expect(getTool("get_note").execute({ noteId: "sheet" }))
+                .toMatchObject({ contentPreview: expect.stringContaining("read_note_data") });
+            expect(read).not.toHaveBeenCalled();
+        });
+    });
+
     describe("set_note_content", () => {
         it("returns the new content for code notes", () => {
             const note = buildNote({ id: "code1", type: "code", mime: "text/plain", content: "old" });
@@ -351,6 +386,137 @@ describe("note_tools — write tools return post-write content", () => {
     });
 
     describe("create_note", () => {
+
+        it("accepts spreadsheet notes in the creation schema", () => {
+            const result = getTool("create_note").inputSchema.safeParse({
+                parentNoteId: "root",
+                title: "Budget",
+                type: "spreadsheet",
+                content: ""
+            });
+
+            expect(result.success).toBe(true);
+        });
+
+        it("does not enable spreadsheet conversion through set_note_content", () => {
+            const result = getTool("set_note_content").inputSchema.safeParse({
+                noteId: "existing-note",
+                type: "spreadsheet",
+                content: ""
+            });
+
+            expect(result.success).toBe(false);
+        });
+
+        it.each([ undefined, "text/plain" ])(
+            "creates a valid spreadsheet workbook with mime input %s",
+            async (mime) => {
+                buildNote({ id: "sheetparent", title: "Parent" });
+
+                const created = buildNote({
+                    id: "sheetnew",
+                    type: "spreadsheet",
+                    mime: "application/json",
+                    content: ""
+                });
+
+                const { default: noteService } = await import("../../../services/notes.js");
+
+                vi.mocked(noteService.createNewNote).mockImplementationOnce((opts) => {
+                    withMutableContent(created, String(opts.content));
+                    return { note: created } as ReturnType<typeof noteService.createNewNote>;
+                });
+
+                const result = getTool("create_note").execute({
+                    parentNoteId: "sheetparent",
+                    title: "Budget",
+                    type: "spreadsheet",
+                    content: "",
+                    mime
+                }) as { success: boolean; content: string };
+
+                expect(result.success).toBe(true);
+
+                expect(noteService.createNewNote).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        parentNoteId: "sheetparent",
+                        title: "Budget",
+                        type: "spreadsheet",
+                        mime: "application/json"
+                    })
+                );
+
+                expect(result.content).toContain("read_note_data");
+                const data = JSON.parse(String(created.getContent()));
+
+                expect(data.version).toBe(1);
+                expect(data.workbook.sheetOrder).toHaveLength(1);
+                expect(data.workbook.styles).toEqual({});
+
+                const sheetId = data.workbook.sheetOrder[0];
+                const sheet = data.workbook.sheets[sheetId];
+
+                expect(sheet.id).toBe(sheetId);
+                expect(sheet.name).toBe("Sheet1");
+                expect(sheet.rowCount).toBe(1000);
+                expect(sheet.columnCount).toBe(20);
+                expect(sheet.cellData).toEqual({});
+            }
+        );
+
+        it.each([ "not JSON", '{"version":1,"workbook":{}}' ])(
+            "rejects unsupported spreadsheet creation content",
+            async (content) => {
+                buildNote({ id: "sheetparent", title: "Parent" });
+
+                const { default: noteService } = await import("../../../services/notes.js");
+
+                const result = getTool("create_note").execute({
+                    parentNoteId: "sheetparent",
+                    title: "Invalid spreadsheet",
+                    type: "spreadsheet",
+                    content
+                });
+
+                expect(result).toEqual({
+                    error: "Structured note creation requires empty content"
+                });
+
+                expect(noteService.createNewNote).not.toHaveBeenCalled();
+            }
+        );
+
+        it("preserves parent access restrictions for spreadsheet creation", async () => {
+            const { default: noteService } = await import("../../../services/notes.js");
+
+            expect(getTool("create_note").execute({
+                parentNoteId: "missing",
+                title: "Spreadsheet",
+                type: "spreadsheet",
+                content: ""
+            })).toEqual({
+                error: "Parent note not found"
+            });
+
+            const protectedParent = buildNote({
+                id: "protectedparent",
+                title: "Protected"
+            });
+
+            protectedParent.isProtected = true;
+
+            expect(getTool("create_note").execute({
+                parentNoteId: "protectedparent",
+                title: "Spreadsheet",
+                type: "spreadsheet",
+                content: ""
+            })).toEqual({
+                error: "Cannot create note under a protected parent"
+            });
+
+            expect(noteService.createNewNote).not.toHaveBeenCalled();
+        });
+
         it("returns the created note's content", async () => {
             buildNote({ id: "parent1", title: "Parent" });
 

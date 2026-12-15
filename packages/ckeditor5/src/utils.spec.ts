@@ -1,8 +1,50 @@
-import { _setModelData as setModelData, ClassicEditor, Essentials, Heading, Paragraph, type DifferItemAttribute } from "ckeditor5";
+import { _getModelData as getData, _setModelData as setModelData, Bold, ClassicEditor, Essentials, Heading, List, Paragraph, TodoList, type DifferItemAttribute } from "ckeditor5";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createTestEditor } from "../test/editor-kit.js";
-import { attributeChangeAffectsHeading, escapeHtml } from "./utils.js";
+import { attributeChangeAffectsHeading, escapeHtml, isRedrawOnly } from "./utils.js";
+
+describe("isRedrawOnly", () => {
+    it("tells an element drawn again from a change of the model", async () => {
+        const editor = await createTestEditor([ Essentials, Paragraph, Bold ]);
+        setModelData(editor.model, "<paragraph>one</paragraph>");
+        const document = editor.model.document;
+        const paragraph = document.getRoot()?.getChild(0);
+        if (!paragraph?.is("element")) throw new Error("No paragraph");
+        const results: boolean[] = [];
+        document.on("change:data", (_evt, batch) => results.push(isRedrawOnly(document, batch)));
+
+        editor.editing.reconvertItem(paragraph);
+        editor.model.change((writer) => writer.insertText("x", paragraph, 0));
+        editor.model.change((writer) =>
+            writer.setAttribute("bold", true, writer.createRangeIn(paragraph)));
+
+        expect(results).toStrictEqual([ true, false, false ]);
+        expect(isRedrawOnly(document, editor.model.createBatch())).toBe(false);
+    });
+
+    it("tells a list added, removed or turned into a to-do list from a redraw (#12939)", async () => {
+        const editor = await createTestEditor([ Essentials, Paragraph, List, TodoList ]);
+        setModelData(editor.model, "<paragraph>[one</paragraph><paragraph>two]</paragraph>");
+        const document = editor.model.document;
+        const results: boolean[] = [];
+        const differs: string[][] = [];
+        document.on("change:data", (_evt, batch) => {
+            results.push(isRedrawOnly(document, batch));
+            differs.push(document.differ.getChanges().map((change) =>
+                change.type === "attribute" ? change.type : change.action));
+        });
+
+        editor.execute("bulletedList");
+        editor.execute("todoList");
+        editor.execute("todoList");
+
+        expect(getData(editor.model)).toBe("<paragraph>[one</paragraph><paragraph>two]</paragraph>");
+        // The list feature reports these changes as elements drawn again.
+        expect(differs.flat().every((action) => action === "refresh")).toBe(true);
+        expect(results).toStrictEqual([ false, false, false ]);
+    });
+});
 
 describe("escapeHtml", () => {
     it("returns the string unchanged when there are no special characters", () => {

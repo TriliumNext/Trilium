@@ -17,5 +17,9 @@ describe("loadIconPackGlyphs", () => {
 
         // happy-dom loads no stylesheet and reports an error, which the icons wait out like a load.
         await expect(whenIconPackGlyphsLoaded()).resolves.toBeUndefined();
+
+        const loaded = loadIconPackGlyphs("api/icon-packs.css?v=2");
+        document.head.querySelector("link[href='api/icon-packs.css?v=2']")?.dispatchEvent(new Event("load"));
+        await expect(loaded).resolves.toBeUndefined();
     });
 });

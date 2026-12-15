@@ -96,6 +96,16 @@ describe("getRecentChangesMenuItems", () => {
         ]);
     });
 
+    it("skips a changed note that has no path to open it by", async () => {
+        const orphan = buildNote({ id: "orphan", title: "Orphan" });
+        expect(orphan.getBestNotePathString("root")).toBeFalsy();
+        mocks.get.mockResolvedValueOnce([ "orphan", "plan3" ]);
+
+        const items = await getRecentChangesMenuItems();
+
+        expect(items.map(describeItem).slice(1, -2)).toEqual([ [ "Plan 3", "Work" ] ]);
+    });
+
     it("keeps only the dialog entry when no note qualifies or the request fails", async () => {
         const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
         const onlyShowAll = [

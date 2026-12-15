@@ -169,9 +169,6 @@
     --launcher-pane-horiz-background-color-bgfx: #ffffffb3; /* When background effects enabled */
     --launcher-pane-horiz-border-color-bgfx: #00000026; /* When background effects enabled */
 
-    --global-menu-update-available-badge-background-color: #4fa450;
-    --global-menu-update-available-badge-color: white;
-
     --protected-session-active-icon-color: #16b516;
     --sync-status-error-pulse-color: #ff5528;
 
@@ -244,6 +241,10 @@
     --scrollbar-thumb-hover-color: #00000066;
     --scrollbar-background-color: transparent;
     --scrollbar-border-color: unset; /* Deprecated */
+
+    --scroll-rail-highlight-saturation: 70%;
+    --scroll-rail-highlight-lightness: 45%;
+    --scroll-rail-highlight-gray-color: #737373;
 
     --selection-background-color: #3399FF70;
 
@@ -398,6 +399,9 @@
     --space-usage-donut-selected-saturation: 35%;
     --space-usage-donut-selected-lightness: 45%;
 
+    --bell-icon-progress-color: color-mix(in srgb, currentColor 25%, transparent);
+    --bell-icon-segment-color: #c4c4c4;
+
 }
 
 #left-pane .fancytree-node.tinted,
@@ -456,7 +460,8 @@
     --selection-background-color: hsl(var(--custom-color-hue), 100%, 37.5%, 0.16);
 }
 
-.note-book-card.with-hue {
+.note-book-card.with-hue,
+.dashboard-widget.with-hue {
     --card-background-color: hsl(var(--custom-color-hue), 21%, 94%);
     --card-background-hover-color: hsl(var(--custom-color-hue), 21%, 87%);
 }

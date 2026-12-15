@@ -1,6 +1,25 @@
 {
   "about": {
-    "data_directory": "Adatkönyvtár:"
+    "data_directory": "Adatkönyvtár:",
+    "version_label": "Verzió:",
+    "build_info": "Build: {{buildDate}}, revizió:<buildRevision />",
+    "contributors_label": "Közreműködők:",
+    "contributor_roles": {
+      "original-dev": "Eredeti fejlesztő"
+    },
+    "role_brief_history": {
+      "lead-dev": "Elian Doran 2024-ben alapította a TriliumNext projektet, amely közösségi forként jött létre, miután Zadam visszalépett a projekt fejlesztésétől. Zadam később átadta az eredeti repositoryt a TriliumNext csapatának, így a két projekt ismét egyesült.",
+      "original-dev": "2017. december 25-én Zadam kiadta a Trilium első béta verzióját (a névben egyetlen „l” szerepel). Mivel elégedetlen volt a meglévő jegyzetkezelőkkel, létrehozott egy nagy teljesítményű, saját szerveren üzemeltethető, hierarchikus tudásbázist, amely több mint 22 000 GitHub-csillagot gyűjtött össze. 2024-ben, ahogy egyre elfoglaltabbá vált, a projektet karbantartási módba helyezte."
+    },
+    "contributor_full_list": "Tekintsd meg a teljes közösséget",
+    "channel": {
+      "nightly": "Éjjeli",
+      "standalone": "Egyedülálló"
+    },
+    "github_tooltip": "Jelents hibákat, javasolj új funkciókat, vagy működj közre a fejlesztésben a GitHubon",
+    "license_tooltip": "Licenc megtekintése",
+    "donate": "Adományozz",
+    "donate_tooltip": "Adományozz, hogy támogasd ezt a projektet"
   },
   "toast": {
     "critical-error": {

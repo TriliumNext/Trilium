@@ -112,9 +112,15 @@ export interface ModalProps {
      * announced as nothing but "dialog".
      */
     ariaLabel?: string;
+    /**
+     * Renders the dialog on `document.body` rather than where it is used, for a dialog opened from
+     * inside a note: the note's container (`#center-pane`, or `#detail-container` on a tablet) keeps
+     * its layers to itself, which would leave the dialog under Bootstrap's backdrop on the body.
+     */
+    portal?: boolean;
 }
 
-export default function Modal({ children, className = "", size, title, customTitleBarButtons: titleBarButtons, header, footer, footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex, scrollable, onHidden, modalRef: externalModalRef, formRef, bodyStyle, show, stackable, keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, ariaLabel }: ModalProps) {
+export default function Modal({ children, className = "", size, title, customTitleBarButtons: titleBarButtons, header, footer, footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex, scrollable, onHidden, modalRef: externalModalRef, formRef, bodyStyle, show, stackable, keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, ariaLabel, portal }: ModalProps) {
     const modalRef = useSyncedRef<HTMLDivElement>(externalModalRef);
     const modalInstanceRef = useRef<BootstrapModal | undefined>(undefined);
     const elementToFocus = useRef<Element | null | undefined>(undefined);
@@ -163,6 +169,11 @@ export default function Modal({ children, className = "", size, title, customTit
         const onModalHide = onHide && ownEvent(onHide);
         const onModalHidden = ownEvent(() => {
             onHidden();
+            // A dialog opened while this one was closing keeps focus, or its focus-trap would
+            // pull it to its first field.
+            const focusedModal = document.activeElement?.closest(".modal");
+            if (focusedModal && focusedModal !== modalElement) return;
+
             if (elementToFocus.current && "focus" in elementToFocus.current) {
                 (elementToFocus.current as HTMLElement).focus();
             }
@@ -267,8 +278,17 @@ export default function Modal({ children, className = "", size, title, customTit
      * detached — the transition it waits on has a timer behind it — and a dialog that was already
      * hidden is told nothing, `hide()` being a no-op once it is down.
      */
-    useEffect(() => () => {
-        modalInstanceRef.current?.hide();
+    useEffect(() => {
+        const modalElement = modalRef.current;
+        return () => {
+            modalInstanceRef.current?.hide();
+            // Bootstrap drops that `hide()` while the dialog is opening, and its `_showElement()`
+            // then appends the detached dialog to `document.body`, so it is removed once shown.
+            modalElement?.addEventListener("shown.bs.modal", () => {
+                modalElement.remove();
+                BootstrapModal.getInstance(modalElement)?.hide();
+            }, { once: true });
+        };
     }, []);
 
     // Memoize styles to prevent recreation on every render
@@ -294,7 +314,7 @@ export default function Modal({ children, className = "", size, title, customTit
     const [ dialogElement, setDialogElement ] = useState<HTMLDivElement | null>(null);
     const isTall = useIsTallerThanHalfScreen(dialogElement);
 
-    return (
+    const dialog = (
         <div className={renderedClassName.current} tabIndex={-1} style={dialogStyle} role="dialog" aria-label={ariaLabel} ref={modalRef}>
             {(show || keepInDom) && <ContainerVisibilityContext.Provider value={show}><div className={clsx("modal-dialog", `modal-${size}`, {"modal-dialog-scrollable": scrollable, "modal-dialog-full-page-on-mobile": isFullPageOnMobile, "modal-content-with-sidebar": sidebar, "modal-dialog-tall": isTall})} style={documentStyle} role="document" ref={setDialogElement}>
                 <div className={clsx("modal-content", sidebar && "modal-content-with-sidebar")}>
@@ -349,6 +369,7 @@ export default function Modal({ children, className = "", size, title, customTit
             </div></ContainerVisibilityContext.Provider>}
         </div>
     );
+    return portal ? createPortal(dialog, document.body) : dialog;
 }
 
 /** Mounts a script modal beside Bootstrap's body-level backdrop while retaining its source context. */

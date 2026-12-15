@@ -1,4 +1,4 @@
-import { isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS, toLinkMapDepth } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
 import { t } from "i18next";
@@ -80,7 +80,8 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
     try {
         shacaLoader.ensureLoad();
 
-        return route.handle(req);
+        const canRead = (note: SNote) => hasCredentialAccess(note, req);
+        return shaca.withContentReader(canRead, () => route.handle(req));
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
             return e.reply;
@@ -217,23 +218,24 @@ function loadTree(req: ShareRequest): ShareReply {
 }
 
 /**
- * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
- * notes a visitor of the share can read and the links between them. The tree leaves out the notes
- * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters.
+ * Answers a view of the note map the app draws of a shared note, with only the notes a visitor of
+ * the share can read and the links between them. The tree leaves out the notes the share tree does
+ * not list. The relations to leave out or to keep come as repeated `excludeRelation` and
+ * `includeRelation` parameters, and the number of relations the link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
     const { mapType } = req.params;
-    if (!mapRoot || (mapType !== "tree" && mapType !== "link")) {
+    if (!mapRoot || (mapType !== "tree" && mapType !== "link" && mapType !== "rootLinks")) {
         return jsonReply(404, { message: `No note map of '${req.params.noteId}'.` });
     }
 
     const toNames = (value: string | string[] | undefined) => [ value ?? [] ].flat();
     return jsonReply(200, buildVisibleNoteMap(mapRoot, mapType, {
         excludeRelations: toNames(req.query.excludeRelation),
-        includeRelations: toNames(req.query.includeRelation)
-    }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
+        includeRelations: toNames(req.query.includeRelation),
+        depth: toLinkMapDepth(req.query.depth)
+    }, (noteId) => isReadable(noteId, req) && (mapType !== "tree" || isListedInShareTree(noteId))));
 }
 
 /**
@@ -277,7 +279,7 @@ function isListedInShareTree(noteId: string, visited = new Set<string>()): boole
     }
 
     const note = shaca.getNote(noteId);
-    if (!note || visited.has(noteId) || note.isLabelTruthy("shareHiddenFromTree")) {
+    if (!note || visited.has(noteId) || note.isHiddenFromShareTree()) {
         return false;
     }
 
@@ -337,6 +339,9 @@ function viewNote(req: ShareRequest): ShareReply {
 function getImage(req: ShareRequest): ShareReply {
     const image = checkNoteContentAccess(req.params.noteId ?? "", req);
 
+    if (isHandwritingNote(image.type, image.mime)) {
+        return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting);
+    }
     switch (image.type) {
         case "image":
             return serveImageBytes(image.getContent(), image.mime, noIndexHeaders(image));
@@ -346,6 +351,8 @@ function getImage(req: ShareRequest): ShareReply {
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
         case "mindMap":
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        case "plugin":
+            return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         default:
             return jsonReply(400, { message: "Requested note is not a shareable image" });
     }
@@ -573,7 +580,7 @@ export function isVisibleInShareTree(ancestorNoteId: string, notePathArray: stri
         const childNote = shaca.notes[notePathArray[i]];
         const branch = shaca.getBranchFromChildAndParent(notePathArray[i], notePathArray[i - 1]);
 
-        if (!childNote || !branch || branch.isHidden || childNote.isLabelTruthy("shareHiddenFromTree")) {
+        if (!childNote || !branch || branch.isHidden || childNote.isHiddenFromShareTree()) {
             return false;
         }
     }

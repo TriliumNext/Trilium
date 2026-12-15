@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setAttribute } from "../../../services/attributes";
+import attributes, { setAttribute } from "../../../services/attributes";
 import dialog from "../../../services/dialog";
 import froca from "../../../services/froca";
+import noteAttributeCache from "../../../services/note_attribute_cache";
 import note_create from "../../../services/note_create";
 import { deleteNoteOrBranch } from "../../../services/note_deletion";
+import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
-import { changeEvent, newEvent, removeFromCalendar } from "./api";
+import {
+    canSplitSeries, changeEvent, moveOccurrence, newEvent, removeFromCalendar, restoreOccurrence,
+    skipOccurrence, splitSeries, writeEventReminder
+} from "./api";
 
 vi.mock("../../../services/attributes", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/attributes")>(),
@@ -70,6 +76,73 @@ describe("changeEvent", () => {
             [ "startTime", null ],
             [ "endTime", null ]
         ]);
+    });
+
+    it("writes an empty label over a time that the note takes from its template", async () => {
+        const template = buildNote({
+            title: "Meeting", "#startTime": "09:00", "#endTime": "10:00"
+        });
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-06-05", "~template": template.noteId
+        });
+
+        await changeEvent(note, {
+            startDate: "2026-06-06", endDate: null, startTime: null, endTime: null
+        });
+
+        // A label that the note does not own cannot be removed from it.
+        expect(writtenLabels()).toEqual([
+            [ "startDate", "2026-06-06" ],
+            [ "endDate", null ],
+            [ "startTime", "" ],
+            [ "endTime", "" ]
+        ]);
+    });
+});
+
+describe("writeEventReminder", () => {
+    it("sends the planned writes one after the other, then waits for Froca", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: object
+        ) => {
+            requests.push([ "put", url, data ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId");
+        const note = buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
+            "#endTime": "10:00", "#reminder": "", "#reminder:notifyBeforeStart": "15m",
+            "#reminder:notifyBeforeEnd": "on"
+        });
+
+        await writeEventReminder(note, {
+            start: { isOn: true, leadTime: { days: 0, minutes: 30 } },
+            end: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+            priority: "high",
+            tracksOngoingProgress: false,
+            asksForReschedule: false
+        });
+
+        const url = `notes/${note.noteId}/attribute`;
+        expect(requests).toEqual([
+            [ "put", url, {
+                attributeId: note.getOwnedLabel("reminder:notifyBeforeStart")?.attributeId,
+                type: "label", name: "reminder:notifyBeforeStart", value: "30m",
+                isInheritable: false
+            } ],
+            [ "remove", `${url}s/${note.getOwnedLabel("reminder:notifyBeforeEnd")?.attributeId}` ],
+            [ "put", url, {
+                attributeId: undefined,
+                type: "label", name: "reminder:priority", value: "high", isInheritable: false
+            } ]
+        ]);
+        expect(wait).toHaveBeenCalledOnce();
+        put.mockRestore();
+        remove.mockRestore();
+        wait.mockRestore();
     });
 });
 
@@ -165,14 +238,15 @@ describe("newEvent", () => {
     it("overrides the dates and times a template carries with the draft's", async () => {
         vi.mocked(setAttribute).mockClear();
         const calendar = buildNote({ title: "Calendar" });
-        // The labels stand in for what the note inherits from its template.
-        vi.mocked(note_create.createNote).mockResolvedValue({
-            note: buildNote({
-                title: "Fair", "#startDate": "2026-06-05",
-                "#calendar:startDate": "due", "#due": "2026-01-01",
-                "#startTime": "09:00", "#endTime": "10:00"
-            })
-        } as never);
+        const template = buildNote({
+            title: "Meeting",
+            "#calendar:startDate": "due", "#due": "2026-01-01",
+            "#startTime": "09:00", "#endTime": "10:00"
+        });
+        const note = buildNote({
+            title: "Fair", "#startDate": "2026-06-05", "~template": template.noteId
+        });
+        vi.mocked(note_create.createNote).mockResolvedValue({ note } as never);
 
         await newEvent(calendar, {
             startDate: "2026-06-05", endTime: "11:00",
@@ -187,6 +261,60 @@ describe("newEvent", () => {
             [ "startTime", "" ],
             [ "endTime", "11:00" ]
         ]);
+    });
+
+    it("writes the reminder once the note exists, over the labels that the note got", async () => {
+        const requests: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            url: string, data?: { name?: string; value?: string }
+        ) => {
+            requests.push([ "put", url, data?.name, data?.value ]);
+        }) as typeof server.put);
+        const remove = vi.spyOn(server, "remove").mockImplementation((async (url: string) => {
+            requests.push([ "remove", url ]);
+        }) as typeof server.remove);
+        // The note as core creates it, with the `#reminder` that `#child:reminder` gives.
+        const calendar = buildNote({
+            title: "Exams", "#child:reminder": "",
+            children: [ {
+                id: "examNote", title: "Exam", "#startDate": "2026-06-05",
+                "#startTime": "09:00", "#endTime": "09:30", "#reminder": ""
+            } ]
+        });
+        const exam = froca.getNoteFromCache("examNote");
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: exam } as never);
+        const dates = { startDate: "2026-06-05", startTime: "09:00", endTime: "09:30" };
+        const off = { isOn: false, leadTime: { days: 0, minutes: 0 } };
+        const draft = {
+            start: off, end: off, priority: "medium" as const,
+            tracksOngoingProgress: false, asksForReschedule: false
+        };
+
+        await newEvent(calendar, { ...dates, reminder: draft });
+        expect(creationRequest().opts.attributes).toEqual([
+            { type: "label", name: "startDate", value: "2026-06-05" },
+            { type: "label", name: "startTime", value: "09:00" },
+            { type: "label", name: "endTime", value: "09:30" }
+        ]);
+        const url = "notes/examNote/attribute";
+        expect(requests).toEqual([
+            [ "remove", `${url}s/${exam?.getOwnedLabel("reminder")?.attributeId}` ]
+        ]);
+
+        // A lead time of the end longer than the event is cut to the event.
+        requests.length = 0;
+        const end = { isOn: true, leadTime: { days: 0, minutes: 60 } };
+        await newEvent(calendar, { ...dates, reminder: { ...draft, end } });
+        expect(requests).toEqual([
+            [ "put", url, "reminder:notifyBeforeStart", "off" ],
+            [ "put", url, "reminder:notifyBeforeEnd", "30m" ]
+        ]);
+
+        // The note exists after a failed write, so the form closes rather than offer a retry.
+        put.mockRejectedValueOnce(new Error("offline"));
+        expect(await newEvent(calendar, { ...dates, reminder: { ...draft, end } })).toBe(exam);
+        put.mockRestore();
+        remove.mockRestore();
     });
 });
 
@@ -233,5 +361,147 @@ describe("removeFromCalendar", () => {
 
         expect(await removeFromCalendar(note, calendar)).toBe(false);
         expect(setAttribute).not.toHaveBeenCalled();
+    });
+});
+
+describe("skipping an occurrence", () => {
+    it("adds one exception per date, and restores only the note's own", async () => {
+        const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        const remove = vi.spyOn(server, "remove").mockResolvedValue(undefined);
+        const template = buildNote({
+            title: "Template", "#recurrenceException(inheritable)": "2026-12-25"
+        });
+        const note = buildNote({
+            title: "Standup", "#recurrenceException": "2026-12-22", "~template": template.noteId
+        });
+        // easy-froca caches each note's attributes as built, before the template is known.
+        delete noteAttributeCache.attributes[note.noteId];
+
+        await skipOccurrence(note, "2026-12-15");
+        await skipOccurrence(note, "2026-12-22");
+        await skipOccurrence(note, "2026-12-25");
+        expect(addLabel.mock.calls)
+            .toEqual([ [ note.noteId, "recurrenceException", "2026-12-15" ] ]);
+
+        await restoreOccurrence(note, "2026-12-22");
+        await restoreOccurrence(note, "2026-12-25");
+        const own = note.getOwnedLabels("recurrenceException")[0];
+        expect(remove.mock.calls)
+            .toEqual([ [ `notes/${note.noteId}/attributes/${own?.attributeId}` ] ]);
+    });
+});
+
+describe("moving an occurrence", () => {
+    beforeEach(() => {
+        vi.mocked(setAttribute).mockClear();
+        vi.mocked(note_create.createNote).mockReset();
+    });
+
+    function series() {
+        return buildNote({
+            title: "Standup",
+            "#startDate": "2026-12-01",
+            "#startTime": "09:00",
+            "#recurrence": "RRULE:FREQ=WEEKLY",
+            "#recurrenceException": "2026-12-08",
+            "#color": "red",
+            "#reminder": "",
+            "#reminder:notifyBeforeStart": "10m",
+            "#reminder:state": "abcdefghijkl 2026-12-01T09:00 dismissed 2026-12-01T09:05:00Z 1",
+            "#location(inheritable)": "Room 4"
+        });
+    }
+
+    it("makes a child of the series with its own attributes and the new dates, then skips the old date",
+        async () => {
+            const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+            const note = series();
+            const part = buildNote({ title: "Standup" });
+            vi.mocked(note_create.createNote).mockResolvedValue({ note: part, branch: undefined });
+
+            expect(await moveOccurrence(note, "2026-12-15",
+                { startDate: "2026-12-16", startTime: "10:00", endTime: "11:00" })).toBe(part);
+
+            // The dates, the rule and its exceptions are the series'; an inheritable label reaches
+            // the child from its parent; the reminder's state is the service's own.
+            expect(note_create.createNote).toHaveBeenCalledWith(note.noteId, expect.objectContaining({
+                title: "Standup",
+                isProtected: false,
+                activate: false,
+                attributes: [
+                    { type: "label", name: "color", value: "red", isInheritable: false },
+                    { type: "label", name: "reminder", value: "", isInheritable: false },
+                    { type: "label", name: "reminder:notifyBeforeStart", value: "10m", isInheritable: false }
+                ]
+            }), undefined);
+            expect(vi.mocked(setAttribute).mock.calls
+                .filter(([ target ]) => target === part)
+                .map((call) => [ call[2], call[3] ]))
+                .toEqual(expect.arrayContaining([
+                    [ "startDate", "2026-12-16" ], [ "startTime", "10:00" ], [ "endTime", "11:00" ]
+                ]));
+            expect(addLabel).toHaveBeenCalledWith(note.noteId, "recurrenceException", "2026-12-15");
+            expect(addLabel.mock.invocationCallOrder[0])
+                .toBeGreaterThan(vi.mocked(note_create.createNote).mock.invocationCallOrder[0]);
+        });
+
+    it("stops the child from repeating by a rule it inherits", async () => {
+        vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-12-01", "#calendar:recurrence": "repeats",
+            "#repeats(inheritable)": "RRULE:FREQ=WEEKLY",
+            // The copy of the series' own attributes, which `createNote()` would write.
+            children: [ { title: "Standup", "#calendar:recurrence": "repeats" } ]
+        });
+        const part = froca.getNoteFromCache(note.getChildNoteIds()[0] ?? "");
+        if (!part) throw new Error("expected the child to be built");
+        vi.mocked(note_create.createNote).mockResolvedValue({ note: part, branch: undefined });
+
+        await moveOccurrence(note, "2026-12-15", { startDate: "2026-12-16" });
+
+        expect(vi.mocked(setAttribute).mock.calls
+            .filter(([ target ]) => target === part)
+            .map((call) => [ call[2], call[3] ]))
+            .toEqual(expect.arrayContaining([ [ "repeats", "" ] ]));
+    });
+
+    it("skips nothing when the child could not be made", async () => {
+        const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        vi.mocked(note_create.createNote).mockRejectedValue(new Error("offline"));
+
+        await expect(moveOccurrence(series(), "2026-12-15", { startDate: "2026-12-16" }))
+            .rejects.toThrow("offline");
+        expect(addLabel).not.toHaveBeenCalled();
+    });
+});
+
+describe("splitting a series", () => {
+    it("offers the split after the first occurrence of a rule the editor can show", () => {
+        const event = (recurrence?: string) => buildNote({
+            title: "Event", "#startDate": "2026-12-01", ...(recurrence ? { "#recurrence": recurrence } : {})
+        });
+        const weekly = event("RRULE:FREQ=WEEKLY");
+        const custom = event("RRULE:FREQ=MONTHLY;BYMONTHDAY=1,15");
+        expect([
+            canSplitSeries(weekly, "2026-12-08"),
+            canSplitSeries(weekly, "2026-12-01"),
+            canSplitSeries(custom, "2026-12-15"),
+            canSplitSeries(event(), "2026-12-08")
+        ]).toEqual([ true, false, false, false ]);
+    });
+
+    it("splits under the parent through which the calendar shows the note", async () => {
+        const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "part" } });
+        // A clone outside the calendar comes first among the parents of the note.
+        const elsewhere = buildNote({ title: "Elsewhere", children: [ { title: "Standup" } ] });
+        const [ note ] = await elsewhere.getChildNotes();
+        const calendar = buildNote({ title: "Calendar", children: [ { title: "Group" } ] });
+        const [ group ] = await calendar.getChildNotes();
+        group.addChild(note.noteId, "groupBranch", false);
+        note.addParent(group.noteId, "groupBranch", false);
+
+        expect(await splitSeries(note, "2026-12-08", calendar)).toBe("part");
+        expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/calendar/split-series`,
+            { occurrence: "2026-12-08", parentNoteId: group.noteId });
     });
 });

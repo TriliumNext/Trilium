@@ -3,9 +3,13 @@
 
 Trilium comes with a couple pre-installed color themes, with the default being a light theme. To switch to a dark theme or any other available theme, navigate to the <span class="tn-icon bx bx-cog"></span> Options menu (accessible via the app icon in the top-left corner), select the Appearance tab, and choose your preferred theme. The _Theme_ submenu of the <a class="reference-link" href="UI%20Elements/Global%20menu.md">Global menu</a> switches the theme and the color scheme as well.
 
-![Dark Theme](Themes_dark-theme.png)
+<figure class="image"><img style="aspect-ratio:1616/720;" src="Themes_demo-dark.webp" width="1616" height="720"></figure>
 
 While a dark theme is active, Trilium asks the Dark Reader browser extension not to darken the page a second time. Dark Reader still darkens the light themes. After switching from a dark theme to a light one, reload the page (<kbd>Ctrl</kbd>+<kbd>R</kbd>) for Dark Reader to take effect again.
+
+## E-ink screens
+
+An e-paper screen refreshes slowly and shows no fine shading, so transitions, shadows and translucent panels come out as smudges and flicker. On such a device, go to the <span class="tn-icon bx bx-cog"></span> Options → _Appearance_ → _E-ink display_ and turn on _E-ink mode_. It shows the app in a plain light theme with white surfaces in place of the chosen theme, and turns off transitions and animations, shadows and background effects at once, whatever the _Performance_ settings say, hiding them while it is on. In a handwriting note laid out in pages, the area around the pages is white too, and each page has a black outline. The lines and dots of the paper are drawn in a solid gray. On a phone-sized screen, a swipe from the left edge does not open the note tree, as the palm resting on that edge while writing would set it off; the _Note tree_ button at the start of the title row and the system back button still open it. The login page follows the mode as well. The setting is per device, so the same notes keep their effects on other screens. The mobile app turns the mode on by itself when installed on an Onyx Boox tablet, from its first setup screen; it can be turned off as usual.
 
 ## Creating Custom CSS Themes
 

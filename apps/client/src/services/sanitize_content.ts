@@ -45,7 +45,9 @@ const PURIFY_CONFIG: DOMPurifyConfig = {
     ALLOWED_URI_REGEXP,
     // CKEditor data-* attributes not in the default set
     ADD_ATTR: ["data-note-id", "data-note-path", "data-href", "data-language",
-               "data-value", "data-box-type", "data-link-id", "data-no-context-menu"],
+               "data-value", "data-box-type", "data-link-id", "data-no-context-menu",
+               // A link set to open in a new tab, which `link.ts` reads.
+               "target"],
     // CKEditor custom elements
     ADD_TAGS: ["en-media"],
     // ── Explicit deny-lists (defense-in-depth) ──

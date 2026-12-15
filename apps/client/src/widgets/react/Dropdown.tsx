@@ -49,6 +49,17 @@ export interface DropdownProps extends Pick<HTMLAttributes<HTMLDivElement>, "id"
     /** Disables the toggle, and closes the popup if it is open. */
     disabled?: boolean;
     text?: ComponentChildren;
+    /**
+     * The boxicons name of a mark drawn before {@link text} (`bx-trash`). On an {@link iconAction}
+     * toggle with a {@link menuArrow}, use it instead of a `bx` class in {@link buttonClassName},
+     * which draws the mark as the button's `::before` and leaves no room for the arrow.
+     */
+    icon?: string;
+    /**
+     * Puts a small down chevron after the toggle's content, for a toggle whose mark does not say by
+     * itself that it opens a menu.
+     */
+    menuArrow?: boolean;
     onShown?: () => void;
     onHidden?: () => void;
     /**
@@ -94,6 +105,11 @@ export interface DropdownPanelProps extends DropdownProps {
      * `::before` covers it whatever the content scrolls to.
      */
     scrollable?: boolean;
+    /**
+     * A press in an element this selector matches does not close the panel, for a surface that its
+     * content opens elsewhere in the page, such as the context menu of one of its rows.
+     */
+    keepOpenSelector?: string;
 }
 
 /** Opens and closes a dropdown from outside it, for a caller that decides when. */
@@ -153,7 +169,7 @@ export default function Dropdown(props: DropdownProps) {
  * A popup under a toggle for content other than a menu's rows, such as a picker, a form or a
  * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s.
  */
-export function DropdownPanel({ scrollable, ...props }: DropdownPanelProps) {
+export function DropdownPanel({ scrollable, keepOpenSelector, ...props }: DropdownPanelProps) {
     return (
         <DropdownToggle
             {...props}
@@ -168,6 +184,7 @@ export function DropdownPanel({ scrollable, ...props }: DropdownPanelProps) {
                     reveal
                     className={clsx("dropdown-menu show", className, bottomSheet && "mobile-bottom-menu")}
                     startAt={startAt}
+                    keepOpenSelector={keepOpenSelector}
                     onDismiss={dismiss}
                 >
                     {scrollable
@@ -198,7 +215,7 @@ interface PopupSlot {
  * The toggle both kinds of dropdown share: the button, its tooltip, the open state and its
  * callbacks, the handle, and the phone's cover. `popup` draws what opens under it.
  */
-function DropdownToggle({ id, className, buttonClassName, title, text, dropdownContainerStyle, dropdownContainerClassName, dropdownContainerRef: externalContainerRef, hideToggleArrow, iconAction, disabled, noSelectButtonStyle, bareButton, onShown, onHidden, ready = true, placement, autoClose = true, buttonProps, dropdownRef, titlePosition, titleOptions, mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, hasPopup, onToggleArrow, popup }: Omit<DropdownProps, "children"> & {
+function DropdownToggle({ id, className, buttonClassName, title, text, icon, menuArrow, dropdownContainerStyle, dropdownContainerClassName, dropdownContainerRef: externalContainerRef, hideToggleArrow, iconAction, disabled, noSelectButtonStyle, bareButton, onShown, onHidden, ready = true, placement, autoClose = true, buttonProps, dropdownRef, titlePosition, titleOptions, mobileBackdrop: mobileBackdropProp, mobileBottomSheet, backdrop, hasPopup, onToggleArrow, popup }: Omit<DropdownProps, "children"> & {
     hasPopup: "menu" | "true";
     /** Called for Up or Down on the toggle while the popup is up. */
     onToggleArrow?(popup: HTMLElement, edge: "first" | "last", popups: typeof DropdownPopups): void;
@@ -342,6 +359,8 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
         // attribute into the tooltip and drops it, so the browser's own doesn't double up with ours.
         <div ref={containerRef} class={`dropdown ${className ?? ""}`} style={{ display: "flex" }} title={title}>
             <button
+                // A toggle that wears only its mark is named by its title, which the tooltip takes.
+                aria-label={icon && !text ? title : undefined}
                 {...buttonProps}
                 className={clsx(
                     iconAction ? "icon-action" : !bareButton && "btn",
@@ -349,6 +368,7 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
                     iconAction && disabled && "disabled",
                     !noSelectButtonStyle && "select-button",
                     buttonClassName,
+                    menuArrow && "tn-dropdown-with-arrow",
                     !hideToggleArrow && "dropdown-toggle",
                     shown && "show"
                 )}
@@ -388,7 +408,9 @@ function DropdownToggle({ id, className, buttonClassName, title, text, dropdownC
                     }
                 }}
             >
+                {icon && <span className={clsx("bx", icon)} aria-hidden="true" />}
                 {text}
+                {menuArrow && <span className="bx bx-chevron-down tn-dropdown-arrow" aria-hidden="true" />}
                 <span className="caret" />
             </button>
 

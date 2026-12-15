@@ -5,7 +5,7 @@ import { ViewTypeOptions } from "../widgets/collections/interface";
 import type { BlockType } from "./block_reference";
 
 export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
-    canvas: null,
+    canvas: "grjYqerjn243",
     code: null,
     contentWidget: null,
     doc: null,
@@ -21,7 +21,8 @@ export const byNoteType: Record<Exclude<NoteType, "book">, string | null> = {
     text: null,
     webView: null,
     spreadsheet: null,
-    llmChat: null
+    llmChat: null,
+    plugin: null
 };
 
 export const byBookType: Record<ViewTypeOptions, string | null> = {
@@ -131,6 +132,8 @@ export type SidebarSectionId = keyof typeof bySidebarSection;
 export function getHelpUrlForNote(note: FNote | null | undefined) {
     if (note?.isMarkdown()) {
         return "6RM1Q7ppFVoj";
+    } else if (note?.isHandwriting()) {
+        return "BJCquOdYNvni";
     } else if (note && note.type !== "book" && byNoteType[note.type]) {
         return byNoteType[note.type];
     } else if (note?.hasLabel("calendarRoot")) {

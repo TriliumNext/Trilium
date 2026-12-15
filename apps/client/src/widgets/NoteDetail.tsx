@@ -9,11 +9,13 @@ import {
 import appContext, { type EventData, type EventNames } from "../components/app_context";
 import Component from "../components/component";
 import NoteContext from "../components/note_context";
+import type FAttachment from "../entities/fattachment";
 import FNote from "../entities/fnote";
 import type { PrintReport } from "../print";
 import attributes from "../services/attributes";
 import froca from "../services/froca";
 import { t } from "../services/i18n";
+import { canDisplayPluginNote } from "../plugins/plugins";
 import protected_session_holder from "../services/protected_session_holder";
 import { isMobile } from "../services/utils";
 import { ExtendedNoteType, TYPE_MAPPINGS, TypeWidget } from "./note_types";
@@ -44,8 +46,10 @@ export default function NoteDetail() {
     const { ntxId, viewScope } = noteContext ?? {};
     const isFullHeight = checkFullHeight(noteContext, type);
     const fillsPane = checkFillsPane(noteContext, type);
+    const hasEndMargin = !isFullHeight && !!type && !!TYPE_MAPPINGS[type].hasEndMargin;
     useParentClass(containerRef, "detail-full-height", isFullHeight);
     useParentClass(containerRef, "detail-fills-pane", fillsPane);
+    useParentClass(containerRef, "detail-has-end-margin", hasEndMargin);
     const { noteTypesToRender, activeNoteType, loadingType } = useTypeWidgets(type, note);
 
     const props: TypeWidgetProps = {
@@ -151,16 +155,19 @@ export default function NoteDetail() {
         resolve(component);
     });
 
-    useTriliumEvent("printActiveNote", ({ ntxId }) => {
+    function print(ntxId: string | null | undefined, destination?: "pdf") {
         if (!noteContext?.isCommandTarget(ntxId) || !note) return;
 
         // PDF printing is handled by the PDF viewer's own print mechanism.
         if (note.type === "file" && note.mime === "application/pdf") return;
 
         void import("./NoteDetailPrint").then(({ printNote }) => {
-            printNote(note, noteContext, containerRef.current, type);
+            printNote(note, noteContext, containerRef.current, type, destination);
         });
-    });
+    }
+
+    useTriliumEvent("printActiveNote", ({ ntxId }) => print(ntxId));
+    useTriliumEvent("exportAsPdf", ({ ntxId }) => print(ntxId, "pdf"));
 
     return (
         <div
@@ -349,18 +356,25 @@ function useTypeWidgetEventGate(isDisplayed: boolean) {
  *
  * Driven by the `contentLoad` context data published from `useNoteInfo` (type resolution,
  * which fetches the content for the auto-readonly check) and `useNoteBlob` (the editors'
- * own content fetch), and paced by {@link useDelayedVisibility}: fast loads never flash it,
+ * own content fetch), and by `typeWidgetLoading`, which a type widget publishes while its view
+ * is not ready after that, and paced by {@link useDelayedVisibility}: fast loads never flash it,
  * slow loads fade it in, and loads stuck past the stall threshold (or failed outright)
  * offer a retry.
  */
-function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
+export function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
     noteContext: NoteContext | null | undefined,
     /** Whether the module of the note's type widget is still being imported. */
     isLoadingWidget: boolean
 }) {
     const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
-    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget);
+    const typeWidgetLoading = useGetContextDataFrom(noteContext, "typeWidgetLoading");
+    const isTypeWidgetLoading = !!typeWidgetLoading?.isLoading && typeWidgetLoading.noteId === noteContext?.noteId;
+    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget || isTypeWidgetLoading);
     const isError = contentLoad?.state === "error";
+    // The content can have loaded while the type widget still starts, which its own retry restarts.
+    const retryStalled = isTypeWidgetLoading && contentLoad?.state !== "loading" && typeWidgetLoading.retry
+        ? typeWidgetLoading.retry
+        : () => contentLoad?.retry();
 
     if (!isError && phase === "hidden") {
         return null;
@@ -374,7 +388,7 @@ function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
                 </NoItems>
             ) : phase === "stalled" ? (
                 <NoItems icon="bx bx-loader-alt bx-spin" text={t("note_detail.content_load_stalled")}>
-                    <Button text={t("note_detail.content_load_retry")} onClick={() => contentLoad?.retry()} />
+                    <Button text={t("note_detail.content_load_retry")} onClick={retryStalled} />
                 </NoItems>
             ) : (
                 <Icon icon="bx bx-loader-alt bx-spin" />
@@ -512,6 +526,8 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
         resultingType = "sqlConsole";
     } else if (note.isMarkdown()) {
         resultingType = "markdown";
+    } else if (note.isHandwriting()) {
+        resultingType = "handwriting";
     } else if (note.isIconPack()) {
         resultingType = "iconPack";
     } else if (type === "code" && (await noteContext?.isReadOnly())) {
@@ -522,8 +538,11 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
         resultingType = "editableCode";
     } else if (type === "launcher") {
         resultingType = "doc";
+    } else if (type === "plugin") {
+        resultingType = (await canDisplayPluginNote(note.mime)) ? "plugin" : "unsupported";
     } else {
-        resultingType = type;
+        // A note synced from a newer version of Trilium can have a type that this one does not know.
+        resultingType = Object.hasOwn(TYPE_MAPPINGS, type) ? type : "unsupported";
     }
 
     // A note whose blob was withheld by the sync server (device blob size limit) has empty content;
@@ -538,25 +557,37 @@ export async function getExtendedWidgetType(note: FNote | null | undefined, note
     // note is gone — don't fetch a blob for a note that no longer exists. (The 404 that surfaced this is
     // actually issued by the still-cached modal-close render racing the delete; froca.getBlob's
     // silentNotFound handling is what keeps that one quiet. This check just avoids the redundant later fetch.)
-    if (BLOB_BACKED_TYPES.has(resultingType) && froca.getNoteFromCache(note.noteId)) {
-        const blob = await note.getBlob();
+    const reason = await getUnavailableReason(note, BLOB_BACKED_TYPES.has(resultingType));
+    return reason ?? resultingType;
+}
+
+/**
+ * Why the content of `entity` cannot be shown on this device: a protected note or attachment
+ * outside a protected session, or, when `isBlobBacked`, a blob that the sync server withheld.
+ * `null` when it can.
+ */
+export async function getUnavailableReason(
+    entity: FNote | FAttachment, isBlobBacked = true
+): Promise<"protectedSession" | "blobStub" | null> {
+    if (entity.isProtected && !protected_session_holder.isProtectedSessionAvailable()) {
+        return "protectedSession";
+    }
+    const isCached = "attachmentId" in entity || !!froca.getNoteFromCache(entity.noteId);
+    if (isBlobBacked && isCached) {
+        const blob = await entity.getBlob();
         if (blob?.isStubbed) {
-            resultingType = "blobStub";
+            return "blobStub";
         }
     }
-
-    if (note.isProtected && !protected_session_holder.isProtectedSessionAvailable()) {
-        resultingType = "protectedSession";
-    }
-
-    return resultingType;
+    return null;
 }
 
 // Extended note types that render or edit a note's blob content, and so must fall back to the
 // "blobStub" placeholder when that content was not synced to this device.
 const BLOB_BACKED_TYPES = new Set<ExtendedNoteType>([
     "editableText", "readOnlyText", "editableCode", "readOnlyCode", "markdown",
-    "file", "image", "mermaid", "canvas", "mindMap", "render", "spreadsheet"
+    "file", "image", "mermaid", "canvas", "mindMap", "render", "spreadsheet",
+    "handwriting", "plugin"
 ]);
 
 export function checkFullHeight(noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined) {

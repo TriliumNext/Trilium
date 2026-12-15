@@ -1,3 +1,4 @@
+import { DOCX_MIME, EPUB_MIME_TYPES, ODT_MIME } from "./office.js";
 import { FNV1A_OFFSET_BASIS, fnv1aUpdate } from "./utils.js";
 
 /** A heading of a document, as every table of contents of the app lists it. */
@@ -54,6 +55,26 @@ const SECOND_OFFSET_BASIS = 0x5bd1e995;
 const CONTROL_CHARACTERS = /[\u0000-\u0008\u000e-\u001f\u007f]/g;
 /** A hash, then for a bound heading an optional ordinal, the blob tag and `.p` when protected. */
 const HEADING_ID = /^[0-9a-z]{14}(?:(?:\.[1-9][0-9]*)?\.([0-9A-Za-z]{10})(\.p)?)?$/;
+
+/** The name of a ToC format, the key of its properties in a cache. */
+export type TocFormatName = "pdf" | "docx" | "odt" | "epub";
+
+/** The name of the ToC format of the documents of `type` and `mime`, if they have one. */
+export function findTocFormatName(type: string, mime: string): TocFormatName | undefined {
+    if (type !== "file") {
+        return undefined;
+    }
+    if (mime === "application/pdf") {
+        return "pdf";
+    }
+    if (mime === DOCX_MIME) {
+        return "docx";
+    }
+    if (mime === ODT_MIME) {
+        return "odt";
+    }
+    return (EPUB_MIME_TYPES as readonly string[]).includes(mime) ? "epub" : undefined;
+}
 
 /** The title of the ToC cache of a note, or of its attachment `attachmentId`. */
 export function getTocCacheTitle(attachmentId?: string) {
@@ -155,6 +176,42 @@ export function headingSource(headings: TocOutlineItem[], index: number) {
         titles.unshift(headings[current].title);
     }
     return `${titles.join(PATH_SEPARATOR)}:${ordinals[index]}`;
+}
+
+/**
+ * The items that each item of `items` nests under, the outermost first, by index. An item nests
+ * under the closest earlier item of its group with a lower level. An item without a level nests
+ * under nothing and closes nothing. Items with the same ancestors can share one array.
+ */
+export function getHeadingAncestors<T>(
+    items: readonly T[],
+    getLevel: (item: T) => number | undefined,
+    getGroup?: (item: T) => unknown
+): (readonly T[])[] {
+    const result: (readonly T[])[] = [];
+    // The items that the next item of each group can nest under, and their levels.
+    const openByGroup = new Map<unknown, { items: readonly T[]; levels: readonly number[] }>();
+    for (const item of items) {
+        const level = getLevel(item);
+        if (level === undefined) {
+            result.push([]);
+            continue;
+        }
+
+        const group = getGroup?.(item);
+        const open = openByGroup.get(group) ?? { items: [], levels: [] };
+        let depth = open.levels.length;
+        while (depth > 0 && open.levels[depth - 1] >= level) {
+            depth--;
+        }
+        const ancestors = depth === open.items.length ? open.items : open.items.slice(0, depth);
+        result.push(ancestors);
+        openByGroup.set(group, {
+            items: [ ...ancestors, item ],
+            levels: [ ...open.levels.slice(0, depth), level ]
+        });
+    }
+    return result;
 }
 
 /** The hash of a source that `headingSource()` gives: 14 characters of `[0-9a-z]`. */

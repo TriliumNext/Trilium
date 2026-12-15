@@ -1,5 +1,32 @@
 import type { HTMLAttributes } from "preact";
 
+/** The part of d3-force-3d, which has no types of its own, that the note map lays itself out with. */
+declare module "d3-force-3d" {
+    interface Force {
+        strength(strength: number): this;
+    }
+    interface LinkForce extends Force {
+        id(id: (node: any) => string): this;
+        distance(distance: number): this;
+    }
+    interface ManyBodyForce extends Force {
+        distanceMax(distance: number): this;
+        theta(theta: number): this;
+    }
+    interface Simulation {
+        force(name: string, force: Force | null): this;
+        alphaMin(min: number): this;
+        alphaDecay(decay: number): this;
+        velocityDecay(decay: number): this;
+        stop(): this;
+        tick(iterations?: number): this;
+    }
+    export function forceSimulation(nodes?: object[]): Simulation;
+    export function forceLink(links?: object[]): LinkForce;
+    export function forceManyBody(): ManyBodyForce;
+    export function forceCenter(): Force;
+}
+
 // TODO: Use real @types/ but that one generates a lot of errors.
 declare module "draggabilly" {
     type DraggabillyEventData = {};

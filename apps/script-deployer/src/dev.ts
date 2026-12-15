@@ -29,6 +29,7 @@ process.env.TRILIUM_SECURITY_BACKEND_SCRIPTING_ENABLED = "true";
 
 // ── Constants ───────────────────────────────────────────────────────────────
 const SCRIPTS_DIR = resolve(__dirname, "../scripts");
+mkdirSync(SCRIPTS_DIR, { recursive: true });
 const needsInit = !existsSync(join(DATA_DIR, "document.db"));
 
 async function ensureDatabase() {

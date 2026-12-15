@@ -21,11 +21,12 @@
  */
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
 import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import ReadOnlyText, { ReadOnlyTextContent } from "./ReadOnlyText";
@@ -74,6 +75,10 @@ vi.mock("../../../services/syntax_highlight", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/syntax_highlight")>(),
     detectCodeLanguage
 }));
+// DOMPurify does not run on happy-dom, so the sanitizer passes content through here and
+// `sanitize_content.spec.ts` covers what it strips, under jsdom.
+const sanitizeNoteContentHtml = vi.hoisted(() => vi.fn((html: string) => html));
+vi.mock("../../../services/sanitize_content", () => ({ sanitizeNoteContentHtml }));
 
 const disposeStickyTableHeaders = vi.hoisted(() => vi.fn());
 const applyStickyTableHeaders = vi.hoisted(() => vi.fn(() => disposeStickyTableHeaders));
@@ -84,11 +89,15 @@ vi.mock("@triliumnext/ckeditor5/src/plugins/table_sticky_header_read_only.js", (
 vi.stubGlobal("logError", vi.fn());
 vi.stubGlobal("logInfo", vi.fn());
 
-function setupHarness({ isVisible: initialIsVisible, language }: { isVisible: boolean; language?: string }) {
+function setupHarness({ isVisible: initialIsVisible, language, content = "<p>hello</p>" }: {
+    isVisible: boolean;
+    language?: string;
+    content?: string;
+}) {
     const note = buildNote({
         title: "Big note",
         type: "text",
-        content: "<p>hello</p>",
+        content,
         ...(language ? { "#language": language } : {})
     });
 
@@ -170,6 +179,24 @@ describe("ReadOnlyText reacting to content changes (#10575)", () => {
         expect(harness.contentLoadStates).toEqual([ "loading", "loaded" ]);
     });
 
+    it("publishes its highlights for the scroll rail while shown", async () => {
+        const getJson = vi.spyOn(options, "getJson").mockReturnValue([ "bgColor" ]);
+        onTestFinished(() => getJson.mockRestore());
+        const harness = setupHarness({
+            isVisible: true,
+            content: "<p>hello <span style=\"background-color:yellow\">hi</span></p>"
+        });
+        cleanupContainer = harness.container;
+
+        await harness.mount();
+        const highlights = harness.noteContext.getContextData("scrollRailHighlights");
+        expect(highlights?.source.readTargets())
+            .toEqual([ harness.container.querySelector("span[style]") ]);
+        expect(highlights?.source.readTargets()).toHaveLength(1);
+        await harness.mount(false);
+        expect(harness.noteContext.getContextData("scrollRailHighlights")).toBeUndefined();
+    });
+
     it("ignores the echo of a save made by its own component (no refetch, no overlay)", async () => {
         const harness = setupHarness({ isVisible: false });
         cleanupContainer = harness.container;
@@ -235,6 +262,36 @@ describe("ReadOnlyText reacting to content changes (#10575)", () => {
         } finally {
             globalThis.ResizeObserver = ResizeObserver;
         }
+    });
+
+    it("renders the note's content as the sanitizer returns it", async () => {
+        const dirty = "<p>dirty<img src=\"x\" onerror=\"window.__xss = 1\"></p>";
+        sanitizeNoteContentHtml.mockImplementation((html) => (html === dirty ? "<p>clean</p>" : html));
+        onTestFinished(() => {
+            sanitizeNoteContentHtml.mockImplementation((html) => html);
+        });
+        const harness = setupHarness({ isVisible: true, content: dirty });
+        cleanupContainer = harness.container;
+
+        await harness.mount();
+        const content = harness.container.querySelector(".ck-content");
+        expect(content?.textContent).toBe("clean");
+        expect(content?.querySelector("img")).toBeNull();
+    });
+
+    it("names the blob it renders on the content element", async () => {
+        const harness = setupHarness({ isVisible: true });
+        cleanupContainer = harness.container;
+        harness.getBlobSpy.mockResolvedValue({ blobId: "first", content: "<p>hello</p>" } as never);
+        await harness.mount();
+        const content = () => harness.container.querySelector<HTMLElement>(".ck-content");
+        expect(content()?.dataset.blobId).toBe("first");
+
+        harness.getBlobSpy
+            .mockResolvedValue({ blobId: "second", content: "<p>changed</p>" } as never);
+        await harness.fireContentChange("ReactWrappedWidget-remote");
+        expect(content()?.textContent).toBe("changed");
+        expect(content()?.dataset.blobId).toBe("second");
     });
 
     it("catches up on skipped own-component changes when displayed again, but only then", async () => {

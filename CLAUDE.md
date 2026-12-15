@@ -65,6 +65,7 @@ apps/
   desktop/              # Electron: server + client in one process (see developing-electron-desktop skill)
   standalone/           # whole stack in the browser: core in a Web Worker on SQLite WASM + OPFS, no Node (see developing-standalone skill)
   mobile/               # Capacitor shell around standalone (see developing-capacitor-mobile skill)
+  showcase/             # Play Store and Flathub listings, website hero and screenshots, from a demo document (building-showcase-assets skill)
   web-clipper/, website/, db-compare/, dump-db/, edit-docs/, build-docs/, icon-pack-builder/, script-deployer/
 packages/
   trilium-core/         # entities, services, SQL, sync, most API routes — shared by server, desktop, standalone
@@ -131,8 +132,10 @@ Shared components live in `apps/client/src/widgets/react/` — **always** reuse 
 - **Per-component CSS files**: each component should have a matching `.css` file (e.g. `my_dialog.tsx` → `my_dialog.css`), imported at the top of the component file.
 - **CSS nesting for scoping**: since CSS modules are not available, scope styles using a root class and native CSS nesting. For example, a dialog with `className="my-dialog"` should have its styles nested under `.modal.my-dialog { … }`.
 - **Reuse existing components** instead of building custom markup — prefer `FormTextBox`, `FormTextBoxWithUnit`, `FormSelect`, `Slider`, `Button`, etc. over hand-rolled `<input>`, `<select>`, or `<button>` elements.
+- **Mobile layout CSS goes by screen size, not into `style.css`** (which every layout loads). The shell of the mobile layout (`#mobile-rest-container`, `#detail-container`, `#mobile-sidebar-wrapper`, the launch bar, mobile modals and bottom sheets) is styled in `apps/client/src/layouts/`: `MobileLayout.css` for both sizes, `MobileLayout.phone.css` for `@media (max-width: 991px)` and `MobileLayout.tablet.css` for `@media (min-width: 992px)`, all imported by `MobileLayout.tsx`. A component's own phone or tablet variant stays in its component CSS under the same media query. The breakpoint must match `NARROW_LAYOUT` (`apps/client/src/services/utils.ts`), which code reads through `useMediaQuery(NARROW_LAYOUT)` or `isNarrowLayout()`. The note tree has a breakpoint of its own, as a tablet in portrait docks it while keeping the bottom launch bar: whether it lies under the note or docks beside it is `STACKED_TREE_LAYOUT` (`isTreeStacked()`: under 744px wide, or a screen under 600px on its shorter side, which an open keyboard does not change), and its rules live in `MobileSidebar.css` and `MobileNoteNavigator.css`. Dialogs follow the same breakpoint, not `NARROW_LAYOUT`: they are bottom sheets (and the master-detail flow of `useMobileMasterDetail()`) only on a phone, and float as on desktop on a tablet in either orientation, so their phone rules sit under `@media (max-width: 743px), (max-device-width: 599px), (max-device-height: 599px)`.
 - **Safe-area insets** always read `var(--safe-area-inset-top, env(safe-area-inset-top))` (and the `-bottom`/`-left`/`-right` twins), never a bare `env()`. Android's WebView leaves `env(safe-area-inset-*)` at `0`, so `apps/mobile`'s `MainActivity` injects the real values as those custom properties; the `env()` fallback covers iOS and desktop browsers, where nothing is injected. Details in the **`developing-capacitor-mobile` skill**.
 - **Colors in note content** (font, highlight, table and cell colors) are saved with a `--tn-*` variable next to the color and adapted to the theme only in CSS (`packages/ckeditor5/src/theme/adaptive_colors.css`). Load the **`working-with-adaptive-colors` skill** before touching the palette, the `AdaptiveColors` plugin, the `--adaptive-*` limits or a surface that shows note colors.
+- **E-paper screens** have a per-device E-ink mode (`eInkMode`, the `eink` body class) that forces motion, shadows and background effects off and shows the `eink` theme, `apps/client/src/stylesheets/theme-eink.css`: white surfaces, black edges, no shadow, blur or dim. Load the **`developing-for-eink` skill** before touching the mode, that stylesheet, a control that reads badly on a Boox, or the firmware ink of handwriting notes (`boox_ink.ts`, `BooxInkPlugin`).
 
 ### API Architecture
 
@@ -165,8 +168,17 @@ Shared components live in `apps/client/src/widgets/react/` — **always** reuse 
 ### PDF viewer
 PDF notes render in Mozilla's PDF.js viewer plus Trilium's code from `packages/pdfjs-viewer`, which every app serves from the built `dist` — **rebuild it (`pnpm --filter @triliumnext/pdfjs-viewer build`) after every viewer change**, since no `*:start` script does; load the **`developing-pdf-viewer` skill** before touching the viewer, `Pdf.tsx` or the PDF sidebar panels.
 
+### Presentations
+The Presentation collection (`apps/client/src/widgets/collections/presentation/`) renders slides with Reveal.js in a **shadow root**, where no app stylesheet applies, from HTML snapshots of each slide note, and prints outside it through Reveal.js's `?print-pdf` layout. The slide size and Reveal.js's margin (`fit.ts`) shape the screen, the printed page and the thumbnails differently, and CSS repeats some of those values. Load the **`developing-presentations` skill** before touching the presentation code, its print path (`documentPageSize` in `print_preview.tsx` and `printing.ts`) or content that looks wrong only on a slide.
+
+### Outline (right sidebar)
+The Outline tab (`apps/client/src/widgets/sidebar/TableOfContents.tsx`) picks a provider by note type: text notes read the editor or the rendered content, Markdown and AI chat notes publish `toc` context data, and PDF, DOCX, ODT and EPUB files, as notes or as attachments, go through `CachedToCProvider`, which shows the ToC cache of the document their type widget publishes as `tocDocument`. Load the **`working-with-toc-cache` skill** before touching `CachedToCProvider`, a `tocDocument` publisher (`Pdf.tsx`, `Office.tsx`, `Attachment.tsx`) or the outline of a new file format.
+
 ### Vim mode in text notes
 Text notes have an optional Vim mode: the Vim engine of code notes (`@replit/codemirror-vim-core`) drives CKEditor through an adapter in `packages/ckeditor5/src/plugins/vim/`, which reads the note as a list of lines. **A new block, widget or container in the text editor has to work as lines too**, and the engine's quirks are answered by wrappers that look removable and are not. Load the **`developing-vim-mode` skill** before touching the plugin, `text/vim_mode.ts`, `layout/VimStatus.tsx` or the structure of the text editor's model. The skill also holds the tools for testing Vim mode in the running app (`live.mjs`, `simulate.mjs`) and the plan of a simulation round.
+
+### Plugins
+A plugin is frontend code built outside Trilium with `packages/plugin-sdk` (`trilium-plugin lint | build | dev`) into a `.triliumplugin` zip of `manifest.json` and one bundled `index.js`. `installPlugin()` stores it as the note `_plugin_<id>` under the hidden `_plugins` note, and the client lists it in `apps/client/src/plugins/plugins.ts`. A plugin provides a note type as the note type `plugin` plus a MIME type; a note that no plugin displays, or whose type is unknown, gets the "unsupported" screen instead of being rewritten by the consistency checks. **Plugin code never runs in the page**: a note type is a Preact component rendered in a sandboxed frame without an origin, which reaches the one note it displays through messages (`widgets/type_widgets/PluginFrame.tsx`). It imports Preact and Trilium's hooks and components (`useNote()`, `SvgSplitEditor`) from `@triliumnext/plugin-sdk/ui`, which the frame provides at run time, and **everything exported there is plugin API**. Load the **`developing-plugins` skill** before touching any of it, or a plugin repository such as `../trilium-plugin-music-sheet`.
 
 ### Database
 
@@ -285,7 +297,9 @@ entry (closed issues are listed without one).
    `(closes #N)` in the commit subject. Leave it out for a discussion or an idea.
 4. `credits` names only an outside contributor whose code is the change. **Never credit the reporter** of
    the bug or the author of the idea, and leave it out when the maintainers wrote the change.
-5. The body is one line, past tense for a fix, describing what the user saw, not the code: "Typing `/2`
+5. The body is one short line, past tense for a fix, describing what the user saw, not the code,
+   and naming the symptom once rather than every case or condition that triggers it (no "when the
+   size is not 100%" clause): "Typing `/2`
    in the slash command menu suggested the column layout before the heading", not "Rank exact alias
    matches first". A highlight is a few short paragraphs in the same plain register; its numbers are
    the ones a user feels, never request counts or sizes (`writing-documentation` skill,
@@ -308,7 +322,7 @@ release: the nightly release body lists them as the next note will (`pnpm chore:
 ## Recipes
 
 ### Storing User Preferences
-**No `localStorage`** — preferences are synced options. To add one: (1) type in `OptionDefinitions`, `packages/commons/src/lib/options_interface.ts`; (2) default in `defaultOptions`, `packages/trilium-core/src/services/options_init.ts`; (3) **whitelist it in `ALLOWED_OPTIONS`**, `packages/trilium-core/src/routes/api/options.ts` — otherwise the API rejects writes with "Option 'X' is not allowed to be changed"; (4) a control in the matching settings pane (`apps/client/src/widgets/type_widgets/options/*.tsx`) plus its English key; (5) read/write via `useTriliumOption` / `useTriliumOptionBool` / `useTriliumOptionInt` / `useTriliumOptionJson`. Details: `docs/Developer Guide/Developer Guide/Concepts/Options/Creating a new option.md`.
+**No `localStorage`** — preferences are synced options. To add one: (1) type in `OptionDefinitions`, `packages/commons/src/lib/options_interface.ts`; (2) default in `defaultOptions`, `packages/trilium-core/src/services/options_init.ts`; (3) **whitelist it in `ALLOWED_OPTIONS`**, `packages/trilium-core/src/routes/api/options.ts` — otherwise the API rejects writes with "Option 'X' is not allowed to be changed"; (4) a control in the matching settings pane (`apps/client/src/widgets/type_widgets/options/*.tsx`) plus its English key; (5) read/write via `useTriliumOption` / `useTriliumOptionBool` / `useTriliumOptionInt` / `useTriliumOptionJson`. Details: `docs/Developer Guide/Developer Guide/Concepts/Options/Creating a new option.md`; load the **`adding-settings`** skill for synced vs per-device, JSON-valued options, a new settings page and its tests.
 
 ### Adding Hidden System Notes
 The `_hidden` subtree holds system notes with deterministic `_`-prefixed IDs so every sync instance builds the same tree; `checkHiddenSubtree()` creates them at startup. Add the `HiddenSubtreeItem` (from `@triliumnext/commons`) to `buildHiddenSubtreeDefinition()` in `packages/trilium-core/src/services/hidden_subtree.ts` — `id` (starts with `_`), `title` (key under `"hidden-subtree"` in `server.json`), `type`, `icon` (`bx-name`, no `bx ` prefix), `attributes`, `children`, `content`; `enforceAttributes` / `enforceBranches` / `enforceDeleted: true` keep attributes, placement and removals in sync. Launcher-bar entries: `hidden_subtree_launcherbar.ts`; templates: `hidden_subtree_templates.ts`.

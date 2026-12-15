@@ -49,11 +49,14 @@ export default function NoteTypeChooserDialogComponent() {
         userMovedFocus.current = false;
         setCallback(() => callback);
         setShown(true);
+        reloadNoteTypes();
     });
 
-    useEffect(() => {
+    useEffect(reloadNoteTypes, []);
+
+    function reloadNoteTypes() {
         note_types.loadNoteTypeData().then((data) => setNoteTypes(note_types.buildNoteTypeItems(data)));
-    }, []);
+    }
 
     /** A press or a key anywhere in the dialog but the menu is the user moving focus themselves. */
     function onUserGesture(e: Event) {

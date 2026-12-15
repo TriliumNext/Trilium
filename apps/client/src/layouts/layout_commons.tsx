@@ -51,7 +51,6 @@ export function modals(): VNode[] {
         <LazyDialog key="clone_to" triggerEvents={["cloneNoteIdsTo"]} loader={() => import("../widgets/dialogs/clone_to.js")} />,
         <LazyDialog key="move_to" triggerEvents={["moveBranchIdsTo"]} loader={() => import("../widgets/dialogs/move_to.js")} />,
         <LazyDialog key="import" triggerEvents={["showImportDialog"]} loader={() => import("../widgets/dialogs/import/import_dialog.js")} />,
-        <LazyDialog key="export" triggerEvents={["showExportDialog"]} loader={() => import("../widgets/dialogs/export.js")} />,
         <LazyDialog key="markdown_import" triggerEvents={["showPasteMarkdownDialog"]} loader={() => import("../widgets/dialogs/markdown_import.js")} />,
         <LazyDialog key="protected_session_password" triggerEvents={["showProtectedSessionPasswordDialog"]} loader={() => import("../widgets/dialogs/protected_session_password.js")} />,
         <LazyDialog key="protect_subtree" triggerEvents={["showProtectSubtreeDialog"]} loader={() => import("../widgets/dialogs/protect_subtree.js")} />,
@@ -231,6 +230,8 @@ export interface NoteSplitParts {
     titleRowStart?: () => SplitPart[];
     /** After the note's badges in the title row. */
     titleRowEnd?: () => SplitPart[];
+    /** First in the scroller, before the inline title. */
+    scrollerStart?: () => SplitPart[];
     /** Between the bar that picks the type of an empty note and the find bar. */
     beforeFind?: () => SplitPart[];
     /** After the find bar. */
@@ -266,6 +267,7 @@ export function NoteSplits({ parts, containerId, containerClassName }: {
                 .child(...parts.titleRowEnd?.() ?? []),
             new ScrollingContainer()
                 .filling()
+                .child(...parts.scrollerStart?.() ?? [])
                 .child(<InlineTitle />)
                 .child(<NoteTitleActions />)
                 .child(<NoteDetail />)

@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({ stored: [] as unknown[] | null }));
 
 vi.mock("./options.js", () => ({ default: { getJson: () => mocks.stored } }));
 
-import { readSearchProviders, readSelectedModels, readsAttachmentKind, resolveWebSearch, unreadableAttachments } from "./llm_providers.js";
+import { readSearchProviders, readSelectedModels, readsAttachmentKind, resolveSelectedModel, resolveWebSearch, unreadableAttachments } from "./llm_providers.js";
 
 const textOnly: LlmModelInfo = { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", attachmentKinds: [] };
 const imagesOnly: LlmModelInfo = { id: "codex", name: "Codex", attachmentKinds: [ "image" ] };
@@ -47,6 +47,35 @@ describe("readSelectedModels", () => {
 
         mocks.stored = [ { id: "s1", name: "Brave Search", provider: "brave", kind: "search" } ];
         expect(readSelectedModels().hasProvider).toBe(false);
+    });
+
+    it("keeps a provider without selected models as an empty group, and reads an unset option as none", () => {
+        mocks.stored = [ { id: "o1", name: "OpenAI", provider: "openai" } ];
+        expect(readSelectedModels()).toEqual({
+            models: [],
+            groups: [ { id: "o1", name: "OpenAI", provider: "openai", models: [] } ],
+            hasProvider: true
+        });
+
+        mocks.stored = null;
+        expect(readSelectedModels()).toEqual({ models: [], groups: [], hasProvider: false });
+    });
+});
+
+describe("resolveSelectedModel", () => {
+    const models = [
+        { id: "claude", name: "Claude", provider: "anthropic", providerId: "a1" },
+        { id: "claude", name: "Claude", provider: "claude-agent", providerId: "c1" },
+        { id: "claude", name: "Claude", provider: "claude-agent", providerId: "c2" }
+    ];
+
+    it("narrows an id match by provider type and config id, falling back to the first id match", () => {
+        expect(resolveSelectedModel(models, "", "anthropic", "a1")).toBeUndefined();
+        expect(resolveSelectedModel(models, "claude", undefined, undefined)).toBe(models[0]);
+        expect(resolveSelectedModel(models, "claude", "claude-agent", undefined)).toBe(models[1]);
+        expect(resolveSelectedModel(models, "claude", "claude-agent", "c2")).toBe(models[2]);
+        expect(resolveSelectedModel(models, "claude", undefined, "c2")).toBe(models[2]);
+        expect(resolveSelectedModel(models, "gpt", undefined, undefined)).toBeUndefined();
     });
 });
 

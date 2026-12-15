@@ -1,8 +1,30 @@
+import rrulePlugin from "@fullcalendar/rrule";
+import { walkAttributes } from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { Calendar } from "fullcalendar";
+import dayGridPlugin from "fullcalendar/daygrid";
 import { describe, expect, it } from "vitest";
 
+import type FAttribute from "../../../entities/fattribute";
+import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
+import noteAttributeCache from "../../../services/note_attribute_cache";
 import { buildNote } from "../../../test/easy-froca";
-import { formatDateToLocalISO, formatTimeToLocalISO, getMonthsInDateRange, getTimedDurationMinutes, isAttributeChangeAffecting, isBranchChangeAffecting, offsetDate, parseStartEndDateFromEvent, parseStartEndTimeFromEvent } from "./utils";
+import { toWalkNote } from "../reminder_model";
+import { buildEvents } from "./event_builder";
+import {
+    formatDateToLocalISO,
+    formatTimeToLocalISO,
+    getEventLabelReaders,
+    getMonthsInDateRange,
+    getTimedDurationMinutes,
+    isAttributeChangeAffecting,
+    isBranchChangeAffecting,
+    offsetDate,
+    parseStartEndDateFromEvent,
+    parseStartEndTimeFromEvent,
+    readEndLeadLimit,
+    updateEventTitles
+} from "./utils";
 
 /**
  * A moment built in the machine's own zone, which is what the calendar hands these functions: a
@@ -226,5 +248,104 @@ describe("getTimedDurationMinutes", () => {
     it("has no duration without both times", () => {
         expect(getTimedDurationMinutes({ startDate: "2026-06-05" })).toBeNull();
         expect(getTimedDurationMinutes({ startDate: "2026-06-05", startTime: "09:00" })).toBeNull();
+    });
+});
+
+describe("getEventLabelReaders", () => {
+    it("reads what Froca gives a note outside a cycle of templates, by synced order", () => {
+        buildNote({ id: "walkTemplate", title: "Template", "#template": "", "#color": "blue",
+            "#startTime(inheritable)": "09:00" });
+        buildNote({
+            id: "walkCalendar",
+            title: "Calendar",
+            "#startDate(inheritable)": "2026-12-16",
+            "#private": "x",
+            children: [ {
+                id: "walkEntry", title: "Entry", "~template": "walkTemplate", "#endTime": "10:00"
+            } ]
+        });
+        // The cache that `buildNote()` seeds lacks templates, so Froca computes the lists again.
+        noteAttributeCache.invalidate();
+
+        const note = froca.notes.walkEntry;
+        const ids = (attributes: FAttribute[] | null) =>
+            new Set(attributes?.map((attribute) => attribute.attributeId));
+        expect(ids(walkAttributes(toWalkNote(note)))).toEqual(ids(note.getAttributes()));
+
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), read("startTime"), read("endTime"), read("template") ])
+            .toEqual([ "2026-12-16", "09:00", "10:00", null ]);
+        expect([ readInherited("startTime"), readInherited("endTime") ]).toEqual([ "09:00", null ]);
+    });
+
+    it("passes over a template that Froca has not loaded, as Froca does", () => {
+        const note = buildNote({ id: "unloadedEntry", title: "Entry", "#startDate": "2026-12-16",
+            "~template": "notLoaded01" });
+        noteAttributeCache.invalidate();
+
+        expect(walkAttributes(toWalkNote(note))?.map(({ name }) => name))
+            .toEqual([ "startDate", "template" ]);
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), readInherited("startDate") ]).toEqual([ "2026-12-16", null ]);
+    });
+
+    it("reads Froca for a note that takes from a group of templates past its limits", async () => {
+        const ringIds = Array.from({ length: 51 }, (_, index) => `ring${index}`);
+        for (const [ index, ringId ] of ringIds.entries()) {
+            buildNote({ id: ringId, title: ringId, "#ringLabel": ringId,
+                "~template": ringIds[(index + 1) % ringIds.length] });
+        }
+        const note = buildNote({ id: "ringEntry", title: "Entry", "#startDate": "2026-12-16",
+            "~template": "ring0" });
+        noteAttributeCache.invalidate();
+
+        expect(walkAttributes(toWalkNote(note))).toBeNull();
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), readInherited("startDate"), readInherited("ringLabel") ])
+            .toEqual([ "2026-12-16", null, "ring0" ]);
+        const events = await buildEvents([ note.noteId ]);
+        expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
+    });
+});
+
+describe("readEndLeadLimit", () => {
+    it("gives the longest lead time of the end, or none for an event without an end", () => {
+        expect(readEndLeadLimit(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:30"
+        }))).toBe(90);
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18"
+        }))).toBe(2 * 1440);
+        expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
+            .toBeNull();
+    });
+});
+
+describe("updateEventTitles", () => {
+    it("renames every occurrence of a recurring event, and only the notes named", async () => {
+        const recurring = buildNote({ title: "Standup", "#startDate": "2026-10-05", "#recurrence": "FREQ=DAILY;COUNT=3" });
+        const single = buildNote({ title: "Dentist", "#startDate": "2026-10-12" });
+        const untouched = buildNote({ title: "Gym", "#startDate": "2026-10-14" });
+        const element = document.createElement("div");
+        document.body.append(element);
+        const calendar = new Calendar(element, {
+            plugins: [ dayGridPlugin, rrulePlugin ],
+            initialView: "dayGridMonth",
+            initialDate: "2026-10-12",
+            events: await buildEvents([ recurring.noteId, single.noteId, untouched.noteId ])
+        });
+        calendar.render();
+        try {
+            recurring.title = "Daily sync";
+            single.title = "Orthodontist";
+            untouched.title = "Swimming";
+            updateEventTitles(calendar, new Set([ recurring.noteId, single.noteId ]));
+
+            const titles = calendar.getEvents().map(({ title }) => title).sort();
+            expect(titles).toEqual([ "Daily sync", "Daily sync", "Daily sync", "Gym", "Orthodontist" ]);
+        } finally {
+            calendar.destroy();
+            element.remove();
+        }
     });
 });

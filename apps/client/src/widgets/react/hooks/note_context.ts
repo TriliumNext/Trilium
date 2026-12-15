@@ -1,5 +1,8 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
-import { useCallback, useContext, useDebugValue, useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
+import {
+    useCallback, useContext, useDebugValue, useEffect, useLayoutEffect, useRef, useState
+} from "preact/hooks";
 
 import appContext from "../../../components/app_context";
 import type NoteContext from "../../../components/note_context";
@@ -7,12 +10,13 @@ import type { NoteContextDataMap } from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import type { ViewScope } from "../../../services/link";
 import options from "../../../services/options";
+import { isPluginNoteTypeReadOnlyCapable } from "../../../plugins/plugins";
 import protected_session_holder from "../../../services/protected_session_holder";
 import { consumeSearchTerms } from "../../../services/search_jump";
 import type { ReactWrappedWidget } from "../../basic_widget";
 import { findClosestNoteContext, NoteContextContext, ParentComponent } from "../react_utils";
 import { useTriliumEvent, useTriliumEvents } from "./events";
-import { useNoteLabelBoolean } from "./note";
+import { useNoteLabelBoolean, useNoteProperty } from "./note";
 
 export function useNoteContext() {
     const parentComponent = useContext(ParentComponent) as ReactWrappedWidget;
@@ -168,6 +172,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
     const [ isReadOnly, setIsReadOnly ] = useState<boolean | undefined>(undefined);
     const [ readOnlyAttr ] = useNoteLabelBoolean(note, "readOnly");
     const [ autoReadOnlyDisabledAttr ] = useNoteLabelBoolean(note, "autoReadOnlyDisabled");
+    // Converting a note changes its type, and with it whether it can be read-only.
+    const noteType = useNoteProperty(note, "type");
     const [ temporarilyEditable, setTemporarilyEditable ] = useState(false);
     const isLocked = note?.isContentWritable === false;
 
@@ -186,7 +192,7 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
                 setTemporarilyEditable(false);
             });
         }
-    }, [ note, noteContext, noteContext?.viewScope, readOnlyAttr, autoReadOnlyDisabledAttr ]);
+    }, [ note, noteContext, noteContext?.viewScope, noteType, readOnlyAttr, autoReadOnlyDisabledAttr ]);
 
     useTriliumEvent("readOnlyTemporarilyDisabled", ({noteContext: eventNoteContext}) => {
         if (noteContext?.ntxId === eventNoteContext.ntxId && !isLocked) {
@@ -202,7 +208,8 @@ export function useIsNoteReadOnly(note: FNote | null | undefined, noteContext: N
  * Synchronous effective read-only state for widgets that honor the `#readOnly` label
  * (mermaid, canvas, mind map, spreadsheet). Combines the label with the temporary
  * "enable editing" toggle (driven by `readOnlyTemporarilyDisabled`) so clicking the
- * read-only badge unlocks the widget.
+ * read-only badge unlocks the widget. A plugin note honours the label only where its manifest
+ * marks the note type `readOnly`, as it shows no badge otherwise.
  */
 export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext: NoteContext | undefined) {
     const [ readOnlyLabel ] = useNoteLabelBoolean(note, "readOnly");
@@ -218,6 +225,7 @@ export function useEffectiveReadOnly(note: FNote | null | undefined, noteContext
         }
     });
 
+    if (note?.type === "plugin" && !isPluginNoteTypeReadOnlyCapable(note.mime)) return false;
     return readOnlyLabel && !tempDisabled;
 }
 
@@ -238,14 +246,57 @@ async function isNoteReadOnly(note: FNote, noteContext: NoteContext) {
     return true;
 }
 
+/**
+ * State of the document `documentKey`, such as the note a context shows: `initialValue` from the
+ * render where the key changes, and the value of an earlier key is discarded, so coming back to
+ * that document does not bring it back. `initialValue` must keep its identity across renders.
+ */
+export function useDocumentState<T>(
+    documentKey: string, initialValue: T
+): [ T, (update: (previous: T) => T) => void ] {
+    const [ state, setState ] = useState({ documentKey, value: initialValue });
+    const value = state.documentKey === documentKey ? state.value : initialValue;
+
+    useLayoutEffect(() => {
+        setState((previous) => (previous.documentKey === documentKey
+            ? previous
+            : { documentKey, value: initialValue }));
+    }, [ documentKey, initialValue ]);
+
+    const update = useCallback((updater: (previous: T) => T) => {
+        setState((previous) => ({
+            documentKey,
+            value: updater(previous.documentKey === documentKey ? previous.value : initialValue)
+        }));
+    }, [ documentKey, initialValue ]);
+
+    return [ value, update ];
+}
+
+/** A value looked up for a note context, kept with that context. */
+interface ResolvedValue<T> {
+    noteContext: NoteContext | null | undefined;
+    value: T;
+}
+
+/** `previous` when `next` holds the same, so that setting it does not re-render. */
+function keepIfSame<T>(previous: ResolvedValue<T>, next: ResolvedValue<T>) {
+    return previous.noteContext === next.noteContext && previous.value === next.value
+        ? previous
+        : next;
+}
+
+/** The text editor of `noteContext`, or `null` while it is looked up. */
 export function useTextEditor(noteContext: NoteContext | null | undefined) {
-    const [ textEditor, setTextEditor ] = useState<CKTextEditor | null>(null);
+    const [ resolved, setResolved ] = useState<ResolvedValue<CKTextEditor | null>>({
+        noteContext, value: null
+    });
     const requestIdRef = useRef(0);
 
     // React to note context change and initial state.
     useEffect(() => {
         if (!noteContext) {
-            setTextEditor(null);
+            setResolved((previous) => keepIfSame(previous, { noteContext, value: null }));
             return;
         }
 
@@ -253,42 +304,44 @@ export function useTextEditor(noteContext: NoteContext | null | undefined) {
         noteContext.getTextEditor((textEditor) => {
             // Prevent stale async.
             if (requestId !== requestIdRef.current) return;
-            setTextEditor(textEditor);
+            setResolved((previous) => keepIfSame(previous, { noteContext, value: textEditor }));
         });
     }, [ noteContext ]);
 
     // React to editor initializing.
     useTriliumEvent("textEditorRefreshed", ({ ntxId: eventNtxId, editor }) => {
         if (eventNtxId !== noteContext?.ntxId) return;
-        setTextEditor(editor);
+        setResolved((previous) => keepIfSame(previous, { noteContext, value: editor }));
     });
 
-    return textEditor;
+    // An editor of another context, such as the previous split, is never returned.
+    return resolved.noteContext === noteContext ? resolved.value : null;
 }
 
+/** The content element of `noteContext`, or `null` while it is looked up. */
 export function useContentElement(noteContext: NoteContext | null | undefined) {
-    const [ contentElement, setContentElement ] = useState<HTMLElement | null>(null);
+    const [ resolved, setResolved ] = useState<ResolvedValue<HTMLElement | null>>({
+        noteContext, value: null
+    });
     const requestIdRef = useRef(0);
-    const [, forceUpdate] = useState(0);
 
     useEffect(() => {
         const requestId = ++requestIdRef.current;
         noteContext?.getContentElement().then(contentElement => {
             // Prevent stale async.
             if (!contentElement || requestId !== requestIdRef.current) return;
-            setContentElement(contentElement?.[0] ?? null);
-            forceUpdate(v => v + 1);
+            setResolved({ noteContext, value: contentElement?.[0] ?? null });
         });
     }, [ noteContext ]);
 
-    // React to content changes initializing.
+    // React to content changes initializing. A new object re-renders for the same element too.
     useTriliumEvent("contentElRefreshed", ({ ntxId: eventNtxId, contentEl }) => {
         if (eventNtxId !== noteContext?.ntxId) return;
-        setContentElement(contentEl);
-        forceUpdate(v => v + 1);
+        setResolved({ noteContext, value: contentEl });
     });
 
-    return contentElement;
+    // An element of another context, such as the previous split, is never returned.
+    return resolved.noteContext === noteContext ? resolved.value : null;
 }
 
 /**
@@ -327,6 +380,32 @@ export function useSetContextData<K extends keyof NoteContextDataMap>(
 }
 
 /**
+ * Publishes toolbar actions for the note shown in `noteContext`, which `NoteActionsCustom` renders
+ * with its own. Several publishers can coexist, each under its own `id`.
+ *
+ * @param actions what to render, or a falsy value to publish nothing. Memoize it: a new value is published again.
+ */
+export function usePublishedNoteActions(
+    noteContext: NoteContext | null | undefined,
+    id: string,
+    actions: ComponentChildren
+) {
+    useEffect(() => {
+        if (!noteContext || !actions) return;
+
+        noteContext.setContextData("noteActions", { ...noteContext.getContextData("noteActions"), [id]: actions });
+        return () => {
+            const others = Object.entries(noteContext.getContextData("noteActions") ?? {}).filter(([ key ]) => key !== id);
+            if (others.length > 0) {
+                noteContext.setContextData("noteActions", Object.fromEntries(others));
+            } else {
+                noteContext.clearContextData("noteActions");
+            }
+        };
+    }, [ noteContext, id, actions ]);
+}
+
+/**
  * Get context data from a specific note context (not necessarily the active one).
  *
  * @param noteContext - The specific note context to get data from
@@ -337,21 +416,24 @@ export function useGetContextDataFrom<K extends keyof NoteContextDataMap>(
     noteContext: NoteContext | null | undefined,
     key: K
 ): NoteContextDataMap[K] | undefined {
-    const [data, setData] = useState<NoteContextDataMap[K] | undefined>(() =>
-        noteContext?.getContextData(key)
-    );
+    const [data, setData] = useState<ResolvedValue<NoteContextDataMap[K] | undefined>>(() => ({
+        noteContext, value: noteContext?.getContextData(key)
+    }));
 
     // Update initial value when noteContext changes
     useEffect(() => {
-        setData(noteContext?.getContextData(key));
+        const value = noteContext?.getContextData(key);
+        setData((previous) => keepIfSame(previous, { noteContext, value }));
     }, [noteContext, key]);
 
     // Subscribe to changes via Trilium event system
     useTriliumEvent("contextDataChanged", ({ noteContext: eventNoteContext, key: changedKey, value }) => {
         if (eventNoteContext === noteContext && changedKey === key) {
-            setData(value as NoteContextDataMap[K]);
+            const next = { noteContext, value: value as NoteContextDataMap[K] };
+            setData((previous) => keepIfSame(previous, next));
         }
     });
 
-    return data;
+    // The state is set by an effect, so the first render with another context reads that context.
+    return data.noteContext === noteContext ? data.value : noteContext?.getContextData(key);
 }

@@ -2,18 +2,23 @@ import "./SplitEditor.css";
 
 import Split from "@triliumnext/split.js";
 import { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 
+import type NoteContext from "../../../components/note_context";
+import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { DEFAULT_GUTTER_SIZE } from "../../../services/resizer";
 import utils, { isMobile } from "../../../services/utils";
+import { NoteAction } from "../../layout/NoteActionsCustom";
+import NoteContentSwitcher, { type NoteContentTemplate } from "../../layout/NoteContentSwitcher";
 import { ExtendedAdmonition } from "../../react/Admonition";
 import { Badge } from "../../react/Badge";
+import { ButtonGroup } from "../../react/Button";
 import { useNoteBlob, useNoteLabel } from "../../react/hooks/note";
+import { useEffectiveReadOnly, usePublishedNoteActions } from "../../react/hooks/note_context";
 import { useTriliumOption } from "../../react/hooks/options";
-import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { EditableCode, EditableCodeProps, ReadOnlyCode } from "../code/Code";
-import { type DisplayMode, resolveDisplayMode } from "./split_editor_mode";
+import { DISPLAY_MODE_OPTIONS, type DisplayMode, resolveDisplayMode } from "./split_editor_mode";
 
 export interface SplitEditorProps extends EditableCodeProps {
     className?: string;
@@ -29,7 +34,12 @@ export interface SplitEditorProps extends EditableCodeProps {
     forceReadOnly?: boolean;
     /** Replaces the default CodeMirror editor pane, e.g. for note types whose content shouldn't be shown in a code editor (large `file` notes). Implies read-only; combine with {@link forceReadOnly} so the preview is still fed from the blob. */
     editorContent?: ComponentChildren;
-    extraContent?: ComponentChildren;
+    /** Content offered under an empty note, each as a button that writes it to the note. */
+    samples?: NoteContentTemplate[];
+    /** The text before the {@link samples}. */
+    samplesLabel?: string;
+    /** Keeps the display mode and orientation buttons out of the note toolbar, for an editor whose panes are not a source and its preview. */
+    withoutNoteActions?: boolean;
 }
 
 /**
@@ -47,12 +57,20 @@ export interface SplitEditorProps extends EditableCodeProps {
  * - Can display errors to the user via {@link setError}.
  * - Horizontal or vertical orientation for the editor/preview split, adjustable via the switch split orientation button floating button.
  */
-export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, extraContent, ...editorProps }: SplitEditorProps) {
+export default function SplitEditor({ note, noteContext, error, previewStale, splitOptions, previewContent, previewButtons, className, editorBefore, forceOrientation, forceReadOnly, editorContent, samples, samplesLabel, withoutNoteActions, ...editorProps }: SplitEditorProps) {
     const splitEditorOrientation = useSplitOrientation(forceOrientation);
     const [ displayMode ] = useNoteLabel(note, "displayMode");
     const readOnly = useEffectiveReadOnly(note, noteContext) || Boolean(forceReadOnly);
     const mode = resolveDisplayMode(displayMode, readOnly);
     const { editorMounted, previewMounted } = useMountedPanes(mode);
+
+    // A widget kept mounted for another note type, or still showing the previous note, publishes nothing.
+    const isShown = !withoutNoteActions && !!editorProps.isVisible && noteContext?.noteId === note.noteId;
+    const hasOrientation = !forceOrientation;
+    const noteActions = useMemo(() => isShown && (
+        <SplitEditorActions note={note} noteContext={noteContext} forceReadOnly={Boolean(forceReadOnly)} hasOrientation={hasOrientation} />
+    ), [ isShown, note, noteContext, forceReadOnly, hasOrientation ]);
+    usePublishedNoteActions(noteContext, "splitEditor", noteActions);
 
     // The editor only feeds content to the preview when it's an `EditableCode`. `ReadOnlyCode`
     // doesn't expose `onContentChanged`, and in preview-only mode the editor isn't mounted at all —
@@ -63,7 +81,7 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
     useEffect(() => { onContentChangedRef.current = editorProps.onContentChanged; });
     useEffect(() => {
         if (!editorPropagatesContent && fallbackBlob) {
-            onContentChangedRef.current?.(fallbackBlob.content ?? "");
+            onContentChangedRef.current?.(fallbackBlob.content ?? "", fallbackBlob.blobId);
         }
     }, [ fallbackBlob, editorPropagatesContent ]);
 
@@ -81,7 +99,7 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
                         {...editorProps}
                     />)}
             </div>
-            {extraContent}
+            {!!samples?.length && <NoteContentSwitcher text={samplesLabel ?? t("split_editor.samples")} note={note} templates={samples} />}
         </>
     );
 
@@ -99,6 +117,45 @@ export default function SplitEditor({ note, noteContext, error, previewStale, sp
             previewContent={previewContent}
             previewButtons={previewButtons}
         />
+    );
+}
+
+/**
+ * The buttons that a split editor adds to the note toolbar: the split orientation, where the
+ * editor does not fix it, and the display mode. Rendered by the toolbar, not by the editor.
+ */
+export function SplitEditorActions({ note, noteContext, forceReadOnly, hasOrientation }: {
+    note: FNote;
+    noteContext: NoteContext | undefined;
+    forceReadOnly: boolean;
+    hasOrientation: boolean;
+}) {
+    const [ displayMode, setDisplayMode ] = useNoteLabel(note, "displayMode");
+    const readOnly = useEffectiveReadOnly(note, noteContext) || forceReadOnly;
+    const mode = resolveDisplayMode(displayMode, readOnly);
+    const [ orientation, setOrientation ] = useTriliumOption("splitEditorOrientation");
+    const upcomingOrientation = orientation === "horizontal" ? "vertical" : "horizontal";
+    const modeButtons = DISPLAY_MODE_OPTIONS.map(({ value, icon, titleKey }) => (
+        <NoteAction key={value} icon={icon} text={t(titleKey)} active={mode === value} onClick={() => setDisplayMode(value)} />
+    ));
+
+    // On mobile the toolbar is a menu and the panes are always stacked.
+    if (isMobile()) {
+        return <div className="note-actions-custom-display-mode">{modeButtons}</div>;
+    }
+
+    return (
+        <>
+            {hasOrientation && <NoteAction
+                text={upcomingOrientation === "vertical" ? t("switch_layout_button.title_vertical") : t("switch_layout_button.title_horizontal")}
+                icon={upcomingOrientation === "vertical" ? "bx bxs-dock-bottom" : "bx bxs-dock-left"}
+                onClick={() => setOrientation(upcomingOrientation)}
+                disabled={mode !== "split"}
+            />}
+            <div className="note-actions-custom-spacer" />
+            <ButtonGroup size="sm">{modeButtons}</ButtonGroup>
+            <div className="note-actions-custom-spacer" />
+        </>
     );
 }
 

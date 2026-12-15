@@ -46,7 +46,6 @@ class BAttachment extends AbstractBeccaEntity<BAttachment> {
         return ["attachmentId", "ownerId", "role", "mime", "title", "blobId", "utcDateScheduledForErasureSince"];
     }
 
-    noteId?: number;
     attachmentId?: string;
     /** either noteId or revisionId to which this attachment belongs */
     ownerId!: string;
@@ -252,7 +251,7 @@ class BAttachment extends AbstractBeccaEntity<BAttachment> {
                     /*sql*/`SELECT COALESCE(MAX(position), 0)
                                                         FROM attachments
                                                         WHERE ownerId = ?`,
-                    [this.noteId]
+                    [this.ownerId]
                 );
         }
 

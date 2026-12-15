@@ -1,11 +1,17 @@
 import type {
+    ActionOutcome,
     BackupPassphraseChange,
     BackupPassphraseStatus,
     ElectronApi,
     ElectronContextMenuParams,
+    NativeDirectoryPickResult,
     NativeImportOptions,
+    NotificationIconRequest,
     OneNoteLoginResult,
+    RelayedPress,
     RendererStartupMetric,
+    SystemNotificationStatus,
+    SystemNotificationTestOutcome,
     TranscriptionState,
     TranscriptSource
 } from "@triliumnext/commons";
@@ -282,6 +288,38 @@ contextBridge.exposeInMainWorld("electronApi", {
         }
     },
 
+    notifications: {
+        reportState(state: { handlers: string[] }) {
+            ipcRenderer.send("notification-surface-state", state);
+        },
+        onPress(callback: (press: RelayedPress) => void) {
+            const listener = (_event: unknown, press: RelayedPress) => callback(press);
+            ipcRenderer.on("notification-press", listener);
+            return () => ipcRenderer.removeListener("notification-press", listener);
+        },
+        reportPressStarted(pressId: string) {
+            ipcRenderer.send("notification-press-start", pressId);
+        },
+        reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]) {
+            ipcRenderer.send("notification-press-result", pressId, outcome);
+        },
+        onIconRequest(callback: (request: NotificationIconRequest) => void) {
+            const listener = (_event: unknown, request: NotificationIconRequest) =>
+                callback(request);
+            ipcRenderer.on("notification-icon-request", listener);
+            return () => ipcRenderer.removeListener("notification-icon-request", listener);
+        },
+        sendIcon(requestId: string, dataUrl: string | null) {
+            ipcRenderer.send("notification-icon-result", requestId, dataUrl);
+        },
+        getStatus(): Promise<SystemNotificationStatus> {
+            return ipcRenderer.invoke("notification-surface-status");
+        },
+        sendTest(): Promise<SystemNotificationTestOutcome> {
+            return ipcRenderer.invoke("notification-surface-test");
+        }
+    },
+
     ws: {
         // Renderer → main process. Mirror channel name with the server-side
         // IpcMessagingProvider constants.
@@ -351,6 +389,15 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         clear(): Promise<BackupPassphraseChange> {
             return ipcRenderer.invoke("backup-passphrase-clear");
+        }
+    },
+
+    backupLocation: {
+        choose(): Promise<NativeDirectoryPickResult> {
+            return ipcRenderer.invoke("backup-location-choose");
+        },
+        reset(): Promise<void> {
+            return ipcRenderer.invoke("backup-location-reset");
         }
     },
 
