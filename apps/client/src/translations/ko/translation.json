@@ -1173,7 +1173,15 @@
       "count_years": "제목에 경과 연수 표시",
       "count_years_locked": "이 일정에는 노트에 설정되었거나 상속받은 제목 템플릿이 이미 있습니다. 노트의 속성에서 변경하세요.",
       "skipped_dates": "건너뛴 날짜",
-      "restore_occurrence": "이 회차 복원"
+      "restore_occurrence": "이 회차 복원",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "{{count}}일마다",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "{{count}}주마다",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "{{count}}개월마다",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "{{count}}년마다"
     },
     "expand_details": "일정 세부 정보 창을 창 전체 크기로 확대",
     "restore_details": "일정 세부 정보 창을 달력의 해당 일정 옆으로 되돌리기",
@@ -2820,7 +2828,9 @@
     "display-density": "표시 밀도",
     "display-density-relaxed": "여유롭게",
     "display-density-dense": "촘촘하게",
-    "reminder-indicator-tooltip": "미리 알림이 {{time}}에 설정되었습니다."
+    "reminder-indicator-tooltip": "미리 알림이 {{time}}에 설정되었습니다.",
+    "reminder-indicator-tooltip-snoozed": "{{time}}에 설정된 미리 알림입니다. {{until}}까지 미뤘습니다.",
+    "reminder-indicator-tooltip-dismissed": "{{time}}에 설정된 미리 알림입니다. 해제했습니다."
   },
   "mobile_note_navigator": {
     "back": "한 단계 위로",
@@ -6252,7 +6262,8 @@
     "priority_low": "낮음",
     "track_progress": "진행 상황 추적",
     "request_reschedule": "일정 재조정 요청",
-    "priority": "우선순위"
+    "priority": "우선순위",
+    "off": "끄기"
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6269,5 +6280,38 @@
     "off_elsewhere": "컬렉션에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다.",
     "inherited_hint": "컬렉션에 상속된 라벨이 이 시간을 설정합니다.",
     "several_hint": "이 컬렉션에는 미리 알림 시간이 여러 개 있습니다. 변경하려면 노트의 속성을 편집하세요."
+  },
+  "reminder_dialog": {
+    "set_reminder": "미리 알림 설정...",
+    "title": "미리 알림",
+    "new_title": "새 미리 알림",
+    "edit_title": "미리 알림 편집",
+    "back": "뒤로",
+    "add": "미리 알림 추가",
+    "add_another": "미리 알림 더 추가",
+    "edit": "편집",
+    "delete": "삭제",
+    "ok": "확인",
+    "description": "미리 알림 설명(선택 사항)",
+    "notify": "알림 보내기",
+    "notify_at_end": "종료 시 알림",
+    "more_options": "옵션 더 보기",
+    "next": "다음: {{time}}",
+    "expired": "만료됨",
+    "dismissed": "해제됨",
+    "snoozed": "미룸",
+    "snoozed_until": "{{time}}까지 미룸",
+    "invalid": "유효하지 않음",
+    "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 #reminder 라벨을 수정하거나 삭제하세요.",
+    "notifications_off": "두 알림 모두 꺼져 있습니다.",
+    "longhand_notice": "날짜와 시간을 변경하면 캘린더 일정도 새 날짜로 이동합니다.",
+    "no_end_hint": "먼저 종료 날짜 또는 종료 시간을 설정하세요.",
+    "invalid_date": "올바른 날짜를 입력하세요.",
+    "no_start_time_hint": "먼저 시작 시간을 설정하세요.",
+    "invalid_time": "올바른 시간을 입력하세요.",
+    "end_before_start": "종료가 시작보다 앞섭니다.",
+    "too_long": "미리 알림이 너무 깁니다. 설명을 줄이세요.",
+    "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
+    "date_range": "{{start}} → {{end}}"
   }
 }
