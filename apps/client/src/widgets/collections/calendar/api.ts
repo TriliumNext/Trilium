@@ -238,13 +238,7 @@ export async function createSeriesPart(source: FNote, dates: EventDates, compone
     }, componentId, { skipsUnchanged: true });
 
     // The child is one occurrence, so a rule it inherits from `source` or a template is emptied.
-    const labels = getEventLabelReaders(note);
-    const customName = labels.read("calendar:recurrence");
-    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
-        if (labels.readInherited(name)) {
-            await setAttribute(note, "label", name, "", componentId);
-        }
-    }
+    await writeEventRecurrence(note, null, componentId);
     return note;
 }
 
@@ -292,17 +286,22 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
 }
 
 /**
- * Writes the rule of an event as `useEventLabel()` does: under the name that
- * `#calendar:recurrence` gives it, and `null` removes the note's own rule labels.
+ * Writes the rule of an event under the name that `#calendar:recurrence` gives it. `null` clears
+ * the renamed and the stock rule as `planEventDateWrites()` clears a date: it removes a label that
+ * only the note has, and writes an empty label over one that the note inherits.
  */
-export async function writeEventRecurrence(note: FNote, value: string | null) {
-    const customName = getEventLabelReaders(note).read("calendar:recurrence");
+export async function writeEventRecurrence(
+    note: FNote, value: string | null, componentId?: string
+) {
+    const labels = getEventLabelReaders(note);
+    const customName = labels.read("calendar:recurrence");
     if (value !== null) {
-        await attributes.setLabel(note.noteId, customName || "recurrence", value);
+        await setAttribute(note, "label", customName || "recurrence", value, componentId);
         return;
     }
     for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
-        await attributes.removeOwnedLabelByName(note, name);
+        const inherited = labels.readInherited(name);
+        await setAttribute(note, "label", name, inherited === null ? null : "", componentId);
     }
 }
 
