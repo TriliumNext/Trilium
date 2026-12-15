@@ -14,6 +14,12 @@ By default, notes are unprotected. To protect a note, simply click on the shield
 
 To protect or unprotect a whole subtree at once, right-click its top note in the note tree and choose _Protect subtree_ or _Unprotect subtree_. If no protected session is running, a dialog explains what the action does and asks for your password, so you don't have to start a protected session beforehand.
 
+### Setting a password
+
+Protected notes need a password. If none is set yet, protecting a note, or opening a protected one, shows a dialog with a single button that leads to <a class="reference-link" href="../UI%20Elements/Options.md">Options</a> → _Password & Auth_. There, _Change password_ sets the password that encrypts protected notes; the same page changes it later, resets it, and sets how long a protected session stays open.
+
+The Android app and the standalone build show the page too, with the password settings alone: these builds have no sign-in, so the sign-in method, two-factor authentication and the records of past sign-ins are not shown.
+
 ### Removing protection
 
 Unprotecting decrypts the notes: their content, attachments and revisions are stored without encryption from then on, also in backups and on the sync server. Because of this, _Unprotect subtree_ always asks for confirmation first, even while a protected session is running.

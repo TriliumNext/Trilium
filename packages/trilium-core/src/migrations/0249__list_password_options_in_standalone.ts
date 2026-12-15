@@ -3,10 +3,8 @@ import becca_loader from "../becca/becca_loader";
 import { getContext } from "../services/context";
 
 /**
- * The password settings page carried a `#notInStandalone` label that hid it in the standalone build
- * and the Android app, where its password still protects notes. The definition no longer declares
- * it, but a label already written is never taken away, so the page would stay hidden on every
- * database set up since. Only the owned, value-less label the definition wrote is removed.
+ * The password page is listed in every build, so the value-less `#notInStandalone` label the
+ * definition wrote is removed; labels the user wrote, with a value or an inheritable flag, stay.
  */
 export default () => {
     getContext().init(() => {

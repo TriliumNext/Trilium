@@ -37,9 +37,8 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-// The whole sign-in section is served by the server alone: the desktop app authenticates
-// differently, and the standalone build is served to no one. `isStandalone` is a const rather than
-// a function, hence the getter, which reads the scenario's answer while the page renders.
+// Sign-in is server-only: the desktop app authenticates differently and standalone has no routes.
+// `isStandalone` is a const, so the getter lets each scenario answer while the page renders.
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/utils")>()),
     isElectron: () => mocks.state.electron,

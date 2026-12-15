@@ -37,10 +37,8 @@ export default function PasswordSettings() {
     return (
         <>
             <OptionsPageHeader />
-            {/* The sign-in method (and its two-factor / OAuth settings) is only available on the server
-                build — the desktop app authenticates differently — matching the former MFA page's
-                serverOnly scope. Standalone is served to no one, so it has no sign-in either, and its
-                routes live on the server alone: asking for them there would only draw an error. */}
+            {/* Sign-in, two-factor and OAuth settings are the server's: the desktop app
+                authenticates differently and standalone has no routes to answer them. */}
             {!isElectron() && !isStandalone && <SignInMethod />}
             <ChangePassword />
             <ProtectedSessionTimeout />

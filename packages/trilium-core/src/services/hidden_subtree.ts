@@ -351,10 +351,8 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
 
                     // Infrastructure, security
                     { id: "_optionsSync", title: t("hidden-subtree.sync-title"), type: "contentWidget", icon: "bx-wifi" },
-                    // ETAPI answers to a token another program sends over HTTP, which the standalone
-                    // build has no way to accept. The password page is not like it: its password is
-                    // the one that opens protected notes, which standalone keeps too, so the page
-                    // is listed everywhere and hides only its sign-in parts there (see `password.tsx`).
+                    // ETAPI answers to a token another program sends over HTTP, which the
+                    // standalone build has no way to accept.
                     { id: "_optionsEtapi", title: t("hidden-subtree.etapi-title"), type: "contentWidget", icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }] },
                     { id: "_optionsBackup", title: t("hidden-subtree.backup-title"), type: "contentWidget", icon: "bx-data" },
                     { id: "_optionsDatabase", title: t("hidden-subtree.database-title"), type: "contentWidget", icon: "bx-hdd" },
