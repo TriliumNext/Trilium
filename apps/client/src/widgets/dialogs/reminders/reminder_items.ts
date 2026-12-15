@@ -44,6 +44,7 @@ import {
 import {
     type EdgeDraft,
     type EventReminder,
+    fitEndLeadTime,
     getEndLeadLimit,
     isLonghandOn,
     planDescriptionWrites,
@@ -168,6 +169,21 @@ export function toEventDates(draft: ReminderFormDraft): EventDates {
 /** Whether the dates of a draft give an end, which a notification about the end needs. */
 export function hasEnd(draft: ReminderFormDraft) {
     return getEndLeadLimit(toEventDates(draft)) !== null;
+}
+
+/**
+ * `draft` with the lead time of its end cut to the length of its event. A lead time that `item`
+ * locks stays.
+ */
+export function fitDraftEnd(
+    draft: ReminderFormDraft, item: ReminderItem | null
+): ReminderFormDraft {
+    const endLeadLimit = getEndLeadLimit(toEventDates(draft));
+    if (endLeadLimit === null) {
+        return draft;
+    }
+    const end = fitEndLeadTime(draft.end, endLeadLimit, !!item?.edges?.end.lock);
+    return end === draft.end ? draft : { ...draft, end };
 }
 
 /**

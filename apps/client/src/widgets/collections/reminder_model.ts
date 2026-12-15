@@ -314,11 +314,20 @@ export function fitNewEventDraft(
     if (endLeadLimit === null) {
         return { ...draft, end: { ...draft.end, isOn: false } };
     }
+    const end = fitEndLeadTime(draft.end, endLeadLimit, isEndLocked);
+    return end === draft.end ? draft : { ...draft, end };
+}
+
+/**
+ * `end` with its lead time cut to `endLeadLimit`, so that it does not come before the start. A
+ * locked lead time stays, as `planEdge()` keeps it.
+ */
+export function fitEndLeadTime(end: EdgeDraft, endLeadLimit: number, isLocked: boolean): EdgeDraft {
     const limit = getLeadTimeLimit("end", endLeadLimit);
-    if (isEndLocked || reminderDurationToMinutes(draft.end.leadTime) <= limit) {
-        return draft;
+    if (isLocked || reminderDurationToMinutes(end.leadTime) <= limit) {
+        return end;
     }
-    return { ...draft, end: { ...draft.end, leadTime: minutesToReminderDuration(limit) } };
+    return { ...end, leadTime: minutesToReminderDuration(limit) };
 }
 
 /**

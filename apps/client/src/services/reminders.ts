@@ -31,6 +31,9 @@ const FIRST_SYNC_WAIT_MS = 60_000;
 /** The notes asked for since the last request, each with the calls that wait for its status. */
 let askedNotes = new Map<string, StatusWaiter[]>();
 
+/** Settles once the calls of the last request have their answers. */
+let lastAnswered: Promise<void> = Promise.resolve();
+
 /**
  * Writes the time zone of the browser into `reminderTimeZone` when the option is empty. With a sync
  * server it first waits for a sync to finish, 60 seconds at most, so that a device takes the zone
@@ -55,7 +58,8 @@ export async function ensureReminderZone() {
 
 /**
  * The status of the note's reminders, or `null` when none of them notified or ever notifies. The
- * notes asked for in one task share one request. Rejects when the request fails.
+ * notes asked for in one task share one request, and the calls of a request get their answers after
+ * those of the request before it. Rejects when the request fails.
  */
 export function getReminderStatus(noteId: string): Promise<NoteReminderStatus | null> {
     return new Promise((resolve, reject) => {
@@ -67,20 +71,32 @@ export function getReminderStatus(noteId: string): Promise<NoteReminderStatus | 
 }
 
 /** Requests the statuses of the notes asked for, and gives them to the calls that wait. */
-async function requestStatuses() {
+function requestStatuses() {
     const waitersByNote = askedNotes;
     askedNotes = new Map();
     const request: ReminderStatusRequest = { noteIds: [ ...waitersByNote.keys() ] };
+    const response = server.postWithSilentErrors<ReminderStatuses>("reminders/status", request);
+    lastAnswered = answerWaiters(waitersByNote, response, lastAnswered);
+}
+
+/** Gives the waiters the statuses of `response`, or its error, once `earlier` has settled. */
+async function answerWaiters(
+    waitersByNote: Map<string, StatusWaiter[]>,
+    response: Promise<ReminderStatuses>,
+    earlier: Promise<void>
+) {
     let statuses: ReminderStatuses;
     try {
-        statuses = await server.postWithSilentErrors<ReminderStatuses>("reminders/status", request);
+        statuses = await response;
     } catch (error) {
+        await earlier;
         for (const waiter of [ ...waitersByNote.values() ].flat()) {
             waiter.reject(error);
         }
         return;
     }
 
+    await earlier;
     for (const [ noteId, waiters ] of waitersByNote) {
         const status = toNoteStatus(statuses[noteId]);
         for (const waiter of waiters) {

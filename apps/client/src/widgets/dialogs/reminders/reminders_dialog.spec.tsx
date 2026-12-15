@@ -288,6 +288,45 @@ describe("RemindersDialog", () => {
             ]);
         });
 
+    it("shows an inherited custom time, which a shorter event leaves as it is", async () => {
+        const calendar = buildNote({
+            title: "Calendar",
+            "#reminder(inheritable)": "",
+            "#reminder:notifyBeforeStart(inheritable)": "45m",
+            "#reminder:notifyBeforeEnd(inheritable)": "45m",
+            children: [ {
+                title: "Meeting", "#startDate": "2027-03-20", "#startTime": "10:00",
+                "#endTime": "12:00"
+            } ]
+        });
+        const event = froca.notes[calendar.getChildNoteIds()[0] ?? ""];
+        if (!event) throw new Error("The event was not built.");
+        const container = await open(event);
+        await click(editButton(container));
+
+        await type(input(container, "calendar.dates.end_time"), "10:20");
+        for (const edge of [ "start", "end" ]) {
+            const custom = container.querySelector(`.reminder-form-custom.is-${edge}`);
+            const amount = custom?.querySelector<HTMLInputElement>(".reminder-duration-amount");
+            expect(amount?.value, edge).toBe("45");
+            expect(amount?.disabled, edge).toBe(true);
+            expect(custom?.querySelector("select")?.disabled, edge).toBe(true);
+        }
+    });
+
+    it("cuts the time of the end notification to an event that a new end shortens", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": "2099-01-01 10:00 -> 12:00 notifyBeforeEnd=1h | Talk"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        await type(input(container, "calendar.dates.end_time"), "10:20");
+        await click(buttonWithText(container, "reminder_dialog.ok"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2099-01-01 10:00 -> 10:20 notifyBeforeEnd=20m | Talk" }
+        ]);
+    });
+
     it("saves nothing for a form left as it was", async () => {
         const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Same" });
         const container = await open(note);

@@ -152,6 +152,9 @@ interface RefreshContext {
 /** Entity changes below the given threshold will be processed without batching to avoid performance degradation. */
 const BATCH_UPDATE_THRESHOLD = 10;
 
+/** How often a read-only database, whose reminder service does not run, reads the icons again. */
+const READ_ONLY_REMINDER_REFRESH_MS = 60_000;
+
 export default class NoteTreeWidget extends NoteContextAwareWidget {
     private $tree!: JQuery<HTMLElement>;
     private $treeActions!: JQuery<HTMLElement>;
@@ -164,6 +167,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
     private spotlightedNode: Fancytree.FancytreeNode | null = null;
     /** The last reminder status read for each note, which a new icon shows until its own read. */
     private readonly reminderStatuses = new Map<string, NoteReminderStatus>();
+    private reminderRefreshTimer?: Timeout;
     private tree!: Fancytree.Fancytree;
     /** Set while a focus asked for before the tree was built waits for it. */
     private focusesOnBuild = false;
@@ -241,6 +245,10 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             this.applyDensity();
             this.initFancyTree();
             this.settleFirstRender();
+            if (options.is("databaseReadonly")) {
+                this.reminderRefreshTimer = setInterval(() => this.refreshReminderIcons(),
+                    READ_ONLY_REMINDER_REFRESH_MS);
+            }
         });
 
         this.setupNoteTitleTooltip();
@@ -319,6 +327,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
     cleanup() {
         this.toggleSettings(false);
+        clearInterval(this.reminderRefreshTimer);
     }
 
     initFancyTree() {

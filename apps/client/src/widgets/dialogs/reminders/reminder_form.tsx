@@ -26,6 +26,7 @@ import {
 import SegmentedChoice from "../../react/SegmentedChoice";
 import {
     type DraftFault,
+    fitDraftEnd,
     type ReminderFormDraft,
     type ReminderItem,
     toEventDates
@@ -45,7 +46,8 @@ interface ReminderFormProps {
  * last, in no card. For a longhand, a notice first explains that a new date moves the event.
  */
 export default function ReminderForm({ item, draft, fault, onChange }: ReminderFormProps) {
-    const change = (changes: Partial<ReminderFormDraft>) => onChange({ ...draft, ...changes });
+    const change = (changes: Partial<ReminderFormDraft>) =>
+        onChange(fitDraftEnd({ ...draft, ...changes }, item));
     const endLeadLimit = getEndLeadLimit(toEventDates(draft));
     const isWithEnd = endLeadLimit !== null;
 
@@ -218,7 +220,8 @@ interface NoticeFieldProps {
 
 /**
  * The time of a notification: its caption, _Off_, a preset or a custom time, and the number and
- * unit of a custom time, each a cell of the grid of both notifications.
+ * unit of a custom time, each a cell of the grid of both notifications. A locked custom time shows
+ * its number and unit disabled.
  */
 function NoticeField({
     edge, caption, draft, reminder, limit, isDisabled, hint, onChange
@@ -257,11 +260,11 @@ function NoticeField({
                     }}
                 />
             </div>
-            {draft.isOn && isCustom && lock === null && (
-                <div className={`reminder-form-custom is-${edge}`}>
+            {draft.isOn && isCustom && lock !== "several" && (
+                <div className={`reminder-form-custom is-${edge}`} title={hint}>
                     <CustomDuration
                         duration={draft.leadTime}
-                        isDisabled={!!isDisabled}
+                        isDisabled={!!isDisabled || lock !== null}
                         limit={limit}
                         amountLabel={t("reminders.remind_before")}
                         onChange={(leadTime) => onChange({ ...draft, leadTime })}

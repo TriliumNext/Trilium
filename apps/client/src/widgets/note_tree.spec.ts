@@ -541,6 +541,29 @@ describe("NoteTreeWidget", () => {
             expect(reminded.renderTitle).not.toHaveBeenCalled();
         });
 
+        it("reads the icons again every minute on a read-only database, until cleaned up",
+            async () => {
+                vi.useFakeTimers({ toFake: [ "setInterval", "clearInterval" ] });
+                try {
+                    const is = vi.spyOn(options, "is")
+                        .mockImplementation((name) => name === "databaseReadonly");
+                    const readOnly = await renderWidget();
+                    is.mockReturnValue(false);
+                    const writable = await renderWidget();
+                    const refreshes = [ readOnly, writable ].map((widget) => vi.spyOn(
+                        widget as unknown as { refreshReminderIcons(): void },
+                        "refreshReminderIcons").mockImplementation(() => {}));
+
+                    vi.advanceTimersByTime(120_000);
+                    expect(refreshes.map((refresh) => refresh.mock.calls.length)).toEqual([ 2, 0 ]);
+                    readOnly.cleanup();
+                    vi.advanceTimersByTime(60_000);
+                    expect(refreshes[0]).toHaveBeenCalledTimes(2);
+                } finally {
+                    vi.useRealTimers();
+                }
+            });
+
         it("renders again what a changed reminder label, zone or status affects", async () => {
             buildNote({ id: "eventNote", title: "Event", "#reminder": "" });
             buildNote({ id: "plainNote", title: "Plain" });
