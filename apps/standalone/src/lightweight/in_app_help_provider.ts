@@ -1,4 +1,4 @@
-import type { HelpBundle, HiddenSubtreeItem } from "@triliumnext/commons";
+import { type HelpBundle, type HiddenSubtreeItem, isDisplayableLocale } from "@triliumnext/commons";
 import { InAppHelpProvider } from "@triliumnext/core";
 import i18next from "i18next";
 
@@ -66,7 +66,7 @@ export default class StandaloneInAppHelpProvider extends InAppHelpProvider {
     async load(preferredLocale = i18next.language || "en"): Promise<void> {
         try {
             const locales = await this.loadLocales();
-            this.availableLocales = new Set(locales.length ? locales : [ "en" ]);
+            this.availableLocales = new Set([ "en", ...locales ]);
             const toLoad = [ "en" ];
             if (preferredLocale !== "en" && this.availableLocales.has(preferredLocale)) {
                 toLoad.push(preferredLocale);
@@ -104,7 +104,7 @@ export default class StandaloneInAppHelpProvider extends InAppHelpProvider {
                 return [ "en" ];
             }
             const parsed = await response.json();
-            return Array.isArray(parsed) && parsed.length > 0 ? parsed as string[] : [ "en" ];
+            return Array.isArray(parsed) ? parsed.filter(isDisplayableLocale) : [ "en" ];
         } catch {
             return [ "en" ];
         }
@@ -112,18 +112,25 @@ export default class StandaloneInAppHelpProvider extends InAppHelpProvider {
 
     private async loadLocale(locale: string): Promise<void> {
         const suffix = locale === "en" ? "" : `.${locale}`;
+        // English metadata is already bundled: a missing network copy must not hide English pages.
         const [ metaResponse, contentResponse ] = await Promise.all([
-            fetch(`/${HELP_ASSETS}/help_meta${suffix}.json`),
+            locale === "en" ? null : fetch(`/${HELP_ASSETS}/help_meta${suffix}.json`),
             fetch(`/${HELP_ASSETS}/help_content${suffix}.json`)
         ]);
 
-        if (!contentResponse.ok) {
-            throw new Error(`HTTP ${contentResponse.status}`);
+        if (!contentResponse.ok || (metaResponse && !metaResponse.ok)) {
+            throw new Error(`Missing help files for ${locale}`);
         }
-
-        if (metaResponse.ok) {
-            this.metaByLocale.set(locale, await metaResponse.json() as HiddenSubtreeItem[]);
+        // Publish the localized tree and its pages together. If either is the SPA fallback,
+        // leave the English tree and content in place and let a later language switch retry.
+        const content = await contentResponse.json() as HelpBundle;
+        const meta = metaResponse ? await metaResponse.json() as HiddenSubtreeItem[] : null;
+        if (!content || typeof content !== "object" || Array.isArray(content) || (metaResponse && !Array.isArray(meta))) {
+            throw new Error(`Invalid help files for ${locale}`);
         }
-        this.contentByLocale.set(locale, await contentResponse.json() as HelpBundle);
+        if (meta) {
+            this.metaByLocale.set(locale, meta);
+        }
+        this.contentByLocale.set(locale, content);
     }
 }

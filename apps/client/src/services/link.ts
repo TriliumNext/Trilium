@@ -329,10 +329,12 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
 
 /** Switches an outdated translated help note in place between English and the active locale. */
 async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>) {
-    const rest = hrefLink.slice("#help-locale:".length);
-    const sepIdx = rest.lastIndexOf(":");
-    const noteId = sepIdx >= 0 ? rest.slice(0, sepIdx) : rest;
-    const targetLocale = sepIdx >= 0 ? rest.slice(sepIdx + 1) : "";
+    const match = /^#help-locale:(_help_[a-zA-Z0-9_]+):(en|)$/.exec(hrefLink);
+    const $ckContent = $link.closest(".ck-content");
+    if (!match || !$ckContent.length) {
+        return;
+    }
+    const [ , noteId, targetLocale ] = match;
 
     try {
         const [ blob, note, { renderTextContent } ] = await Promise.all([
@@ -340,8 +342,7 @@ async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>
             froca.getNote(noteId),
             import("./content_renderer_text.js")
         ]);
-        const $ckContent = $link.closest(".ck-content");
-        if (!note || !$ckContent.length) {
+        if (!note || !$ckContent[0].contains($link[0])) {
             return;
         }
         let content = typeof blob?.content === "string" ? blob.content : "";
@@ -351,7 +352,14 @@ async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>
         }
         const $tmp = $("<div>");
         await renderTextContent(note, content, $tmp);
-        // Replace only children so Preact keeps its .ck-content root across help navigation.
+        // The user may have followed another link while the request was in flight.
+        // Keep the original root Preact owns; never overwrite a newly opened page.
+        const { disposeInteractiveContent } = await import("./content_renderer.js");
+        if (!$ckContent[0].contains($link[0])) {
+            disposeInteractiveContent($tmp);
+            return;
+        }
+        disposeInteractiveContent($ckContent);
         $ckContent.empty().append($tmp.find(".ck-content").contents());
     } catch (e) {
         logError(`Failed to switch help note locale for '${noteId}': ${e instanceof Error ? e.message : String(e)}`);

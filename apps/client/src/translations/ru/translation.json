@@ -5706,5 +5706,6 @@
     "description_long": "В Samsung Notes поделитесь заметкой или сохраните её как \"Файл Samsung Notes\", затем выберите здесь один или несколько файлов .sdocx. Каждый файл импортируется как отдельная заметка.",
     "choose_file": "Файлы Samsung Notes (.sdocx)",
     "import": "Импорт"
-  }
+  },
+  "help_outdated_return": "Вернуться к переводу"
 }

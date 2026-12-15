@@ -15,6 +15,7 @@ import BOption from "../becca/entities/boption";
 import migrationService from "./migration";
 import passwordService from "./encryption/password";
 import { isOpenedDatabase } from "./database_validation";
+import { ensureHelpLocale } from "./in_app_help.js";
 import { isSetupRequested, leaveSetupMode } from "./setup_mode";
 
 export const dbReady = deferred<void>();
@@ -157,8 +158,9 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     const { initDocumentOptions, initNewDocumentOptions, initNotSyncedOptions, initStartupOptions } = await import("./options_init.js");
     const { load: loadBecca } = await import("../becca/becca_loader.js");
 
-    // Switch i18next before creating the root note and hidden subtree so initial titles use `locale`.
-    await applySetupLanguage(locale);
+    // Use the same language for the root title, help, settings and demo archive.
+    const selectedLocale = isDisplayableLocale(locale) ? locale : "en";
+    await applySetupLanguage(selectedLocale);
 
     const sql = getSql();
     const log = getLog();
@@ -212,7 +214,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     // Import demo content.
     if (!skipDemoDb && getDemoArchive) {
         log.info("Importing demo content...");
-        const demoFile = await getDemoArchive(locale);
+        const demoFile = await getDemoArchive(selectedLocale);
         if (demoFile) {
             const { default: zipImportService } = await import("./import/zip.js");
             const dummyTaskContext = new TaskContext("no-progress-reporting", "importNotes", null);
@@ -277,6 +279,8 @@ export async function applySetupLanguage(locale: string | undefined) {
 
     await i18next.changeLanguage(locale);
     await setDayjsLocale(locale);
+    // Standalone starts with English only. Load the selected guide before the first becca load.
+    await ensureHelpLocale(locale);
 }
 
 async function createDatabaseForSync(options: OptionRow[], syncServerHost = "", syncProxy = "", syncMaxBlobContentSize = 0) {

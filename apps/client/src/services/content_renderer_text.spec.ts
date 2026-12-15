@@ -118,6 +118,34 @@ describe("Text content renderer", () => {
         expect(contentEl.querySelector(".block-reference-highlight")?.textContent).toBe("Block");
     });
 
+    it("switches the help page to English and back without replacing its root", async () => {
+        const id = "_help_testpage";
+        const ru = `<blockquote class="help-outdated-banner"><a href="#help-locale:${id}:en">`
+            + "Открыть оригинал</a></blockquote><p>Перевод</p>";
+        const note = buildNote({ id, title: "Справка", content: ru });
+        const $container = $("<div>");
+        await renderTextContent(note, ru, $container);
+        const root = $container.find(".ck-content")[0];
+        const get = vi.spyOn(server, "get")
+            .mockResolvedValueOnce({ content: "<p>Original</p>" })
+            .mockResolvedValueOnce({ content: ru });
+        try {
+            const click = () => {
+                const $a = $container.find("a").first();
+                return link.goToLinkExt(null, $a.attr("href"), $a);
+            };
+            expect(click()).toBe(true);
+            await vi.waitFor(() => expect(root.textContent).toContain("Original"));
+            expect(get).toHaveBeenLastCalledWith(`notes/${id}/blob?locale=en`);
+            expect(click()).toBe(true);
+            await vi.waitFor(() => expect(root.textContent).toContain("Перевод"));
+            expect(get).toHaveBeenLastCalledWith(`notes/${id}/blob?locale=`);
+            expect($container.find(".ck-content")[0]).toBe(root);
+        } finally {
+            get.mockRestore();
+        }
+    });
+
     it("renders embedded note", async () => {
         const contentEl = document.createElement("div");
         const embeddedNote = buildNote({

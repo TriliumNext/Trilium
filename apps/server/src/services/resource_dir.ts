@@ -1,5 +1,6 @@
-import path from "path";
+import { isDisplayableLocale } from "@triliumnext/commons";
 import fs from "fs";
+import path from "path";
 
 import { getResourceDir } from "./utils.js";
 export const RESOURCE_DIR = path.join(getResourceDir(), "assets");
@@ -16,7 +17,7 @@ if (!fs.existsSync(DB_INIT_DIR)) {
 /** Reads `demo-<locale>.zip` from `<resourceDir>/db`, falling back to `demo.zip`. */
 export function readDemoArchive(resourceDir: string, locale?: string): Buffer {
     const dbDir = path.join(resourceDir, "db");
-    if (locale) {
+    if (isDisplayableLocale(locale) && locale !== "en") {
         const localizedPath = path.join(dbDir, `demo-${locale}.zip`);
         if (fs.existsSync(localizedPath)) {
             return fs.readFileSync(localizedPath);

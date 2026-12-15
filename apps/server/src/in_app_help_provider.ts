@@ -1,4 +1,4 @@
-import type { HelpBundle, HiddenSubtreeItem } from "@triliumnext/commons";
+import { type HelpBundle, type HiddenSubtreeItem, isDisplayableLocale } from "@triliumnext/commons";
 import { InAppHelpProvider } from "@triliumnext/core";
 import fs from "fs";
 import path from "path";
@@ -76,7 +76,7 @@ export function getHelpAssetDir() {
  */
 function localizedHelpFile(baseName: string, locale: string): string {
     const localized = `${baseName}.${locale}.json`;
-    if (locale !== "en" && fs.existsSync(path.join(RESOURCE_DIR, "help", localized))) {
+    if (isDisplayableLocale(locale) && locale !== "en" && fs.existsSync(path.join(RESOURCE_DIR, "help", localized))) {
         return localized;
     }
     return `${baseName}.json`;

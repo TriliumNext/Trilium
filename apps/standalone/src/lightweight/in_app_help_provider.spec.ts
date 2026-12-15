@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import StandaloneInAppHelpProvider from "./in_app_help_provider.js";
 
@@ -60,5 +60,59 @@ describe("StandaloneInAppHelpProvider", () => {
 
     it("points assets at the copy the build makes", () => {
         expect(new StandaloneInAppHelpProvider().getHelpAssetBase()).toBe("server-assets/help");
+    });
+});
+
+describe("localized standalone help", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it.each([ "missing", "offline", "html" ])("keeps English without a usable locale index (%s)", async mode => {
+        const provider = new StandaloneInAppHelpProvider();
+        const get = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+            if (String(input).endsWith("help_content.json")) {
+                return Response.json({ _help_page: "English" });
+            }
+            if (mode === "offline") {
+                throw new Error("not cached");
+            }
+            return new Response("<html>", { status: mode === "missing" ? 404 : 200 });
+        });
+        await provider.load("ru");
+        expect(provider.getHelpContent("ru")).toEqual({ _help_page: "English" });
+        expect(provider.getHelpHiddenSubtreeData("ru")).toBe(provider.getHelpHiddenSubtreeData());
+        expect(get).toHaveBeenCalledTimes(2);
+    });
+
+    it("loads the requested tree and pages once, even if English is omitted from the index", async () => {
+        const provider = new StandaloneInAppHelpProvider();
+        const get = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+            const url = String(input);
+            if (url.endsWith("help_locales.json")) return Response.json([ "ru" ]);
+            if (url.endsWith("help_meta.ru.json")) return Response.json([{ id: "_help_page", title: "Справка" }]);
+            return Response.json({ _help_page: url.endsWith(".ru.json") ? "Русский" : "English" });
+        });
+        await provider.load("en");
+        await Promise.all([ provider.ensureLocale("ru"), provider.ensureLocale("ru") ]);
+        expect(provider.getHelpHiddenSubtreeData("ru")[0].title).toBe("Справка");
+        expect(provider.getHelpContent("ru")._help_page).toBe("Русский");
+        expect(provider.getHelpContent("en")._help_page).toBe("English");
+        expect(provider.getHelpContent("unknown")).toBe(provider.getHelpContent("en"));
+        await provider.ensureLocale("ru");
+        expect(get).toHaveBeenCalledTimes(4);
+    });
+
+    it("does not publish localized titles before the matching pages are usable", async () => {
+        const provider = new StandaloneInAppHelpProvider();
+        vi.spyOn(console, "warn").mockImplementation(() => {});
+        vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
+            const url = String(input);
+            if (url.endsWith("help_locales.json")) return Response.json([ "en", "ru" ]);
+            if (url.endsWith("help_meta.ru.json")) return Response.json([{ id: "_help_page", title: "Справка" }]);
+            if (url.endsWith("help_content.ru.json")) return new Response("<html>");
+            return Response.json({ _help_page: "English" });
+        });
+        await provider.load("ru");
+        expect(provider.getHelpHiddenSubtreeData("ru")).toBe(provider.getHelpHiddenSubtreeData());
+        expect(provider.getHelpContent("ru")._help_page).toBe("English");
     });
 });

@@ -1410,10 +1410,11 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
     border: 1px solid rgba(229, 57, 53, 0.65);
     border-left: 4px solid #e53935;
     background-color: rgba(229, 57, 53, 0.14);
-    color: #ff6b6b;
+    color: var(--main-text-color);
 }
 
 .ck-content blockquote.help-outdated-banner a {
-    color: #ff8a80;
+    color: inherit;
+    text-decoration: underline;
     font-weight: 600;
 }

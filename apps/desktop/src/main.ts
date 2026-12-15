@@ -12,8 +12,8 @@ import { registerNativeAuthority } from "@triliumnext/server/src/services/keyrin
 import { createServerKeyring } from "@triliumnext/server/src/services/keyring/index.js";
 import { registerLoopbackFlow } from "@triliumnext/server/src/services/oauth/loopback.js";
 import port from "@triliumnext/server/src/services/port.js";
-import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import { readDemoArchive, RESOURCE_DIR } from "@triliumnext/server/src/services/resource_dir.js";
+import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import WebSocketMessagingProvider from "@triliumnext/server/src/services/ws_messaging_provider.js";
 import BetterSqlite3Provider from "@triliumnext/server/src/sql_provider.js";
 import NodejsZipProvider from "@triliumnext/server/src/zip_provider.js";
@@ -22,7 +22,6 @@ import { app, BrowserWindow,globalShortcut } from "electron";
 import electronDebug from "electron-debug";
 import electronDl from "electron-dl";
 import type { Application } from "express";
-import fs from "fs";
 import { t } from "i18next";
 import path, { join, resolve } from "path";
 
