@@ -317,7 +317,18 @@ The same entry appears when you remove a reminder, archive its note, or change t
 
 To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 
-In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder ahead. Its tooltip gives the date and time of the next notification: with `notifyBeforeStart=1d`, the day before the event, and for a snoozed reminder, the time when it comes back. A note whose reminders are all off, or all past, has no icon.
+In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder. The color of the icon shows the state of the reminder:
+
+| Color | State |
+| --- | --- |
+| Green | The reminder is set, and waits for its next notification. |
+| Red | The time of the notification has passed, and the reminder isn't snoozed or dismissed yet. |
+| Yellow | The reminder is snoozed. |
+| Gray | The reminder is dismissed. |
+
+The tooltip of the icon gives the date and time of the notification. With `notifyBeforeStart=1d`, this is the day before the event. For a snoozed reminder, the tooltip also gives the time when the reminder comes back.
+
+If a note has several reminders, the icon shows the one that needs attention first: red, then yellow, green and gray. A repeating reminder that was dismissed is green, because it waits for its next date. A note has no icon when all its reminders are off, or when you added them after their event.
 
 ## Reminders in scripts
 

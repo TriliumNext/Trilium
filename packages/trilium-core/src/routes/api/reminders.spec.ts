@@ -4,8 +4,8 @@ import type {
     ReminderDismissResponse,
     ReminderErrorBody,
     ReminderInfo,
-    ReminderNextTimes,
-    ReminderNoteAnswer
+    ReminderNoteAnswer,
+    ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -326,23 +326,36 @@ describe("the routes of the methods of scripts", () => {
     });
 });
 
-describe("the route of the next times", () => {
-    it("answers the next time of each note in UTC, and refuses another body", async () => {
-        const ahead = createNote("2026-12-20 10:00");
-        const off = createNote("off");
-        const response = await api.post<ReminderNextTimes>("/api/reminders/next",
-            { body: { noteIds: [ ahead.noteId, off.noteId, "unknownNote1" ] } });
-        expect(response.status).toBe(200);
-        expect(response.body).toEqual({ [ahead.noteId]: "2026-12-20 08:00:00.000Z" });
+describe("the route of the statuses", () => {
+    it("answers the status of each note with its times in UTC, and refuses another body",
+        async () => {
+            const ahead = createNote("2026-12-20 10:00");
+            const waiting = createNote("2026-12-14 09:00");
+            raise(waiting);
+            const snoozed = createNote("2026-12-14 09:00 | Call");
+            await api.post("/api/reminders/snooze",
+                { body: { ...refOf(raise(snoozed)), duration: "15m" } });
+            const off = createNote("off");
+            const noteIds = [ ahead, waiting, snoozed, off ].map(({ noteId }) => noteId);
 
-        for (const body of [ undefined, { noteIds: ahead.noteId }, { noteIds: [ 1 ] } ]) {
-            expect(await api.post("/api/reminders/next", { body }), JSON.stringify(body))
-                .toMatchObject({ status: 400, body: { code: "invalid-input" } });
-        }
-        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
-        expect(await api.post("/api/reminders/next", { body: { noteIds: [] } }))
-            .toMatchObject({ status: 409, body: { code: "not-initialized" } });
-    });
+            const response = await api.post<ReminderStatuses>("/api/reminders/status",
+                { body: { noteIds: [ ...noteIds, "unknownNote1" ] } });
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                [ahead.noteId]: { status: "scheduled", time: "2026-12-20 08:00:00.000Z" },
+                [waiting.noteId]: { status: "due", time: "2026-12-14 07:00:00.000Z" },
+                [snoozed.noteId]: { status: "snoozed", time: "2026-12-14 07:00:00.000Z",
+                    until: "2026-12-14 07:35:00.000Z" }
+            });
+
+            for (const body of [ undefined, { noteIds: ahead.noteId }, { noteIds: [ 1 ] } ]) {
+                expect(await api.post("/api/reminders/status", { body }), JSON.stringify(body))
+                    .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+            }
+            vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            expect(await api.post("/api/reminders/status", { body: { noteIds: [] } }))
+                .toMatchObject({ status: 409, body: { code: "not-initialized" } });
+        });
 });
 
 describe("the route of a note's answers", () => {

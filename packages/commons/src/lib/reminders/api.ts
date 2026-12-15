@@ -210,16 +210,31 @@ export interface ReminderSearchRequest {
     params?: ReminderSearchParams;
 }
 
-/** `POST /api/reminders/next`. */
-export interface ReminderNextRequest {
+/** `POST /api/reminders/status`. */
+export interface ReminderStatusRequest {
     noteIds: string[];
 }
 
 /**
- * The answer of `POST /api/reminders/next`: for each note, the next time at which one of its
- * reminders notifies, in UTC to the millisecond. A note without such a time is left out.
+ * The status of a reminder: `scheduled` for a notification ahead, `due` for one that came and
+ * waits for an answer, `snoozed` until its snooze ends, `dismissed` with nothing ahead.
  */
-export type ReminderNextTimes = Record<string, string>;
+export type ReminderStatus = "scheduled" | "due" | "snoozed" | "dismissed";
+
+/** The status of a note's reminders, as the reminder icon of the note tree shows it. */
+export interface ReminderStatusInfo {
+    status: ReminderStatus;
+    /** When the notification of the status is due, in UTC to the millisecond. */
+    time: string;
+    /** When its snooze ends, in UTC to the millisecond. Only for `snoozed`. */
+    until?: string;
+}
+
+/**
+ * The answer of `POST /api/reminders/status`: the status of each note's reminders. A note without
+ * a status is left out: it has no reminder, or none of them notified or ever notifies.
+ */
+export type ReminderStatuses = Record<string, ReminderStatusInfo>;
 
 /**
  * `GET /api/reminders/note/:noteId/answers`: a notification of a reminder of the note whose

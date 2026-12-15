@@ -423,104 +423,83 @@ describe("NoteTreeWidget", () => {
     });
 
     describe("the reminder icon", () => {
-        /** 08:00 UTC on 20 December, the next time in the mocked response. */
+        /** 08:00 UTC on 20 December, the time of the notifications in the mocked responses. */
         const TIME_MS = Date.UTC(2026, 11, 20, 8, 0);
-        const HOUR = 60 * 60_000;
+        const TIME = "2026-12-20 08:00:00.000Z";
 
         afterEach(() => {
-            vi.useRealTimers();
             document.body.replaceChildren();
         });
 
-        it("follows a title with a reminder ahead, with the time as its tooltip", async () => {
-            buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
+        it("follows a title with a reminder, with a class and a tooltip per status", async () => {
+            const statuses = [ "scheduled", "due", "snoozed", "dismissed" ];
+            for (const status of statuses) {
+                buildNote({ id: `${status}Note`, title: status, "#reminder": "2026-12-20 10:00" });
+            }
             buildNote({ id: "offNote", title: "Off", "#reminder": "off" });
             buildNote({ id: "plainNote", title: "Plain" });
-            const post = vi.spyOn(server, "postWithSilentErrors")
-                .mockResolvedValue({ remindedNote: "2026-12-20 08:00:00.000Z" });
+            const until = "2026-12-20 08:30:00.000Z";
+            const post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue({
+                scheduledNote: { status: "scheduled", time: TIME },
+                dueNote: { status: "due", time: TIME },
+                snoozedNote: { status: "snoozed", time: TIME, until },
+                dismissedNote: { status: "dismissed", time: TIME }
+            });
             const { enhanceTitle } = await captureEnhanceTitle();
 
-            const nodes = [ "remindedNote", "offNote", "plainNote" ].map(createTitledNode);
+            const noteIds = [ ...statuses.map((status) => `${status}Note`), "offNote" ];
+            const nodes = [ ...noteIds, "plainNote" ].map(createTitledNode);
             await Promise.all(nodes.map((node) =>
                 enhanceTitle(new Event("render"), { node, noteId: node.data.noteId })));
 
-            expect(post).toHaveBeenCalledExactlyOnceWith("reminders/next",
-                { noteIds: [ "remindedNote", "offNote" ] });
+            expect(post).toHaveBeenCalledExactlyOnceWith("reminders/status", { noteIds });
+            const icons = nodes.map(({ span }) =>
+                span.querySelector(".fancytree-title .reminder-indicator"));
+            const classes = "note-indicator-icon reminder-indicator";
+            expect(icons.map((icon) => icon?.className)).toEqual([
+                `${classes} reminder-scheduled`, `${classes} reminder-due`,
+                `${classes} reminder-snoozed`, `${classes} reminder-dismissed`,
+                undefined, undefined ]);
             const time = formatDateTime(TIME_MS, "medium", "short");
-            const tooltipOf = ({ span }: { span: HTMLElement }) =>
-                span.querySelector(".fancytree-title .reminder-indicator")?.getAttribute("title");
-            expect(nodes.map(tooltipOf)).toEqual([
-                `note_tree.reminder-indicator-tooltip {"time":"${time}"}`, undefined, undefined ]);
+            const untilTime = formatDateTime(TIME_MS + 30 * 60_000, "medium", "short");
+            const tooltip = "note_tree.reminder-indicator-tooltip";
+            expect(icons.map((icon) => icon?.getAttribute("title"))).toEqual([
+                `${tooltip} {"time":"${time}"}`,
+                `${tooltip} {"time":"${time}"}`,
+                `${tooltip}-snoozed {"time":"${time}","until":"${untilTime}"}`,
+                `${tooltip}-dismissed {"time":"${time}"}`,
+                undefined,
+                undefined
+            ]);
         });
 
-        it("skips a replaced title, and renders the note again at the reminder time", async () => {
+        it("skips a replaced title, and adds no icon after a failed read", async () => {
             buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
-            vi.spyOn(server, "postWithSilentErrors")
-                .mockResolvedValue({ remindedNote: "2026-12-20 08:00:00.000Z" });
-            const { widget, enhanceTitle } = await captureEnhanceTitle();
-            // Loaded before the timers are faked, since the tree imports it on demand.
-            await import("../services/reminders.js");
-            vi.useFakeTimers({ now: TIME_MS - HOUR,
-                toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+            const post = vi.spyOn(server, "postWithSilentErrors")
+                .mockResolvedValue({ remindedNote: { status: "scheduled", time: TIME } });
+            const { enhanceTitle } = await captureEnhanceTitle();
 
             const replaced = createTitledNode("remindedNote");
             const shown = createTitledNode("remindedNote");
-            // The tree no longer has `replaced` when the time comes.
-            vi.spyOn(widget, "getNodesByNoteId")
-                .mockReturnValue([ shown as unknown as Fancytree.FancytreeNode ]);
             const rendered = [ replaced, shown ].map((node) =>
-                enhanceTitle(new Event("render"), { node, noteId: "remindedNote" }));
+                enhanceTitle(new Event("render"), { node, noteId: node.data.noteId }));
             const replacedTitle = replaced.span.querySelector(".fancytree-title");
             // Fancytree replaces the markup of a title that it renders again.
             replaced.span.innerHTML = `<span class="fancytree-title">Reminded</span>`;
-            await vi.advanceTimersByTimeAsync(0);
             await Promise.all(rendered);
 
             expect(replacedTitle?.querySelector(".reminder-indicator")).toBeNull();
             expect(replaced.span.querySelector(".reminder-indicator")).toBeNull();
             expect(shown.span.querySelector(".reminder-indicator")).not.toBeNull();
 
-            await vi.advanceTimersByTimeAsync(HOUR - 1);
-            expect(shown.renderTitle).not.toHaveBeenCalled();
-            await vi.advanceTimersByTimeAsync(1);
-            expect(shown.renderTitle).toHaveBeenCalledOnce();
-            expect(replaced.renderTitle).not.toHaveBeenCalled();
+            post.mockRejectedValue(new Error("offline"));
+            const failed = createTitledNode("remindedNote");
+            await enhanceTitle(new Event("render"), { node: failed, noteId: "remindedNote" });
+            expect(post).toHaveBeenCalledTimes(2);
+            expect(failed.span.querySelector(".reminder-indicator")).toBeNull();
         });
 
-        it("reads again a minute after a failed read, and stops waiting on cleanup", async () => {
-            buildNote({ id: "remindedNote", title: "Reminded", "#reminder": "2026-12-20 10:00" });
-            const post = vi.spyOn(server, "postWithSilentErrors")
-                .mockRejectedValue(new Error("offline"));
-            const { widget, enhanceTitle } = await captureEnhanceTitle();
-            await import("../services/reminders.js");
-            vi.useFakeTimers({ now: TIME_MS - HOUR,
-                toFake: [ "Date", "setTimeout", "clearTimeout" ] });
-            const node = createTitledNode("remindedNote");
-            vi.spyOn(widget, "getNodesByNoteId")
-                .mockReturnValue([ node as unknown as Fancytree.FancytreeNode ]);
-            const render = async () => {
-                const rendered = enhanceTitle(new Event("render"),
-                    { node, noteId: "remindedNote" });
-                await vi.advanceTimersByTimeAsync(0);
-                await rendered;
-            };
-
-            await render();
-            expect(node.span.querySelector(".reminder-indicator")).toBeNull();
-            await vi.advanceTimersByTimeAsync(60_000 - 1);
-            expect(node.renderTitle).not.toHaveBeenCalled();
-            await vi.advanceTimersByTimeAsync(1);
-            expect(node.renderTitle).toHaveBeenCalledOnce();
-
-            post.mockResolvedValue({ remindedNote: "2026-12-20 08:00:00.000Z" });
-            await render();
-            expect(node.span.querySelector(".reminder-indicator")).not.toBeNull();
-            widget.cleanup();
-            await vi.advanceTimersByTimeAsync(HOUR);
-            expect(node.renderTitle).toHaveBeenCalledOnce();
-        });
-
-        it("renders again the notes that a changed reminder label or zone affects", async () => {
+        it("renders again what a changed reminder label, zone or status affects", async () => {
             buildNote({ id: "eventNote", title: "Event", "#reminder": "" });
             buildNote({ id: "plainNote", title: "Plain" });
             const widget = await renderWidget();
@@ -536,6 +515,10 @@ describe("NoteTreeWidget", () => {
             vi.spyOn(widget, "getNodesByNoteId").mockImplementation((noteId) =>
                 [ nodeOf(noteId) as unknown as Fancytree.FancytreeNode ]);
             const updateNode = vi.spyOn(widget, "updateNode").mockResolvedValue(undefined);
+            // A status reported before the tree is built renders nothing.
+            widget.reminderStatusChangedEvent({ noteIds: [ "eventNote" ] });
+            widget.reminderStatusChangedEvent({ noteIds: null });
+            expect(nodeOf("eventNote").renderTitle).not.toHaveBeenCalled();
 
             const label = (noteId: string, name: string, isInheritable = false) =>
                 ({ type: "label", noteId, name, isInheritable });
@@ -599,6 +582,15 @@ describe("NoteTreeWidget", () => {
             } as unknown as EventData<"entitiesReloaded">);
             expect(nodeOf("eventNote").renderTitle).toHaveBeenCalledOnce();
             expect(nodeOf("plainNote").renderTitle).not.toHaveBeenCalled();
+
+            // The notes that the reminder service names, and every reminder note after a
+            // reconnect.
+            widget.reminderStatusChangedEvent({ noteIds: [ "plainNote" ] });
+            expect(nodeOf("plainNote").renderTitle).toHaveBeenCalledOnce();
+            expect(nodeOf("eventNote").renderTitle).toHaveBeenCalledOnce();
+            widget.reminderStatusChangedEvent({ noteIds: null });
+            expect(nodeOf("eventNote").renderTitle).toHaveBeenCalledTimes(2);
+            expect(nodeOf("plainNote").renderTitle).toHaveBeenCalledOnce();
         });
     });
 });

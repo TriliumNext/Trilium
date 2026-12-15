@@ -134,7 +134,7 @@ holds equal to the commons types.
 | `POST /api/reminders/search` | `{ range, params }` | An array of reminders |
 | `GET /api/reminders/note/:noteId` | | An array of reminders |
 | `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
-| `POST /api/reminders/next` | `{ noteIds }` | `ReminderNextTimes`: the time of `readNextReminderTimes()` for each note that has one, in UTC to the millisecond |
+| `POST /api/reminders/status` | `{ noteIds }` | `ReminderStatuses`: for each note with a status, the `ReminderStatusInfo` of `readReminderStatuses()`: `status`, `time` and `until` for a snooze, in UTC to the millisecond |
 | `GET /api/reminders/note/:noteId/answers` | | `ReminderNoteAnswer[]` of `readNoteAnswers()`: per notification, the `#reminder` label (`null` for the longhand), the edge, `dismissed` or `snoozed`, the occurrence and `until` |
 | `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |
 
@@ -164,10 +164,16 @@ too, so that they count as the commit counts:
 - `readRaiseOutlook(definition, { nowMs })`: whether the service shows a reminder: `scheduled`,
   `waiting`, `dismissed`, `past`, `reminders-off` (in place of `scheduled` alone) or
   `no-time-zone` (before all).
-- `readNextReminderTimes(noteIds, { nowMs })`: for each note, the earliest `nextWakeMs` of its
-  reminders: the due time of an occurrence ahead, or the end of a snooze. A note without one is
-  left out: no reminder, all of them off or past, a skipped note, or no zone. The category switch
-  does not count. The tree's icon reads it through `POST /api/reminders/next`.
+- `readReminderStatuses(noteIds, { nowMs })`: the status of each note's reminders, from the same
+  facts: `due` while `schedule.current` is set (a snooze that ended included), `snoozed` for a
+  snooze that has not ended, `scheduled` with a `nextWakeMs` ahead (a repeating reminder that was
+  dismissed included), `dismissed` for a Dismiss with nothing ahead. `timeMs` is the due time of
+  that occurrence (`getDueTime()`, never the return of a snooze), `untilMs` the snooze end. A
+  note shows the first status of `STATUS_ORDER` (`due`, `snoozed`, `scheduled`, `dismissed`),
+  and of one status the reminder nearest to now (`isShownBefore()`). A note is left out when none
+  of its reminders notified or ever notifies (off, written after its event, a skipped note) and
+  without a zone. The category switch does not count. The tree's icon reads it through
+  `POST /api/reminders/status`.
 - `readNoteAnswers(noteId, { nowMs })`: the answer that counts for each notification of a note's
   reminders: a dismissal until a later occurrence is current, a snooze until it ends (both while
   `schedule.current` is `null`). Empty without a zone. The badges of the reminders dialog read it.
@@ -292,8 +298,8 @@ too, so that they count as the commit counts:
 | Module | Does |
 | --- | --- |
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
-| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getNextReminderTime(noteId)`: the time of `POST /api/reminders/next`, one request for the notes asked in one task, `null` for a note left out or a failed request |
-| `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a time ahead, with "Reminder set to <time>." as its tooltip; the title renders again at that time, a minute later at the earliest. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` renders the reminder notes again. The mobile navigator shows no icon |
+| `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getReminderStatus(noteId)`: the status of `POST /api/reminders/status` with its times in milliseconds (`NoteReminderStatus`), one request for the notes asked in one task, `null` for a note left out; rejects when the request fails |
+| `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a status, with the class of its status (`reminder-scheduled` green, `reminder-due` red, `reminder-snoozed` yellow, `reminder-dismissed` gray: the `--tree-reminder-*-color` variables of `tree.css`, over the admonition accents). A due icon pulses between the red and the gray (`tree-reminder-due-pulse`, stepped like the sync status pulse, so it repaints ten times a second), and stays red under `motion-disabled` (the motion option and e-ink mode) and `prefers-reduced-motion`. The tooltip is "Reminder set to <time>.", with " Snoozed until <time>." or " Dismissed." (`describeReminderStatus()`). No timer reads a status again: the reminder service sends `reminder-status-changed` with the notes whose reminder came due (its due time or the end of its snooze, raised or not) or whose cards a read wrote, one message per slice, and `ws.ts` triggers the app event `reminderStatusChanged` with them, and with `noteIds: null` after a reconnect, which loses the messages sent meanwhile; `reminderStatusChangedEvent()` renders the titles of those notes again, or of every note with a `#reminder` for `null`. An answer changes the status through its `#reminder:state` label, and the read after it sends nothing. A failed read shows no icon until the next render. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` renders the reminder notes again. The mobile navigator shows no icon |
 | `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
@@ -308,7 +314,7 @@ too, so that they count as the commit counts:
   when the tree renders a note that a `#reminder` label reaches (a dynamic import), and
   `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
   allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`, and
-  the desktop one for `/api/reminders/next`. A new import into either from a module that loads at
+  the desktop one for `/api/reminders/status`. A new import into either from a module that loads at
   start shows in `pnpm dev:check-startup`.
 - **The handler never sees the default click.** `runPress()` of `notification_presses.ts` opens a
   click on a reminder card or toast through `openNotification()` itself, also with the handler

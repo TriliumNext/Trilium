@@ -140,6 +140,8 @@ export default class ReminderService {
     private lastMarkMs = -Infinity;
     /** Notes to read at the next slice. */
     private readonly pending = new Set<string>();
+    /** Notes whose reminder status the slice can have changed, which `finishSlice()` sends. */
+    private readonly changedNotes = new Set<string>();
     /** Notes whose hold without a reminder can end at their read: a sync converged. */
     private readonly converged = new Set<string>();
     private readonly deferred: Record<Deferral, Set<string>> = {
@@ -620,8 +622,10 @@ export default class ReminderService {
         }
         // What waited is read before what comes due now, so the pace goes to it first.
         this.wakePaced(nowMs);
+        // A due time or the end of a snooze changes the status, also when no card can be raised.
         for (const candidate of this.queue.takeDue(nowMs)) {
             this.pending.add(candidate.noteId);
+            this.changedNotes.add(candidate.noteId);
         }
         if (this.marked.size > 0 && nowMs >= this.lastMarkMs + MARK_QUIET_MS) {
             for (const noteId of this.marked.keys()) {
@@ -684,6 +688,9 @@ export default class ReminderService {
             this.found.set(noteId, found);
         } else {
             this.found.delete(noteId);
+        }
+        if (isChanged) {
+            this.changedNotes.add(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
         if (!this.isWriteWaiting(noteId)) {
@@ -925,8 +932,17 @@ export default class ReminderService {
         }
     }
 
-    /** Writes the record of holds, the notice at the cap, and the log line of a finished build. */
+    /**
+     * Sends the notes whose reminder status the slice can have changed, and writes the record of
+     * holds, the notice at the cap, and the log line of a finished build.
+     */
     private finishSlice(nowMs: number, elapsedMs: number) {
+        if (this.changedNotes.size > 0) {
+            this.deps.sendToClients({
+                type: "reminder-status-changed", noteIds: [ ...this.changedNotes ]
+            });
+            this.changedNotes.clear();
+        }
         // A failed write keeps the flag, so the next slice writes the record again.
         if (this.isHeldSinceChanged) {
             try {

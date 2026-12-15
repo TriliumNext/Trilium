@@ -47,11 +47,13 @@ export function sendMessageToAllClients(message: WebSocketMessage): void {
  * every write transaction and embeds full entity payloads, "ping" fires on
  * every no-change transaction and carries no data, "api-log-messages" would
  * recursively log API log output, "sync-failed" repeats on every failed
- * sync attempt, and the messages of notifications name their rows.
+ * sync attempt, the messages of notifications name their rows, and
+ * "reminder-status-changed" names notes at every due reminder.
  */
 const UNLOGGED_MESSAGE_TYPES = new Set<WebSocketMessage["type"]>([
     "frontend-update", "ping", "sync-failed", "api-log-messages", "resource-download",
-    "notification-alert", "notifications-due", "transient-notifications", "notification-forward"
+    "notification-alert", "notifications-due", "transient-notifications", "notification-forward",
+    "reminder-status-changed"
 ]);
 
 /**

@@ -3062,7 +3062,9 @@
     "display-density": "Display density",
     "display-density-relaxed": "Relaxed",
     "display-density-dense": "Dense",
-    "reminder-indicator-tooltip": "Reminder set to {{time}}."
+    "reminder-indicator-tooltip": "Reminder set to {{time}}.",
+    "reminder-indicator-tooltip-snoozed": "Reminder set to {{time}}. Snoozed until {{until}}.",
+    "reminder-indicator-tooltip-dismissed": "Reminder set to {{time}}. Dismissed."
   },
   "mobile_note_navigator": {
     "back": "Go up one level",

@@ -47,6 +47,7 @@ entity goes stale.
 | `found` | of each note, the IDs and keys of the reminders that its last read found with a card, or with a state of a reminder that is not over |
 | `vouched` | the generations that the service vouches for |
 | `marked`, `pending` | notes to read, with the strongest reason; notes to read in the next slice |
+| `changedNotes` | the notes whose reminder status the slice can have changed; `finishSlice()` sends and empties it |
 | `deferred` | notes waiting for a sync, the first sync, the category, or a retry |
 | `paced` | notes whose writes wait for the pace, by due time |
 | `limits` (`ReminderLimits`) | slots, reminders parked at the cap or at the store's limit, the pace |
@@ -97,8 +98,10 @@ A tick (`onTimer()`) runs inside `cls.init()`:
    computer slept or the clock was set, and the tick runs `wake()` first.
 2. `runSlice()` gathers what is due (`gatherDue()`), then reads pending notes, one walk pass for
    the slice, until 15 ms of work are used (`SLICE_MS`).
-3. `finishSlice()` writes `reminderHeldSince` when it changed, raises or dismisses the cap notice,
-   and logs a build that ended.
+3. `finishSlice()` sends `reminder-status-changed` to the clients with the notes of the slice
+   whose reminder came due (a candidate taken from the queue, raised or not) or whose commit
+   wrote, writes `reminderHeldSince` when it changed, raises or dismisses the cap notice, and logs
+   a build that ended. The message is not logged (`UNLOGGED_MESSAGE_TYPES`).
 4. The timer is armed again: at once when notes are left, else for the earliest work.
 
 `runDue()` runs everything that is due without the timer, slice after slice. The harness and the

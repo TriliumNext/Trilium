@@ -10,7 +10,7 @@ vi.mock("./ws.js", () => ({
 }));
 
 import options from "./options.js";
-import { ensureReminderZone, getNextReminderTime } from "./reminders.js";
+import { ensureReminderZone, getReminderStatus } from "./reminders.js";
 import server from "./server.js";
 
 const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -97,25 +97,31 @@ describe("ensureReminderZone", () => {
     });
 });
 
-describe("getNextReminderTime", () => {
+describe("getReminderStatus", () => {
     afterEach(() => {
         vi.restoreAllMocks();
     });
 
-    it("asks once per task, gives null for a note left out, rejects on failure", async () => {
-        const post = vi.spyOn(server, "postWithSilentErrors")
-            .mockResolvedValue({ first: "2026-12-20 08:00:00.000Z" });
+    it("asks once per task, gives times in milliseconds or null, rejects on failure", async () => {
+        const post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue({
+            snoozedNote: { status: "snoozed", time: "2026-12-20 08:00:00.000Z",
+                until: "2026-12-20 08:30:00.000Z" },
+            dueNote: { status: "due", time: "2026-12-20 08:00:00.000Z" }
+        });
         const timeMs = Date.UTC(2026, 11, 20, 8, 0);
+        const snoozed = { status: "snoozed", timeMs, untilMs: timeMs + 30 * 60_000 };
 
-        expect(await Promise.all([ getNextReminderTime("first"), getNextReminderTime("second"),
-            getNextReminderTime("first") ])).toEqual([ timeMs, null, timeMs ]);
+        expect(await Promise.all([ getReminderStatus("snoozedNote"),
+            getReminderStatus("plainNote"), getReminderStatus("dueNote"),
+            getReminderStatus("snoozedNote") ])).toEqual([ snoozed, null,
+            { status: "due", timeMs, untilMs: null }, snoozed ]);
         // Waits one task, so that a second request, if any, has been sent.
         await new Promise((resolve) => setTimeout(resolve));
-        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/next",
-            { noteIds: [ "first", "second" ] });
+        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/status",
+            { noteIds: [ "snoozedNote", "plainNote", "dueNote" ] });
 
         post.mockRejectedValue(new Error("offline"));
-        await expect(Promise.all([ getNextReminderTime("first"), getNextReminderTime("second") ]))
+        await expect(Promise.all([ getReminderStatus("first"), getReminderStatus("second") ]))
             .rejects.toThrow("offline");
         expect(post).toHaveBeenCalledTimes(2);
     });

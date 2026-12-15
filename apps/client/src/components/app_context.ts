@@ -477,6 +477,13 @@ type EventMappings = {
         noteId: string;
         messages: string[];
     };
+    /**
+     * The status of the reminders of the notes can have changed, as the reminder service reports
+     * it. `null` stands for every note, after a reconnect lost the reports.
+     */
+    reminderStatusChanged: {
+        noteIds: string[] | null;
+    };
     entitiesReloaded: {
         loadResults: LoadResults;
     };
