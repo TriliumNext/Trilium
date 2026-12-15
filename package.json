@@ -67,7 +67,7 @@
   "devDependencies": {
     "@fast-csv/parse": "5.0.8",
     "@stylistic/eslint-plugin": "6.1.0",
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.0",
     "@triliumnext/server": "workspace:*",
     "@types/express": "5.0.6",
     "@types/node": "24.19.4",
@@ -86,7 +86,7 @@
     "http-server": "14.1.1",
     "jiti": "2.7.0",
     "js-yaml": "5.6.0",
-    "playwright": "1.65.2",
+    "playwright": "1.66.0",
     "tslib": "2.9.1",
     "tsx": "4.23.15",
     "typescript": "6.0.3",
