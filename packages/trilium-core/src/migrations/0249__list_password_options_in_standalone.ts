@@ -4,7 +4,7 @@ import { getContext } from "../services/context";
 
 /**
  * The password page is listed in every build, so the value-less `#notInStandalone` label the
- * definition wrote is removed; labels the user wrote, with a value or an inheritable flag, stay.
+ * definition wrote is removed by its deterministic attribute ID; other labels stay.
  */
 export default () => {
     getContext().init(() => {
@@ -16,7 +16,8 @@ export default () => {
         }
 
         for (const label of passwordPage.getOwnedLabels("notInStandalone")) {
-            if (label.value === "" && !label.isInheritable) {
+            if (label.attributeId === "_optionsPassword_lnotInStandalone"
+                && label.value === "" && !label.isInheritable) {
                 label.markAsDeleted();
             }
         }
