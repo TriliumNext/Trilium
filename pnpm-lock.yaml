@@ -1282,8 +1282,8 @@ importers:
         specifier: 4.0.1
         version: 4.0.1
       codemirror-lang-hcl:
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.3.0
+        version: 0.3.0
       codemirror-lang-nim:
         specifier: 0.1.0
         version: 0.1.0
@@ -6174,8 +6174,8 @@ packages:
   codemirror-lang-elixir@4.0.1:
     resolution: {integrity: sha512-z6W/XB4b7TZrp9EZYBGVq93vQfvKbff+1iM8YZaVErL0dguBAeLmVRlEv1NuDZHOP1qjJ3NwyibkUkNWn7q9VQ==}
 
-  codemirror-lang-hcl@0.2.0:
-    resolution: {integrity: sha512-vUPb1AVNz3adfzSSCk4r/NUF60LZxsoikRq74mhgoId7ZYrq2+QTegIyEgUc4Qb3226HDoi+03e/8Nfh+PqGcQ==}
+  codemirror-lang-hcl@0.3.0:
+    resolution: {integrity: sha512-q6dv9XNUDoEnwwR5eADPFc0U1TXgJye8f7jZrPS0dYQoqqrlj/6iKjWVzW/LkNEY3qZMGw5nHniZ0sS02+wXIw==}
 
   codemirror-lang-nim@0.1.0:
     resolution: {integrity: sha512-HL++tDpTLx+gmIWl6uMpdREhR9RX74SZ1M3CM/ZDV+GywHjjiiQJ0mVx5wiw3wOghY72DMq8FCRy4S1TmotqCg==}
@@ -17680,7 +17680,7 @@ snapshots:
       '@codemirror/language': 6.13.1
       lezer-elixir: 1.1.3
 
-  codemirror-lang-hcl@0.2.0:
+  codemirror-lang-hcl@0.3.0:
     dependencies:
       '@codemirror/language': 6.13.1
       '@lezer/highlight': 1.2.5
