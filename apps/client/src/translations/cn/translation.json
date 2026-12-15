@@ -6244,9 +6244,30 @@
     "several": "多个时间",
     "remind_before": "提前提醒",
     "custom_unit": "单位",
-    "unit_minutes": "分钟"
+    "unit_minutes": "分钟",
+    "unit_hours": "小时",
+    "unit_days": "天",
+    "priority_high": "高",
+    "priority_medium": "普通",
+    "priority_low": "低",
+    "track_progress": "跟踪进行中的进度",
+    "request_reschedule": "请求重新安排",
+    "priority": "优先级"
   },
   "always_light_switch": {
     "title": "始终浅色"
+  },
+  "reminder_default_options": {
+    "title": "提醒默认设置",
+    "title_prefix": "通知标题前缀",
+    "remind_at_start": "在事件开始时提醒",
+    "remind_at_end": "在事件结束时提醒",
+    "notify": "通知",
+    "snooze": "稍后提醒时长",
+    "snooze_default": "默认",
+    "snooze_for": "延后时长",
+    "off_elsewhere": "此提醒已被集合继承的某个标签关闭。",
+    "inherited_hint": "此时间由集合继承的某个标签设置。",
+    "several_hint": "此集合有多个提醒时间。要修改它们，请编辑笔记的属性。"
   }
 }
