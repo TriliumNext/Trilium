@@ -74,9 +74,11 @@ A longhand label, a shorthand item, or both.
       `llm_chat.reminder_*` keys.
 - [ ] Client: an entry in `ATTR_HELP` (`attr_help.ts`, with `helpPage: REMINDERS_HELP_PAGE`), its
       `attribute_detail.*` key; `attribute_detail.spec.tsx` asks for one entry per built-in name.
-- [ ] The reminder row of the calendar's event popup (`reminder_model.ts`): a field of
-      `EventReminder` and `ReminderDraft` with its read and its plan, when the row shows the
-      parameter. Switching the row off removes every `reminder:` grant label already.
+- [ ] The reminder row of the calendar's event popup and the _Reminder defaults_ card
+      (`widgets/collections/reminder_model.ts`): a field of `EventReminder` and `ReminderDraft`
+      with its read and its plan, when the row shows the parameter, or of `ReminderDefaults` and
+      `ReminderDefaultsDraft` when only the card does. Switching the row off removes every
+      `reminder:` grant label already.
 - [ ] The LLM tool `delete_attribute` names the reminder labels in its description
       (`attribute_tools.ts`): keep it true.
 - [ ] The methods of scripts: the builder `formatReminderShorthand()` (with its read-back in

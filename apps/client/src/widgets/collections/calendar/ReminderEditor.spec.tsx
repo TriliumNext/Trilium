@@ -13,7 +13,7 @@ import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
-import type { EventDateValues, ReminderDraft } from "./reminder_model";
+import type { EventDateValues, ReminderDraft } from "../reminder_model";
 import ReminderEditor, { NewEventReminderEditor } from "./ReminderEditor";
 
 vi.mock("../../../services/i18n", () => ({
@@ -96,7 +96,7 @@ describe("ReminderEditor", () => {
         expect(toggleOf(start).checked).toBe(false);
         expect(selectOf(start).disabled).toBe(true);
         expect(selectOf(start).getAttribute("aria-label"))
-            .toBe("calendar.reminders.start_lead_time");
+            .toBe("reminders.start_lead_time");
         // The menu ends the row of the start, and is disabled while both notifications are off.
         expect(start.nextElementSibling?.classList.contains("calendar-event-reminder-menu"))
             .toBe(true);
@@ -151,7 +151,7 @@ describe("ReminderEditor", () => {
         const label = custom?.firstElementChild;
         expect(label instanceof HTMLLabelElement
             ? [ label.textContent, label.htmlFor ]
-            : null).toEqual([ "calendar.reminders.remind_before", amount.id ]);
+            : null).toEqual([ "reminders.remind_before", amount.id ]);
         expect(amount.id).not.toBe("");
 
         await type(amount, "90");
@@ -299,9 +299,9 @@ describe("ReminderEditor", () => {
                 .not.toContain(null);
             expect(priorities.map((row) => [ row.textContent, row.getAttribute("aria-checked") ]))
                 .toEqual([
-                    [ "calendar.reminders.priority_high", "false" ],
-                    [ "calendar.reminders.priority_medium", "true" ],
-                    [ "calendar.reminders.priority_low", "false" ]
+                    [ "reminders.priority_high", "false" ],
+                    [ "reminders.priority_medium", "true" ],
+                    [ "reminders.priority_low", "false" ]
                 ]);
 
             // The switches keep the menu open.

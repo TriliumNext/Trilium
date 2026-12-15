@@ -72,7 +72,7 @@
         height: var(--calendar-event-control-height);
     }
 
-    .calendar-event-reminder-amount {
+    .reminder-duration-amount {
         padding: 0.25rem 0.5rem;
         width: 5em;
         height: var(--calendar-event-control-height);

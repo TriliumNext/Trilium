@@ -255,7 +255,8 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
-| `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` over `reminder_model.ts`, which also plans the _Remind for_ switches of the calendar's settings |
+| `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` |
+| `apps/client/src/widgets/collections/reminder_model.ts`, `widgets/react/ReminderFields.tsx`, `ReminderDefaultOptions.tsx` | The longhand model that the popup and the _Reminder defaults_ card of a collection share, with the queued writes of the defaults; the shared time and priority fields; the card, which the calendar's properties dialog shows after _General_, and whose model also plans the _Remind for_ switches of the calendar's settings |
 
 ## Reading the comments
 

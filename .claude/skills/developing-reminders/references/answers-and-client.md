@@ -294,7 +294,9 @@ count as the commit counts:
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
-| `widgets/collections/calendar/ReminderEditor.tsx`, `reminder_model.ts` | The reminder row of the event popup and of the form of a new event, and the calendar's _Remind for_ switches (below). `api.ts` writes their plans with `writeEventReminder()`, `newEvent()` and `writeCalendarReminder()` |
+| `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
+| `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -335,17 +337,35 @@ count as the commit counts:
   hands over a draft only once the row is changed, and `newEvent()` adds the labels that
   `planNewEventReminder()` plans to the request that creates the note, in one transaction. A
   `child:` label that the calendar copies at creation is not in that walk.
-- **The _Remind for_ switches** of a calendar's settings menu and properties dialog
-  (`calendarReminderToggle()` in `note_bars/collection-properties-config.tsx`, `toggle`
-  properties of `NotePropertyMenu.tsx` in a `group`) give every event the longhand through
-  inheritable labels of the calendar note. `readCalendarReminderLabels()` walks a new child of the
-  calendar, with the calendar's inheritable labels as owned, and `planCalendarReminderWrites()`
-  plans one edge through `planReminderWrites()`, so the labels are the popup's: the flag, `on` for
-  the end, `off` for the start while only the end is on. Both off removes the calendar's own flags
-  and notice labels, keeps its other parameters, and adds `#reminder=off` where a flag of an
-  ancestor still reaches. `writeCalendarReminder()` writes as inheritable and queues each call
-  behind the last, which plans from the labels that it left. An `off` from another note disables
-  a switch, and a search note gets no group, since its results inherit nothing from it.
+- **The _Remind for_ switches** of a calendar's settings menu (`CALENDAR_REMINDER_GROUP` in
+  `note_bars/collection-properties-config.tsx`, `toggle` properties of `NotePropertyMenu.tsx` in
+  a `group`) give every event the longhand through inheritable labels of the calendar note.
+  `readReminderDefaultLabels()` walks a new child of the calendar, with the calendar's inheritable
+  labels as owned, and `planReminderDefaultWrites()` plans the switched edge through
+  `planLonghand()`, as `planReminderWrites()` does, so the labels are the popup's: the flag, `on`
+  for the end, `off` for the start while only the end is on. The start keeps its lead time while
+  it is off (`planStartLeadTime()`): beside its `off` while only the end is on, and alone once both
+  are off, where it reaches the events that turn on their own `#reminder`. The `off` goes in
+  before a new lead time, and the flag goes before the `off`, so the start never reads on in
+  between. The end keeps no lead time, since core reads every `reminder:notifyBeforeEnd` that
+  reaches an event as a notification. Both off removes the calendar's own flags, the start's `off`
+  and the end's notice labels, keeps its other parameters, and adds `#reminder=off` where a flag
+  of an ancestor still reaches.
+  `writeReminderDefaults()` writes as inheritable and queues each call behind the last, which
+  plans from the labels that it left. An `off` from another note disables a switch, and a search
+  note gets no group, since its results inherit nothing from it. The properties dialog leaves the
+  group out, since its _Reminder defaults_ card has the same switches.
+- **The _Reminder defaults_ card** (`ReminderDefaultOptions`, after _General_ in the calendar's
+  properties dialog, and meant for any collection) edits the same inheritable labels: the two
+  switches with a _Notify_ time each (the popup's list, with the custom number and unit after it
+  rather than on a line of their own; the start's always, the end's only while it is on),
+  `#notificationGroup` as _Notification title prefix_, _Priority_, the two flags, and
+  `#reminder:snooze` (_Default_, a preset, or a custom duration of a minute at least).
+  `readReminderDefaults()` adds the group and the snooze to `readEventReminder()`.
+  `toReminderDefaultsDraft()` reads the start's lead time and the other values from the labels,
+  which keep them while the switches are off, and remembers the end's lead time, which the labels
+  drop, as the popup does. To clear a group or a snooze that the note inherits, the plan writes
+  an empty label of its own, which core reads as none. A search note shows no card.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

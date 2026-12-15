@@ -218,9 +218,9 @@ The options of such a reminder are labels of their own. The popup of the event i
 
 ### Reminders for every event of a calendar
 
-To make every event of a calendar remind, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the calendar (see <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>). These switches add `#reminder` labels to the calendar note and make them inheritable.
+To make every event of a calendar remind, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the calendar (see <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>). These switches add `#reminder` labels to the calendar note and make them inheritable. The _Reminder defaults_ section of the _Calendar properties_ dialog has the same switches, and also sets the time of the notifications, the title prefix, the priority and the other options for all the events.
 
-For the other options, add the labels to the calendar note yourself and make them inheritable (see <a class="reference-link" href="../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a>). For example, for a calendar of birthdays:
+These labels can also be added to the calendar note by hand, as inheritable labels (see <a class="reference-link" href="../../Advanced%20Usage/Attributes/Attribute%20Inheritance.md">Attribute Inheritance</a>). For example, for a calendar of birthdays:
 
 ```
 #reminder(inheritable)

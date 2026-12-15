@@ -1,16 +1,18 @@
 /**
  * @module
  *
- * The model of the reminder row of the event popup and of the form of a new event: the longhand
- * reminder of an event as its labels give it, read in the order of the walk as `readLonghand()`
- * of core reads them, and the label writes that give the note the reminder of a draft. The
- * switches of the calendar's settings plan the inheritable labels of every event's reminder here.
+ * The model of the longhand reminder: the reminder of an event as its labels give it, read in the
+ * order of the walk as `readLonghand()` of core reads them, and the label writes that give the
+ * note the reminder of a draft. The event popup of the calendar edits the labels of one event.
+ * The reminder defaults of a collection are inheritable labels of its note, which reach every
+ * child.
  */
 
 import { REMINDER_GRANT_LABELS } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     parseNoticeLabel,
+    parseReminderDuration,
     REMINDER_DURATION_MAX_DAYS,
     type ReminderDuration,
     reminderDurationToMinutes,
@@ -19,8 +21,7 @@ import {
 import {
     checkEventDates,
     type EventDateLabelName,
-    getAnchorDistance,
-    readEventLabels
+    getAnchorDistance
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     walkAttributes,
@@ -34,9 +35,11 @@ import {
     type ReminderPriority
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
-import type FNote from "../../../entities/fnote";
-import froca from "../../../services/froca";
-import { getEventLabelReaders, toWalkNote } from "./utils";
+import type FAttribute from "../../entities/fattribute";
+import type FNote from "../../entities/fnote";
+import froca from "../../services/froca";
+import server from "../../services/server";
+import ws from "../../services/ws";
 
 /** A label that reaches the note, in the order of the walk. */
 export interface ReminderLabel {
@@ -82,6 +85,20 @@ export interface EdgeDraft {
     leadTime: ReminderDuration;
 }
 
+/** The reminder defaults that a note gives its children, as its labels give them. */
+export interface ReminderDefaults extends EventReminder {
+    /** The first `#notificationGroup`, empty without one. */
+    group: string;
+    /** The first `#reminder:snooze`; `null` without one, or with an empty or wrong value. */
+    snooze: ReminderDuration | null;
+}
+
+/** The reminder defaults as the card shows them. A change in the card writes a new draft. */
+export interface ReminderDefaultsDraft extends ReminderDraft {
+    group: string;
+    snooze: ReminderDuration | null;
+}
+
 /** The dates of an event, as its labels or the form of a new event give them. */
 export type EventDateValues = Partial<Record<EventDateLabelName, string | null>>;
 
@@ -106,7 +123,7 @@ export const LEAD_TIME_PRESETS: readonly ReminderDuration[] = [
     { days: 14, minutes: 0 }
 ];
 
-/** The longest lead time, in minutes. */
+/** The longest lead time, and the longest snooze, in minutes. */
 export const MAX_LEAD_MINUTES = REMINDER_DURATION_MAX_DAYS * MINUTES_PER_DAY;
 
 export const UNIT_MINUTES: Record<LeadTimeUnit, number> = { m: 1, h: 60, d: MINUTES_PER_DAY };
@@ -115,6 +132,10 @@ const FLAG = "reminder";
 const PRIORITY = "reminder:priority";
 const TRACK = "reminder:trackOngoingProgress";
 const RESCHEDULE = "reminder:askForReschedule";
+const SNOOZE = "reminder:snooze";
+const GROUP = "notificationGroup";
+/** The labels that the model reads: the flag, the parameters of the longhand and the group. */
+const GRANT_LABELS: readonly string[] = REMINDER_GRANT_LABELS;
 /** The notice labels of each edge, with the alias of the start. */
 const NOTICE_LABELS: Record<ReminderEdge, readonly string[]> = {
     start: [ "reminder:notifyBeforeStart", "reminder:notifyInAdvance" ],
@@ -129,14 +150,14 @@ const WRITTEN_NOTICE: Record<ReminderEdge, string> = {
 const LONGHAND_PARAMETERS: readonly string[] =
     REMINDER_GRANT_LABELS.filter((name) => name.startsWith("reminder:"));
 
-/** The labels of the longhand that reach `note`, in the order of the walk. */
+/** The reminder labels that reach `note`, in the order of the walk. */
 export function readReminderLabels(note: FNote): ReminderLabel[] {
     const attributes = walkAttributes(toWalkNote(note)) ?? note.getAttributes();
     return toReminderLabels(attributes, ({ noteId }) => noteId === note.noteId);
 }
 
 /**
- * The labels of the longhand that will reach a new child of `parent` made from the template
+ * The reminder labels that will reach a new child of `parent` made from the template
  * `templateNoteId`, in the order of the walk. The new note owns none of them.
  */
 export function readNewEventReminderLabels(
@@ -146,20 +167,12 @@ export function readNewEventReminderLabels(
 }
 
 /**
- * The labels of the longhand that reach the events of the calendar `calendar`, as they reach a new
- * child of it, in the order of the walk. The calendar owns its inheritable labels among them.
+ * The reminder labels that reach a new child of `note`, in the order of the walk: the reminder
+ * defaults of `note`. The note owns its inheritable labels among them.
  */
-export function readCalendarReminderLabels(calendar: FNote): ReminderLabel[] {
-    const ownIds = new Set(calendar.getOwnedAttributes().map(({ attributeId }) => attributeId));
-    return toReminderLabels(walkNewChild(calendar), ({ attributeId }) => ownIds.has(attributeId));
-}
-
-/**
- * The longest lead time of a notification about the end of `note`, in minutes. `null` for an
- * event without an end.
- */
-export function readEndLeadLimit(note: FNote): number | null {
-    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read));
+export function readReminderDefaultLabels(note: FNote): ReminderLabel[] {
+    const ownIds = new Set(note.getOwnedAttributes().map(({ attributeId }) => attributeId));
+    return toReminderLabels(walkNewChild(note), ({ attributeId }) => ownIds.has(attributeId));
 }
 
 /**
@@ -193,6 +206,15 @@ export function readEventReminder(labels: ReminderLabel[], hasEnd: boolean): Eve
     };
 }
 
+/** Reads the reminder defaults from the labels that `readReminderDefaultLabels()` gives. */
+export function readReminderDefaults(labels: ReminderLabel[]): ReminderDefaults {
+    return {
+        ...readEventReminder(labels, true),
+        group: readGroup(labels.find(({ name }) => name === GROUP)?.value),
+        snooze: readSnooze(labels.find(({ name }) => name === SNOOZE)?.value)
+    };
+}
+
 /**
  * The draft that the row shows for `reminder`. A value that the labels no longer give, such as
  * the priority of a reminder switched off, comes from `previous`, so that switching the reminder
@@ -221,6 +243,25 @@ export function toReminderDraft(
 }
 
 /**
+ * The draft that the card shows for `defaults`. The lead time of the start and the other values
+ * come from the labels, which keep them while the notifications are off. The labels drop the lead
+ * time of the end while it is off, so that one comes from `previous`, as in `toReminderDraft()`.
+ */
+export function toReminderDefaultsDraft(
+    defaults: ReminderDefaults, previous: ReminderDefaultsDraft | null
+): ReminderDefaultsDraft {
+    return {
+        start: { isOn: defaults.start.isOn, leadTime: defaults.start.leadTime ?? atTheTime() },
+        end: toReminderDraft(defaults, previous).end,
+        priority: defaults.priority,
+        tracksOngoingProgress: defaults.tracksOngoingProgress,
+        asksForReschedule: defaults.asksForReschedule,
+        group: defaults.group,
+        snooze: defaults.snooze
+    };
+}
+
+/**
  * The writes that give the note the reminder of `draft`, in order. Only labels that the note owns
  * change, and an edge whose lead time the row can't change (`EdgeReminder.lock`) keeps it.
  */
@@ -232,22 +273,7 @@ export function planReminderWrites(
         return planRemoval(labels, (label) => label.isOwned && !label.isInheritable
             && (isLonghandFlag(label) || LONGHAND_PARAMETERS.includes(label.name)));
     }
-
-    const writes = [
-        ...planEdge(labels, "start", draft.start),
-        ...(hasEnd ? planEdge(labels, "end", draft.end) : []),
-        ...planValue(labels, PRIORITY, draft.priority, readPriority, (priority) => priority),
-        ...planValue(labels, TRACK, draft.tracksOngoingProgress, readFlagValue, writeFlagValue),
-        ...planValue(labels, RESCHEDULE, draft.asksForReschedule, readFlagValue, writeFlagValue)
-    ];
-
-    // The flag comes last, so that the longhand turns on with its parameters already written.
-    const flags = labels.filter(({ name }) => name === FLAG);
-    writes.push(...flags.filter((label) => label.isOwned && isOffFlag(label)).map(toRemoval));
-    if (!flags.some(isLonghandFlag)) {
-        writes.push({ kind: "add", name: FLAG, value: "" });
-    }
-    return writes;
+    return planLonghand(labels, draft, hasEnd, planEdge(labels, "start", draft.start));
 }
 
 /**
@@ -265,21 +291,77 @@ export function planNewEventReminder(
 }
 
 /**
- * The writes that switch the notification of `edge` on or off for every event of a calendar, on
- * the labels that `readCalendarReminderLabels()` reads. Only labels that the calendar owns change,
- * and the caller adds labels as inheritable, so that they reach the events. With both
- * notifications off, the calendar's flags and notice labels go, and its other parameters stay.
+ * The writes that give a note the reminder defaults of `draft`, on the labels that
+ * `readReminderDefaultLabels()` reads. Only labels that the note owns change, and the caller adds
+ * labels as inheritable, so that they reach the children. While the start is off, the note keeps
+ * its lead time for the reminders of children that have a `#reminder` of their own, beside an
+ * `off` while the end is on. With both notifications off, the note's flags and the labels of the
+ * end go, and its other labels stay for those reminders.
  */
-export function planCalendarReminderWrites(
-    labels: ReminderLabel[], edge: ReminderEdge, isOn: boolean
+export function planReminderDefaultWrites(
+    labels: ReminderLabel[], draft: ReminderDefaultsDraft
 ): ReminderLabelWrite[] {
-    const draft = toReminderDraft(readEventReminder(labels, true), null);
-    draft[edge] = { ...draft[edge], isOn };
+    const writes = [
+        ...planValue(labels, GROUP, draft.group.trim(), readGroup, (group) => group),
+        ...planValue(labels, SNOOZE, formatSnooze(draft.snooze), readSnoozeValue, (value) => value)
+    ];
     if (draft.start.isOn || draft.end.isOn) {
-        return planReminderWrites(labels, draft, true);
+        const start = draft.start.isOn
+            ? planEdge(labels, "start", draft.start)
+            : planStartLeadTime(labels, draft.start.leadTime, true);
+        return [ ...writes, ...planLonghand(labels, draft, true, start) ];
     }
-    return planRemoval(labels, (label) => label.isOwned
-        && (isLonghandFlag(label) || isNoticeLabel(label)));
+    return [
+        ...writes,
+        ...planParameters(labels, draft),
+        // The flag goes first, so that the longhand is off before the `off` of the start goes.
+        ...planRemoval(labels, (label) => label.isOwned && isLonghandFlag(label)),
+        ...planStartLeadTime(labels, draft.start.leadTime, false),
+        ...labels.filter((label) => label.isOwned && NOTICE_LABELS.end.includes(label.name))
+            .map(toRemoval)
+    ];
+}
+
+/** The last call of `writeReminderDefaults()`, which the next one waits for. */
+let defaultsWrite: Promise<void> = Promise.resolve();
+
+/**
+ * Gives `note` the reminder defaults that `change()` makes of its current ones, with the
+ * inheritable labels that `planReminderDefaultWrites()` plans. Each call waits for the writes of
+ * the one before it, so that it plans from the labels that they left.
+ */
+export function writeReminderDefaults(
+    note: FNote, change: (current: ReminderDefaultsDraft) => ReminderDefaultsDraft
+) {
+    const write = defaultsWrite.then(async () => {
+        const labels = readReminderDefaultLabels(note);
+        const draft = change(toReminderDefaultsDraft(readReminderDefaults(labels), null));
+        await writeReminderLabels(note, planReminderDefaultWrites(labels, draft), true);
+    }).catch(() => {
+        // `server` shows the error of the failed request, and the controls read the labels again.
+    });
+    defaultsWrite = write;
+    return write;
+}
+
+/** Sends `writes` one after the other, and waits until Froca has them. */
+export async function writeReminderLabels(
+    note: FNote, writes: ReminderLabelWrite[], isInheritable: boolean
+) {
+    for (const write of writes) {
+        if (write.kind === "remove") {
+            await server.remove(`notes/${note.noteId}/attributes/${write.attributeId}`);
+            continue;
+        }
+        await server.put(`notes/${note.noteId}/attribute`, {
+            attributeId: write.kind === "update" ? write.attributeId : undefined,
+            type: "label",
+            name: write.name,
+            value: write.value,
+            isInheritable
+        });
+    }
+    await ws.waitForMaxKnownEntityChangeId();
 }
 
 /** The unit that shows a lead time as a whole number: days, hours, or else minutes. */
@@ -317,6 +399,23 @@ export function getLeadTimeLimit(edge: ReminderEdge, endLeadLimit: number | null
     return edge === "start" ? MAX_LEAD_MINUTES : Math.min(endLeadLimit ?? 0, MAX_LEAD_MINUTES);
 }
 
+/** A note of Froca as the walk reads it. A search note is no parent. */
+export function toWalkNote(note: FNote): WalkNote<FAttribute> {
+    return {
+        noteId: note.noteId,
+        getOwnedAttributes: () => note.getOwnedAttributes(),
+        getParents: () => note.getParentNotes()
+            .filter((parent) => parent.type !== "search")
+            .map((parent) => ({
+                branchId: note.parentToBranch[parent.noteId], note: toWalkNote(parent)
+            })),
+        getTarget: (noteId) => {
+            const target = froca.notes[noteId];
+            return target ? toWalkNote(target) : null;
+        }
+    };
+}
+
 /**
  * The attributes that reach a new child of `parent` made from the template `templateNoteId`, in
  * the order of the walk.
@@ -340,13 +439,12 @@ function walkNewChild(parent: FNote, templateNoteId?: string): WalkAttribute[] {
     return walkAttributes(newNote) ?? [];
 }
 
-/** The labels of the longhand among `attributes`, with whether the note owns each. */
+/** The reminder labels among `attributes`, with whether the note owns each. */
 function toReminderLabels<A extends WalkAttribute>(
     attributes: A[], isOwned: (attribute: A) => boolean
 ): ReminderLabel[] {
     return attributes
-        .filter(({ type, name }) => type === "label"
-            && (name === FLAG || LONGHAND_PARAMETERS.includes(name)))
+        .filter(({ type, name }) => type === "label" && GRANT_LABELS.includes(name))
         .map((attribute) => ({
             attributeId: attribute.attributeId,
             name: attribute.name,
@@ -408,6 +506,29 @@ function readNotices(labels: ReminderLabel[], edge: ReminderEdge) {
     };
 }
 
+/**
+ * The writes that switch the longhand on: `startWrites` for the start, then the end and the
+ * parameters of `draft`, and the flag last.
+ */
+function planLonghand(
+    labels: ReminderLabel[], draft: ReminderDraft, hasEnd: boolean,
+    startWrites: ReminderLabelWrite[]
+): ReminderLabelWrite[] {
+    const writes = [
+        ...startWrites,
+        ...(hasEnd ? planEdge(labels, "end", draft.end) : []),
+        ...planParameters(labels, draft)
+    ];
+
+    // The flag comes last, so that the longhand turns on with its parameters already written.
+    const flags = labels.filter(({ name }) => name === FLAG);
+    writes.push(...flags.filter((label) => label.isOwned && isOffFlag(label)).map(toRemoval));
+    if (!flags.some(isLonghandFlag)) {
+        writes.push({ kind: "add", name: FLAG, value: "" });
+    }
+    return writes;
+}
+
 function planEdge(
     labels: ReminderLabel[], edge: ReminderEdge, draft: EdgeDraft
 ): ReminderLabelWrite[] {
@@ -436,6 +557,33 @@ function planEdge(
 }
 
 /**
+ * The writes of the start of the reminder defaults while it is off. The note keeps its lead time,
+ * which the reminders of children with a `#reminder` of their own take. While `isFlagKept`, an
+ * `off` of the note's own keeps the start off, unless an `off` from another note does.
+ */
+function planStartLeadTime(
+    labels: ReminderLabel[], leadTime: ReminderDuration, isFlagKept: boolean
+): ReminderLabelWrite[] {
+    const { notices, offs, durations, lock } = readNotices(labels, "start");
+    const name = WRITTEN_NOTICE.start;
+    const own = notices.filter(({ isOwned }) => isOwned);
+    const hasOwnOff = own.some(isOffNotice);
+    const keepsOff = isFlagKept && (hasOwnOff || offs.length === 0);
+    const offWrites = keepsOff === hasOwnOff
+        ? []
+        : setOwnValues(own.filter(isOffNotice), name, keepsOff ? [ "off" ] : []);
+
+    // A locked start keeps its lead times, as in `planEdge()`.
+    const leadWrites = lock || isSameDuration(durations[0] ?? atTheTime(), leadTime)
+        ? []
+        : setOwnValues(own.filter((label) => !isOffNotice(label)), name,
+            toNoticeValues("start", leadTime));
+
+    // The `off` comes first, so that the start never reads on while its lead time changes.
+    return [ ...offWrites, ...leadWrites ];
+}
+
+/**
  * The writes that switch the longhand off by removing the labels that `isRemoved()` picks, with
  * `#reminder=off` where an empty `#reminder` still reaches the note.
  */
@@ -455,6 +603,15 @@ function planRemoval(
         ...removed.filter((label) => !isLonghandFlag(label))
     ];
     return [ ...writes, ...flagsFirst.map(toRemoval) ];
+}
+
+/** The writes of the priority, the progress flag and the reschedule request of `draft`. */
+function planParameters(labels: ReminderLabel[], draft: ReminderDraft): ReminderLabelWrite[] {
+    return [
+        ...planValue(labels, PRIORITY, draft.priority, readPriority, (priority) => priority),
+        ...planValue(labels, TRACK, draft.tracksOngoingProgress, readFlagValue, writeFlagValue),
+        ...planValue(labels, RESCHEDULE, draft.asksForReschedule, readFlagValue, writeFlagValue)
+    ];
 }
 
 /**
@@ -503,13 +660,13 @@ function setOwnValues(own: ReminderLabel[], name: string, values: string[]): Rem
 /** The values of the notice labels of one lead time: none for the start itself. */
 function toNoticeValues(edge: ReminderEdge, leadTime: ReminderDuration): string[] {
     if (reminderDurationToMinutes(leadTime) > 0) {
-        return [ formatLeadTime(leadTime) ];
+        return [ formatDuration(leadTime) ];
     }
     return edge === "start" ? [] : [ "on" ];
 }
 
-/** Writes a lead time with the largest units: `5m`, `1h`, `1h30m`, `2d`. */
-function formatLeadTime({ days, minutes }: ReminderDuration) {
+/** Writes a duration with the largest units: `5m`, `1h`, `1h30m`, `2d`. */
+function formatDuration({ days, minutes }: ReminderDuration) {
     const hours = Math.floor(minutes / 60);
     return [
         days > 0 ? `${days}d` : "",
@@ -520,6 +677,30 @@ function formatLeadTime({ days, minutes }: ReminderDuration) {
 
 function readPriority(value: string | undefined): ReminderPriority {
     return (value === undefined ? null : parseReminderPriority(value)) ?? "medium";
+}
+
+/** The group of a `#notificationGroup`: empty for none, as core reads an empty one. */
+function readGroup(value: string | undefined) {
+    return value?.trim() ?? "";
+}
+
+/** The snooze of a `#reminder:snooze`: `null` for an empty value, and here for a wrong one. */
+function readSnooze(value: string | undefined): ReminderDuration | null {
+    return value?.trim() ? parseReminderDuration(value, "snooze") : null;
+}
+
+/**
+ * A `#reminder:snooze` as `planValue()` compares it with a draft: the snooze as the model writes
+ * it, empty for none, and a wrong value as it is, which no draft gives.
+ */
+function readSnoozeValue(value: string | undefined) {
+    const snooze = readSnooze(value);
+    return snooze ? formatDuration(snooze) : value?.trim() ?? "";
+}
+
+/** Writes the snooze of a draft: empty for none, which core reads as no snooze of its own. */
+function formatSnooze(snooze: ReminderDuration | null) {
+    return snooze ? formatDuration(snooze) : "";
 }
 
 /** A flag of the longhand: present with any value but `false`. */
@@ -538,10 +719,6 @@ function isLonghandFlag({ name, value }: ReminderLabel) {
 
 function isOffFlag({ name, value }: ReminderLabel) {
     return name === FLAG && getReminderMode(value) === "off";
-}
-
-function isNoticeLabel({ name }: ReminderLabel) {
-    return NOTICE_LABELS.start.includes(name) || NOTICE_LABELS.end.includes(name);
 }
 
 function isOffNotice({ value }: ReminderLabel) {

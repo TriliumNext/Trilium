@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import froca from "../../../services/froca";
-import { buildNote } from "../../../test/easy-froca";
+import FAttribute from "../../entities/fattribute";
+import type FNote from "../../entities/fnote";
+import froca from "../../services/froca";
+import server from "../../services/server";
+import ws from "../../services/ws";
+import { buildNote } from "../../test/easy-froca";
 import {
     type EdgeDraft,
     fromLeadTimeAmount,
@@ -9,18 +13,21 @@ import {
     getLeadTimeLimit,
     getLeadTimeUnit,
     MAX_LEAD_MINUTES,
-    planCalendarReminderWrites,
     planNewEventReminder,
+    planReminderDefaultWrites,
     planReminderWrites,
-    readCalendarReminderLabels,
-    readEndLeadLimit,
     readEventReminder,
     readNewEventReminderLabels,
+    readReminderDefaultLabels,
+    readReminderDefaults,
     readReminderLabels,
+    type ReminderDefaultsDraft,
     type ReminderDraft,
     type ReminderLabel,
     toLeadTimeAmount,
-    toReminderDraft
+    toReminderDefaultsDraft,
+    toReminderDraft,
+    writeReminderDefaults
 } from "./reminder_model";
 
 const START = "reminder:notifyBeforeStart";
@@ -359,15 +366,8 @@ describe("the labels of a note", () => {
     });
 
     it("give the longest lead time of the end, or none for an event without an end", () => {
-        expect(readEndLeadLimit(buildNote({
-            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:30"
-        }))).toBe(90);
-        expect(readEndLeadLimit(buildNote({
-            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18"
-        }))).toBe(2 * 1440);
-        expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
-            .toBeNull();
-
+        expect(getEndLeadLimit({ startDate: "2027-03-16", startTime: "09:00", endTime: "10:30" }))
+            .toBe(90);
         expect(getEndLeadLimit({ startDate: "2027-03-16", startTime: "23:00", endTime: "01:00" }))
             .toBe(120);
         expect(getEndLeadLimit({ startDate: "2027-03-16", endDate: null, endTime: null }))
@@ -425,56 +425,89 @@ describe("the reminder of a new event", () => {
         });
 });
 
-describe("the reminder of every event of a calendar", () => {
-    it("reads the labels that reach a new event, the calendar's inheritable ones as owned", () => {
+describe("the reminder defaults of a note", () => {
+    it("are the labels that reach a new child, the note's inheritable ones as owned", () => {
         const planner = buildNote({
             title: "Planner",
             "#reminder:priority(inheritable)": "high",
+            "#notificationGroup(inheritable)": "Work",
             children: [ {
                 title: "Calendar",
                 "#reminder(inheritable)": "",
                 "#reminder:notifyBeforeEnd": "on",
-                "#reminder:notifyBeforeStart(inheritable)": "1d"
+                "#reminder:notifyBeforeStart(inheritable)": "1d",
+                "#reminder:snooze(inheritable)": "90m"
             } ]
         });
         const calendar = froca.notes[planner.getChildNoteIds()[0] ?? ""];
         if (!calendar) throw new Error("expected the calendar to be built");
 
-        expect(readCalendarReminderLabels(calendar)
-            .map(({ name, value, isOwned }) => [ name, value, isOwned ])).toEqual([
+        const labels = readReminderDefaultLabels(calendar);
+        expect(labels.map(({ name, value, isOwned }) => [ name, value, isOwned ])).toEqual([
             [ "reminder", "", true ],
             [ START, "1d", true ],
-            [ "reminder:priority", "high", false ]
+            [ "reminder:snooze", "90m", true ],
+            [ "reminder:priority", "high", false ],
+            [ "notificationGroup", "Work", false ]
         ]);
+        expect(readReminderDefaults(labels)).toMatchObject({
+            start: { isOn: true, leadTime: { days: 1, minutes: 0 } },
+            end: { isOn: false },
+            priority: "high",
+            group: "Work",
+            snooze: minutes(90)
+        });
     });
 
-    it("switches one notification with the labels that the event popup writes", () => {
-        expect(planCalendar([], "start", true))
+    it("read the first snooze and group, an empty or a wrong snooze as none", () => {
+        const read = (...labels: ReminderLabel[]) => readReminderDefaults(labels);
+        expect(read(calendarOwn("reminder:snooze", "")).snooze).toBeNull();
+        expect(read(calendarOwn("reminder:snooze", "soon"), inherited("reminder:snooze", "1h"))
+            .snooze).toBeNull();
+        expect(read(calendarOwn("notificationGroup", " "), inherited("notificationGroup", "Home"))
+            .group).toBe("");
+    });
+
+    it("show the start as the labels give it, and remember the lead time of the end", () => {
+        const previous = defaultsDraft({
+            start: on(15), end: on(30), priority: "low", group: "Old"
+        });
+        const shown = toReminderDefaultsDraft(
+            readReminderDefaults([ calendarOwn("reminder:priority", "high") ]), previous);
+        expect(shown).toEqual(defaultsDraft({
+            end: { isOn: false, leadTime: minutes(30) }, priority: "high"
+        }));
+        expect(toReminderDefaultsDraft(readReminderDefaults([ calendarOwn(START, "1h") ]), previous)
+            .start).toEqual({ isOn: false, leadTime: minutes(60) });
+    });
+
+    it("switch one notification with the labels that the event popup writes", () => {
+        expect(planSwitch([], "start", true))
             .toEqual([ { kind: "add", name: "reminder", value: "" } ]);
-        expect(planCalendar([], "end", true)).toEqual([
+        expect(planSwitch([], "end", true)).toEqual([
             { kind: "add", name: START, value: "off" },
             { kind: "add", name: END, value: "on" },
             { kind: "add", name: "reminder", value: "" }
         ]);
 
         const start = [ calendarOwn("reminder") ];
-        expect(planCalendar(start, "end", true))
+        expect(planSwitch(start, "end", true))
             .toEqual([ { kind: "add", name: END, value: "on" } ]);
-        expect(planCalendar(start, "start", true)).toEqual([]);
+        expect(planSwitch(start, "start", true)).toEqual([]);
 
         const both = [ calendarOwn("reminder"), calendarOwn(END, "on") ];
-        expect(planCalendar(both, "start", false))
+        expect(planSwitch(both, "start", false))
             .toEqual([ { kind: "add", name: START, value: "off" } ]);
 
         const endOnly = [
             calendarOwn("reminder"), calendarOwn(START, "off", "a"), calendarOwn(END, "on")
         ];
-        expect(planCalendar(endOnly, "start", true))
+        expect(planSwitch(endOnly, "start", true))
             .toEqual([ { kind: "remove", attributeId: "a" } ]);
     });
 
-    it("removes the flag and the notice labels once both are off, and keeps the others", () => {
-        expect(planCalendar([
+    it("drop the flag, the offs and the end's labels once both are off, and keep the rest", () => {
+        expect(planSwitch([
             calendarOwn(START, "off", "s"), calendarOwn("reminder:priority", "high"),
             calendarOwn("reminder", "", "f"), calendarOwn(END, "on", "e")
         ], "end", false)).toEqual([
@@ -484,14 +517,170 @@ describe("the reminder of every event of a calendar", () => {
         ]);
 
         // A flag from an ancestor of the calendar would still reach the events.
-        const fromAncestor = [ inherited("reminder"), calendarOwn(START, "15m", "l") ];
-        expect(planCalendar(fromAncestor, "start", false)).toEqual([
-            { kind: "add", name: "reminder", value: "off" },
-            { kind: "remove", attributeId: "l" }
-        ]);
+        const fromAncestor = [ inherited("reminder"), calendarOwn(START, "15m") ];
+        expect(planSwitch(fromAncestor, "start", false))
+            .toEqual([ { kind: "add", name: "reminder", value: "off" } ]);
         const offHere = [ inherited("reminder"), calendarOwn("reminder", "off", "o") ];
-        expect(planCalendar(offHere, "start", true))
+        expect(planSwitch(offHere, "start", true))
             .toEqual([ { kind: "remove", attributeId: "o" } ]);
+    });
+
+    it("keep the start's lead time while it is off, beside an off while the end is on", () => {
+        // With both off, the lead time stays as written, for the events with their own reminder.
+        expect(planDefaults([], { start: offAt(60) }))
+            .toEqual([ { kind: "add", name: START, value: "1h" } ]);
+        expect(planSwitch([ calendarOwn("reminder", "", "f"), calendarOwn(START, "1d") ],
+            "start", false)).toEqual([ { kind: "remove", attributeId: "f" } ]);
+        expect(planDefaults([ calendarOwn(START, "60m") ], { priority: "high" }))
+            .toEqual([ { kind: "add", name: "reminder:priority", value: "high" } ]);
+
+        // The off comes before a new lead time, and goes once the start is on again.
+        const both = [
+            calendarOwn("reminder"), calendarOwn(START, "1d", "b"), calendarOwn(END, "on")
+        ];
+        expect(planSwitch(both, "start", false))
+            .toEqual([ { kind: "add", name: START, value: "off" } ]);
+        expect(planDefaults(both, { start: offAt(15) })).toEqual([
+            { kind: "add", name: START, value: "off" },
+            { kind: "update", attributeId: "b", name: START, value: "15m" }
+        ]);
+        const endOnly = [
+            calendarOwn("reminder"), calendarOwn(START, "1d", "l"), calendarOwn(START, "off", "o"),
+            calendarOwn(END, "on")
+        ];
+        expect(planDefaults(endOnly, { start: offAt(15) }))
+            .toEqual([ { kind: "update", attributeId: "l", name: START, value: "15m" } ]);
+        expect(planDefaults(endOnly, { start: offAt(0) }))
+            .toEqual([ { kind: "remove", attributeId: "l" } ]);
+        expect(planSwitch(endOnly, "start", true))
+            .toEqual([ { kind: "remove", attributeId: "o" } ]);
+        expect(planDefaults(
+            [ calendarOwn("reminder"), calendarOwn(START, "off"), calendarOwn(END, "on") ],
+            { start: offAt(5) }
+        )).toEqual([ { kind: "add", name: START, value: "5m" } ]);
+
+        // A parent's lead time stays the only one, and a parent's off needs none of the note's own.
+        const locked = [
+            calendarOwn("reminder"), inherited(START, "1d"), calendarOwn(START, "off"),
+            calendarOwn(END, "on")
+        ];
+        expect(planDefaults(locked, { start: offAt(15) })).toEqual([]);
+        const offAbove = [
+            calendarOwn("reminder"), inherited(START, "off"), calendarOwn(END, "on")
+        ];
+        expect(planDefaults(offAbove, { start: offAt(0) })).toEqual([]);
+    });
+
+    it("write a lead time, and the other values also while both notifications are off", () => {
+        const start = [ calendarOwn("reminder"), calendarOwn(START, "15m", "l") ];
+        expect(planDefaults(start, { start: on(30) }))
+            .toEqual([ { kind: "update", attributeId: "l", name: START, value: "30m" } ]);
+
+        expect(planDefaults([], {
+            priority: "high", tracksOngoingProgress: true, group: " Work ", snooze: minutes(90)
+        })).toEqual([
+            { kind: "add", name: "notificationGroup", value: "Work" },
+            { kind: "add", name: "reminder:snooze", value: "1h30m" },
+            { kind: "add", name: "reminder:priority", value: "high" },
+            { kind: "add", name: "reminder:trackOngoingProgress", value: "" }
+        ]);
+    });
+
+    it("remove the note's own group and snooze, and write empty ones over a parent's", () => {
+        const ownValues = [
+            calendarOwn("notificationGroup", "Work", "g"),
+            calendarOwn("reminder:snooze", "30m", "s")
+        ];
+        expect(planDefaults(ownValues, { group: "", snooze: null })).toEqual([
+            { kind: "remove", attributeId: "g" },
+            { kind: "remove", attributeId: "s" }
+        ]);
+
+        const fromParent = [
+            inherited("notificationGroup", "Home"), inherited("reminder:snooze", "1h")
+        ];
+        expect(planDefaults(fromParent, { group: "", snooze: null })).toEqual([
+            { kind: "add", name: "notificationGroup", value: "" },
+            { kind: "add", name: "reminder:snooze", value: "" }
+        ]);
+
+        // A snooze that reads the same stays, and a wrong one is replaced.
+        expect(planDefaults([ calendarOwn("reminder:snooze", "90m") ], { snooze: minutes(90) }))
+            .toEqual([]);
+        expect(planDefaults([ calendarOwn("reminder:snooze", "soon", "w") ], { snooze: null }))
+            .toEqual([ { kind: "remove", attributeId: "w" } ]);
+    });
+});
+
+describe("writeReminderDefaults", () => {
+    /**
+     * Makes `server.put` store each label on `note` in Froca, as the server and the sync would,
+     * the first one once `firstRequest()` settles.
+     */
+    function storeLabels(note: FNote, firstRequest: () => Promise<void>) {
+        const sent: unknown[][] = [];
+        const put = vi.spyOn(server, "put").mockImplementation((async (
+            _url: string, data?: object
+        ) => {
+            const { name, value, isInheritable } = data as {
+                name: string; value: string; isInheritable: boolean
+            };
+            sent.push([ name, value, isInheritable ]);
+            if (sent.length === 1) {
+                await firstRequest();
+            }
+            const attributeId = `${note.noteId}stored${sent.length}`;
+            froca.attributes[attributeId] = new FAttribute(froca, {
+                attributeId, noteId: note.noteId, type: "label", name, value,
+                position: sent.length, isInheritable
+            });
+            note.attributes.push(attributeId);
+        }) as typeof server.put);
+        return { sent, put };
+    }
+
+    const switchOn = (edge: "start" | "end") => (current: ReminderDefaultsDraft) => {
+        const changed = { ...current };
+        changed[edge] = { ...current[edge], isOn: true };
+        return changed;
+    };
+
+    it("adds inheritable labels, each call planned from what the one before left", async () => {
+        const calendar = buildNote({ title: "Birthdays" });
+        let release = () => {};
+        const { sent, put } = storeLabels(calendar, () => new Promise((resolve) => {
+            release = resolve;
+        }));
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+
+        const first = writeReminderDefaults(calendar, switchOn("start"));
+        const second = writeReminderDefaults(calendar, switchOn("end"));
+        await vi.waitFor(() => expect(sent).toHaveLength(1));
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(sent).toHaveLength(1);
+
+        release();
+        await Promise.all([ first, second ]);
+        expect(sent).toEqual([
+            [ "reminder", "", true ],
+            [ "reminder:notifyBeforeEnd", "on", true ]
+        ]);
+        expect(wait).toHaveBeenCalledTimes(2);
+        put.mockRestore();
+        wait.mockRestore();
+    });
+
+    it("goes on with the next call after a request fails", async () => {
+        const calendar = buildNote({ title: "Holidays" });
+        const { sent, put } = storeLabels(calendar, () => Promise.reject(new Error("offline")));
+        const wait = vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+
+        await expect(writeReminderDefaults(calendar, switchOn("start"))).resolves.toBeUndefined();
+        await writeReminderDefaults(calendar, switchOn("start"));
+        expect(sent).toEqual([ [ "reminder", "", true ], [ "reminder", "", true ] ]);
+        expect(calendar.getOwnedLabels("reminder")).toHaveLength(1);
+        put.mockRestore();
+        wait.mockRestore();
     });
 });
 
@@ -522,6 +711,11 @@ function on(count: number): EdgeDraft {
     return { isOn: true, leadTime: minutes(count) };
 }
 
+/** An edge that is off, with a lead time of `count` minutes. */
+function offAt(count: number): EdgeDraft {
+    return { isOn: false, leadTime: minutes(count) };
+}
+
 /** A draft with everything off, at the time itself, and at the default priority. */
 function draft(changes: Partial<ReminderDraft>): ReminderDraft {
     return {
@@ -534,10 +728,24 @@ function draft(changes: Partial<ReminderDraft>): ReminderDraft {
     };
 }
 
+/** A draft of defaults with everything off, as `draft()`, without a group or a snooze. */
+function defaultsDraft(changes: Partial<ReminderDefaultsDraft>): ReminderDefaultsDraft {
+    return { ...draft({}), group: "", snooze: null, ...changes };
+}
+
 function plan(labels: ReminderLabel[], changes: Partial<ReminderDraft>, hasEnd = true) {
     return planReminderWrites(labels, draft(changes), hasEnd);
 }
 
-function planCalendar(labels: ReminderLabel[], edge: "start" | "end", isOn: boolean) {
-    return planCalendarReminderWrites(labels, edge, isOn);
+/** The writes of the defaults that `labels` give, with `changes` made to them. */
+function planDefaults(labels: ReminderLabel[], changes: Partial<ReminderDefaultsDraft>) {
+    const current = toReminderDefaultsDraft(readReminderDefaults(labels), null);
+    return planReminderDefaultWrites(labels, { ...current, ...changes });
+}
+
+/** The writes that switch one notification of the defaults on or off, as the dropdown does. */
+function planSwitch(labels: ReminderLabel[], edge: "start" | "end", isOn: boolean) {
+    const current = toReminderDefaultsDraft(readReminderDefaults(labels), null);
+    current[edge] = { ...current[edge], isOn };
+    return planReminderDefaultWrites(labels, current);
 }

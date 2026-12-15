@@ -46,12 +46,12 @@ import { ParentComponent } from "../../react/react_utils";
 import { offeredTemplateIds, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ViewModeProps } from "../interface";
 import type { PromotedAttributeSetting } from "../promoted_attributes";
+import type { ReminderDraft } from "../reminder_model";
 import {
     type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, moveOccurrence, newEvent
 } from "./api";
 import Calendar from "./calendar";
 import { openCalendarContextMenu } from "./context_menu";
-import type { ReminderDraft } from "./reminder_model";
 import { CalendarSelection, EventDraft, occurrenceKey, selectionMatch } from "./selection";
 import {
     buildEvents, buildEventsForCalendar, buildOccurrenceTitle, routineEventDisplay

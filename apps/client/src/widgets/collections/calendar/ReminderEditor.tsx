@@ -3,46 +3,40 @@ import "./ReminderEditor.css";
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     formatReminderDuration,
-    type ReminderDuration,
-    reminderDurationToMinutes
+    type ReminderDuration
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import type { ReminderPriority } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import Dropdown from "../../react/Dropdown";
 import { FormListHeader, FormListItem, FormListToggleableItem } from "../../react/FormList";
-import FormSelect from "../../react/FormSelect";
-import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
-import { writeEventReminder } from "./api";
-import { EventRow } from "./EventField";
+import {
+    CUSTOM_KEY, CustomDuration, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    useIsCustom
+} from "../../react/ReminderFields";
 import {
     type EdgeDraft,
     type EdgeReminder,
     type EventDateValues,
     type EventReminder,
-    fromLeadTimeAmount,
     getEndLeadLimit,
     getLeadTimeLimit,
-    getLeadTimeUnit,
-    LEAD_TIME_PRESETS,
-    type LeadTimeUnit,
-    readEndLeadLimit,
     readEventReminder,
     readNewEventReminderLabels,
     readReminderLabels,
     type ReminderDraft,
-    toLeadTimeAmount,
-    toReminderDraft,
-    UNIT_MINUTES
-} from "./reminder_model";
+    toReminderDraft
+} from "../reminder_model";
+import { writeEventReminder } from "./api";
+import { EventRow } from "./EventField";
+import { readEndLeadLimit } from "./utils";
 
 /**
  * The reminder row of the event popup: a notification at the start and one at the end, each with
@@ -204,17 +198,17 @@ function ReminderMenu({ draft, onChange }: ReminderMenuProps) {
         >
             <FormListToggleableItem
                 icon="bx bx-timer"
-                title={t("calendar.reminders.track_progress")}
+                title={t("reminders.track_progress")}
                 currentValue={draft.tracksOngoingProgress}
                 onChange={(tracksOngoingProgress) => onChange({ ...draft, tracksOngoingProgress })}
             />
             <FormListToggleableItem
                 icon="bx bx-calendar"
-                title={t("calendar.reminders.request_reschedule")}
+                title={t("reminders.request_reschedule")}
                 currentValue={draft.asksForReschedule}
                 onChange={(asksForReschedule) => onChange({ ...draft, asksForReschedule })}
             />
-            <FormListHeader text={t("calendar.reminders.priority")} />
+            <FormListHeader text={t("reminders.priority")} />
             {PRIORITIES.map((priority) => (
                 <FormListItem
                     key={priority}
@@ -250,16 +244,7 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
     const isBlocked = !draft.isOn && reminder.blocker !== null;
     const isLeadTimeDisabled = !draft.isOn || reminder.lock !== null;
     const hint = getEdgeHint(reminder, isBlocked);
-
-    const key = formatReminderDuration(draft.leadTime);
-    const isPreset = key === AT_THE_TIME_KEY || PRESET_KEYS.has(key);
-    const [ isCustom, setIsCustom ] = useState(!isPreset);
-    // A lead time that no preset matches can only show as a custom one.
-    useEffect(() => {
-        if (!isPreset) {
-            setIsCustom(true);
-        }
-    }, [ isPreset ]);
+    const [ isCustom, setIsCustom ] = useIsCustom(isPresetLeadTime(draft.leadTime));
 
     const setLeadTime = (leadTime: ReminderDuration) => onChange({ ...draft, leadTime });
 
@@ -278,7 +263,7 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
                 <label for={toggleId}>{EDGE_TITLES[edge]()}</label>
                 <LeadTimeSelect
                     edge={edge}
-                    chosenKey={isCustom ? CUSTOM_KEY : key}
+                    chosenKey={isCustom ? CUSTOM_KEY : formatReminderDuration(draft.leadTime)}
                     lock={reminder.lock}
                     isDisabled={isLeadTimeDisabled}
                     limit={limit}
@@ -295,145 +280,16 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
                     className={clsx("calendar-event-reminder-custom", isBlocked && "is-disabled")}
                     title={hint}
                 >
-                    <label for={amountId}>{t("calendar.reminders.remind_before")}</label>
-                    <CustomLeadTime
+                    <label for={amountId}>{t("reminders.remind_before")}</label>
+                    <CustomDuration
                         amountId={amountId}
-                        leadTime={draft.leadTime}
+                        duration={draft.leadTime}
                         isDisabled={isLeadTimeDisabled}
                         limit={limit}
                         onChange={setLeadTime}
                     />
                 </div>
             )}
-        </>
-    );
-}
-
-interface LeadTimeSelectProps {
-    edge: ReminderEdge;
-    /** The chosen item: a lead time as `formatReminderDuration()` writes it, or `custom`. */
-    chosenKey: string;
-    lock: EdgeReminder["lock"];
-    isDisabled: boolean;
-    /** The longest lead time, in minutes. A longer preset is disabled. */
-    limit: number;
-    onCustom(): void;
-    onChange(leadTime: ReminderDuration): void;
-}
-
-interface LeadTimeChoice {
-    key: string;
-    title: string;
-    isDisabled?: boolean;
-}
-
-/** The list of the times of a notification: the time itself, the preset lead times and _Custom_. */
-function LeadTimeSelect({
-    edge, chosenKey, lock, isDisabled, limit, onCustom, onChange
-}: LeadTimeSelectProps) {
-    const choices: LeadTimeChoice[] = [
-        { key: AT_THE_TIME_KEY, title: AT_THE_TIME_TITLES[edge]() },
-        ...LEAD_TIME_PRESETS.map((preset) => ({
-            key: formatReminderDuration(preset),
-            title: describeLeadTime(preset),
-            isDisabled: reminderDurationToMinutes(preset) > limit
-        })),
-        { key: CUSTOM_KEY, title: t("calendar.reminders.custom") }
-    ];
-    let current = chosenKey;
-    if (lock === "several") {
-        choices.push({ key: SEVERAL_KEY, title: t("calendar.reminders.several") });
-        current = SEVERAL_KEY;
-    }
-
-    const onPick = (picked: string) => {
-        if (picked === CUSTOM_KEY) {
-            onCustom();
-            return;
-        }
-        const preset = [ AT_THE_TIME, ...LEAD_TIME_PRESETS ]
-            .find((candidate) => formatReminderDuration(candidate) === picked);
-        if (preset) {
-            onChange(preset);
-        }
-    };
-
-    return (
-        <FormSelect
-            values={choices}
-            keyProperty="key"
-            titleProperty="title"
-            disabledProperty="isDisabled"
-            currentValue={current}
-            disabled={isDisabled}
-            aria-label={LEAD_TIME_TITLES[edge]()}
-            onChange={onPick}
-        />
-    );
-}
-
-interface CustomLeadTimeProps {
-    /** The ID of the number, which the label of the row names. */
-    amountId: string;
-    leadTime: ReminderDuration;
-    isDisabled: boolean;
-    /** The longest lead time, in minutes. */
-    limit: number;
-    onChange(leadTime: ReminderDuration): void;
-}
-
-/** A custom lead time: a number and its unit. A number over the limit is lowered to it. */
-function CustomLeadTime({ amountId, leadTime, isDisabled, limit, onChange }: CustomLeadTimeProps) {
-    const [ chosenUnit, setChosenUnit ] = useState(() => getLeadTimeUnit(leadTime));
-    // A lead time that is not a whole number of the chosen unit shows in a unit of its own.
-    const unit = toLeadTimeAmount(leadTime, chosenUnit) === null
-        ? getLeadTimeUnit(leadTime)
-        : chosenUnit;
-    const amount = toLeadTimeAmount(leadTime, unit) ?? 0;
-    const getMaxAmount = (candidate: LeadTimeUnit) => Math.floor(limit / UNIT_MINUTES[candidate]);
-
-    const commit = (nextAmount: number, nextUnit: LeadTimeUnit) => {
-        setChosenUnit(nextUnit);
-        const bounded = Math.min(Math.max(nextAmount, 0), getMaxAmount(nextUnit));
-        onChange(fromLeadTimeAmount(bounded, nextUnit));
-    };
-
-    return (
-        <>
-            <FormTextBox
-                id={amountId}
-                className="calendar-event-reminder-amount"
-                type="number"
-                min={0}
-                max={getMaxAmount(unit)}
-                currentValue={String(amount)}
-                disabled={isDisabled}
-                onBlur={(value) => {
-                    const parsed = parseInt(value, 10);
-                    if (Number.isFinite(parsed)) {
-                        commit(parsed, unit);
-                    }
-                }}
-            />
-            <FormSelect
-                values={UNITS.map((candidate) => ({
-                    key: candidate,
-                    title: UNIT_TITLES[candidate](),
-                    isDisabled: getMaxAmount(candidate) < 1
-                }))}
-                keyProperty="key"
-                titleProperty="title"
-                disabledProperty="isDisabled"
-                currentValue={unit}
-                disabled={isDisabled}
-                aria-label={t("calendar.reminders.custom_unit")}
-                onChange={(picked) => {
-                    const nextUnit = UNITS.find((candidate) => candidate === picked);
-                    if (nextUnit) {
-                        commit(amount, nextUnit);
-                    }
-                }}
-            />
         </>
     );
 }
@@ -451,48 +307,7 @@ function getEdgeHint(reminder: EdgeReminder, isBlocked: boolean) {
     return reminder.lock === "inherited" ? t("calendar.reminders.inherited_hint") : undefined;
 }
 
-/** The name of a preset lead time in the list, such as "15 min before". */
-function describeLeadTime({ days, minutes }: ReminderDuration) {
-    if (days > 0) {
-        return t("calendar.reminders.days_before", { count: days });
-    }
-    if (minutes % 60 === 0) {
-        return t("calendar.reminders.hours_before", { count: minutes / 60 });
-    }
-    return t("calendar.reminders.minutes_before", { count: minutes });
-}
-
-const AT_THE_TIME: ReminderDuration = { days: 0, minutes: 0 };
-const AT_THE_TIME_KEY = formatReminderDuration(AT_THE_TIME);
-const PRESET_KEYS = new Set(LEAD_TIME_PRESETS.map(formatReminderDuration));
-const CUSTOM_KEY = "custom";
-const SEVERAL_KEY = "several";
-const UNITS: LeadTimeUnit[] = [ "m", "h", "d" ];
-const PRIORITIES: ReminderPriority[] = [ "high", "medium", "low" ];
-
 const EDGE_TITLES: Record<ReminderEdge, () => string> = {
     start: () => t("calendar.reminders.remind"),
     end: () => t("calendar.reminders.remind_at_end")
-};
-
-const AT_THE_TIME_TITLES: Record<ReminderEdge, () => string> = {
-    start: () => t("calendar.reminders.at_start"),
-    end: () => t("calendar.reminders.at_end")
-};
-
-const LEAD_TIME_TITLES: Record<ReminderEdge, () => string> = {
-    start: () => t("calendar.reminders.start_lead_time"),
-    end: () => t("calendar.reminders.end_lead_time")
-};
-
-const UNIT_TITLES: Record<LeadTimeUnit, () => string> = {
-    m: () => t("calendar.reminders.unit_minutes"),
-    h: () => t("calendar.reminders.unit_hours"),
-    d: () => t("calendar.reminders.unit_days")
-};
-
-const PRIORITY_TITLES: Record<ReminderPriority, () => string> = {
-    high: () => t("calendar.reminders.priority_high"),
-    medium: () => t("calendar.reminders.priority_medium"),
-    low: () => t("calendar.reminders.priority_low")
 };

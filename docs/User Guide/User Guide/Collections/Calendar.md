@@ -102,7 +102,7 @@ In the <a class="reference-link" href="Collection%20Properties.md">Collection P
 *   Set the slot label interval (how often time labels appear on the axis in day/week view).
 *   Be reminded of the start or the end of every event, under _Remind for_ (see [Reminders](#reminders)).
 
-The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it), except for the reminders, which have a _Remind for_ section of their own. The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
+The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it), except for the reminders, which are in its _Reminder defaults_ section (see [Reminders](#reminders)). The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
 
 ### Event templates
 
@@ -330,7 +330,15 @@ The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the l
 
 The popup writes these settings as `#reminder` labels of the event's note. Turning off both _Remind_ and _Remind at end_ removes those labels. The popup of a new event has the same row, and writes its settings when the event is created.
 
-To be reminded of every event of a calendar, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of an event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder`, `#reminder:notifyBeforeStart` and `#reminder:notifyBeforeEnd` labels of the calendar note. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
+To be reminded of every event of a calendar, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of an event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder` and `#reminder:notifyBeforeEnd` labels of the calendar note. A time in `#reminder:notifyBeforeStart` stays, for the events that turn on their own reminder. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
+
+In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the _Reminder defaults_ section has the same switches, named _Remind at the start of an event_ and _Remind at the end of an event_. _Notify_ below a switch sets the time of its notifications, with the same choices as in the popup. For a custom time, select _Custom_ and enter the number and the unit after the list. The _Notify_ of the start stays while its switch is off, and then sets the time for the events that turn on their own reminder in their popup. The _Notify_ of the end shows only while its switch is on. The section also sets the other settings for all the events:
+
+*   _Notification title prefix_: the text before the title of each notification, such as _Birthday_ in _Birthday: John Smith_. It is stored in the `#notificationGroup` label.
+*   _Priority_, _Track ongoing progress_ and _Request reschedule_: the same settings as in the popup.
+*   _Snooze duration_: the duration that the _Snooze_ button suggests. _Default_ uses the _Default snooze_ from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Notifications_.
+
+These settings are written as inheritable labels of the calendar note. Turning off both switches keeps the other settings and the time of the start, so they still apply to an event that turns on its own reminder in its popup. An event that also has a time of its own is notified at both times.
 
 An event can still turn off its own notifications in its popup. However, the popup can't change a time that the calendar note sets, or a notification that has several times. Change those in the attributes of the notes. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 

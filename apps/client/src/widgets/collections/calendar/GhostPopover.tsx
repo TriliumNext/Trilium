@@ -13,9 +13,9 @@ import FormTextBox from "../../react/FormTextBox";
 import Modal from "../../react/Modal";
 import Popover from "../../react/Popover";
 import TemplateDropdown, { type TemplateChoice } from "../../react/TemplateDropdown";
+import type { ReminderDraft } from "../reminder_model";
 import { EventDatesFields } from "./EventDatesEditor";
 import { EventRow } from "./EventField";
-import type { ReminderDraft } from "./reminder_model";
 import { NewEventReminderEditor } from "./ReminderEditor";
 import { AnchorPoint, EventDraft, narrowAnchorRect, normalizeEventDates } from "./selection";
 
