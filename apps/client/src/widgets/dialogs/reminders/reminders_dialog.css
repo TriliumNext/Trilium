@@ -4,4 +4,10 @@
         align-items: center;
         gap: 4px;
     }
+
+    .reminders-dialog-back {
+        display: flex;
+        align-items: center;
+        height: 0;
+    }
 }

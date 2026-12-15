@@ -17,21 +17,28 @@
         }
     }
 
+    .reminder-list-text {
+        display: grid;
+        flex: 1;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 2px 10px;
+        min-width: 0;
+    }
+
     .reminder-list-icon {
-        flex: none;
+        grid-area: 1 / 1;
         color: var(--reminder-list-secondary-text-color);
         font-size: 1.3em;
     }
 
-    .reminder-list-text {
-        display: flex;
-        flex: 1;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
+    .reminder-list-when,
+    .reminder-list-repeats,
+    .reminder-list-description {
+        grid-column: 2;
     }
 
-    .reminder-list-line {
+    .reminder-list-when {
         display: flex;
         flex-wrap: wrap;
         align-items: center;
@@ -39,16 +46,16 @@
         min-width: 0;
     }
 
+    .reminder-list-repeats,
     .reminder-list-description {
-        min-width: 0;
+        color: var(--reminder-list-secondary-text-color);
+        font-size: 0.9em;
+    }
+
+    .reminder-list-description {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-    }
-
-    .reminder-list-dates {
-        color: var(--reminder-list-secondary-text-color);
-        font-size: 0.9em;
     }
 
     .ext-badge {

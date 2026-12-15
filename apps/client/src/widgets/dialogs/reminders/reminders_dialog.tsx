@@ -184,7 +184,11 @@ export default function RemindersDialog() {
     );
 }
 
-/** The title of the view, with a button back to the list for a form that the list opened. */
+/**
+ * The title of the view, with a button back to the list for a form that the list opened. The
+ * button is taller than the title, so it stands in a box of no height, which keeps the header as
+ * tall as in the list.
+ */
 function DialogTitle({ form, onBack }: { form: FormState | null; onBack(): void }) {
     let title = t("reminder_dialog.title");
     if (form) {
@@ -194,11 +198,13 @@ function DialogTitle({ form, onBack }: { form: FormState | null; onBack(): void 
     return (
         <h5 className="modal-title reminders-dialog-title">
             {form?.isFromList && (
-                <ActionButton
-                    icon="bx bx-left-arrow-alt"
-                    text={t("reminder_dialog.back")}
-                    onClick={onBack}
-                />
+                <span className="reminders-dialog-back">
+                    <ActionButton
+                        icon="bx bx-left-arrow-alt"
+                        text={t("reminder_dialog.back")}
+                        onClick={onBack}
+                    />
+                </span>
             )}
             {title}
         </h5>

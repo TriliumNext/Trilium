@@ -67,7 +67,7 @@ Form controls:
 - `IconPicker` — boxicons picker.
 - `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
-- `FieldCaption` (in `FormGroup.tsx`) — a small caption above one field of a group whose label does not name it, such as the second field of a pair; it names the field through `htmlFor`.
+- `FieldCaption` (in `FormGroup.tsx`) — a caption above one field of a group whose label does not name it, such as the second field of a pair, with the look of that label; it names the field through `htmlFor`.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 
 Buttons and links:

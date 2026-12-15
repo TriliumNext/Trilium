@@ -78,57 +78,46 @@ interface ReminderRowProps {
 }
 
 /**
- * A reminder: its icon, its description over its dates, and its Edit and Delete buttons. Without a
- * description, the dates and the badges are on one line.
+ * A reminder: its icon, then its dates with the badges, its repetition and its description, each on
+ * a line, and its Edit and Delete buttons. The icon stands in the grid of the lines, so that it is
+ * centered on the first. A label that does not read shows its value in place of the dates.
  */
 function ReminderRow({ item, answer, now, isBusy, onEdit, onDelete }: ReminderRowProps) {
     const { draft } = item;
     const isOff = !!draft && isDraftOff(draft);
     const facts = draft ? readOccurrenceFacts(draft, item.exceptions, now) : null;
-    const description = draft ? draft.description.trim() : item.value;
-    const badges = (
-        <>
-            {!draft && (
-                <Badge
-                    outline
-                    className="reminder-badge-invalid"
-                    text={t("reminder_dialog.invalid")}
-                    tooltip={t("reminder_dialog.invalid_hint")}
-                />
-            )}
-            {facts?.isExpired && (
-                <Badge
-                    outline
-                    className="reminder-badge-expired"
-                    text={t("reminder_dialog.expired")}
-                />
-            )}
-            {answer && <AnswerBadge answer={answer} />}
-        </>
-    );
+    const { dates, repetition } = describeWhen(item, facts?.next ?? null);
+    const description = draft?.description.trim();
 
     return (
         <CardSection className={clsx("reminder-list-item", isOff && "is-off")}>
-            <Icon
-                className="reminder-list-icon"
-                icon={getItemIcon(item, isOff)}
-                title={isOff ? t("reminder_dialog.notifications_off") : undefined}
-            />
             <div className="reminder-list-text">
-                {description && (
-                    <div className="reminder-list-line">
-                        <span className="reminder-list-description">{description}</span>
-                        {badges}
-                    </div>
-                )}
-                {draft && (
-                    <div className="reminder-list-line reminder-list-when">
-                        <span className="reminder-list-dates">
-                            {describeWhen(item, facts?.next ?? null)}
-                        </span>
-                        {!description && badges}
-                    </div>
-                )}
+                <Icon
+                    className="reminder-list-icon"
+                    icon={getItemIcon(item, isOff)}
+                    title={isOff ? t("reminder_dialog.notifications_off") : undefined}
+                />
+                <div className="reminder-list-when">
+                    <span className="reminder-list-dates">{dates}</span>
+                    {!draft && (
+                        <Badge
+                            outline
+                            className="reminder-badge-invalid"
+                            text={t("reminder_dialog.invalid")}
+                            tooltip={t("reminder_dialog.invalid_hint")}
+                        />
+                    )}
+                    {facts?.isExpired && (
+                        <Badge
+                            outline
+                            className="reminder-badge-expired"
+                            text={t("reminder_dialog.expired")}
+                        />
+                    )}
+                    {answer && <AnswerBadge answer={answer} />}
+                </div>
+                {repetition && <div className="reminder-list-repeats">{repetition}</div>}
+                {description && <div className="reminder-list-description">{description}</div>}
             </div>
             <div className="reminder-list-actions">
                 <ActionButton
@@ -183,21 +172,28 @@ function getItemIcon(item: ReminderItem, isOff: boolean) {
     return item.isLonghand ? "bx bx-calendar-event" : "bx bx-alarm";
 }
 
-/** The dates of a reminder, then its rule and its next occurrence, apart by a dot. */
+/**
+ * The dates of a reminder, and its rule and its next occurrence, apart by a dot. A label that does
+ * not read gives its value as the dates, and dates that do not read give the start as written.
+ */
 function describeWhen(item: ReminderItem, next: number | null) {
     if (!item.draft) {
-        return "";
+        return { dates: item.value, repetition: "" };
     }
     const checked = checkEventDates(toEventDates(item.draft));
     if ("fault" in checked) {
-        return item.draft.startDate;
+        const { startDate, startTime } = item.draft;
+        return { dates: startTime ? `${startDate} ${startTime}` : startDate, repetition: "" };
     }
     const { isAllDay } = checked.times;
-    const parts = [ describeDates(checked.times), describeRecurrence(item.draft.recurrence) ];
+    const parts = [ describeRecurrence(item.draft.recurrence) ];
     if (next !== null) {
         parts.push(t("reminder_dialog.next", { time: formatLocalTime(next, !isAllDay) }));
     }
-    return parts.filter((part) => part).join(" • ");
+    return {
+        dates: describeDates(checked.times),
+        repetition: parts.filter((part) => part).join(" • ")
+    };
 }
 
 /** The start of a reminder, and its end where it has one. */
@@ -209,13 +205,18 @@ function describeDates({ start, end, isAllDay }: EventTimes) {
     if (isAllDay) {
         // A whole day ends at the start of the day after it.
         const lastDay = end - MINUTES_PER_DAY;
-        return lastDay > start ? `${startText} – ${formatLocalTime(lastDay, false)}` : startText;
+        if (lastDay <= start) {
+            return startText;
+        }
+        return t("reminder_dialog.date_range", {
+            start: startText, end: formatLocalTime(lastDay, false)
+        });
     }
     const isSameDay = Math.floor(end / MINUTES_PER_DAY) === Math.floor(start / MINUTES_PER_DAY);
     const endText = isSameDay
         ? formatDateTime(toDate(end), "none", "short")
         : formatLocalTime(end, true);
-    return `${startText} – ${endText}`;
+    return t("reminder_dialog.date_range", { start: startText, end: endText });
 }
 
 /** A local time in minutes, written in the formatting locale as the wall clock shows it. */

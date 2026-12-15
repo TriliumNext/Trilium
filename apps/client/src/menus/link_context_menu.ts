@@ -351,15 +351,15 @@ function getOpenItems(e: LinkMenuOrigin | GeoMouseEvent): OpenItem[] {
 }
 
 /**
- * The item that opens the reminders of the linked note, after Quick edit. A shared page, a link to
- * an attachment and a link to an options or help page have none.
+ * The item that opens the reminders of the linked note, after Quick edit and a separator. A shared
+ * page, a link to an attachment and a link to an options or help page have none.
  */
 function getReminderItems(noteId: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
     const isOptionsOrHelp = noteId.startsWith("_options") || noteId.startsWith("_help");
     if (isShare || viewScope.viewMode === "attachments" || isOptionsOrHelp) {
         return [];
     }
-    return [ {
+    return [ { kind: "separator" }, {
         title: t("reminder_dialog.set_reminder"),
         uiIcon: "bx bx-alarm",
         handler: () => appContext.triggerCommand("showReminderDialog", { noteId })

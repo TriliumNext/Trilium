@@ -6397,6 +6397,7 @@
     "invalid_time": "Enter a valid time.",
     "end_before_start": "The end comes before the start.",
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
-    "too_long": "This reminder is too long. Shorten its description."
+    "too_long": "This reminder is too long. Shorten its description.",
+    "date_range": "{{start}} → {{end}}"
   }
 }

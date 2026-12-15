@@ -57,7 +57,7 @@ interface FieldCaptionProps {
 
 /**
  * A caption above a field that the label of its group does not name, such as the second field of
- * a pair.
+ * a pair. It has the look of that label.
  */
 export function FieldCaption({ htmlFor, className, children }: FieldCaptionProps) {
     return (

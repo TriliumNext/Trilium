@@ -104,7 +104,8 @@ describe("RemindersDialog", () => {
         const note = buildNote({
             title: "Errands",
             "#reminder": [ "2020-01-01 09:00 | Old", "2099-01-01 09:00 | Future",
-                "2099-02-01 notifyBeforeStart=off | Muted", "tomorrow", "2020-02-01 08:00" ]
+                "2099-02-01 notifyBeforeStart=off | Muted", "tomorrow", "2020-02-01 08:00",
+                "2099-03-01 09:00 -> 10:00 RRULE:FREQ=WEEKLY | Weekly" ]
         });
         const [ old, future ] = note.getOwnedLabels("reminder");
         answers = [
@@ -117,18 +118,27 @@ describe("RemindersDialog", () => {
         expect(titleOf(container)).toBe("reminder_dialog.title");
 
         const rows = [ ...container.querySelectorAll(".reminder-list-item") ];
+        // The dates with the badges first, then the repetition, then the description.
         expect(rows.map(describeRow)).toEqual([
-            "Old|reminder-badge-expired,reminder-badge-dismissed|2",
-            "Future|reminder-badge-snoozed|2",
-            "Muted||2",
-            "tomorrow|reminder-badge-invalid|1",
-            "|reminder-badge-expired|1"
+            "when(reminder-badge-expired,reminder-badge-dismissed) description(Old)",
+            "when(reminder-badge-snoozed) description(Future)",
+            "when() description(Muted)",
+            "when(reminder-badge-invalid)",
+            "when(reminder-badge-expired)",
+            "when() repeats description(Weekly)"
         ]);
         expect(rows[2].classList.contains("is-off")).toBe(true);
         expect(editButton(rows[3])?.disabled).toBe(true);
-        // Without a description, the badges follow the date on the one line.
-        expect(rows[4].querySelector(".reminder-list-when .reminder-badge-expired")).not.toBeNull();
-        expect(rows[4].textContent).not.toContain("reminder_dialog.no_description");
+        // The icon stands in the grid of the lines, on the row of the dates.
+        expect(rows[5].querySelector(".reminder-list-text > .reminder-list-icon:first-child"
+            + " + .reminder-list-when")).toBeInstanceOf(HTMLElement);
+        // A label that does not read shows its value in place of the dates.
+        expect(rows[3].querySelector(".reminder-list-dates")?.textContent).toBe("tomorrow");
+        // A range is written with the range text, and the next date goes with the rule.
+        expect(rows[5].querySelector(".reminder-list-dates")?.textContent)
+            .toBe("reminder_dialog.date_range");
+        expect(rows[5].querySelector(".reminder-list-repeats")?.textContent)
+            .toContain("reminder_dialog.next");
         expect(container.querySelector("button[name=add-reminder]")?.textContent?.trim())
             .toBe("reminder_dialog.add_another");
 
@@ -138,7 +148,7 @@ describe("RemindersDialog", () => {
         expect(buttonWithText(container, "reminder_dialog.delete")).toBeDefined();
 
         await click(container.querySelector(".reminders-dialog-title .icon-action"));
-        expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(5);
+        expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(6);
         expect(puts).toEqual([]);
     });
 
@@ -220,6 +230,17 @@ describe("RemindersDialog", () => {
             expect(buttonWithText(container, "reminder_dialog.ok")?.disabled).toBe(true);
         });
 
+    it("lists the date and the time of an event whose dates do not read, as they are written",
+        async () => {
+            const event = buildNote({
+                title: "Meeting", "#reminder": "",
+                "#startDate": "2020-03-20", "#startTime": "10:00", "#endDate": "2020-03-19"
+            });
+            const container = await open(event);
+            expect(container.querySelector(".reminder-list-dates")?.textContent)
+                .toBe("2020-03-20 10:00");
+        });
+
     it("offers Off and the calendar's own time for a lead time that the event inherits",
         async () => {
             const calendar = buildNote({
@@ -277,13 +298,20 @@ function titleOf(container: HTMLElement) {
     return container.querySelector(".reminders-dialog-title")?.textContent;
 }
 
-/** The description of a row, the classes of its badges and its number of lines. */
+/** The lines of a row in their order: the dates with their badges, the rule, the description. */
 function describeRow(row: Element) {
-    const description = row.querySelector(".reminder-list-description")?.textContent ?? "";
-    const badges = [ ...row.querySelectorAll(".ext-badge") ]
-        .map((badge) => [ ...badge.classList ].find((name) => name.startsWith("reminder-badge-")));
-    const lines = row.querySelectorAll(".reminder-list-line").length;
-    return `${description}|${badges.join(",")}|${lines}`;
+    const lines = [ ...row.querySelectorAll(".reminder-list-text > :not(.reminder-list-icon)") ];
+    return lines.map((line) => {
+        if (line.matches(".reminder-list-when")) {
+            const badges = [ ...line.querySelectorAll(".ext-badge") ].map((badge) =>
+                [ ...badge.classList ].find((name) => name.startsWith("reminder-badge-")));
+            return `when(${badges.join(",")})`;
+        }
+        if (line.matches(".reminder-list-description")) {
+            return `description(${line.textContent})`;
+        }
+        return line.matches(".reminder-list-repeats") ? "repeats" : line.className;
+    }).join(" ");
 }
 
 function input(container: HTMLElement, label: string) {

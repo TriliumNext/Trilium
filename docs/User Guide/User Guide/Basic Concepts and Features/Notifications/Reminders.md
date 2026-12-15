@@ -24,12 +24,12 @@ A note can have several reminders. Add a `#reminder` label for each of them.
 
 ## The reminders dialog
 
-The dialog lists the reminders of the note: the reminder of a calendar event first, then the `#reminder` labels of the note. Each row shows the description of the reminder, if it has one, its date and time, how it repeats and, for a repeating reminder, its next date. Badges tell more about a reminder:
+The dialog lists the reminders of the note: the reminder of a calendar event first, then the `#reminder` labels of the note. Each row shows the date and time of the reminder, then how it repeats and, for a repeating reminder, its next date, and last its description, if it has one. Badges tell more about a reminder:
 
 *   _Expired_: the last date of the reminder is over. The reminder stays in the list, so that you can move it to a new date.
 *   _Dismissed_: you dismissed its notification, and no later date has come yet.
 *   _Snoozed_: you snoozed its notification. The tooltip of the badge gives the time when the notification comes back.
-*   _Not valid_: the value of the `#reminder` label can't be read. Change it in the attributes of the note, or delete it.
+*   _Not valid_: the value of the `#reminder` label can't be read. The row shows the value in place of the date. Change it in the attributes of the note, or delete it.
 
 A reminder with both notifications off shows a <span class="tn-icon bx bx-alarm-off"></span> icon. It stays on the note, but shows no notification.
 

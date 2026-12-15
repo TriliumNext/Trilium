@@ -235,7 +235,8 @@ body[dir=rtl] .tn-card-option::after {
     /* On a narrow card the name reads as a field label, set apart by weight rather than by size.
        Every row gets it, or a card would mix two kinds of label between its rows. */
     .tn-card-option-title,
-    .tn-card-expandable-label {
+    .tn-card-expandable-label,
+    .tn-field-caption {
         font-weight: 500;
     }
 
