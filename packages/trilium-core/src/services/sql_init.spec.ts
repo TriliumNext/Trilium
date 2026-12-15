@@ -208,7 +208,8 @@ describe("createInitialDatabase with demo content", () => {
         const { default: zipImportService } = await import("./import/zip.js");
         const importZip = vi.spyOn(zipImportService, "importZip").mockResolvedValue(undefined as never);
         const archive = new Uint8Array([ 1, 2, 3 ]);
-        const getDemoArchive = vi.fn<(locale?: string) => Promise<Uint8Array | null>>().mockResolvedValueOnce(null).mockResolvedValueOnce(archive);
+        const getDemoArchive = vi.fn<(locale?: string) => Promise<Uint8Array | null>>()
+            .mockResolvedValueOnce(null).mockResolvedValueOnce(archive);
         initDemoArchive(getDemoArchive);
 
         await createAgain("zz-not-a-locale");

@@ -17,7 +17,7 @@ describe("StandaloneInAppHelpProvider", () => {
         const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
             const url = String(input);
             if (url.endsWith("/help_locales.json")) {
-                return new Response(JSON.stringify(["en"]), { status: 200 });
+                return new Response(JSON.stringify([ "en" ]), { status: 200 });
             }
             return new Response(JSON.stringify({ _help_page: "<p>Body</p>" }), { status: 200 });
         });
@@ -66,7 +66,7 @@ describe("StandaloneInAppHelpProvider", () => {
 describe("localized standalone help", () => {
     afterEach(() => vi.restoreAllMocks());
 
-    it.each([ "missing", "offline", "html" ])("keeps English without a usable locale index (%s)", async mode => {
+    it.each([ "missing", "offline", "html" ])("keeps English on %s index", async mode => {
         const provider = new StandaloneInAppHelpProvider();
         const get = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
             if (String(input).endsWith("help_content.json")) {
@@ -83,12 +83,14 @@ describe("localized standalone help", () => {
         expect(get).toHaveBeenCalledTimes(2);
     });
 
-    it("loads the requested tree and pages once, even if English is omitted from the index", async () => {
+    it("loads a localized guide once, even when the index omits English", async () => {
         const provider = new StandaloneInAppHelpProvider();
         const get = vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
             const url = String(input);
             if (url.endsWith("help_locales.json")) return Response.json([ "ru" ]);
-            if (url.endsWith("help_meta.ru.json")) return Response.json([{ id: "_help_page", title: "Справка" }]);
+            if (url.endsWith("help_meta.ru.json")) {
+                return Response.json([ { id: "_help_page", title: "Справка" } ]);
+            }
             return Response.json({ _help_page: url.endsWith(".ru.json") ? "Русский" : "English" });
         });
         await provider.load("en");
@@ -107,7 +109,9 @@ describe("localized standalone help", () => {
         vi.spyOn(globalThis, "fetch").mockImplementation(async input => {
             const url = String(input);
             if (url.endsWith("help_locales.json")) return Response.json([ "en", "ru" ]);
-            if (url.endsWith("help_meta.ru.json")) return Response.json([{ id: "_help_page", title: "Справка" }]);
+            if (url.endsWith("help_meta.ru.json")) {
+                return Response.json([ { id: "_help_page", title: "Справка" } ]);
+            }
             if (url.endsWith("help_content.ru.json")) return new Response("<html>");
             return Response.json({ _help_page: "English" });
         });

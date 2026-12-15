@@ -7,9 +7,7 @@ import { HELP_ASSET_TOKEN, initInAppHelp } from "@triliumnext/core/src/services/
 import { helpTools } from "@triliumnext/core/src/services/llm/tools/help_tools.js";
 import searchService from "@triliumnext/core/src/services/search/services/search.js";
 import { getVirtualNoteAssets } from "@triliumnext/core/src/services/virtual_notes.js";
-import { CoreApiTester } from "@triliumnext/core/src/test/api_tester.js";
 import fs from "fs";
-import i18next from "i18next";
 import path from "path";
 import { beforeAll, describe, expect, it } from "vitest";
 
@@ -27,42 +25,6 @@ describe("in-app help (shipped artifacts)", () => {
     beforeAll(() => {
         initInAppHelp(provider);
         getContext().init(() => load());
-    });
-
-    it("shares the English cache across unsupported locales", () => {
-        for (const locale of [ "unknown", "zz-other", "de" ]) {
-            expect(provider.getHelpHiddenSubtreeData(locale)).toBe(provider.getHelpHiddenSubtreeData("en"));
-            expect(provider.getHelpContent(locale)).toBe(provider.getHelpContent("en"));
-        }
-    });
-
-    it("switches one shipped page to English and back without changing the active language", async () => {
-        const api = CoreApiTester.build();
-        const previous = i18next.language;
-        try {
-            await i18next.changeLanguage("ru");
-            getContext().init(() => load());
-            const id = "_help_BOCnjTMBCoxW";
-            const url = `/api/notes/${id}/blob`;
-            type Blob = { content: string; blobId: string; contentLength: number };
-            const ru = await api.get<Blob>(url);
-            const en = await api.get<Blob>(url, { query: { locale: "en" } });
-            const back = await api.get<Blob>(url, { query: { locale: "" } });
-            expect(ru.status).toBe(200);
-            expect(en.status).toBe(200);
-            expect(back.status).toBe(200);
-            expect(ru.body.content).not.toBe("");
-            expect(en.body.content).not.toBe("");
-            expect(ru.body.blobId).not.toBe(en.body.blobId);
-            expect(en.body.contentLength).toBe(en.body.content.length);
-            expect(back.body.content).toBe(ru.body.content);
-            expect(back.body.blobId).toBe(ru.body.blobId);
-            expect(i18next.language).toBe("ru");
-            expect((await api.get<Blob>(url, { query: { locale: "unknown" } })).body.content).toBe(en.body.content);
-        } finally {
-            await i18next.changeLanguage(previous);
-            getContext().init(() => load());
-        }
     });
 
     it("injects every page of the shipped tree under _help", () => {

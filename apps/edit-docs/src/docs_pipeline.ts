@@ -20,7 +20,9 @@ import { deferred } from "../../../packages/commons/src/index.js";
 import { buildHelpBundle } from "./help_bundle_generator.js";
 import { buildHelpMeta, serializeHelpMeta, stripAppVersion } from "./help_meta_generator.js";
 import { type OpenApiSpec,openApiToMarkdown } from "./openapi_markdown.js";
-import { runTypeDoc, type TypeDocMarkdownOptions, typeDocToDeclarations, typeDocToMarkdown } from "./typedoc_markdown.js";
+import {
+    runTypeDoc, type TypeDocMarkdownOptions, typeDocToDeclarations, typeDocToMarkdown
+} from "./typedoc_markdown.js";
 
 export interface NoteMapping {
     rootNoteId: string;
@@ -198,7 +200,8 @@ export async function importMappings(mappings: NoteMapping[]) {
     for (const mapping of mappings) {
         if (!mapping.exportOnly) {
             await writeGeneratedPages(mapping);
-            await importData(mapping.path, Object.values(mapping.helpLocales ?? {}).map((l) => l.path));
+            const translations = Object.values(mapping.helpLocales ?? {}).map(l => l.path);
+            await importData(mapping.path, translations);
         }
     }
 }
@@ -294,7 +297,8 @@ export async function exportData(mapping: NoteMapping, baseUrl: string) {
     const zipFilePath = "output.zip";
 
     try {
-        await cleanExportDir(outputPath, Object.values(mapping.helpLocales ?? {}).map((l) => l.path));
+        const translations = Object.values(mapping.helpLocales ?? {}).map(l => l.path);
+        await cleanExportDir(outputPath, translations);
         await fs.mkdir(outputPath, { recursive: true });
 
         // First export as zip.
@@ -317,7 +321,10 @@ export async function exportData(mapping: NoteMapping, baseUrl: string) {
         for (const [ locale, localeMapping ] of Object.entries(mapping.helpLocales)) {
             await syncGeneratedPagesToLocale(outputPath, localeMapping.path, generatedNoteIds);
             console.log(`Building in-app help for locale '${locale}'...`);
-            await writeHelpArtifacts(localeMapping.path, localeMapping.helpMeta, localeMapping.helpContent, baseUrl, outputPath, locale);
+            await writeHelpArtifacts(
+                localeMapping.path, localeMapping.helpMeta, localeMapping.helpContent,
+                baseUrl, outputPath, locale
+            );
         }
         await writeHelpLocalesIndex(mapping);
     }
@@ -326,7 +333,8 @@ export async function exportData(mapping: NoteMapping, baseUrl: string) {
 /** Clears `outputPath` before re-export while preserving nested localized help directories. */
 async function cleanExportDir(outputPath: string, preserveDirs: string[]) {
     const resolvedOut = path.resolve(outputPath);
-    const preserved = preserveDirs.map((d) => path.resolve(d)).filter((d) => d.startsWith(resolvedOut + path.sep));
+    const preserved = preserveDirs.map(d => path.resolve(d))
+        .filter(d => d.startsWith(resolvedOut + path.sep));
     if (preserved.length === 0) {
         await fs.rm(outputPath, { recursive: true, force: true });
         return;
@@ -398,7 +406,8 @@ export async function writeHelpArtifacts(
     englishDir?: string,
     locale = "en"
 ) {
-    const meta = JSON.parse(await fs.readFile(path.join(exportDir, "!!!meta.json"), "utf-8")) as NoteMetaFile;
+    const metaFile = path.join(exportDir, "!!!meta.json");
+    const meta = JSON.parse(await fs.readFile(metaFile, "utf-8")) as NoteMetaFile;
     const { meta: helpMeta, sources } = buildHelpMeta(meta, baseUrl);
 
     if (helpMetaPath) {
@@ -421,7 +430,9 @@ export async function writeHelpArtifacts(
         );
 
         if (englishDir) {
-            await markOutdatedTranslations(bundle, helpMeta, sources, exportDir, englishDir, locale);
+            await markOutdatedTranslations(
+                bundle, helpMeta, sources, exportDir, englishDir, locale
+            );
         }
 
         // One page per line: the bundle is a flat map from note ID to HTML.
@@ -443,7 +454,8 @@ async function markOutdatedTranslations(
 ) {
     let savedHashes: Record<string, string>;
     try {
-        savedHashes = JSON.parse(await fs.readFile(path.join(exportDir, ".translation-hashes.json"), "utf-8")) as Record<string, string>;
+        const hashFile = path.join(exportDir, ".translation-hashes.json");
+        savedHashes = JSON.parse(await fs.readFile(hashFile, "utf-8"));
     } catch {
         return;
     }
@@ -470,24 +482,36 @@ async function markOutdatedTranslations(
         }
         let currentHash: string;
         try {
-            const raw = readFileSync(path.join(englishDir, source)).toString("utf-8").replaceAll("\r\n", "\n");
+            const content = readFileSync(path.join(englishDir, source), "utf-8");
+            const raw = content.replaceAll("\r\n", "\n");
             currentHash = createHash("sha256").update(raw, "utf-8").digest("hex");
         } catch {
             continue;
         }
         if (currentHash !== expectedHash) {
-            bundle[itemId] = `<blockquote class="help-outdated-banner"><p><strong>${bannerTitle}</strong> <a href="#help-locale:${itemId}:en">${bannerLink}</a></p></blockquote>\n${bundle[itemId]}`;
+            bundle[itemId] = '<blockquote class="help-outdated-banner"><p>'
+                + `<strong>${bannerTitle}</strong> `
+                + `<a href="#help-locale:${itemId}:en">${bannerLink}</a></p></blockquote>\n`
+                + bundle[itemId];
         }
     }
 }
 
 async function loadOutdatedBannerStrings(locale: string): Promise<{ title: string; link: string }> {
-    const fallback = { title: "This page may be outdated.", link: "View the up-to-date English version" };
+    const fallback = {
+        title: "This page may be outdated.",
+        link: "View the up-to-date English version"
+    };
     for (const loc of [ locale, "en" ]) {
         try {
-            const p = path.resolve(import.meta.dirname, "../../server/src/assets/translations", loc, "server.json");
+            const p = path.resolve(
+                import.meta.dirname, "../../server/src/assets/translations", loc, "server.json"
+            );
             const data = JSON.parse(await fs.readFile(p, "utf-8")) as {
-                "hidden-subtree"?: { "help-outdated-title"?: string; "help-outdated-link"?: string };
+                "hidden-subtree"?: {
+                    "help-outdated-title"?: string;
+                    "help-outdated-link"?: string;
+                };
             };
             const title = data["hidden-subtree"]?.["help-outdated-title"];
             const link = data["hidden-subtree"]?.["help-outdated-link"];
@@ -506,11 +530,14 @@ async function writeArtifact(filePath: string, content: string) {
 }
 
 /** Copies freshly generated OpenAPI/TypeDoc pages from the English export into a localized tree. */
-async function syncGeneratedPagesToLocale(englishDir: string, localeDir: string, noteIds: string[]) {
+async function syncGeneratedPagesToLocale(
+    englishDir: string, localeDir: string, noteIds: string[]
+) {
     if (noteIds.length === 0) return;
     let meta: NoteMetaFile;
     try {
-        meta = JSON.parse(await fs.readFile(path.join(englishDir, "!!!meta.json"), "utf-8")) as NoteMetaFile;
+        const metaFile = path.join(englishDir, "!!!meta.json");
+        meta = JSON.parse(await fs.readFile(metaFile, "utf-8")) as NoteMetaFile;
     } catch {
         return;
     }

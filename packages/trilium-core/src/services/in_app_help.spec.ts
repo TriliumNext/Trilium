@@ -6,7 +6,9 @@ import { load } from "../becca/becca_loader.js";
 import { ValidationError } from "../errors.js";
 import blobService from "./blob.js";
 import { getContext } from "./context.js";
-import { getHelpHiddenSubtreeData, HELP_ASSET_TOKEN, InAppHelpProvider, initInAppHelp } from "./in_app_help.js";
+import {
+    getHelpHiddenSubtreeData, getHelpNoteContent, HELP_ASSET_TOKEN, InAppHelpProvider, initInAppHelp
+} from "./in_app_help.js";
 import { getVirtualNoteAssets, getVirtualNoteContent, getVirtualNoteProvider } from "./virtual_notes.js";
 
 /** Minimal concrete provider standing in for the platform-specific implementations. */
@@ -98,6 +100,23 @@ describe("in_app_help", () => {
         expect(blank.blobId).toBe(EMPTY_BLOB_ID);
         expect(blank.isStubbed).toBe(false);
         expect(page.blobId).not.toBe(blank.blobId);
+    });
+
+    it("uses the English page for a missing translation but preserves an intentional blank", () => {
+        class PartialGuide extends TestHelpProvider {
+
+            getHelpContent(locale?: string): HelpBundle {
+                return locale === "ru" ? { _help_blank: "" } : {
+                    _help_missing: `<img src="${HELP_ASSET_TOKEN}/test.png">`,
+                    _help_blank: "English text"
+                };
+            }
+
+        }
+        initInAppHelp(new PartialGuide([]));
+        expect(getHelpNoteContent("_help_missing", "ru"))
+            .toBe('<img src="assets/help/test.png">');
+        expect(getHelpNoteContent("_help_blank", "ru")).toBe("");
     });
 
     it("substitutes the platform's asset location into the pages", () => {

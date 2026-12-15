@@ -76,7 +76,8 @@ export function getHelpAssetDir() {
  */
 function localizedHelpFile(baseName: string, locale: string): string {
     const localized = `${baseName}.${locale}.json`;
-    if (isDisplayableLocale(locale) && locale !== "en" && fs.existsSync(path.join(RESOURCE_DIR, "help", localized))) {
+    if (isDisplayableLocale(locale) && locale !== "en"
+        && fs.existsSync(path.join(RESOURCE_DIR, "help", localized))) {
         return localized;
     }
     return `${baseName}.json`;

@@ -222,7 +222,10 @@ vi.mock("./services/os_keyring", () => ({
     osKeyProtector: h.osKeyProtector
 }));
 vi.mock("@triliumnext/server/src/services/port.js", () => ({ default: 37740 }));
-vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({ RESOURCE_DIR: "/res", readDemoArchive: vi.fn((_dir: string, locale?: string) => Buffer.from(locale ?? "en")) }));
+vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({
+    RESOURCE_DIR: "/res",
+    readDemoArchive: vi.fn((_dir: string, locale?: string) => Buffer.from(locale ?? "en"))
+}));
 vi.mock("@triliumnext/server/src/services/config.js", () => ({
     default: { Security: {}, General: { readOnly: false } }
 }));

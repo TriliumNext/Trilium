@@ -15,7 +15,7 @@ describe("fetchDemoArchive", () => {
         expect(fetch).toHaveBeenCalledExactlyOnceWith(russian);
     });
 
-    it.each([ undefined, "en", "not-a-locale" ])("requests only the English archive for %s", async (locale) => {
+    it.each([ undefined, "en", "not-a-locale" ])("uses the default for %s", async locale => {
         const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(bytes));
         expect(await fetchDemoArchive(locale)).toEqual(bytes);
         expect(fetch).toHaveBeenCalledExactlyOnceWith(english);
@@ -25,9 +25,11 @@ describe("fetchDemoArchive", () => {
         [ "missing", () => Promise.resolve(new Response("", { status: 404 })) ],
         [ "offline", () => Promise.reject(new Error("not cached")) ],
         [ "SPA", () => Promise.resolve(new Response("<html>", { status: 200 })) ],
-        [ "HTML", () => Promise.resolve(new Response(bytes, { headers: { "content-type": "text/html" } })) ],
+        [ "HTML", () => Promise.resolve(new Response(bytes, {
+            headers: { "content-type": "text/html" }
+        })) ],
         [ "truncated header", () => Promise.resolve(new Response("PK")) ]
-    ] as const)("falls back to the default if the localized file is %s", async (_reason, response) => {
+    ] as const)("falls back if the localized file is %s", async (_reason, response) => {
         const fetch = vi.spyOn(globalThis, "fetch")
             .mockImplementationOnce(response)
             .mockResolvedValueOnce(new Response(bytes));

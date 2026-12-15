@@ -50,13 +50,13 @@ describe("translated help", () => {
         const hashFile = join(ru, ".translation-hashes.json");
         const out = join(temp, "out.json");
         const meta = {
-            files: [{
+            files: [ {
                 noteId: "root", dirFileName: "User Guide", attributes: [],
-                children: [{
+                children: [ {
                     noteId: "test", title: "Пример", type: "text", attributes: [],
                     dataFileName: "Example.md", children: []
-                }]
-            }]
+                } ]
+            } ]
         };
         try {
             for (const dir of [ temp, ru ]) {

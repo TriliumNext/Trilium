@@ -4,12 +4,15 @@ import { isDisplayableLocale } from "@triliumnext/commons";
 async function fetchZip(name: string): Promise<Uint8Array | null> {
     try {
         const response = await fetch(`/server-assets/db/${name}.zip`);
-        if (!response.ok || response.headers.get("content-type")?.toLowerCase().includes("text/html")) {
+        const contentType = response.headers.get("content-type");
+        if (!response.ok || contentType?.toLowerCase().includes("text/html")) {
             return null;
         }
         const bytes = new Uint8Array(await response.arrayBuffer());
         // Demo archives are nonempty: the first entry starts with a ZIP local file header.
-        return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04 ? bytes : null;
+        const zip = bytes[0] === 0x50 && bytes[1] === 0x4b
+            && bytes[2] === 0x03 && bytes[3] === 0x04;
+        return zip ? bytes : null;
     } catch {
         // An offline cache may contain only the default demo.
         return null;

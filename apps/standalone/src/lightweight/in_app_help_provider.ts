@@ -125,7 +125,8 @@ export default class StandaloneInAppHelpProvider extends InAppHelpProvider {
         // leave the English tree and content in place and let a later language switch retry.
         const content = await contentResponse.json() as HelpBundle;
         const meta = metaResponse ? await metaResponse.json() as HiddenSubtreeItem[] : null;
-        if (!content || typeof content !== "object" || Array.isArray(content) || (metaResponse && !Array.isArray(meta))) {
+        if (!content || typeof content !== "object" || Array.isArray(content)
+            || (metaResponse && !Array.isArray(meta))) {
             throw new Error(`Invalid help files for ${locale}`);
         }
         if (meta) {
@@ -133,4 +134,5 @@ export default class StandaloneInAppHelpProvider extends InAppHelpProvider {
         }
         this.contentByLocale.set(locale, content);
     }
+
 }

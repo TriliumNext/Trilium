@@ -338,7 +338,7 @@ async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>
 
     try {
         const [ blob, note, { renderTextContent } ] = await Promise.all([
-            server.get<{ content?: string }>(`notes/${encodeURIComponent(noteId)}/blob?locale=${encodeURIComponent(targetLocale)}`),
+            server.get<{ content?: string }>(`notes/${noteId}/blob?locale=${targetLocale}`),
             froca.getNote(noteId),
             import("./content_renderer_text.js")
         ]);
@@ -347,8 +347,10 @@ async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>
         }
         let content = typeof blob?.content === "string" ? blob.content : "";
         if (targetLocale === "en") {
-            const returnLabel = t("help_outdated_return", { defaultValue: "Return to translation" });
-            content = `<blockquote class="help-outdated-banner"><p><a href="#help-locale:${noteId}:">${returnLabel}</a></p></blockquote>\n${content}`;
+            const returnLabel = t("help_outdated_return");
+            content = '<blockquote class="help-outdated-banner"><p>'
+                + `<a href="#help-locale:${noteId}:">${returnLabel}</a></p></blockquote>\n`
+                + content;
         }
         const $tmp = $("<div>");
         await renderTextContent(note, content, $tmp);
@@ -362,7 +364,8 @@ async function switchHelpNoteLocale(hrefLink: string, $link: JQuery<HTMLElement>
         disposeInteractiveContent($ckContent);
         $ckContent.empty().append($tmp.find(".ck-content").contents());
     } catch (e) {
-        logError(`Failed to switch help note locale for '${noteId}': ${e instanceof Error ? e.message : String(e)}`);
+        const message = e instanceof Error ? e.message : String(e);
+        logError(`Failed to switch help note locale for '${noteId}': ${message}`);
     }
 }
 

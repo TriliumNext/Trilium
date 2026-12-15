@@ -48,8 +48,9 @@ export abstract class InAppHelpProvider {
      */
     abstract getHelpAsset(assetPath: string): Promise<Uint8Array | null>;
 
-    /** Ensures localized bundles for `locale` are loaded when fetched lazily (no-op for sync providers). */
+    /** Fetches the localized bundle if the provider loads it lazily. */
     async ensureLocale(_locale: string): Promise<void> {}
+
 }
 
 /**
@@ -91,7 +92,7 @@ export function initInAppHelp(p: InAppHelpProvider) {
             ];
         },
         getContent(noteId: string) {
-            const page = p.getHelpContent(currentHelpLocale())[noteId];
+            const page = readHelpPage(p, noteId, currentHelpLocale());
             return page?.replaceAll(HELP_ASSET_TOKEN, p.getHelpAssetBase());
         },
         getAssets: (noteId) => getHelpPageAssets(p, noteId, currentHelpLocale())
@@ -108,9 +109,17 @@ export function getHelpHiddenSubtreeData(): HiddenSubtreeItem[] {
 
 /** Returns rendered HTML for a help note in `locale` (or the active display language). */
 export function getHelpNoteContent(noteId: string, locale?: string): string | undefined {
-    const targetLocale = locale && locale.length > 0 ? locale : currentHelpLocale();
-    const page = provider?.getHelpContent(targetLocale)[noteId];
-    return page?.replaceAll(HELP_ASSET_TOKEN, provider?.getHelpAssetBase() ?? "");
+    if (!provider) {
+        return undefined;
+    }
+    const page = readHelpPage(provider, noteId, locale || currentHelpLocale());
+    return page?.replaceAll(HELP_ASSET_TOKEN, provider.getHelpAssetBase());
+}
+
+/** A missing translation falls back per page, including its export attachments. */
+function readHelpPage(p: InAppHelpProvider, noteId: string, locale: string) {
+    const page = p.getHelpContent(locale)[noteId];
+    return page ?? (locale === "en" ? undefined : p.getHelpContent("en")[noteId]);
 }
 
 /**
@@ -123,8 +132,10 @@ function currentHelpLocale(): string {
 }
 
 /** The images and attachments one help page references, in the order they first appear. */
-function getHelpPageAssets(p: InAppHelpProvider, noteId: string, locale?: string): VirtualNoteAsset[] {
-    const page = p.getHelpContent(locale)[noteId] ?? "";
+function getHelpPageAssets(
+    p: InAppHelpProvider, noteId: string, locale: string
+): VirtualNoteAsset[] {
+    const page = readHelpPage(p, noteId, locale) ?? "";
     const prefix = `${HELP_ASSET_TOKEN}/`;
     const encodedPaths = new Set<string>();
     for (const [ , url ] of page.matchAll(/(?:src|href)="([^"]*)"/g)) {
