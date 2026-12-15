@@ -734,7 +734,8 @@
     "always_light": "即使在深色主题下也保持笔记内容为浅色，而窗口其余部分保持深色。适用于画布、电子表格和手写笔记。",
     "reminder_notify_before_start": "关于开始的通知何时到来，可用 <code>on</code> 表示就在开始时刻，也可写开始前的一段时间，例如 <code>1d</code> 或 <code>1h30m</code>，用 <code>off</code> 表示不发送。该名称的每个标签都会增加一条通知。",
     "reminder_notify_before_end": "增加一条关于事件结束的通知，可用 <code>on</code> 表示就在结束时刻，或写结束前的一段时间，例如 <code>10m</code>。用 <code>off</code> 会关闭笔记继承来的该项通知。",
-    "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。"
+    "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。",
+    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -924,10 +925,26 @@
       "custom_rule": "规则",
       "custom_hint": "一条 iCalendar 重复规则（RRULE），可表达比上述字段更复杂的规则。清除它将停止重复。",
       "count_years": "在标题中显示年数",
-      "count_years_locked": "此事件已有标题模板，已设置在笔记上或由笔记继承。请在笔记的属性中修改它。"
+      "count_years_locked": "此事件已有标题模板，已设置在笔记上或由笔记继承。请在笔记的属性中修改它。",
+      "skipped_dates": "已跳过的日期",
+      "restore_occurrence": "恢复本次出现"
     },
     "expand_details": "展开事件以填满窗口",
-    "restore_details": "将事件放回日历中的原位置"
+    "restore_details": "将事件放回日历中的原位置",
+    "occurrence": {
+      "title": "本次出现",
+      "date": "本次出现于 {{date}}",
+      "series_hint": "对日期、时间和重复规则的更改会应用到每一次出现。"
+    },
+    "reminders": {
+      "title": "提醒",
+      "remind": "提醒",
+      "remind_at_end": "结束时提醒",
+      "more_options": "更多选项",
+      "no_end_hint": "此事件没有结束时间。请先设置结束日期或结束时间。",
+      "off_elsewhere_hint": "此提醒已被事件继承的某个标签关闭，例如来自其日历。",
+      "inherited_hint": "此时间由事件继承的某个标签设置，例如来自其日历。"
+    }
   },
   "close_pane_button": {
     "close_this_pane": "关闭此面板"
