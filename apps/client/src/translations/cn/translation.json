@@ -6240,7 +6240,11 @@
     "hours_before_other": "{{count}} 小时前",
     "days_before_one": "{{count}} day before",
     "days_before_other": "{{count}} 天前",
-    "custom": "自定义"
+    "custom": "自定义",
+    "several": "多个时间",
+    "remind_before": "提前提醒",
+    "custom_unit": "单位",
+    "unit_minutes": "分钟"
   },
   "always_light_switch": {
     "title": "始终浅色"
