@@ -307,8 +307,8 @@ importers:
         specifier: 0.19.1
         version: 0.19.1
       maplibre-gl:
-        specifier: 6.21.0
-        version: 6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
+        specifier: 6.22.0
+        version: 6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
       marked:
         specifier: 18.4.1
         version: 18.4.1
@@ -353,7 +353,7 @@ importers:
         version: 1.40.0
       terra-draw-maplibre-gl-adapter:
         specifier: 1.5.0
-        version: 1.5.0(maplibre-gl@6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)))(terra-draw@1.40.0)
+        version: 1.5.0(maplibre-gl@6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)))(terra-draw@1.40.0)
     devDependencies:
       '@ckeditor/ckeditor5-inspector':
         specifier: 5.0.4
@@ -930,8 +930,8 @@ importers:
         specifier: 0.19.1
         version: 0.19.1
       maplibre-gl:
-        specifier: 6.21.0
-        version: 6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
+        specifier: 6.22.0
+        version: 6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
       marked:
         specifier: 18.4.1
         version: 18.4.1
@@ -8662,8 +8662,8 @@ packages:
     resolution: {integrity: sha512-1DiZmDHPXMBgMRjeUtHy1q1VYmeJscHxhIAexX9z/zjRMP80+0ETuPfssi8z+kMY4DwUgsKuHqpjxgmeA9gBNA==}
     engines: {node: '>=18'}
 
-  maplibre-gl@6.21.0:
-    resolution: {integrity: sha512-mjMFzw99R1kvuWo3xj6XKcFFbVpwTPhO7g2TeyJyT5DdM1E6zKIC/uWG17WpXO6dnRFZ/3un9k44+KtDNjD2Hw==}
+  maplibre-gl@6.22.0:
+    resolution: {integrity: sha512-lJvy2ribYNUFdCkhbQd2O4vxIFXMidCwvmGb9t8YVoghX9OEjjr4aerE55heC0QbjkQ7Ajby2U7zjBj4jcxCNg==}
     engines: {node: '>=16.14.0', npm: '>=8.1.0'}
 
   markdown-it@14.3.3:
@@ -20540,7 +20540,7 @@ snapshots:
 
   many-keys-map@3.0.3: {}
 
-  maplibre-gl@6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)):
+  maplibre-gl@6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)):
     dependencies:
       '@mapbox/point-geometry': 1.1.0
       '@mapbox/tiny-sdf': 2.3.0
@@ -22832,9 +22832,9 @@ snapshots:
 
   terminal-size@4.0.1: {}
 
-  terra-draw-maplibre-gl-adapter@1.5.0(maplibre-gl@6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)))(terra-draw@1.40.0):
+  terra-draw-maplibre-gl-adapter@1.5.0(maplibre-gl@6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)))(terra-draw@1.40.0):
     dependencies:
-      maplibre-gl: 6.21.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
+      maplibre-gl: 6.22.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1))
       terra-draw: 1.40.0
 
   terra-draw@1.40.0: {}
