@@ -22,7 +22,7 @@ overrides:
   mermaid: 12.4.1
   preact: 11.3.0
   roughjs: 4.6.6
-  '@types/express-serve-static-core': 5.1.3
+  '@types/express-serve-static-core': 5.1.4
   flat@<5.0.1: '>=5.0.1'
   debug@>=3.2.0 <3.2.7: '>=3.2.7'
   nanoid@<3.3.8: '>=3.3.8'
@@ -4760,8 +4760,8 @@ packages:
   '@types/estree@1.0.9':
     resolution: {integrity: sha512-GhdPgy1el4/ImP05X05Uw4cw2/M93BCUmnEvWZNStlCzEKME4Fkk+YpoA5OiHNQmoS7Cafb8Xa3Pya8m1Qrzeg==}
 
-  '@types/express-serve-static-core@5.1.3':
-    resolution: {integrity: sha512-dPfW8NFiOF4wOHc7+N/QSxlY9cfSsenewGbAz8C8U/MULPd/YZ27LvJUIlzaXie7e6Ove9YunJGgC9tbHD2cKw==}
+  '@types/express-serve-static-core@5.1.4':
+    resolution: {integrity: sha512-T/lMumr9/Yx2lI/3BC+YlMB3MZe8wo61wqsANks61vsrvscX+knG8CFp1XLWEHOqGVyPEBCsMqu81u/sO2iJZA==}
 
   '@types/express-session@1.19.0':
     resolution: {integrity: sha512-GbypG0bog68UbOq2tSAp7SclvCUm3ha1uDi58OPRGK1NfRvCIu7Gz0M7fTGtpNG1T9a29GpuurQj9zEcT/lMXQ==}
@@ -15710,7 +15710,7 @@ snapshots:
 
   '@types/estree@1.0.9': {}
 
-  '@types/express-serve-static-core@5.1.3':
+  '@types/express-serve-static-core@5.1.4':
     dependencies:
       '@types/node': 24.19.4
       '@types/qs': 6.15.1
@@ -15724,7 +15724,7 @@ snapshots:
   '@types/express@5.0.6':
     dependencies:
       '@types/body-parser': 1.19.6
-      '@types/express-serve-static-core': 5.1.3
+      '@types/express-serve-static-core': 5.1.4
       '@types/serve-static': 2.2.0
 
   '@types/filesystem@0.0.36':
