@@ -728,7 +728,8 @@
     "always_light": "Mantiene el contenido de la nota en colores claros también con un tema oscuro, mientras el resto de la ventana sigue oscuro. Se aplica a las notas de lienzo, de hoja de cálculo y manuscritas.",
     "reminder_notify_before_start": "Cuándo llega la notificación sobre el comienzo: <code>on</code> para el propio comienzo, un tiempo antes, como <code>1d</code> o <code>1h30m</code>, u <code>off</code> para ninguna. Cada etiqueta con este nombre añade una notificación.",
     "reminder_notify_before_end": "Añade una notificación sobre el final del evento: <code>on</code> para el propio final, o un tiempo antes, como <code>10m</code>. <code>off</code> desactiva una que la nota hereda.",
-    "reminder_priority": "Cuánta atención pide el recordatorio: <code>low</code>, <code>medium</code> o <code>high</code>. Sin esta etiqueta, la prioridad es <code>medium</code>."
+    "reminder_priority": "Cuánta atención pide el recordatorio: <code>low</code>, <code>medium</code> o <code>high</code>. Sin esta etiqueta, la prioridad es <code>medium</code>.",
+    "recurrence_exception": "La fecha de una repetición que un evento periódico omite, p. ej. <code>2026-12-25</code>. Añada una etiqueta por cada fecha omitida. Los recordatorios también omiten esa fecha."
   },
   "attribute_editor": {
     "help_text_body1": "Para añadir una etiqueta, solo tiene que escribir, por ejemplo, <code>#rock</code> o, si también desea añadir un valor, por ejemplo, <code>#year = 2020</code>",
@@ -920,7 +921,24 @@
       "custom_rule": "Regla",
       "custom_hint": "Una regla de recurrencia iCalendar (RRULE) que expresa más de lo que permiten los campos anteriores. Al borrarla se detiene la repetición.",
       "count_years": "Mostrar el número de años en el título",
-      "count_years_locked": "Este evento ya tiene una plantilla de título, definida en la nota o heredada por ella. Cámbiela en los atributos de la nota."
+      "count_years_locked": "Este evento ya tiene una plantilla de título, definida en la nota o heredada por ella. Cámbiela en los atributos de la nota.",
+      "skipped_dates": "Fechas omitidas",
+      "restore_occurrence": "Restaurar esta repetición"
+    },
+    "occurrence": {
+      "title": "Repetición",
+      "date": "Repetición del {{date}}",
+      "series_hint": "Los cambios de fecha, hora y recurrencia se aplican a todas las repeticiones."
+    },
+    "reminders": {
+      "title": "Recordatorio",
+      "remind": "Recordar",
+      "remind_at_end": "Recordar al final",
+      "more_options": "Más opciones",
+      "no_end_hint": "Este evento no tiene final. Establezca antes una fecha o una hora de finalización.",
+      "off_elsewhere_hint": "Este recordatorio está desactivado por una etiqueta que el evento hereda, por ejemplo, de su calendario.",
+      "inherited_hint": "Este aviso lo establece una etiqueta que el evento hereda, por ejemplo, de su calendario.",
+      "several_hint": "Este evento tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota."
     }
   },
   "close_pane_button": {
@@ -2175,7 +2193,8 @@
     "back-to-tree": "Árbol de notas",
     "display-density": "Densidad de visualización",
     "display-density-relaxed": "Espaciada",
-    "display-density-dense": "Compacta"
+    "display-density-dense": "Compacta",
+    "reminder-indicator-tooltip": "Recordatorio programado para {{time}}."
   },
   "title_bar_buttons": {
     "window-on-top": "Siempre en primer plano"
@@ -2651,7 +2670,11 @@
     "presentation-theme": "Tema",
     "max-nesting-depth-description": "Cuántos niveles por debajo de las subnotas de la colección se muestran: 0 muestra solo las subnotas, 1 muestra también sus subnotas, y así sucesivamente. Déjelo vacío para mostrar todos los niveles.",
     "hide-routine-events": "Ocultar eventos rutinarios",
-    "hide-routine-events-help": "Oculta de las vistas Mes, Año y Lista los eventos con hora que se repiten {{days}} días o más a la semana. Las vistas Día y Semana siguen mostrándolos."
+    "hide-routine-events-help": "Oculta de las vistas Mes, Año y Lista los eventos con hora que se repiten {{days}} días o más a la semana. Las vistas Día y Semana siguen mostrándolos.",
+    "remind-for": "Recordar en",
+    "remind-for-start": "Comienzo de un evento",
+    "remind-for-end": "Final de un evento",
+    "remind-for-off-elsewhere": "Este recordatorio está desactivado por una etiqueta que el calendario hereda."
   },
   "table_context_menu": {
     "delete_row": "Eliminar fila...",
@@ -3014,7 +3037,10 @@
     "event_attributes": "Atributos del evento",
     "event_attributes_hint": "Elija qué atributos aparecen en los eventos y en qué orden. Los atributos nuevos permanecen ocultos hasta que los active.",
     "event_attributes_overridden": "Este calendario tiene la etiqueta calendar:displayedAttributes, de modo que los eventos muestran los atributos indicados allí en lugar de los elegidos aquí.",
-    "properties-title": "Propiedades del calendario"
+    "properties-title": "Propiedades del calendario",
+    "skip_occurrence": "Omitir esta repetición",
+    "split_series": "Dividir la serie aquí",
+    "remove_series_from_calendar": "Quitar la serie del calendario..."
   },
   "note-color": {
     "clear-color": "Borrar el color de la nota",
@@ -6368,7 +6394,33 @@
     "read_only": "La base de datos es de solo lectura, por lo que no se puede responder al recordatorio.",
     "not_ready": "Trilium todavía no está listo. Inténtelo de nuevo en un momento.",
     "answer_failed": "No se ha podido responder al recordatorio.",
-    "date_unwritable": "Este recordatorio no se puede mover a esta fecha. Introduzca otra."
+    "date_unwritable": "Este recordatorio no se puede mover a esta fecha. Introduzca otra.",
+    "start_lead_time": "Momento del recordatorio",
+    "end_lead_time": "Momento del recordatorio al final",
+    "at_start": "A la hora de comienzo",
+    "at_end": "A la hora de finalización",
+    "minutes_before_one": "{{count}} min antes",
+    "minutes_before_other": "{{count}} min antes",
+    "minutes_before_many": "{{count}} min antes",
+    "hours_before_one": "{{count}} hora antes",
+    "hours_before_other": "{{count}} horas antes",
+    "hours_before_many": "{{count}} horas antes",
+    "days_before_one": "{{count}} día antes",
+    "days_before_other": "{{count}} días antes",
+    "days_before_many": "{{count}} días antes",
+    "custom": "Personalizado",
+    "several": "Varios avisos",
+    "remind_before": "Recordar con antelación",
+    "custom_unit": "Unidad",
+    "unit_minutes": "min",
+    "unit_hours": "horas",
+    "unit_days": "días",
+    "priority": "Prioridad",
+    "priority_high": "Alta",
+    "priority_medium": "Normal",
+    "priority_low": "Baja",
+    "track_progress": "Seguir el progreso en curso",
+    "request_reschedule": "Pedir una nueva fecha"
   },
   "note-map": {
     "button-links": "Enlaces\n\nLos enlaces internos y las relaciones entre «{{title}}» y otras notas. El menú de tres puntos establece qué notas se incluyen.",
@@ -6400,5 +6452,18 @@
   },
   "always_light_switch": {
     "title": "Siempre claro"
+  },
+  "reminder_default_options": {
+    "title": "Recordatorios predeterminados",
+    "title_prefix": "Prefijo del título de la notificación",
+    "remind_at_start": "Recordar al comienzo de un evento",
+    "remind_at_end": "Recordar al final de un evento",
+    "notify": "Notificar",
+    "snooze": "Duración del aplazamiento",
+    "snooze_default": "Predeterminada",
+    "snooze_for": "Posponer durante",
+    "off_elsewhere": "Este recordatorio está desactivado por una etiqueta que la colección hereda.",
+    "inherited_hint": "Este aviso lo establece una etiqueta que la colección hereda.",
+    "several_hint": "La colección tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota."
   }
 }
