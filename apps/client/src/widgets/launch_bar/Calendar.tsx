@@ -1,9 +1,11 @@
-import type { Dayjs } from "../../services/dayjs";
+import "./CalendarWidget.css";
+
+import { type Dayjs, dayjs } from "../../services/dayjs";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import clsx from "clsx";
 import server from "../../services/server";
 import { TargetedMouseEvent, VNode } from "preact";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import type { WeekSettings } from "@triliumnext/commons";
 import { getWeekInfo } from "@triliumnext/commons/src/lib/week_utils.js";
 import { t } from "../../services/i18n";
@@ -68,6 +70,44 @@ export default function Calendar(args: CalendarArgs) {
             </div>
         </>
     )
+}
+
+export interface MonthCalendarProps {
+    /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
+    month?: string;
+    /** The day marked as active, as `YYYY-MM-DD`. */
+    activeDate?: string;
+    /** Receives the day clicked, as `YYYY-MM-DD`. */
+    onDateClicked?(date: string): void;
+    /** Whether days that have a day note are underlined. On by default. */
+    markDayNotes?: boolean;
+}
+
+/** The month grid with its styles, taking dates as strings, for scripts (`trilium:preact`). */
+export function MonthCalendar({
+    month, activeDate, onDateClicked, markDayNotes
+}: MonthCalendarProps) {
+    const shownMonth = useMemo(() => {
+        const date = dayjs(month);
+        return (date.isValid() ? date : dayjs()).startOf("month");
+    }, [ month ]);
+    const active = activeDate ? dayjs(activeDate) : null;
+    // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
+    const gridKey = markDayNotes === false ? "unmarked" : "marked";
+
+    return (
+        <div className="calendar-dropdown-widget">
+            <Calendar
+                key={gridKey}
+                date={shownMonth}
+                todaysDate={dayjs()}
+                activeDate={active?.isValid() ? active : null}
+                weekNotes={[]}
+                markDayNotes={markDayNotes}
+                onDateClicked={(date) => onDateClicked?.(date)}
+            />
+        </div>
+    );
 }
 
 function CalendarWeekHeader({ rawFirstDayOfWeek }: { rawFirstDayOfWeek: number }) {

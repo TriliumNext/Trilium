@@ -3,7 +3,7 @@ import {
     Admonition, Collapsible,
     FormCheckbox, FormDropdownList, FormFileUploadButton, FormGroup, FormRadioGroup, FormTextArea,
     FormTextBox, FormToggle, SegmentedChoice, Slider, RawHtml, LoadingSpinner, Icon,
-    ColorPicker,
+    ColorPicker, DatePicker, MonthCalendar,
     Dropdown, FormListItem, FormDropdownDivider, FormDropdownSubmenu,
     NoteAutocomplete, NoteLink, Modal,
     Table,
@@ -35,6 +35,7 @@ export default function() {
             </Collapsible>
 
             <FormElements />
+            <DateElements />
             <NoteElements />
             <ModalSample />
             <DropdownSample />
@@ -150,6 +151,24 @@ function FormElements() {
             </div>
         </>
     )
+}
+
+function DateElements() {
+    const [ date, setDate ] = useState();
+
+    return (
+        <>
+            <h2>Date elements</h2>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "1em" }}>
+                <FormGroup name="month-calendar" label="Month calendar">
+                    <MonthCalendar activeDate={date} onDateClicked={setDate} />
+                </FormGroup>
+                <FormGroup name="date-picker" label="Date picker">
+                    <DatePicker value={date} onChange={setDate} onClear={() => setDate(undefined)} />
+                </FormGroup>
+            </div>
+        </>
+    );
 }
 
 function NoteElements() {

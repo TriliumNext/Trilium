@@ -133,6 +133,20 @@ interface ColorPickerProps {
 }
 export declare const ColorPicker: FunctionComponent<ColorPickerProps>;
 
+interface DatePickerProps {
+    /** The date shown as picked, as `YYYY-MM-DD`, or `undefined` for none. */
+    value: string | undefined;
+    /** Receives the date picked, as `YYYY-MM-DD`. */
+    onChange(date: string): void;
+    /** Adds a Clear button, which calls this. */
+    onClear?(): void;
+}
+/**
+ * A month grid with buttons for today, tomorrow and the first day of next week. It opens on the
+ * month of `value`, with that day marked.
+ */
+export declare const DatePicker: FunctionComponent<DatePickerProps>;
+
 interface DropdownProps {
     id?: string;
     className?: string;
@@ -349,6 +363,22 @@ interface ModalProps {
     isFullPageOnMobile?: boolean;
 }
 export declare const Modal: FunctionComponent<ModalProps>;
+
+interface MonthCalendarProps {
+    /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
+    month?: string;
+    /** The day marked as active, as `YYYY-MM-DD`. */
+    activeDate?: string;
+    /** Receives the day clicked, as `YYYY-MM-DD`. */
+    onDateClicked?(date: string): void;
+    /** Whether days that have a day note are underlined. On by default. */
+    markDayNotes?: boolean;
+}
+/**
+ * The month grid of the calendar launcher, with week numbers and the days of the adjacent months.
+ * It follows the first day of the week set in the options. For a FullCalendar view, use `Calendar`.
+ */
+export declare const MonthCalendar: FunctionComponent<MonthCalendarProps>;
 
 interface NoteAutocompleteProps {
     id?: string;
