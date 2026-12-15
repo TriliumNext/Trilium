@@ -135,6 +135,7 @@ holds equal to the commons types.
 | `GET /api/reminders/note/:noteId` | | An array of reminders |
 | `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
 | `POST /api/reminders/next` | `{ noteIds }` | `ReminderNextTimes`: the time of `readNextReminderTimes()` for each note that has one, in UTC to the millisecond |
+| `GET /api/reminders/note/:noteId/answers` | | `ReminderNoteAnswer[]` of `readNoteAnswers()`: per notification, the `#reminder` label (`null` for the longhand), the edge, `dismissed` or `snoozed`, the occurrence and `until` |
 | `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |
 
 The internal routes refuse `not-initialized` themselves (409) and answer the codes of
@@ -154,9 +155,9 @@ can correct throws `ReminderAnswerError`. Every check comes before the first wri
 awaits, since an AI tool that writes must run synchronously. **An answer needs no definition**:
 the tag of the card names the key and the occurrence.
 
-Three reads of the module serve the AI tools and the tree, and read the facts of a notification
-ID through `readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls too, so that they
-count as the commit counts:
+Four reads of the module serve the AI tools, the tree and the reminders dialog, and read the facts
+of a notification ID through `readScheduleFacts()` of `commit.ts`, which `commitReminder()` calls
+too, so that they count as the commit counts:
 
 - `listPendingSnoozes({ nowMs })`: the snoozes that have not ended, from the state labels and the
   stored entries, since an answer can leave no entry. A later date that has come ends a snooze.
@@ -167,6 +168,9 @@ count as the commit counts:
   reminders: the due time of an occurrence ahead, or the end of a snooze. A note without one is
   left out: no reminder, all of them off or past, a skipped note, or no zone. The category switch
   does not count. The tree's icon reads it through `POST /api/reminders/next`.
+- `readNoteAnswers(noteId, { nowMs })`: the answer that counts for each notification of a note's
+  reminders: a dismissal until a later occurrence is current, a snooze until it ends (both while
+  `schedule.current` is `null`). Empty without a zone. The badges of the reminders dialog read it.
 
 - **The lookup** (`findShownCard()`): the newest generation of the ID that `isShownRow()` admits
   under `getViewContext(nowMs)`, the rule of `getCurrent()`, so the list, the `GET` of a
@@ -297,6 +301,7 @@ count as the commit counts:
 | `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
 | `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
 | `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
+| `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -366,6 +371,21 @@ count as the commit counts:
   which keep them while the switches are off, and remembers the end's lead time, which the labels
   drop, as the popup does. To clear a group or a snooze that the note inherits, the plan writes
   an empty label of its own, which core reads as none. A search note shows no card.
+- **The reminders dialog** (`showReminderDialog { noteId }`, from the tree's context menu, the note
+  menu and the link context menu) lists the longhand and the note's own shorthand labels, edits one
+  in a form or adds a shorthand. A shorthand is rebuilt with `formatReminderShorthand()` from the
+  draft plus its kept `snooze` and `anchorId` (the anchor is in the key) and written into its own
+  label by ID; a value that does not read, or with an unsupported rule, has no draft and can only
+  be deleted. The longhand writes the event's dates and rule where they changed, then plans its
+  labels with `planReminderWrites(..., isKeptOff)` and `planDescriptionWrites()`: both notifications
+  off keep the longhand as an `off` of the note's own. _Expired_ and the next occurrence are
+  computed on the client in the wall clock of the reminder zone (`getWallClockNow()`); _Dismissed_
+  and _Snoozed_ come from `GET .../answers`. The modal is `stackable` at z-index 1100, over the
+  quick edit popup and under the panels of dropdowns. The list and the form are pages of
+  `SlidePages` (`inFlow`); the last form shown stays in a ref, so that it is drawn while it slides
+  out after `setForm(null)`. The priority and the two flags are in a second card, under the
+  _More options_ row (`ExpandableCardSection` of `Card.tsx`), which starts collapsed. The
+  description comes last, in no card.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

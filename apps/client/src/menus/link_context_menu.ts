@@ -118,7 +118,7 @@ async function openContextMenu(
     contextMenu.show({
         x: e.pageX,
         y: e.pageY,
-        items: [ ...getItems(e), ...ownItems ],
+        items: [ ...getItems(e), ...getReminderItems(noteId, viewScope), ...ownItems ],
         selectMenuItemHandler: ({ command }) => handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId),
         ...(editor ? keepEditorFocused(editor) : {})
     });
@@ -348,6 +348,22 @@ function getOpenItems(e: LinkMenuOrigin | GeoMouseEvent): OpenItem[] {
         { title: !isMobileSplitOpen ? t("link_context_menu.open_note_in_new_split") : t("link_context_menu.open_note_in_other_split"), command: "openNoteInNewSplit", uiIcon: "bx bx-dock-right" },
         { title: t("link_context_menu.open_note_in_new_window"), command: "openNoteInNewWindow", uiIcon: "bx bx-window-open" }
     ];
+}
+
+/**
+ * The item that opens the reminders of the linked note, after Quick edit. A shared page, a link to
+ * an attachment and a link to an options or help page have none.
+ */
+function getReminderItems(noteId: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
+    const isOptionsOrHelp = noteId.startsWith("_options") || noteId.startsWith("_help");
+    if (isShare || viewScope.viewMode === "attachments" || isOptionsOrHelp) {
+        return [];
+    }
+    return [ {
+        title: t("reminder_dialog.set_reminder"),
+        uiIcon: "bx bx-alarm",
+        handler: () => appContext.triggerCommand("showReminderDialog", { noteId })
+    } ];
 }
 
 /** Opens the note in a popup over the current one. */

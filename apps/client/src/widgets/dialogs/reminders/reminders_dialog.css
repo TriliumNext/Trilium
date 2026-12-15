@@ -1,0 +1,7 @@
+.modal.reminders-dialog {
+    .reminders-dialog-title {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+}

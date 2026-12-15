@@ -111,6 +111,10 @@ text/html=org.gnome.TextEditor.desktop;
 
 The _Open with other application_ entry of most file managers adds the same line.
 
+## Reminders
+
+<span class="tn-icon bx bx-alarm"></span>_Set reminder…_ opens the reminders of the note in a dialog, where they can be added, changed and removed. See <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+
 ## Deleting the note
 
 <span class="tn-icon bx bx-trash"></span>_Delete note_ opens the deletion dialog for the current note and its subtree. The dialog lists the notes that will be deleted and the relations that will be broken, and offers to:

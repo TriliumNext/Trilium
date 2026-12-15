@@ -15,6 +15,7 @@ import type {
     ReminderErrorCode,
     ReminderInfo,
     ReminderNextTimes,
+    ReminderNoteAnswer,
     ReminderPromptInfo,
     ReminderRemoveResponse
 } from "@triliumnext/commons/src/lib/reminders/api.js";
@@ -36,6 +37,7 @@ import {
     isReminderCardId,
     readCard,
     readNextReminderTimes,
+    readNoteAnswers,
     ReminderAnswerError,
     rescheduleReminder,
     snoozeCard,
@@ -144,6 +146,11 @@ function getNoteReminders(req: Request<{ noteId: string }>) {
     return runMethod((): ReminderInfo[] => listReminders(req.params.noteId));
 }
 
+/** The answers that count now for the notifications of the note's reminders. */
+function getNoteAnswers(req: Request<{ noteId: string }>) {
+    return runMethod((): ReminderNoteAnswer[] => readNoteAnswers(req.params.noteId));
+}
+
 /** `{ definition }`: `removeReminder()` of a frontend script. */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
@@ -234,6 +241,7 @@ export default {
     create,
     search,
     getNoteReminders,
+    getNoteAnswers,
     remove,
     getNextTimes
 };

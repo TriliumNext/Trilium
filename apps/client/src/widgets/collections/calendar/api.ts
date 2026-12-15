@@ -292,10 +292,25 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
 }
 
 /**
+ * Writes the rule of an event as `useEventLabel()` does: under the name that
+ * `#calendar:recurrence` gives it, and `null` removes the note's own rule labels.
+ */
+export async function writeEventRecurrence(note: FNote, value: string | null) {
+    const customName = getEventLabelReaders(note).read("calendar:recurrence");
+    if (value !== null) {
+        await attributes.setLabel(note.noteId, customName || "recurrence", value);
+        return;
+    }
+    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
+        await attributes.removeOwnedLabelByName(note, name);
+    }
+}
+
+/**
  * Writes the dates of `draft` as `planEventDateWrites()` of commons plans them: under the names
  * that the note renames them to, and as an empty label over one that the note inherits.
  */
-async function writeEventDates(
+export async function writeEventDates(
     note: FNote,
     draft: Partial<Record<EventDateLabelName, string | null>>,
     componentId?: string,

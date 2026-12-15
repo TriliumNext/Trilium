@@ -1,0 +1,428 @@
+/**
+ * @module
+ *
+ * The reminders of a note as the reminder dialog shows them: its longhand and its own shorthand
+ * labels, the draft that the form edits, and the label writes that save or delete a reminder.
+ */
+
+import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import {
+    checkEventDates,
+    type EventDates,
+    readEventLabels
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    formatLocalDate,
+    getDayNumber,
+    MINUTES_PER_DAY,
+    parseLocalTime
+} from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    getLastOccurrence,
+    getOccurrenceAfter,
+    parseSimpleRule,
+    withExceptions
+} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
+import {
+    formatReminderShorthand,
+    getReminderMode,
+    parseReminderShorthand,
+    type ReminderPriority,
+    SHORTHAND_MAX_LENGTH,
+    type ShorthandReminder
+} from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+
+import type FNote from "../../../entities/fnote";
+import server from "../../../services/server";
+import ws from "../../../services/ws";
+import { writeEventDates, writeEventRecurrence } from "../../collections/calendar/api";
+import {
+    getEventLabelReaders,
+    readEndLeadLimit,
+    readRecurrenceExceptions
+} from "../../collections/calendar/utils";
+import {
+    type EdgeDraft,
+    type EventReminder,
+    getEndLeadLimit,
+    isLonghandOn,
+    planDescriptionWrites,
+    planReminderWrites,
+    readEventReminder,
+    readLonghandDescription,
+    readReminderLabels,
+    type ReminderDraft,
+    toReminderDraft,
+    writeReminderLabels
+} from "../../collections/reminder_model";
+
+/** The ID of the longhand among the reminders of a note. */
+export const LONGHAND_ID = "longhand";
+
+/** What the form edits. Dates are `YYYY-MM-DD` and times `HH:mm`, empty where not set. */
+export interface ReminderFormDraft {
+    description: string;
+    startDate: string;
+    endDate: string;
+    startTime: string;
+    endTime: string;
+    /** One rule line with its `RRULE:` prefix, `null` for none. */
+    recurrence: string | null;
+    start: EdgeDraft;
+    end: EdgeDraft;
+    priority: ReminderPriority;
+    tracksOngoingProgress: boolean;
+    asksForReschedule: boolean;
+}
+
+/** The parts of a shorthand that the form does not edit, written back as they were. */
+export type KeptParts = Pick<ShorthandReminder, "snooze" | "anchorId">;
+
+/** A reminder of the note, as the list shows it and the form edits it. */
+export interface ReminderItem {
+    /** {@link LONGHAND_ID}, or the attribute ID of the `#reminder` label of a shorthand. */
+    id: string;
+    isLonghand: boolean;
+    /** `null` for a shorthand whose value does not read, or whose rule is not supported. */
+    draft: ReminderFormDraft | null;
+    /** The value of the label of a shorthand. */
+    value: string;
+    kept: KeptParts;
+    /** The edges of the longhand, with what locks them. */
+    edges: Pick<EventReminder, "start" | "end"> | null;
+    /** The skipped dates of the longhand's event. */
+    exceptions: string[];
+}
+
+/** Why the form can't save a draft. */
+export type DraftFault =
+    "invalid-date" | "invalid-time" | "end-before-start" | "unsupported-rule" | "too-long";
+
+/** When a reminder occurs, as the list shows it. Times are local, in minutes. */
+export interface OccurrenceFacts {
+    /** The next start of a repeating reminder; `null` for none. */
+    next: number | null;
+    /** Whether the last occurrence has ended. */
+    isExpired: boolean;
+}
+
+/** How the notifications of a reminder were answered, as its badge shows it. */
+export type ItemAnswer =
+    | { kind: "dismissed" }
+    | { kind: "snoozed"; untilMs: number };
+
+const NO_KEPT_PARTS: KeptParts = { snooze: null, anchorId: null };
+const AT_THE_TIME = { days: 0, minutes: 0 };
+
+/** The reminders of `note`: its longhand first, then its own shorthand labels in their order. */
+export function readReminderItems(note: FNote): ReminderItem[] {
+    const items: ReminderItem[] = [];
+    const longhand = readLonghandItem(note);
+    if (longhand) {
+        items.push(longhand);
+    }
+    for (const { attributeId, value } of note.getOwnedLabels("reminder")) {
+        if (getReminderMode(value) === "shorthand") {
+            items.push(readShorthandItem(attributeId, value));
+        }
+    }
+    return items;
+}
+
+/** The draft of a new reminder: today at the next full hour, notifying at the start. */
+export function createNewDraft(now: number): ReminderFormDraft {
+    const start = (Math.floor(now / 60) + 1) * 60;
+    const startDay = Math.floor(start / MINUTES_PER_DAY);
+    return {
+        description: "",
+        startDate: formatLocalDate(startDay),
+        endDate: "",
+        startTime: formatTime(start - startDay * MINUTES_PER_DAY),
+        endTime: "",
+        recurrence: null,
+        start: { isOn: true, leadTime: AT_THE_TIME },
+        end: { isOn: false, leadTime: AT_THE_TIME },
+        priority: "medium",
+        tracksOngoingProgress: false,
+        asksForReschedule: false
+    };
+}
+
+/**
+ * The dates of a draft as labels write them: an empty part left out, no end time for a whole day,
+ * and no end date that only repeats the start date.
+ */
+export function toEventDates(draft: ReminderFormDraft): EventDates {
+    const startTime = draft.startTime || null;
+    const endTime = startTime ? draft.endTime || null : null;
+    const isSameDay = draft.endDate === draft.startDate;
+    const isEndDateKept = !!draft.endDate && !(isSameDay && (endTime !== null || !startTime));
+    return {
+        startDate: draft.startDate,
+        endDate: isEndDateKept ? draft.endDate : null,
+        startTime,
+        endTime
+    };
+}
+
+/** Whether the dates of a draft give an end, which a notification about the end needs. */
+export function hasEnd(draft: ReminderFormDraft) {
+    return getEndLeadLimit(toEventDates(draft)) !== null;
+}
+
+/**
+ * Why the form can't save `draft` as `item`, a new shorthand for `null`, or `null` when it can.
+ * A shorthand also needs a rule that reminders support and a value within the length limit.
+ */
+export function getDraftFault(
+    draft: ReminderFormDraft, item: ReminderItem | null
+): DraftFault | null {
+    const checked = checkEventDates(toEventDates(draft));
+    if ("fault" in checked) {
+        return checked.fault;
+    }
+    if (item?.isLonghand) {
+        return null;
+    }
+    if (draft.recurrence && !parseSimpleRule(draft.recurrence)) {
+        return "unsupported-rule";
+    }
+    const value = buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS);
+    return value.length > SHORTHAND_MAX_LENGTH ? "too-long" : null;
+}
+
+/** The value of the `#reminder` label of a shorthand with the values of `draft`. */
+export function buildShorthandValue(draft: ReminderFormDraft, kept: KeptParts): string {
+    return formatReminderShorthand({
+        dates: toEventDates(draft),
+        recurrence: draft.recurrence,
+        notifyBeforeStart: draft.start.isOn ? draft.start.leadTime : "off",
+        notifyBeforeEnd: draft.end.isOn && hasEnd(draft) ? draft.end.leadTime : "off",
+        priority: draft.priority,
+        snooze: kept.snooze,
+        anchorId: kept.anchorId,
+        asksForReschedule: draft.asksForReschedule,
+        tracksOngoingProgress: draft.tracksOngoingProgress,
+        description: draft.description.trim() || null
+    });
+}
+
+/**
+ * When a draft's reminder occurs, read at the local time `now`; `null` for dates that do not
+ * read.
+ */
+export function readOccurrenceFacts(
+    draft: ReminderFormDraft, exceptions: string[], now: number
+): OccurrenceFacts | null {
+    const checked = checkEventDates(toEventDates(draft));
+    if ("fault" in checked) {
+        return null;
+    }
+    const { start, end } = checked.times;
+    const length = end === null ? 0 : end - start;
+    const rule = draft.recurrence ? parseSimpleRule(draft.recurrence) : null;
+    if (!rule) {
+        // The reminders of a rule that they do not support never notify.
+        return { next: null, isExpired: !draft.recurrence && start + length <= now };
+    }
+
+    const series = withExceptions(rule, exceptions);
+    const last = getLastOccurrence(series, start);
+    const after = getOccurrenceAfter(series, start, now);
+    return { next: after <= last ? after : null, isExpired: last + length <= now };
+}
+
+/** Whether two drafts have the same values. */
+export function isSameDraft(a: ReminderFormDraft, b: ReminderFormDraft) {
+    return JSON.stringify(a) === JSON.stringify(b);
+}
+
+/** Whether both notifications of a draft are off, which keeps the reminder without notifying. */
+export function isDraftOff(draft: ReminderFormDraft) {
+    return !draft.start.isOn && !(draft.end.isOn && hasEnd(draft));
+}
+
+/** The answer that the badge of an item shows: a snooze before a Dismiss. */
+export function findItemAnswer(
+    item: ReminderItem, answers: ReminderNoteAnswer[]
+): ItemAnswer | null {
+    const own = answers.filter(({ attributeId }) => (attributeId ?? LONGHAND_ID) === item.id);
+    const untils = own.flatMap(({ until }) =>
+        until ? [ Date.parse(until.replace(" ", "T")) ] : []);
+    if (untils.length > 0) {
+        return { kind: "snoozed", untilMs: Math.min(...untils) };
+    }
+    return own.some(({ answer }) => answer === "dismissed") ? { kind: "dismissed" } : null;
+}
+
+/**
+ * The wall clock of `zone` at `nowMs` as a local time in minutes, the browser's own for an empty or
+ * unknown zone.
+ */
+export function getWallClockNow(zone: string, nowMs = Date.now()): number {
+    let format: Intl.DateTimeFormat;
+    try {
+        format = createWallClockFormat(zone || undefined);
+    } catch {
+        format = createWallClockFormat(undefined);
+    }
+    const parts = format.formatToParts(nowMs);
+    const read = (type: Intl.DateTimeFormatPartTypes) =>
+        Number(parts.find((part) => part.type === type)?.value ?? 0);
+    return getDayNumber(read("year"), read("month"), read("day")) * MINUTES_PER_DAY
+        + read("hour") * 60 + read("minute");
+}
+
+/** Saves `draft` as the shorthand of `item`, or as a new `#reminder` label without one. */
+export async function saveShorthand(
+    note: FNote, item: ReminderItem | null, draft: ReminderFormDraft
+) {
+    await server.put(`notes/${note.noteId}/attribute`, {
+        attributeId: item?.id,
+        type: "label",
+        name: "reminder",
+        value: buildShorthandValue(draft, item?.kept ?? NO_KEPT_PARTS),
+        isInheritable: false
+    });
+    await ws.waitForMaxKnownEntityChangeId();
+}
+
+/**
+ * Saves `draft` as the longhand of `note`: the event's dates and rule where they changed, then the
+ * reminder labels, planned over the new dates. Both notifications off keep the longhand.
+ */
+export async function saveLonghand(note: FNote, item: ReminderItem, draft: ReminderFormDraft) {
+    const dates = toEventDates(draft);
+    if (item.draft && !isSameDates(dates, toEventDates(item.draft))) {
+        await writeEventDates(note, dates, undefined, { skipsUnchanged: true });
+    }
+    if (draft.recurrence !== item.draft?.recurrence) {
+        await writeEventRecurrence(note, draft.recurrence);
+    }
+    await ws.waitForMaxKnownEntityChangeId();
+
+    const labels = readReminderLabels(note);
+    const isWithEnd = readEndLeadLimit(note) !== null;
+    await writeReminderLabels(note, [
+        ...planDescriptionWrites(labels, draft.description),
+        ...planReminderWrites(labels, draft, isWithEnd, true)
+    ], false);
+}
+
+/** Deletes a reminder: the label of a shorthand, or the longhand as core removes it. */
+export async function deleteReminder(note: FNote, item: ReminderItem) {
+    if (!item.isLonghand) {
+        await server.remove(`notes/${note.noteId}/attributes/${item.id}`);
+        await ws.waitForMaxKnownEntityChangeId();
+        return;
+    }
+
+    const off: ReminderDraft = {
+        start: { isOn: false, leadTime: AT_THE_TIME },
+        end: { isOn: false, leadTime: AT_THE_TIME },
+        priority: "medium",
+        tracksOngoingProgress: false,
+        asksForReschedule: false
+    };
+    await writeReminderLabels(note,
+        planReminderWrites(readReminderLabels(note), off, readEndLeadLimit(note) !== null), false);
+}
+
+/** The longhand of `note`, while an empty `#reminder` reaches it and it has a start date. */
+function readLonghandItem(note: FNote): ReminderItem | null {
+    const labels = readReminderLabels(note);
+    const event = readEventLabels(getEventLabelReaders(note).read);
+    if (!isLonghandOn(labels) || !event.startDate) {
+        return null;
+    }
+
+    const reminder = readEventReminder(labels, getEndLeadLimit(event) !== null);
+    const shown = toReminderDraft(reminder, null);
+    return {
+        id: LONGHAND_ID,
+        isLonghand: true,
+        value: "",
+        kept: NO_KEPT_PARTS,
+        edges: { start: reminder.start, end: reminder.end },
+        exceptions: readRecurrenceExceptions(note),
+        draft: {
+            description: readLonghandDescription(labels),
+            startDate: event.startDate,
+            endDate: event.endDate ?? "",
+            startTime: padTime(event.startTime),
+            endTime: padTime(event.endTime),
+            recurrence: event.recurrence,
+            ...shown
+        }
+    };
+}
+
+/** A shorthand label. A value that does not read, or whose rule is not supported, has no draft. */
+function readShorthandItem(attributeId: string, value: string): ReminderItem {
+    const item: ReminderItem = {
+        id: attributeId,
+        isLonghand: false,
+        draft: null,
+        value,
+        kept: NO_KEPT_PARTS,
+        edges: null,
+        exceptions: []
+    };
+    const result = parseReminderShorthand(value);
+    if ("fault" in result) {
+        return item;
+    }
+
+    const { reminder } = result;
+    const { dates, notifyBeforeStart, notifyBeforeEnd } = reminder;
+    return {
+        ...item,
+        kept: { snooze: reminder.snooze, anchorId: reminder.anchorId },
+        draft: {
+            description: reminder.description ?? "",
+            startDate: dates.startDate,
+            endDate: dates.endDate ?? "",
+            startTime: padTime(dates.startTime),
+            endTime: padTime(dates.endTime),
+            recurrence: reminder.recurrence,
+            start: notifyBeforeStart === "off"
+                ? { isOn: false, leadTime: AT_THE_TIME }
+                : { isOn: true, leadTime: notifyBeforeStart },
+            end: notifyBeforeEnd === "off"
+                ? { isOn: false, leadTime: AT_THE_TIME }
+                : { isOn: true, leadTime: notifyBeforeEnd },
+            priority: reminder.priority,
+            tracksOngoingProgress: reminder.tracksOngoingProgress,
+            asksForReschedule: reminder.asksForReschedule
+        }
+    };
+}
+
+function isSameDates(a: EventDates, b: EventDates) {
+    return a.startDate === b.startDate && a.endDate === b.endDate
+        && a.startTime === b.startTime && a.endTime === b.endTime;
+}
+
+/** A time as the time input takes it, `HH:mm`; empty for none, as written when it does not read. */
+function padTime(time: string | null) {
+    if (!time) {
+        return "";
+    }
+    const minutes = parseLocalTime(time);
+    return minutes === null ? time : formatTime(minutes);
+}
+
+function formatTime(minutes: number) {
+    return `${pad(Math.floor(minutes / 60))}:${pad(minutes % 60)}`;
+}
+
+function pad(value: number) {
+    return String(value).padStart(2, "0");
+}
+
+function createWallClockFormat(timeZone: string | undefined) {
+    return new Intl.DateTimeFormat("en-US", {
+        timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
+        hour: "numeric", minute: "numeric"
+    });
+}

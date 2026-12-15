@@ -221,6 +221,21 @@ export interface ReminderNextRequest {
  */
 export type ReminderNextTimes = Record<string, string>;
 
+/**
+ * `GET /api/reminders/note/:noteId/answers`: a notification of a reminder of the note whose
+ * answer counts now. A dismissal counts until a later occurrence comes, a snooze until it ends.
+ */
+export interface ReminderNoteAnswer {
+    /** The `#reminder` label of a shorthand reminder, or `null` for the longhand. */
+    attributeId: string | null;
+    notifyBefore: ReminderEdge;
+    answer: "dismissed" | "snoozed";
+    /** The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
+    /** When the snooze ends, in UTC to the millisecond. */
+    until?: string;
+}
+
 /** `POST /api/reminders/remove`. */
 export interface ReminderRemoveRequest {
     definition: string;

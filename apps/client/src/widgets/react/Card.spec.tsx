@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 import contextMenu, { type ContextMenuOptions, type MenuItem } from "../../menus/context_menu";
 import { renderInto } from "../../test/render";
 import {
-    Card, CardFrame, CardSection, ChoiceCardSection, ItemCreationRow, OptionCardSection
+    Card, CardFrame, CardSection, ChoiceCardSection, ExpandableCardSection, ItemCreationRow,
+    OptionCardSection
 } from "./Card";
 import { FilterProvider } from "./filter";
 
@@ -188,6 +189,48 @@ describe("OptionCardSection", () => {
         );
         expect(draw(inline)).not.toContain("tn-card-option-wide");
     });
+});
+
+describe("ExpandableCardSection", () => {
+    it("is a collapsed button that a click, Enter or Space toggles, showing its sections nested",
+        () => {
+            const container = renderInto(
+                <Card>
+                    <ExpandableCardSection label="More options">
+                        <CardSection className="child">nested</CardSection>
+                    </ExpandableCardSection>
+                </Card>
+            );
+            const row = container.querySelector<HTMLElement>(".tn-card-expandable");
+            const isChevronDown = () => !!row?.querySelector(".bx-chevron-down");
+            expect([ row?.getAttribute("role"), row?.tabIndex, row?.textContent ])
+                .toStrictEqual([ "button", 0, "More options" ]);
+            expect([ row?.getAttribute("aria-expanded"), isChevronDown() ])
+                .toStrictEqual([ "false", false ]);
+            expect(container.querySelector(".child")).toBeNull();
+
+            act(() => row?.click());
+            expect([ row?.getAttribute("aria-expanded"), isChevronDown() ])
+                .toStrictEqual([ "true", true ]);
+            const child = container.querySelector(".child");
+            expect(child?.className).toContain("tn-card-section-nested");
+            expect(child?.getAttribute("style")).toContain("--tn-card-section-nesting-level: 1");
+
+            const press = (key: string) => {
+                let isPrevented = false;
+                act(() => {
+                    isPrevented = !row?.dispatchEvent(
+                        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+                });
+                return isPrevented;
+            };
+            expect(press("Enter")).toBe(true);
+            expect(container.querySelector(".child")).toBeNull();
+            expect(press(" ")).toBe(true);
+            expect(container.querySelector(".child")).not.toBeNull();
+            expect(press("a")).toBe(false);
+            expect(container.querySelector(".child")).not.toBeNull();
+        });
 });
 
 describe("ChoiceCardSection", () => {

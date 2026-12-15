@@ -5,6 +5,8 @@ The notification appears in the panel which opens after pressing the <span class
 
 ## Creating a reminder
 
+To set a reminder on a note, choose <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a>, in the <a class="reference-link" href="../UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, or in the menu that right-clicking a link to the note opens. The reminders dialog opens on a new reminder when the note has none, and on the list of its reminders otherwise. See [The reminders dialog](#the-reminders-dialog) below.
+
 For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event. In the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, you can also click the event and turn on _Remind_ in its popup.
 
 For other notes, specify the date in the label:
@@ -19,6 +21,32 @@ A note can have several reminders. Add a `#reminder` label for each of them.
 
 > [!WARNING]
 > A reminder is stored in labels, which are not encrypted, even on a [protected note](../Notes/Protected%20Notes.md). For a protected note, a notification channel set to _Send the public text_ also sends the date of the reminder and its `#notificationGroup`. The labels of a [shared note](../../Advanced%20Usage/Sharing.md) can be read by its visitors too. For these reasons, it is recommended not to write private information in a reminder.
+
+## The reminders dialog
+
+The dialog lists the reminders of the note: the reminder of a calendar event first, then the `#reminder` labels of the note. Each row shows the description of the reminder, if it has one, its date and time, how it repeats and, for a repeating reminder, its next date. Badges tell more about a reminder:
+
+*   _Expired_: the last date of the reminder is over. The reminder stays in the list, so that you can move it to a new date.
+*   _Dismissed_: you dismissed its notification, and no later date has come yet.
+*   _Snoozed_: you snoozed its notification. The tooltip of the badge gives the time when the notification comes back.
+*   _Not valid_: the value of the `#reminder` label can't be read. Change it in the attributes of the note, or delete it.
+
+A reminder with both notifications off shows a <span class="tn-icon bx bx-alarm-off"></span> icon. It stays on the note, but shows no notification.
+
+To change a reminder, press its <span class="tn-icon bx bx-edit"></span> button, and to remove it, press its <span class="tn-icon bx bx-trash"></span> button. To add a reminder, press <span class="tn-icon bx bx-plus"></span> _Add another reminder_ at the end of the list.
+
+The form of a reminder has these fields:
+
+*   _Date_: the start date and, for an event that lasts until another day, the end date.
+*   _Time_: the start time and the end time. Without a start time, the reminder lasts whole days and has no end time.
+*   _Repeats_: how the reminder repeats, with the same fields as for a calendar event. A new reminder supports only the rules that these fields can set.
+*   _Notify_ and _Notify at the end_: when the notification about the start comes, and when the one about the end comes. Each can be _Off_. The notification about the end needs an end date or an end time, and is _Off_ for a new reminder.
+*   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+*   The description, which becomes the text of the notification. The description is optional.
+
+_OK_ saves the reminder, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
+
+The dialog also edits the reminder of a calendar event, through the labels of the event. For such a reminder, changing the date or the time also moves the event to the new date. _Delete_ removes the reminder labels of the event, and adds `#reminder=off` when the reminder comes from the calendar.
 
 ## Writing a reminder
 
@@ -278,6 +306,8 @@ If you use a sync server, you can configure notification channels on it. The cha
 A reminder that you add after its notification time appears in the notification panel right away, as long as the event hasn't started yet, or hasn't ended, if it has an end. For a reminder without a time, this works until the end of its day. For example, a reminder one day before an event that starts in a few hours appears at once.
 
 ## Changing or removing a reminder
+
+To change or remove a reminder, use [the reminders dialog](#the-reminders-dialog), or change or delete its label.
 
 Trilium treats a reminder as a new one when you change its date, its time, its repetition, or the time of its notification with `notifyBeforeStart` or `notifyBeforeEnd`. An earlier _Snooze_ or _Dismiss_ then no longer applies to it. For the notification about the end, this also happens when you change the end of the event. If the old reminder was waiting for an answer, its notification is replaced by an entry that says _This reminder changed_.
 

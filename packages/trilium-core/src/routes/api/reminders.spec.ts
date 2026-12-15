@@ -4,7 +4,8 @@ import type {
     ReminderDismissResponse,
     ReminderErrorBody,
     ReminderInfo,
-    ReminderNextTimes
+    ReminderNextTimes,
+    ReminderNoteAnswer
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -340,6 +341,23 @@ describe("the route of the next times", () => {
         }
         vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
         expect(await api.post("/api/reminders/next", { body: { noteIds: [] } }))
+            .toMatchObject({ status: 409, body: { code: "not-initialized" } });
+    });
+});
+
+describe("the route of a note's answers", () => {
+    it("answers a snooze with its label, and refuses before the database opens", async () => {
+        const note = createNote("2026-12-14 09:00 | Call");
+        const card = raise(note);
+        await api.post("/api/reminders/snooze", { body: { ...refOf(card), duration: "15m" } });
+
+        const url = `/api/reminders/note/${note.noteId}/answers`;
+        expect(await api.get<ReminderNoteAnswer[]>(url)).toMatchObject({ status: 200, body: [ {
+            attributeId: note.getOwnedLabels("reminder")[0].attributeId, notifyBefore: "start",
+            answer: "snoozed", occurrence: "2026-12-14T09:00", until: "2026-12-14 07:35:00.000Z"
+        } ] });
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        expect(await api.get(url))
             .toMatchObject({ status: 409, body: { code: "not-initialized" } });
     });
 });

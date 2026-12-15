@@ -138,6 +138,27 @@ body[dir=rtl] .tn-card-choice-expander {
     transform: scaleX(-1);
 }
 
+.tn-card-expandable {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    .tn-card-expandable-icon {
+        flex-shrink: 0;
+        font-size: 1.25em;
+    }
+
+    .tn-card-expandable-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+body[dir=rtl] .tn-card-expandable-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-section-link {
     display: flex;
     align-items: center;
@@ -213,7 +234,8 @@ body[dir=rtl] .tn-card-option::after {
 @container (max-width: 500px) {
     /* On a narrow card the name reads as a field label, set apart by weight rather than by size.
        Every row gets it, or a card would mix two kinds of label between its rows. */
-    .tn-card-option-title {
+    .tn-card-option-title,
+    .tn-card-expandable-label {
         font-weight: 500;
     }
 

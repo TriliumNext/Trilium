@@ -1,0 +1,10 @@
+:where(:root) {
+    --field-caption-color: var(--muted-text-color);
+}
+
+.tn-field-caption {
+    display: block;
+    margin: 0;
+    color: var(--field-caption-color);
+    font-size: .85em;
+}

@@ -67,6 +67,7 @@ Form controls:
 - `IconPicker` — boxicons picker.
 - `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
+- `FieldCaption` (in `FormGroup.tsx`) — a small caption above one field of a group whose label does not name it, such as the second field of a pair; it names the field through `htmlFor`.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 
 Buttons and links:
@@ -102,6 +103,7 @@ Display and layout:
 - `Alert`, `InfoBar`, `Admonition`, `ContentErrorMessage`, `RenderErrorCard` — inline notices and error surfaces of increasing weight.
 - `StickyAdmonition` (in `Admonition.tsx`): an admonition for a message that must stay in view in a scrolling modal, such as the outcome of a save. As the first child of the modal body, it covers the body's padding and stays at the top while the body scrolls. The mail server check of the email channel dialog (`CheckResult` in `EmailDialog.tsx`) is the worked example.
 - `Card` — a titled group of sections (filter-aware under `FilterProvider`). **Anything that scrolls inside a card** (a list, a set of chips, a log, a table with a `max-height`) goes in a `CardSection noPadding`, with the card's padding moved onto the scrolling element itself: `padding: var(--card-padding-block) var(--card-padding-inline)`. In a padded section the scroller stops short of the card's border, so scrolled content is cut off along an inset edge with an empty strip of padding between the cut and the border. `NoteChips` (`.tn-card-section.tn-no-padding > .note-chips`) is the worked example. `Collapsible` — animated, theme-styled expandable section with self-managed `initiallyExpanded`; `ExternallyControlledCollapsible` is the controlled variant (caller owns `expanded`/`setExpanded`).
+- `ExpandableCardSection` — a row of a card that shows its child sections, nested a level deeper, only while expanded. It starts collapsed and is a button for the keyboard; use it for options that are rarely changed (the reminder form's _More options_).
 - `TabStrip` — a row of icon-only tabs named by tooltips, heading a panel divided into groups.
 - `Modal`, `WizardModal` — dialogs; `Popover` — a card anchored beside something, with an arrow pointing at it, as the calendar's event card (portaled to the body and placed by `placeFloating()`, so no scroll container clips it).
 - `LoadingSpinner`, `LazyComponent`, `Icon`, `NoteList`, `SiblingNavigator`, `ImageViewer`, `CodeBlock`, `charts/DonutChart`, `charts/Treemap`.

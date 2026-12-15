@@ -1219,7 +1219,15 @@
       "custom_rule": "Rule",
       "custom_hint": "An iCalendar recurrence rule (RRULE) that says more than the fields above can. Clearing it stops the repetition.",
       "count_years": "Show the number of years in the title",
-      "count_years_locked": "This event already has a title template, set on the note or inherited by it. Change it in the note's attributes."
+      "count_years_locked": "This event already has a title template, set on the note or inherited by it. Change it in the note's attributes.",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "Every {{count}} days",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "Every {{count}} weeks",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "Every {{count}} months",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "Every {{count}} years"
     },
     "reminders": {
       "title": "Reminder",
@@ -6340,7 +6348,8 @@
     "priority_low": "Low",
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
-    "priority": "Priority"
+    "priority": "Priority",
+    "off": "Off"
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6357,5 +6366,37 @@
     "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
     "inherited_hint": "This time is set by a label that the collection inherits.",
     "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
+  },
+  "reminder_dialog": {
+    "set_reminder": "Set reminder...",
+    "title": "Reminders",
+    "new_title": "New reminder",
+    "edit_title": "Edit reminder",
+    "back": "Back",
+    "add": "Add reminder",
+    "add_another": "Add another reminder",
+    "edit": "Edit",
+    "delete": "Delete",
+    "ok": "OK",
+    "description": "Reminder description (optional)",
+    "notify": "Notify",
+    "notify_at_end": "Notify at the end",
+    "more_options": "More options",
+    "next": "Next: {{time}}",
+    "expired": "Expired",
+    "dismissed": "Dismissed",
+    "snoozed": "Snoozed",
+    "snoozed_until": "Snoozed until {{time}}",
+    "invalid": "Not valid",
+    "invalid_hint": "This reminder can't be read. Change its #reminder label in the attributes of the note, or delete it.",
+    "notifications_off": "Both notifications are off.",
+    "longhand_notice": "Changing the date and time will also move the calendar event to the new date.",
+    "no_end_hint": "Set an end date or an end time first.",
+    "no_start_time_hint": "Set a start time first.",
+    "invalid_date": "Enter a valid date.",
+    "invalid_time": "Enter a valid time.",
+    "end_before_start": "The end comes before the start.",
+    "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
+    "too_long": "This reminder is too long. Shorten its description."
   }
 }

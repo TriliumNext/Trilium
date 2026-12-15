@@ -19,7 +19,8 @@ import type {
     ReminderAnswerResult,
     ReminderCardInfo,
     ReminderDismissResponse,
-    ReminderErrorCode
+    ReminderErrorCode,
+    ReminderNoteAnswer
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     formatReminderDuration,
@@ -576,6 +577,37 @@ export function readNextReminderTimes(
         }
     }
     return times;
+}
+
+/**
+ * The answers that count at `nowMs` for the notifications of a note's reminders: a dismissal until
+ * a later occurrence comes, and a snooze until it ends. Empty without a reminder zone.
+ */
+export function readNoteAnswers(
+    noteId: string, { nowMs = Date.now() }: { nowMs?: number } = {}
+): ReminderNoteAnswer[] {
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
+    if (!zone) {
+        return [];
+    }
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const answers: ReminderNoteAnswer[] = [];
+    for (const definition of readNoteReminders(noteId, readDefinitionSettings()).reminders) {
+        const { answer, schedule } = readScheduleFacts(toTarget(definition),
+            { zone, allDayTime, nowMs });
+        // A later occurrence, or the card back from an ended snooze, replaces the answer.
+        if (!answer || schedule?.current) {
+            continue;
+        }
+        answers.push({
+            attributeId: definition.shorthandAttributeId,
+            notifyBefore: definition.edge,
+            answer: answer.kind,
+            occurrence: answer.occurrence,
+            ...(answer.untilMs === null ? {} : { until: formatUtcDateTime(answer.untilMs) })
+        });
+    }
+    return answers;
 }
 
 /** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */
