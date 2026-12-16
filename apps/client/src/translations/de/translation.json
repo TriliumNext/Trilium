@@ -183,7 +183,7 @@
     "format_html_name": "HTML",
     "format_markdown_name": "Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML für das Web",
+    "format_share_name": "Statische Webseite",
     "preparing_export": "Export wird vorbereitet …",
     "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
     "format_docx_name": "Word Dokument",
