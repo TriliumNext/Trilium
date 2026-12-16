@@ -256,7 +256,15 @@
       "count_years": "タイトルに経過年数を表示",
       "count_years_locked": "このイベントには、すでにタイトルテンプレートが設定されています。ノートで設定されているか、ノートから継承されています。変更する場合は、ノートの属性で行ってください。",
       "skipped_dates": "スキップした日付",
-      "restore_occurrence": "この回の予定を復元"
+      "restore_occurrence": "この回の予定を復元",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "{{count}} 日ごと",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "{{count}} 週間ごと",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "{{count}} か月ごと",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "{{count}} 年ごと"
     },
     "expand_details": "イベントを最大化してウィンドウ全体に表示",
     "restore_details": "イベントをカレンダー上の元の位置の横に戻す",
@@ -271,7 +279,7 @@
       "remind_at_end": "終了時に通知",
       "more_options": "その他のオプション",
       "no_end_hint": "この予定には終了日時がありません。先に終了日または終了時刻を設定してください。",
-      "off_elsewhere_hint": "このリマインダーは、カレンダーなどから予定が継承したラベルによって無効になっています。",
+      "off_elsewhere_hint": "このリマインダーは、カレンダーなどから予定が継承したラベルによってオフになっています。",
       "inherited_hint": "この時刻は、カレンダーなどから予定が継承したラベルによって設定されています。",
       "several_hint": "この予定には複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
     }
@@ -1752,12 +1760,12 @@
     "config_widget": "この通知チャネルの設定を表示するコンポーネントを持つフロントエンドノートです。チャネルを有効にするダイアログで、内容を確認したうえで明示的に操作したときにのみ実行されます。",
     "reminder": "指定した日時に通知します。空欄のままにするとノートの <code>#startDate</code> と <code>#startTime</code> が使用され、カレンダー上で継承可能（inheritable）にするとすべてのエントリに適用されます。<code>off</code> を指定すると、ノートが継承したリマインダーをオフにします。それ以外の値は独自のリマインダーとして扱われます（例: <code>2026-12-16 09:00 | 歯医者に電話する</code>）。",
     "reminder_snooze": "スヌーズで最初に提示される遅延時間です（例: <code>10m</code>）。指定しない場合は、通知オプションで設定された遅延時間が提示されます。",
-    "reminder_ask_for_reschedule": "リマインダーを解除したときに新しい日付の入力を求めます。繰り返しのリマインダーに対しては影響しません。<code>false</code> を指定するとノートが継承した設定を無効にできます。",
+    "reminder_ask_for_reschedule": "リマインダーを解除したときに新しい日付の入力を求めます。繰り返しのリマインダーに対しては影響しません。<code>false</code> を指定するとノートが継承した設定をオフにできます。",
     "reminder_track_ongoing_progress": "イベントが開始されてからの経過時間を表示するための設定です。現時点では機能しません。",
     "reminder_description": "リマインダーに表示するテキストです。指定しない場合は、イベントの日付が表示されます。",
     "notification_group": "リマインダーでノートのタイトルの前にグループ名を表示します。（例: <i>誕生日: John Smith</i>）。",
     "reminder_state": "ノートのリマインダーを スヌーズしたか解除したかを記録します。Trilium によって管理されます。",
-    "reminder_activated": "ノートのリマインダーを無効にしていた要因が解除された日時を記録します。これにより、すでに過ぎている日時の通知が発生しないようにします。Trilium によって管理されます。",
+    "reminder_activated": "ノートのリマインダーをオフにしていた要因が解除された日時を記録します。これにより、すでに過ぎている日時の通知が発生しないようにします。Trilium によって管理されます。",
     "reminder_mark": "ノートのリマインダーを変更前に確認済みとして既に記録しています。そのため、再び条件に当てはまっても再通知されません。これは Trilium よって管理されています。",
     "always_light": "ダークテーマでもノートの内容を明るい色で表示し、ウィンドウのその他の部分はダークのまま維持します。キャンバスノート、スプレッドシートノート、手書きノートに適用されます。",
     "reminder_notify_before_start": "開始通知のタイミング: 開始時刻ちょうどなら <code>on</code>、事前通知なら <code>1d</code> や <code>1h30m</code> のように時間を指定、通知しない場合は <code>off</code>。この名前のラベルを追加するごとに通知が1 件追加されます。",
@@ -1864,7 +1872,9 @@
     "display-density": "表示密度",
     "display-density-relaxed": "ゆったり",
     "display-density-dense": "コンパクト",
-    "reminder-indicator-tooltip": "リマインダーは {{time}} に設定されています。"
+    "reminder-indicator-tooltip": "リマインダーは {{time}} に設定されています。",
+    "reminder-indicator-tooltip-snoozed": "リマインダーは {{time}} に設定されています。{{until}} までスヌーズ中。",
+    "reminder-indicator-tooltip-dismissed": "リマインダーは {{time}} に設定されています。解除済み。"
   },
   "bulk_actions": {
     "bulk_actions": "一括操作",
@@ -2765,7 +2775,7 @@
     "remind-for": "通知のタイミング",
     "remind-for-start": "予定の開始時",
     "remind-for-end": "予定の終了時",
-    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによって無効になっています。"
+    "remind-for-off-elsewhere": "このリマインダーは、カレンダーが継承したラベルによってオフになっています。"
   },
   "call_to_action": {
     "next_theme_title": "新しいTriliumテーマをお試しください",
@@ -2973,7 +2983,7 @@
     "template": "テンプレート",
     "general": "一般",
     "event_attributes": "イベントの属性",
-    "event_attributes_hint": "イベントに表示する属性と、その表示順序を選択します。新しい属性は、有効にするまで非表示になっています。",
+    "event_attributes_hint": "イベントに表示する属性と、その表示順序を選択します。新しい属性は、オンにするまで非表示になっています。",
     "event_attributes_overridden": "このカレンダーには calendar:displayedAttributes ラベルが設定されているため、ここで選択した属性ではなく、そのラベルにリストされている属性がイベントに表示されます。",
     "properties-title": "カレンダーのプロパティ",
     "skip_occurrence": "この回をスキップ",
@@ -3427,7 +3437,7 @@
     "reminder_before": "開始の {{duration}} 前",
     "reminder_at_start": "開始時",
     "reminder_follows_event": "イベントに合わせて移動",
-    "reminder_also_turns_on": "同時に有効になるリマインダー: {{reminders}}",
+    "reminder_also_turns_on": "同時にオンになるリマインダー: {{reminders}}",
     "reminder_notifies": "通知時刻: {{time}}",
     "reminder_notifies_calculated": "予定の日時と事前通知の指定時間から計算されます。その間にサマータイム等で時刻が変更された場合、通知が 1 時間早まったり遅れたりすることがあります。",
     "reminder_snoozed_until": "{{time}} までスヌーズ中",
@@ -5787,7 +5797,7 @@
     "system_notifications_unavailable_not-installed": "システム通知を表示できるのは、インストール版の Trilium のみです。",
     "system_notifications_unavailable_flatpak": "Flatpak 版ではシステム通知を表示できません。",
     "system_notifications_unavailable_unsupported": "このシステムでは通知を表示できません。",
-    "system_notifications_failure_refused": "前回の通知がシステムに拒否されたため、しばらくの間アラートは Trilium 内に表示されます。システム設定で Trilium の通知が有効になっているか確認してください。",
+    "system_notifications_failure_refused": "前回の通知がシステムに拒否されたため、しばらくの間アラートは Trilium 内に表示されます。システム設定で Trilium の通知がオンになっているか確認してください。",
     "system_notifications_failure_no-answer": "前回の通知にシステムが応答しなかったため、しばらくの間アラートは Trilium 内に表示されます。",
     "system_notifications_failure_error": "前回の通知を表示できなかったため、しばらくの間アラートは Trilium 内に表示されます。",
     "software_updates_description": "数時間ごとに GitHub で Trilium の新しいバージョンがないか確認します。"
@@ -5800,9 +5810,9 @@
     "add_webhook": "Webhook を追加...",
     "webhooks_need_sync_server": "Webhook の利用には同期サーバーが必要です。",
     "off": {
-      "sync-disabled": "チャネルは無効です: 本番データのコピーなどにより、同期サーバーのホストが disabled (無効)に設定されています。",
-      "safe-mode": "チャネルは無効です: Trilium がセーフモードで実行されています。",
-      "configuration": "チャネルは無効です: 設定で channelsDisabled が有効になっています。"
+      "sync-disabled": "チャネルはオフです: 本番データのコピーなどにより、同期サーバーのホストが disabled (無効)に設定されています。",
+      "safe-mode": "チャネルはオフです: Trilium がセーフモードで実行されています。",
+      "configuration": "チャネルはオフです: 設定で channelsDisabled が有効になっています。"
     },
     "record_unreadable": "配信記録 {{name}} を読み取れないため、通知は送信されません。Trilium は 1 分ごとに再試行します。",
     "pause": "{{time}} から転送が一時停止しています。送信予定の通知をどう処理するか選択するまで、何も送信されません:",
@@ -5856,7 +5866,7 @@
       "http": "受信側がエラーステータスを返しました。",
       "network": "受信側に接続できませんでした。",
       "script-error": "スクリプトでエラーが発生しました。",
-      "policy": "ここではチャネルを実行できません: バックエンドスクリプトが無効になっているか、インスタンスがセーフモードで実行されています。",
+      "policy": "ここではチャネルを実行できません: バックエンドスクリプトがオフになっているか、インスタンスがセーフモードで実行されています。",
       "record": "配信記録を書き込めませんでした。",
       "secret": "アドレス、またはテンプレートで使用するシークレット値が設定されていません。",
       "marked": "スキップ: 猶予時間内に通知が確認または既読になりました。",
@@ -6073,7 +6083,7 @@
       "declined": "プロバイダー側でサインインが拒否されました。",
       "expired": "時間内にサインインが完了しませんでした。",
       "no-refresh-token": "プロバイダーがチャネルのサインイン状態の維持を許可しませんでした。",
-      "account": "メールサーバーがサインインを拒否しました。別のアカウントか、SMTP サインインが無効になっている可能性があります。",
+      "account": "メールサーバーがサインインを拒否しました。別のアカウントか、SMTP サインインがオフになっている可能性があります。",
       "unverified": "メールサーバーからの応答がないため、アカウントを確認できませんでした。変更は保存されていません。",
       "limit": "このデバイスにサインインを確認するためのリソースがありません。後でもう一度お試しください。",
       "exchange": "プロバイダーがサインインを拒否しました。クライアント ID とクライアントシークレットを確認してください。",
@@ -6252,7 +6262,8 @@
     "priority_low": "低",
     "track_progress": "進行状況を追跡",
     "request_reschedule": "予定変更をリクエスト",
-    "priority": "優先度"
+    "priority": "優先度",
+    "off": "オフ"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6266,8 +6277,41 @@
     "snooze": "スヌーズ間隔",
     "snooze_default": "デフォルト",
     "snooze_for": "スヌーズ間隔",
-    "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによって無効になっています。",
+    "off_elsewhere": "このリマインダーは、コレクションが継承したラベルによってオフになっています。",
     "inherited_hint": "この時刻は、コレクションが継承したラベルによって設定されています。",
     "several_hint": "このコレクションには複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+  },
+  "reminder_dialog": {
+    "set_reminder": "リマインダーを設定...",
+    "title": "リマインダー",
+    "new_title": "新しいリマインダー",
+    "edit_title": "リマインダーを編集",
+    "back": "戻る",
+    "add": "リマインダーを追加",
+    "add_another": "別のリマインダーを追加",
+    "edit": "編集",
+    "delete": "削除",
+    "ok": "OK",
+    "description": "リマインダーの説明（任意）",
+    "notify": "通知",
+    "notify_at_end": "終了時に通知",
+    "more_options": "その他のオプション",
+    "next": "次回: {{time}}",
+    "expired": "期限切れ",
+    "dismissed": "解除済み",
+    "snoozed": "スヌーズ中",
+    "snoozed_until": "{{time}} までスヌーズ中",
+    "invalid": "無効",
+    "invalid_hint": "このリマインダーを読み取れません。ノートの属性にある #reminder ラベルを変更するか、削除してください。",
+    "notifications_off": "両方の通知がオフになっています。",
+    "longhand_notice": "日時を変更すると、カレンダーの予定も新しい日時に移動します。",
+    "no_end_hint": "先に終了日または終了時刻を設定してください。",
+    "no_start_time_hint": "先に開始時刻を設定してください。",
+    "invalid_date": "有効な日付を入力してください。",
+    "invalid_time": "有効な時刻を入力してください。",
+    "end_before_start": "終了日時が開始日時より前になっています。",
+    "unsupported_rule": "リマインダーは繰り返しの項目で設定できるルールのみに対応しています。",
+    "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
+    "date_range": "{{start}} → {{end}}"
   }
 }
