@@ -48,9 +48,9 @@ interface CellViewProps {
 }
 
 export interface MonthsViewProps extends CellViewProps {
-    /** A month of the year shown. The focus starts on it. */
+    /** A month of the year shown. */
     month: Dayjs;
-    /** The day marked as picked, whose month is marked. */
+    /** The day marked as picked, whose month is marked. The focus starts on that month. */
     activeDate?: Dayjs | null;
     /** Receives the month a swipe, the wheel or a key moved to, in another year. */
     onMonthChanged?(month: Dayjs): void;
@@ -62,9 +62,10 @@ export interface MonthsViewProps extends CellViewProps {
 
 /**
  * The months of a year in a grid of three columns. A swipe sideways, and a turn of the wheel with
- * `enableScrollWheel`, move to the year before or after. The arrow keys move the focus by month
- * and row, Page Up and Page Down by year, and Home and End to January and December. A month with
- * no day within `limits` is disabled, and the keys do not move the focus to it.
+ * `enableScrollWheel`, move to the year before or after. The focus starts on the active month, or
+ * else on the first month that is not disabled. The arrow keys move it by month and row, Page Up
+ * and Page Down by year, and Home and End to January and December. A month with no day within
+ * `limits` is disabled, and the keys do not move the focus to it.
  */
 export function MonthsView({
     viewRef, isInert, todaysDate, limits, month, activeDate, onMonthChanged, onMonthPicked,
@@ -75,14 +76,18 @@ export function MonthsView({
     const [ lastFocus, setLastFocus ] = useState<Dayjs>();
     /** Counts the keys that moved the focus, so each one focuses its month once it is rendered. */
     const [ focusRequest, setFocusRequest ] = useState(0);
-    // In a year with no month within `limits`, the nearest month is in another year, so no cell
-    // is the tab stop.
-    const focusMonth = clampMonth(lastFocus?.year() === year ? lastFocus : month, limits);
     const isMonthDisabled = (cellMonth: Dayjs) => isOutsideLimits(cellMonth, "month", limits);
+    const isFocusable = (candidate: Dayjs | null | undefined): candidate is Dayjs =>
+        !!candidate && candidate.year() === year && !isMonthDisabled(candidate);
+    // The month last focused, the active month, or else the first month within `limits`. A year
+    // with no month within `limits` has no tab stop.
+    const yearMonths = SHORT_MONTHS.map((_, index) => month.month(index));
+    const focusMonth = [ lastFocus, activeDate, ...yearMonths ].find(isFocusable);
     const onWheel = useWheelSteps((direction) => onMonthChanged?.(month.add(direction, "year")));
 
     useLayoutEffect(() => {
-        if (focusRequest) findCell(viewRef.current, getMonthSelector(focusMonth))?.focus();
+        if (!focusRequest || !focusMonth) return;
+        findCell(viewRef.current, getMonthSelector(focusMonth))?.focus();
     }, [ focusRequest ]);
 
     useCapturedKeys((e) => {
@@ -141,7 +146,7 @@ export function MonthsView({
                                     )}
                                     aria-disabled={isDisabled || undefined}
                                     data-calendar-month={cellMonth.format("YYYY-MM")}
-                                    tabIndex={cellMonth.isSame(focusMonth, "month") ? 0 : -1}
+                                    tabIndex={focusMonth?.isSame(cellMonth, "month") ? 0 : -1}
                                     onClick={(e) => {
                                         e.stopPropagation();
                                         if (!isDisabled) onMonthPicked(cellMonth);
@@ -159,12 +164,9 @@ export function MonthsView({
 }
 
 export interface YearsViewProps extends CellViewProps {
-    /**
-     * The year in the middle cell when the view opens, or the nearest year within `limits`. The
-     * focus starts on that year.
-     */
+    /** The year in the middle cell when the view opens, or the nearest year within `limits`. */
     year: number;
-    /** The year marked as picked. */
+    /** The year marked as picked. The focus starts on it while it is visible. */
     activeYear?: number;
     /** Receives the year clicked, or picked with Enter or Space. */
     onYearPicked(year: number): void;
@@ -173,9 +175,10 @@ export interface YearsViewProps extends CellViewProps {
 /**
  * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows of three, which scroll up and
  * down. Three rows show at once, with `year` or the nearest year within `limits` in the middle
- * cell when the view opens, and only the rows near them are rendered. The arrow keys move the focus by year and row, Page Up and Page
- * Down by three rows, and Home and End to the ends of the row. A year with no day within `limits`
- * is disabled, and the keys do not move the focus to it.
+ * cell when the view opens, and only the rows near them are rendered. The focus starts on the
+ * active year while it is visible, or else on the first visible year. The arrow keys move it by
+ * year and row, Page Up and Page Down by three rows, and Home and End to the ends of the row. A
+ * year with no day within `limits` is disabled, and the keys do not move the focus to it.
  */
 export function YearsView({
     viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked
@@ -195,14 +198,13 @@ export function YearsView({
         const row = getYearRow(cellYear, grid);
         return row >= firstRow && row < endRow;
     };
+    const isVisible = (cellYear: number) => {
+        const row = getYearRow(cellYear, grid);
+        return row >= topRow && row < topRow + VISIBLE_YEAR_ROWS;
+    };
     const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
-    // When the focused year is scrolled out of the rendered rows, the tab stop is the middle of the
-    // visible ones. When that year is disabled, the tab stop is the nearest year that is not.
-    const preferredFocus = lastFocus ?? startYear;
-    const shownFocus = isRendered(preferredFocus)
-        ? preferredFocus
-        : clampYear(grid.firstYear + 3 * (topRow + 1) + 1);
-    const focusYear = clampToLimits(shownFocus);
+    // When the preferred year is disabled, the tab stop is the nearest year that is not.
+    const focusYear = clampToLimits(getPreferredFocus());
 
     // Puts the row of `startYear` in the middle of the visible ones.
     useLayoutEffect(() => {
@@ -231,6 +233,16 @@ export function YearsView({
         e.preventDefault();
         e.stopPropagation();
     });
+
+    /**
+     * The year last focused while it is rendered, the active year while it is visible, or else the
+     * first visible year.
+     */
+    function getPreferredFocus() {
+        if (lastFocus !== undefined && isRendered(lastFocus)) return lastFocus;
+        if (activeYear !== undefined && isVisible(activeYear)) return activeYear;
+        return clampYear(grid.firstYear + 3 * topRow);
+    }
 
     function moveFocus(target: number) {
         if (!isRendered(target)) setTopRow(getYearRow(target, grid) - 1);
@@ -379,13 +391,6 @@ function getMonthKeyTarget(key: string, from: Dayjs) {
 
 function getMonthSelector(month: Dayjs) {
     return `[data-calendar-month="${month.format("YYYY-MM")}"]`;
-}
-
-/** `month`, or the month nearest to it that has a day within `limits`. */
-function clampMonth(month: Dayjs, { min, max }: DateLimits) {
-    if (min && month.isBefore(min, "month")) return min.startOf("month");
-    if (max && month.isAfter(max, "month")) return max.startOf("month");
-    return month;
 }
 
 /** The rows of the years view, three years each, with `year` in the middle of its row. */

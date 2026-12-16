@@ -2,16 +2,20 @@ import "./CalendarWidget.css";
 
 import type { WeekSettings } from "@triliumnext/commons";
 import { getWeekInfo, getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
+import type { Tooltip } from "bootstrap";
 import clsx from "clsx";
 import type { RefObject, TargetedMouseEvent, VNode } from "preact";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
+import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import server from "../../services/server";
+import { isMobile } from "../../services/utils";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
 import { useTriliumOptionInt } from "../react/hooks/options";
+import { useStaticTooltip } from "../react/hooks/tooltip";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
@@ -109,11 +113,14 @@ export interface CalendarArgs {
      */
     endDate?: Dayjs | null;
     /**
-     * The view shown, `days` by default. The header label and a click on a month or a year switch
-     * to another view, which stays until `view` changes.
+     * The view shown, `days` by default. The header label, Backspace and a click on a month or a
+     * year switch to another view, which stays until `view` changes.
      */
     view?: CalendarView;
-    /** Receives the view that the header label or a click on a month or a year switched to. */
+    /**
+     * Receives the view that the header label, Backspace or a click on a month or a year switched
+     * to.
+     */
     onViewChanged?(view: CalendarView): void;
     /**
      * Adds a header: arrows to the period before and after, around a label that moves up a view.
@@ -153,12 +160,15 @@ export interface CalendarArgs {
  * A calendar with three views: the days of a month, the months of its year, and the years. Every
  * view fills the area of the days, so the calendar keeps its size. A switch to a higher view zooms
  * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
- * With `hasTime`, columns to pick a time are shown beside the views.
+ * Backspace switches to the higher view, and in the header, Page Up and Page Down move to the
+ * period before and after. The focus in a view starts on its active cell, or else on its first
+ * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views.
  */
 export default function Calendar(args: CalendarArgs) {
     const month = args.date.startOf("month");
     const [ view, showView ] = useShownView(args.view, args.onViewChanged);
     const days = useDaysMonth(view, month);
+    const headerRef = useRef<HTMLDivElement>(null);
     const areaRef = useRef<HTMLDivElement>(null);
     const daysRef = useRef<HTMLDivElement>(null);
     const monthsRef = useRef<HTMLDivElement>(null);
@@ -183,6 +193,21 @@ export default function Calendar(args: CalendarArgs) {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
     }, []);
 
+    // Each view handles Page Up and Page Down on its own cells.
+    useCapturedKeys((e) => {
+        const isInHeader = isInside(headerRef.current, e.target);
+        if (isModified(e) || (!isInHeader && !isInside(areaRef.current, e.target))) return;
+        if (e.key === "Backspace" && view !== "years") {
+            showUpperView();
+        } else if (isInHeader && (e.key === "PageUp" || e.key === "PageDown")) {
+            stepPeriod(e.key === "PageUp" ? -1 : 1);
+        } else {
+            return;
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    });
+
     function onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>) {
         args.onDateClicked(date, e);
         if (!args.hasTime) return;
@@ -203,19 +228,28 @@ export default function Calendar(args: CalendarArgs) {
         showView("months");
     }
 
-    function onLabelClicked() {
+    /** Switches from the days to the months, and from the months to the years. */
+    function showUpperView() {
+        const focused = document.activeElement;
         // The label does nothing in the years view, so the focus moves on to the years.
-        if (view === "months" && document.activeElement === labelRef.current) requestFocus();
+        const isLabelFocused = view === "months" && focused === labelRef.current;
+        // Without motion, the view left unmounts at once, so `useViewFocus()` misses the focus.
+        if (isLabelFocused || isInside(viewRefs[view].current, focused)) requestFocus();
         showView(view === "days" ? "months" : "years");
+    }
+
+    /** Moves to the month, the year or the page of years before or after. */
+    function stepPeriod(direction: 1 | -1) {
+        if (view === "years") scrollYearsPage(yearsRef.current, direction);
+        else args.onMonthChanged?.(month.add(direction, view === "days" ? "month" : "year"));
     }
 
     const dateViews = (
         <>
             {args.hasHeader && (
                 <CalendarHeader
-                    view={view} month={month} labelRef={labelRef}
-                    onMonthChanged={args.onMonthChanged} onLabelClicked={onLabelClicked}
-                    onPage={(direction) => scrollYearsPage(yearsRef.current, direction)}
+                    view={view} month={month} headerRef={headerRef} labelRef={labelRef}
+                    onLabelClicked={showUpperView} onStep={stepPeriod}
                 />
             )}
             <div ref={areaRef} className={clsx("calendar-views", from && "calendar-views-zooming")}>
@@ -281,11 +315,14 @@ export interface MonthCalendarProps {
     /** The last day of the range, as `YYYY-MM-DD`. */
     endDate?: string;
     /**
-     * The view shown, `days` by default. The header label, a click on a month and a click on a
-     * year switch to another view, which stays until `view` changes.
+     * The view shown, `days` by default. The header label, Backspace, a click on a month and a
+     * click on a year switch to another view, which stays until `view` changes.
      */
     view?: CalendarView;
-    /** Receives the view that the header label or a click on a month or a year switched to. */
+    /**
+     * Receives the view that the header label, Backspace or a click on a month or a year switched
+     * to.
+     */
     onViewChanged?(view: CalendarView): void;
     /** Whether the calendar has its header, with the arrows and the label. On by default. */
     hasHeader?: boolean;
@@ -376,8 +413,9 @@ export function MonthCalendar({
 }
 
 /** Focuses the tab stop of the view shown in `root`, an element that contains a calendar. */
-export function focusShownView(root: HTMLElement | null) {
-    findTabStop(root?.querySelector<HTMLElement>(".calendar-view:not([inert])") ?? null)?.focus();
+export function focusShownView(root: HTMLElement | null, options?: FocusOptions) {
+    const view = root?.querySelector<HTMLElement>(".calendar-view:not([inert])") ?? null;
+    findTabStop(view)?.focus(options);
 }
 
 /** The last day in the grid of `month`, whose weeks start on `firstDayOfWeek` (7 for Sunday). */
@@ -478,31 +516,37 @@ function useViewFocus(
 interface CalendarHeaderProps {
     view: CalendarView;
     month: Dayjs;
+    headerRef: RefObject<HTMLDivElement | null>;
     labelRef: RefObject<HTMLButtonElement | null>;
-    onMonthChanged?(month: Dayjs): void;
     onLabelClicked(): void;
-    /** Scrolls the years a page up or down. */
-    onPage(direction: 1 | -1): void;
+    /** Moves to the period before or after. */
+    onStep(direction: 1 | -1): void;
 }
 
 /**
  * The label of the view, between arrows to the month, the year or the page of years before and
  * after. A click on the label switches from the days to the months, and from the months to the
- * years.
+ * years. The tooltips name the keys that do the same: Backspace, Page Up and Page Down.
  */
 function CalendarHeader({
-    view, month, labelRef, onMonthChanged, onLabelClicked, onPage
+    view, month, headerRef, labelRef, onLabelClicked, onStep
 }: CalendarHeaderProps) {
     const [ previousTitle, nextTitle ] = ARROW_TITLES[view];
-
-    function move(direction: 1 | -1) {
-        if (view === "years") onPage(direction);
-        else onMonthChanged?.(month.add(direction, view === "days" ? "month" : "year"));
-    }
+    const labelTitle = getLabelTitle(view);
+    useStaticTooltip(labelRef, useMemo<Partial<Tooltip.Options>>(() => ({
+        title: labelTitle,
+        placement: "bottom",
+        fallbackPlacements: [ "bottom" ],
+        trigger: isMobile() ? "focus" : "hover focus",
+        animation: false
+    }), [ labelTitle ]));
 
     return (
-        <div className="calendar-header">
-            <HeaderArrow icon="bx bx-chevron-left" text={previousTitle} onClick={() => move(-1)} />
+        <div ref={headerRef} className="calendar-header">
+            <HeaderArrow
+                icon="bx bx-chevron-left" text={previousTitle} shortcut="PageUp"
+                onClick={() => onStep(-1)}
+            />
             <Button
                 buttonRef={labelRef} className="calendar-header-label" kind="lowProfile"
                 text={getHeaderLabel(view, month)} disabled={view === "years"}
@@ -511,15 +555,27 @@ function CalendarHeader({
                     onLabelClicked();
                 }}
             />
-            <HeaderArrow icon="bx bx-chevron-right" text={nextTitle} onClick={() => move(1)} />
+            <HeaderArrow
+                icon="bx bx-chevron-right" text={nextTitle} shortcut="PageDown"
+                onClick={() => onStep(1)}
+            />
         </div>
     );
 }
 
-function HeaderArrow({ icon, text, onClick }: { icon: string; text: string; onClick(): void }) {
+interface HeaderArrowProps {
+    icon: string;
+    text: string;
+    /** The key that does the same, named in the tooltip. */
+    shortcut: string;
+    onClick(): void;
+}
+
+function HeaderArrow({ icon, text, shortcut, onClick }: HeaderArrowProps) {
     return (
         <ActionButton
-            icon={icon} text={text} className="calendar-btn tn-tool-button" noIconActionClass
+            icon={icon} text={text} shortcut={shortcut} className="calendar-btn tn-tool-button"
+            noIconActionClass
             onClick={(e) => {
                 e.stopPropagation();
                 onClick();
@@ -534,6 +590,13 @@ function getHeaderLabel(view: CalendarView, month: Dayjs) {
         case "months": return String(month.year());
         case "years": return t("calendar.select_year");
     }
+}
+
+/** The tooltip of the header label: the view it opens, and Backspace, which opens it too. */
+function getLabelTitle(view: CalendarView) {
+    if (view === "years") return "";
+    const title = view === "days" ? t("calendar.select_month") : t("calendar.select_year");
+    return `${title} (${joinShortcut(formatShortcut("Backspace"))})`;
 }
 
 /**
@@ -843,13 +906,13 @@ export function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
 
 /**
  * The day that has the focus in the grid of `month` until a key or a click moves it: the active
- * day, today, or else the first day of the month that is not disabled.
+ * day, or else the first day of the month that is not disabled.
  */
 function getDefaultFocusDate(month: Dayjs, args: CalendarArgs) {
-    const isEnabledInMonth = (date: Dayjs | null | undefined) =>
-        !!date && date.isSame(month, "month") && !getDayState(date, args).isDisabled;
-    const preferred = [ getActiveDate(args), args.todaysDate ].find(isEnabledInMonth);
-    if (preferred) return preferred;
+    const isEnabledInMonth = (date: Dayjs) =>
+        date.isSame(month, "month") && !getDayState(date, args).isDisabled;
+    const activeDate = getActiveDate(args);
+    if (activeDate && isEnabledInMonth(activeDate)) return activeDate;
     for (let date = month; date.isSame(month, "month"); date = date.add(1, "day")) {
         if (isEnabledInMonth(date)) return date;
     }
@@ -891,6 +954,11 @@ function getTimeLimits(args: CalendarArgs, day: Dayjs | null | undefined): TimeL
         return { ...WHOLE_DAY, min: parseTime(args.startTime) };
     }
     return WHOLE_DAY;
+}
+
+/** Whether `target` is a node inside `root`. */
+function isInside(root: HTMLElement | null, target: EventTarget | null) {
+    return target instanceof Node && !!root?.contains(target);
 }
 
 /** `target` if it is a day of the grid in `body`. */

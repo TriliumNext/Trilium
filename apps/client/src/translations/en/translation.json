@@ -1239,6 +1239,7 @@
       "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
       "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
     },
+    "select_month": "Select a month",
     "select_year": "Select a year",
     "years_previous": "Earlier years",
     "years_next": "Later years",

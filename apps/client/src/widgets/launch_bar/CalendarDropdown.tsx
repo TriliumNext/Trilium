@@ -12,7 +12,7 @@ import search from "../../services/search";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import type { DropdownHandle } from "../react/Dropdown";
-import Calendar, { CalendarArgs } from "./Calendar";
+import Calendar, { CalendarArgs, focusShownView } from "./Calendar";
 
 /**
  * The content of the calendar launcher's dropdown, which `CalendarWidget` imports once the dropdown is
@@ -64,7 +64,15 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
     }
 
     return (
-        <div className="calendar-dropdown-widget">
+        <div
+            className="calendar-dropdown-widget" tabIndex={-1}
+            // A press beside the cells and buttons focuses this element, the nearest focusable
+            // one. The focus then moves to the view shown, so the keys keep working.
+            onFocus={(e) => {
+                if (e.target !== e.currentTarget) return;
+                focusShownView(e.currentTarget, { preventScroll: true });
+            }}
+        >
             <Calendar
                 hasHeader
                 enableScrollWheel

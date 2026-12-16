@@ -7,6 +7,7 @@ import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
 import { fakeFrames, swipeOver } from "../../test/dom_events";
+import { getTooltipInstance, loadTooltips } from "../react/hooks/tooltip";
 import Calendar, {
     type CalendarArgs, type CalendarView, findDay, MonthCalendar, type MonthCalendarProps
 } from "./Calendar";
@@ -336,18 +337,18 @@ describe("MonthCalendar", () => {
             expect(tabStops(second)).toEqual([ "2026-10-14" ]);
         });
 
-        it("starts on the active day, then today, then the first day that is not disabled", () => {
+        it("starts on the active day, or else on the first day that is not disabled", () => {
             renderCalendar({ month: "2026-10", activeDate: "2026-10-05", markDayNotes: false });
             expect(tabStops()).toEqual([ "2026-10-05" ]);
 
-            // The active day is in the grid but not in the month, so today has the focus.
+            // The active day is in the grid but not in the month, and today does not count.
             renderCalendar({ month: "2026-10", activeDate: "2026-09-29", markDayNotes: false });
-            expect(tabStops()).toEqual([ "2026-10-21" ]);
+            expect(tabStops()).toEqual([ "2026-10-01" ]);
 
             renderCalendar({ month: "2026-11", markDayNotes: false });
             expect(tabStops()).toEqual([ "2026-11-01" ]);
 
-            // Today, 21 October, comes before the start.
+            // The days before the start, 25 October, are disabled.
             renderCalendar({
                 month: "2026-10", mode: "rangeEnd", startDate: "2026-10-25", markDayNotes: false
             });
@@ -458,9 +459,8 @@ describe("Calendar", () => {
                 date={dayjs("2026-10-01")} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
                 markDayNotes={false} onDateClicked={vi.fn()} autoFocus
             />, host));
-        expect(focused()).toBe("2026-10-21");
+        expect(focused()).toBe("2026-10-01");
 
-        press("Home");
         press("ArrowLeft");
         press("ArrowLeft");
         press("ArrowLeft");
@@ -514,7 +514,8 @@ describe("views", () => {
             expect(month("2026-01")?.textContent).toBe("calendar.months_short.january");
             act(() => arrows().previous?.click());
             expect(labelText()).toBe("2025");
-            expect(monthTabStops()).toEqual([ "2025-11" ]);
+            // No month is active, so the focus starts on the first one.
+            expect(monthTabStops()).toEqual([ "2025-01" ]);
 
             act(() => label()?.click());
             expect(labelText()).toBe("calendar.select_year");
@@ -581,15 +582,113 @@ describe("views", () => {
         // The label can still switch to the years, so it keeps the focus.
         expect(document.activeElement).toBe(label());
         act(() => label()?.click());
-        expect(focusedYear()).toBe("2026");
+        // Nothing is active, so the focus starts on the first cell of each view.
+        expect(focusedYear()).toBe("2022");
 
-        press("ArrowLeft");
+        press("ArrowRight");
         press("Enter");
-        expect(labelText()).toBe("2025");
-        expect(focusedMonth()).toBe("2025-10");
+        expect(labelText()).toBe("2023");
+        expect(focusedMonth()).toBe("2023-01");
+        press("ArrowRight");
         press(" ");
-        expect(labelText()).toBe("calendar.october 2025");
-        expect(focused()).toBe("2025-10-01");
+        expect(labelText()).toBe("calendar.february 2023");
+        expect(focused()).toBe("2023-02-01");
+    });
+
+    it("goes up a view on Backspace from its cells or the header, and not past the years", () => {
+        const { onViewChanged } = renderWithHeader();
+        day("2026-10-01")?.focus();
+
+        press("Backspace");
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+        expect(focusedMonth()).toBe("2026-01");
+        press("Backspace");
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        expect(focusedYear()).toBe("2022");
+        expect(press("Backspace").defaultPrevented).toBe(false);
+        expect(onViewChanged.mock.calls).toEqual([ [ "months" ], [ "years" ] ]);
+
+        // From the header, as a click on the label: the label keeps the focus while it can.
+        act(() => render(null, host));
+        renderWithHeader();
+        arrows().next?.focus();
+        expect(press("Backspace", { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(press("Backspace").defaultPrevented).toBe(true);
+        expect(labelText()).toBe("2026");
+        expect(document.activeElement).toBe(arrows().next);
+        label()?.focus();
+        press("Backspace");
+        expect(labelText()).toBe("calendar.select_year");
+        expect(focusedYear()).toBe("2022");
+    });
+
+    it("goes up only in the calendar that has the focus", () => {
+        act(() => render(<>
+            <HeaderCalendar initialMonth="2026-10" />
+            <HeaderCalendar initialMonth="2026-10" />
+        </>, host));
+        const [ first, second ] = host.querySelectorAll(".calendar-dropdown-widget");
+        first?.querySelector<HTMLElement>("[data-calendar-date='2026-10-01']")?.focus();
+
+        press("Backspace");
+        expect(first?.querySelector(".calendar-months-view")).not.toBeNull();
+        expect(second?.querySelector(".calendar-months-view")).toBeNull();
+        // Outside any calendar, Backspace does nothing.
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+        expect(press("Backspace").defaultPrevented).toBe(false);
+    });
+
+    it("moves by period on Page Up and Page Down in the header, as its arrows do", () => {
+        const layout = stubYearsLayout();
+        try {
+            const { onMonthChanged } = renderWithHeader();
+            label()?.focus();
+            expect(press("PageDown").defaultPrevented).toBe(true);
+            expect(labelText()).toBe("calendar.november 2026");
+            arrows().previous?.focus();
+            press("PageUp");
+            press("PageUp");
+            expect(labelText()).toBe("calendar.september 2026");
+            // Ctrl+Page Up switches tabs in the desktop app.
+            expect(press("PageUp", { ctrlKey: true }).defaultPrevented).toBe(false);
+
+            act(() => label()?.click());
+            arrows().next?.focus();
+            press("PageDown");
+            expect(labelText()).toBe("2027");
+
+            act(() => label()?.click());
+            const scrollBy = vi.spyOn(yearsView(), "scrollBy");
+            arrows().previous?.focus();
+            press("PageUp");
+            expect(scrollBy).toHaveBeenCalledExactlyOnceWith(
+                { top: -layout.height, behavior: "instant" });
+            expect(onMonthChanged.mock.calls.map(([ value ]) => value.format("YYYY-MM")))
+                .toEqual([ "2026-11", "2026-10", "2026-09", "2027-09" ]);
+        } finally {
+            layout.restore();
+        }
+    });
+
+    it("names Backspace in the label's tooltip, and Page Up and Down in the arrows'", async () => {
+        await loadTooltips();
+        renderWithHeader();
+        expect(tooltipOf(label())).toBe("calendar.select_month (keyboard_shortcut_keys.backspace)");
+        expect(tooltipOf(arrows().previous))
+            .toBe("calendar.month_previous (keyboard_shortcut_keys.page_up)");
+        expect(tooltipOf(arrows().next))
+            .toBe("calendar.month_next (keyboard_shortcut_keys.page_down)");
+
+        act(() => label()?.click());
+        expect(tooltipOf(label())).toBe("calendar.select_year (keyboard_shortcut_keys.backspace)");
+        expect(tooltipOf(arrows().next))
+            .toBe("calendar.year_next (keyboard_shortcut_keys.page_down)");
+
+        // The label of the years opens nothing.
+        act(() => label()?.click());
+        expect(tooltipOf(label())).toBeUndefined();
+        expect(tooltipOf(arrows().previous))
+            .toBe("calendar.years_previous (keyboard_shortcut_keys.page_up)");
     });
 
     describe("of the months", () => {
@@ -602,7 +701,8 @@ describe("views", () => {
             });
             expect(month("2026-03")?.classList.contains("calendar-date-active")).toBe(true);
             expect(month("2026-10")?.classList.contains("calendar-date-today")).toBe(true);
-            expect(monthTabStops()).toEqual([ "2026-10" ]);
+            // The focus starts on the active month, not on the month of the days shown.
+            expect(monthTabStops()).toEqual([ "2026-03" ]);
             // A menu or a panel around the grid leaves these keys to it.
             expect(host.querySelector<HTMLElement>(".calendar-months-view")?.dataset.menuKeys)
                 .toBe("ArrowUp ArrowDown");
@@ -631,6 +731,13 @@ describe("views", () => {
             expect(onMonthChanged).toHaveBeenLastCalledWith("2027-12");
             expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("days");
             expect(focused()).toBe("2027-12-01");
+        });
+
+        it("starts the focus on January in a year that the active day is not in", () => {
+            renderCalendar({
+                month: "2027-10", activeDate: "2026-03-14", view: "months", markDayNotes: false
+            });
+            expect(monthTabStops()).toEqual([ "2027-01" ]);
         });
 
         it("moves to the year before or after on a swipe, and on the wheel if enabled", () => {
@@ -707,10 +814,19 @@ describe("views", () => {
             });
             expect(disabledMonths())
                 .toEqual([ "2026-08", "2026-09", "2026-10", "2026-11", "2026-12" ]);
-            expect(monthTabStops()).toEqual([ "2026-07" ]);
+            expect(monthTabStops()).toEqual([ "2026-01" ]);
 
             // No month of 2027 can be picked, so none of them takes the focus.
             act(() => arrows().next?.click());
+            expect(disabledMonths()).toHaveLength(12);
+            expect(monthTabStops()).toEqual([]);
+
+            // Nor in 2026, this month included, for a range that ends in 2025.
+            act(() => render(null, host));
+            renderCalendar({
+                month: "2026-10", mode: "rangeStart", endDate: "2025-07-20", view: "months",
+                markDayNotes: false
+            });
             expect(disabledMonths()).toHaveLength(12);
             expect(monthTabStops()).toEqual([]);
         });
@@ -727,20 +843,31 @@ describe("views", () => {
                 expect(yearsView().scrollTop).toBe(341 * layout.rowHeight);
                 expect(yearCells().slice(0, 3)).toEqual([ "2004", "2005", "2006" ]);
                 expect(yearCells().at(-1)).toBe("2048");
-                expect(yearTabStops()).toEqual([ "2026" ]);
+                expect(yearTabStops()).toEqual([ "2025" ]);
                 expect(year("2026")?.classList.contains("calendar-date-today")).toBe(true);
                 expect(year("2025")?.classList.contains("calendar-date-active")).toBe(true);
 
-                // Scrolled out of the rendered rows, 2026 leaves the tab stop to the visible rows.
+                // Scrolled out of view, the focused and the active year leave the tab stop to the
+                // first year shown.
+                act(() => year("2026")?.focus());
+                expect(yearTabStops()).toEqual([ "2026" ]);
                 scrollYears(0);
                 expect(yearCells().slice(0, 2)).toEqual([ "1000", "1001" ]);
                 expect(host.querySelector(".calendar-years-window > span.calendar-cell"))
                     .not.toBeNull();
-                expect(yearTabStops()).toEqual([ "1003" ]);
+                expect(yearTabStops()).toEqual([ "1000" ]);
 
                 scrollYears(yearsView().scrollHeight - layout.height);
                 expect(yearCells().at(-1)).toBe("9999");
-                expect(yearTabStops()).toEqual([ "9997" ]);
+                expect(yearTabStops()).toEqual([ "9993" ]);
+
+                // An active year that is rendered but out of view does not take the focus.
+                act(() => render(null, host));
+                renderCalendar({
+                    month: "2026-10", activeDate: "2019-05-04", view: "years", markDayNotes: false
+                });
+                expect(year("2019")).not.toBeNull();
+                expect(yearTabStops()).toEqual([ "2022" ]);
             } finally {
                 layout.restore();
             }
@@ -784,7 +911,7 @@ describe("views", () => {
                 press("Enter");
                 expect(onMonthChanged).toHaveBeenCalledExactlyOnceWith("2015-10");
                 expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("months");
-                expect(focusedMonth()).toBe("2015-10");
+                expect(focusedMonth()).toBe("2015-01");
             } finally {
                 layout.restore();
             }
@@ -831,7 +958,8 @@ describe("views", () => {
                 });
                 const after = disabledYears();
                 expect([ after[0], after.at(-1), after.length ]).toEqual([ "2027", "2048", 22 ]);
-                expect(yearTabStops()).toEqual([ "2026" ]);
+                // The view opens on 2026, and the focus starts on the first year shown.
+                expect(yearTabStops()).toEqual([ "2022" ]);
 
                 // A range that starts beyond the rows around the month shown: the view opens on
                 // 2050, with its row of 2049 to 2051 in the middle.
@@ -1278,6 +1406,16 @@ function label() {
 
 function labelText() {
     return label()?.textContent?.trim();
+}
+
+/** The text of the tooltip of `element`, shown while it is read, or `undefined` for none. */
+function tooltipOf(element: Element | null | undefined) {
+    const tooltip = element ? getTooltipInstance(element) : null;
+    if (!tooltip) return undefined;
+    act(() => tooltip.show());
+    const text = document.querySelector(".tooltip-inner")?.textContent;
+    act(() => tooltip.hide());
+    return text;
 }
 
 /** The arrows of the header. */

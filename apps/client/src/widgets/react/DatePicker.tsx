@@ -36,7 +36,8 @@ const DATE_FORMAT = "YYYY-MM-DD";
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
- * the week, Enter or Space picks the day, and Down from the last row returns to the buttons. The
+ * the week, Enter or Space picks the day, Backspace goes up to the months, and Down from the last
+ * row returns to the buttons. The focus starts on the picked day, or else on the first day. The
  * arrows keep the month shown while the focus stays in its six weeks. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
  * and a click on a button or a day closes the menu, as a click on a custom row's control does.
  * A swipe sideways on a touch screen, and a turn of the wheel with `enableScrollWheel`, move to
@@ -49,7 +50,7 @@ export default function DatePicker({
     const firstDayOfWeek = Number.isNaN(rawFirstDayOfWeek) ? 1 : rawFirstDayOfWeek;
     const today = dayjs().startOf("day");
     const activeDate = parseDate(value);
-    const [ focusDate, setFocusDate ] = useState(() => activeDate ?? today);
+    const [ focusDate, setFocusDate ] = useState(() => activeDate ?? today.startOf("month"));
     /** The month shown, which can differ from the month of a day in its grid that has the focus. */
     const [ month, setMonth ] = useState(() => focusDate.startOf("month"));
     const [ focusedPreset, setFocusedPreset ] = useState(0);
@@ -91,10 +92,27 @@ export default function DatePicker({
         setDayFocusRequest((request) => request + 1);
     }
 
-    /** Shows `newMonth`, with the focus on the same day of the month or on its last day. */
+    /**
+     * Shows `newMonth`. A focused day moves to the same day of that month, or to its last day.
+     * Otherwise the focus starts on the picked day of that month, or else on its first day.
+     */
     function showMonth(newMonth: Dayjs) {
         setMonth(newMonth);
-        setFocusDate(newMonth.date(Math.min(focusDate.date(), newMonth.daysInMonth())));
+        const focusedDay = getFocusedDay();
+        if (focusedDay) {
+            setFocusDate(newMonth.date(Math.min(focusedDay.date(), newMonth.daysInMonth())));
+        } else {
+            setFocusDate(activeDate?.isSame(newMonth, "month")
+                ? activeDate
+                : newMonth.startOf("month"));
+        }
+    }
+
+    /** The day of the grid that has the focus, which a click can have moved it to. */
+    function getFocusedDay() {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || !focused.dataset.calendarDate) return undefined;
+        return rootRef.current?.contains(focused) ? dayjs(focused.dataset.calendarDate) : undefined;
     }
 
     function focusPreset(index: number) {

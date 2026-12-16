@@ -76,6 +76,8 @@ describe("DatePicker", () => {
         renderPicker({ value: undefined });
         expect(day("2026-10-21")?.classList.contains("calendar-date-today")).toBe(true);
         expect(document.querySelector(".calendar-date-active")).toBeNull();
+        // No day is picked, so the focus starts on the first day rather than on today.
+        expect(tabStops()).toEqual([ "2026-10-01" ]);
 
         const [ previous, next ] = document.querySelectorAll<HTMLButtonElement>(".calendar-btn");
         act(() => next?.click());
@@ -86,19 +88,18 @@ describe("DatePicker", () => {
         expect(day("2026-09-20")).toBeTruthy();
     });
 
-    it("moves to the month before or after on a swipe, keeping the day", () => {
+    it("moves a month on a swipe, the focus starting on the picked day or the first day", () => {
         renderPicker({ value: "2026-10-31" });
 
         swipeOver(day("2026-10-14"), 300, 100);
         expect(title()).toBe("calendar.november 2026");
-        // November has no 31st.
-        expect(tabStops()).toEqual([ "2026-11-30" ]);
+        expect(tabStops()).toEqual([ "2026-11-01" ]);
         swipeOver(day("2026-11-11"), 100, 300);
         expect(title()).toBe("calendar.october 2026");
-        expect(tabStops()).toEqual([ "2026-10-30" ]);
+        expect(tabStops()).toEqual([ "2026-10-31" ]);
     });
 
-    it("moves to the month before or after on the wheel if enabled, keeping the day", () => {
+    it("moves to the month before or after on the wheel if enabled, and a focused day", () => {
         renderPicker({ value: "2026-10-31" });
         // Without `enableScrollWheel`, the wheel scrolls the page.
         expect(wheel(day("2026-10-14"), 100, 500).defaultPrevented).toBe(false);
@@ -107,8 +108,8 @@ describe("DatePicker", () => {
         renderPicker({ value: "2026-10-31", enableScrollWheel: true });
         wheel(day("2026-10-14"), 100, 1000);
         expect(title()).toBe("calendar.november 2026");
-        expect(tabStops()).toEqual([ "2026-11-30" ]);
-        // The focused day moves as on Page Up.
+        expect(tabStops()).toEqual([ "2026-11-01" ]);
+        // The focused day moves as on Page Up, to the same day, which November has.
         day("2026-11-30")?.focus();
         wheel(day("2026-11-11"), -100, 2000);
         expect(title()).toBe("calendar.october 2026");
@@ -226,10 +227,24 @@ describe("DatePicker", () => {
             expect(document.activeElement).toBe(month("2026-10"));
             press("ArrowLeft");
             press("Enter");
-            // September, with the focus on the same day of the month.
+            // September has no picked day, so the focus starts on its first day.
             expect(title()).toBe("calendar.september 2026");
-            expect(document.activeElement).toBe(day("2026-09-14"));
+            expect(document.activeElement).toBe(day("2026-09-01"));
             expect(onChange).not.toHaveBeenCalled();
+        });
+
+        it("goes up from a day to the months and to the years on Backspace", () => {
+            document.body.classList.add("motion-disabled");
+            renderPicker({ value: "2026-10-14" });
+            preset("date_picker.today")?.focus();
+            press("ArrowUp");
+
+            press("Backspace");
+            expect(title()).toBe("2026");
+            expect(document.activeElement).toBe(month("2026-10"));
+            press("Backspace");
+            expect(title()).toBe("calendar.select_year");
+            expect(document.activeElement?.getAttribute("data-calendar-year")).toBe("2026");
         });
     });
 

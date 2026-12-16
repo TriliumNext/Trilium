@@ -38,13 +38,32 @@ describe("CalendarDropdown", () => {
             <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
         const label = () => host.querySelector(".calendar-header-label")?.textContent?.trim();
         const focused = () => document.activeElement?.getAttribute("data-calendar-date");
-        expect([ label(), focused() ]).toEqual([ "calendar.october 2026", "2026-10-21" ]);
+        // No day note is open, so the focus starts on the first day of the month.
+        expect([ label(), focused() ]).toEqual([ "calendar.october 2026", "2026-10-01" ]);
 
         const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 });
         act(() => {
             host.querySelector("[data-calendar-date='2026-10-14']")?.dispatchEvent(event);
         });
         expect(event.defaultPrevented).toBe(true);
-        expect([ label(), focused() ]).toEqual([ "calendar.november 2026", "2026-11-21" ]);
+        expect([ label(), focused() ]).toEqual([ "calendar.november 2026", "2026-11-01" ]);
+    });
+
+    it("moves the focus to the view shown when a press beside the cells focuses its root", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        act(() => render(
+            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+        const root = host.querySelector<HTMLElement>(".calendar-dropdown-widget");
+        // A press focuses the root, which is out of the tab order.
+        expect(root?.getAttribute("tabindex")).toBe("-1");
+
+        // A button keeps the focus it takes.
+        const label = host.querySelector<HTMLElement>(".calendar-header-label");
+        act(() => label?.focus());
+        expect(document.activeElement).toBe(label);
+        const focus = vi.spyOn(HTMLElement.prototype, "focus");
+        act(() => root?.focus());
+        expect(document.activeElement?.getAttribute("data-calendar-date")).toBe("2026-10-01");
+        expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
     });
 });

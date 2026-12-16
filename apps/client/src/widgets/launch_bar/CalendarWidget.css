@@ -2,6 +2,8 @@
     --calendar-day-range-background:
         color-mix(in srgb, var(--calendar-color, var(--main-text-color)) 25%, transparent);
     --calendar-day-focus-outline-color: var(--input-focus-outline-color);
+    --calendar-day-focus-outline-width: 2px;
+    --calendar-header-label-disabled-color: var(--muted-text-color);
 }
 
 .calendar-dropdown-widget *,
@@ -178,7 +180,8 @@
     }
 
     .calendar-date:focus-visible {
-        outline: 2px solid var(--calendar-day-focus-outline-color);
+        outline: var(--calendar-day-focus-outline-width) solid
+            var(--calendar-day-focus-outline-color);
         opacity: 1;
     }
 
@@ -188,7 +191,7 @@
         font-weight: 500;
 
         &:disabled {
-            color: inherit;
+            color: var(--calendar-header-label-disabled-color);
             opacity: 1;
         }
     }
@@ -253,6 +256,11 @@
         position: absolute;
         top: calc(var(--calendar-years-first-row) * 100cqh / 3);
         inset-inline: 0;
+
+        /* Room for the focus ring: after a scroll, a row can be a pixel off the view's edges. */
+        > .calendar-cell {
+            margin: calc(var(--calendar-day-focus-outline-width) + 1px);
+        }
     }
 
     .calendar-date.calendar-cell {
