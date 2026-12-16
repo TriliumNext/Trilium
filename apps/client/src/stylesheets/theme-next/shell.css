@@ -322,10 +322,6 @@ body.layout-horizontal > .horizontal {
     user-select: none;
 }
 
-.calendar-dropdown-widget .calendar-header {
-    gap: 10px;
-}
-
 /* Week number column */
 .calendar-dropdown-widget .calendar-week-number {
     transform: rotate(270deg);
@@ -339,13 +335,6 @@ body.layout-horizontal > .horizontal {
 
 .calendar-dropdown-widget .calendar-week-number::after {
     display: none;
-}
-
-@media (max-width: 992px) {
-    .calendar-dropdown-widget .calendar-header .calendar-btn {
-        margin: 0 !important;
-        padding: 0;
-    }
 }
 
 .calendar-dropdown-widget .calendar-week span {
