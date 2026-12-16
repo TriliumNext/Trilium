@@ -1889,6 +1889,13 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
     }
 }
 
+pre.code-embed-editor.read-only :is(.cm-matchingBracket, .cm-nonmatchingBracket),
+pre.code-embed-editor > .cm-editor:not(.cm-focused) :is(.cm-matchingBracket, .cm-nonmatchingBracket) {
+    background-color: transparent;
+    outline: none;
+    box-shadow: none;
+}
+
 .include-note-content.type-code {
     padding: var(--_include-note-content-top-inset) var(--_include-note-content-inset)
              var(--_include-note-content-bottom-inset);
