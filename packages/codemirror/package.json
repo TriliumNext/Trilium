@@ -27,7 +27,7 @@
     "@codemirror/autocomplete": "6.20.4",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
-    "@codemirror/view": "6.44.2",
+    "@codemirror/view": "6.44.3",
     "@typescript/vfs": "1.6.6",
     "typescript": "6.0.3",
     "@fsegurai/codemirror-theme-abcdef": "6.5.0",
