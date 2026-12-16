@@ -16,7 +16,7 @@ overrides:
   '@lezer/common': 1.5.7
   '@lezer/highlight': 1.2.5
   '@lezer/lr': 1.4.13
-  '@ai-sdk/provider-utils': 5.0.90
+  '@ai-sdk/provider-utils': 5.0.92
   '@agentclientprotocol/codex-acp>@openai/codex': '-'
   zod: 4.6.7
   mermaid: 12.4.1
@@ -626,17 +626,17 @@ importers:
         specifier: 2.14.1
         version: 2.14.1
       '@ai-sdk/anthropic':
-        specifier: 4.0.118
-        version: 4.0.118(zod@4.6.7)
+        specifier: 4.0.120
+        version: 4.0.120(zod@4.6.7)
       '@ai-sdk/deepseek':
-        specifier: 3.0.96
-        version: 3.0.96(zod@4.6.7)
+        specifier: 3.0.98
+        version: 3.0.98(zod@4.6.7)
       '@ai-sdk/google':
-        specifier: 4.0.136
-        version: 4.0.136(zod@4.6.7)
+        specifier: 4.0.139
+        version: 4.0.139(zod@4.6.7)
       '@ai-sdk/openai':
-        specifier: 4.0.132
-        version: 4.0.132(zod@4.6.7)
+        specifier: 4.0.134
+        version: 4.0.134(zod@4.6.7)
       '@anthropic-ai/claude-agent-sdk':
         specifier: ^0.3.207
         version: 0.3.346(@anthropic-ai/sdk@0.124.0(zod@4.6.7))(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(zod@4.6.7)
@@ -648,10 +648,10 @@ importers:
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
       '@openrouter/ai-sdk-provider':
         specifier: 3.1.0
-        version: 3.1.0(ai@7.1.3(zod@4.6.7))(zod@4.6.7)
+        version: 3.1.0(ai@7.1.5(zod@4.6.7))(zod@4.6.7)
       ai:
-        specifier: 7.1.3
-        version: 7.1.3(zod@4.6.7)
+        specifier: 7.1.5
+        version: 7.1.5(zod@4.6.7)
       better-sqlite3:
         specifier: 13.2.0
         version: 13.2.0
@@ -1457,23 +1457,23 @@ importers:
   packages/trilium-core:
     dependencies:
       '@ai-sdk/anthropic':
-        specifier: 4.0.118
-        version: 4.0.118(zod@4.6.7)
+        specifier: 4.0.120
+        version: 4.0.120(zod@4.6.7)
       '@ai-sdk/deepseek':
-        specifier: 3.0.96
-        version: 3.0.96(zod@4.6.7)
+        specifier: 3.0.98
+        version: 3.0.98(zod@4.6.7)
       '@ai-sdk/google':
-        specifier: 4.0.136
-        version: 4.0.136(zod@4.6.7)
+        specifier: 4.0.139
+        version: 4.0.139(zod@4.6.7)
       '@ai-sdk/openai':
-        specifier: 4.0.132
-        version: 4.0.132(zod@4.6.7)
+        specifier: 4.0.134
+        version: 4.0.134(zod@4.6.7)
       '@braintree/sanitize-url':
         specifier: 7.1.2
         version: 7.1.2
       '@openrouter/ai-sdk-provider':
         specifier: 3.1.0
-        version: 3.1.0(ai@7.1.3(zod@4.6.7))(zod@4.6.7)
+        version: 3.1.0(ai@7.1.5(zod@4.6.7))(zod@4.6.7)
       '@triliumnext/codemirror':
         specifier: workspace:*
         version: link:../codemirror
@@ -1490,8 +1490,8 @@ importers:
         specifier: workspace:*
         version: link:../turndown-plugin-gfm
       ai:
-        specifier: 7.1.3
-        version: 7.1.3(zod@4.6.7)
+        specifier: 7.1.5
+        version: 7.1.5(zod@4.6.7)
       chardet:
         specifier: 2.2.0
         version: 2.2.0
@@ -1617,38 +1617,38 @@ packages:
       '@modelcontextprotocol/server':
         optional: true
 
-  '@ai-sdk/anthropic@4.0.118':
-    resolution: {integrity: sha512-s3NFjqsD12jM45nxYQqh7MhiF1I4ctGoAEuHxZJKCHsSGWEmJRyV173V+UOf2/nuNedeHv7KiAi4gJdeAGe/6A==}
+  '@ai-sdk/anthropic@4.0.120':
+    resolution: {integrity: sha512-ogDHazz1BaSEmwfi5F+TQSIIPhSIKTZlljmG9+7hjCXkNgl2Ojyy5cwIwA2s8ma02piG2j7i9ljA7mQo9jzWqQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/deepseek@3.0.96':
-    resolution: {integrity: sha512-Qj/RGQnMzMveA/JrebRjof+s8TayS1Uwe1nhzAflggXX+8HJ2qpCRsd8U20KkF3eJbXLHzWFsNV6g5ef6z1jkA==}
+  '@ai-sdk/deepseek@3.0.98':
+    resolution: {integrity: sha512-NJNw6CqGBsPV9p9+DuP7hFIcHecaspcShANR3sDVFkz3vNq3xYmVcSPHmktvsa4WC8qxqcC9UmIE692ccLq3WQ==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.165':
-    resolution: {integrity: sha512-TSyR9i5clRBl2YWccwtfmyXaF89hwiy18lYXc491eWXuadEfqctdoBlPQlX/n9bVrR1zxIuDRFkA87Ul0cXBTw==}
+  '@ai-sdk/gateway@4.0.167':
+    resolution: {integrity: sha512-VonYPckLc/AtydRUcgEj0NbazkY65uHBcpp/V1KyIPpofIqL+HaP2hjf86qRq7GLPuhDQtoxQi0JUW3rtqipSg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/google@4.0.136':
-    resolution: {integrity: sha512-/6ue1jEJ0J7up+t23rdIpKRhIr/HfjgU30mLBYBaulG5WCVtHPvaciu2+B0Gq4SPja3xIJiqR2NeUwwzaPQjhw==}
+  '@ai-sdk/google@4.0.139':
+    resolution: {integrity: sha512-VXhPsCwVp/vX5RRCR00/Y3i0l77QiKBW/2ZAHGBOrQAZAAlC05VnPBQoqN1o82rmW7Yq4qF3z6sGTdpEJ5TzWg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.132':
-    resolution: {integrity: sha512-x+PSwayb904iNqJnBZOo7FPGkBRLP8JJEbl6f2Knah4z6rhNr74syxn9ORoZ/qfRK+Pt84qIZYKvg8hmn4m2sQ==}
+  '@ai-sdk/openai@4.0.134':
+    resolution: {integrity: sha512-KCkHSc22EoqCXaxfI6mgYAZz/eng2sP5uO6zsu5Nu+HHZeEADJeRaQFhoxGWcNlR4vUUTASAOU4m3qRV1dm1oA==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.90':
-    resolution: {integrity: sha512-09F//dlAwT+ButDMb4zRastvb1UOsTpZJqF8vlN4OSif12/nib624vhfGFrVqvsVeCBKAXkLYtYckEHXI/TqYQ==}
+  '@ai-sdk/provider-utils@5.0.92':
+    resolution: {integrity: sha512-Eg94P7wF2/iaVn5hYcpbfCbvy+6PO9e7srTQS9+6sx/rXyzcP00iOrTz4inRjfsV5m+csThYt5jg6WR04GLY/g==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
@@ -5552,8 +5552,8 @@ packages:
     engines: {node: '>=18.18'}
     hasBin: true
 
-  ai@7.1.3:
-    resolution: {integrity: sha512-xeSf2U5M50jpQ1DDQB2B9VHqjaJRoJLO/FYTFtNz5sNNSqDGSZnNYCrqQSFs6SRV9aCXemGH9qK9aZCGgka3Aw==}
+  ai@7.1.5:
+    resolution: {integrity: sha512-6d/PNtC8xld2BgqLedvrjTfGuR3i8Blw3kWFdQzUb2cvYBgtujIqrE5qMG1uHdMZfLkUipUBHmGYdNLO4gKWyg==}
     engines: {node: '>=22'}
     peerDependencies:
       zod: 4.6.7
@@ -11603,38 +11603,38 @@ snapshots:
     dependencies:
       zod: 4.6.7
 
-  '@ai-sdk/anthropic@4.0.118(zod@4.6.7)':
+  '@ai-sdk/anthropic@4.0.120(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/deepseek@3.0.96(zod@4.6.7)':
+  '@ai-sdk/deepseek@3.0.98(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/gateway@4.0.165(zod@4.6.7)':
+  '@ai-sdk/gateway@4.0.167(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       '@vercel/oidc': 3.2.0
       zod: 4.6.7
 
-  '@ai-sdk/google@4.0.136(zod@4.6.7)':
+  '@ai-sdk/google@4.0.139(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/openai@4.0.132(zod@4.6.7)':
+  '@ai-sdk/openai@4.0.134(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       zod: 4.6.7
 
-  '@ai-sdk/provider-utils@5.0.90(zod@4.6.7)':
+  '@ai-sdk/provider-utils@5.0.92(zod@4.6.7)':
     dependencies:
       '@ai-sdk/provider': 4.0.40
       '@standard-schema/spec': 1.1.0
@@ -14548,9 +14548,9 @@ snapshots:
     dependencies:
       '@octokit/openapi-types': 29.0.1
 
-  '@openrouter/ai-sdk-provider@3.1.0(ai@7.1.3(zod@4.6.7))(zod@4.6.7)':
+  '@openrouter/ai-sdk-provider@3.1.0(ai@7.1.5(zod@4.6.7))(zod@4.6.7)':
     dependencies:
-      ai: 7.1.3(zod@4.6.7)
+      ai: 7.1.5(zod@4.6.7)
       zod: 4.6.7
 
   '@oxc-project/types@0.161.0': {}
@@ -16890,11 +16890,11 @@ snapshots:
 
   agent-cli-detector@0.1.8: {}
 
-  ai@7.1.3(zod@4.6.7):
+  ai@7.1.5(zod@4.6.7):
     dependencies:
-      '@ai-sdk/gateway': 4.0.165(zod@4.6.7)
+      '@ai-sdk/gateway': 4.0.167(zod@4.6.7)
       '@ai-sdk/provider': 4.0.40
-      '@ai-sdk/provider-utils': 5.0.90(zod@4.6.7)
+      '@ai-sdk/provider-utils': 5.0.92(zod@4.6.7)
       zod: 4.6.7
 
   ajv-formats@3.0.1:
