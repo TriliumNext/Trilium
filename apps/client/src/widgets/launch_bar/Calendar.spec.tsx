@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
-import Calendar, { MonthCalendar, type MonthCalendarProps } from "./Calendar";
+import { swipeOver } from "../../test/dom_events";
+import Calendar, { findDay, MonthCalendar, type MonthCalendarProps } from "./Calendar";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
@@ -347,6 +348,38 @@ describe("MonthCalendar", () => {
             expect(tabStops()).toEqual([ "2026-12-01" ]);
         });
     });
+
+    describe("between months", () => {
+        it("slides the days but not the weekday header, and focuses the new month's day", () => {
+            renderCalendar({ month: "2026-11", activeDate: "2026-11-30", markDayNotes: false });
+            day("2026-11-30")?.focus();
+            press("PageUp");
+
+            // The grid of November, which slides out, has 30 October as well.
+            const [ shown, leaving ] = host.querySelectorAll<HTMLElement>(".swipe-page");
+            expect(leaving?.inert).toBe(true);
+            expect(leaving?.querySelector("[data-calendar-date]:not(.calendar-date-prev-month)")
+                ?.getAttribute("data-calendar-date")).toBe("2026-11-01");
+            expect(leaving?.querySelector("[data-calendar-date='2026-10-30']")).not.toBeNull();
+            expect(shown?.contains(document.activeElement)).toBe(true);
+            expect(position()).toEqual([ "2026-10-30", "2026-10" ]);
+            expect(tabStops()).toEqual([ "2026-10-30" ]);
+            expect(host.querySelector(".calendar-week + .calendar-body > .swipe-pages"))
+                .not.toBeNull();
+        });
+
+        it("moves to the month before or after on a swipe", () => {
+            const onMonthChanged = vi.fn();
+            renderCalendar({ month: "2026-10", markDayNotes: false, onMonthChanged });
+
+            swipeOver(day("2026-10-14"), 300, 100);
+            expect(onMonthChanged).toHaveBeenCalledExactlyOnceWith("2026-11");
+            expect(shownMonth()).toBe("2026-11");
+            swipeOver(day("2026-11-11"), 100, 300);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
+            expect(shownMonth()).toBe("2026-10");
+        });
+    });
 });
 
 describe("Calendar", () => {
@@ -364,6 +397,9 @@ describe("Calendar", () => {
         press("ArrowLeft");
         press("ArrowLeft");
         expect(position()).toEqual([ "2026-09-28", "2026-10" ]);
+        // Nor does a swipe move it.
+        expect(host.querySelector(".swipe-pages")).not.toBeNull();
+        expect(host.querySelector(".swipe-pages-swipeable")).toBeNull();
     });
 
     it("leaves the keys to a parent that sets `focusDate`", () => {
@@ -380,6 +416,18 @@ describe("Calendar", () => {
         expect(press("Enter").defaultPrevented).toBe(false);
         expect(focused()).toBe("2026-10-14");
         expect(onDateClicked).not.toHaveBeenCalled();
+    });
+});
+
+describe("findDay", () => {
+    it("finds the day that can take the focus, not one in a month sliding out", () => {
+        const root = document.createElement("div");
+        root.innerHTML = "<div inert><a data-calendar-date='2026-10-30'></a></div>"
+            + "<div><a id='shown' data-calendar-date='2026-10-30'></a></div>";
+
+        expect(findDay(root, dayjs("2026-10-30"))?.id).toBe("shown");
+        expect(findDay(root, dayjs("2026-10-31"))).toBeNull();
+        expect(findDay(root, undefined)).toBeNull();
     });
 });
 
@@ -410,10 +458,10 @@ function shownMonth() {
         ?.getAttribute("data-calendar-date")?.slice(0, 7);
 }
 
-/** The days in the tab order. */
+/** The days in the tab order, which has none of a month sliding out. */
 function tabStops(root: HTMLElement | undefined = host) {
     return [ ...root?.querySelectorAll<HTMLElement>("[data-calendar-date]") ?? [] ]
-        .filter((element) => element.tabIndex === 0)
+        .filter((element) => element.tabIndex === 0 && !element.closest("[inert]"))
         .map((element) => element.dataset.calendarDate);
 }
 

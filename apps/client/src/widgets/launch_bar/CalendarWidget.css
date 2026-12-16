@@ -102,7 +102,7 @@
     font-weight: 500;
 }
 
-.calendar-dropdown-widget .calendar-body {
+.calendar-dropdown-widget .calendar-month {
     display: flex;
     flex-wrap: wrap;
     min-height: 250px;

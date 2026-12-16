@@ -10,6 +10,7 @@ import type { WeekSettings } from "@triliumnext/commons";
 import { getWeekInfo, getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
 import { t } from "../../services/i18n";
 import { isRightToLeft } from "../react/menu_context";
+import SwipePages from "../react/SwipePages";
 
 interface DateNotesForMonth {
     [date: string]: string;
@@ -49,7 +50,10 @@ export interface CalendarArgs {
      * own. Without it, the grid moves the focus itself.
      */
     focusDate?: Dayjs;
-    /** Called when a key moves the focus out of the grid, with the first day of the new month. */
+    /**
+     * Called when a key moves the focus out of the grid, or a swipe moves to another month, with
+     * the first day of the new month. Without it, the grid stays on its month.
+     */
     onMonthChanged?(month: Dayjs): void;
     /** Focuses the grid once it is mounted. */
     autoFocus?: boolean;
@@ -73,13 +77,12 @@ export default function Calendar(args: CalendarArgs) {
         minDaysInFirstWeek: minDaysInFirstWeek ?? 4
     };
 
-    const date = args.date;
-    const firstDay = date.startOf('month');
-    const firstDayISO = firstDay.isoWeekday();
-    const monthInfo = getMonthInformation(date, firstDayISO, weekSettings);
+    const month = args.date.startOf("month");
+    const monthIndex = getMonthIndex(month);
     const bodyRef = useRef<HTMLDivElement>(null);
     const { focusDate, onFocus } = useKeyboardNavigation(args, firstDayOfWeekISO, bodyRef);
-    const dayArgs = { ...args, focusDate };
+    const { onMonthChanged } = args;
+    const getMonthAt = (index: number) => month.add(index - monthIndex, "month");
 
     return (
         <>
@@ -88,13 +91,17 @@ export default function Calendar(args: CalendarArgs) {
                 ref={bodyRef} className="calendar-body" data-calendar-area="month"
                 data-menu-keys="ArrowUp ArrowDown" onFocus={(e) => onFocus(e.target)}
             >
-                {firstDayISO !== firstDayOfWeekISO && (
-                    <PreviousMonthDays
-                        info={monthInfo.prevMonth} weekSettings={weekSettings} {...dayArgs}
-                    />
-                )}
-                <CurrentMonthDays weekSettings={weekSettings} {...dayArgs} />
-                <NextMonthDays dates={monthInfo.nextMonth.dates} {...dayArgs} />
+                <SwipePages
+                    page={monthIndex}
+                    onSwipe={onMonthChanged && ((index) => onMonthChanged(getMonthAt(index)))}
+                >
+                    {(index) => (
+                        <CalendarMonth
+                            {...args} date={getMonthAt(index)} focusDate={focusDate}
+                            weekSettings={weekSettings}
+                        />
+                    )}
+                </SwipePages>
             </div>
         </>
     )
@@ -107,7 +114,10 @@ export interface MonthCalendarProps {
     activeDate?: string;
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
-    /** Receives the month a key moved to, as `YYYY-MM`. The grid shows it until `month` changes. */
+    /**
+     * Receives the month a key or a swipe moved to, as `YYYY-MM`. The grid shows it until `month`
+     * changes.
+     */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */
     markDayNotes?: boolean;
@@ -127,7 +137,7 @@ export function MonthCalendar({
         const date = dayjs(month);
         return (date.isValid() ? date : dayjs()).startOf("month");
     }, [ month ]);
-    /** The month a key moved to, which applies while `givenMonth` is still `from`. */
+    /** The month a key or a swipe moved to, which applies while `givenMonth` is still `from`. */
     const [ movedTo, setMovedTo ] = useState<{ from: Dayjs, month: Dayjs }>();
     const shownMonth = movedTo?.from === givenMonth ? movedTo.month : givenMonth;
     // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
@@ -167,6 +177,24 @@ function CalendarWeekHeader({ rawFirstDayOfWeek }: { rawFirstDayOfWeek: number }
     )
 }
 
+/** The weeks of the month that starts on `date`, with the days of the adjacent months in them. */
+function CalendarMonth({ weekSettings, ...args }: CalendarArgs & { weekSettings: WeekSettings }) {
+    const firstDayISO = args.date.isoWeekday();
+    const monthInfo = getMonthInformation(args.date, firstDayISO, weekSettings);
+
+    return (
+        <div className="calendar-month">
+            {firstDayISO !== weekSettings.firstDayOfWeek && (
+                <PreviousMonthDays
+                    info={monthInfo.prevMonth} weekSettings={weekSettings} {...args}
+                />
+            )}
+            <CurrentMonthDays weekSettings={weekSettings} {...args} />
+            <NextMonthDays dates={monthInfo.nextMonth.dates} {...args} />
+        </div>
+    );
+}
+
 function PreviousMonthDays({ date, info: { dates, weekNumbers, weekYears }, weekSettings, ...args }: { date: Dayjs, info: DateRangeInfo, weekSettings: WeekSettings } & CalendarArgs) {
     const prevMonth = date.subtract(1, 'month').format('YYYY-MM');
     const [ dateNotesForPrevMonth, setDateNotesForPrevMonth ] = useState<DateNotesForMonth>();
@@ -174,7 +202,7 @@ function PreviousMonthDays({ date, info: { dates, weekNumbers, weekYears }, week
     useEffect(() => {
         if (args.markDayNotes === false) return;
         server.get<DateNotesForMonth>(`special-notes/notes-for-month/${prevMonth}`).then(setDateNotesForPrevMonth);
-    }, [ date ]);
+    }, [ prevMonth ]);
 
     return (
         <>
@@ -195,7 +223,7 @@ function CurrentMonthDays({ date, weekSettings, ...args }: { date: Dayjs, weekSe
     useEffect(() => {
         if (args.markDayNotes === false) return;
         server.get<DateNotesForMonth>(`special-notes/notes-for-month/${curMonthString}`).then(setDateNotesForCurMonth);
-    }, [ date ]);
+    }, [ curMonthString ]);
 
     while (dateCursor.month() === currentMonth) {
         const { weekYear, weekNumber } = getWeekInfo(dateCursor, weekSettings);
@@ -217,7 +245,7 @@ function NextMonthDays({ date, dates, ...args }: { date: Dayjs, dates: Dayjs[] }
     useEffect(() => {
         if (args.markDayNotes === false) return;
         server.get<DateNotesForMonth>(`special-notes/notes-for-month/${nextMonth}`).then(setDateNotesForNextMonth);
-    }, [ date ]);
+    }, [ nextMonth ]);
 
     return dates.map(date => (
         <CalendarDay key={date.toISOString()} date={date} dateNotesForMonth={dateNotesForNextMonth} className="calendar-date-next-month" {...args} />
@@ -425,9 +453,17 @@ function getDayElement(target: EventTarget | null, body: HTMLElement | null) {
     return body?.contains(target) ? target : null;
 }
 
-function findDay(body: HTMLElement | null, date: Dayjs | undefined) {
+/** The day of `date` in `root` that can take the focus, which a month sliding out cannot. */
+export function findDay(root: HTMLElement | null, date: Dayjs | undefined) {
     if (!date) return null;
-    return body?.querySelector<HTMLElement>(`[data-calendar-date="${date.format("YYYY-MM-DD")}"]`);
+    const days = root?.querySelectorAll<HTMLElement>(
+        `[data-calendar-date="${date.format("YYYY-MM-DD")}"]`) ?? [];
+    return [ ...days ].find((day) => !day.closest("[inert]")) ?? null;
+}
+
+/** The number of months from year 0 to the month of `date`, which puts the months in order. */
+function getMonthIndex(date: Dayjs) {
+    return date.year() * 12 + date.month();
 }
 
 function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: { weekNumber: number, weekYear: number, weekNotes: string[] } & Pick<CalendarArgs, "date" | "onWeekClicked">) {

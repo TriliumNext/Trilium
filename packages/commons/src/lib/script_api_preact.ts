@@ -143,7 +143,8 @@ interface DatePickerProps {
 }
 /**
  * A month grid with buttons for today, tomorrow and the first day of next week. It opens on the
- * month of `value`, with that day marked.
+ * month of `value`, with that day marked. On a touch screen, a swipe sideways moves to the month
+ * before or after.
  */
 export declare const DatePicker: FunctionComponent<DatePickerProps>;
 
@@ -371,7 +372,10 @@ interface MonthCalendarProps {
     activeDate?: string;
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
-    /** Receives the month a key moved to, as `YYYY-MM`. The grid shows it until `month` changes. */
+    /**
+     * Receives the month a key or a swipe moved to, as `YYYY-MM`. The grid shows it until `month`
+     * changes.
+     */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */
     markDayNotes?: boolean;
@@ -390,7 +394,7 @@ interface MonthCalendarProps {
  * The month grid of the calendar launcher, with week numbers and the days of the adjacent months.
  * It follows the first day of the week set in the options. For a FullCalendar view, use `Calendar`.
  * The arrow keys, Page Up, Page Down, Home and End move the focus between the days, and Enter
- * clicks the focused one.
+ * clicks the focused one. On a touch screen, a swipe sideways moves to the month before or after.
  */
 export declare const MonthCalendar: FunctionComponent<MonthCalendarProps>;
 

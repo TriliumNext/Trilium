@@ -7,7 +7,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import Calendar from "../launch_bar/Calendar";
+import Calendar, { findDay } from "../launch_bar/Calendar";
 import { AdjustDateButton, MONTHS } from "../launch_bar/CalendarDropdown";
 import Button from "./Button";
 import { useTriliumOptionInt } from "./hooks/options";
@@ -33,6 +33,7 @@ const DATE_FORMAT = "YYYY-MM-DD";
  * the week, Enter or Space picks the day, and Down from the last week returns to the buttons.
  * Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
  * and a click on a button or a day closes the menu, as a click on a custom row's control does.
+ * On a touch screen, a swipe sideways moves to the month before or after.
  */
 export default function DatePicker({ value, onChange, onClear }: DatePickerProps) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
@@ -53,9 +54,7 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
     const month = focusDate.startOf("month");
 
     useLayoutEffect(() => {
-        if (!dayFocusRequest) return;
-        rootRef.current?.querySelector<HTMLElement>(
-            `[data-calendar-date="${focusDate.format(DATE_FORMAT)}"]`)?.focus();
+        if (dayFocusRequest) findDay(rootRef.current, focusDate)?.focus();
     }, [ dayFocusRequest ]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Captured at the window, as `Menu` does: Bootstrap captures Up and Down at the document for
@@ -140,6 +139,8 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
                     weekNotes={[]}
                     markDayNotes={false}
                     onDateClicked={(date) => onChange(date)}
+                    onMonthChanged={(newMonth) => setFocusDate(
+                        newMonth.date(Math.min(focusDate.date(), newMonth.daysInMonth())))}
                 />
             </div>
             <div className="date-picker-presets" role="group" data-menu-keys="ArrowUp">

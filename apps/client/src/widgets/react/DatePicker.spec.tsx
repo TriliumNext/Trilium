@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import options from "../../services/options";
 import server from "../../services/server";
+import { swipeOver } from "../../test/dom_events";
 import DatePicker, { type DatePickerProps } from "./DatePicker";
 import Menu from "./Menu";
 
@@ -82,6 +83,18 @@ describe("DatePicker", () => {
         act(() => previous?.click());
         act(() => previous?.click());
         expect(day("2026-09-20")).toBeTruthy();
+    });
+
+    it("moves to the month before or after on a swipe, keeping the day", () => {
+        renderPicker({ value: "2026-10-31" });
+
+        swipeOver(day("2026-10-14"), 300, 100);
+        expect(title()).toBe("calendar.november 2026");
+        // November has no 31st.
+        expect(tabStops()).toEqual([ "2026-11-30" ]);
+        swipeOver(day("2026-11-11"), 100, 300);
+        expect(title()).toBe("calendar.october 2026");
+        expect(tabStops()).toEqual([ "2026-10-30" ]);
     });
 
     it("reads no day notes", () => {
@@ -231,4 +244,11 @@ function day(date: string) {
 
 function title() {
     return document.querySelector(".date-picker-title")?.textContent ?? "";
+}
+
+/** The days in the tab order, which has none of a month sliding out. */
+function tabStops() {
+    return [ ...document.querySelectorAll<HTMLElement>("[data-calendar-date]") ]
+        .filter((element) => element.tabIndex === 0 && !element.closest("[inert]"))
+        .map((element) => element.dataset.calendarDate);
 }

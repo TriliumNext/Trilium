@@ -1,3 +1,5 @@
+import { act } from "preact/test-utils";
+
 /**
  * Teaches happy-dom the mouse `on*` properties every real browser exposes.
  *
@@ -15,5 +17,29 @@ export function enableMouseEventProperties() {
                 Object.defineProperty(prototype, name, { value: null, writable: true });
             }
         }
+    }
+}
+
+/**
+ * Swipes a finger sideways over `target`, an element in `SwipePages`, from `fromX` to `toX`. The
+ * pages are taken to be 400 px wide, so a swipe of 120 px or more moves to the next page.
+ */
+export function swipeOver(target: Element | null, fromX: number, toX: number) {
+    if (!target) throw new Error("Nothing to swipe over.");
+    const track = target.closest(".swipe-pages-track");
+    if (track) Object.defineProperty(track, "clientWidth", { configurable: true, value: 400 });
+
+    const moves = [
+        [ "pointerdown", fromX ],
+        [ "pointermove", fromX + Math.sign(toX - fromX) * 10 ],
+        [ "pointermove", toX ],
+        [ "pointerup", toX ]
+    ] as const;
+    for (const [ type, clientX ] of moves) {
+        act(() => {
+            target.dispatchEvent(new PointerEvent(type, {
+                bubbles: true, isPrimary: true, pointerId: 1, pointerType: "touch", clientX
+            }));
+        });
     }
 }
