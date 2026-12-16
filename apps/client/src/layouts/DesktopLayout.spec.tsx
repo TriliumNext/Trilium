@@ -14,6 +14,9 @@ vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
 }));
 vi.mock("../services/resizer", () => ({ default: { setupLeftPaneResizer: vi.fn() } }));
+// The call-to-action modal opens by itself once its module loads; its transition timers would run
+// past the end of the file, so leave it with nothing to show.
+vi.mock("../widgets/dialogs/call_to_action_definitions.js", () => ({ getCallToActions: () => [] }));
 // A Preact widget for each slot of the layout, and a legacy one for each note split.
 vi.mock("../services/bundle.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("../services/bundle.js")>();
@@ -118,6 +121,9 @@ describe("DesktopLayout", () => {
         act(() => { container = renderInto(<Layout />); });
         const noteContext = new NoteContext("main");
         const restoreTabManager = await showNoteSplit(container, noteContext);
+        // The empty note's widget loads on mount; wait for it so its module graph settles before the
+        // test ends, rather than being torn down mid-import.
+        await vi.waitFor(() => expect(container?.querySelector(".note-detail-empty .workspace-notes")).not.toBeNull());
         await vi.waitFor(() => expect(container?.querySelector("#center-pane .custom-legacy-center")).not.toBeNull());
         const widget: NoteContextAwareWidget = $(".custom-legacy-center", container).prop("component");
         // The tab manager activates the restored tab, whether the widget has loaded by then or not.
@@ -248,6 +254,10 @@ describe("DesktopLayout", () => {
         const host = container?.querySelector(".note-split[data-ntx-id=main] .search-result-host");
         expect(host).toBeInstanceOf(HTMLElement);
         await vi.waitFor(() => expect(host?.querySelector(".search-result-widget")).not.toBeNull());
+        // The search definition's module is the largest the layout loads lazily; wait for it to
+        // render so its imports settle before the environment is torn down.
+        const split = container?.querySelector(".note-split[data-ntx-id=main]");
+        await vi.waitFor(() => expect(split?.querySelector(".search-definition-widget")).not.toBeNull());
         restoreTabManager();
     });
 

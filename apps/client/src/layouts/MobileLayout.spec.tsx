@@ -11,6 +11,9 @@ vi.mock("../services/bundle.js", async (importOriginal) => {
 // The sidebar loads them after the first paint, and the navigator then reads the tree from the server.
 vi.mock("../widgets/mobile_widgets/MobileNoteNavigator.js", () => ({ default: () => null }));
 vi.mock("../widgets/quick_search.js", () => ({ default: () => null }));
+// The call-to-action modal opens by itself once its module loads; its transition timers would run
+// past the end of the file, so leave it with nothing to show.
+vi.mock("../widgets/dialogs/call_to_action_definitions.js", () => ({ getCallToActions: () => [] }));
 // The tablet's peek button shows its shortcut, and the test server lists no keyboard actions.
 vi.mock("../services/keyboard_actions", () => ({
     default: { getAction: vi.fn().mockResolvedValue({ effectiveShortcuts: [] }), updateDisplayedShortcuts: vi.fn() }
@@ -68,6 +71,9 @@ describe("MobileLayout", () => {
 
         const noteContext = new NoteContext("main");
         const restoreTabManager = await showNoteSplit(container, noteContext);
+        // The empty note's widget loads lazily before it renders; let its module graph settle
+        // before the split is taken down.
+        await vi.waitFor(() => expect(container?.querySelector(".note-detail-empty .workspace-notes")).not.toBeNull());
         restoreTabManager();
 
         const split = container?.querySelector(".note-split[data-ntx-id=main]");
