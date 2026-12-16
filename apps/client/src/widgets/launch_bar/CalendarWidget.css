@@ -230,6 +230,11 @@
         visibility: hidden;
     }
 
+    .calendar-without-week-numbers :is(.calendar-week span, .calendar-date) {
+        flex-basis: calc(100% / 7);
+        max-width: calc(100% / 7);
+    }
+
     .calendar-months {
         display: grid;
         grid-template: repeat(4, 1fr) / repeat(3, 1fr);

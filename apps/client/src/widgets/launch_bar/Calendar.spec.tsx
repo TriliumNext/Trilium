@@ -103,6 +103,23 @@ describe("MonthCalendar", () => {
         expect(shownWeekNumbers()).toHaveLength(6);
     });
 
+    it("hides the week numbers and their column with `hasWeekNumbers` off", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        const daysView = () => host.querySelector(".calendar-days-view");
+        renderCalendar({ month: "2026-10" });
+        expect(weekdayLabels()[0]).toBe("");
+        expect(daysView()?.classList.contains("calendar-without-week-numbers")).toBe(false);
+
+        renderCalendar({ month: "2026-10", hasWeekNumbers: false });
+        expect(shownWeekNumbers()).toHaveLength(0);
+        expect(weekdayLabels()).toEqual([
+            "calendar.mon", "calendar.tue", "calendar.wed", "calendar.thu", "calendar.fri",
+            "calendar.sat", "calendar.sun"
+        ]);
+        expect(gridDays()).toHaveLength(42);
+        expect(daysView()?.classList.contains("calendar-without-week-numbers")).toBe(true);
+    });
+
     describe("in a range mode", () => {
         it("picks the start, marking the range and disabling the days after its end", async () => {
             vi.spyOn(server, "get").mockImplementation((url: string) => Promise.resolve(
@@ -963,6 +980,11 @@ function gridDays() {
 function shownWeekNumbers() {
     return [ ...host.querySelectorAll(".calendar-week-number") ]
         .filter((element) => !element.closest("[inert]"));
+}
+
+/** The labels above the columns of the days, the first one over the week numbers. */
+function weekdayLabels() {
+    return [ ...host.querySelectorAll(".calendar-week span") ].map((label) => label.textContent);
 }
 
 interface HeaderCalendarProps extends Partial<CalendarArgs> {

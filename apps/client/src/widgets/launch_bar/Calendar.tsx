@@ -115,6 +115,8 @@ export interface CalendarArgs {
      * Adds a header: arrows to the period before and after, around a label that moves up a view.
      */
     hasHeader?: boolean;
+    /** Whether the days view has a column of week numbers. On by default. */
+    hasWeekNumbers?: boolean;
 }
 
 /**
@@ -180,6 +182,7 @@ export default function Calendar(args: CalendarArgs) {
                 <div
                     ref={daysRef} inert={view !== "days"}
                     className={clsx("calendar-view", "calendar-days-view",
+                        args.hasWeekNumbers === false && "calendar-without-week-numbers",
                         !isShown("days") && "calendar-view-hidden")}
                 >
                     <CalendarDays key={days.key} {...args} date={days.month} />
@@ -232,6 +235,8 @@ export interface MonthCalendarProps {
     onViewChanged?(view: CalendarView): void;
     /** Whether the calendar has its header, with the arrows and the label. On by default. */
     hasHeader?: boolean;
+    /** Whether the days view has a column of week numbers. On by default. */
+    hasWeekNumbers?: boolean;
 }
 
 /**
@@ -240,7 +245,7 @@ export interface MonthCalendarProps {
  */
 export function MonthCalendar({
     month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
-    view, onViewChanged, hasHeader = true
+    view, onViewChanged, hasHeader = true, hasWeekNumbers = true
 }: MonthCalendarProps) {
     const givenMonth = useMemo(() => {
         const date = dayjs(month);
@@ -257,6 +262,7 @@ export function MonthCalendar({
             <Calendar
                 key={gridKey}
                 hasHeader={hasHeader}
+                hasWeekNumbers={hasWeekNumbers}
                 date={shownMonth}
                 todaysDate={dayjs()}
                 activeDate={parseDay(activeDate)}
@@ -440,7 +446,10 @@ function CalendarDays(args: CalendarArgs) {
 
     return (
         <>
-            <CalendarWeekHeader rawFirstDayOfWeek={rawFirstDayOfWeek} />
+            <CalendarWeekHeader
+                rawFirstDayOfWeek={rawFirstDayOfWeek}
+                hasWeekNumbers={args.hasWeekNumbers !== false}
+            />
             <div
                 ref={bodyRef} className="calendar-body" data-calendar-area="month"
                 data-menu-keys="ArrowUp ArrowDown" onFocus={(e) => onFocus(e.target)}
@@ -461,10 +470,14 @@ function CalendarDays(args: CalendarArgs) {
     );
 }
 
-function CalendarWeekHeader({ rawFirstDayOfWeek }: { rawFirstDayOfWeek: number }) {
+function CalendarWeekHeader({ rawFirstDayOfWeek, hasWeekNumbers }: {
+    rawFirstDayOfWeek: number;
+    hasWeekNumbers: boolean;
+}) {
     let localeDaysOfWeek = [...DAYS_OF_WEEK];
     const shifted = localeDaysOfWeek.splice(0, rawFirstDayOfWeek);
-    localeDaysOfWeek = ['', ...localeDaysOfWeek, ...shifted];
+    localeDaysOfWeek = [...localeDaysOfWeek, ...shifted];
+    if (hasWeekNumbers) localeDaysOfWeek.unshift("");
 
     return (
         <div className="calendar-week">
@@ -490,13 +503,16 @@ function CalendarMonth({ weekSettings, ...args }: CalendarArgs & { weekSettings:
     const cells: VNode[] = [];
     for (let week = 0; week < WEEKS_IN_GRID; week++) {
         const weekStart = start.add(week * 7, "day");
-        const { weekYear, weekNumber } = getWeekInfo(weekStart, weekSettings);
-        cells.push(
-            <CalendarWeek
-                key={`${weekYear}-W${weekNumber}`} date={weekStart} weekNumber={weekNumber}
-                weekYear={weekYear} weekNotes={args.weekNotes} onWeekClicked={args.onWeekClicked}
-            />
-        );
+        if (args.hasWeekNumbers !== false) {
+            const { weekYear, weekNumber } = getWeekInfo(weekStart, weekSettings);
+            cells.push(
+                <CalendarWeek
+                    key={`${weekYear}-W${weekNumber}`} date={weekStart} weekNumber={weekNumber}
+                    weekYear={weekYear} weekNotes={args.weekNotes}
+                    onWeekClicked={args.onWeekClicked}
+                />
+            );
+        }
         for (let day = 0; day < 7; day++) {
             const date = weekStart.add(day, "day");
             const monthOffset = getMonthIndex(date) - getMonthIndex(month);
