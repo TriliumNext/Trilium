@@ -990,9 +990,13 @@ describe("ReadOnlyText tabs", () => {
             .mockResolvedValueOnce({ content: ru, blobId: "russian-blob" });
         try {
             await harness.mount();
-            const root = harness.container.querySelector(".ck-content")!;
+            const root = harness.container.querySelector(".ck-content");
+            if (!root) throw new Error("Expected the help content to render.");
+
             const assertTabs = (linuxText: string) => {
-                const linux = root.querySelector<HTMLElement>(".trilium-tab-title:nth-child(2)")!;
+                const linux = root.querySelector<HTMLElement>(".trilium-tab-title:nth-child(2)");
+                if (!linux) throw new Error("Expected the Linux tab to render.");
+
                 const panels = root.querySelectorAll<HTMLElement>(".trilium-tab-panel");
                 expect(linux.getAttribute("aria-expanded")).toBe("false");
                 linux.click();
