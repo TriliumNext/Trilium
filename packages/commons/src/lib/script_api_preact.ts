@@ -410,13 +410,21 @@ interface MonthCalendarProps {
      * Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM on a
      * 12-hour clock. The mouse wheel, a swipe, a click on a value and the arrows at the ends of a
      * column move its values, and Up, Down, Page Up, Page Down, Home and End on a focused column.
+     * In a range mode, the columns pick the time of the start or the end. When both are on the
+     * same day, the times that would put the start after the end are disabled.
      */
     hasTime?: boolean;
-    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    /** The time picked in the columns in the `single` mode, as `HH:mm`. Midnight by default. */
     time?: string;
+    /** The time of the start of the range, picked in the `rangeStart` mode, as `HH:mm`. */
+    startTime?: string;
+    /** The time of the end of the range, picked in the `rangeEnd` mode, as `HH:mm`. */
+    endTime?: string;
     /**
-     * Receives the time that a column moved to, as `HH:mm`. The columns show it until `time`
-     * changes.
+     * Receives the time that a column moved to, as `HH:mm`: in a range mode, the time of the start
+     * or the end. The columns show it until the time given for the mode changes. A click on the
+     * day of the other end of the range also moves a time that would put the start after the
+     * end, to the time of that end.
      */
     onTimeChanged?(time: string): void;
     /**

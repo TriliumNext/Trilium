@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "preact/hooks";
+import { useMemo } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { getDayPeriodNames, isTwelveHourClock } from "../../utils/formatters";
@@ -9,24 +9,49 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
 /** The hours of a 12-hour clock, from 12 to 11. */
 const TWELVE_HOURS = Array.from({ length: 12 }, (_, hour) => String(hour || 12));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute));
+const MINUTES_PER_HOUR = 60;
+/** The minutes of AM or PM. */
+const MINUTES_PER_PERIOD = 12 * MINUTES_PER_HOUR;
+
+/** The first and the last time that can be picked, in minutes from midnight. */
+export interface TimeLimits {
+    min: number;
+    max: number;
+}
+
+/** Every time of a day. */
+export const WHOLE_DAY: TimeLimits = { min: 0, max: 2 * MINUTES_PER_PERIOD - 1 };
 
 export interface CalendarTimeProps {
-    /** The time shown, as `HH:mm`. Midnight when it is missing or not a valid time. */
-    time?: string;
-    /** Receives the time that a column moved to, as `HH:mm`. */
-    onTimeChanged?(time: string): void;
+    /** The time shown, in minutes from midnight. */
+    time: number;
+    /** Receives the time that a column moved to, or the nearest time within `limits`. */
+    onChange(time: number): void;
+    /** The times that can be picked. A value of a column with none of them is disabled. */
+    limits: TimeLimits;
     /** Whether the hours run from 00 to 23. By default, the clock of the formatting locale. */
     is24HourClock?: boolean;
 }
 
-/**
- * The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. The time
- * that a column moved to stays until `time` changes.
- */
-export default function CalendarTime({ time, onTimeChanged, is24HourClock }: CalendarTimeProps) {
-    const [ shown, update ] = useShownTime(time, onTimeChanged);
+/** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
+export default function CalendarTime({ time, onChange, limits, is24HourClock }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
+    const hour = Math.floor(time / MINUTES_PER_HOUR);
+    const minute = time % MINUTES_PER_HOUR;
+    const period = Math.floor(time / MINUTES_PER_PERIOD);
+    /** The minutes since the start of AM or PM. */
+    const timeInPeriod = time % MINUTES_PER_PERIOD;
+    const hours = isTwelveHour ? TWELVE_HOURS : HOURS;
+    /** The hour of the value at `index` in the column of the hours. */
+    const toHour = (index: number) => isTwelveHour ? index + 12 * period : index;
+    const hourLimits = getColumnLimits(hours.length, MINUTES_PER_HOUR,
+        (index) => toHour(index) * MINUTES_PER_HOUR, limits);
+    const minuteLimits = getColumnLimits(MINUTES.length, 1,
+        (index) => hour * MINUTES_PER_HOUR + index, limits);
+    const periodLimits = getColumnLimits(dayPeriods.length, MINUTES_PER_PERIOD,
+        (index) => index * MINUTES_PER_PERIOD, limits);
+    const change = (next: number) => onChange(clampTime(next, limits));
 
     return (
         <div className="calendar-time" role="group" aria-label={t("calendar.dates.time")}>
@@ -35,12 +60,11 @@ export default function CalendarTime({ time, onTimeChanged, is24HourClock }: Cal
                 className="calendar-time-hours"
                 label={t("calendar.time_picker.hour")}
                 isLooping
-                values={isTwelveHour ? TWELVE_HOURS : HOURS}
-                value={isTwelveHour ? shown.hour % 12 : shown.hour}
-                onChange={(index) => update((current) => ({
-                    ...current,
-                    hour: isTwelveHour ? index + (current.hour >= 12 ? 12 : 0) : index
-                }))}
+                values={hours}
+                value={isTwelveHour ? hour % 12 : hour}
+                min={hourLimits.min}
+                max={hourLimits.max}
+                onChange={(index) => change(toHour(index) * MINUTES_PER_HOUR + minute)}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
             <PickerColumn
@@ -48,8 +72,10 @@ export default function CalendarTime({ time, onTimeChanged, is24HourClock }: Cal
                 label={t("calendar.time_picker.minute")}
                 isLooping
                 values={MINUTES}
-                value={shown.minute}
-                onChange={(minute) => update((current) => ({ ...current, minute }))}
+                value={minute}
+                min={minuteLimits.min}
+                max={minuteLimits.max}
+                onChange={(index) => change(hour * MINUTES_PER_HOUR + index)}
             />
             {isTwelveHour && (
                 <PickerColumn
@@ -57,52 +83,49 @@ export default function CalendarTime({ time, onTimeChanged, is24HourClock }: Cal
                     label={t("calendar.time_picker.period")}
                     hasArrows={false}
                     values={dayPeriods}
-                    value={shown.hour >= 12 ? 1 : 0}
-                    onChange={(period) => update((current) => ({
-                        ...current,
-                        hour: (current.hour % 12) + 12 * period
-                    }))}
+                    value={period}
+                    min={periodLimits.min}
+                    max={periodLimits.max}
+                    onChange={(index) => change(index * MINUTES_PER_PERIOD + timeInPeriod)}
                 />
             )}
         </div>
     );
 }
 
-interface Time {
-    hour: number;
-    minute: number;
-}
-
-/**
- * The time shown: `time`, or the time that the returned function moved to, until `time` changes.
- * Each move calls `onTimeChanged`.
- */
-function useShownTime(time: string | undefined, onTimeChanged?: (time: string) => void) {
-    const shownRef = useRef({ given: time, time: parseTime(time) });
-    const [ , redraw ] = useState(0);
-    if (shownRef.current.given !== time) shownRef.current = { given: time, time: parseTime(time) };
-
-    function update(change: (current: Time) => Time) {
-        const next = change(shownRef.current.time);
-        shownRef.current = { ...shownRef.current, time: next };
-        redraw((count) => count + 1);
-        onTimeChanged?.(formatTime(next));
-    }
-
-    return [ shownRef.current.time, update ] as const;
-}
-
-/** `time` as hours and minutes, or midnight when it is missing or not a valid `HH:mm`. */
-function parseTime(time: string | undefined): Time {
+/** `time` in minutes from midnight, or midnight when it is missing or not a valid `HH:mm`. */
+export function parseTime(time: string | undefined) {
     const match = /^(\d{2}):(\d{2})$/.exec(time ?? "");
     const hour = Number(match?.[1]);
     const minute = Number(match?.[2]);
-    if (!match || hour > 23 || minute > 59) return { hour: 0, minute: 0 };
-    return { hour, minute };
+    if (!match || hour > 23 || minute > 59) return 0;
+    return hour * MINUTES_PER_HOUR + minute;
 }
 
-function formatTime({ hour, minute }: Time) {
-    return `${pad(hour)}:${pad(minute)}`;
+/** `time`, in minutes from midnight, as `HH:mm`. */
+export function formatTime(time: number) {
+    return `${pad(Math.floor(time / MINUTES_PER_HOUR))}:${pad(time % MINUTES_PER_HOUR)}`;
+}
+
+/** `time`, or the time within `limits` nearest to it. */
+export function clampTime(time: number, { min, max }: TimeLimits) {
+    return Math.min(Math.max(time, min), max);
+}
+
+/**
+ * The first and the last index of a column whose values have a time within `limits`. The value at
+ * an index covers `length` minutes from `getStart(index)`. Without such a value, the time shown is
+ * outside `limits`, and every value can be picked.
+ */
+function getColumnLimits(
+    count: number, length: number, getStart: (index: number) => number, limits: TimeLimits
+) {
+    const indexes: number[] = [];
+    for (let index = 0; index < count; index++) {
+        const start = getStart(index);
+        if (start <= limits.max && start + length > limits.min) indexes.push(index);
+    }
+    return { min: indexes[0], max: indexes.at(-1) };
 }
 
 function pad(value: number) {

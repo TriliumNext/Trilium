@@ -24,6 +24,14 @@ export interface PickerColumnProps {
     /** Whether the first value follows the last, so that the column turns without an end. */
     isLooping?: boolean;
     /**
+     * The first index that can be picked, 0 by default. The values before `min` and after `max`
+     * are disabled: the column does not stop on them, and a looping column stops at `min` and
+     * `max` instead of turning.
+     */
+    min?: number;
+    /** The last index that can be picked, the last value by default. */
+    max?: number;
+    /**
      * Whether the column has arrows at its ends. A column without them keeps their room, so that
      * its values line up with those of a column beside it.
      */
@@ -63,12 +71,15 @@ const HOLD_FAST_SPEED = 0.02;
  * and stop on a value.
  *
  * On the focused column, Up and Down move by a value, Page Up and Page Down by five values, and
- * Home and End to the first and the last value.
+ * Home and End to the first and the last value that can be picked.
  */
 export default function PickerColumn({
-    values, value, onChange, label, isLooping = false, hasArrows = true, className
+    values, value, onChange, label, isLooping = false, min, max, hasArrows = true, className
 }: PickerColumnProps) {
     const count = values.length;
+    const bounds = getBounds(count, isLooping, min, max);
+    const boundsRef = useRef(bounds);
+    boundsRef.current = bounds;
     const copies = getSideCopies(count, isLooping);
     const columnRef = useRef<HTMLDivElement>(null);
     const viewportRef = useRef<HTMLDivElement>(null);
@@ -84,8 +95,9 @@ export default function PickerColumn({
     const [ shown, setShown ] = useState(value);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
-    const valueRows = useMemo(() => renderValues(values, copies, true), [ values, copies ]);
-    const bandRows = useMemo(() => renderValues(values, copies, false), [ values, copies ]);
+    const rowDeps = [ values, copies, bounds.isTurning, bounds.min, bounds.max ];
+    const valueRows = useMemo(() => renderValues(values, copies, bounds, true), rowDeps);
+    const bandRows = useMemo(() => renderValues(values, copies, bounds, false), rowDeps);
     const onWheel = useWheelSteps((direction) => moveTo(getHeading() + direction));
 
     useLayoutEffect(() => paint());
@@ -97,7 +109,7 @@ export default function PickerColumn({
         const motion = motionRef.current;
         motion.glide = undefined;
         motion.hold = undefined;
-        motion.target = isLooping ? getNearestTurn(value, getHeading(), count) : value;
+        motion.target = bounds.isTurning ? getNearestTurn(value, getHeading(), count) : value;
         run();
     }, [ value ]);
 
@@ -124,7 +136,7 @@ export default function PickerColumn({
 
     useCapturedKeys((e) => {
         if (e.target !== columnRef.current || isModified(e)) return;
-        const target = getKeyTarget(e.key, getHeading(), count, isLooping);
+        const target = getKeyTarget(e.key, getHeading(), bounds);
         if (target === undefined) return;
         moveTo(target);
         e.preventDefault();
@@ -142,11 +154,14 @@ export default function PickerColumn({
         setShown(shownValue);
     }
 
-    /** Moves the values to `target` on the spring, and reports the value there. */
+    /**
+     * Moves the values to `target`, or the nearest value that can be picked, on the spring, and
+     * reports the value there.
+     */
     function moveTo(target: number) {
         const motion = motionRef.current;
         motion.glide = undefined;
-        motion.target = isLooping ? target : clamp(target, 0, count - 1);
+        motion.target = constrain(target, bounds);
         report(motion.target);
         run();
     }
@@ -163,7 +178,7 @@ export default function PickerColumn({
     function run() {
         const motion = motionRef.current;
         if (isMotionDisabled() && !motion.hold) {
-            settleAtOnce(motion, count, isLooping);
+            settleAtOnce(motion, bounds);
             paint();
             return;
         }
@@ -173,7 +188,7 @@ export default function PickerColumn({
         const step = (time: number) => {
             const elapsed = lastTime === undefined ? 0 : time - lastTime;
             lastTime = time;
-            const isAtRest = advance(motionRef.current, elapsed, count, isLooping);
+            const isAtRest = advance(motionRef.current, elapsed, boundsRef.current);
             paint();
             frameRef.current = isAtRest ? undefined : requestAnimationFrame(step);
         };
@@ -228,9 +243,9 @@ export default function PickerColumn({
         }
         addSample(drag, e.clientY, e.timeStamp);
         const position = drag.startPosition - distance / drag.valueHeight;
-        motionRef.current.position = isLooping
+        motionRef.current.position = bounds.isTurning
             ? wrap(position, count)
-            : clamp(position, 0, count - 1);
+            : clamp(position, bounds.min, bounds.max);
         if (!isMotionDisabled()) paint();
     }
 
@@ -253,9 +268,7 @@ export default function PickerColumn({
     /** Lets go of the values at `velocity`, in values per ms. */
     function release(velocity: number) {
         const motion = motionRef.current;
-        const glide = isMotionDisabled()
-            ? undefined
-            : getGlide(motion.position, velocity, count, isLooping);
+        const glide = isMotionDisabled() ? undefined : getGlide(motion.position, velocity, bounds);
         motion.velocity = isMotionDisabled() ? 0 : velocity;
         if (!glide) {
             moveTo(Math.round(motion.position));
@@ -302,7 +315,7 @@ export default function PickerColumn({
             ? e.target.closest<HTMLElement>("[data-picker-offset]")
             : null;
         const offset = row?.dataset.pickerOffset;
-        if (offset !== undefined) moveTo(Number(offset));
+        if (offset !== undefined && !isDisabled(Number(offset), bounds)) moveTo(Number(offset));
     }
 
     function renderArrow(direction: 1 | -1, isDisabled: boolean) {
@@ -326,8 +339,8 @@ export default function PickerColumn({
             role="spinbutton"
             tabIndex={0}
             aria-label={label}
-            aria-valuemin={0}
-            aria-valuemax={count - 1}
+            aria-valuemin={bounds.min}
+            aria-valuemax={bounds.max}
             aria-valuenow={shown}
             aria-valuetext={values[shown]}
             data-menu-keys="ArrowUp ArrowDown"
@@ -336,16 +349,27 @@ export default function PickerColumn({
             onClickCapture={onClickCapture}
             onClick={onClick}
         >
-            {hasArrows && renderArrow(-1, !isLooping && shown <= 0)}
+            {hasArrows && renderArrow(-1, !bounds.isTurning && shown <= bounds.min)}
             <div ref={viewportRef} className="picker-column-viewport" aria-hidden="true">
                 <div ref={trackRef} className="picker-column-track">{valueRows}</div>
                 <div className="picker-column-band">
                     <div ref={bandTrackRef} className="picker-column-track">{bandRows}</div>
                 </div>
             </div>
-            {hasArrows && renderArrow(1, !isLooping && shown >= count - 1)}
+            {hasArrows && renderArrow(1, !bounds.isTurning && shown >= bounds.max)}
         </div>
     );
+}
+
+/** The values of a column, and the ones it can stop on. */
+interface Bounds {
+    count: number;
+    isLooping: boolean;
+    /** Whether the values turn past the ends: in a looping column with no disabled value. */
+    isTurning: boolean;
+    /** The first and the last index that can be picked. */
+    min: number;
+    max: number;
 }
 
 /** Where the values are and how they move. */
@@ -393,18 +417,46 @@ interface Drag {
     wasMoving: boolean;
 }
 
+/** The bounds of a column of `count` values, whose values from `min` to `max` can be picked. */
+function getBounds(count: number, isLooping: boolean, min = 0, max = count - 1): Bounds {
+    const first = Math.max(min, 0);
+    const last = Math.min(max, count - 1);
+    return {
+        count,
+        isLooping,
+        isTurning: isLooping && first === 0 && last === count - 1,
+        min: first,
+        max: last
+    };
+}
+
+/** `target`, or the nearest position within the bounds in a column that does not turn. */
+function constrain(target: number, bounds: Bounds) {
+    return bounds.isTurning ? target : clamp(target, bounds.min, bounds.max);
+}
+
+/**
+ * Whether the row `offset` from the first value of the middle copy cannot be picked. In a looping
+ * column with disabled values, no row of the copies can.
+ */
+function isDisabled(offset: number, { isTurning, min, max }: Bounds) {
+    return !isTurning && (offset < min || offset > max);
+}
+
 /**
  * The rows of `values`, with `copies` of them above and below for a looping column. A clickable
  * row knows its value as an offset from the first value of the middle copy.
  */
-function renderValues(values: string[], copies: number, isClickable: boolean) {
+function renderValues(values: string[], copies: number, bounds: Bounds, isClickable: boolean) {
     const rows: VNode[] = [];
     for (let copy = -copies; copy <= copies; copy++) {
         for (const [ index, label ] of values.entries()) {
             const offset = copy * values.length + index;
             rows.push(
                 <span
-                    key={offset} className="picker-column-value"
+                    key={offset}
+                    className={clsx("picker-column-value",
+                        isDisabled(offset, bounds) && "picker-column-value-disabled")}
                     data-picker-offset={isClickable ? offset : undefined}
                 >
                     {label}
@@ -428,17 +480,17 @@ function getTrackTransform(position: number, count: number, copies: number) {
 }
 
 /** Moves `motion` on by `elapsed` ms. Returns whether the values came to rest. */
-function advance(motion: Motion, elapsed: number, count: number, isLooping: boolean) {
-    if (motion.hold) runHold(motion, motion.hold, elapsed, count, isLooping);
+function advance(motion: Motion, elapsed: number, bounds: Bounds) {
+    if (motion.hold) runHold(motion, motion.hold, elapsed, bounds);
     const isAtRest = motion.glide
         ? stepGlide(motion, motion.glide, elapsed)
         : stepToTarget(motion, elapsed);
-    if (isLooping) wrapMotion(motion, count);
+    if (bounds.isLooping) wrapMotion(motion, bounds.count);
     return isAtRest && !motion.hold;
 }
 
 /** Moves the target of a held arrow on, once the arrow is held longer than {@link HOLD_DELAY}. */
-function runHold(motion: Motion, hold: Hold, elapsed: number, count: number, isLooping: boolean) {
+function runHold(motion: Motion, hold: Hold, elapsed: number, bounds: Bounds) {
     const ranBefore = Math.max(0, hold.elapsed - HOLD_DELAY);
     hold.elapsed += elapsed;
     const running = Math.max(0, hold.elapsed - HOLD_DELAY) - ranBefore;
@@ -446,7 +498,7 @@ function runHold(motion: Motion, hold: Hold, elapsed: number, count: number, isL
 
     const speed = hold.elapsed <= HOLD_SLOW_TIME ? HOLD_SLOW_SPEED : HOLD_FAST_SPEED;
     const target = (motion.target ?? motion.position) + hold.direction * speed * running;
-    motion.target = isLooping ? target : clamp(target, 0, count - 1);
+    motion.target = constrain(target, bounds);
 }
 
 /** Moves `motion` on the spring toward its target. Returns whether it arrived. */
@@ -490,26 +542,25 @@ function stepGlide(motion: Motion, glide: Glide, elapsed: number) {
 /**
  * The glide of values let go at `position` with `velocity`, in values per ms. It stops on the
  * value nearest to the end of a coast that slows down by {@link GLIDE_DECELERATION}. `undefined`
- * when the values are too slow to glide, or when that value is not ahead of them, at an end of a
- * column that does not loop.
+ * when the values are too slow to glide, or when that value is not ahead of them, at the first or
+ * the last value that can be picked in a column that does not turn.
  */
-function getGlide(position: number, velocity: number, count: number, isLooping: boolean) {
+function getGlide(position: number, velocity: number, bounds: Bounds) {
     if (Math.abs(velocity) < GLIDE_MIN_VELOCITY) return undefined;
-    const end = Math.round(position + velocity / GLIDE_DECELERATION);
-    const target = isLooping ? end : clamp(end, 0, count - 1);
+    const target = constrain(Math.round(position + velocity / GLIDE_DECELERATION), bounds);
     // The rate that stops the glide on `target`.
     const rate = velocity / (target - position);
     return rate > 0 && Number.isFinite(rate) ? { target, rate } : undefined;
 }
 
 /** Puts the values where they head to at once, as with motion turned off. */
-function settleAtOnce(motion: Motion, count: number, isLooping: boolean) {
+function settleAtOnce(motion: Motion, bounds: Bounds) {
     const target = Math.round(motion.glide?.target ?? motion.target ?? motion.position);
     motion.position = target;
     motion.target = target;
     motion.velocity = 0;
     motion.glide = undefined;
-    if (isLooping) wrapMotion(motion, count);
+    if (bounds.isLooping) wrapMotion(motion, bounds.count);
 }
 
 /** Moves `motion` by whole turns of a looping column, so that `position` is from 0 to `count`. */
@@ -522,17 +573,17 @@ function wrapMotion(motion: Motion, count: number) {
 }
 
 /**
- * The value that `key` moves to from `from`, which can be past either end of a looping column, or
- * `undefined` for other keys.
+ * The value that `key` moves to from `from`, which can be past either end of a column that turns,
+ * or `undefined` for other keys.
  */
-function getKeyTarget(key: string, from: number, count: number, isLooping: boolean) {
+function getKeyTarget(key: string, from: number, { count, isTurning, min, max }: Bounds) {
     switch (key) {
         case "ArrowUp": return from - 1;
         case "ArrowDown": return from + 1;
         case "PageUp": return from - PAGE_STEP;
         case "PageDown": return from + PAGE_STEP;
-        case "Home": return isLooping ? getNearestTurn(0, from, count) : 0;
-        case "End": return isLooping ? getNearestTurn(count - 1, from, count) : count - 1;
+        case "Home": return isTurning ? getNearestTurn(0, from, count) : min;
+        case "End": return isTurning ? getNearestTurn(count - 1, from, count) : max;
         default: return undefined;
     }
 }

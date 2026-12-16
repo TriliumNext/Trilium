@@ -992,6 +992,129 @@ describe("time", () => {
         expect(host.querySelector(".calendar-time, .calendar-with-time, .calendar-has-time"))
             .toBeNull();
     });
+
+    describe("in a range", () => {
+        /** A range that starts and ends on 14 October 2026, picked on a 24-hour clock. */
+        const ONE_DAY: MonthCalendarProps = {
+            month: "2026-10", markDayNotes: false, hasTime: true, is24HourClock: true,
+            startDate: "2026-10-14", endDate: "2026-10-14", time: "06:00", startTime: "09:15",
+            endTime: "17:30"
+        };
+
+        it("picks the start or the end, and not past the other end on its day", () => {
+            const onTimeChanged = vi.fn();
+            const props = { ...ONE_DAY, mode: "rangeStart", onTimeChanged } as const;
+            renderCalendar(props);
+            expect(timeValues()).toEqual([ "09", "15" ]);
+            expect(timeLimits()).toEqual([ [ "0", "17" ], [ "0", "59" ] ]);
+            expect([ 17, 18, 23 ].map((hour) => isTimeDisabled("hours", hour)))
+                .toEqual([ false, true, true ]);
+
+            act(() => timeRow("hours", 18)?.click());
+            expect(onTimeChanged).not.toHaveBeenCalled();
+            act(() => timeRow("hours", 17)?.click());
+            expect(onTimeChanged).toHaveBeenLastCalledWith("17:15");
+            expect(timeLimits()).toEqual([ [ "0", "17" ], [ "0", "30" ] ]);
+            act(() => timeRow("minutes", 45)?.click());
+            act(() => timeRow("minutes", 30)?.click());
+            expect(onTimeChanged.mock.calls).toEqual([ [ "17:15" ], [ "17:30" ] ]);
+
+            renderCalendar({ ...props, mode: "rangeEnd" });
+            expect(timeValues()).toEqual([ "17", "30" ]);
+            expect(timeLimits()).toEqual([ [ "9", "23" ], [ "0", "59" ] ]);
+            act(() => timeRow("hours", 9)?.click());
+            expect(onTimeChanged).toHaveBeenLastCalledWith("09:30");
+            expect(timeLimits()).toEqual([ [ "9", "23" ], [ "15", "59" ] ]);
+
+            // On other days, before the day is picked and in the single mode, every time can be
+            // picked.
+            renderCalendar({ ...props, mode: "rangeEnd", endDate: "2026-10-15" });
+            expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+            renderCalendar({ ...props, mode: "rangeStart", startDate: "2026-10-13" });
+            expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+            renderCalendar({ ...props, mode: "rangeStart", startDate: undefined });
+            expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+            renderCalendar({ ...props, mode: "single", activeDate: "2026-10-14" });
+            expect(timeValues()).toEqual([ "06", "00" ]);
+            expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+
+            // Another mode shows its own time, also when both ends have the same time.
+            const sameTimes = { ...props, startTime: "12:00", endTime: "12:00" };
+            renderCalendar(sameTimes);
+            act(() => timeRow("hours", 11)?.click());
+            renderCalendar({ ...sameTimes, mode: "rangeEnd" });
+            expect(timeValues()).toEqual([ "12", "00" ]);
+        });
+
+        it("disables AM or PM and the hours outside the range on a 12-hour clock", () => {
+            const onTimeChanged = vi.fn();
+            renderCalendar({
+                ...ONE_DAY, mode: "rangeEnd", is24HourClock: false, startTime: "14:30",
+                endTime: "16:00", onTimeChanged
+            });
+            expect(timeValues()).toEqual([ "4", "00", "PM" ]);
+            expect(timeLimits()).toEqual([ [ "2", "11" ], [ "0", "59" ], [ "1", "1" ] ]);
+            expect([ isTimeDisabled("period", 0), isTimeDisabled("hours", 1) ])
+                .toEqual([ true, true ]);
+
+            // At 2 PM, the minutes move to those of the start.
+            act(() => timeRow("hours", 2)?.click());
+            expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:30");
+            expect(timeValues()).toEqual([ "2", "30", "PM" ]);
+            expect(timeLimits()[1]).toEqual([ "30", "59" ]);
+
+            renderCalendar({
+                ...ONE_DAY, mode: "rangeStart", is24HourClock: false, startTime: "09:00",
+                endTime: "10:45"
+            });
+            expect(timeLimits()).toEqual([ [ "0", "10" ], [ "0", "59" ], [ "0", "0" ] ]);
+        });
+
+        it("moves the time into the range when a click picks the day of the other end", () => {
+            const onDateClicked = vi.fn();
+            const onTimeChanged = vi.fn();
+            const props = {
+                ...ONE_DAY, mode: "rangeEnd", endDate: "2026-10-20", startTime: "14:30",
+                endTime: "10:00", onDateClicked, onTimeChanged
+            } as const;
+            renderCalendar(props);
+            act(() => day("2026-10-15")?.click());
+            expect(onTimeChanged).not.toHaveBeenCalled();
+            act(() => day("2026-10-14")?.click());
+            expect(onDateClicked.mock.calls).toEqual([ [ "2026-10-15" ], [ "2026-10-14" ] ]);
+            expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:30");
+            expect(timeValues()).toEqual([ "14", "30" ]);
+
+            // A time within the range stays.
+            renderCalendar({ ...props, endTime: "15:00" });
+            act(() => day("2026-10-14")?.click());
+            expect(onTimeChanged).toHaveBeenCalledTimes(1);
+
+            renderCalendar({
+                ...props, mode: "rangeStart", startDate: "2026-10-10", startTime: "18:00",
+                endDate: "2026-10-14", endTime: "09:00"
+            });
+            act(() => day("2026-10-14")?.click());
+            expect(onTimeChanged).toHaveBeenLastCalledWith("09:00");
+
+            // Without the time columns, a click moves no time.
+            renderCalendar({ ...props, hasTime: false });
+            act(() => day("2026-10-14")?.click());
+            expect(onTimeChanged).toHaveBeenCalledTimes(2);
+        });
+
+        it("shows a time given outside the range, which a move of a column takes into it", () => {
+            const onTimeChanged = vi.fn();
+            renderCalendar({ ...ONE_DAY, mode: "rangeStart", startTime: "20:00", onTimeChanged });
+            expect(timeValues()).toEqual([ "20", "00" ]);
+            expect(isTimeDisabled("hours", 20)).toBe(true);
+            expect(onTimeChanged).not.toHaveBeenCalled();
+
+            act(() => timeRow("minutes", 5)?.click());
+            expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("17:30");
+            expect(timeValues()).toEqual([ "17", "30" ]);
+        });
+    });
 });
 
 describe("findDay", () => {
@@ -1315,6 +1438,25 @@ function timeColumns() {
     return [ ...host.querySelectorAll(".calendar-time .picker-column") ].map((column) => [
         column.getAttribute("aria-label"), column.getAttribute("aria-valuetext")
     ]);
+}
+
+/** The values that the time columns show. */
+function timeValues() {
+    return timeColumns().map(([ , value ]) => value);
+}
+
+/** The first and the last index that each time column can pick. */
+function timeLimits() {
+    return [ ...host.querySelectorAll(".calendar-time .picker-column") ].map((column) => [
+        column.getAttribute("aria-valuemin"), column.getAttribute("aria-valuemax")
+    ]);
+}
+
+/** Whether a time column shows `value` as disabled. */
+function isTimeDisabled(column: TimeColumn, value: number) {
+    const row = timeRow(column, value);
+    if (!row) throw new Error(`No row of ${value} in the column of the ${column}.`);
+    return row.classList.contains("picker-column-value-disabled");
 }
 
 /** The labels of the values of a time column, once each. */

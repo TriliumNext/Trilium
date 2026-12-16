@@ -15,7 +15,9 @@ import { useTriliumOptionInt } from "../react/hooks/options";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
-import CalendarTime from "./CalendarTime";
+import CalendarTime, {
+    clampTime, formatTime, parseTime, type TimeLimits, WHOLE_DAY
+} from "./CalendarTime";
 import {
     type DateLimits, findCell, isModified, isOutsideLimits, MonthsView, scrollYearsPage,
     useCapturedKeys, YearsView
@@ -120,9 +122,17 @@ export interface CalendarArgs {
     hasWeekNumbers?: boolean;
     /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
     hasTime?: boolean;
-    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    /** The time picked in the columns in the `single` mode, as `HH:mm`. Midnight by default. */
     time?: string;
-    /** Receives the time that a column moved to, as `HH:mm`. */
+    /** The time of the start of the range, which the `rangeStart` mode picks, as `HH:mm`. */
+    startTime?: string;
+    /** The time of the end of the range, which the `rangeEnd` mode picks, as `HH:mm`. */
+    endTime?: string;
+    /**
+     * Receives the time that a column moved to, as `HH:mm`. In a range mode, the columns do not
+     * pick a time that puts the start after the end, and a click on the day of the other end
+     * moves such a time to the time of that end.
+     */
     onTimeChanged?(time: string): void;
     /**
      * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
@@ -159,10 +169,19 @@ export default function Calendar(args: CalendarArgs) {
     const isShown = (shown: CalendarView) => shown === view || shown === from;
     const activeDate = getActiveDate(args);
     const limits = getDateLimits(args);
+    const [ time, setTime ] = useShownTime(getPickedTime(args), args.mode, args.onTimeChanged);
 
     useEffect(() => {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
     }, []);
+
+    function onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>) {
+        args.onDateClicked(date, e);
+        if (!args.hasTime) return;
+        // On the day of the other end of a range, the time moves into the range.
+        const limitedTime = clampTime(time, getTimeLimits(args, dayjs(date)));
+        if (limitedTime !== time) setTime(limitedTime);
+    }
 
     function pickMonth(picked: Dayjs) {
         requestFocus();
@@ -198,7 +217,9 @@ export default function Calendar(args: CalendarArgs) {
                         args.hasWeekNumbers === false && "calendar-without-week-numbers",
                         !isShown("days") && "calendar-view-hidden")}
                 >
-                    <CalendarDays key={days.key} {...args} date={days.month} />
+                    <CalendarDays
+                        key={days.key} {...args} date={days.month} onDateClicked={onDateClicked}
+                    />
                 </div>
                 {isShown("months") && (
                     <MonthsView
@@ -223,7 +244,7 @@ export default function Calendar(args: CalendarArgs) {
         <div className="calendar-with-time">
             <div className="calendar-date-part">{dateViews}</div>
             <CalendarTime
-                time={args.time} onTimeChanged={args.onTimeChanged}
+                time={time} onChange={setTime} limits={getTimeLimits(args, activeDate)}
                 is24HourClock={args.is24HourClock}
             />
         </div>
@@ -263,11 +284,17 @@ export interface MonthCalendarProps {
     hasWeekNumbers?: boolean;
     /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
     hasTime?: boolean;
-    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    /** The time picked in the columns in the `single` mode, as `HH:mm`. Midnight by default. */
     time?: string;
+    /** The time of the start of the range, which the `rangeStart` mode picks, as `HH:mm`. */
+    startTime?: string;
+    /** The time of the end of the range, which the `rangeEnd` mode picks, as `HH:mm`. */
+    endTime?: string;
     /**
-     * Receives the time that a column moved to, as `HH:mm`. The columns show it until `time`
-     * changes.
+     * Receives the time that a column moved to, as `HH:mm`. The columns show it until the time
+     * of the mode changes. In a range mode, the columns do not pick a time that puts the start
+     * after the end, and a click on the day of the other end moves such a time to the time of
+     * that end.
      */
     onTimeChanged?(time: string): void;
     /**
@@ -283,8 +310,8 @@ export interface MonthCalendarProps {
  */
 export function MonthCalendar({
     month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
-    view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, onTimeChanged,
-    is24HourClock
+    view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, startTime,
+    endTime, onTimeChanged, is24HourClock
 }: MonthCalendarProps) {
     const givenMonth = useMemo(() => {
         const date = dayjs(month);
@@ -307,6 +334,8 @@ export function MonthCalendar({
                 hasWeekNumbers={hasWeekNumbers}
                 hasTime={hasTime}
                 time={time}
+                startTime={startTime}
+                endTime={endTime}
                 onTimeChanged={onTimeChanged}
                 is24HourClock={is24HourClock}
                 date={shownMonth}
@@ -360,6 +389,29 @@ function useShownView(
     }
 
     return [ shownRef.current.view, show ] as const;
+}
+
+/**
+ * The time of the time columns, in minutes from midnight: `time`, or the time that the returned
+ * function moved to, until `time` or `mode` changes. Each move calls `onTimeChanged`.
+ */
+function useShownTime(
+    time: string | undefined, mode: CalendarMode | undefined,
+    onTimeChanged?: (time: string) => void
+) {
+    const shownRef = useRef({ time, mode, minutes: parseTime(time) });
+    const [ , redraw ] = useState(0);
+    if (shownRef.current.time !== time || shownRef.current.mode !== mode) {
+        shownRef.current = { time, mode, minutes: parseTime(time) };
+    }
+
+    function update(minutes: number) {
+        shownRef.current = { ...shownRef.current, minutes };
+        redraw((count) => count + 1);
+        onTimeChanged?.(formatTime(minutes));
+    }
+
+    return [ shownRef.current.minutes, update ] as const;
 }
 
 /**
@@ -778,6 +830,28 @@ function getDateLimits({ mode, startDate, endDate }: DayStateArgs): DateLimits {
         min: mode === "rangeEnd" ? startDate : null,
         max: mode === "rangeStart" ? endDate : null
     };
+}
+
+/** The time of the time columns: the time of the start or the end in a range mode. */
+function getPickedTime({ mode, time, startTime, endTime }: CalendarArgs) {
+    if (mode === "rangeStart") return startTime;
+    if (mode === "rangeEnd") return endTime;
+    return time;
+}
+
+/**
+ * The times that the columns can pick on `day`, a day of the end that a range mode picks. On the
+ * day of the other end, the times stop at the time of that end.
+ */
+function getTimeLimits(args: CalendarArgs, day: Dayjs | null | undefined): TimeLimits {
+    if (!day) return WHOLE_DAY;
+    if (args.mode === "rangeStart" && isSameDay(day, args.endDate)) {
+        return { ...WHOLE_DAY, max: parseTime(args.endTime) };
+    }
+    if (args.mode === "rangeEnd" && isSameDay(day, args.startDate)) {
+        return { ...WHOLE_DAY, min: parseTime(args.startTime) };
+    }
+    return WHOLE_DAY;
 }
 
 /** `target` if it is a day of the grid in `body`. */

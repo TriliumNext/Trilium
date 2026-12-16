@@ -87,6 +87,11 @@
             background: var(--picker-column-hover-background);
             color: var(--picker-column-hover-color);
         }
+
+        &.picker-column-value-disabled {
+            opacity: 0.3;
+            pointer-events: none;
+        }
     }
 
     .picker-column-band {

@@ -350,6 +350,106 @@ describe("PickerColumn", () => {
         });
     });
 
+    describe("with `min` and `max`", () => {
+        it("disables the values outside them, and stops at them instead of turning", () => {
+            const onChange = renderColumn({ value: 4, min: 2, max: 7 });
+            expect([
+                column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
+            ]).toEqual([ "2", "7" ]);
+            // The values of the copies above and below are disabled too.
+            expect(rowLabels(track())).toHaveLength(30);
+            expect(enabledLabels(track())).toEqual([ "C", "D", "E", "F", "G", "H" ]);
+            expect(enabledLabels(bandTrack())).toEqual(enabledLabels(track()));
+
+            click(row(1));
+            click(row(8));
+            click(row(-3));
+            expect(onChange).not.toHaveBeenCalled();
+
+            column().focus();
+            press("End");
+            expect(onChange).toHaveBeenLastCalledWith(7);
+            press("ArrowDown");
+            press("PageDown");
+            wheel(100, 1000);
+            expect(onChange).toHaveBeenCalledTimes(1);
+            settle();
+            expect(position()).toBe(7);
+            expect(arrows()).toEqual([ "enabled", "disabled" ]);
+
+            // Home goes back over the values to C, instead of turning past J.
+            press("Home");
+            expect(onChange).toHaveBeenLastCalledWith(2);
+            expect(settle().every((value) => value >= 2 && value <= 7)).toBe(true);
+            press("ArrowUp");
+            press("PageUp");
+            expect(onChange).toHaveBeenCalledTimes(2);
+            expect(position()).toBe(2);
+            expect(arrows()).toEqual([ "disabled", "enabled" ]);
+
+            // In a column that does not loop, Home and End go to `min` and `max` too.
+            act(() => render(null, host));
+            const onFlatChange = renderColumn({ value: 4, isLooping: false, min: 3, max: 6 });
+            expect(enabledLabels(track())).toEqual([ "D", "E", "F", "G" ]);
+            column().focus();
+            press("Home");
+            press("End");
+            expect(onFlatChange.mock.calls).toEqual([ [ 3 ], [ 6 ] ]);
+        });
+
+        it("keep a finger, a glide and a held arrow within them", () => {
+            const onChange = renderColumn({ value: 4, min: 2, max: 7 });
+            send("pointerdown", 200, 0);
+            send("pointermove", 100, 16);
+            expect(position()).toBe(7);
+            // A flick past the last value does not glide.
+            send("pointermove", 20, 32);
+            send("pointerup", 20, 34);
+            expect(onChange).toHaveBeenCalledExactlyOnceWith(7);
+            expect(settle().every((value) => value === 7)).toBe(true);
+
+            // 3.125 px/ms would coast 35 values on, but the glide stops on C.
+            send("pointerdown", 100, 1000);
+            send("pointermove", 140, 1016);
+            send("pointermove", 200, 1032);
+            send("pointerup", 200, 1034);
+            expect(onChange).toHaveBeenLastCalledWith(2);
+            expect(Math.min(...settle())).toBe(2);
+            expect(position()).toBe(2);
+
+            pressArrow("down");
+            for (let count = 0; count < 200; count++) frames.step();
+            expect(position()).toBe(7);
+            release();
+            expect(onChange.mock.calls.slice(2)).toEqual([ [ 3 ], [ 7 ] ]);
+        });
+
+        it("show a value given outside them, which a move takes into them", () => {
+            const onChange = vi.fn();
+            renderColumn({ value: 0, min: 2, max: 7, onChange });
+            expect(column().getAttribute("aria-valuetext")).toBe("A");
+            expect(row(0)?.classList.contains("picker-column-value-disabled")).toBe(true);
+            expect(arrows()).toEqual([ "disabled", "enabled" ]);
+            column().focus();
+            press("ArrowDown");
+            expect(onChange).toHaveBeenLastCalledWith(2);
+            settle();
+            expect(position()).toBe(2);
+
+            // A new `value` moves there over the values that can be picked, not around the turn.
+            renderColumn({ value: 8, min: 0, max: 8, onChange });
+            expect(settle().every((value) => value >= 2 && value <= 8)).toBe(true);
+            expect(position()).toBe(8);
+
+            // Without them, the column turns again.
+            renderColumn({ value: 8, onChange });
+            expect(enabledLabels(track())).toHaveLength(30);
+            press("ArrowDown");
+            press("ArrowDown");
+            expect(onChange.mock.calls).toEqual([ [ 2 ], [ 9 ], [ 0 ] ]);
+        });
+    });
+
     it("moves to a new `value` unreported, and shows its own value until `value` changes", () => {
         const onChange = vi.fn();
         renderColumn({ value: 4, onChange });
@@ -467,6 +567,13 @@ function bandTrack() {
 
 function rowLabels(element: HTMLElement) {
     return [ ...element.children ].map((child) => child.textContent);
+}
+
+/** The labels of the rows of a track whose values can be picked. */
+function enabledLabels(element: HTMLElement) {
+    return [ ...element.children ]
+        .filter((child) => !child.classList.contains("picker-column-value-disabled"))
+        .map((child) => child.textContent);
 }
 
 /** The row of the main track whose value is `offset` from the first one of the middle copy. */
