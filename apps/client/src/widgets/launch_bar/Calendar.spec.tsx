@@ -1497,7 +1497,7 @@ function arrows() {
 /** The views drawn, each as its name, whether it is hidden and whether it is inert. */
 function views() {
     const names: CalendarView[] = [ "days", "months", "years" ];
-    return [ ...host.querySelectorAll<HTMLElement>(".calendar-view") ].map((element) => [
+    return [ ...host.querySelectorAll<HTMLElement>(".calendar-pane") ].map((element) => [
         names.find((name) => element.classList.contains(`calendar-${name}-view`)),
         element.classList.contains("calendar-view-hidden") && "hidden",
         element.inert && "inert"

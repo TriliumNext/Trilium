@@ -261,7 +261,7 @@ export default function Calendar(args: CalendarArgs) {
             <div ref={areaRef} className={clsx("calendar-views", from && "calendar-views-zooming")}>
                 <div
                     ref={daysRef} inert={view !== "days"}
-                    className={clsx("calendar-view", "calendar-days-view",
+                    className={clsx("calendar-pane", "calendar-days-view",
                         args.hasWeekNumbers === false && "calendar-without-week-numbers",
                         !isShown("days") && "calendar-view-hidden")}
                 >
@@ -430,7 +430,7 @@ export function MonthCalendar({
 
 /** Focuses the tab stop of the view shown in `root`, an element that contains a calendar. */
 export function focusShownView(root: HTMLElement | null, options?: FocusOptions) {
-    const view = root?.querySelector<HTMLElement>(".calendar-view:not([inert])") ?? null;
+    const view = root?.querySelector<HTMLElement>(".calendar-pane:not([inert])") ?? null;
     findTabStop(view)?.focus(options);
 }
 

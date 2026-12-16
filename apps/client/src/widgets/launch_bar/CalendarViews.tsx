@@ -125,7 +125,7 @@ export function MonthsView({
     return (
         <div
             ref={viewRef} inert={isInert}
-            className="calendar-view calendar-months-view calendar-body"
+            className="calendar-pane calendar-months-view calendar-body"
             data-menu-keys="ArrowUp ArrowDown" onFocus={onFocus}
             onWheel={enableScrollWheel ? onWheel : undefined}
         >
@@ -309,7 +309,7 @@ export function YearsView({
     return (
         <div
             ref={viewRef} inert={isInert}
-            className="calendar-view calendar-years-view calendar-body"
+            className="calendar-pane calendar-years-view calendar-body"
             data-menu-keys="ArrowUp ArrowDown" onScroll={onScroll} onFocus={onFocus}
         >
             <div
