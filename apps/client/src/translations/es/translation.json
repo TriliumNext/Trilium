@@ -923,7 +923,19 @@
       "count_years": "Mostrar el número de años en el título",
       "count_years_locked": "Este evento ya tiene una plantilla de título, definida en la nota o heredada por ella. Cámbiela en los atributos de la nota.",
       "skipped_dates": "Fechas omitidas",
-      "restore_occurrence": "Restaurar esta repetición"
+      "restore_occurrence": "Restaurar esta repetición",
+      "every_days_one": "Cada {{count}} día",
+      "every_days_other": "Cada {{count}} días",
+      "every_days_many": "Cada {{count}} días",
+      "every_weeks_one": "Cada {{count}} semana",
+      "every_weeks_other": "Cada {{count}} semanas",
+      "every_weeks_many": "Cada {{count}} semanas",
+      "every_months_one": "Cada {{count}} mes",
+      "every_months_other": "Cada {{count}} meses",
+      "every_months_many": "Cada {{count}} meses",
+      "every_years_one": "Cada {{count}} año",
+      "every_years_other": "Cada {{count}} años",
+      "every_years_many": "Cada {{count}} años"
     },
     "occurrence": {
       "title": "Repetición",
@@ -2194,7 +2206,9 @@
     "display-density": "Densidad de visualización",
     "display-density-relaxed": "Espaciada",
     "display-density-dense": "Compacta",
-    "reminder-indicator-tooltip": "Recordatorio programado para {{time}}."
+    "reminder-indicator-tooltip": "Recordatorio programado para {{time}}.",
+    "reminder-indicator-tooltip-snoozed": "Recordatorio programado para {{time}}. Pospuesto hasta {{until}}.",
+    "reminder-indicator-tooltip-dismissed": "Recordatorio programado para {{time}}. Descartado."
   },
   "title_bar_buttons": {
     "window-on-top": "Siempre en primer plano"
@@ -6420,7 +6434,8 @@
     "priority_medium": "Normal",
     "priority_low": "Baja",
     "track_progress": "Seguir el progreso en curso",
-    "request_reschedule": "Pedir una nueva fecha"
+    "request_reschedule": "Pedir una nueva fecha",
+    "off": "Desactivado"
   },
   "note-map": {
     "button-links": "Enlaces\n\nLos enlaces internos y las relaciones entre «{{title}}» y otras notas. El menú de tres puntos establece qué notas se incluyen.",
@@ -6465,5 +6480,38 @@
     "off_elsewhere": "Este recordatorio está desactivado por una etiqueta que la colección hereda.",
     "inherited_hint": "Este aviso lo establece una etiqueta que la colección hereda.",
     "several_hint": "La colección tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota."
+  },
+  "reminder_dialog": {
+    "set_reminder": "Programar un recordatorio...",
+    "title": "Recordatorios",
+    "new_title": "Nuevo recordatorio",
+    "edit_title": "Editar el recordatorio",
+    "back": "Atrás",
+    "add": "Añadir un recordatorio",
+    "add_another": "Añadir otro recordatorio",
+    "edit": "Editar",
+    "delete": "Eliminar",
+    "ok": "Aceptar",
+    "description": "Descripción del recordatorio (opcional)",
+    "notify": "Notificar",
+    "notify_at_end": "Notificar al final",
+    "more_options": "Más opciones",
+    "next": "Próximo: {{time}}",
+    "expired": "Caducado",
+    "dismissed": "Descartado",
+    "snoozed": "Pospuesto",
+    "snoozed_until": "Pospuesto hasta {{time}}",
+    "invalid": "No válido",
+    "invalid_hint": "No se puede leer este recordatorio. Cambie su etiqueta #reminder en los atributos de la nota, o elimínelo.",
+    "notifications_off": "Las dos notificaciones están desactivadas.",
+    "longhand_notice": "Al cambiar la fecha y la hora, el evento del calendario también se moverá a la nueva fecha.",
+    "no_end_hint": "Establezca antes una fecha o una hora de finalización.",
+    "no_start_time_hint": "Establezca antes una hora de comienzo.",
+    "invalid_date": "Introduzca una fecha válida.",
+    "invalid_time": "Introduzca una hora válida.",
+    "end_before_start": "El final es anterior al comienzo.",
+    "unsupported_rule": "Los recordatorios solo admiten las reglas que pueden establecer los campos de «Se repite».",
+    "too_long": "Este recordatorio es demasiado largo. Acorte su descripción.",
+    "date_range": "{{start}} → {{end}}"
   }
 }
