@@ -169,12 +169,12 @@ body.desktop {
         }
 
         #launcher-pane,
-        #left-pane:has(> .custom-widgets:last-child),
+        #left-pane.has-trailing-custom-widgets,
         #rest-pane {
             padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
         }
 
-        #left-pane:not(:has(> .custom-widgets:last-child)) {
+        #left-pane:not(.has-trailing-custom-widgets) {
             .tree::after {
                 content: "";
                 display: block;

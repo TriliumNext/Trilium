@@ -46,7 +46,20 @@ import { readRecurrenceExceptions } from "./utils";
  */
 export default function RecurrenceEditor({ note }: { note: FNote }) {
     const [ storedValue, setStoredValue ] = useEventLabel(note, "recurrence");
-    const [ model, setModel ] = useState<ParsedRecurrence>(() => parseRecurrence(storedValue));
+    return <RecurrenceDropdown value={storedValue} onChange={setStoredValue} note={note} />;
+}
+
+interface RecurrenceDropdownProps {
+    /** The rule, `null` for none. */
+    value: string | null;
+    onChange(value: string | null): void;
+    /** The event whose year count and skipped dates the dropdown also edits. */
+    note?: FNote;
+}
+
+/** The dropdown of {@link RecurrenceEditor} for a rule that the caller keeps. */
+export function RecurrenceDropdown({ value, onChange, note }: RecurrenceDropdownProps) {
+    const [ model, setModel ] = useState<ParsedRecurrence>(() => parseRecurrence(value));
 
     // Follows the label wherever it changes from — another client, the attribute editor, an undo —
     // but not where the label already says what the fields say: that is the editor's own write
@@ -55,15 +68,15 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
     // recurrence_model.ts), and must not snap back to "never" under the user mid-pick.
     useEffect(() => {
         setModel((current) =>
-            serializeRecurrence(current) === (storedValue?.trim() || null)
+            serializeRecurrence(current) === (value?.trim() || null)
                 ? current
-                : parseRecurrence(storedValue));
-    }, [ storedValue ]);
+                : parseRecurrence(value));
+    }, [ value ]);
 
     const commit = useCallback((next: ParsedRecurrence) => {
         setModel(next);
-        setStoredValue(serializeRecurrence(next));
-    }, [ setStoredValue ]);
+        onChange(serializeRecurrence(next));
+    }, [ onChange ]);
 
     // One row in the popover, the whole rule behind it: the button says what the rule amounts to,
     // and opening it lays the rule out to edit. Kept open through the edits (`autoClose: "outside"`)
@@ -79,13 +92,34 @@ export default function RecurrenceEditor({ note }: { note: FNote }) {
             <EventFieldList>
                 <FrequencyField model={model} commit={commit} />
                 {model.kind === "simple" && <SimpleRuleFields rule={model.rule} commit={commit} />}
-                {model.kind === "simple" && model.rule.frequency === "YEARLY" && <YearCountField note={note} />}
+                {note && model.kind === "simple" && model.rule.frequency === "YEARLY" && (
+                    <YearCountField note={note} />
+                )}
                 {model.kind === "custom" && <CustomRuleField value={model.value} commit={commit} />}
-                {model.kind !== "none" && <SkippedDatesField note={note} />}
+                {note && model.kind !== "none" && <SkippedDatesField note={note} />}
             </EventFieldList>
         </DropdownPanel>
     );
 }
+
+/** A short name of a rule for a list, such as "Weekly" or "Every 2 weeks"; `null` for none. */
+export function describeRecurrence(value: string | null): string | null {
+    const model = parseRecurrence(value);
+    if (model.kind === "none") {
+        return null;
+    }
+    if (model.kind === "simple" && model.rule.interval > 1) {
+        return EVERY_INTERVAL_TITLES[model.rule.frequency](model.rule.interval);
+    }
+    return modelTitle(model);
+}
+
+const EVERY_INTERVAL_TITLES: Record<Frequency, (count: number) => string> = {
+    DAILY: (count) => t("calendar.recurrence.every_days", { count }),
+    WEEKLY: (count) => t("calendar.recurrence.every_weeks", { count }),
+    MONTHLY: (count) => t("calendar.recurrence.every_months", { count }),
+    YEARLY: (count) => t("calendar.recurrence.every_years", { count })
+};
 
 /** What the closed row says the rule amounts to: the same wording the frequency choice wears. */
 function modelTitle(model: ParsedRecurrence): string {

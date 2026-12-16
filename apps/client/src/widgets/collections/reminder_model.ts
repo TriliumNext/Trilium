@@ -134,6 +134,7 @@ const PRIORITY = "reminder:priority";
 const TRACK = "reminder:trackOngoingProgress";
 const RESCHEDULE = "reminder:askForReschedule";
 const SNOOZE = "reminder:snooze";
+const DESCRIPTION = "reminder:description";
 const GROUP = "notificationGroup";
 /** The labels that the model reads: the flag, the parameters of the longhand and the group. */
 const GRANT_LABELS: readonly string[] = REMINDER_GRANT_LABELS;
@@ -195,15 +196,19 @@ export function getEndLeadLimit({
     return "fault" in checked ? null : getAnchorDistance(checked.times);
 }
 
+/** Whether the longhand reaches the note: an empty `#reminder` does, and no `#reminder=off`. */
+export function isLonghandOn(labels: ReminderLabel[]) {
+    return labels.some(isLonghandFlag) && !labels.some(isOffFlag);
+}
+
 /** Reads the longhand reminder of an event from the labels that reach it. */
 export function readEventReminder(labels: ReminderLabel[], hasEnd: boolean): EventReminder {
-    const flags = labels.filter(({ name }) => name === FLAG);
-    const isLonghandOn = flags.some(isLonghandFlag) && !flags.some(isOffFlag);
-    const isOffElsewhere = flags.some((label) => !label.isOwned && isOffFlag(label));
+    const isOn = isLonghandOn(labels);
+    const isOffElsewhere = labels.some((label) => !label.isOwned && isOffFlag(label));
 
     return {
-        start: readEdge(labels, "start", { isLonghandOn, isOffElsewhere, hasEnd: true }),
-        end: readEdge(labels, "end", { isLonghandOn, isOffElsewhere, hasEnd }),
+        start: readEdge(labels, "start", { isLonghandOn: isOn, isOffElsewhere, hasEnd: true }),
+        end: readEdge(labels, "end", { isLonghandOn: isOn, isOffElsewhere, hasEnd }),
         priority: readPriority(labels.find(({ name }) => name === PRIORITY)?.value),
         tracksOngoingProgress: readFlagValue(labels.find(({ name }) => name === TRACK)?.value),
         asksForReschedule: readFlagValue(labels.find(({ name }) => name === RESCHEDULE)?.value)
@@ -267,12 +272,13 @@ export function toReminderDefaultsDraft(
 
 /**
  * The writes that give the note the reminder of `draft`, in order. Only labels that the note owns
- * change, and an edge whose lead time the row can't change (`EdgeReminder.lock`) keeps it.
+ * change, and an edge whose lead time the row can't change (`EdgeReminder.lock`) keeps it. With
+ * both notifications off, the longhand goes, or with `isKeptOff` stays with both edges off.
  */
 export function planReminderWrites(
-    labels: ReminderLabel[], draft: ReminderDraft, hasEnd: boolean
+    labels: ReminderLabel[], draft: ReminderDraft, hasEnd: boolean, isKeptOff = false
 ): ReminderLabelWrite[] {
-    if (!draft.start.isOn && !(draft.end.isOn && hasEnd)) {
+    if (!draft.start.isOn && !(draft.end.isOn && hasEnd) && !isKeptOff) {
         // As `removeLonghand()` of core does, the labels that the note does not pass on go.
         return planRemoval(labels, (label) => label.isOwned && !label.isInheritable
             && (isLonghandFlag(label) || LONGHAND_PARAMETERS.includes(label.name)));
@@ -308,11 +314,20 @@ export function fitNewEventDraft(
     if (endLeadLimit === null) {
         return { ...draft, end: { ...draft.end, isOn: false } };
     }
+    const end = fitEndLeadTime(draft.end, endLeadLimit, isEndLocked);
+    return end === draft.end ? draft : { ...draft, end };
+}
+
+/**
+ * `end` with its lead time cut to `endLeadLimit`, so that it does not come before the start. A
+ * locked lead time stays, as `planEdge()` keeps it.
+ */
+export function fitEndLeadTime(end: EdgeDraft, endLeadLimit: number, isLocked: boolean): EdgeDraft {
     const limit = getLeadTimeLimit("end", endLeadLimit);
-    if (isEndLocked || reminderDurationToMinutes(draft.end.leadTime) <= limit) {
-        return draft;
+    if (isLocked || reminderDurationToMinutes(end.leadTime) <= limit) {
+        return end;
     }
-    return { ...draft, end: { ...draft.end, leadTime: minutesToReminderDuration(limit) } };
+    return { ...end, leadTime: minutesToReminderDuration(limit) };
 }
 
 /**
@@ -354,6 +369,22 @@ export function planReminderDefaultWrites(
         ...labels.filter((label) => label.isOwned && NOTICE_LABELS.end.includes(label.name))
             .map(toRemoval)
     ];
+}
+
+/**
+ * The writes that give the longhand the description `description`: none where the note reads it
+ * already, and an empty label of the note's own to clear an inherited one.
+ */
+export function planDescriptionWrites(
+    labels: ReminderLabel[], description: string
+): ReminderLabelWrite[] {
+    return planValue(labels, DESCRIPTION, description.trim(), readDescription,
+        (value) => value);
+}
+
+/** The first `#reminder:description` of the labels, trimmed; empty without one. */
+export function readLonghandDescription(labels: ReminderLabel[]) {
+    return readDescription(labels.find(({ name }) => name === DESCRIPTION)?.value);
 }
 
 /** The last call of `writeReminderDefaults()`, which the next one waits for. */
@@ -734,6 +765,11 @@ function readPriority(value: string | undefined): ReminderPriority {
 
 /** The group of a `#notificationGroup`: empty for none, as core reads an empty one. */
 function readGroup(value: string | undefined) {
+    return value?.trim() ?? "";
+}
+
+/** The text of a `#reminder:description`: empty for none, as core reads an empty one. */
+function readDescription(value: string | undefined) {
     return value?.trim() ?? "";
 }
 

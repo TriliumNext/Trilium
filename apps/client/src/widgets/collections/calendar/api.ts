@@ -238,13 +238,7 @@ export async function createSeriesPart(source: FNote, dates: EventDates, compone
     }, componentId, { skipsUnchanged: true });
 
     // The child is one occurrence, so a rule it inherits from `source` or a template is emptied.
-    const labels = getEventLabelReaders(note);
-    const customName = labels.read("calendar:recurrence");
-    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
-        if (labels.readInherited(name)) {
-            await setAttribute(note, "label", name, "", componentId);
-        }
-    }
+    await writeEventRecurrence(note, null, componentId);
     return note;
 }
 
@@ -292,10 +286,30 @@ export async function changeEvent(note: FNote, { startDate, endDate, startTime, 
 }
 
 /**
+ * Writes the rule of an event under the name that `#calendar:recurrence` gives it. `null` clears
+ * the renamed and the stock rule as `planEventDateWrites()` clears a date: it removes a label that
+ * only the note has, and writes an empty label over one that the note inherits.
+ */
+export async function writeEventRecurrence(
+    note: FNote, value: string | null, componentId?: string
+) {
+    const labels = getEventLabelReaders(note);
+    const customName = labels.read("calendar:recurrence");
+    if (value !== null) {
+        await setAttribute(note, "label", customName || "recurrence", value, componentId);
+        return;
+    }
+    for (const name of customName ? [ customName, "recurrence" ] : [ "recurrence" ]) {
+        const inherited = labels.readInherited(name);
+        await setAttribute(note, "label", name, inherited === null ? null : "", componentId);
+    }
+}
+
+/**
  * Writes the dates of `draft` as `planEventDateWrites()` of commons plans them: under the names
  * that the note renames them to, and as an empty label over one that the note inherits.
  */
-async function writeEventDates(
+export async function writeEventDates(
     note: FNote,
     draft: Partial<Record<EventDateLabelName, string | null>>,
     componentId?: string,

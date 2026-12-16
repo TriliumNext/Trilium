@@ -23,6 +23,9 @@ import FormTextBox from "./FormTextBox";
 /** The key of the _Custom_ item of a list of durations. */
 export const CUSTOM_KEY = "custom";
 
+/** The key of the _Off_ item of the list of the times of a notification. */
+export const OFF_KEY = "off";
+
 /** The priorities of a reminder, the highest first. */
 export const PRIORITIES: readonly ReminderPriority[] = [ "high", "medium", "low" ];
 
@@ -54,6 +57,8 @@ export function isPresetLeadTime(leadTime: ReminderDuration) {
 
 interface LeadTimeSelectProps {
     edge: ReminderEdge;
+    /** The ID of the list, which a label of the caller names. Without it, an `aria-label` does. */
+    id?: string;
     /** The chosen item: a lead time as `formatReminderDuration()` writes it, or `custom`. */
     chosenKey: string;
     lock: EdgeReminder["lock"];
@@ -62,6 +67,12 @@ interface LeadTimeSelectProps {
     limit: number;
     onCustom(): void;
     onChange(leadTime: ReminderDuration): void;
+    /** Adds an _Off_ item first, which calls this. With a `lock`, only the locked time stays. */
+    onOff?(): void;
+    /** Whether the list shows _Off_. */
+    isOff?: boolean;
+    /** Called for a pick of the locked time, which switches the notification on. */
+    onOn?(): void;
 }
 
 interface LeadTimeChoice {
@@ -70,11 +81,15 @@ interface LeadTimeChoice {
     isDisabled?: boolean;
 }
 
-/** The list of the times of a notification: the time itself, the preset lead times and _Custom_. */
+/**
+ * The list of the times of a notification: _Off_ when `onOff` is given, the time itself, the
+ * preset lead times and _Custom_.
+ */
 export function LeadTimeSelect({
-    edge, chosenKey, lock, isDisabled, limit, onCustom, onChange
+    edge, id, chosenKey, lock, isDisabled, limit, onCustom, onChange, onOff, isOff, onOn
 }: LeadTimeSelectProps) {
     const choices: LeadTimeChoice[] = [
+        ...(onOff ? [ { key: OFF_KEY, title: t("reminders.off") } ] : []),
         { key: AT_THE_TIME_KEY, title: AT_THE_TIME_TITLES[edge]() },
         ...LEAD_TIME_PRESETS.map((preset) => ({
             key: formatReminderDuration(preset),
@@ -88,8 +103,25 @@ export function LeadTimeSelect({
         choices.push({ key: SEVERAL_KEY, title: t("reminders.several") });
         current = SEVERAL_KEY;
     }
+    // A locked time can't change, so it is the only time to pick besides Off.
+    if (onOff && lock) {
+        for (const choice of choices) {
+            choice.isDisabled = choice.key !== OFF_KEY && choice.key !== current;
+        }
+    }
+    if (isOff) {
+        current = OFF_KEY;
+    }
 
     const onPick = (picked: string) => {
+        if (picked === OFF_KEY) {
+            onOff?.();
+            return;
+        }
+        if (onOff && lock) {
+            onOn?.();
+            return;
+        }
         if (picked === CUSTOM_KEY) {
             onCustom();
             return;
@@ -103,13 +135,14 @@ export function LeadTimeSelect({
 
     return (
         <FormSelect
+            id={id}
             values={choices}
             keyProperty="key"
             titleProperty="title"
             disabledProperty="isDisabled"
             currentValue={current}
             disabled={isDisabled}
-            aria-label={LEAD_TIME_TITLES[edge]()}
+            aria-label={id ? undefined : LEAD_TIME_TITLES[edge]()}
             onChange={onPick}
         />
     );

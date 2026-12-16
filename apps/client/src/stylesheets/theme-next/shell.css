@@ -600,8 +600,7 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
     background: var(--left-pane-item-hover-background);
 }
 
-:is(#left-pane, .tree-popup-sidebar) .note-indicator-icon.shared-indicator,
-:is(#left-pane, .tree-popup-sidebar) .note-indicator-icon.reminder-indicator {
+:is(#left-pane, .tree-popup-sidebar) .note-indicator-icon.shared-indicator {
     opacity: 0.5;
 }
 

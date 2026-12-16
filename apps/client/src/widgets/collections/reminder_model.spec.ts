@@ -13,10 +13,13 @@ import {
     getEndLeadLimit,
     getLeadTimeLimit,
     getLeadTimeUnit,
+    isLonghandOn,
     MAX_LEAD_MINUTES,
+    planDescriptionWrites,
     planReminderDefaultWrites,
     planReminderWrites,
     readEventReminder,
+    readLonghandDescription,
     readNewEventReminder,
     readNewEventReminderLabels,
     readReminderDefaultLabels,
@@ -281,6 +284,40 @@ describe("planReminderWrites", () => {
         // An off of the note's own stays, and no second one comes.
         expect(plan([ inherited("reminder"), own("reminder", "off"), own(END, "on", "t") ], {}))
             .toEqual([ { kind: "remove", attributeId: "t" } ]);
+    });
+
+    it("keeps the longhand with both edges off when asked, as an off of the note's own", () => {
+        const labels = [ own("reminder", "", "f"), own(START, "15m", "g"), own(END, "on", "h") ];
+        expect(planReminderWrites(labels, draft({}), true, true)).toEqual([
+            { kind: "update", attributeId: "g", name: START, value: "off" },
+            { kind: "remove", attributeId: "h" }
+        ]);
+        // Kept off already, nothing changes; and a flag from the calendar needs no flag of its own.
+        expect(planReminderWrites([ own("reminder"), own(START, "off") ], draft({}), true, true))
+            .toEqual([]);
+        expect(planReminderWrites([ inherited("reminder") ], draft({}), true, true))
+            .toEqual([ { kind: "add", name: START, value: "off" } ]);
+    });
+
+    it("writes the description over what the note inherits, and reads the first one", () => {
+        const description = "reminder:description";
+        expect(planDescriptionWrites([ own(description, "Old", "d") ], "  New  ")).toEqual([
+            { kind: "update", attributeId: "d", name: description, value: "New" }
+        ]);
+        expect(planDescriptionWrites([ inherited(description, "Calendar") ], "")).toEqual([
+            { kind: "add", name: description, value: "" }
+        ]);
+        expect(planDescriptionWrites([ own(description, "Mine", "e"),
+            inherited(description, "Calendar") ], "Calendar"))
+            .toEqual([ { kind: "remove", attributeId: "e" } ]);
+        expect(planDescriptionWrites([], " ")).toEqual([]);
+
+        expect(readLonghandDescription([ inherited(description, " Calendar "), own(description) ]))
+            .toBe("Calendar");
+        expect(readLonghandDescription([])).toBe("");
+        expect([ isLonghandOn([ inherited("reminder") ]),
+            isLonghandOn([ inherited("reminder"), own("reminder", "OFF") ]),
+            isLonghandOn([ own("reminder", "2027-03-16") ]) ]).toEqual([ true, false, false ]);
     });
 
     it("writes the priority and the flags over what the note inherits", () => {
