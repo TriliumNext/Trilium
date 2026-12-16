@@ -77,7 +77,7 @@
     "anchors": "Titres / ancres",
     "target_anchor": "Ancres",
     "headings": "Titres",
-    "no_headings_or_anchors": "Ce note ne contient ni rubrique ni ancre.",
+    "no_headings_or_anchors": "Cette note ne contient ni rubrique ni ancre.",
     "title_from_heading": "Si non précisé, correspondra toujours au texte de la rubrique",
     "display_embed": "YouTube intégré",
     "invalid_url": "Adresse URL invalide.",
@@ -481,7 +481,8 @@
     "original_file_name": "Le nom qu'avait le fichier lorsqu'il a été importé, conservé afin qu'il puisse être de nouveau exporté sous ce nom.",
     "no_other_notes_title": "Aucune autre note n'a l'attribut {{attributeType}} \"{{attributeName}}\".",
     "icon_pack": "Identifie un pack d'icône personnalisé par le préfixe par lequel ses icônes sont nommées.",
-    "definition": "Définition de l'attribut"
+    "definition": "Définition de l'attribut",
+    "indent_with_tabs": "Indenter cette note de code avec des tabulations plutôt que des espaces."
   },
   "attribute_editor": {
     "help_text_body1": "Pour ajouter un label, tapez simplement par ex. <code>#rock</code>, ou si vous souhaitez également ajouter une valeur, tapez par ex. <code>#année = 2020</code>",
@@ -2497,7 +2498,9 @@
       "math": "équation",
       "collapsible_summary": "Résumé",
       "collapsible_details": "Détails",
-      "table_column": "Colonne {{number}}"
+      "table_column": "Colonne {{number}}",
+      "tab_content": "Contenu",
+      "tab_title": "Onglet {{number}}"
     },
     "page_break": "Insérer un saut de page (pour l'impression)",
     "table": "Insérer un tableau",
