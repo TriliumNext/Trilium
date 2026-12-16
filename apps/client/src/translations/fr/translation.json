@@ -83,7 +83,14 @@
     "invalid_url": "Adresse URL invalide.",
     "script_link_not_allowed": "Les liens débutant par {{scheme}} peuvent exécuter du code, et ne sont donc pas autorisés.",
     "display_inline": "Icône & texte",
-    "retrieving_from_page": "Récupération depuis la page web..."
+    "retrieving_from_page": "Récupération depuis la page web...",
+    "title_from_attachment": "Si non précisé, correspondra toujours au titre du label",
+    "top_of_note": "Lien de la note (par défaut)",
+    "select_note_for_targets": "Sélectionnez une note pour afficher les en-têtes et les signets vers lesquels vous pouvez créer un lien.",
+    "inspecting_note": "Analyse de la structure de la note",
+    "heading_reference_failed": "Impossible de créer une référence vers l'en-tête indiqué",
+    "link_to_heading": "Lien vers une en-tête",
+    "link_to_anchor": "Lien vers une ancre"
   },
   "branch_prefix": {
     "edit_branch_prefix": "Modifier le préfixe de branche",
