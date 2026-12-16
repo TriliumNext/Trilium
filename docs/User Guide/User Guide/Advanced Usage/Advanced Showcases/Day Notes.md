@@ -5,6 +5,8 @@ For this, Trilium provides a concept of "day note". Trilium semi-automatically g
 
 Select an existing day note, and the menubar contains a calendar widget. Select any day to create a note for that day. From the keyboard, the arrow keys move by day and week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by month, <kbd>Home</kbd> and <kbd>End</kbd> to the first and last day of the month, and <kbd>Enter</kbd> selects the day. On a touch screen, swiping left or right over the days moves to the next or the previous month. 
 
+To reach a distant month quickly, click the month and the year above the days. The calendar then shows the months of that year, and clicking the year shows a list of years. Select a year to see its months, and a month to see its days. While the months are shown, the arrows, the mouse wheel and swiping move to the previous or the next year.
+
 ![](Day%20Notes_image.jpg)
 
 This pattern works well also because of [Cloning Notes](../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) functionality - note can appear in multiple places in the note tree, so besides appearing under day note, it can also be categorized into other notes.

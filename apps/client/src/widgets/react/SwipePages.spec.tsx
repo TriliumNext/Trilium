@@ -3,6 +3,7 @@ import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { fakeFrames } from "../../test/dom_events";
 import SwipePages, { type SwipePagesProps } from "./SwipePages";
 
 const host = document.createElement("div");
@@ -363,32 +364,4 @@ function settle() {
         offsets.push(offset());
     }
     return offsets;
-}
-
-/** Animation frames that run only on `step()`, each 16 ms after the one before. */
-function fakeFrames() {
-    const callbacks = new Map<number, FrameRequestCallback>();
-    let lastId = 0;
-    let time = 0;
-    vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-        callbacks.set(++lastId, callback);
-        return lastId;
-    });
-    vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
-        callbacks.delete(id);
-    });
-
-    return {
-        step() {
-            time += 16;
-            const due = [ ...callbacks.values() ];
-            callbacks.clear();
-            act(() => {
-                for (const callback of due) callback(time);
-            });
-        },
-        get isPending() {
-            return callbacks.size > 0;
-        }
-    };
 }

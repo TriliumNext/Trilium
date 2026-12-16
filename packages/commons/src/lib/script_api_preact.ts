@@ -373,8 +373,8 @@ interface MonthCalendarProps {
     /** Receives the day clicked, as `YYYY-MM-DD`. */
     onDateClicked?(date: string): void;
     /**
-     * Receives the month a key or a swipe moved to, as `YYYY-MM`. The grid shows it until `month`
-     * changes.
+     * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
      */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */
@@ -382,19 +382,36 @@ interface MonthCalendarProps {
     /**
      * What a click picks: a single day (`single`, the default), or the start (`rangeStart`) or the
      * end (`rangeEnd`) of the range from `startDate` to `endDate`. In a range mode, the days that
-     * would put the start after the end are disabled.
+     * would put the start after the end are disabled, as are the months and the years that have
+     * no other days.
      */
     mode?: "single" | "rangeStart" | "rangeEnd";
     /** The first day of the range, as `YYYY-MM-DD`. */
     startDate?: string;
     /** The last day of the range, as `YYYY-MM-DD`. */
     endDate?: string;
+    /**
+     * The view shown: the days of `month` (`days`, the default), the months of its year
+     * (`months`), or the years, which scroll (`years`). A click on a month shows its days and a
+     * click on a year shows its months, until `view` changes.
+     */
+    view?: "days" | "months" | "years";
+    /** Receives the view that the header label or a click on a month or a year switched to. */
+    onViewChanged?(view: "days" | "months" | "years"): void;
+    /**
+     * Whether the calendar has its header: arrows to the month, the year or the page of years
+     * before and after, around a label that switches from the days to the months and from the
+     * months to the years. On by default.
+     */
+    hasHeader?: boolean;
 }
 /**
- * The month grid of the calendar launcher, with week numbers and the days of the adjacent months.
- * It follows the first day of the week set in the options. For a FullCalendar view, use `Calendar`.
- * The arrow keys, Page Up, Page Down, Home and End move the focus between the days, and Enter
- * clicks the focused one. On a touch screen, a swipe sideways moves to the month before or after.
+ * The calendar of the calendar launcher, with week numbers and the days of the adjacent months,
+ * always six weeks tall. It follows the first day of the week set in the options. For a
+ * FullCalendar view, use `Calendar`. The arrow keys, Page Up, Page Down, Home and End move the
+ * focus between the days, and Enter clicks the focused one. On a touch screen, a swipe sideways
+ * moves to the month before or after. The `months` and `years` views take the same keys, and in
+ * the months view a swipe or the mouse wheel moves to the year before or after.
  */
 export declare const MonthCalendar: FunctionComponent<MonthCalendarProps>;
 

@@ -1,0 +1,437 @@
+import clsx from "clsx";
+import type { CSSProperties, RefObject, TargetedFocusEvent, VNode } from "preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
+
+import { type Dayjs, dayjs } from "../../services/dayjs";
+import { t } from "../../services/i18n";
+import { isRightToLeft } from "../react/menu_context";
+import SwipePages, { isMotionDisabled } from "../react/SwipePages";
+import { useWheelSteps } from "../react/zoom_pan";
+
+const SHORT_MONTHS = [
+    t("calendar.months_short.january"),
+    t("calendar.months_short.february"),
+    t("calendar.months_short.march"),
+    t("calendar.months_short.april"),
+    t("calendar.months_short.may"),
+    t("calendar.months_short.june"),
+    t("calendar.months_short.july"),
+    t("calendar.months_short.august"),
+    t("calendar.months_short.september"),
+    t("calendar.months_short.october"),
+    t("calendar.months_short.november"),
+    t("calendar.months_short.december")
+];
+
+/** The first year the years view lists. */
+export const FIRST_YEAR = 1000;
+/** The last year the years view lists. */
+export const LAST_YEAR = 9999;
+/** The rows of years that the years view shows at once. */
+const VISIBLE_YEAR_ROWS = 3;
+/** The rows of years rendered beyond the visible ones, on each side. */
+const YEAR_ROWS_BUFFER = 6;
+
+/** The first and the last day that can be picked. Either can be missing. */
+export interface DateLimits {
+    min?: Dayjs | null;
+    max?: Dayjs | null;
+}
+
+interface CellViewProps {
+    viewRef: RefObject<HTMLDivElement | null>;
+    /** Set while the view is leaving, during a zoom. */
+    isInert: boolean;
+    todaysDate: Dayjs;
+    /** The days that can be picked. A cell with none of them is disabled. */
+    limits: DateLimits;
+}
+
+export interface MonthsViewProps extends CellViewProps {
+    /** A month of the year shown. The focus starts on it. */
+    month: Dayjs;
+    /** The day marked as picked, whose month is marked. */
+    activeDate?: Dayjs | null;
+    /** Receives the month a swipe, the wheel or a key moved to, in another year. */
+    onMonthChanged?(month: Dayjs): void;
+    /** Receives the month clicked, or picked with Enter or Space. */
+    onMonthPicked(month: Dayjs): void;
+}
+
+/**
+ * The months of a year in a grid of three columns. A swipe sideways or a turn of the wheel moves
+ * to the year before or after. The arrow keys move the focus by month and row, Page Up and Page
+ * Down by year, and Home and End to January and December. A month with no day within `limits` is
+ * disabled, and the keys do not move the focus to it.
+ */
+export function MonthsView({
+    viewRef, isInert, todaysDate, limits, month, activeDate, onMonthChanged, onMonthPicked
+}: MonthsViewProps) {
+    const year = month.year();
+    /** The month a key or a click last moved the focus to. */
+    const [ lastFocus, setLastFocus ] = useState<Dayjs>();
+    /** Counts the keys that moved the focus, so each one focuses its month once it is rendered. */
+    const [ focusRequest, setFocusRequest ] = useState(0);
+    // In a year with no month within `limits`, the nearest month is in another year, so no cell
+    // is the tab stop.
+    const focusMonth = clampMonth(lastFocus?.year() === year ? lastFocus : month, limits);
+    const isMonthDisabled = (cellMonth: Dayjs) => isOutsideLimits(cellMonth, "month", limits);
+    const onWheel = useWheelSteps((direction) => onMonthChanged?.(month.add(direction, "year")));
+
+    useLayoutEffect(() => {
+        if (focusRequest) findCell(viewRef.current, getMonthSelector(focusMonth))?.focus();
+    }, [ focusRequest ]);
+
+    useCapturedKeys((e) => {
+        const cell = getCellElement(e.target, viewRef.current, "calendarMonth");
+        if (!cell || isModified(e)) return;
+        if (e.key === "Enter" || e.key === " ") {
+            cell.click();
+        } else {
+            const target = getMonthKeyTarget(e.key, dayjs(cell.dataset.calendarMonth));
+            if (!target || (target.year() !== year && !onMonthChanged)) return;
+            if (!isMonthDisabled(target)) moveFocus(target);
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    });
+
+    function moveFocus(target: Dayjs) {
+        if (target.year() !== year) onMonthChanged?.(target);
+        setLastFocus(target);
+        setFocusRequest((request) => request + 1);
+    }
+
+    /** Moves the tab stop to a month that a click focused. */
+    function onFocus(e: TargetedFocusEvent<HTMLDivElement>) {
+        const value = getCellElement(e.target, viewRef.current, "calendarMonth")
+            ?.dataset.calendarMonth;
+        if (!value) return;
+        setLastFocus((current) => current?.isSame(value, "month") ? current : dayjs(value));
+    }
+
+    return (
+        <div
+            ref={viewRef} inert={isInert}
+            className="calendar-view calendar-months-view calendar-body"
+            data-menu-keys="ArrowUp ArrowDown" onWheel={onWheel} onFocus={onFocus}
+        >
+            <SwipePages
+                page={year}
+                onSwipe={onMonthChanged && ((page) => onMonthChanged(month.year(page)))}
+            >
+                {(page) => (
+                    <div className="calendar-months">
+                        {SHORT_MONTHS.map((name, index) => {
+                            const cellMonth = month.year(page).month(index);
+                            const isActive = !!activeDate?.isSame(cellMonth, "month");
+                            const isToday = todaysDate.isSame(cellMonth, "month");
+                            const isDisabled = isMonthDisabled(cellMonth);
+                            return (
+                                <a
+                                    key={index}
+                                    className={clsx("calendar-date", "calendar-cell",
+                                        isActive && "calendar-date-active",
+                                        isToday && "calendar-date-today",
+                                        isDisabled && "calendar-date-disabled"
+                                    )}
+                                    aria-disabled={isDisabled || undefined}
+                                    data-calendar-month={cellMonth.format("YYYY-MM")}
+                                    tabIndex={cellMonth.isSame(focusMonth, "month") ? 0 : -1}
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        if (!isDisabled) onMonthPicked(cellMonth);
+                                    }}
+                                >
+                                    <span>{name}</span>
+                                </a>
+                            );
+                        })}
+                    </div>
+                )}
+            </SwipePages>
+        </div>
+    );
+}
+
+export interface YearsViewProps extends CellViewProps {
+    /** The year in the middle cell when the view opens. The focus starts on it. */
+    year: number;
+    /** The year marked as picked. */
+    activeYear?: number;
+    /** Receives the year clicked, or picked with Enter or Space. */
+    onYearPicked(year: number): void;
+}
+
+/**
+ * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows of three, which scroll up and
+ * down. Three rows show at once, with `year` in the middle cell when the view opens, and only the
+ * rows near them are rendered. The arrow keys move the focus by year and row, Page Up and Page
+ * Down by three rows, and Home and End to the ends of the row. A year with no day within `limits`
+ * is disabled, and the keys do not move the focus to it.
+ */
+export function YearsView({
+    viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked
+}: YearsViewProps) {
+    const [ grid ] = useState(() => getYearGrid(year));
+    /** The first visible row, read at the last scroll. */
+    const [ topRow, setTopRow ] = useState(grid.anchorRow - 1);
+    const [ lastFocus, setLastFocus ] = useState<number>();
+    const [ focusRequest, setFocusRequest ] = useState(0);
+    const firstRow = Math.max(0, Math.min(topRow - YEAR_ROWS_BUFFER,
+        grid.rowCount - VISIBLE_YEAR_ROWS - 2 * YEAR_ROWS_BUFFER));
+    const endRow = Math.min(firstRow + VISIBLE_YEAR_ROWS + 2 * YEAR_ROWS_BUFFER, grid.rowCount);
+    const isRendered = (cellYear: number) => {
+        const row = getYearRow(cellYear, grid);
+        return row >= firstRow && row < endRow;
+    };
+    const { minYear, maxYear } = getYearLimits(limits);
+    const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
+    // When the focused year is scrolled out of the rendered rows, the tab stop is the middle of the
+    // visible ones. When that year is disabled, the tab stop is the nearest year that is not.
+    const preferredFocus = lastFocus ?? year;
+    const shownFocus = isRendered(preferredFocus)
+        ? preferredFocus
+        : clampYear(grid.firstYear + 3 * (topRow + 1) + 1);
+    const focusYear = Math.min(Math.max(shownFocus, minYear), maxYear);
+
+    // Puts the row of `year` in the middle of the visible ones.
+    useLayoutEffect(() => {
+        const scroller = viewRef.current;
+        const rowHeight = getRowHeight(scroller, grid);
+        if (scroller && rowHeight) scroller.scrollTop = (grid.anchorRow - 1) * rowHeight;
+    }, []);
+
+    useLayoutEffect(() => {
+        if (!focusRequest) return;
+        scrollRowIntoView(viewRef.current, getYearRow(focusYear, grid), grid);
+        findCell(viewRef.current, `[data-calendar-year="${focusYear}"]`)
+            ?.focus({ preventScroll: true });
+    }, [ focusRequest ]);
+
+    useCapturedKeys((e) => {
+        const cell = getCellElement(e.target, viewRef.current, "calendarYear");
+        if (!cell || isModified(e)) return;
+        if (e.key === "Enter" || e.key === " ") {
+            cell.click();
+        } else {
+            const target = getYearKeyTarget(e.key, Number(cell.dataset.calendarYear), grid);
+            if (target === undefined) return;
+            if (!isYearDisabled(target)) moveFocus(target);
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    });
+
+    function moveFocus(target: number) {
+        if (!isRendered(target)) setTopRow(getYearRow(target, grid) - 1);
+        setLastFocus(target);
+        setFocusRequest((request) => request + 1);
+    }
+
+    /** Renders the rows around the visible ones. */
+    function onScroll() {
+        const scroller = viewRef.current;
+        const rowHeight = getRowHeight(scroller, grid);
+        if (scroller && rowHeight) setTopRow(Math.floor(scroller.scrollTop / rowHeight));
+    }
+
+    /** Moves the tab stop to a year that a click focused. */
+    function onFocus(e: TargetedFocusEvent<HTMLDivElement>) {
+        const value = getCellElement(e.target, viewRef.current, "calendarYear")
+            ?.dataset.calendarYear;
+        if (value) setLastFocus(Number(value));
+    }
+
+    const cells: VNode[] = [];
+    for (let row = firstRow; row < endRow; row++) {
+        for (let column = 0; column < 3; column++) {
+            const cellYear = grid.firstYear + 3 * row + column;
+            if (cellYear < FIRST_YEAR || cellYear > LAST_YEAR) {
+                cells.push(<span key={cellYear} className="calendar-cell" />);
+                continue;
+            }
+            const isDisabled = isYearDisabled(cellYear);
+            cells.push(
+                <a
+                    key={cellYear}
+                    className={clsx("calendar-date", "calendar-cell",
+                        cellYear === activeYear && "calendar-date-active",
+                        cellYear === todaysDate.year() && "calendar-date-today",
+                        isDisabled && "calendar-date-disabled"
+                    )}
+                    aria-disabled={isDisabled || undefined}
+                    data-calendar-year={cellYear}
+                    tabIndex={cellYear === focusYear ? 0 : -1}
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        if (!isDisabled) onYearPicked(cellYear);
+                    }}
+                >
+                    <span>{cellYear}</span>
+                </a>
+            );
+        }
+    }
+
+    return (
+        <div
+            ref={viewRef} inert={isInert}
+            className="calendar-view calendar-years-view calendar-body"
+            data-menu-keys="ArrowUp ArrowDown" onScroll={onScroll} onFocus={onFocus}
+        >
+            <div
+                className="calendar-years"
+                style={{ "--calendar-year-rows": grid.rowCount } as CSSProperties}
+            >
+                <div
+                    className="calendar-years-window"
+                    style={{ "--calendar-years-first-row": firstRow } as CSSProperties}
+                >
+                    {cells}
+                </div>
+            </div>
+        </div>
+    );
+}
+
+/** Scrolls the years in `view`, the element of a `YearsView`, by its height up or down. */
+export function scrollYearsPage(view: HTMLElement | null, direction: 1 | -1) {
+    view?.scrollBy({
+        top: direction * view.clientHeight,
+        behavior: isMotionDisabled() ? "instant" : "smooth"
+    });
+}
+
+/**
+ * The element in `root` matching `selector` that can take the focus. An element inside an inert
+ * part of `root`, such as a page sliding out, cannot.
+ */
+export function findCell(root: HTMLElement | null, selector: string) {
+    const cells = root?.querySelectorAll<HTMLElement>(selector) ?? [];
+    return [ ...cells ].find((cell) => {
+        const inert = cell.closest("[inert]");
+        return !inert || (!!root && inert.contains(root));
+    }) ?? null;
+}
+
+/**
+ * Calls `onKeyDown` for each key pressed in the window, captured as `Menu` does: Bootstrap
+ * captures Up and Down at the document for anything in a `.dropdown-menu`, before a handler on
+ * the grid.
+ */
+export function useCapturedKeys(onKeyDown: (e: KeyboardEvent) => void) {
+    const handlerRef = useRef(onKeyDown);
+    handlerRef.current = onKeyDown;
+    useLayoutEffect(() => {
+        const listener = (e: KeyboardEvent) => handlerRef.current(e);
+        window.addEventListener("keydown", listener, true);
+        return () => window.removeEventListener("keydown", listener, true);
+    }, []);
+}
+
+/** Whether Ctrl, Alt or Meta is pressed with the key. The grids ignore such keys. */
+export function isModified(e: KeyboardEvent) {
+    return e.ctrlKey || e.metaKey || e.altKey;
+}
+
+/** Whether the day or the month of `date` has no day within `limits`. */
+export function isOutsideLimits(date: Dayjs, unit: "day" | "month", { min, max }: DateLimits) {
+    return (!!min && date.isBefore(min, unit)) || (!!max && date.isAfter(max, unit));
+}
+
+/** `target` if it is a cell in `root` that has the data attribute `key`. */
+function getCellElement(target: EventTarget | null, root: HTMLElement | null, key: string) {
+    if (!(target instanceof HTMLElement) || target.dataset[key] === undefined) return null;
+    return root?.contains(target) ? target : null;
+}
+
+/** How far `key` moves the focus in a grid of three columns: by a cell, a row, or `page`. */
+function getGridStep(key: string, page: number) {
+    const rtl = isRightToLeft();
+    switch (key) {
+        case "ArrowLeft": return rtl ? 1 : -1;
+        case "ArrowRight": return rtl ? -1 : 1;
+        case "ArrowUp": return -3;
+        case "ArrowDown": return 3;
+        case "PageUp": return -page;
+        case "PageDown": return page;
+        default: return undefined;
+    }
+}
+
+/** The month `key` moves the focus to from `from`; `undefined` for other keys. */
+function getMonthKeyTarget(key: string, from: Dayjs) {
+    if (key === "Home") return from.month(0);
+    if (key === "End") return from.month(11);
+    const step = getGridStep(key, 12);
+    return step === undefined ? undefined : from.add(step, "month");
+}
+
+function getMonthSelector(month: Dayjs) {
+    return `[data-calendar-month="${month.format("YYYY-MM")}"]`;
+}
+
+/** `month`, or the month nearest to it that has a day within `limits`. */
+function clampMonth(month: Dayjs, { min, max }: DateLimits) {
+    if (min && month.isBefore(min, "month")) return min.startOf("month");
+    if (max && month.isAfter(max, "month")) return max.startOf("month");
+    return month;
+}
+
+/** The rows of the years view, three years each, with `year` in the middle of its row. */
+interface YearGrid {
+    /** The first year of the first row, which can come before {@link FIRST_YEAR}. */
+    firstYear: number;
+    rowCount: number;
+    /** The row of the year the view opened on. */
+    anchorRow: number;
+}
+
+function getYearGrid(year: number): YearGrid {
+    const anchor = clampYear(year);
+    const anchorRow = Math.floor((anchor + 1 - FIRST_YEAR) / 3);
+    const firstYear = anchor - 1 - 3 * anchorRow;
+    return { firstYear, anchorRow, rowCount: Math.floor((LAST_YEAR - firstYear) / 3) + 1 };
+}
+
+function getYearRow(year: number, grid: YearGrid) {
+    return Math.floor((year - grid.firstYear) / 3);
+}
+
+/** The year `key` moves the focus to from `from`; `undefined` for other keys. */
+function getYearKeyTarget(key: string, from: number, grid: YearGrid) {
+    const column = (from - grid.firstYear) % 3;
+    if (key === "Home") return clampYear(from - column);
+    if (key === "End") return clampYear(from - column + 2);
+    const step = getGridStep(key, 3 * VISIBLE_YEAR_ROWS);
+    return step === undefined ? undefined : clampYear(from + step);
+}
+
+function clampYear(year: number) {
+    return Math.max(FIRST_YEAR, Math.min(year, LAST_YEAR));
+}
+
+/** The first and the last year that have a day within `limits`. */
+function getYearLimits({ min, max }: DateLimits) {
+    return { minYear: min?.year() ?? -Infinity, maxYear: max?.year() ?? Infinity };
+}
+
+/** The height of a row of years in `scroller`, or 0 before it is laid out. */
+function getRowHeight(scroller: HTMLElement | null, grid: YearGrid) {
+    return scroller ? scroller.scrollHeight / grid.rowCount : 0;
+}
+
+/** Scrolls `scroller` as little as it takes to show all of `row`. */
+function scrollRowIntoView(scroller: HTMLElement | null, row: number, grid: YearGrid) {
+    const rowHeight = getRowHeight(scroller, grid);
+    if (!scroller || !rowHeight) return;
+
+    const top = row * rowHeight;
+    const bottom = top + rowHeight;
+    if (top < scroller.scrollTop) {
+        scroller.scrollTop = top;
+    } else if (bottom > scroller.scrollTop + scroller.clientHeight) {
+        scroller.scrollTop = bottom - scroller.clientHeight;
+    }
+}

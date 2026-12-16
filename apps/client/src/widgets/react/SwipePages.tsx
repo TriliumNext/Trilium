@@ -217,8 +217,13 @@ function getSwipeTarget({ page, other }: Motion, { from, offset }: Drag, velocit
     return other?.side === side ? other.page : page + side;
 }
 
-/** `motion` after `elapsed` ms on a critically damped spring toward rest, which does not bounce. */
-function stepSpring({ offset, velocity }: Motion, elapsed: number) {
+/**
+ * `offset` and `velocity` (per ms) after `elapsed` ms on a critically damped spring toward an
+ * offset of 0, which does not bounce. It settles in about 300 ms.
+ */
+export function stepSpring(
+    { offset, velocity }: { offset: number; velocity: number }, elapsed: number
+) {
     const decay = Math.exp(-SPRING_OMEGA * elapsed);
     const drift = velocity + SPRING_OMEGA * offset;
     return {
@@ -237,7 +242,7 @@ function isInSequence(page: number, min: number | undefined, max: number | undef
     return (min === undefined || page >= min) && (max === undefined || page <= max);
 }
 
-function isMotionDisabled() {
+export function isMotionDisabled() {
     return document.body.classList.contains("motion-disabled");
 }
 

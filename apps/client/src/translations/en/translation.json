@@ -1238,6 +1238,23 @@
       "off_elsewhere_hint": "This reminder is turned off by a label that the event inherits, for example from its calendar.",
       "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
       "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
+    },
+    "select_year": "Select a year",
+    "years_previous": "Earlier years",
+    "years_next": "Later years",
+    "months_short": {
+      "january": "Jan",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Apr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Aug",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dec"
     }
   },
   "close_pane_button": {

@@ -1,12 +1,15 @@
 import { render } from "preact";
+import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dayjs } from "../../services/dayjs";
+import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
-import { swipeOver } from "../../test/dom_events";
-import Calendar, { findDay, MonthCalendar, type MonthCalendarProps } from "./Calendar";
+import { fakeFrames, swipeOver } from "../../test/dom_events";
+import Calendar, {
+    type CalendarArgs, type CalendarView, findDay, MonthCalendar, type MonthCalendarProps
+} from "./Calendar";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
@@ -78,6 +81,26 @@ describe("MonthCalendar", () => {
             "special-notes/notes-for-month/2026-12",
             "special-notes/notes-for-month/2027-01"
         ]);
+    });
+
+    it("always shows six weeks, and reads the day notes of the months in them", () => {
+        const get = vi.spyOn(server, "get").mockResolvedValue({} as never);
+
+        // February 2027 starts on a Monday and fills four weeks.
+        renderCalendar({ month: "2027-02" });
+        expect(gridDays()).toHaveLength(42);
+        expect([ gridDays()[0], gridDays().at(-1) ]).toEqual([ "2027-02-01", "2027-03-14" ]);
+        expect(shownWeekNumbers()).toHaveLength(6);
+        expect(get.mock.calls.map(([ url ]) => url).sort()).toEqual([
+            "special-notes/notes-for-month/2027-02",
+            "special-notes/notes-for-month/2027-03"
+        ]);
+
+        // August 2026 starts on a Saturday and fills six.
+        renderCalendar({ month: "2026-08" });
+        expect(gridDays()).toHaveLength(42);
+        expect([ gridDays()[0], gridDays().at(-1) ]).toEqual([ "2026-07-27", "2026-09-06" ]);
+        expect(shownWeekNumbers()).toHaveLength(6);
     });
 
     describe("in a range mode", () => {
@@ -180,16 +203,22 @@ describe("MonthCalendar", () => {
 
             press("ArrowLeft");
             expect(position()).toEqual([ "2026-09-27", "2026-09" ]);
+            // The six weeks of September run to 11 October.
             press("ArrowDown");
             expect(position()).toEqual([ "2026-10-04", "2026-09" ]);
             press("ArrowDown");
-            expect(position()).toEqual([ "2026-10-11", "2026-10" ]);
+            expect(position()).toEqual([ "2026-10-11", "2026-09" ]);
             press("ArrowDown");
+            expect(position()).toEqual([ "2026-10-18", "2026-10" ]);
             press("ArrowDown");
             press("ArrowDown");
             expect(position()).toEqual([ "2026-11-01", "2026-10" ]);
+            // The sixth week of October runs from 2 to 8 November.
             press("ArrowRight");
-            expect(position()).toEqual([ "2026-11-02", "2026-11" ]);
+            expect(position()).toEqual([ "2026-11-02", "2026-10" ]);
+            press("ArrowDown");
+            expect(position()).toEqual([ "2026-11-09", "2026-11" ]);
+            press("ArrowUp");
             press("ArrowUp");
             expect(position()).toEqual([ "2026-10-26", "2026-11" ]);
             press("ArrowUp");
@@ -419,6 +448,440 @@ describe("Calendar", () => {
     });
 });
 
+describe("views", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("moves up with the header label, down with a pick, and by period with the arrows", () => {
+        const layout = stubYearsLayout();
+        try {
+            const { onMonthChanged, onViewChanged } = renderWithHeader();
+            expect(labelText()).toBe("calendar.october 2026");
+            expect(views()).toEqual([ "days" ]);
+            act(() => arrows().next?.click());
+            expect(labelText()).toBe("calendar.november 2026");
+
+            act(() => label()?.click());
+            expect(labelText()).toBe("2026");
+            expect(views()).toEqual([ "days hidden inert", "months" ]);
+            expect(monthCells()).toEqual(Array.from({ length: 12 },
+                (_, index) => `2026-${String(index + 1).padStart(2, "0")}`));
+            expect(month("2026-01")?.textContent).toBe("calendar.months_short.january");
+            act(() => arrows().previous?.click());
+            expect(labelText()).toBe("2025");
+            expect(monthTabStops()).toEqual([ "2025-11" ]);
+
+            act(() => label()?.click());
+            expect(labelText()).toBe("calendar.select_year");
+            expect(label()?.disabled).toBe(true);
+            expect(views()).toEqual([ "days hidden inert", "years" ]);
+            const scrollBy = vi.spyOn(yearsView(), "scrollBy");
+            act(() => arrows().next?.click());
+            act(() => arrows().previous?.click());
+            expect(scrollBy.mock.calls).toEqual([
+                [ { top: layout.height, behavior: "instant" } ],
+                [ { top: -layout.height, behavior: "instant" } ]
+            ]);
+
+            act(() => year("2031")?.click());
+            expect(labelText()).toBe("2031");
+            expect(views()).toEqual([ "days hidden inert", "months" ]);
+            act(() => month("2031-03")?.click());
+            expect(labelText()).toBe("calendar.march 2031");
+            expect(views()).toEqual([ "days" ]);
+            expect(shownMonth()).toBe("2031-03");
+
+            expect(onViewChanged.mock.calls).toEqual([
+                [ "months" ], [ "years" ], [ "months" ], [ "days" ]
+            ]);
+            expect(onMonthChanged.mock.calls.map(([ value ]) => value.format("YYYY-MM"))).toEqual([
+                "2026-11", "2025-11", "2031-11", "2031-03"
+            ]);
+        } finally {
+            layout.restore();
+        }
+    });
+
+    it("shows the view `view` names, and the view a pick moved to until `view` changes", () => {
+        const onMonthChanged = vi.fn();
+        const onViewChanged = vi.fn();
+        const props = { month: "2026-10", markDayNotes: false, onMonthChanged, onViewChanged };
+        renderCalendar({ ...props, view: "months" });
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+
+        act(() => month("2026-03")?.click());
+        expect(onMonthChanged).toHaveBeenCalledExactlyOnceWith("2026-03");
+        expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("days");
+        expect(views()).toEqual([ "days" ]);
+        expect(shownMonth()).toBe("2026-03");
+
+        renderCalendar({ ...props, view: "months" });
+        expect(views()).toEqual([ "days" ]);
+        renderCalendar({ ...props, view: "years" });
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        renderCalendar({ ...props, view: "months" });
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+        expect(onViewChanged).toHaveBeenCalledTimes(1);
+
+        // The header comes with the calendar unless a script draws its own.
+        expect(labelText()).toBe("2026");
+        renderCalendar({ ...props, view: "months", hasHeader: false });
+        expect(label()).toBeNull();
+    });
+
+    it("moves the focus into the view a pick switched to, and from the label to the years", () => {
+        renderWithHeader();
+        label()?.focus();
+        act(() => label()?.click());
+        // The label can still switch to the years, so it keeps the focus.
+        expect(document.activeElement).toBe(label());
+        act(() => label()?.click());
+        expect(focusedYear()).toBe("2026");
+
+        press("ArrowLeft");
+        press("Enter");
+        expect(labelText()).toBe("2025");
+        expect(focusedMonth()).toBe("2025-10");
+        press(" ");
+        expect(labelText()).toBe("calendar.october 2025");
+        expect(focused()).toBe("2025-10-01");
+    });
+
+    describe("of the months", () => {
+        it("marks the active and this month, and moves the focus by month, row and year", () => {
+            const onMonthChanged = vi.fn();
+            const onViewChanged = vi.fn();
+            renderCalendar({
+                month: "2026-10", activeDate: "2026-03-14", view: "months", markDayNotes: false,
+                onMonthChanged, onViewChanged
+            });
+            expect(month("2026-03")?.classList.contains("calendar-date-active")).toBe(true);
+            expect(month("2026-10")?.classList.contains("calendar-date-today")).toBe(true);
+            expect(monthTabStops()).toEqual([ "2026-10" ]);
+            // A menu or a panel around the grid leaves these keys to it.
+            expect(host.querySelector<HTMLElement>(".calendar-months-view")?.dataset.menuKeys)
+                .toBe("ArrowUp ArrowDown");
+            month("2026-10")?.focus();
+
+            press("ArrowRight");
+            press("ArrowRight");
+            expect(focusedMonth()).toBe("2026-12");
+            press("ArrowRight");
+            expect(focusedMonth()).toBe("2027-01");
+            press("ArrowUp");
+            expect(focusedMonth()).toBe("2026-10");
+            press("PageDown");
+            expect(focusedMonth()).toBe("2027-10");
+            press("Home");
+            expect(focusedMonth()).toBe("2027-01");
+            withRightToLeft(() => press("ArrowLeft"));
+            expect(focusedMonth()).toBe("2027-02");
+            press("End");
+            expect(focusedMonth()).toBe("2027-12");
+            expect(press("ArrowLeft", { ctrlKey: true }).defaultPrevented).toBe(false);
+            expect(onMonthChanged.mock.calls)
+                .toEqual([ [ "2027-01" ], [ "2026-10" ], [ "2027-10" ] ]);
+
+            press("Enter");
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2027-12");
+            expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("days");
+            expect(focused()).toBe("2027-12-01");
+        });
+
+        it("moves to the year before or after on a swipe or a turn of the wheel", () => {
+            const onMonthChanged = vi.fn();
+            renderCalendar({
+                month: "2026-10", view: "months", markDayNotes: false, onMonthChanged
+            });
+
+            swipeOver(month("2026-05"), 300, 100);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2027-10");
+            expect(labelText()).toBe("2027");
+
+            // The first event of a turn steps at once; the next ones once they add up to a notch.
+            expect(wheel(100, 1000).defaultPrevented).toBe(true);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2028-10");
+            wheel(50, 1050);
+            expect(onMonthChanged).toHaveBeenCalledTimes(2);
+            wheel(50, 1100);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2029-10");
+            // After a rest, a small turn steps too. Firefox counts three lines to a notch.
+            wheel(-2, 1400);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2028-10");
+            wheel(-3, 1450, WheelEvent.DOM_DELTA_LINE);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2027-10");
+            wheel(-1, 1800);
+            expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
+
+            // A sideways or a zooming turn is left alone.
+            expect(wheel(5, 2500, 0, { deltaX: 50 }).defaultPrevented).toBe(false);
+            expect(wheel(100, 3000, 0, { ctrlKey: true }).defaultPrevented).toBe(false);
+            expect(onMonthChanged).toHaveBeenCalledTimes(6);
+        });
+
+        it("disables the months outside the range, and keeps the focus off them", () => {
+            const onMonthChanged = vi.fn();
+            const onViewChanged = vi.fn();
+            // Picking the end of a range that starts on 15 March: the focus starts on March, as
+            // the months before it are disabled.
+            renderCalendar({
+                month: "2026-01", mode: "rangeEnd", startDate: "2026-03-15", view: "months",
+                markDayNotes: false, onMonthChanged, onViewChanged
+            });
+            expect(disabledMonths()).toEqual([ "2026-01", "2026-02" ]);
+            expect(month("2026-02")?.getAttribute("aria-disabled")).toBe("true");
+            expect(month("2026-03")?.hasAttribute("aria-disabled")).toBe(false);
+            expect(monthTabStops()).toEqual([ "2026-03" ]);
+
+            act(() => month("2026-02")?.click());
+            expect(onViewChanged).not.toHaveBeenCalled();
+
+            month("2026-03")?.focus();
+            for (const key of [ "ArrowLeft", "ArrowUp", "Home", "PageUp" ]) {
+                expect(press(key).defaultPrevented).toBe(true);
+            }
+            expect(focusedMonth()).toBe("2026-03");
+            expect(onMonthChanged).not.toHaveBeenCalled();
+            press("ArrowRight");
+            expect(focusedMonth()).toBe("2026-04");
+            // Home would land on January, so the focus stays instead of stopping at March.
+            press("Home");
+            expect(focusedMonth()).toBe("2026-04");
+
+            // Picking the start of a range that ends on 20 July: the months after it are disabled.
+            act(() => render(null, host));
+            renderCalendar({
+                month: "2026-10", mode: "rangeStart", endDate: "2026-07-20", view: "months",
+                markDayNotes: false
+            });
+            expect(disabledMonths())
+                .toEqual([ "2026-08", "2026-09", "2026-10", "2026-11", "2026-12" ]);
+            expect(monthTabStops()).toEqual([ "2026-07" ]);
+
+            // No month of 2027 can be picked, so none of them takes the focus.
+            act(() => arrows().next?.click());
+            expect(disabledMonths()).toHaveLength(12);
+            expect(monthTabStops()).toEqual([]);
+        });
+    });
+
+    describe("of the years", () => {
+        it("open on the year in the middle, and render only the rows near the visible ones", () => {
+            const layout = stubYearsLayout();
+            try {
+                renderCalendar({
+                    month: "2026-10", activeDate: "2025-01-04", view: "years", markDayNotes: false
+                });
+                // The rows hold 2025 to 2027, 341 rows after the row of 999 to 1001.
+                expect(yearsView().scrollTop).toBe(341 * layout.rowHeight);
+                expect(yearCells().slice(0, 3)).toEqual([ "2004", "2005", "2006" ]);
+                expect(yearCells().at(-1)).toBe("2048");
+                expect(yearTabStops()).toEqual([ "2026" ]);
+                expect(year("2026")?.classList.contains("calendar-date-today")).toBe(true);
+                expect(year("2025")?.classList.contains("calendar-date-active")).toBe(true);
+
+                // Scrolled out of the rendered rows, 2026 leaves the tab stop to the visible rows.
+                scrollYears(0);
+                expect(yearCells().slice(0, 2)).toEqual([ "1000", "1001" ]);
+                expect(host.querySelector(".calendar-years-window > span.calendar-cell"))
+                    .not.toBeNull();
+                expect(yearTabStops()).toEqual([ "1003" ]);
+
+                scrollYears(yearsView().scrollHeight - layout.height);
+                expect(yearCells().at(-1)).toBe("9999");
+                expect(yearTabStops()).toEqual([ "9997" ]);
+            } finally {
+                layout.restore();
+            }
+        });
+
+        it("move the focus by year, row and page, scrolling the focused year into view", () => {
+            const layout = stubYearsLayout();
+            try {
+                const onMonthChanged = vi.fn();
+                const onViewChanged = vi.fn();
+                renderCalendar({
+                    month: "2026-10", view: "years", markDayNotes: false,
+                    onMonthChanged, onViewChanged
+                });
+                const view = yearsView();
+                const rowTop = (row: number) => row * layout.rowHeight;
+                year("2026")?.focus();
+
+                press("ArrowRight");
+                press("ArrowDown");
+                expect(focusedYear()).toBe("2030");
+                expect(view.scrollTop).toBe(rowTop(341));
+                press("ArrowDown");
+                expect(focusedYear()).toBe("2033");
+                expect(view.scrollTop).toBe(rowTop(345) - layout.height);
+                press("PageUp");
+                expect(focusedYear()).toBe("2024");
+                expect(view.scrollTop).toBe(rowTop(341));
+                press("Home");
+                expect(focusedYear()).toBe("2022");
+                press("End");
+                expect(focusedYear()).toBe("2024");
+
+                // A key can move to a year beyond the rendered rows.
+                scrollYears(rowTop(346));
+                expect(year("2015")).toBeNull();
+                press("PageUp");
+                expect(focusedYear()).toBe("2015");
+                expect(view.scrollTop).toBe(rowTop(338));
+
+                press("Enter");
+                expect(onMonthChanged).toHaveBeenCalledExactlyOnceWith("2015-10");
+                expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("months");
+                expect(focusedMonth()).toBe("2015-10");
+            } finally {
+                layout.restore();
+            }
+        });
+
+        it("disable the years outside the range, and keep the focus off them", () => {
+            const layout = stubYearsLayout();
+            try {
+                const onMonthChanged = vi.fn();
+                const onViewChanged = vi.fn();
+                // Picking the end of a range that starts in 2026: the focus starts on 2026, as
+                // the years before it are disabled. The rows from 2002 to 2046 are rendered.
+                renderCalendar({
+                    month: "2024-10", mode: "rangeEnd", startDate: "2026-03-15", view: "years",
+                    markDayNotes: false, onMonthChanged, onViewChanged
+                });
+                const before = disabledYears();
+                expect([ before[0], before.at(-1), before.length ]).toEqual([ "2002", "2025", 24 ]);
+                expect(year("2025")?.getAttribute("aria-disabled")).toBe("true");
+                expect(year("2026")?.hasAttribute("aria-disabled")).toBe(false);
+                expect(yearTabStops()).toEqual([ "2026" ]);
+
+                act(() => year("2025")?.click());
+                expect(onViewChanged).not.toHaveBeenCalled();
+
+                year("2026")?.focus();
+                for (const key of [ "ArrowLeft", "ArrowUp", "PageUp" ]) {
+                    expect(press(key).defaultPrevented).toBe(true);
+                }
+                expect(focusedYear()).toBe("2026");
+                press("End");
+                expect(focusedYear()).toBe("2028");
+                // Page Up would land on 2019, so the focus stays instead of stopping at 2026.
+                press("PageUp");
+                expect(focusedYear()).toBe("2028");
+                expect(onMonthChanged).not.toHaveBeenCalled();
+
+                // Picking the start of a range that ends in 2026: the years after it are
+                // disabled. The rows from 2006 to 2050 are rendered.
+                act(() => render(null, host));
+                renderCalendar({
+                    month: "2028-10", mode: "rangeStart", endDate: "2026-07-20", view: "years",
+                    markDayNotes: false
+                });
+                const after = disabledYears();
+                expect([ after[0], after.at(-1), after.length ]).toEqual([ "2027", "2050", 24 ]);
+                expect(yearTabStops()).toEqual([ "2026" ]);
+            } finally {
+                layout.restore();
+            }
+        });
+    });
+});
+
+describe("zooming between views", () => {
+    let frames: ReturnType<typeof fakeFrames>;
+
+    beforeEach(() => {
+        frames = fakeFrames();
+        stubRects();
+    });
+
+    it("shrinks the days into their month as the months fade in, and grows them back", () => {
+        renderWithHeader();
+        act(() => label()?.click());
+        expect(views()).toEqual([ "days inert", "months" ]);
+        const days = view("days");
+        const months = view("months");
+        expect(zoomOf(days)).toEqual({ x: 0, y: 0, scale: 1, opacity: 1 });
+        expect(months.style.opacity).toBe("0");
+
+        const steps = settle(frames,
+            () => ({ ...zoomOf(days), upper: Number(months.style.opacity) }));
+        const scales = steps.map((step) => step.scale);
+        expect(scales.length).toBeGreaterThan(5);
+        expect(scales).toEqual([ ...scales ].sort((a, b) => b - a));
+        // October is the first cell of the fourth row, 100 by 60 px in an area of 300 by 240 px:
+        // the days shrink to a quarter, in the middle of it.
+        const last = steps.at(-1);
+        const level = (1 - (last?.scale ?? 1)) / 0.75;
+        expect(level).toBeGreaterThan(0.99);
+        expect((last?.x ?? 0) / level).toBeCloseTo(100 / 24);
+        expect((last?.y ?? 0) / level).toBeCloseTo(75);
+        expect(last?.opacity).toBeCloseTo(1 - level);
+        expect(last?.upper).toBeCloseTo(level);
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+        expect([ days.style.transform, days.style.opacity, months.style.opacity ])
+            .toEqual([ "", "", "" ]);
+
+        // Picking March grows its days out of its cell, without sliding them in from October.
+        act(() => month("2026-03")?.click());
+        expect(views()).toEqual([ "days", "months inert" ]);
+        const start = zoomOf(days);
+        expect(start.x).toBeCloseTo(200 / 3 + 100 / 24);
+        expect([ start.y, start.scale, start.opacity ]).toEqual([ 0, 0.25, 0 ]);
+        expect(days.querySelector(".swipe-pages-sliding")).toBeNull();
+        expect(shownMonth()).toBe("2026-03");
+        settle(frames, () => zoomOf(days));
+        expect(views()).toEqual([ "days" ]);
+        expect(days.style.transform).toBe("");
+        expect(frames.isPending).toBe(false);
+    });
+
+    it("shrinks the months into their year as the years fade in", () => {
+        renderWithHeader();
+        act(() => label()?.click());
+        settle(frames, () => undefined);
+        act(() => label()?.click());
+        expect(views()).toEqual([ "days hidden inert", "months inert", "years" ]);
+
+        // The months shrink to a third, into the cell of 2026.
+        const steps = settle(frames, () => zoomOf(view("months")));
+        const last = steps.at(-1);
+        const level = (1 - (last?.scale ?? 1)) * 1.5;
+        expect(level).toBeGreaterThan(0.99);
+        expect((last?.x ?? 0) / level).toBeCloseTo(100 / 3);
+        expect((last?.y ?? 0) / level).toBeCloseTo(100 / 2.4);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+    });
+
+    it("turns around where it is when the view goes back, and stops when unmounted", () => {
+        renderWithHeader();
+        act(() => label()?.click());
+        for (let count = 0; count < 5; count++) frames.step();
+        const before = zoomOf(view("days"));
+        expect(before.scale).toBeLessThan(0.9);
+
+        act(() => month("2026-10")?.click());
+        expect(views()).toEqual([ "days", "months inert" ]);
+        expect(zoomOf(view("days")).scale).toBeCloseTo(before.scale);
+        frames.step();
+        // Still moving toward the months a frame later, as it keeps its speed.
+        expect(zoomOf(view("days")).scale).toBeLessThan(before.scale);
+        settle(frames, () => zoomOf(view("days")));
+        expect(views()).toEqual([ "days" ]);
+
+        act(() => label()?.click());
+        frames.step();
+        act(() => render(null, host));
+        expect(frames.isPending).toBe(false);
+    });
+});
+
 describe("findDay", () => {
     it("finds the day that can take the focus, not one in a month sliding out", () => {
         const root = document.createElement("div");
@@ -477,4 +940,253 @@ function marks(date: string) {
         .filter((name) => /^calendar-date-(active|range-\w+|in-range|disabled)$/.test(name))
         .map((name) => name.slice("calendar-date-".length))
         .sort();
+}
+
+/** The days of the grid shown, without a month sliding out. */
+function gridDays() {
+    return [ ...host.querySelectorAll<HTMLElement>("[data-calendar-date]") ]
+        .filter((element) => !element.closest("[inert]"))
+        .map((element) => element.dataset.calendarDate);
+}
+
+function shownWeekNumbers() {
+    return [ ...host.querySelectorAll(".calendar-week-number") ]
+        .filter((element) => !element.closest("[inert]"));
+}
+
+interface HeaderCalendarProps extends Partial<CalendarArgs> {
+    initialMonth: string;
+}
+
+/** A calendar with its header, on a month it keeps, as the launch bar shows it. */
+function HeaderCalendar({ initialMonth, onMonthChanged, ...props }: HeaderCalendarProps) {
+    const [ shown, setShown ] = useState(() => dayjs(initialMonth));
+    return (
+        <div className="calendar-dropdown-widget">
+            <Calendar
+                hasHeader date={shown} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
+                markDayNotes={false} onDateClicked={vi.fn()} {...props}
+                onMonthChanged={(newMonth) => {
+                    setShown(newMonth);
+                    onMonthChanged?.(newMonth);
+                }}
+            />
+        </div>
+    );
+}
+
+/** Renders a calendar with its header on October 2026, and returns the spies of its changes. */
+function renderWithHeader() {
+    const onMonthChanged = vi.fn<(month: Dayjs) => void>();
+    const onViewChanged = vi.fn<(view: CalendarView) => void>();
+    act(() => render(
+        <HeaderCalendar
+            initialMonth="2026-10" onMonthChanged={onMonthChanged} onViewChanged={onViewChanged}
+        />, host));
+    return { onMonthChanged, onViewChanged };
+}
+
+function label() {
+    return host.querySelector<HTMLButtonElement>(".calendar-header-label");
+}
+
+function labelText() {
+    return label()?.textContent?.trim();
+}
+
+/** The arrows of the header. */
+function arrows() {
+    const [ previous, next ] =
+        host.querySelectorAll<HTMLButtonElement>(".calendar-header .calendar-btn");
+    return { previous, next };
+}
+
+/** The views drawn, each as its name, whether it is hidden and whether it is inert. */
+function views() {
+    const names: CalendarView[] = [ "days", "months", "years" ];
+    return [ ...host.querySelectorAll<HTMLElement>(".calendar-view") ].map((element) => [
+        names.find((name) => element.classList.contains(`calendar-${name}-view`)),
+        element.classList.contains("calendar-view-hidden") && "hidden",
+        element.inert && "inert"
+    ].filter(Boolean).join(" "));
+}
+
+function view(name: CalendarView) {
+    const element = host.querySelector<HTMLElement>(`.calendar-${name}-view`);
+    if (!element) throw new Error(`The ${name} view is not drawn.`);
+    return element;
+}
+
+function yearsView() {
+    return view("years");
+}
+
+function month(value: string) {
+    return host.querySelector<HTMLElement>(`[data-calendar-month="${value}"]`);
+}
+
+function year(value: string) {
+    return host.querySelector<HTMLElement>(`[data-calendar-year="${value}"]`);
+}
+
+/** The values of the cells with `attribute` that match `filter`, without a year sliding out. */
+function cellValues(attribute: string, filter = "") {
+    return [ ...host.querySelectorAll<HTMLElement>(`[${attribute}]${filter}`) ]
+        .filter((element) => !element.closest(".swipe-page[inert]"))
+        .map((element) => element.getAttribute(attribute));
+}
+
+function monthCells() {
+    return cellValues("data-calendar-month");
+}
+
+function yearCells() {
+    return cellValues("data-calendar-year");
+}
+
+function disabledMonths() {
+    return cellValues("data-calendar-month", ".calendar-date-disabled");
+}
+
+function disabledYears() {
+    return cellValues("data-calendar-year", ".calendar-date-disabled");
+}
+
+/** The values of the cells with `attribute` in the tab order. */
+function cellTabStops(attribute: string) {
+    return [ ...host.querySelectorAll<HTMLElement>(`[${attribute}]`) ]
+        .filter((element) => element.tabIndex === 0 && !element.closest("[inert]"))
+        .map((element) => element.getAttribute(attribute));
+}
+
+function monthTabStops() {
+    return cellTabStops("data-calendar-month");
+}
+
+function yearTabStops() {
+    return cellTabStops("data-calendar-year");
+}
+
+function focusedMonth() {
+    return document.activeElement?.getAttribute("data-calendar-month");
+}
+
+function focusedYear() {
+    return document.activeElement?.getAttribute("data-calendar-year");
+}
+
+function withRightToLeft(callback: () => void) {
+    const isRtl = window.glob.isRtl;
+    window.glob.isRtl = true;
+    try {
+        callback();
+    } finally {
+        window.glob.isRtl = isRtl;
+    }
+}
+
+/** Turns the wheel over the months by `deltaY`, `time` ms into the spec. */
+function wheel(deltaY: number, time: number, deltaMode = 0, init: WheelEventInit = {}) {
+    const event = new WheelEvent("wheel", {
+        bubbles: true, cancelable: true, deltaY, deltaMode, ...init
+    });
+    Object.defineProperty(event, "timeStamp", { value: time });
+    // happy-dom's `WheelEvent` is no `MouseEvent`, so it drops the modifier keys.
+    Object.defineProperty(event, "ctrlKey", { value: !!init.ctrlKey });
+    act(() => {
+        view("months").querySelector(".calendar-cell")?.dispatchEvent(event);
+    });
+    return event;
+}
+
+/** Scrolls the years to `top` px, as the wheel or a finger does. */
+function scrollYears(top: number) {
+    const element = yearsView();
+    element.scrollTop = top;
+    act(() => {
+        element.dispatchEvent(new Event("scroll"));
+    });
+}
+
+/**
+ * Lays out the years view, which happy-dom does not: three visible rows of 80 px. Returns the
+ * sizes, and `restore()`, which takes the layout away.
+ */
+function stubYearsLayout() {
+    const rowHeight = 80;
+    const height = 3 * rowHeight;
+    const isYearsView = (element: HTMLElement) => element.classList.contains("calendar-years-view");
+    const restoreHeight =
+        stubGetter("clientHeight", (element) => isYearsView(element) ? height : 0);
+    const restoreScrollHeight = stubGetter("scrollHeight", (element) => {
+        if (!isYearsView(element)) return 0;
+        const rows = element.querySelector<HTMLElement>(".calendar-years")?.style
+            .getPropertyValue("--calendar-year-rows");
+        return Number(rows) * rowHeight;
+    });
+
+    return {
+        rowHeight,
+        height,
+        restore() {
+            restoreHeight();
+            restoreScrollHeight();
+        }
+    };
+}
+
+/** Stubs `name` on every element with `get`, until the returned function restores it. */
+function stubGetter(name: "clientHeight" | "scrollHeight", get: (element: HTMLElement) => number) {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+            return get(this);
+        }
+    });
+    return () => {
+        if (original) Object.defineProperty(HTMLElement.prototype, name, original);
+        else Reflect.deleteProperty(HTMLElement.prototype, name);
+    };
+}
+
+/**
+ * Lays out the calendar in 300 by 240 px: the months in rows of three cells of 100 by 60 px, and
+ * 2026 in the middle column of the years, 100 px from the top.
+ */
+function stubRects() {
+    const getRect = vi.spyOn(Element.prototype, "getBoundingClientRect");
+    getRect.mockImplementation(function (this: Element) {
+        if (this.classList.contains("calendar-views")) return new DOMRect(0, 0, 300, 240);
+        if (this.getAttribute("data-calendar-year") === "2026") {
+            return new DOMRect(100, 100, 100, 80);
+        }
+        const value = this.getAttribute("data-calendar-month");
+        if (!value) return new DOMRect();
+        const index = dayjs(value).month();
+        return new DOMRect(index % 3 * 100, Math.floor(index / 3) * 60, 100, 60);
+    });
+}
+
+/** Where a zoom put `element`: its move in % of its size, its scale, and its opacity. */
+function zoomOf(element: HTMLElement) {
+    const match = /^translate\((\S+)%, (\S+)%\) scale\((\S+)\)$/.exec(element.style.transform);
+    if (!match) throw new Error(`The element is not zoomed: "${element.style.transform}".`);
+    return {
+        x: Number(match[1]),
+        y: Number(match[2]),
+        scale: Number(match[3]),
+        opacity: Number(element.style.opacity)
+    };
+}
+
+/** Runs frames until the zoom ends, and returns what `read` gives after each frame before it. */
+function settle<T>(frames: ReturnType<typeof fakeFrames>, read: () => T) {
+    const steps: T[] = [];
+    for (let count = 0; count < 200; count++) {
+        frames.step();
+        if (!frames.isPending) break;
+        steps.push(read());
+    }
+    return steps;
 }

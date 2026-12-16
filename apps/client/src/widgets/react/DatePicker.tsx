@@ -7,8 +7,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import Calendar, { findDay } from "../launch_bar/Calendar";
-import { AdjustDateButton, MONTHS } from "../launch_bar/CalendarDropdown";
+import Calendar, { findDay, focusShownView } from "../launch_bar/Calendar";
 import Button from "./Button";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
@@ -26,7 +25,8 @@ const DATE_FORMAT = "YYYY-MM-DD";
 
 /**
  * A date picker: a month grid, opening on the month of {@link DatePickerProps.value} with that day
- * marked, above buttons for today, tomorrow and the first day of next week.
+ * marked, above buttons for today, tomorrow and the first day of next week. The label above the
+ * grid switches to the months of the year, then to the years, to reach a distant month quickly.
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
@@ -68,10 +68,10 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
     }, []);
 
     function onKeyDown(e: KeyboardEvent) {
-        const target = e.target instanceof Element ? e.target : null;
+        const target = e.target instanceof HTMLElement ? e.target : null;
         if (!target || !rootRef.current?.contains(target)) return;
         if (target.closest(".date-picker-presets")) onPresetKeyDown(e);
-        else if (target.closest(".date-picker-grid")) onGridKeyDown(e);
+        else if (target.dataset.calendarDate) onGridKeyDown(e);
     }
 
     function focusDay(date: Dayjs) {
@@ -90,7 +90,7 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
         const back = isRightToLeft() ? "ArrowRight" : "ArrowLeft";
         if (e.key === forward) focusPreset((focusedPreset + 1) % count);
         else if (e.key === back) focusPreset((focusedPreset - 1 + count) % count);
-        else if (e.key === "ArrowUp") focusDay(focusDate);
+        else if (e.key === "ArrowUp") focusShownView(rootRef.current);
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -125,24 +125,18 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
 
     return (
         <div ref={rootRef} className="calendar-dropdown-widget date-picker">
-            <div className="calendar-header">
-                <AdjustDateButton date={month} setDate={setFocusDate} direction="prev" unit="month" />
-                <span className="date-picker-title">{MONTHS[month.month()]} {month.year()}</span>
-                <AdjustDateButton date={month} setDate={setFocusDate} direction="next" unit="month" />
-            </div>
-            <div className="date-picker-grid" data-menu-keys="ArrowUp ArrowDown">
-                <Calendar
-                    date={month}
-                    todaysDate={today}
-                    activeDate={activeDate}
-                    focusDate={focusDate}
-                    weekNotes={[]}
-                    markDayNotes={false}
-                    onDateClicked={(date) => onChange(date)}
-                    onMonthChanged={(newMonth) => setFocusDate(
-                        newMonth.date(Math.min(focusDate.date(), newMonth.daysInMonth())))}
-                />
-            </div>
+            <Calendar
+                hasHeader
+                date={month}
+                todaysDate={today}
+                activeDate={activeDate}
+                focusDate={focusDate}
+                weekNotes={[]}
+                markDayNotes={false}
+                onDateClicked={(date) => onChange(date)}
+                onMonthChanged={(newMonth) => setFocusDate(
+                    newMonth.date(Math.min(focusDate.date(), newMonth.daysInMonth())))}
+            />
             <div className="date-picker-presets" role="group" data-menu-keys="ArrowUp">
                 {presets.map(({ title, date }, index) => {
                     const pressed = !!activeDate?.isSame(date, "day");

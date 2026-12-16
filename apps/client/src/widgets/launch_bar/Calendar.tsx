@@ -1,16 +1,24 @@
 import "./CalendarWidget.css";
 
-import { type Dayjs, dayjs } from "../../services/dayjs";
-import { useTriliumOptionInt } from "../react/hooks/options";
-import clsx from "clsx";
-import server from "../../services/server";
-import { RefObject, TargetedMouseEvent, VNode } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { WeekSettings } from "@triliumnext/commons";
 import { getWeekInfo, getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
+import clsx from "clsx";
+import type { RefObject, TargetedMouseEvent, VNode } from "preact";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+
+import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
+import server from "../../services/server";
+import ActionButton from "../react/ActionButton";
+import Button from "../react/Button";
+import { useTriliumOptionInt } from "../react/hooks/options";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages from "../react/SwipePages";
+import { useViewZoom } from "../react/view_zoom";
+import {
+    type DateLimits, findCell, isModified, isOutsideLimits, MonthsView, scrollYearsPage,
+    useCapturedKeys, YearsView
+} from "./CalendarViews";
 
 interface DateNotesForMonth {
     [date: string]: string;
@@ -26,16 +34,42 @@ const DAYS_OF_WEEK = [
     t("calendar.sat")
 ];
 
-interface DateRangeInfo {
-    weekNumbers: number[];
-    weekYears: number[];
-    dates: Dayjs[];
-}
+const MONTHS = [
+    t("calendar.january"),
+    t("calendar.february"),
+    t("calendar.march"),
+    t("calendar.april"),
+    t("calendar.may"),
+    t("calendar.june"),
+    t("calendar.july"),
+    t("calendar.august"),
+    t("calendar.september"),
+    t("calendar.october"),
+    t("calendar.november"),
+    t("calendar.december")
+];
 
 /** What a click on a day picks: a single day, or the start or the end of a range. */
 export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
 
+/** What the calendar shows: the days of a month, the months of a year, or the years. */
+export type CalendarView = "days" | "months" | "years";
+
+/** The level of each view. A view has a cell for each period that a lower view shows. */
+const VIEW_LEVELS: Record<CalendarView, number> = { days: 0, months: 1, years: 2 };
+
+/** The tooltips of the arrows in the header, before and after, in each view. */
+const ARROW_TITLES: Record<CalendarView, [ string, string ]> = {
+    days: [ t("calendar.month_previous"), t("calendar.month_next") ],
+    months: [ t("calendar.year_previous"), t("calendar.year_next") ],
+    years: [ t("calendar.years_previous"), t("calendar.years_next") ]
+};
+
+/** The weeks in the grid of every month, so the grid keeps its height from month to month. */
+const WEEKS_IN_GRID = 6;
+
 export interface CalendarArgs {
+    /** A day of the month shown. The months view shows its year, and the years view opens on it. */
     date: Dayjs;
     todaysDate: Dayjs;
     /** The day marked as picked in the `single` mode. */
@@ -51,21 +85,341 @@ export interface CalendarArgs {
      */
     focusDate?: Dayjs;
     /**
-     * Called when a key moves the focus out of the grid, or a swipe moves to another month, with
-     * the first day of the new month. Without it, the grid stays on its month.
+     * Called with the first day of the new month when a key moves the focus out of the grid, a
+     * swipe, the wheel or an arrow of the header moves to another month or year, or a month or a
+     * year is picked. Without it, the calendar stays on its month.
      */
     onMonthChanged?(month: Dayjs): void;
     /** Focuses the grid once it is mounted. */
     autoFocus?: boolean;
     /** `single` by default. */
     mode?: CalendarMode;
-    /** The first day of the range. The `rangeEnd` mode disables the days before it. */
+    /**
+     * The first day of the range. The `rangeEnd` mode disables the days, the months and the years
+     * before it.
+     */
     startDate?: Dayjs | null;
-    /** The last day of the range. The `rangeStart` mode disables the days after it. */
+    /**
+     * The last day of the range. The `rangeStart` mode disables the days, the months and the years
+     * after it.
+     */
     endDate?: Dayjs | null;
+    /**
+     * The view shown, `days` by default. The header label and a click on a month or a year switch
+     * to another view, which stays until `view` changes.
+     */
+    view?: CalendarView;
+    /** Receives the view that the header label or a click on a month or a year switched to. */
+    onViewChanged?(view: CalendarView): void;
+    /**
+     * Adds a header: arrows to the period before and after, around a label that moves up a view.
+     */
+    hasHeader?: boolean;
 }
 
+/**
+ * A calendar with three views: the days of a month, the months of its year, and the years. Every
+ * view fills the area of the days, so the calendar keeps its size. A switch to a higher view zooms
+ * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
+ */
 export default function Calendar(args: CalendarArgs) {
+    const month = args.date.startOf("month");
+    const [ view, showView ] = useShownView(args.view, args.onViewChanged);
+    const days = useDaysMonth(view, month);
+    const areaRef = useRef<HTMLDivElement>(null);
+    const daysRef = useRef<HTMLDivElement>(null);
+    const monthsRef = useRef<HTMLDivElement>(null);
+    const yearsRef = useRef<HTMLDivElement>(null);
+    const labelRef = useRef<HTMLButtonElement>(null);
+    const viewRefs = { days: daysRef, months: monthsRef, years: yearsRef };
+    const { from } = useViewZoom(view, {
+        levels: VIEW_LEVELS,
+        areaRef,
+        getView: (shown) => viewRefs[shown].current,
+        getCell: (upper) => (upper === "months"
+            ? findCell(monthsRef.current, `[data-calendar-month="${month.format("YYYY-MM")}"]`)
+            : findCell(yearsRef.current, `[data-calendar-year="${month.year()}"]`))
+    });
+    const requestFocus = useViewFocus(view, viewRefs);
+    const isShown = (shown: CalendarView) => shown === view || shown === from;
+    const activeDate = getActiveDate(args);
+    const limits = getDateLimits(args);
+
+    useEffect(() => {
+        if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
+    }, []);
+
+    function pickMonth(picked: Dayjs) {
+        requestFocus();
+        args.onMonthChanged?.(picked);
+        showView("days");
+    }
+
+    function pickYear(year: number) {
+        requestFocus();
+        args.onMonthChanged?.(month.year(year));
+        showView("months");
+    }
+
+    function onLabelClicked() {
+        // The label does nothing in the years view, so the focus moves on to the years.
+        if (view === "months" && document.activeElement === labelRef.current) requestFocus();
+        showView(view === "days" ? "months" : "years");
+    }
+
+    return (
+        <>
+            {args.hasHeader && (
+                <CalendarHeader
+                    view={view} month={month} labelRef={labelRef}
+                    onMonthChanged={args.onMonthChanged} onLabelClicked={onLabelClicked}
+                    onPage={(direction) => scrollYearsPage(yearsRef.current, direction)}
+                />
+            )}
+            <div ref={areaRef} className={clsx("calendar-views", from && "calendar-views-zooming")}>
+                <div
+                    ref={daysRef} inert={view !== "days"}
+                    className={clsx("calendar-view", "calendar-days-view",
+                        !isShown("days") && "calendar-view-hidden")}
+                >
+                    <CalendarDays key={days.key} {...args} date={days.month} />
+                </div>
+                {isShown("months") && (
+                    <MonthsView
+                        viewRef={monthsRef} isInert={view !== "months"} month={month}
+                        todaysDate={args.todaysDate} limits={limits} activeDate={activeDate}
+                        onMonthChanged={args.onMonthChanged} onMonthPicked={pickMonth}
+                    />
+                )}
+                {isShown("years") && (
+                    <YearsView
+                        viewRef={yearsRef} isInert={view !== "years"} year={month.year()}
+                        todaysDate={args.todaysDate} limits={limits}
+                        activeYear={activeDate?.year()} onYearPicked={pickYear}
+                    />
+                )}
+            </div>
+        </>
+    );
+}
+
+export interface MonthCalendarProps {
+    /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
+    month?: string;
+    /** The day marked as active in the `single` mode, as `YYYY-MM-DD`. */
+    activeDate?: string;
+    /** Receives the day clicked, as `YYYY-MM-DD`. */
+    onDateClicked?(date: string): void;
+    /**
+     * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
+     */
+    onMonthChanged?(month: string): void;
+    /** Whether days that have a day note are underlined. On by default. */
+    markDayNotes?: boolean;
+    /** `single` by default. */
+    mode?: CalendarMode;
+    /** The first day of the range, as `YYYY-MM-DD`. */
+    startDate?: string;
+    /** The last day of the range, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /**
+     * The view shown, `days` by default. The header label, a click on a month and a click on a
+     * year switch to another view, which stays until `view` changes.
+     */
+    view?: CalendarView;
+    /** Receives the view that the header label or a click on a month or a year switched to. */
+    onViewChanged?(view: CalendarView): void;
+    /** Whether the calendar has its header, with the arrows and the label. On by default. */
+    hasHeader?: boolean;
+}
+
+/**
+ * The calendar of the launcher with its header and styles, taking dates as strings, for scripts
+ * (`trilium:preact`).
+ */
+export function MonthCalendar({
+    month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
+    view, onViewChanged, hasHeader = true
+}: MonthCalendarProps) {
+    const givenMonth = useMemo(() => {
+        const date = dayjs(month);
+        return (date.isValid() ? date : dayjs()).startOf("month");
+    }, [ month ]);
+    /** The month a key or a swipe moved to, which applies while `givenMonth` is still `from`. */
+    const [ movedTo, setMovedTo ] = useState<{ from: Dayjs, month: Dayjs }>();
+    const shownMonth = movedTo?.from === givenMonth ? movedTo.month : givenMonth;
+    // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
+    const gridKey = markDayNotes === false ? "unmarked" : "marked";
+
+    return (
+        <div className="calendar-dropdown-widget no-link-navigation">
+            <Calendar
+                key={gridKey}
+                hasHeader={hasHeader}
+                date={shownMonth}
+                todaysDate={dayjs()}
+                activeDate={parseDay(activeDate)}
+                weekNotes={[]}
+                markDayNotes={markDayNotes}
+                mode={mode}
+                startDate={parseDay(startDate)}
+                endDate={parseDay(endDate)}
+                view={view}
+                onViewChanged={onViewChanged}
+                onDateClicked={(date) => onDateClicked?.(date)}
+                onMonthChanged={(newMonth) => {
+                    setMovedTo({ from: givenMonth, month: newMonth });
+                    onMonthChanged?.(newMonth.format("YYYY-MM"));
+                }}
+            />
+        </div>
+    );
+}
+
+/** Focuses the tab stop of the view shown in `root`, an element that contains a calendar. */
+export function focusShownView(root: HTMLElement | null) {
+    findTabStop(root?.querySelector<HTMLElement>(".calendar-view:not([inert])") ?? null)?.focus();
+}
+
+/** The last day in the grid of `month`, whose weeks start on `firstDayOfWeek` (7 for Sunday). */
+function getGridEnd(month: Dayjs, firstDayOfWeek: number) {
+    const start = getWeekStartDate(month.startOf("month"), firstDayOfWeek);
+    return start.add(WEEKS_IN_GRID * 7 - 1, "day");
+}
+
+/**
+ * The view shown: `view`, or the view that the returned function switched to, until `view`
+ * changes. Each switch calls `onViewChanged`.
+ */
+function useShownView(
+    view: CalendarView | undefined, onViewChanged?: (view: CalendarView) => void
+) {
+    const given = view ?? "days";
+    const shownRef = useRef({ given, view: given });
+    const [ , redraw ] = useState(0);
+    if (shownRef.current.given !== given) shownRef.current = { given, view: given };
+
+    function show(next: CalendarView) {
+        if (next === shownRef.current.view) return;
+        shownRef.current = { ...shownRef.current, view: next };
+        redraw((count) => count + 1);
+        onViewChanged?.(next);
+    }
+
+    return [ shownRef.current.view, show ] as const;
+}
+
+/**
+ * The month the days view shows, which stays put while another view is shown, and a key for the
+ * days view. The key changes when the days view comes back on another month, so that month shows
+ * up at once instead of sliding in.
+ */
+function useDaysMonth(view: CalendarView, month: Dayjs) {
+    const isShown = view === "days";
+    const daysRef = useRef({ month, key: 0, isShown });
+    const days = daysRef.current;
+    if (isShown && !days.month.isSame(month, "month")) {
+        daysRef.current = { month, key: days.isShown ? days.key : days.key + 1, isShown };
+    } else if (days.isShown !== isShown) {
+        daysRef.current = { ...days, isShown };
+    }
+    return daysRef.current;
+}
+
+/**
+ * Focuses the tab stop of the view shown when the view changes, if the focus was in the view left
+ * or the returned function asked for it.
+ */
+function useViewFocus(
+    view: CalendarView, viewRefs: Record<CalendarView, RefObject<HTMLElement | null>>
+) {
+    const lastViewRef = useRef(view);
+    const isRequestedRef = useRef(false);
+
+    useLayoutEffect(() => {
+        const lastView = lastViewRef.current;
+        const isRequested = isRequestedRef.current;
+        lastViewRef.current = view;
+        isRequestedRef.current = false;
+        if (lastView === view) return;
+
+        const focused = document.activeElement;
+        const wasInLastView = !!focused && !!viewRefs[lastView].current?.contains(focused);
+        if (isRequested || wasInLastView) findTabStop(viewRefs[view].current)?.focus();
+    }, [ view ]);
+
+    return () => {
+        isRequestedRef.current = true;
+    };
+}
+
+interface CalendarHeaderProps {
+    view: CalendarView;
+    month: Dayjs;
+    labelRef: RefObject<HTMLButtonElement | null>;
+    onMonthChanged?(month: Dayjs): void;
+    onLabelClicked(): void;
+    /** Scrolls the years a page up or down. */
+    onPage(direction: 1 | -1): void;
+}
+
+/**
+ * The label of the view, between arrows to the month, the year or the page of years before and
+ * after. A click on the label switches from the days to the months, and from the months to the
+ * years.
+ */
+function CalendarHeader({
+    view, month, labelRef, onMonthChanged, onLabelClicked, onPage
+}: CalendarHeaderProps) {
+    const [ previousTitle, nextTitle ] = ARROW_TITLES[view];
+
+    function move(direction: 1 | -1) {
+        if (view === "years") onPage(direction);
+        else onMonthChanged?.(month.add(direction, view === "days" ? "month" : "year"));
+    }
+
+    return (
+        <div className="calendar-header">
+            <HeaderArrow icon="bx bx-chevron-left" text={previousTitle} onClick={() => move(-1)} />
+            <Button
+                buttonRef={labelRef} className="calendar-header-label" kind="lowProfile"
+                text={getHeaderLabel(view, month)} disabled={view === "years"}
+                onClick={(e) => {
+                    e.stopPropagation();
+                    onLabelClicked();
+                }}
+            />
+            <HeaderArrow icon="bx bx-chevron-right" text={nextTitle} onClick={() => move(1)} />
+        </div>
+    );
+}
+
+function HeaderArrow({ icon, text, onClick }: { icon: string; text: string; onClick(): void }) {
+    return (
+        <ActionButton
+            icon={icon} text={text} className="calendar-btn tn-tool-button" noIconActionClass
+            onClick={(e) => {
+                e.stopPropagation();
+                onClick();
+            }}
+        />
+    );
+}
+
+function getHeaderLabel(view: CalendarView, month: Dayjs) {
+    switch (view) {
+        case "days": return `${MONTHS[month.month()]} ${month.year()}`;
+        case "months": return String(month.year());
+        case "years": return t("calendar.select_year");
+    }
+}
+
+/**
+ * The weekday header above the weeks of the month of `date`. A key, a swipe or a new `date` slides
+ * the weeks of another month in.
+ */
+function CalendarDays(args: CalendarArgs) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
     const [ firstWeekOfYear ] = useTriliumOptionInt("firstWeekOfYear");
     const [ minDaysInFirstWeek ] = useTriliumOptionInt("minDaysInFirstWeek");
@@ -104,64 +458,6 @@ export default function Calendar(args: CalendarArgs) {
                 </SwipePages>
             </div>
         </>
-    )
-}
-
-export interface MonthCalendarProps {
-    /** The month shown, as `YYYY-MM` or a day in it as `YYYY-MM-DD`. The current one by default. */
-    month?: string;
-    /** The day marked as active in the `single` mode, as `YYYY-MM-DD`. */
-    activeDate?: string;
-    /** Receives the day clicked, as `YYYY-MM-DD`. */
-    onDateClicked?(date: string): void;
-    /**
-     * Receives the month a key or a swipe moved to, as `YYYY-MM`. The grid shows it until `month`
-     * changes.
-     */
-    onMonthChanged?(month: string): void;
-    /** Whether days that have a day note are underlined. On by default. */
-    markDayNotes?: boolean;
-    /** `single` by default. */
-    mode?: CalendarMode;
-    /** The first day of the range, as `YYYY-MM-DD`. */
-    startDate?: string;
-    /** The last day of the range, as `YYYY-MM-DD`. */
-    endDate?: string;
-}
-
-/** The month grid with its styles, taking dates as strings, for scripts (`trilium:preact`). */
-export function MonthCalendar({
-    month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate
-}: MonthCalendarProps) {
-    const givenMonth = useMemo(() => {
-        const date = dayjs(month);
-        return (date.isValid() ? date : dayjs()).startOf("month");
-    }, [ month ]);
-    /** The month a key or a swipe moved to, which applies while `givenMonth` is still `from`. */
-    const [ movedTo, setMovedTo ] = useState<{ from: Dayjs, month: Dayjs }>();
-    const shownMonth = movedTo?.from === givenMonth ? movedTo.month : givenMonth;
-    // The grid reads `markDayNotes` only when its month changes, so a new value remounts it.
-    const gridKey = markDayNotes === false ? "unmarked" : "marked";
-
-    return (
-        <div className="calendar-dropdown-widget no-link-navigation">
-            <Calendar
-                key={gridKey}
-                date={shownMonth}
-                todaysDate={dayjs()}
-                activeDate={parseDay(activeDate)}
-                weekNotes={[]}
-                markDayNotes={markDayNotes}
-                mode={mode}
-                startDate={parseDay(startDate)}
-                endDate={parseDay(endDate)}
-                onDateClicked={(date) => onDateClicked?.(date)}
-                onMonthChanged={(newMonth) => {
-                    setMovedTo({ from: givenMonth, month: newMonth });
-                    onMonthChanged?.(newMonth.format("YYYY-MM"));
-                }}
-            />
-        </div>
     );
 }
 
@@ -177,79 +473,59 @@ function CalendarWeekHeader({ rawFirstDayOfWeek }: { rawFirstDayOfWeek: number }
     )
 }
 
-/** The weeks of the month that starts on `date`, with the days of the adjacent months in them. */
+/**
+ * The six weeks from the week of `date`, the first day of a month, with the days of the adjacent
+ * months in them.
+ */
 function CalendarMonth({ weekSettings, ...args }: CalendarArgs & { weekSettings: WeekSettings }) {
-    const firstDayISO = args.date.isoWeekday();
-    const monthInfo = getMonthInformation(args.date, firstDayISO, weekSettings);
+    const { date: month, ...dayArgs } = args;
+    const start = getWeekStartDate(month, weekSettings.firstDayOfWeek);
+    const isMarking = args.markDayNotes !== false;
+    const notesOfMonths = [
+        useDayNotes(month.subtract(1, "month"), isMarking && start.isBefore(month, "day")),
+        useDayNotes(month, isMarking),
+        useDayNotes(month.add(1, "month"), isMarking)
+    ];
 
-    return (
-        <div className="calendar-month">
-            {firstDayISO !== weekSettings.firstDayOfWeek && (
-                <PreviousMonthDays
-                    info={monthInfo.prevMonth} weekSettings={weekSettings} {...args}
+    const cells: VNode[] = [];
+    for (let week = 0; week < WEEKS_IN_GRID; week++) {
+        const weekStart = start.add(week * 7, "day");
+        const { weekYear, weekNumber } = getWeekInfo(weekStart, weekSettings);
+        cells.push(
+            <CalendarWeek
+                key={`${weekYear}-W${weekNumber}`} date={weekStart} weekNumber={weekNumber}
+                weekYear={weekYear} weekNotes={args.weekNotes} onWeekClicked={args.onWeekClicked}
+            />
+        );
+        for (let day = 0; day < 7; day++) {
+            const date = weekStart.add(day, "day");
+            const monthOffset = getMonthIndex(date) - getMonthIndex(month);
+            cells.push(
+                <CalendarDay
+                    key={date.toISOString()} {...dayArgs} date={date}
+                    dateNotesForMonth={notesOfMonths[monthOffset + 1]}
+                    className={clsx(monthOffset < 0 && "calendar-date-prev-month",
+                        monthOffset > 0 && "calendar-date-next-month")}
                 />
-            )}
-            <CurrentMonthDays weekSettings={weekSettings} {...args} />
-            <NextMonthDays dates={monthInfo.nextMonth.dates} {...args} />
-        </div>
-    );
-}
-
-function PreviousMonthDays({ date, info: { dates, weekNumbers, weekYears }, weekSettings, ...args }: { date: Dayjs, info: DateRangeInfo, weekSettings: WeekSettings } & CalendarArgs) {
-    const prevMonth = date.subtract(1, 'month').format('YYYY-MM');
-    const [ dateNotesForPrevMonth, setDateNotesForPrevMonth ] = useState<DateNotesForMonth>();
-
-    useEffect(() => {
-        if (args.markDayNotes === false) return;
-        server.get<DateNotesForMonth>(`special-notes/notes-for-month/${prevMonth}`).then(setDateNotesForPrevMonth);
-    }, [ prevMonth ]);
-
-    return (
-        <>
-            <CalendarWeek date={date} weekNumber={weekNumbers[0]} weekYear={weekYears[0]} {...args} />
-            {dates.map(date => <CalendarDay key={date.toISOString()} date={date} dateNotesForMonth={dateNotesForPrevMonth} className="calendar-date-prev-month" {...args} />)}
-        </>
-    )
-}
-
-function CurrentMonthDays({ date, weekSettings, ...args }: { date: Dayjs, weekSettings: WeekSettings } & CalendarArgs) {
-    let dateCursor = date;
-    const currentMonth = date.month();
-    const items: VNode[] = [];
-    const curMonthString = date.format('YYYY-MM');
-    const [ dateNotesForCurMonth, setDateNotesForCurMonth ] = useState<DateNotesForMonth>();
-    const { firstDayOfWeek, firstWeekOfYear, minDaysInFirstWeek } = weekSettings;
-
-    useEffect(() => {
-        if (args.markDayNotes === false) return;
-        server.get<DateNotesForMonth>(`special-notes/notes-for-month/${curMonthString}`).then(setDateNotesForCurMonth);
-    }, [ curMonthString ]);
-
-    while (dateCursor.month() === currentMonth) {
-        const { weekYear, weekNumber } = getWeekInfo(dateCursor, weekSettings);
-        if (dateCursor.isoWeekday() === firstDayOfWeek) {
-            items.push(<CalendarWeek key={`${weekYear}-W${weekNumber}`} date={dateCursor} weekNumber={weekNumber} weekYear={weekYear} {...args}/>)
+            );
         }
-
-        items.push(<CalendarDay key={dateCursor.toISOString()} date={dateCursor} dateNotesForMonth={dateNotesForCurMonth} {...args} />)
-        dateCursor = dateCursor.add(1, "day");
     }
 
-    return items;
+    return <div className="calendar-month">{cells}</div>;
 }
 
-function NextMonthDays({ date, dates, ...args }: { date: Dayjs, dates: Dayjs[] } & CalendarArgs) {
-    const nextMonth = date.add(1, 'month').format('YYYY-MM');
-    const [ dateNotesForNextMonth, setDateNotesForNextMonth ] = useState<DateNotesForMonth>();
+/** The day notes of `month` by date, read when the month changes while `isEnabled`. */
+function useDayNotes(month: Dayjs, isEnabled: boolean) {
+    const monthString = month.format("YYYY-MM");
+    const [ notes, setNotes ] = useState<DateNotesForMonth>();
 
     useEffect(() => {
-        if (args.markDayNotes === false) return;
-        server.get<DateNotesForMonth>(`special-notes/notes-for-month/${nextMonth}`).then(setDateNotesForNextMonth);
-    }, [ nextMonth ]);
+        if (!isEnabled) return;
+        const url = `special-notes/notes-for-month/${monthString}`;
+        server.get<DateNotesForMonth>(url).then(setNotes);
+    }, [ monthString ]);
 
-    return dates.map(date => (
-        <CalendarDay key={date.toISOString()} date={date} dateNotesForMonth={dateNotesForNextMonth} className="calendar-date-next-month" {...args} />
-    ));
+    return notes;
 }
 
 function CalendarDay({
@@ -287,19 +563,17 @@ function CalendarDay({
 type DayStateArgs = Pick<CalendarArgs, "mode" | "activeDate" | "startDate" | "endDate">;
 
 /** How `date` is marked. Only the range modes mark a range and disable days. */
-function getDayState(date: Dayjs, { mode, activeDate, startDate, endDate }: DayStateArgs) {
+function getDayState(date: Dayjs, args: DayStateArgs) {
+    const { mode, activeDate, startDate, endDate } = args;
     if (mode === "rangeStart" || mode === "rangeEnd") {
         const isPickingStart = mode === "rangeStart";
-        // The other end of the range: the days past it cannot be picked.
-        const limit = isPickingStart ? endDate : startDate;
         return {
             isActive: isSameDay(date, isPickingStart ? startDate : endDate),
             isRangeStart: isSameDay(date, startDate),
             isRangeEnd: isSameDay(date, endDate),
             isInRange: !!startDate && !!endDate
                 && date.isAfter(startDate, "day") && date.isBefore(endDate, "day"),
-            isDisabled: !!limit
-                && (isPickingStart ? date.isAfter(limit, "day") : date.isBefore(limit, "day"))
+            isDisabled: isOutsideLimits(date, "day", getDateLimits(args))
         };
     }
 
@@ -344,23 +618,9 @@ function useKeyboardNavigation(
         if (focusRequest) findDay(bodyRef.current, focusDate)?.focus();
     }, [ focusRequest ]);
 
-    useEffect(() => {
-        if (args.autoFocus) findDay(bodyRef.current, focusDate)?.focus();
-    }, []);
-
-    // Captured at the window, as `Menu` does: Bootstrap captures Up and Down at the document for
-    // anything in a `.dropdown-menu`, before a handler on the grid.
-    const keyHandler = useRef(onKeyDown);
-    keyHandler.current = onKeyDown;
-    useLayoutEffect(() => {
-        const listener = (e: KeyboardEvent) => keyHandler.current(e);
-        window.addEventListener("keydown", listener, true);
-        return () => window.removeEventListener("keydown", listener, true);
-    }, []);
-
-    function onKeyDown(e: KeyboardEvent) {
+    useCapturedKeys((e) => {
         const day = getDayElement(e.target, bodyRef.current);
-        if (!day || args.focusDate || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (!day || args.focusDate || isModified(e)) return;
         if (e.key === "Enter" || e.key === " ") {
             day.click();
         } else {
@@ -371,7 +631,7 @@ function useKeyboardNavigation(
         }
         e.preventDefault();
         e.stopPropagation();
-    }
+    });
 
     function moveFocus(target: KeyTarget) {
         if (!target.month.isSame(month, "month")) {
@@ -418,10 +678,10 @@ function getKeyTarget(
     }
 }
 
-/** Whether the grid of `month`, the weeks from its first day to its last, shows `date`. */
+/** Whether the grid of `month`, its six weeks, shows `date`. */
 function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
     const start = getWeekStartDate(month, firstDayOfWeek);
-    const end = getWeekStartDate(month.endOf("month"), firstDayOfWeek).add(6, "day");
+    const end = getGridEnd(month, firstDayOfWeek);
     return !date.isBefore(start, "day") && !date.isAfter(end, "day");
 }
 
@@ -447,6 +707,14 @@ function getActiveDate({ mode, activeDate, startDate, endDate }: DayStateArgs) {
     return activeDate;
 }
 
+/** The days a click can pick: in a range mode, the days up to the other end of the range. */
+function getDateLimits({ mode, startDate, endDate }: DayStateArgs): DateLimits {
+    return {
+        min: mode === "rangeEnd" ? startDate : null,
+        max: mode === "rangeStart" ? endDate : null
+    };
+}
+
 /** `target` if it is a day of the grid in `body`. */
 function getDayElement(target: EventTarget | null, body: HTMLElement | null) {
     if (!(target instanceof HTMLElement) || !target.dataset.calendarDate) return null;
@@ -456,9 +724,12 @@ function getDayElement(target: EventTarget | null, body: HTMLElement | null) {
 /** The day of `date` in `root` that can take the focus, which a month sliding out cannot. */
 export function findDay(root: HTMLElement | null, date: Dayjs | undefined) {
     if (!date) return null;
-    const days = root?.querySelectorAll<HTMLElement>(
-        `[data-calendar-date="${date.format("YYYY-MM-DD")}"]`) ?? [];
-    return [ ...days ].find((day) => !day.closest("[inert]")) ?? null;
+    return findCell(root, `[data-calendar-date="${date.format("YYYY-MM-DD")}"]`);
+}
+
+/** The cell of `view` that takes the focus when the grid is tabbed into. */
+function findTabStop(view: HTMLElement | null) {
+    return findCell(view, "[tabindex='0']");
 }
 
 /** The number of months from year 0 to the month of `date`, which puts the months in order. */
@@ -486,46 +757,6 @@ function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: 
             className="calendar-week-number calendar-week-number-disabled"
             data-calendar-week-number={weekNumber}
         >{weekNumber}</span>);
-}
-
-export function getMonthInformation(date: Dayjs, firstDayISO: number, weekSettings: WeekSettings) {
-    return {
-        prevMonth: getPrevMonthDays(date, firstDayISO, weekSettings),
-        nextMonth: getNextMonthDays(date, weekSettings.firstDayOfWeek)
-    }
-}
-
-function getPrevMonthDays(date: Dayjs, firstDayISO: number, weekSettings: WeekSettings): DateRangeInfo {
-    const prevMonthLastDay = date.subtract(1, 'month').endOf('month');
-    const daysToAdd = (firstDayISO - weekSettings.firstDayOfWeek + 7) % 7;
-    const dates: Dayjs[] = [];
-
-    const firstDay = date.startOf('month');
-    const { weekYear, weekNumber } = getWeekInfo(firstDay, weekSettings);
-
-    // Get dates from previous month
-    for (let i = daysToAdd - 1; i >= 0; i--) {
-        dates.push(prevMonthLastDay.subtract(i, 'day'));
-    }
-
-    return { weekNumbers: [ weekNumber ], weekYears: [ weekYear ], dates };
-}
-
-function getNextMonthDays(date: Dayjs, firstDayOfWeek: number): DateRangeInfo {
-    const lastDayOfMonth = date.endOf('month');
-    const lastDayISO = lastDayOfMonth.isoWeekday();
-    const lastDayOfUserWeek = ((firstDayOfWeek + 6 - 1) % 7) + 1;
-    const nextMonthFirstDay = date.add(1, 'month').startOf('month');
-    const dates: Dayjs[] = [];
-
-    if (lastDayISO !== lastDayOfUserWeek) {
-        const daysToAdd = (lastDayOfUserWeek - lastDayISO + 7) % 7;
-
-        for (let i = 0; i < daysToAdd; i++) {
-            dates.push(nextMonthFirstDay.add(i, 'day'));
-        }
-    }
-    return { weekNumbers: [], weekYears: [], dates };
 }
 
 /** `value` as a day, or `null` when it is missing or not a valid date. */

@@ -25,6 +25,7 @@ afterEach(() => {
     act(() => render(null, host));
     vi.useRealTimers();
     vi.restoreAllMocks();
+    document.body.classList.remove("motion-disabled");
 });
 
 describe("DatePicker", () => {
@@ -107,7 +108,7 @@ describe("DatePicker", () => {
     it("puts low-profile buttons below the grid", () => {
         renderPicker({ value: undefined });
 
-        expect(document.querySelector(".date-picker-grid ~ .date-picker-presets")).toBeTruthy();
+        expect(document.querySelector(".calendar-views ~ .date-picker-presets")).toBeTruthy();
         const today = preset("date_picker.today");
         expect(today?.classList.contains("tn-low-profile")).toBe(true);
         // The Next theme draws every `.btn-sm` as a command button, 120px wide.
@@ -169,6 +170,23 @@ describe("DatePicker", () => {
             press("Enter");
             expect(onChange).toHaveBeenCalledWith("2026-10-13");
         });
+
+        it("goes up from the buttons into the months, and picks a month there", () => {
+            document.body.classList.add("motion-disabled");
+            const { onChange } = renderPicker({ value: "2026-10-14" });
+            act(() => label()?.click());
+            expect(title()).toBe("2026");
+
+            preset("date_picker.today")?.focus();
+            press("ArrowUp");
+            expect(document.activeElement).toBe(month("2026-10"));
+            press("ArrowLeft");
+            press("Enter");
+            // September, with the focus on the same day of the month.
+            expect(title()).toBe("calendar.september 2026");
+            expect(document.activeElement).toBe(day("2026-09-14"));
+            expect(onChange).not.toHaveBeenCalled();
+        });
     });
 
     describe("in a menu", () => {
@@ -199,6 +217,17 @@ describe("DatePicker", () => {
 
             act(() => preset("date_picker.today")?.click());
             expect(onClose).toHaveBeenCalledTimes(2);
+        });
+
+        it("keeps the menu open while the label and a month switch views", () => {
+            document.body.classList.add("motion-disabled");
+            const { onChange, onClose } = renderInMenu();
+
+            act(() => label()?.click());
+            act(() => month("2026-12")?.click());
+            expect(title()).toBe("calendar.december 2026");
+            expect(onClose).not.toHaveBeenCalled();
+            expect(onChange).not.toHaveBeenCalled();
         });
 
         it("keeps Up and Down inside the grid, and closes the menu on Enter", () => {
@@ -243,7 +272,15 @@ function day(date: string) {
 }
 
 function title() {
-    return document.querySelector(".date-picker-title")?.textContent ?? "";
+    return document.querySelector(".calendar-header-label")?.textContent?.trim() ?? "";
+}
+
+function label() {
+    return document.querySelector<HTMLButtonElement>(".calendar-header-label");
+}
+
+function month(value: string) {
+    return document.querySelector<HTMLElement>(`[data-calendar-month="${value}"]`);
 }
 
 /** The days in the tab order, which has none of a month sliding out. */

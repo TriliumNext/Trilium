@@ -29,11 +29,10 @@
 
     .calendar-header {
         padding: 0 0 4px;
-        justify-content: space-between;
     }
 
-    .date-picker-title {
-        font-weight: 500;
+    .calendar-header-label {
+        font-size: 1em;
     }
 
     .calendar-month {
