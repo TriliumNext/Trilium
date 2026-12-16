@@ -399,6 +399,15 @@ body .calendar-dropdown-widget .calendar-body a.calendar-date-range-end {
     color: var(--calendar-day-selected-color) !important;
 }
 
+body .calendar-dropdown-widget .calendar-time {
+    --picker-column-hover-color: var(--calendar-day-hover-color);
+    --picker-column-hover-background: var(--calendar-day-hover-background);
+    --picker-column-selected-color: var(--calendar-day-selected-color);
+    --picker-column-selected-background: var(--calendar-day-selected-background);
+    --picker-column-border-radius: 6px;
+    font-size: 108%;
+}
+
 /*
  * QUICK SEARCH BOX
  */

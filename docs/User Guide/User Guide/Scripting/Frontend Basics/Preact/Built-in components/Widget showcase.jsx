@@ -155,6 +155,7 @@ function FormElements() {
 
 function DateElements() {
     const [ date, setDate ] = useState();
+    const [ time, setTime ] = useState("09:00");
     const [ rangeMode, setRangeMode ] = useState("rangeStart");
     const [ startDate, setStartDate ] = useState();
     const [ endDate, setEndDate ] = useState();
@@ -189,6 +190,12 @@ function DateElements() {
                     <MonthCalendar
                         mode={rangeMode} startDate={startDate} endDate={endDate}
                         onDateClicked={onRangeDateClicked}
+                    />
+                </FormGroup>
+                <FormGroup name="date-time" label={`Date and time: ${date ?? "no date"} ${time}`}>
+                    <MonthCalendar
+                        hasTime activeDate={date} onDateClicked={setDate}
+                        time={time} onTimeChanged={setTime}
                     />
                 </FormGroup>
             </div>

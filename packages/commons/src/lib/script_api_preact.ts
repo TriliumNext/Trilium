@@ -404,6 +404,26 @@ interface MonthCalendarProps {
      * months to the years. On by default.
      */
     hasHeader?: boolean;
+    /** Whether the days view has a column of week numbers. On by default. */
+    hasWeekNumbers?: boolean;
+    /**
+     * Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM on a
+     * 12-hour clock. The mouse wheel, a swipe, a click on a value and the arrows at the ends of a
+     * column move its values, and Up, Down, Page Up, Page Down, Home and End on a focused column.
+     */
+    hasTime?: boolean;
+    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    time?: string;
+    /**
+     * Receives the time that a column moved to, as `HH:mm`. The columns show it until `time`
+     * changes.
+     */
+    onTimeChanged?(time: string): void;
+    /**
+     * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
+     * formatting locale set in the options.
+     */
+    is24HourClock?: boolean;
 }
 /**
  * The calendar of the calendar launcher, with week numbers and the days of the adjacent months,
@@ -411,7 +431,8 @@ interface MonthCalendarProps {
  * FullCalendar view, use `Calendar`. The arrow keys, Page Up, Page Down, Home and End move the
  * focus between the days, and Enter clicks the focused one. On a touch screen, a swipe sideways
  * moves to the month before or after. The `months` and `years` views take the same keys, and in
- * the months view a swipe or the mouse wheel moves to the year before or after.
+ * the months view a swipe or the mouse wheel moves to the year before or after. With `hasTime`,
+ * it also picks a time.
  */
 export declare const MonthCalendar: FunctionComponent<MonthCalendarProps>;
 

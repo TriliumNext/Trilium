@@ -910,6 +910,90 @@ describe("zooming between views", () => {
     });
 });
 
+describe("time", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+        options.set("formattingLocale", "");
+    });
+
+    it("picks the hour, the minute and AM or PM in columns beside the days", () => {
+        const onTimeChanged = vi.fn();
+        const props = {
+            month: "2026-10", markDayNotes: false, hasTime: true, time: "14:05", onTimeChanged
+        };
+        renderCalendar(props);
+        expect(host.querySelector(".calendar-dropdown-widget")?.classList
+            .contains("calendar-has-time")).toBe(true);
+        expect(host.querySelector(".calendar-with-time > .calendar-date-part .calendar-header"))
+            .not.toBeNull();
+        expect(host.querySelector(".calendar-with-time > .calendar-time")
+            ?.getAttribute("aria-label")).toBe("calendar.dates.time");
+        expect(timeColumns()).toEqual([
+            [ "calendar.time_picker.hour", "2" ],
+            [ "calendar.time_picker.minute", "05" ],
+            [ "calendar.time_picker.period", "PM" ]
+        ]);
+        expect(timeLabels("hours")).toEqual([
+            "12", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"
+        ]);
+        expect(timeLabels("minutes").slice(0, 3)).toEqual([ "00", "01", "02" ]);
+        // A colon separates the hours from the minutes, and the column of AM and PM has no arrows.
+        const separator = host.querySelector(".calendar-time-hours + .calendar-time-separator");
+        expect([ separator?.textContent, separator?.getAttribute("aria-hidden") ])
+            .toEqual([ ":", "true" ]);
+        expect(separator?.nextElementSibling?.classList.contains("calendar-time-minutes"))
+            .toBe(true);
+        expect([ "hours", "minutes", "period" ].map((column) => host.querySelectorAll(
+            `.calendar-time-${column} .picker-column-arrow`).length)).toEqual([ 2, 2, 0 ]);
+
+        act(() => timeRow("hours", 4)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("16:05");
+        act(() => timeRow("period", 0)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("04:05");
+        // 12 AM is midnight, and 12 PM is noon.
+        act(() => timeRow("hours", 0)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("00:05");
+        act(() => timeRow("minutes", 59)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("00:59");
+        act(() => timeRow("period", 1)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("12:59");
+
+        // The columns show the time picked until `time` changes.
+        expect(timeColumns().map(([ , value ]) => value)).toEqual([ "12", "59", "PM" ]);
+        renderCalendar({ ...props, time: "09:30" });
+        expect(timeColumns().map(([ , value ]) => value)).toEqual([ "9", "30", "AM" ]);
+        expect(onTimeChanged).toHaveBeenCalledTimes(5);
+    });
+
+    it("runs the hours from 00 to 23 on a 24-hour clock, by default the locale's clock", () => {
+        const onTimeChanged = vi.fn();
+        const props = { month: "2026-10", markDayNotes: false, hasTime: true, onTimeChanged };
+        renderCalendar({ ...props, time: "14:05", is24HourClock: true });
+        expect(timeColumns()).toEqual([
+            [ "calendar.time_picker.hour", "14" ],
+            [ "calendar.time_picker.minute", "05" ]
+        ]);
+        expect(timeLabels("hours")).toHaveLength(24);
+        act(() => timeRow("hours", 23)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("23:05");
+
+        // A time that does not read is midnight.
+        options.set("formattingLocale", "de");
+        renderCalendar({ ...props, time: "25:00" });
+        expect(timeColumns().map(([ , value ]) => value)).toEqual([ "00", "00" ]);
+        renderCalendar({ ...props, time: "14:05", is24HourClock: false });
+        expect(timeColumns().map(([ , value ]) => value)).toEqual([ "2", "05", "PM" ]);
+
+        renderCalendar({ month: "2026-10", markDayNotes: false });
+        expect(host.querySelector(".calendar-time, .calendar-with-time, .calendar-has-time"))
+            .toBeNull();
+    });
+});
+
 describe("findDay", () => {
     it("finds the day that can take the focus, not one in a month sliding out", () => {
         const root = document.createElement("div");
@@ -1222,4 +1306,27 @@ function settle<T>(frames: ReturnType<typeof fakeFrames>, read: () => T) {
         steps.push(read());
     }
     return steps;
+}
+
+type TimeColumn = "hours" | "minutes" | "period";
+
+/** The columns of the time, each as its name and the value it shows. */
+function timeColumns() {
+    return [ ...host.querySelectorAll(".calendar-time .picker-column") ].map((column) => [
+        column.getAttribute("aria-label"), column.getAttribute("aria-valuetext")
+    ]);
+}
+
+/** The labels of the values of a time column, once each. */
+function timeLabels(column: TimeColumn) {
+    return [ ...host.querySelectorAll(`.calendar-time-${column} [data-picker-offset]`) ]
+        .filter((row) => Number(row.getAttribute("data-picker-offset")) >= 0)
+        .map((row) => row.textContent)
+        .filter((label, index, labels) => labels.indexOf(label) === index);
+}
+
+/** The row of `value` in a time column, where a click moves it to the center. */
+function timeRow(column: TimeColumn, value: number) {
+    return host.querySelector<HTMLElement>(
+        `.calendar-time-${column} [data-picker-offset="${value}"]`);
 }

@@ -15,6 +15,7 @@ import { useTriliumOptionInt } from "../react/hooks/options";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
+import CalendarTime from "./CalendarTime";
 import {
     type DateLimits, findCell, isModified, isOutsideLimits, MonthsView, scrollYearsPage,
     useCapturedKeys, YearsView
@@ -117,12 +118,24 @@ export interface CalendarArgs {
     hasHeader?: boolean;
     /** Whether the days view has a column of week numbers. On by default. */
     hasWeekNumbers?: boolean;
+    /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
+    hasTime?: boolean;
+    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    time?: string;
+    /** Receives the time that a column moved to, as `HH:mm`. */
+    onTimeChanged?(time: string): void;
+    /**
+     * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
+     * formatting locale.
+     */
+    is24HourClock?: boolean;
 }
 
 /**
  * A calendar with three views: the days of a month, the months of its year, and the years. Every
  * view fills the area of the days, so the calendar keeps its size. A switch to a higher view zooms
  * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
+ * With `hasTime`, columns to pick a time are shown beside the views.
  */
 export default function Calendar(args: CalendarArgs) {
     const month = args.date.startOf("month");
@@ -169,7 +182,7 @@ export default function Calendar(args: CalendarArgs) {
         showView(view === "days" ? "months" : "years");
     }
 
-    return (
+    const dateViews = (
         <>
             {args.hasHeader && (
                 <CalendarHeader
@@ -204,6 +217,17 @@ export default function Calendar(args: CalendarArgs) {
             </div>
         </>
     );
+    if (!args.hasTime) return dateViews;
+
+    return (
+        <div className="calendar-with-time">
+            <div className="calendar-date-part">{dateViews}</div>
+            <CalendarTime
+                time={args.time} onTimeChanged={args.onTimeChanged}
+                is24HourClock={args.is24HourClock}
+            />
+        </div>
+    );
 }
 
 export interface MonthCalendarProps {
@@ -237,6 +261,20 @@ export interface MonthCalendarProps {
     hasHeader?: boolean;
     /** Whether the days view has a column of week numbers. On by default. */
     hasWeekNumbers?: boolean;
+    /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
+    hasTime?: boolean;
+    /** The time picked in the columns, as `HH:mm`. Midnight by default. */
+    time?: string;
+    /**
+     * Receives the time that a column moved to, as `HH:mm`. The columns show it until `time`
+     * changes.
+     */
+    onTimeChanged?(time: string): void;
+    /**
+     * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
+     * formatting locale.
+     */
+    is24HourClock?: boolean;
 }
 
 /**
@@ -245,7 +283,8 @@ export interface MonthCalendarProps {
  */
 export function MonthCalendar({
     month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
-    view, onViewChanged, hasHeader = true, hasWeekNumbers = true
+    view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, onTimeChanged,
+    is24HourClock
 }: MonthCalendarProps) {
     const givenMonth = useMemo(() => {
         const date = dayjs(month);
@@ -258,11 +297,18 @@ export function MonthCalendar({
     const gridKey = markDayNotes === false ? "unmarked" : "marked";
 
     return (
-        <div className="calendar-dropdown-widget no-link-navigation">
+        <div
+            className={clsx("calendar-dropdown-widget", "no-link-navigation",
+                hasTime && "calendar-has-time")}
+        >
             <Calendar
                 key={gridKey}
                 hasHeader={hasHeader}
                 hasWeekNumbers={hasWeekNumbers}
+                hasTime={hasTime}
+                time={time}
+                onTimeChanged={onTimeChanged}
+                is24HourClock={is24HourClock}
                 date={shownMonth}
                 todaysDate={dayjs()}
                 activeDate={parseDay(activeDate)}

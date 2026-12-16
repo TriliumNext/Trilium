@@ -1255,6 +1255,11 @@
       "october": "Oct",
       "november": "Nov",
       "december": "Dec"
+    },
+    "time_picker": {
+      "hour": "Hour",
+      "minute": "Minute",
+      "period": "AM or PM"
     }
   },
   "close_pane_button": {

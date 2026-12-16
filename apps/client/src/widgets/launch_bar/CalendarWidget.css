@@ -260,4 +260,32 @@
         justify-content: center;
         max-width: none;
     }
+
+    &.calendar-has-time {
+        width: fit-content;
+        max-width: 100%;
+    }
+
+    .calendar-with-time {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 1rem 2.5rem;
+    }
+
+    .calendar-date-part {
+        flex: 0 1 400px;
+        min-width: 0;
+    }
+
+    .calendar-time {
+        --picker-column-border-radius: 0;
+        display: flex;
+        gap: 0.25rem;
+        font-size: 120%;
+    }
+
+    .calendar-time-separator {
+        align-self: center;
+    }
 }
