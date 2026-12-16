@@ -235,7 +235,7 @@ export default function PickerColumn({
     }
 
     function onPointerEnd(e: PointerEvent) {
-        endHold();
+        if (motionRef.current.hold?.pointerId === e.pointerId) endHold();
         const drag = dragRef.current;
         if (!drag || e.pointerId !== drag.pointerId) return;
 
@@ -273,7 +273,7 @@ export default function PickerColumn({
         e.stopPropagation();
         isClickDroppedRef.current = false;
         moveTo(getHeading() + direction);
-        motionRef.current.hold = { direction, elapsed: 0 };
+        motionRef.current.hold = { direction, elapsed: 0, pointerId: e.pointerId };
         run();
     }
 
@@ -373,6 +373,8 @@ interface Glide {
 interface Hold {
     direction: 1 | -1;
     elapsed: number;
+    /** The pointer that holds the arrow. */
+    pointerId: number;
 }
 
 /** A finger on the values. */

@@ -338,6 +338,16 @@ describe("PickerColumn", () => {
             expect(onChange.mock.calls).toEqual([ [ 5 ] ]);
             expect(position()).toBe(5);
         });
+
+        it("run on while another pointer lifts, and stop when their own pointer lifts", () => {
+            const onChange = renderColumn({ value: 4 });
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            send("pointerup", 120, 20, { pointerId: 3, isPrimary: false });
+            send("pointercancel", 120, 20, { pointerId: 4, isPrimary: false });
+            for (let time = 0; time <= 336; time += 16) frames.step();
+            send("pointerup", 120, 340);
+            expect(onChange.mock.calls).toEqual([ [ 5 ], [ 6 ] ]);
+        });
     });
 
     it("moves to a new `value` unreported, and shows its own value until `value` changes", () => {
