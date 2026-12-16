@@ -62,9 +62,12 @@ Form controls:
 - `FormSelect` — dropdown/combobox taking an object array as data. `FormDropdownList` for a list of items with icons; `FormAutocomplete` / `NoteAutocomplete` for typeahead (the latter searches notes).
 - `FormCheckbox`, `FormToggle`, `FormRadioGroup` / `FormInlineRadioGroup` — boolean and exclusive choices. `SegmentedChoice` is a row of buttons acting as one exclusive choice (use where a dropdown would hide the alternatives).
 - `Slider` — range slider with label.
+- `PreviewSlider` — a `Slider` with a preview of its value above it and the value beside it (`renderPreview(value)`, `formatValue`). The preview follows a drag and `onChange` runs once on release, so an option is written once. Inside a menu, wrap it in `FormListCustomItem`; a click on it leaves the menu open.
 - `ColorPicker` — preset swatches plus the browser's native `<input type="color">`; value is a CSS color string, `onChange(null)` clears. It is a controlled, flat swatch row: wrap it in a `DropdownPanel` for a popover or use it inline; don't hand-roll a palette. `NoteColorPicker` is the note-bound variant that reads/writes the note's `color` label.
 - `IconPicker` — boxicons picker.
+- `TilePicker` — a grid of tiles, each a preview above a label, picking one value (`tiles`, `value`, `onChange`, `columns`). Use it for a choice the user recognizes by sight, such as the papers of a handwriting note; inside a menu, wrap it in `FormListCustomItem`, and it keeps Up and Down between its rows and hands them to the menu at its edges.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
+- `FieldCaption` (in `FormGroup.tsx`) — a caption above one field of a group whose label does not name it, such as the second field of a pair, with the look of that label; it names the field through `htmlFor`.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 
 Buttons and links:
@@ -98,7 +101,9 @@ Display and layout:
 - `Badge` — colored pill/label with optional icon, tooltip and `onClick` (counts, status flags). Set its color through the `--color` CSS variable on a wrapper class, not inline styles; pass `outline` for a colored-border/transparent-fill variant. `BadgeWithDropdown` pairs a badge with a dropdown menu. Don't hand-roll pill/badge markup.
 - `Chip` — one entry of a set, with a remove button. `NoteChips` — a set of notes as chips (icon and title, linking to the note), the first five then "+N more" revealing a page of 100 at a time; read-only unless given `onRemove`. Use it wherever a dialog shows "these notes" (the bulk actions and delete dialogs do) rather than a list of `NoteLink`s.
 - `Alert`, `InfoBar`, `Admonition`, `ContentErrorMessage`, `RenderErrorCard` — inline notices and error surfaces of increasing weight.
+- `StickyAdmonition` (in `Admonition.tsx`): an admonition for a message that must stay in view in a scrolling modal, such as the outcome of a save. As the first child of the modal body, it covers the body's padding and stays at the top while the body scrolls. The mail server check of the email channel dialog (`CheckResult` in `EmailDialog.tsx`) is the worked example.
 - `Card` — a titled group of sections (filter-aware under `FilterProvider`). **Anything that scrolls inside a card** (a list, a set of chips, a log, a table with a `max-height`) goes in a `CardSection noPadding`, with the card's padding moved onto the scrolling element itself: `padding: var(--card-padding-block) var(--card-padding-inline)`. In a padded section the scroller stops short of the card's border, so scrolled content is cut off along an inset edge with an empty strip of padding between the cut and the border. `NoteChips` (`.tn-card-section.tn-no-padding > .note-chips`) is the worked example. `Collapsible` — animated, theme-styled expandable section with self-managed `initiallyExpanded`; `ExternallyControlledCollapsible` is the controlled variant (caller owns `expanded`/`setExpanded`).
+- `ExpandableCardSection` — a row of a card that shows its child sections, nested a level deeper, only while expanded. It starts collapsed and is a button for the keyboard; use it for options that are rarely changed (the reminder form's _More options_).
 - `TabStrip` — a row of icon-only tabs named by tooltips, heading a panel divided into groups.
 - `Modal`, `WizardModal` — dialogs; `Popover` — a card anchored beside something, with an arrow pointing at it, as the calendar's event card (portaled to the body and placed by `placeFloating()`, so no scroll container clips it).
 - `LoadingSpinner`, `LazyComponent`, `Icon`, `NoteList`, `SiblingNavigator`, `ImageViewer`, `CodeBlock`, `charts/DonutChart`, `charts/Treemap`.
@@ -124,6 +129,13 @@ Both kinds of dropdown share a toggle and open in a `Popup` portaled onto `<body
 - **`DropdownPanel`** opens anything else: a picker, a form, a list of links, help text. Its fields keep their keys; Up and Down only move between `.dropdown-item`s. Its blur, like a menu's, is on its `::before`, so its own frame must never scroll: for content that can outgrow the screen, pass **`scrollable`**, which caps the panel to the room it has and scrolls the content inside it.
 
 A wrong pick fails quietly: a form in a `Dropdown` loses Up, Down, Tab and Escape to the menu, and a list of rows in a `DropdownPanel` gets none of the menu's keys. On a phone, pass `mobileBottomSheet` to open either as a sheet from the bottom of the screen over a dimmed page.
+
+**A menu can still hold a control**, in a `FormListCustomItem` row, so a picker that belongs among menu items does not need a panel of its own:
+
+- The menu's arrow keys enter the row at the element its content marks with `tabindex="0"`. While focus is inside, the menu keeps only Up, Down, Escape and Tab; Left, Right, Home and End reach the control, and the control takes any of the four back by listing it in `data-menu-keys` on itself or an ancestor.
+- A click on something that acts (a button, an input, an element with a `role` or a `tabindex`) closes the menu. A control that must stay open while it is used stops the click from bubbling.
+- Ready-made ones: `ColorPicker` (a row of swatches), **`TilePicker`** (a grid of previews with a label each, such as the layouts and papers of a handwriting note; Up and Down move between its rows and hand back to the menu at its first and last row, and a pick closes the menu), **`PreviewSlider`** (a slider under a live preview, saved on release; the menu stays open while it is dragged) and the `DatePicker` grid.
+- When such a control is all a submenu held, put it in the menu itself under a `FormListHeader` instead, as the ⋮ menu of handwriting notes does for Layout, Paper and Pressure sensitivity; the menu scrolls in `.tn-menu-scroll` when it outgrows the screen.
 
 Rules for both:
 

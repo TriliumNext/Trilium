@@ -26,6 +26,7 @@ import {
 } from "@ckeditor/ckeditor5-icons";
 import bxBookmark from "boxicons/svg/regular/bx-bookmark.svg?raw";
 import bxBulb from "boxicons/svg/regular/bx-bulb.svg?raw";
+import bxChalkboard from "boxicons/svg/regular/bx-chalkboard.svg?raw";
 import bxCommentError from "boxicons/svg/regular/bx-comment-error.svg?raw";
 import bxError from "boxicons/svg/regular/bx-error.svg?raw";
 import bxErrorCircle from "boxicons/svg/regular/bx-error-circle.svg?raw";
@@ -34,7 +35,6 @@ import bxHash from "boxicons/svg/regular/bx-hash.svg?raw";
 import bxInfoCircle from "boxicons/svg/regular/bx-info-circle.svg?raw";
 import bxMoviePlay from "boxicons/svg/regular/bx-movie-play.svg?raw";
 import bxNetworkChart from "boxicons/svg/regular/bx-network-chart.svg?raw";
-import bxPen from "boxicons/svg/regular/bx-pen.svg?raw";
 import bxSticker from "boxicons/svg/regular/bx-sticker.svg?raw";
 import bxSubdirectoryRight from "boxicons/svg/regular/bx-subdirectory-right.svg?raw";
 import {
@@ -431,7 +431,7 @@ export function buildTriliumSlashCommands(editor: Editor): SlashCommandDefinitio
             title: t("Drawing canvas"),
             description: t("Insert a canvas to draw on."),
             aliases: [ "excalidraw", "sketch", "whiteboard" ],
-            icon: bxPen,
+            icon: bxChalkboard,
             willInsert: true,
             commandName: "fileUpload",
             isEnabled: canEmbedFiles,
@@ -535,6 +535,7 @@ export function buildTriliumSlashCommands(editor: Editor): SlashCommandDefinitio
             aliases: [ "latex", "equation" ],
             icon: mathIcon,
             willInsert: true,
+            commandName: "math",
             execute: (target: Editor) => target.plugins.get(MathUI)._showUI()
         },
         {
@@ -592,6 +593,7 @@ export function buildTriliumSlashCommands(editor: Editor): SlashCommandDefinitio
             aliases: [ "bookmark" ],
             icon: bxBookmark,
             willInsert: true,
+            isEnabled: (target: Editor) => target.plugins.has(BookmarkUI),
             execute: (target: Editor) => {
                 // Defer to the next event loop tick so the slash command fully finishes its
                 // DOM/selection cleanup; _showFormView needs the view and mapper to be in a settled
@@ -832,6 +834,7 @@ function buildAlignmentSlashCommands(editor: Editor): SlashCommandDefinition[] {
             description: t("Align text to the left"),
             icon: IconAlignLeft,
             willTransform: true,
+            commandName: "alignment",
             execute: (target: Editor) => target.execute("alignment", { value: "left" })
         },
         {
@@ -840,6 +843,7 @@ function buildAlignmentSlashCommands(editor: Editor): SlashCommandDefinition[] {
             description: t("Align text to the center"),
             icon: IconAlignCenter,
             willTransform: true,
+            commandName: "alignment",
             execute: (target: Editor) => target.execute("alignment", { value: "center" })
         },
         {
@@ -848,6 +852,7 @@ function buildAlignmentSlashCommands(editor: Editor): SlashCommandDefinition[] {
             description: t("Align text to the right"),
             icon: IconAlignRight,
             willTransform: true,
+            commandName: "alignment",
             execute: (target: Editor) => target.execute("alignment", { value: "right" })
         },
         {
@@ -856,6 +861,7 @@ function buildAlignmentSlashCommands(editor: Editor): SlashCommandDefinition[] {
             description: t("Justify text alignment"),
             icon: IconAlignJustify,
             willTransform: true,
+            commandName: "alignment",
             execute: (target: Editor) => target.execute("alignment", { value: "justify" })
         }
     ];
@@ -877,6 +883,7 @@ function buildAdmonitionSlashCommands(editor: Editor): SlashCommandDefinition[] 
         description: t("Insert a new admonition"),
         icon: icons[type],
         willWrap: true,
+        commandName: "admonition",
         execute: (target: Editor) => target.execute("admonition", { forceValue: type }),
         aliases: [ "box" ]
     }));

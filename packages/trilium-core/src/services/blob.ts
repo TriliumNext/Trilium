@@ -202,8 +202,12 @@ function decryptTextRepresentation(textRepresentation: string | null | undefined
 
 function calculateContentHash({ blobId, content, textRepresentation }: Pick<BlobRow, "blobId" | "content" | "textRepresentation">) {
     const textRepresentationSegment = textRepresentation ? `|${textRepresentation}` : "";
-    return hash(`${blobId}|${content.toString()}${textRepresentationSegment}`);
+    const text = typeof content === "string" ? content : hashContentDecoder.decode(content);
+    return hash(`${blobId}|${text}${textRepresentationSegment}`);
 }
+
+/** Decodes byte content as Node's `Buffer.toString()` does, so hashes computed before still match. */
+const hashContentDecoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
 /**
  * Whether a stored blob is a sync stub: empty content under a `blobId` that is not the hash of empty

@@ -41,6 +41,10 @@ class SearchContext {
     fulltextQuery: string;
     dbLoadNeeded: boolean;
     error: string | null;
+    /** The errors reported so far; `error` keeps the first of them. */
+    errorCount: number;
+    /** The clauses read so far after which any error refuses their query, as `note.reminder`. */
+    strictClauseCount: number;
     /**
      * Per-note content match quality recorded during expression evaluation and
      * consumed by scoring. Bounded memory: one small record per matched note.
@@ -88,6 +92,8 @@ class SearchContext {
         // and some extra data needs to be loaded before executing
         this.dbLoadNeeded = false;
         this.error = null;
+        this.errorCount = 0;
+        this.strictClauseCount = 0;
         this.contentMatches = new Map();
     }
 
@@ -122,6 +128,7 @@ class SearchContext {
     }
 
     addError(error: string) {
+        this.errorCount++;
         // we record only the first error, subsequent ones are usually a consequence of the first
         if (!this.error) {
             this.error = error;

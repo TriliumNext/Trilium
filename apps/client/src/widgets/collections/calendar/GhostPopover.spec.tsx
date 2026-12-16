@@ -2,7 +2,9 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type FNote from "../../../entities/fnote";
 import { type NoteTypeOption } from "../../../services/note_types";
+import { buildNote } from "../../../test/easy-froca";
 import { type TemplateChoice } from "../../react/TemplateDropdown";
 import GhostPopover from "./GhostPopover";
 import { EventDraft } from "./selection";
@@ -32,16 +34,21 @@ describe("GhostPopover", () => {
         id: "type:text:text/html", title: "Text", icon: "bx bx-note", group: "type",
         options: { type: "text", mime: "text/html" }
     };
+    const calendar = buildNote({ title: "Calendar" });
 
     function mount(
         onCommit: (title: string) => Promise<void> | void,
-        templates: TemplateChoice = { offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }
+        templates: TemplateChoice = {
+            offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {}
+        },
+        parentNote: FNote = calendar
     ) {
         act(() => render(
             <GhostPopover
                 draft={draft}
                 anchor={{ x: 10, y: 10 }}
                 container={container}
+                parentNote={parentNote}
                 templates={templates}
                 onCommit={onCommit}
                 onCancel={() => {}}
@@ -95,7 +102,7 @@ describe("GhostPopover", () => {
         // And a second try really does ask again.
         await act(async () => { createButton()?.click(); });
         expect(onCommit).toHaveBeenCalledTimes(2);
-        expect(onCommit).toHaveBeenLastCalledWith("Fair", draft, TEXT);
+        expect(onCommit).toHaveBeenLastCalledWith("Fair", draft, TEXT, null);
     });
 
     it("focuses the title field once the popover is shown", async () => {
@@ -123,6 +130,7 @@ describe("GhostPopover", () => {
                 draft={draft}
                 anchor={{ x: 10, y: 10 }}
                 container={container}
+                parentNote={calendar}
                 templates={{ offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }}
                 onCommit={vi.fn()}
                 onCancel={onCancel}
@@ -153,7 +161,7 @@ describe("GhostPopover", () => {
         await act(async () => { createButton()?.click(); });
 
         // Committing blank is meaningful: the note is then named by the calendar's #titleTemplate.
-        expect(onCommit).toHaveBeenCalledWith("", draft, TEXT);
+        expect(onCommit).toHaveBeenCalledWith("", draft, TEXT, null);
     });
 
     it("names the template the event is made from, and makes it from the one shown at the commit", async () => {
@@ -179,7 +187,7 @@ describe("GhostPopover", () => {
         expect(fieldName()).toBe("Canvas");
 
         await act(async () => { createButton()?.click(); });
-        expect(onCommit).toHaveBeenCalledWith("", draft, canvas);
+        expect(onCommit).toHaveBeenCalledWith("", draft, canvas, null);
     });
 
     it("lets a whole-day draft be given hours before it is created", async () => {
@@ -210,7 +218,7 @@ describe("GhostPopover", () => {
 
         expect(onCommit).toHaveBeenCalledWith("", {
             startDate: "2026-06-05", startTime: "14:00", endTime: "15:30"
-        }, TEXT);
+        }, TEXT, null);
     });
 
     it("lets the days of a draft be changed before it is created", async () => {
@@ -222,7 +230,7 @@ describe("GhostPopover", () => {
         await act(async () => { createButton()?.click(); });
 
         expect(onCommit).toHaveBeenCalledWith(
-            "", { startDate: "2026-06-08", endDate: "2026-06-10" }, TEXT);
+            "", { startDate: "2026-06-08", endDate: "2026-06-10" }, TEXT, null);
     });
 
     it("leaves the end date empty for a slot within a single day", () => {
@@ -232,6 +240,7 @@ describe("GhostPopover", () => {
                 draft={{ startDate: "2026-06-05", endDate: "2026-06-05", startTime: "09:00", endTime: "09:30" }}
                 anchor={null}
                 container={container}
+                parentNote={calendar}
                 templates={{ offered: [ TEXT ], current: TEXT, onSelect() {}, onMore() {} }}
                 onCommit={vi.fn()}
                 onCancel={() => {}}
@@ -253,6 +262,53 @@ describe("GhostPopover", () => {
         expect(document.activeElement).toBe(document.querySelector(".calendar-event-add-time"));
         await act(async () => { createButton()?.click(); });
         expect(onCommit).toHaveBeenCalledWith(
-            "", { startDate: "2026-06-05", startTime: null, endTime: null }, TEXT);
+            "", { startDate: "2026-06-05", startTime: null, endTime: null }, TEXT, null);
     });
+
+    it("shows the reminder that the calendar gives, and hands over the reminder once it changes",
+        async () => {
+            const birthdays = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
+            const onCommit = vi.fn().mockResolvedValue(undefined);
+            mount(onCommit, undefined, birthdays);
+
+            // A row of the form, between the time and the template.
+            const reminders = document.querySelector<HTMLElement>(
+                ".calendar-ghost-when .calendar-event-reminder-row");
+            const [ before, after ] = [
+                reminders?.previousElementSibling, reminders?.nextElementSibling
+            ];
+            expect(before?.querySelector(".bx-time-five")).not.toBeNull();
+            expect(after?.querySelector(".template-dropdown")).not.toBeNull();
+            const toggles = () => [ ...document.querySelectorAll<HTMLInputElement>(
+                ".calendar-event-reminder input.switch-toggle") ];
+            expect(toggles().map(({ checked, disabled }) => [ checked, disabled ]))
+                .toEqual([ [ true, false ], [ false, true ] ]);
+            // Hours give the event an end, which can remind too.
+            act(() => {
+                document.querySelector<HTMLButtonElement>(".calendar-event-add-time")?.click();
+            });
+            expect(toggles()[1]?.disabled).toBe(false);
+
+            act(() => { toggles()[0]?.dispatchEvent(new Event("input", { bubbles: true })); });
+            await act(async () => { createButton()?.click(); });
+            expect(onCommit.mock.calls[0]?.[3]).toEqual({
+                start: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+                end: { isOn: false, leadTime: { days: 0, minutes: 0 } },
+                priority: "medium",
+                tracksOngoingProgress: false,
+                asksForReschedule: false
+            });
+
+            // The reminder can come from the template too.
+            act(() => render(null, container));
+            const exam = buildNote({ title: "Exam", "#template": "", "#reminder": "" });
+            const examOption: NoteTypeOption = {
+                ...TEXT, id: `template:${exam.noteId}`, title: "Exam",
+                options: { type: "text", templateNoteId: exam.noteId }
+            };
+            mount(vi.fn(), {
+                offered: [ examOption ], current: examOption, onSelect() {}, onMore() {}
+            });
+            expect(toggles()[0]?.checked).toBe(true);
+        });
 });

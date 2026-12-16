@@ -45,6 +45,11 @@ export function buildSystemPrompt(messages: LlmMessage[], config: LlmProviderCon
             ].join("\n")
         );
         parts.push(
+            `Before you create, remove, snooze or dismiss a reminder, call load_skill with name `
+            + `"reminders": it explains how a reminder differs from a calendar event, and how to `
+            + `get today's date.`
+        );
+        parts.push(
             `When referring to notes in your responses, use the wiki-link format [[noteId]] to create clickable internal links. Use the note ID (not the title) from tool results. The link will automatically display the note's title and icon, so don't repeat the title in your text. For example: "You can find more details in [[ZjSfLhzlqNY6]]" instead of "You can find more details in the Meeting Notes note ([[ZjSfLhzlqNY6]])".`
         );
         parts.push(

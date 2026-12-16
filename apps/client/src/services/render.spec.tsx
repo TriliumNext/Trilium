@@ -334,6 +334,48 @@ describe("render", () => {
         expect(renderAtElementMock).not.toHaveBeenCalled();
     });
 
+    it("stops before running a bundle that arrives after the abort, and reports nothing", async () => {
+        const target = buildNote({ title: "Target10" });
+        const note = buildNote({ title: "Host10", "~renderNote": target.noteId });
+        const controller = new AbortController();
+        controller.abort();
+        const onError = vi.fn();
+
+        const $el = $("<div>");
+        expect(await render(note, $el, onError, { signal: controller.signal })).toBeUndefined();
+        expect(executeMock).not.toHaveBeenCalled();
+        expect($el.children()).toHaveLength(0);
+
+        // An error after the abort is swallowed too, as is one with no handler to report it to.
+        server.postWithSilentInternalServerError = vi.fn(async () => {
+            throw new Error("bundle failed");
+        }) as typeof server.postWithSilentInternalServerError;
+        await render(note, $el, onError, { signal: controller.signal });
+        await expect(render(note, $el)).resolves.toBeUndefined();
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    it("reports a failure of the JSX mount against the root script note", async () => {
+        const target = buildNote({ title: "Target11", type: "code" });
+        const note = buildNote({ title: "Host11", "~renderNote": target.noteId });
+        server.postWithSilentInternalServerError = vi.fn(async () => ({
+            script: "",
+            html: "",
+            noteId: "jsxRoot11",
+            allNoteIds: []
+        })) as typeof server.postWithSilentInternalServerError;
+        const failure = new Error("lookup failed");
+        const getNote = vi.spyOn(froca, "getNote").mockRejectedValueOnce(failure);
+        const onError = vi.fn();
+
+        const $el = $("<div class='component'>");
+        await render(note, $el, onError);
+        await waitForPendingRenders($el[0]);
+
+        expect(onError).toHaveBeenCalledWith(failure, "jsxRoot11");
+        getNote.mockRestore();
+    });
+
     it("holds waitForPendingRenders until the script and its JSX mount have settled", async () => {
         const target = buildNote({ title: "Target8", type: "code" });
         const jsxNote = buildNote({ id: "jsxRoot8", title: "JSX root" });

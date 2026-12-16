@@ -1,9 +1,24 @@
-import { DateSelectInfo, EventApi } from "fullcalendar";
+import {
+    EVENT_LABELS,
+    type EventLabelReaders,
+    readEventLabels,
+    RECURRENCE_EXCEPTION_LABEL
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import {
+    createLabelReader,
+    createWalkPass,
+    walkAttributes,
+    type WalkPass
+} from "@triliumnext/commons/src/lib/reminders/label_order.js";
+import { parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { CalendarApi, DateSelectInfo, EventApi } from "fullcalendar";
 
+import type FAttribute from "../../../entities/fattribute";
 import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
+import { getEndLeadLimit, toWalkNote } from "../reminder_model";
 
 export function parseStartEndDateFromEvent(e: DateSelectInfo | EventApi) {
     const startDate = formatDateToLocalISO(e.start);
@@ -113,11 +128,28 @@ export function isBranchChangeAffecting(branchRows: BranchRow[], rootNoteId: str
         parentNoteId === rootNoteId || (!!parentNoteId && drawnNoteIds.has(parentNoteId)));
 }
 
-/** The labels the calendar draws an event by, each of which a note may rename for itself via the
- *  matching `#calendar:` label (see {@link getCustomisableLabel}). */
-export type EventLabelName = "startDate" | "endDate" | "startTime" | "endTime" | "recurrence";
+/**
+ * Gives the events of the notes in `noteIds` their note's current title.
+ *
+ * Reads the events through `getEvents()`, not `getEventById()`: for a recurring event the latter
+ * returns an `EventApi` without an instance, on which `setProp()` changes nothing. Setting the
+ * title of one occurrence changes the event definition that all occurrences share.
+ */
+export function updateEventTitles(calendar: CalendarApi, noteIds: Set<string>) {
+    const updatedNoteIds = new Set<string>();
+    for (const event of calendar.getEvents()) {
+        const noteId = event.id;
+        if (!noteIds.has(noteId) || updatedNoteIds.has(noteId)) continue;
+        updatedNoteIds.add(noteId);
 
-export const EVENT_LABELS: EventLabelName[] = [ "startDate", "endDate", "startTime", "endTime", "recurrence" ];
+        // `setProp()` fires `eventChange`, which saves the event's dates again, so an unchanged
+        // title is left alone.
+        const note = froca.getNoteFromCache(noteId);
+        if (note && event.title !== note.title) {
+            event.setProp("title", note.title);
+        }
+    }
+}
 
 /**
  * The label names the calendar draws events by: the stock ones, and the custom names `note` sets
@@ -131,25 +163,45 @@ export function drawnEventLabels(note: FNote): string[] {
 }
 
 /**
- * Allows the user to customize the attribute from which to obtain a particular value. For example, if `customLabelNameAttribute` is `calendar:startDate`
- * and `defaultLabelName` is `startDate` and the note at hand has `#calendar:startDate=myStartDate #myStartDate=2025-02-26` then the value returned will
- * be `2025-02-26`. If there is no custom attribute value, then the value of the default attribute is returned instead (e.g. `#startDate`).
- *
- * @param note the note from which to read the values.
- * @param defaultLabelName the name of the label in case a custom value is not found.
- * @param customLabelNameAttribute the name of the label to look for a custom value.
- * @returns the value of either the custom label or the default label.
+ * The dates whose occurrence the note's recurrence skips, from its own and inherited
+ * `#recurrenceException` labels: sorted, without repeats, and without values that are not an
+ * existing `YYYY-MM-DD` date, which `withExceptions()` of commons ignores too.
  */
-export function getCustomisableLabel(note: FNote, defaultLabelName: string, customLabelNameAttribute: string) {
-    const customAttributeName = note.getLabelValue(customLabelNameAttribute);
-    if (customAttributeName) {
-        const customValue = note.getLabelValue(customAttributeName);
-        if (customValue) {
-            return customValue;
-        }
+export function readRecurrenceExceptions(note: FNote): string[] {
+    const dates = note.getLabels(RECURRENCE_EXCEPTION_LABEL)
+        .map(({ value }) => value.trim())
+        .filter((value) => parseExistingDate(value) !== null);
+    return [ ...new Set(dates) ].sort();
+}
+
+/**
+ * The readers of the date labels of a note, in the order that the reminder service reads them
+ * (`walkAttributes()` of commons). For a note that the walk does not read, they read Froca.
+ *
+ * @param pass shared by the notes of one build of the events, so that each note is read once.
+ */
+export function getEventLabelReaders(
+    note: FNote, pass: WalkPass<FAttribute> = createWalkPass()
+): EventLabelReaders {
+    const attributes = walkAttributes(toWalkNote(note), pass);
+    if (!attributes) {
+        return {
+            read: (name) => note.getLabelValue(name),
+            readInherited: (name) => note.getAttributes("label", name)
+                .find((label) => label.noteId !== note.noteId)?.value ?? null
+        };
     }
 
-    return note.getLabelValue(defaultLabelName);
+    const inherited = attributes.filter((attribute) => attribute.noteId !== note.noteId);
+    return { read: createLabelReader(attributes), readInherited: createLabelReader(inherited) };
+}
+
+/**
+ * The longest lead time of a notification about the end of `note`, in minutes. `null` for an
+ * event without an end.
+ */
+export function readEndLeadLimit(note: FNote): number | null {
+    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read));
 }
 
 // Bounds for a FullCalendar slot duration / label interval, in seconds.

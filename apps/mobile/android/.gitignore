@@ -21,6 +21,8 @@ out/
 
 # Gradle files
 .gradle/
+# Written by a local build's daemon toolchain resolution.
+gradle/gradle-daemon-jvm.properties
 build/
 
 # Local configuration file (sdk path, etc)

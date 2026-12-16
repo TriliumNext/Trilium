@@ -13,6 +13,9 @@ import toast from "../services/toast";
 // NoteDetail pulls in note_tree, which loads jquery.fancytree at import time and needs a `jQuery`
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
 vi.mock("./note_tree", () => ({ default: class {} }));
+vi.mock("../plugins/plugins", () => ({
+    canDisplayPluginNote: async (mime: string) => mime === "application/x-installed"
+}));
 
 import {
     checkFillsPane, getExtendedWidgetType, NoteDetailWrapper, shouldFocusOnNoteChange,
@@ -45,6 +48,7 @@ describe("getExtendedWidgetType blob-stub routing", () => {
             isProtected: false,
             isTriliumSqlite: () => false,
             isMarkdown: () => false,
+            isHandwriting: () => false,
             isIconPack: () => false,
             getBlob: async () => ({ isStubbed: false }),
             ...overrides
@@ -76,6 +80,15 @@ describe("getExtendedWidgetType blob-stub routing", () => {
         const note = fakeNote({ type: "launcher", getBlob });
         expect(await getExtendedWidgetType(note, fakeContext())).toBe("doc");
         expect(getBlob).not.toHaveBeenCalled();
+    });
+
+    it("routes a plugin note by its MIME type, and what it cannot display to the unsupported screen", async () => {
+        const widgetType = (overrides: Record<string, unknown>) => getExtendedWidgetType(fakeNote(overrides), fakeContext());
+
+        expect(await widgetType({ type: "plugin", mime: "application/x-installed" })).toBe("plugin");
+        expect(await widgetType({ type: "plugin", mime: "application/x-missing" })).toBe("unsupported");
+        expect(await widgetType({ type: "typeOfTheFuture" })).toBe("unsupported");
+        expect(await widgetType({ type: "constructor" })).toBe("unsupported");
     });
 });
 
@@ -261,6 +274,7 @@ describe("useNoteInfo", () => {
             isProtected: false,
             isTriliumSqlite: () => false,
             isMarkdown: () => false,
+            isHandwriting: () => false,
             isIconPack: () => false
         } as unknown as FNote;
         const setContextData = vi.fn();

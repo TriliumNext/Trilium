@@ -1,12 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import ExcelJS from "exceljs";
 import { ZipArchive } from "archiver";
-import { strToU8, zipSync } from "fflate";
+import { gzipSync, strToU8, zipSync } from "fflate";
 import fs from "fs";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 import { PassThrough } from "stream";
 import zip, { removeTriliumTags } from "./zip.js";
+import imageService from "../image.js";
 import becca from "../../becca/becca.js";
 import BNote from "../../becca/entities/bnote.js";
 import noteService from "../notes.js";
@@ -236,6 +237,114 @@ describe("processNoteContent", () => {
         expect(picture.attachmentId).not.toBe("mapPicture1");
         expect(content).toContain(`api/attachments/${picture.attachmentId}/image/photo.png`);
         expect(content).not.toContain("mapPicture1");
+    });
+
+    it("points the images of an imported handwriting note at the attachments as they were recreated", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "handwritingNote1",
+                title: "Exercise",
+                type: "code",
+                mime: "application/vnd.triliumnotes.handwriting+json",
+                dataFileName: "Exercise.json",
+                attachments: [{
+                    attachmentId: "sheetPicture1",
+                    title: "exercise.png",
+                    role: "image",
+                    mime: "image/png",
+                    position: 10,
+                    dataFileName: "Exercise_exercise.png"
+                }, {
+                    attachmentId: "sheetPdf1",
+                    title: "slides.pdf",
+                    role: "file",
+                    mime: "application/pdf",
+                    position: 20,
+                    dataFileName: "Exercise_slides.pdf"
+                }]
+            }]
+        };
+        const sheet = {
+            version: 2, paper: "ruled", layout: "pages",
+            pdfs: [ "api/attachments/sheetPdf1/open" ],
+            sheets: [ [ 1280, 720, 0, 0 ] ],
+            objects: [{ o: "image", id: "i1", url: "api/attachments/sheetPicture1/image/exercise.png", x: 0, y: 0, w: 240, h: 180 }]
+        };
+
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify(metaFile),
+            "Exercise.json": JSON.stringify(sheet),
+            "Exercise_exercise.png": Buffer.from("fake image data"),
+            "Exercise_slides.pdf": Buffer.from("fake pdf data")
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer);
+        const [ picture ] = importedNote.getAttachmentsByRole("image");
+        const content = importedNote.getContent() as string;
+
+        expect(picture.attachmentId).not.toBe("sheetPicture1");
+        expect(content).toContain(`api/attachments/${picture.attachmentId}/image/exercise.png`);
+        expect(content).not.toContain("sheetPicture1");
+        const [ pdf ] = importedNote.getAttachmentsByRole("file");
+        expect(pdf.attachmentId).not.toBe("sheetPdf1");
+        expect(JSON.parse(content).pdfs).toEqual([ `api/attachments/${pdf.attachmentId}/open` ]);
+    });
+
+    it("points the links of an imported handwriting note's text boxes at the notes as they were recreated", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "inkLinks1",
+                title: "Lecture",
+                type: "code",
+                mime: "application/vnd.triliumnotes.handwriting+json",
+                dataFileName: "Lecture.json",
+                dirFileName: "Lecture",
+                attachments: [],
+                children: [{
+                    noteId: "inkTarget1",
+                    title: "Reading",
+                    type: "text",
+                    mime: "text/html",
+                    dataFileName: "Reading.html",
+                    attachments: [{
+                        attachmentId: "inkTargetFile1",
+                        title: "report.pdf",
+                        role: "file",
+                        mime: "application/pdf",
+                        position: 10,
+                        dataFileName: "Reading_report.pdf"
+                    }]
+                }]
+            }]
+        };
+        const html = `<p><a class="reference-link" href="#root/inkLinks1/inkTarget1">Reading</a>`
+            + `<a href="#root/inkTarget1?viewMode=attachments&amp;attachmentId=inkTargetFile1">report</a>`
+            + `<a class="reference-link" href="#root/outsideNote1">Elsewhere</a></p>`;
+        const sheet = { version: 2, paper: "blank", layout: "infinite", objects: [ { id: "s1", w: 3, p: [ 0, 0, 128 ] }, { o: "text", id: "t", x: 0, y: 0, w: 100, html } ] };
+
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify(metaFile),
+            "Lecture.json": JSON.stringify(sheet),
+            "Lecture/Reading.html": "<p>Read me</p>",
+            "Lecture/Reading_report.pdf": Buffer.from("%PDF-1.4")
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-ink-links");
+        const [ target ] = importedNote.getChildNotes();
+        const [ file ] = target.getAttachments();
+        const saved = JSON.parse(importedNote.getContent() as string);
+        const [ box ] = saved.objects.filter(({ o }: { o?: string }) => o === "text");
+
+        expect(target.noteId).not.toBe("inkTarget1");
+        expect(box.html).toBe(`<p><a class="reference-link" href="#root/${importedNote.noteId}/${target.noteId}">Reading</a>`
+            + `<a href="#root/${target.noteId}?viewMode=attachments&amp;attachmentId=${file.attachmentId}">report</a>`
+            + `<a class="reference-link" href="#root/outsideNote1">Elsewhere</a></p>`);
+        // The note is related to the note its text box now links to.
+        expect(importedNote.getRelations("internalLink").map(({ value }) => value)).toContain(target.noteId);
     });
 
     it("points an imported embed at its attachment as it was recreated", async () => {
@@ -618,6 +727,167 @@ describe("processNoteContent", () => {
         });
 
         expect(orderedTitles).toEqual(["a.txt", "b.txt", "c.txt"]);
+    });
+
+    it("imports an RNote entry as a handwriting note with its images, or as a file when the option is off", async () => {
+        const rnote = (strokes: object[]) => Buffer.from(gzipSync(strToU8(JSON.stringify({
+            data: { engine_snapshot: { stroke_components: strokes.map((value) => ({ value })) } }
+        }))));
+        const style = { smooth: { stroke_width: 2, stroke_color: { r: 1, g: 0, b: 0, a: 1 } } };
+        const line = { shapestroke: { shape: { line: { start: [ 0, 0 ], end: [ 10, 0 ] } }, style } };
+        // One opaque white pixel, shown 20 by 10 around (10, 50).
+        const image = {
+            bitmapimage: {
+                image: { data: btoa("\xff\xff\xff\xff"), pixel_width: 1, pixel_height: 1, memory_format: "R8g8b8a8Premultiplied" },
+                rectangle: { cuboid: { half_extents: [ 0.5, 0.5 ] }, transform: { affine: [ 20, 0, 0, 0, 10, 0, 10, 50, 1 ] } }
+            }
+        };
+        const zipBuffer = await createZipBuffer({
+            "Lectures/Week_1.rnote": rnote([ line, image ]),
+            "Lectures/Broken.rnote": Buffer.from("not an RNote file")
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-rnote", { drawingImportedAsHandwriting: true, replaceUnderscoresWithSpaces: true });
+        await imageService.awaitPendingImageWrites();
+        const folder = rootNote.getChildNotes().find((n) => n.title === "Lectures");
+        const drawing = folder?.getChildNotes().find((n) => n.title === "Week 1");
+        expect(drawing).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(drawing?.getOwnedLabelValue("originalFileName")).toBe("Week_1.rnote");
+        const [ attachment ] = drawing?.getAttachments() ?? [];
+        expect(attachment).toMatchObject({ role: "image", mime: "image/png", title: "image1.png" });
+        expect(JSON.parse(String(drawing?.getContent()))).toEqual({
+            version: 2, paper: "blank", layout: "infinite",
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment?.attachmentId}/image/image1.png`, x: 0, y: 45, w: 20, h: 10 },
+                { id: "s1", c: "#ff0000", w: 2, k: 0, p: [ 0, 0, 128, 50, 0, 0, 50, 0, 0 ] }
+            ]
+        });
+        // A file that is not an RNote document is kept as a file.
+        expect(folder?.getChildNotes().find((n) => n.title === "Broken.rnote")).toMatchObject({ type: "file" });
+
+        const off = await testImportBuffer(await createZipBuffer({ "Off.rnote": rnote([ line ]) }), "import-rnote-off", { drawingImportedAsHandwriting: false });
+        const file = off.rootNote.getChildNotes().find((n) => n.title === "Off.rnote");
+        expect(file).toMatchObject({ type: "file" });
+        expect(file?.getOwnedLabelValue("originalFileName")).toBe("Off.rnote");
+    });
+
+    it("imports the Samsung Notes files of a zip as notes in its folders, and keeps a broken one as a file", async () => {
+        const sdocx = (name: string) => fs.readFileSync(`${scriptDir}/samples/Samsung Notes ${name}.sdocx`);
+        const zipBuffer = await createZipBuffer({
+            "Formatting test_261203_230809.sdocx": sdocx("formatting"),
+            "Work/Drawings/Handwriting test_261203_230834.sdocx": sdocx("handwriting"),
+            "Work/Broken.sdocx": Buffer.from("not a Samsung Notes file")
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx", { shrinkImages: false });
+        const text = rootNote.getChildNotes().find((n) => n.title === "Formatting test");
+        expect(text).toMatchObject({ type: "text", utcDateCreated: "2026-12-03 21:08:09.669Z" });
+        expect(String(text?.getContent())).toContain("todo-list");
+        expect(rootNote.getChildNotes().filter((n) => n.title === "Work")).toHaveLength(1);
+        const work = rootNote.getChildNotes().find((n) => n.title === "Work");
+        const drawings = work?.getChildNotes().find((n) => n.title === "Drawings");
+        expect(drawings?.getChildNotes().find((n) => n.title === "Handwriting test"))
+            .toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(work?.getChildNotes().find((n) => n.title === "Broken.sdocx")).toMatchObject({ type: "file" });
+    });
+
+    it("imports a Samsung Notes file under a folder named like a note into the import root", async () => {
+        // "Doc.md" becomes the note of the path "Doc", which the folder "Doc.md" then resolves to.
+        const zipBuffer = await createZipBuffer({
+            "Doc.md": "body",
+            "Doc.md/Formatting test.sdocx": fs.readFileSync(`${scriptDir}/samples/Samsung Notes formatting.sdocx`)
+        });
+
+        const { rootNote } = await testImportBuffer(zipBuffer, "import-sdocx-collision", { shrinkImages: false });
+        expect(rootNote.getChildNotes().find((n) => n.title === "Formatting test")).toMatchObject({ type: "text" });
+    });
+
+    it("imports a Xournal++ entry as a handwriting note with its images", async () => {
+        // One transparent pixel, shown 30 by 15 points at the top left of the page.
+        const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=";
+        const xopp = Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="600" height="300"><layer>`
+            + `<image left="0" top="0" right="30" bottom="15">${png}</image></layer></page></xournal>`
+        )));
+        const { rootNote } = await testImportBuffer(
+            await createZipBuffer({ "Week_2.xopp": xopp }), "import-xournal", { drawingImportedAsHandwriting: true }
+        );
+        await imageService.awaitPendingImageWrites();
+        const drawing = rootNote.getChildNotes().find((n) => n.title === "Week_2");
+        expect(drawing).toMatchObject({ type: "code", mime: "application/vnd.triliumnotes.handwriting+json" });
+        expect(drawing?.getOwnedLabelValue("originalFileName")).toBe("Week_2.xopp");
+        const [ attachment ] = drawing?.getAttachments() ?? [];
+        expect(JSON.parse(String(drawing?.getContent()))).toEqual({
+            version: 2, paper: "blank", layout: "pages", sheets: [ [ 800, 400 ] ],
+            objects: [
+                { o: "image", id: "i1", url: `api/attachments/${attachment?.attachmentId}/image/image1.png`, x: -3, y: 0, w: 40, h: 20 }
+            ]
+        });
+    });
+
+    it("lays the PDF beside a Xournal++ entry under its pages, in either order of the archive", async () => {
+        const xopp = (background: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="792" height="612">`
+            + `<background type="pdf" ${background} pageno="1ll"/><layer><stroke tool="pen" color="#000000ff" width="1.5">0 0 3 0</stroke></layer></page></xournal>`
+        )));
+        const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+        const { rootNote } = await testImportBuffer(await createZipBuffer({
+            // The document first, with the PDF that Xournal++ keeps next to it.
+            "Seminar/Week_1.xopp": xopp(`domain="attach" filename="bg.pdf"`),
+            "Seminar/Week_1.xopp.bg.pdf": pdf,
+            // The PDF first, named by the path it had on the computer of the author.
+            "Seminar/slides.pdf": pdf,
+            "Seminar/Annotated.xopp": xopp(`domain="absolute" filename="C:\\Users\\me\\slides.pdf"`),
+            // A file next to the document that is not a PDF stays a file.
+            "Seminar/Broken.xopp": xopp(`domain="attach" filename="bg.pdf"`),
+            "Seminar/Broken.xopp.bg.pdf": "not a PDF",
+            "Seminar/Other.pdf": pdf
+        }), "import-xournal-pdf", { drawingImportedAsHandwriting: true });
+
+        const folder = rootNote.getChildNotes().find((n) => n.title === "Seminar");
+        expect(folder?.getChildNotes().map((n) => n.title).sort())
+            .toEqual([ "Annotated", "Broken", "Broken.xopp.bg", "Other", "Week_1" ]);
+        for (const [ title, pdfTitle ] of [ [ "Week_1", "Week_1.xopp.bg.pdf" ], [ "Annotated", "slides.pdf" ] ]) {
+            const drawing = folder?.getChildNotes().find((n) => n.title === title);
+            const attachments = drawing?.getAttachments() ?? [];
+            expect(attachments).toMatchObject([ { role: "file", mime: "application/pdf", title: pdfTitle } ]);
+            expect(new TextDecoder().decode(attachments[0]?.getContent() as Uint8Array)).toBe(pdf.toString());
+            expect(JSON.parse(String(drawing?.getContent()))).toMatchObject({
+                layout: "pages", pdfs: [ `api/attachments/${attachments[0]?.attachmentId}/open` ], sheets: [ [ 1056, 816, 0, 0 ] ]
+            });
+        }
+        const broken = folder?.getChildNotes().find((n) => n.title === "Broken");
+        expect(broken?.getAttachments()).toEqual([]);
+        expect(JSON.parse(String(broken?.getContent()))).not.toHaveProperty("pdfs");
+    });
+
+    it("keeps the pages of a Xournal++ entry blank when its PDF is missing, and a PDF no drawing took as a note", async () => {
+        const xopp = (background: string, layer: string) => Buffer.from(gzipSync(strToU8(
+            `<?xml version="1.0"?><xournal fileversion="4"><page width="792" height="612">`
+            + `<background type="pdf" ${background} pageno="1ll"/><layer>${layer}</layer></page></xournal>`
+        )));
+        const stroke = `<stroke tool="pen" color="#000000ff" width="1.5">0 0 3 0</stroke>`;
+        const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
+        const { rootNote } = await testImportBuffer(await createZipBuffer({
+            // The PDF stayed on the computer of the author.
+            "Lab/Missing.xopp": xopp(`domain="absolute" filename="/home/me/missing.pdf"`, stroke),
+            // A folder holds the name of the PDF.
+            "Lab/Folder.xopp": xopp(`domain="attach" filename="bg.pdf"`, stroke),
+            "Lab/Folder.xopp.bg.pdf/": "",
+            // The PDF comes first, and the document holds no ink, so it stays a file.
+            "Lab/blank.pdf": pdf,
+            "Lab/Blank.xopp": xopp(`domain="absolute" filename="C:\\blank.pdf"`, "")
+        }), "import-xournal-pdf-missing", { drawingImportedAsHandwriting: true });
+
+        const folder = rootNote.getChildNotes().find((n) => n.title === "Lab");
+        const child = (title: string) => folder?.getChildNotes().find((n) => n.title === title);
+        for (const title of [ "Missing", "Folder" ]) {
+            expect(child(title)?.getAttachments()).toEqual([]);
+            expect(JSON.parse(String(child(title)?.getContent()))).toMatchObject({ layout: "pages", sheets: [ [ 1056, 816 ] ] });
+            expect(JSON.parse(String(child(title)?.getContent()))).not.toHaveProperty("pdfs");
+        }
+        expect(child("Blank.xopp")?.type).toBe("file");
+        expect(child("blank")).toMatchObject({ type: "file", mime: "application/pdf" });
     });
 
     it("imports a CSV entry as a plain file note when the spreadsheet option is off", async () => {
@@ -1224,6 +1494,71 @@ describe("attribute handling on import", () => {
         expect(importedNote.getOwnedLabelValue("run")).toBeNull();
         expect(importedNote.getOwnedLabelValue("harmless")).not.toContain("onerror");
     });
+
+    it("disables a dangerous attribute whose name only reads as one after sanitization", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost2",
+                title: "Disguised Attr Host",
+                type: "code",
+                mime: "application/javascript;env=frontend",
+                dataFileName: "Disguised Attr Host.js",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "ru&#110;", value: "frontendStartup" },
+                    { type: "label", name: "r<x>un", value: "mobileStartup" },
+                    { type: "label", name: "wid<!-- -->get", value: "" },
+                    { type: "relation", name: "render&#78;ote", value: "safeAttrHost2" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Disguised Attr Host.js": "api.showMessage('x');" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-disguised", { textImportedAsText: true, safeImport: true });
+        const attributes = importedNote.getOwnedAttributes().map((a) => `${a.type}:${a.name}=${a.value}`).sort();
+
+        expect(attributes).toEqual([
+            "label:disabled:run=frontendStartup",
+            "label:disabled:run=mobileStartup",
+            "label:disabled:widget=",
+            `relation:disabled:renderNote=${importedNote.noteId}`
+        ]);
+    });
+
+    it("keeps a disabled child: attribute from reaching the notes created under it", async () => {
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "safeAttrHost3",
+                title: "Child Attr Host",
+                type: "text",
+                mime: "text/html",
+                format: "html",
+                dataFileName: "Child Attr Host.html",
+                attachments: [],
+                attributes: [
+                    { type: "label", name: "child:run", value: "frontendStartup" },
+                    { type: "label", name: "child:child:widget", value: "" }
+                ]
+            }]
+        };
+        const zipBuffer = await createZipBuffer({ "!!!meta.json": JSON.stringify(metaFile), "Child Attr Host.html": "<p>x</p>" });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-attr-child", { textImportedAsText: true, safeImport: true });
+        const { note: child } = getContext().init(() => noteService.createNewNote({
+            parentNoteId: importedNote.noteId,
+            title: "Created later",
+            content: "",
+            type: "code",
+            mime: "application/javascript;env=frontend"
+        }));
+
+        expect(child.getOwnedAttributes().map((a) => a.name)).toEqual([]);
+        expect(importedNote.getOwnedAttributes().map((a) => a.name).sort()).toEqual([ "disabled:child:child:widget", "disabled:child:run" ]);
+    });
 }, 60_000);
 
 describe("link and image rewriting on import", () => {
@@ -1661,6 +1996,45 @@ describe("link and image rewriting on import", () => {
         expect(doc?.getContent().toString()).toContain(`src="api/images/${photo?.noteId}/photo.png"`);
     });
 
+    it("keeps the file name of a rewritten image inside its src on safe import", async () => {
+        const zipBuffer = await createZipBuffer({
+            "Quoted Src.html": `<p><img src="a%22%20onerror=%22alert(1)%22%20x=%22"></p>`
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-src-quote", { textImportedAsText: true, safeImport: true });
+        const content = importedNote.getContent().toString();
+
+        expect(importedNote.title).toBe("Quoted Src");
+        expect(content).toMatch(/<img src="api\/images\/\w+\/a%22%20onerror%3D%22alert\(1\)%22%20x%3D%22"/);
+        expect(content).not.toMatch(/\sonerror=/);
+    });
+
+    it("sanitizes a second data file of a text note on safe import", async () => {
+        const note = (dataFileName: string, extra: Record<string, unknown>) => ({
+            noteId: "dupData00001", title: "Dup", dataFileName, attachments: [], attributes: [], ...extra
+        });
+        const metaZip = await createZipBuffer({
+            "!!!meta.json": JSON.stringify({ formatVersion: 2, appVersion: "0.0.0", files: [
+                note("a.html", { type: "text", mime: "text/html", format: "html" }),
+                note("b.txt", { type: "code", mime: "text/plain" })
+            ] }),
+            "a.html": "<p>first</p>",
+            "b.txt": `<img src=x onerror="alert(1)">`
+        });
+        const plainZip = await createZipBuffer({
+            "Plain.html": "<p>first</p>",
+            "Plain.pdf": `<img src=x onerror="alert(1)">`
+        });
+
+        const { importedNote: fromMeta } = await testImportBuffer(metaZip, "import-dup-meta", { textImportedAsText: true, safeImport: true });
+        const { importedNote: plain } = await testImportBuffer(plainZip, "import-dup-plain", { textImportedAsText: true, safeImport: true });
+
+        for (const note of [ plain, fromMeta ]) {
+            expect(note.type).toBe("text");
+            expect(note.getContent()).toMatch(/^<img src="api\/images\/\w+\/x" \/>$/);
+        }
+    });
+
     it("drops an H1 that repeats the note title and demotes any other H1 to H2", async () => {
         const metaFile = {
             formatVersion: 2,
@@ -2046,5 +2420,95 @@ describe("edge cases of the archive's shape", () => {
         await testImportBuffer(buffer, "obsidian-several", { textImportedAsText: true }, { onObsidianVault });
 
         expect(onObsidianVault).toHaveBeenCalled();
+    });
+});
+
+describe("the labels of reminders in an archive", () => {
+    const ENTRY_LABELS = [
+        { type: "label", name: "startDate", value: "2026-12-16", position: 10 },
+        { type: "label", name: "reminder", value: "2026-12-16 09:00", position: 20 },
+        { type: "label", name: "reminder:description", value: "Pay the bills", position: 30 },
+        { type: "label", name: "notificationGroup", value: "Bills", position: 40 },
+        { type: "label", name: "child:reminder:snooze", value: "5m", position: 50 },
+        { type: "label", name: "reminder:state", value: "k3Jd82LmQp0x 2026-12-16 dismissed "
+            + "2026-12-16T07:00:00.000Z 2026-12-16T07:20:04.512Z", position: 60 },
+        { type: "label", name: "reminder:activated", value: "all 2026-12-04T10:00:00.000Z",
+            position: 70 },
+        { type: "label", name: "reminder:mark", value: "x", position: 80 }
+    ];
+
+    function createArchive(attributes: Record<string, unknown>[]) {
+        return createZipBuffer({
+            "!!!meta.json": JSON.stringify({
+                formatVersion: 2, appVersion: "0.0.0", files: [ {
+                    noteId: "reminderEntry", title: "Entry", type: "text", mime: "text/html",
+                    format: "html", dataFileName: "Entry.html", attachments: [], attributes
+                } ]
+            }),
+            "Entry.html": "<p>entry</p>"
+        });
+    }
+
+    it.each([
+        [ "that can set reminders", {}, [
+            "child:reminder:snooze", "notificationGroup", "reminder", "reminder:description",
+            "startDate"
+        ] ],
+        [ "that cannot set reminders", { canSetReminders: false }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ],
+        [ "with Safe import", { safeImport: true }, [
+            "disabled:child:reminder:snooze", "disabled:notificationGroup", "disabled:reminder",
+            "disabled:reminder:description", "startDate"
+        ] ]
+    ])("are dropped for the service, and armed only by an importer %s", async (_, rules, names) => {
+        const { importedNote } = await testImportBuffer(await createArchive(ENTRY_LABELS),
+            `import-reminders-${Object.keys(rules).join("-") || "flag"}`,
+            { textImportedAsText: true, ...rules });
+
+        expect(importedNote.getOwnedAttributes().map((attribute) => attribute.name).sort())
+            .toEqual(names);
+    });
+
+    it("get IDs of their own, whatever attribute ID the metadata names", async () => {
+        const victim = getContext().init(() => noteService.createNewNote({
+            parentNoteId: "root", title: "Victim", content: "", type: "text"
+        }).note);
+        const label = getContext().init(() => victim.addLabel("victimLabel", "kept"));
+
+        const { importedNote } = await testImportBuffer(await createArchive([ {
+            attributeId: label.attributeId, type: "label", name: "imported", value: "x"
+        } ]), "import-reminders-attribute-id");
+
+        const imported = importedNote.getOwnedLabels("imported");
+        expect(imported).toHaveLength(1);
+        expect(imported[0].attributeId).not.toBe(label.attributeId);
+        expect([ label.noteId, label.name, label.value ]).toEqual([
+            victim.noteId, "victimLabel", "kept"
+        ]);
+    });
+
+    it("give an entry imported with Safe import into a calendar that reminds active dates, "
+        + "and its text disabled", async () => {
+        const calendar = getContext().init(() => {
+            const note = noteService.createNewNote({
+                parentNoteId: "root", title: "Calendar", content: "", type: "book"
+            }).note;
+            note.addLabel("reminder", "", true);
+            return note;
+        });
+        const taskContext = TaskContext.getInstance("import-reminders-calendar", "importNotes",
+            { textImportedAsText: true, safeImport: true });
+
+        const archive = await createArchive(ENTRY_LABELS.slice(0, 4));
+
+        const entry = await getContext().init(() => zip.importZip(taskContext, archive, calendar));
+
+        expect(entry.getOwnedAttributes().map((attribute) => attribute.name).sort()).toEqual([
+            "disabled:notificationGroup", "disabled:reminder", "disabled:reminder:description",
+            "startDate"
+        ]);
+        expect(entry.getLabel("reminder")?.noteId).toBe(calendar.noteId);
     });
 });

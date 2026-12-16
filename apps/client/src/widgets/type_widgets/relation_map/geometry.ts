@@ -1,4 +1,4 @@
-import { getArrowOutline } from "../../note_map/rendering";
+import { getArrowOutline } from "../../note_map/links";
 
 export interface Point {
     x: number;

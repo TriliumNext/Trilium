@@ -60,3 +60,13 @@
     opacity: 0.75;
     margin: 0;
 }
+
+.calendar-recurrence-skipped {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+
+    .tn-chip > .bx {
+        color: var(--muted-text-color);
+    }
+}

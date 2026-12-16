@@ -1,17 +1,19 @@
 import "./NoteActions.css";
 
 import type {
-    ConvertNoteFormatResponse, ConvertToAttachmentResponse, ToggleInParentResponse
+    ConvertNoteFormatResponse, ConvertToAttachmentResponse,
+    ToggleInParentResponse
 } from "@triliumnext/commons";
+import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
 import { useCallback, useContext, useEffect, useRef, useState } from "preact/hooks";
 
 import appContext, { CommandNames } from "../../components/app_context";
-import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
+import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
 import branches from "../../services/branches";
 import { t } from "../../services/i18n";
 import server from "../../services/server";
@@ -21,7 +23,6 @@ import ws from "../../services/ws";
 import ClosePaneButton from "../buttons/close_pane_button";
 import CreatePaneButton from "../buttons/create_pane_button";
 import MovePaneButton from "../buttons/move_pane_button";
-import { resolveViewType } from "../collections/interface";
 import { isAlwaysFullWidthByType } from "../note_wrapper";
 import Dropdown, { type DropdownHandle, DropdownMenuItemRows } from "../react/Dropdown";
 import {
@@ -30,7 +31,7 @@ import {
 import { useTriliumEvent } from "../react/hooks/events";
 import { useSyncedRef } from "../react/hooks/dom";
 import {
-    useNoteLabel, useNoteLabelBoolean, useNoteLabelOptionalBool, useNoteProperty, useNoteRelation
+    useNoteLabel, useNoteLabelBoolean, useNoteLabelOptionalBool, useNoteProperty
 } from "../react/hooks/note";
 import { useTriliumOption } from "../react/hooks/options";
 import {
@@ -85,24 +86,15 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
     const parentComponent = useContext(ParentComponent);
     const noteType = useNoteProperty(note, "type") ?? "";
     const [viewType] = useNoteLabel(note, "viewType");
-    const [renderNote] = useNoteRelation(note, "renderNote");
     const canBeConvertedToAttachment = note?.isEligibleForConversionToAttachment();
     const isSourceView = noteContext?.viewScope?.viewMode === "source";
     const isSearchable = isSourceView
-        || ["text", "code", "book", "mindMap", "doc", "spreadsheet"].includes(noteType)
+        || ["text", "code", "book", "mindMap", "doc", "spreadsheet", "canvas"].includes(noteType)
         || (noteType === "file" && note.mime === "application/pdf")
         || (note.noteId === "_backendLog");
     const isInOptionsOrHelp = note?.noteId.startsWith("_options") || note?.noteId.startsWith("_help");
-    const isExportableToImage = ["mermaid", "mindMap"].includes(noteType);
-    const isExportableToXlsx = noteType === "spreadsheet";
     const isContentAvailable = note.isContentAvailable();
-    const isPrintable = isContentAvailable && (
-        ["text", "code", "spreadsheet", "llmChat"].includes(noteType) ||
-        (noteType === "render" && !!renderNote) ||
-        (noteType === "book" && ["presentation", "list", "table"].includes(viewType ?? "")) ||
-        (noteType === "search" && ["list", "searchPreview"].includes(resolveViewType(note, viewType) ?? "")) ||
-        (noteType === "file" && note.mime === "application/pdf")
-    );
+    const isPrintable = isNotePrintable(note);
     const isElectron = getIsElectron();
     const isMobile = getIsMobile();
     const hasSource = ["text", "code", "relationMap", "mermaid", "canvas", "mindMap", "spreadsheet", "llmChat"].includes(noteType) || note.isSvg();
@@ -180,7 +172,8 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             >
                 {isMobile && viewStrip}
 
-                {(note.type === "code" || note.noteId === "_backendLog") && <CodeProperties note={note} />}
+                {((note.type === "code" && !note.isHandwriting()) || note.noteId === "_backendLog")
+                    && <CodeProperties note={note} />}
 
                 {isReadOnly && !isLocked && <>
                     <CommandItem icon="bx bx-pencil" text={t("read-only-info.edit-note")}
@@ -199,27 +192,10 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem icon="bx bx-import" text={t("note_actions.import_files")}
                     disabled={isInOptionsOrHelp || note.type === "search"}
                     command={() => parentComponent?.triggerCommand("showImportDialog", { noteId: note.noteId })} />
-                <CommandItem icon="bx bx-export" text={t("note_actions.export_note")}
-                    disabled={note.noteId.startsWith("_options") || note.noteId === "_backendLog"}
-                    command={() => noteContext?.notePath && parentComponent?.triggerCommand("showExportDialog", {
-                        notePath: noteContext.notePath,
-                        defaultType: "single"
-                    })} />
-                {isExportableToImage && isNormalViewMode && isContentAvailable && <ExportAsImage ntxId={noteContext.ntxId} parentComponent={parentComponent} />}
-                {isExportableToXlsx && isNormalViewMode && isContentAvailable && (
-                    <>
-                        <FormListItem
-                            icon="bx bxs-spreadsheet"
-                            onClick={() => parentComponent?.triggerEvent("exportXlsx", { ntxId: noteContext.ntxId })}
-                        >{t("spreadsheet.export-xlsx")}</FormListItem>
-                        <FormListItem
-                            icon="bx bxs-spreadsheet"
-                            onClick={() => parentComponent?.triggerEvent("exportCsv", { ntxId: noteContext.ntxId })}
-                        >{t("spreadsheet.export-csv")}</FormListItem>
-                    </>
-                )}
+                <DropdownMenuItemRows items={buildExportMenuItems<CommandNames>(note, noteContext?.notePath ?? "",
+                    !note.noteId.startsWith("_options") && note.noteId !== "_backendLog")} />
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
-                    text={t("note_actions.print_or_export_to_pdf")}
+                    text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />
 
                 <FormDropdownDivider />
@@ -238,7 +214,11 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 {canBeConvertedToAttachment && !isInPopup && <ConvertToAttachment note={note} />}
                 {note.type === "file" && isConvertibleToText(note.mime) && isContentAvailable && !isInOptionsOrHelp &&
                     <ConvertDocumentToText note={note} />}
-                {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-extension" text={t("note_actions.re_render_note")}
+                {note.type === "canvas" && isContentAvailable && !isInOptionsOrHelp &&
+                    <ConvertToHandwriting note={note} />}
+                {note.type === "file" && note.mime === "application/pdf" && isContentAvailable && !isInOptionsOrHelp &&
+                    <AnnotatePdf note={note} />}
+                {note.type === "render" && <CommandItem command="renderActiveNote" icon="bx bx-detail" text={t("note_actions.re_render_note")}
                 />}
 
                 {hasCollectionProperties && <CommandItem icon="bx bx-cog"
@@ -268,6 +248,11 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
 
                 <FormDropdownDivider />
 
+                <CommandItem icon="bx bx-alarm" text={t("reminder_dialog.set_reminder")}
+                    disabled={isInOptionsOrHelp}
+                    command={() => parentComponent?.triggerCommand("showReminderDialog", {
+                        noteId: note.noteId
+                    })} />
                 <CommandItem icon="bx bx-trash destructive-action-icon" text={t("note_actions.delete_note")} destructive
                     disabled={isInOptionsOrHelp}
                     command={() => branches.deleteNotes([note.getParentBranches()[0].branchId])}
@@ -302,6 +287,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     const [ isShared, switchShareState ] = useShareState(note);
     const [ isTemplate, setIsTemplate ] = useNoteLabelBoolean(note, "template");
     const [ isFullContentWidth, setIsFullContentWidth ] = useNoteLabelBoolean(note, "fullContentWidth");
+    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
     const isProtected = useNoteProperty(note, "isProtected");
 
     useEffect(() => {
@@ -328,6 +314,13 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
                 icon="bx bx-expand-horizontal"
                 title={t("full_content_width_switch.title")}
                 currentValue={isFullContentWidth} onChange={setIsFullContentWidth}
+            />
+        }
+        {isAlwaysLightNoteType(note.type, note.mime) &&
+            <FormListToggleableItem
+                icon="bx bx-sun"
+                title={t("always_light_switch.title")}
+                currentValue={isAlwaysLight} onChange={setIsAlwaysLight}
             />
         }
         {isMobile && <>
@@ -520,6 +513,32 @@ function ConvertNoteFormat({ note }: { note: FNote }) {
     );
 }
 
+function ConvertToHandwriting({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { convertToHandwriting } = await import(
+                    "../type_widgets/handwriting/handwriting_files"
+                );
+                await convertToHandwriting(note.noteId);
+            }}
+        >{t("note_actions.convert_to_handwriting")}</FormListItem>
+    );
+}
+
+function AnnotatePdf({ note }: { note: FNote }) {
+    return (
+        <FormListItem
+            icon="bx bx-pencil"
+            onClick={async () => {
+                const { annotatePdf } = await import("../type_widgets/handwriting/handwriting_files");
+                await annotatePdf(note);
+            }}
+        >{t("note_actions.annotate_pdf")}</FormListItem>
+    );
+}
+
 function ConvertDocumentToText({ note }: { note: FNote }) {
     return (
         <FormListItem
@@ -535,25 +554,6 @@ function ConvertDocumentToText({ note }: { note: FNote }) {
                 toast.showMessage(t("note_actions.convert_to_text_successful"));
             }}
         >{t("note_actions.convert_to_text")}</FormListItem>
-    );
-}
-
-function ExportAsImage({ ntxId, parentComponent }: { ntxId: string | null | undefined, parentComponent: Component | null | undefined }) {
-    return (
-        <FormDropdownSubmenu
-            icon="bx bxs-file-image"
-            title={t("note_actions.export_as_image")}
-        >
-            <FormListItem
-                icon="bx bxs-file-png"
-                onClick={() => parentComponent?.triggerEvent("exportPng", { ntxId })}
-            >{t("note_actions.export_as_image_png")}</FormListItem>
-
-            <FormListItem
-                icon="bx bx-shape-polygon"
-                onClick={() => parentComponent?.triggerEvent("exportSvg", { ntxId })}
-            >{t("note_actions.export_as_image_svg")}</FormListItem>
-        </FormDropdownSubmenu>
     );
 }
 

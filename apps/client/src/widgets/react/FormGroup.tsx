@@ -1,3 +1,6 @@
+import "./FormGroup.css";
+
+import clsx from "clsx";
 import { cloneElement, ComponentChildren, CSSProperties, RefObject, VNode } from "preact";
 
 import { useUniqueName } from "./hooks/dom";
@@ -42,5 +45,24 @@ export function FormMultiGroup({ label, children }: { label: string, children: C
             {label && <label>{label}</label>}
             {children}
         </div>
+    );
+}
+
+interface FieldCaptionProps {
+    /** The ID of the field that the caption names. */
+    htmlFor: string;
+    className?: string;
+    children: ComponentChildren;
+}
+
+/**
+ * A caption above a field that the label of its group does not name, such as the second field of
+ * a pair. It has the look of that label.
+ */
+export function FieldCaption({ htmlFor, className, children }: FieldCaptionProps) {
+    return (
+        <label className={clsx("tn-field-caption", className)} for={htmlFor}>
+            {children}
+        </label>
     );
 }

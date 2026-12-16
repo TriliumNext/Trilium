@@ -8,7 +8,7 @@ import { onSystemBack } from "../services/system_back.js";
 import utils from "../services/utils.js";
 import { loadBootstrap } from "../widgets/react/hooks/tooltip";
 import { suspendModalFocusTraps } from "../widgets/react/modal_focustrap";
-import { registerOpenPopup } from "../widgets/react/open_popups";
+import { onFramePress, registerOpenPopup } from "../widgets/react/open_popups";
 
 /**
  * Where the menu opens: beside a point, towards the right unless `orientation` says otherwise, or
@@ -201,6 +201,9 @@ class ContextMenu {
             this.pressDismissed = outside;
             if (outside) void this.hide();
         }, true);
+        onFramePress((frame) => {
+            if (this.isShown && !this.host?.contains(frame)) void this.hide();
+        });
         // The click a dismissing press makes is handled by then, see `dismissedByLastPress`.
         document.addEventListener("click", () => {
             setTimeout(() => this.pressDismissed = false);
@@ -237,6 +240,7 @@ class ContextMenu {
             // Unmount first so the menu opens fresh at the new location.
             await this.hide();
         }
+        document.addEventListener("show.bs.tooltip", this.keepTooltipsOffMenu, true);
 
         this.options = options;
         this.focusBeforeShow = document.activeElement;
@@ -289,6 +293,14 @@ class ContextMenu {
         }), this.host);
     }
 
+    /**
+     * Cancels a Bootstrap tooltip about to show outside the menu, such as the one of a link the
+     * pointer still rests on after the right-click. The menu's own rows keep theirs.
+     */
+    private readonly keepTooltipsOffMenu = (e: Event) => {
+        if (!this.host?.contains(e.target as Node)) e.preventDefault();
+    };
+
     get isShown() {
         return !!this.options;
     }
@@ -311,6 +323,7 @@ class ContextMenu {
         this.stopAnsweringBack = undefined;
         this.unregisterOpenPopup?.();
         this.unregisterOpenPopup = undefined;
+        document.removeEventListener("show.bs.tooltip", this.keepTooltipsOffMenu, true);
         this.cover?.classList.remove("show");
         document.body.classList.remove("context-menu-shown");
 

@@ -1,12 +1,16 @@
 # Trilium Notlar
 
-![GitHub Sponsors](https://img.shields.io/github/sponsors/eliandoran)
-![LiberaPay patrons](https://img.shields.io/liberapay/patrons/ElianDoran)\
-![Docker Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)
-![GitHub Downloads (all assets, all
-releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)\
-[![Translation
-status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted.weblate.org/engage/trilium/)
+[![Latest
+release](https://img.shields.io/github/v/release/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/releases/latest)
+[![GitHub Downloads (all assets, all
+releases)](https://img.shields.io/github/downloads/triliumnext/trilium/total)](https://github.com/TriliumNext/Trilium/releases)
+[![Docker
+Pulls](https://img.shields.io/docker/pulls/triliumnext/trilium)](https://hub.docker.com/r/triliumnext/trilium)
+[![License](https://img.shields.io/github/license/TriliumNext/Trilium)](https://github.com/TriliumNext/Trilium/blob/main/LICENSE)
+[![GitHub
+Sponsors](https://img.shields.io/github/sponsors/eliandoran)](https://github.com/sponsors/eliandoran)
+[![LiberaPay
+patrons](https://img.shields.io/liberapay/patrons/ElianDoran)](https://liberapay.com/ElianDoran)
 
 <!-- translate:off -->
 <!-- LANGUAGE SWITCHER -->
@@ -16,19 +20,21 @@ status](https://hosted.weblate.org/widget/trilium/svg-badge.svg)](https://hosted
 [English](../README.md) | [French](./README-fr.md) | [German](./README-de.md) |
 [Greek](./README-el.md) | [Indonesian](./README-id.md) | [Irish](./README-ga.md)
 | [Italian](./README-it.md) | [Japanese](./README-ja.md) |
-[Korean](./README-ko.md) | [Polish](./README-pl.md) | [Romanian](./README-ro.md)
-| [Russian](./README-ru.md) | [Spanish](./README-es.md) |
+[Korean](./README-ko.md) | [Persian](./README-fa.md) | [Polish](./README-pl.md)
+| [Romanian](./README-ro.md) | [Russian](./README-ru.md) |
+[Spanish](./README-es.md) | [Turkish](./README-tr.md) |
 [Ukrainian](./README-uk.md) | [Urdu](./README-ur.md) | [Uyghur](./README-ug.md)
 | [Vietnamese](./README-vi.md)
 <!-- translate:on -->
 
-Trilium Notes, büyük kişisel bilgi tabanları oluşturmaya odaklanmış, ücretsiz ve
-açık kaynaklı, çapraz platform hiyerarşik bir not alma uygulamasıdır.
+Trilium Notes (sometimes misspelled "Trillium Notes") is a free and open-source,
+cross-platform hierarchical note taking application with focus on building large
+personal knowledge bases.
 
-Looking for "Trillium Notes"? The project's canonical spelling is "Trilium
-Notes", with one `l`.
-
-<img src="./app.png" alt="Trilium Screenshot" width="1000">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./app-dark.png">
+  <img src="./app.png" alt="Trilium on the desktop and on a phone" width="1000">
+</picture>
 
 ## İndir
 - [Son sürüm](https://github.com/TriliumNext/Trilium/releases/latest) – stabil
@@ -36,6 +42,9 @@ Notes", with one `l`.
 - [Nightly build](https://github.com/TriliumNext/Trilium/releases/tag/nightly) –
   kararsız geliştirme sürümü, son özellikler ve iyileştirmelerle günlük olarak
   güncellenir.
+
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200" align="middle"></a>
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144" align="middle"></a>
 
 ## Dokümantasyon
 
@@ -45,32 +54,51 @@ edin(https://docs.triliumnotes.org/)**
 Dokümantasyonumuz birden fazla formatta mevcuttur:
 - **Çevrimiçi Dökümantasyon**: Tüm dökümantasyonu görebilmek için
   [docs.triliumnotes.org](https://docs.triliumnotes.org/)'a uğrayın
-- Uygulama İçi Yardım: Trilium içinde F1 tuşuna basarak aynı belgelere doğrudan
-  uygulama içerisinden erişebilirsiniz.
+- **Uygulama İçi Yardım**: Aynı belgelere doğrudan uygulamanın içinden erişmek
+  için Trilium'da `F1` tuşuna basın
 - **Github**: Bu repodaki [Kullanıcı Rehberi] sayfasına yönelin
 
 ### Hızlı linkler
 - [Başlangıç Kılavuzu](https://docs.triliumnotes.org/)
 - Kurulum Klavuzu
 - Docker kurulumu
-- [TrilliumNext Güncelleme]
+- [Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading)
 - Basit Kavramlar ve Özellikler
-- [Kişisel Bilgi Tabanı
-  Modelleri](https://docs.triliumnotes.org/user-guide/misc/patterns-of-personal-knowledge)
 
 ## 🎁 Özellikler
 
-* Notlar hiyerarşik bir kök düzeninde keyfi olarak düzenlenebilir. Tek bir not
-  bu hiyerarşik kök yapısında birden fazla yere yerleştirilebilir (bkz.
-  [klonlama](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
-* Tablolar, resimler ve [matematiksel
-  formüller](https://docs.triliumnotes.org/user-guide/note-types/text) gibi
-  ögeleri barındıran, markdown [otomatik
-  formatlama](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
-  destekli zengin WYSIWYG not editörü
-* Söz dizimi vurgulama (syntax highlighting) dahil [kaynak kodlu
-  notların](https://docs.triliumnotes.org/user-guide/note-types/code)
-  düzenlenmesi için destek
+* Notes can be arranged into an arbitrarily deep tree, and a single note can be
+  placed in several places in the tree (see
+  [cloning](https://docs.triliumnotes.org/user-guide/concepts/notes/cloning))
+* Rich WYSIWYG [text
+  editor](https://docs.triliumnotes.org/user-guide/note-types/text) with tables,
+  images, [math](https://docs.triliumnotes.org/user-guide/note-types/text) and
+  Markdown
+  [autoformat](https://docs.triliumnotes.org/user-guide/note-types/text/markdown-formatting)
+* A note type for every kind of content:
+  [code](https://docs.triliumnotes.org/user-guide/note-types/code) with syntax
+  highlighting,
+  [Markdown](https://docs.triliumnotes.org/user-guide/note-types/markdown),
+  [spreadsheets](https://docs.triliumnotes.org/user-guide/note-types/spreadsheets),
+  [Mermaid
+  diagrams](https://docs.triliumnotes.org/user-guide/note-types/mermaid-diagrams),
+  [canvas](https://docs.triliumnotes.org/user-guide/note-types/canvas) drawings
+  based on [Excalidraw](https://excalidraw.com/), [mind
+  maps](https://docs.triliumnotes.org/user-guide/note-types/mindmap),
+  [handwriting](https://docs.triliumnotes.org/user-guide/note-types/handwriting),
+  [relation
+  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
+  [note maps](https://docs.triliumnotes.org/user-guide/note-types/note-map),
+  plus files with a built-in [PDF
+  viewer](https://docs.triliumnotes.org/user-guide/note-types/file/pdf)
+* [Collections](https://docs.triliumnotes.org/user-guide/collections) show a
+  group of notes as a
+  [calendar](https://docs.triliumnotes.org/user-guide/collections/calendar), a
+  [table](https://docs.triliumnotes.org/user-guide/collections/table), a [Kanban
+  board](https://docs.triliumnotes.org/user-guide/collections/kanban-board), a
+  [geo map](https://docs.triliumnotes.org/user-guide/collections/geomap) with
+  location pins and GPX tracks, or a
+  [presentation](https://docs.triliumnotes.org/user-guide/collections/presentation)
 * Notlar arasında hızlı ve kolay
   [gezinme](https://docs.triliumnotes.org/user-guide/concepts/navigation/note-navigation),
   tam metin arama ve [not
@@ -82,178 +110,178 @@ Dokümantasyonumuz birden fazla formatta mevcuttur:
   notları düzenlemek, sorgulamak ve gelişmiş [komut dosyası
   oluşturma](https://docs.triliumnotes.org/user-guide/scripts) işlemleri için
   kullanılabilir
-* Arayüz; İngilizce, Almanca, İspanyolca, Fransızca, Rumence ve Çince
-  (basitleştirilmiş ve geleneksel) dillerinde mevcuttur
+* Optional [AI assistant](https://docs.triliumnotes.org/user-guide/llm) that
+  works on your notes with the provider of your choice, including models running
+  on your own hardware, and an [MCP
+  server](https://docs.triliumnotes.org/user-guide/llm/mcp) for external AI
+  tools
+* UI translated into many languages by the community
 * Daha güvenli oturum açma için [OpenID ve TOTP
   entegrasyonu](https://docs.triliumnotes.org/user-guide/setup/server/mfa)
 * Kendi barındırdığınız senkronizasyon sunucusuyla
   [senkronizasyon](https://docs.triliumnotes.org/user-guide/setup/synchronization)
-  * there are [3rd party services for hosting synchronisation
-    server](https://docs.triliumnotes.org/user-guide/setup/server/cloud-hosting)
-* [Sharing](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)
-  (publishing) notes to public internet
-* Strong [note
-  encryption](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
-  with per-note granularity
-* Sketching diagrams, based on [Excalidraw](https://excalidraw.com/) (note type
-  "canvas")
-* [Relation
-  maps](https://docs.triliumnotes.org/user-guide/note-types/relation-map) and
-  [note/link maps](https://docs.triliumnotes.org/user-guide/note-types/note-map)
-  for visualizing notes and their relations
-* Mind maps, based on [Mind Elixir](https://docs.mind-elixir.com/)
-* [Geo maps](https://docs.triliumnotes.org/user-guide/collections/geomap) with
-  location pins and GPX tracks
-* [Scripting](https://docs.triliumnotes.org/user-guide/scripts) - see [Advanced
-  showcases](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
-* [REST API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi) for
-  automation
-* Scales well in both usability and performance upwards of 100 000 notes
-* Touch optimized [mobile
+  * [senkronizasyon sunucusunu barındırmak için üçüncü taraf
+    hizmetler](https://docs.triliumnotes.org/user-guide/setup/server/cloud-hosting)
+    var
+* Notları herkese açık internette
+  [paylaşma](https://docs.triliumnotes.org/user-guide/advanced-usage/sharing)
+  (yayımlama)
+* Not bazında ayrıntı düzeyiyle güçlü [not
+  şifreleme](https://docs.triliumnotes.org/user-guide/concepts/notes/protected-notes)
+* [Betik yazma](https://docs.triliumnotes.org/user-guide/scripts) - bkz.
+  [Gelişmiş
+  örnekler](https://docs.triliumnotes.org/user-guide/advanced-usage/advanced-showcases)
+* Otomasyon için [REST
+  API](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi)
+* 100 000 notun üzerinde de hem kullanılabilirlik hem başarım açısından iyi
+  ölçeklenir
+* Desktop application, Android app, and a touch optimized [mobile
   frontend](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) for
   smartphones and tablets
-* Built-in [dark
-  theme](https://docs.triliumnotes.org/user-guide/concepts/themes), support for
-  user themes
-* [Evernote](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps/evernote.html)
-  and [Markdown import &
-  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown)
-* [Web Clipper](https://docs.triliumnotes.org/user-guide/setup/web-clipper) for
-  easy saving of web content
-* Customizable UI (sidebar buttons, user-defined widgets, ...)
-* [Metrics](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics),
-  along with a Grafana Dashboard.
+* Yerleşik [koyu
+  tema](https://docs.triliumnotes.org/user-guide/concepts/themes), kullanıcı
+  temaları desteği
+* [Import](https://docs.triliumnotes.org/user-guide/concepts/import-export/import-from-apps)
+  from OneNote, Notion, Evernote, Google Keep, Obsidian and more, [Markdown
+  import &
+  export](https://docs.triliumnotes.org/user-guide/concepts/import-export/markdown),
+  and [printing and export to
+  PDF](https://docs.triliumnotes.org/user-guide/concepts/notes/printing-and-pdf-export)
+* Web içeriğini kolayca kaydetmek için [Web
+  Kırpıcı](https://docs.triliumnotes.org/user-guide/setup/web-clipper)
+* Özelleştirilebilir arayüz (kenar çubuğu düğmeleri, kullanıcı tanımlı
+  widget'lar, ...)
+* Grafana Kontrol Paneliyle birlikte
+  [ölçümler](https://docs.triliumnotes.org/user-guide/advanced-usage/metrics).
 
-✨ Check out the following third-party resources/communities for more TriliumNext
-related goodies:
+✨ Check out the following third-party resources/communities for more
+Trilium-related goodies:
 
-- [awesome-trilium](https://github.com/Nriver/awesome-trilium) for 3rd party
-  themes, scripts, plugins and more.
-- [TriliumRocks!](https://trilium.rocks/) for tutorials, guides, and much more.
+- Üçüncü taraf temalar, betikler, eklentiler ve daha fazlası için
+  [awesome-trilium](https://github.com/Nriver/awesome-trilium).
+- Öğreticiler, rehberler ve çok daha fazlası için
+  [TriliumRocks!](https://trilium.rocks/).
 
-## ❓Why TriliumNext?
+## 💬 Bizimle konuşun
 
-The original Trilium developer ([Zadam](https://github.com/zadam)) has
-graciously given the Trilium repository to the community project which resides
-at https://github.com/TriliumNext
+Resmi sohbetlerimize katılmaktan çekinmeyin. Aklınızdaki özellikleri, önerileri
+veya sorunları duymak isteriz!
 
-### ⬆️Migrating from Zadam/Trilium?
+- [Matrix](https://matrix.to/#/#triliumnext:matrix.org) (Eşzamanlı tartışmalar
+  için.)
+  - `General` Matrix odası ayrıca
+    [XMPP](xmpp:discuss@trilium.thisgreat.party?join) ile köprülenmiştir
+- [Github Discussions](https://github.com/TriliumNext/Trilium/discussions)
+  (Eşzamansız tartışmalar için.)
+- [Github Issues](https://github.com/TriliumNext/Trilium/issues) (Hata
+  bildirimleri ve özellik istekleri için.)
 
-There are no special migration steps to migrate from a zadam/Trilium instance to
-a TriliumNext/Trilium instance. Simply [install
-TriliumNext/Trilium](#-installation) as usual and it will use your existing
-database.
+## 🏗 Kurulum
 
-Versions up to and including
-[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) are
-compatible with the latest zadam/trilium version of
-[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7). Any later
-versions of TriliumNext/Trilium have their sync versions incremented which
-prevents direct migration.
+### Windows / macOS
 
-## 💬 Discuss with us
+Download the installer for your platform from the [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest): the `.exe` on
+Windows, the `.dmg` on macOS. A `.zip` that runs without installing is available
+for both.
 
-Feel free to join our official conversations. We would love to hear what
-features, suggestions, or issues you may have!
-
-- [Matrix](https://matrix.to/#/#triliumnext:matrix.org) (For synchronous
-  discussions.)
-  - The `General` Matrix room is also bridged to
-    [XMPP](xmpp:discuss@trilium.thisgreat.party?join)
-- [Github Discussions](https://github.com/TriliumNext/Trilium/discussions) (For
-  asynchronous discussions.)
-- [Github Issues](https://github.com/TriliumNext/Trilium/issues) (For bug
-  reports and feature requests.)
-
-## 🏗 Installation
-
-### Windows / MacOS
-
-Download the binary release for your platform from the [latest release
-page](https://github.com/TriliumNext/Trilium/releases/latest), unzip the package
-and run the `trilium` executable.
+Trilium is also available through
+[winget](https://github.com/microsoft/winget-pkgs)
+(`winget install TriliumNext.Notes`) and
+[Homebrew](https://formulae.brew.sh/cask/trilium-notes)
+(`brew install --cask trilium-notes`).
 
 ### Linux
 
-If your distribution is listed in the table below, use your distribution's
-package.
+Dağıtımınız aşağıdaki tabloda listeleniyorsa, dağıtımınızın paketini kullanın.
 
 [![Packaging
 status](https://repology.org/badge/vertical-allrepos/trilium.svg)](https://repology.org/project/trilium/versions)
 
-You may also download the binary release for your platform from the [latest
-release page](https://github.com/TriliumNext/Trilium/releases/latest), unzip the
-package and run the `trilium` executable.
+<a href="https://flathub.org/en/apps/org.triliumnotes.Trilium"><img src="./flathub-badge.svg" alt="Get it on Flathub" width="144"></a>
 
-TriliumNext is also provided as a Flatpak, but not yet published on FlatHub.
+The [latest release
+page](https://github.com/TriliumNext/Trilium/releases/latest) also has `.deb`
+and `.rpm` packages, an AppImage and a `.zip` that runs without installing.
 
-### Browser (any OS)
+### Tarayıcı (herhangi bir işletim sistemi)
 
-If you use a server installation (see below), you can directly access the web
-interface (which is almost identical to the desktop app).
+Bir sunucu kurulumu kullanıyorsanız (aşağıya bakın), web arayüzüne (masaüstü
+uygulamasıyla neredeyse aynıdır) doğrudan erişebilirsiniz.
 
-Currently only the latest versions of Chrome & Firefox are supported (and
-tested).
+Şu anda yalnızca Chrome ve Firefox'un en son sürümleri desteklenmektedir (ve
+test edilmektedir).
 
-### Mobile
+### Mobil
 
-To use TriliumNext on a mobile device, you can use a mobile web browser to
-access the mobile interface of a server installation (see below).
+On Android, install the official app from [Google
+Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium).
+It keeps a full copy of your notes on the device, works offline and syncs with a
+server of the same version (see below). The APK is also attached to each
+[release](https://github.com/TriliumNext/Trilium/releases/latest).
 
-See issue https://github.com/TriliumNext/Trilium/issues/4962 for more
-information on mobile app support.
+<a href="https://play.google.com/store/apps/details?id=org.triliumnotes.trilium"><img src="./google-play-badge.png" alt="Get it on Google Play" width="200"></a>
 
-#### TriliumDroid
+<sub>Google Play and the Google Play logo are trademarks of Google LLC.</sub>
 
-If you prefer a native Android app, you can use
-[TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid).
-Report bugs and missing features at [their
-repository](https://github.com/FliegendeWurst/TriliumDroid). Note: It is best to
-disable automatic updates on your server installation (see below) when using
-TriliumDroid since the sync version must match between Trilium and TriliumDroid.
+On other devices, use a mobile web browser to access the [mobile
+interface](https://docs.triliumnotes.org/user-guide/setup/mobile-frontend) of a
+server installation (see below).
 
-#### Pocket Trilium
+The following third-party mobile clients are also available:
 
-If you want a full-featured native Android app, check out [Pocket
-Trilium](https://github.com/Nriver/pocket-trilium). It runs a complete Trilium
-instance on your phone, supports full offline use, and allows you to sync with
-your server.
+* [TriliumDroid](https://apt.izzysoft.de/fdroid/index/apk/eu.fliegendewurst.triliumdroid)
+  – an independent native Android app
+  ([repository](https://github.com/FliegendeWurst/TriliumDroid)). Its sync
+  version must match the server's, so consider disabling automatic updates on
+  your server while you use it.
+* [Pocket Trilium](https://github.com/Nriver/pocket-trilium) – runs a complete
+  Trilium instance on an Android phone, works offline and syncs with your
+  server.
+* [Trinote](https://apps.apple.com/us/app/trinote/id6761228249) – an open-source
+  iOS client for a self-hosted Trilium server that reads and edits all note
+  types and keeps notes available offline
+  ([repository](https://github.com/StephenArg/Trinote),
+  [Discord](https://discord.com/invite/ghjJG56EUS)).
 
-#### Trinote
+### Coming from zadam/trilium?
 
-If you want a native iOS app, you can use
-[Trinote](https://apps.apple.com/us/app/trinote/id6761228249), an open-source
-client for your self-hosted Trilium / TriliumNext server. It lets you browse and
-organize your note tree, search for notes on the server, read and edit all note
-types (text, code, mindmap, spreadsheet, geomap, canvas, etc.), and keeps notes
-available and editable offline. Here's the
-[repo](https://github.com/StephenArg/Trinote) if you're interested in
-contributing and here's the [discord](https://discord.com/invite/ghjJG56EUS)
-server if you have any feedback or suggestions you want to discuss.
+Install Trilium as usual: it opens your existing data and upgrades the database
+on its first start. Versions up to
+[v0.90.4](https://github.com/TriliumNext/Trilium/releases/tag/v0.90.4) can still
+sync with the last zadam/trilium release,
+[v0.63.7](https://github.com/zadam/trilium/releases/tag/v0.63.7); later versions
+cannot, so upgrade the desktop application and the server together. See
+[Upgrading Trilium](https://docs.triliumnotes.org/user-guide/setup/upgrading).
 
-### Server
+The Flathub version keeps its data in its sandbox and starts empty; [Desktop
+Installation](https://docs.triliumnotes.org/user-guide/setup/desktop) explains
+how to copy existing notes into it.
 
-To install TriliumNext on your own server (including via Docker from
+### Sunucu
+
+To install Trilium on your own server (including via Docker from
 [Dockerhub](https://hub.docker.com/r/triliumnext/trilium)) follow [the server
 installation docs](https://docs.triliumnotes.org/user-guide/setup/server).
 
 
-## 💻 Contribute
+## 💻 Katkıda bulunun
 
-### Translations
+### Çeviriler
 
-If you are a native speaker, help us translate Trilium by heading over to our
-[Weblate page](https://hosted.weblate.org/engage/trilium/).
+Ana diliniz başka bir dilse, [Weblate
+sayfamıza](https://hosted.weblate.org/engage/trilium/) giderek Trilium'u
+çevirmemize yardım edin.
 
-Here's the language coverage we have so far:
+Şu ana kadarki dil kapsamımız:
 
 [![Translation
 status](https://hosted.weblate.org/widget/trilium/multi-auto.svg)](https://hosted.weblate.org/engage/trilium/)
 
-### Code
+### Kod
 
-Download the repository, install dependencies using `pnpm` and then run the
-server (available at http://localhost:8080):
+Depoyu indirin, bağımlılıkları `pnpm` ile kurun ve ardından sunucuyu çalıştırın
+(http://localhost:8080 adresinde kullanılabilir):
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -261,10 +289,10 @@ pnpm install
 pnpm run server:start
 ```
 
-### Documentation
+### Belgeler
 
-Download the repository, install dependencies using `pnpm` and then run the
-environment required to edit the documentation:
+Depoyu indirin, bağımlılıkları `pnpm` ile kurun ve ardından belgeleri düzenlemek
+için gereken ortamı çalıştırın:
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -272,20 +300,20 @@ pnpm install
 pnpm edit-docs:edit-docs
 ```
 
-Alternatively, if you have Nix installed:
+Ya da Nix kuruluysa:
 ```shell
-# Run directly
+# Doğrudan çalıştır
 nix run .#edit-docs
 
-# Or install to your profile
+# Ya da profilinize kurun
 nix profile install .#edit-docs
 trilium-edit-docs
 ```
 
 
-### Building the Executable
-Download the repository, install dependencies using `pnpm` and then build the
-desktop app for Windows:
+### Yürütülebilir Dosyayı Derleme
+Depoyu indirin, bağımlılıkları `pnpm` ile kurun ve ardından Windows için
+masaüstü uygulamasını derleyin:
 ```shell
 git clone https://github.com/TriliumNext/Trilium.git
 cd Trilium
@@ -293,17 +321,18 @@ pnpm install
 pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 ```
 
-For more details, see the [development
-docs](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20Guide/Developer%20Guide).
+Daha fazla ayrıntı için [geliştirme
+belgelerine](https://github.com/TriliumNext/Trilium/tree/main/docs/Developer%20Guide/Developer%20Guide)
+bakın.
 
-### Developer Documentation
+### Geliştirici Belgeleri
 
-Please view the [documentation
-guide](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/Developer%20Guide/Environment%20Setup.md)
-for details. If you have more questions, feel free to reach out via the links
-described in the "Discuss with us" section above.
+Ayrıntılar için lütfen [belge
+rehberine](https://github.com/TriliumNext/Trilium/blob/main/docs/Developer%20Guide/Developer%20Guide/Environment%20Setup.md)
+bakın. Başka sorularınız varsa yukarıdaki "Bizimle konuşun" bölümünde açıklanan
+bağlantılardan bize ulaşmaktan çekinmeyin.
 
-## 💖 Sponsors
+## 💖 Sponsorlar
 
 <table>
   <tr>
@@ -331,64 +360,70 @@ described in the "Discuss with us" section above.
   </tr>
 </table>
 
-## 👏 Shoutouts
+## 👏 Teşekkürler
 
 * [zadam](https://github.com/zadam) for the original concept and implementation
-  of the application.
-* [Sarah Hussein](https://github.com/Sarah-Hussein) for designing the
-  application icon.
-* [nriver](https://github.com/nriver) for his work on internationalization.
-* [Thomas Frei](https://github.com/thfrei) for his original work on the Canvas.
-* [antoniotejada](https://github.com/nriver) for the original syntax highlight
-  widget.
-* [Tabler Icons](https://tabler.io/icons) for the system tray icons.
-*   The application icons in the import dialog are from:
-    *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for
-        OneNote, Google Keep, Evernote.
-    *   [Font Awesome](https://fontawesome.com/) for Notion, Obsidian.
-    *   [SVGicons.com](https://svgicons.com/icon/187676/anytype) for Anytype.
-*  The LLM provider icons are from [Lobe Icons](https://lobehub.com/icons).
+  of the application, and for handing the project over to the community.
+* Uygulama simgesini tasarladığı için [Sarah
+  Hussein](https://github.com/Sarah-Hussein).
+* Uluslararasılaştırma üzerindeki çalışmaları için
+  [nriver](https://github.com/nriver).
+* Tuval üzerindeki özgün çalışması için [Thomas
+  Frei](https://github.com/thfrei).
+* Özgün sözdizimi vurgulama widget'ı için
+  [antoniotejada](https://github.com/nriver).
+* Sistem tepsisi simgeleri için [Tabler Icons](https://tabler.io/icons).
+*   İçe aktarma penceresindeki uygulama simgeleri şunlardan alınmıştır:
+    *   OneNote, Google Keep, Evernote için [Material Design
+        Icons](https://pictogrammers.com/library/mdi/).
+    *   Notion, Obsidian için [Font Awesome](https://fontawesome.com/).
+    *   Anytype için [SVGicons.com](https://svgicons.com/icon/187676/anytype).
+    *   [Wikimedia
+        Commons](https://commons.wikimedia.org/wiki/File:Samsung_Notes_icon_2025.svg)
+        for Samsung Notes (public domain).
+*  LLM sağlayıcı simgeleri [Lobe Icons](https://lobehub.com/icons) kaynaklıdır.
 
-Trilium would not be possible without the technologies behind it:
+Trilium, arkasındaki teknolojiler olmadan mümkün olmazdı:
 
-* [CKEditor 5](https://github.com/ckeditor/ckeditor5) - the visual editor behind
-  text notes.
-* [CodeMirror](https://github.com/codemirror/CodeMirror) - code editor with
-  support for huge amount of languages.
-* [Mermaid](https://github.com/mermaid-js/mermaid) - renders the diagrams of
-  Mermaid notes; its parsers are the model for their syntax highlighting.
+* [CKEditor 5](https://github.com/ckeditor/ckeditor5) - metin notlarının
+  arkasındaki görsel düzenleyici.
+* [CodeMirror](https://github.com/codemirror/CodeMirror) - çok sayıda dili
+  destekleyen kod düzenleyici.
+* [Mermaid](https://github.com/mermaid-js/mermaid) - Mermaid notlarının
+  diyagramlarını oluşturur; ayrıştırıcıları sözdizimi vurgulamalarının
+  modelidir.
 * [codemirror-lang-mermaid](https://github.com/inspirnathan/codemirror-lang-mermaid)
-  - the base of the Mermaid syntax highlighting.
-* [Excalidraw](https://github.com/excalidraw/excalidraw) - the infinite
-  whiteboard used in Canvas notes.
-* [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) - providing the
-  mind map functionality.
-* [Leaflet](https://github.com/Leaflet/Leaflet) - for rendering geographical
-  maps.
-* [Tabulator](https://github.com/olifolkerd/tabulator) - for the interactive
-  table used in collections.
-* [FancyTree](https://github.com/mar10/fancytree) - feature-rich tree library
-  without real competition.
+  - Mermaid sözdizimi vurgulamasının temeli.
+* [Excalidraw](https://github.com/excalidraw/excalidraw) - Tuval notlarında
+  kullanılan sonsuz beyaz tahta.
+* [Mind Elixir](https://github.com/SSShooter/mind-elixir-core) - zihin haritası
+  işlevini sağlar.
+* [Leaflet](https://github.com/Leaflet/Leaflet) - coğrafi haritaları oluşturmak
+  için.
+* [Tabulator](https://github.com/olifolkerd/tabulator) - koleksiyonlarda
+  kullanılan etkileşimli tablo için.
+* [FancyTree](https://github.com/mar10/fancytree) - gerçek bir rakibi olmayan,
+  zengin özellikli ağaç kitaplığı.
 
-## 🤝 Support
+## 🤝 Destek
 
-Trilium is built and maintained with [hundreds of hours of
-work](https://github.com/TriliumNext/Trilium/graphs/commit-activity). Your
-support keeps it open-source, improves features, and covers costs such as
-hosting.
+Trilium [yüzlerce saatlik
+emekle](https://github.com/TriliumNext/Trilium/graphs/commit-activity)
+geliştirilip bakımı yapılıyor. Desteğiniz onun açık kaynak kalmasını sağlar,
+özellikleri geliştirir ve barındırma gibi masrafları karşılar.
 
-Consider supporting the main developer
-([eliandoran](https://github.com/eliandoran)) of the application via:
+Uygulamanın ana geliştiricisini ([eliandoran](https://github.com/eliandoran)) şu
+yollarla desteklemeyi düşünebilirsiniz:
 
 - [GitHub Sponsors](https://github.com/sponsors/eliandoran)
 - [PayPal](https://paypal.me/eliandoran)
 - [Buy Me a Coffee](https://buymeacoffee.com/eliandoran)
 
-## 🔑 License
+## 🔑 Lisans
 
-Copyright 2017-2025 zadam, Elian Doran, and other contributors
+Copyright 2017-2026 zadam, Elian Doran, and other contributors
 
-This program is free software: you can redistribute it and/or modify it under
-the terms of the GNU Affero General Public License as published by the Free
-Software Foundation, either version 3 of the License, or (at your option) any
-later version.
+Bu program özgür bir yazılımdır: onu Özgür Yazılım Vakfı tarafından yayımlanan
+GNU Affero Genel Kamu Lisansı'nın 3. sürümü ya da (seçiminize bağlı olarak) daha
+sonraki herhangi bir sürümü koşulları altında yeniden dağıtabilir ve/veya
+değiştirebilirsiniz.

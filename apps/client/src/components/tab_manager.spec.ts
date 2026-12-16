@@ -319,6 +319,61 @@ describe("moving the focus between splits", () => {
     });
 });
 
+describe("moving the active tab", () => {
+    it("moves the tab one place with its splits, and stops at both ends of the row", async () => {
+        const tm = new TabManager();
+        // a tab resolves its splits by asking the app which contexts are open
+        appContext.tabManager = tm;
+        const [ a, b ] = await openEmptyTabs(tm, 2);
+        const bSplit = await tm.openEmptyTab(null, "root", b.ntxId);
+        const c = await tm.openEmptyTab();
+        const triggerEvent = vi.spyOn(tm, "triggerEvent").mockReturnValue(undefined);
+
+        // the focused split stands for its whole tab
+        tm.activeNtxId = bSplit.ntxId;
+        await tm.moveActiveTabLeftCommand();
+        expect(tm.children.map((nc) => nc.ntxId)).toEqual([ b.ntxId, bSplit.ntxId, a.ntxId, c.ntxId ]);
+        expect(triggerEvent).toHaveBeenCalledWith("tabsReordered", {});
+
+        triggerEvent.mockClear();
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ b.ntxId, a.ntxId, c.ntxId ]);
+        expect(triggerEvent).not.toHaveBeenCalled();
+
+        await tm.moveActiveTabRightCommand();
+        await tm.moveActiveTabRightCommand();
+        expect(tm.children.map((nc) => nc.ntxId)).toEqual([ a.ntxId, c.ntxId, b.ntxId, bSplit.ntxId ]);
+
+        await tm.moveActiveTabRightCommand();
+        expect(ntxOrder(tm)).toEqual([ a.ntxId, c.ntxId, b.ntxId ]);
+
+        // a tab closed between the keypress and the handler leaves a stale id behind
+        tm.activeNtxId = "already-gone";
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ a.ntxId, c.ntxId, b.ntxId ]);
+    });
+
+    it("keeps a tab on its own side of the pinned group", async () => {
+        const tm = new TabManager();
+        appContext.tabManager = tm;
+        const p1 = await tm.openEmptyTab(null, "root", null, true);
+        const p2 = await tm.openEmptyTab(null, "root", null, true);
+        const a = await tm.openEmptyTab();
+        vi.spyOn(tm, "triggerEvent").mockReturnValue(undefined);
+
+        tm.activeNtxId = a.ntxId;
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ p1.ntxId, p2.ntxId, a.ntxId ]);
+
+        tm.activeNtxId = p2.ntxId;
+        await tm.moveActiveTabRightCommand();
+        expect(ntxOrder(tm)).toEqual([ p1.ntxId, p2.ntxId, a.ntxId ]);
+
+        await tm.moveActiveTabLeftCommand();
+        expect(ntxOrder(tm)).toEqual([ p2.ntxId, p1.ntxId, a.ntxId ]);
+    });
+});
+
 function openEmptyTabs(tm: TabManager, count: number) {
     return Promise.all(Array.from({ length: count }, () => tm.openEmptyTab()));
 }

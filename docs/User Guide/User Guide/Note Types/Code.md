@@ -121,6 +121,10 @@ A code note or a code file shown without its editor, such as in an <a class="re
 > **Why are there only a few themes whereas the code block themes for text notes have a lot?**  
 > The reason is that Code notes use a different technology than the one used in Text notes, and as such there is a more limited selection of themes. If you find a CodeMirror 6 (not 5) theme that you would like to use, let us know and we might consider adding it to the set of default themes. There is no possibility of adding new themes (at least for now), since the themes are defined in JavaScript and not at CSS level.
 
+## Downloading a code note
+
+To save a code note as a file, select _Download_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. The file holds the note's content as it is, and its name ends with the extension of the note's language, which the menu shows next to _Download_, such as `.py` for Python. If the title already ends with that extension, it is not added again. For a note with children, and on the desktop, the file is under _Export_ instead, named by its language (such as _Python_), next to the other formats.
+
 ## Programming ligatures
 
 If you see `!=` displayed as `≠` or `->` as `→` inside a code note, those are _font ligature_: the default monospace font draws certain character pairs as a single symbol. The underlying text is not changed by Trilium (unlike text notes which have <a class="reference-link" href="Text/Automatic%20replacements.md">Automatic replacements</a>), and copying it out gives you back `!=` and `->`.

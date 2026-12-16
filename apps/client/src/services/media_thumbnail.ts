@@ -113,6 +113,7 @@ async function drawFrame(video: HTMLVideoElement): Promise<CapturedFrame> {
 function toBase64(blob: Blob) {
     return new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
+        /* v8 ignore next -- a data URL always has a comma before its data */
         reader.addEventListener("load", () => resolve(String(reader.result).split(",")[1] ?? ""));
         reader.addEventListener("error", () => reject(reader.error));
         reader.readAsDataURL(blob);

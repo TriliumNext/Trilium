@@ -265,6 +265,32 @@ describe("FNote branches & children", () => {
         expect(await root.getSubtreeNoteIds()).toEqual(["depth0", "depth1", "depth2"]);
     });
 
+    it("getSubtreeNoteIds lists a saved search but not its results, and a clone once", async () => {
+        const root = buildNote({
+            title: "journal",
+            children: [
+                {
+                    id: "day",
+                    title: "day",
+                    children: [
+                        { id: "savedSearch", title: "search", type: "search" },
+                        { id: "clonedNote", title: "clone" }
+                    ]
+                },
+                { id: "otherDay", title: "other day" }
+            ]
+        });
+        const savedSearch = froca.getNoteFromCache("savedSearch");
+        const otherDay = froca.getNoteFromCache("otherDay");
+        expect(savedSearch).toBeTruthy();
+        expect(otherDay).toBeTruthy();
+        savedSearch?.children.push(buildNote({ id: "searchResult", title: "result" }).noteId, root.noteId);
+        otherDay?.children.push("clonedNote");
+
+        expect(await root.getSubtreeNoteIds()).toEqual(
+            [ "day", "savedSearch", "clonedNote", "otherDay" ]);
+    });
+
     it("getChildNoteIdsWithArchiveFiltering returns children directly for hidden/search/includeArchived", async () => {
         const hidden = buildNote({ id: "_hiddenParent", title: "hidden", children: [{ id: "hc", title: "hc" }] });
         expect(await hidden.getChildNoteIdsWithArchiveFiltering()).toEqual(["hc"]);

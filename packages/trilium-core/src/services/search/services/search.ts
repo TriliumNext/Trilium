@@ -24,6 +24,7 @@ import SearchResult, { precomputeScoringTerms } from "../search_result.js";
 import handleParens from "./handle_parens.js";
 import lex from "./lex.js";
 import parse from "./parse.js";
+import { usesReminderProperty } from "./reminder_range.js";
 import type { SearchParams, TokenStructure } from "./types.js";
 import { getSql } from "../../sql/index.js";
 
@@ -163,7 +164,7 @@ function searchFromRelation(note: BNote, relationName: string) {
     return typeof result[0] === "string" ? result : result.map((item) => item.noteId);
 }
 
-function loadNeededInfoFromDatabase() {
+export function loadNeededInfoFromDatabase() {
     /**
      * This complex structure is needed to calculate total occupied space by a note. Several object instances
      * (note, revisions, attachments) can point to a single blobId, and thus the blob size should count towards the total
@@ -495,9 +496,15 @@ function findResultsWithQuery(query: string, searchContext: SearchContext): Sear
     query = query || "";
     searchContext.originalQuery = query;
 
+    const { errorCount, strictClauseCount } = searchContext;
+    // A query with `note.reminder` finds no note once it reports an error, before or while it runs.
+    const isRefused = () => searchContext.errorCount > errorCount
+        && (searchContext.strictClauseCount > strictClauseCount
+            || usesReminderProperty(lex(query).expressionTokens));
+
     const expression = parseQueryToExpression(query, searchContext);
 
-    if (!expression) {
+    if (!expression || isRefused()) {
         return [];
     }
 
@@ -510,12 +517,12 @@ function findResultsWithQuery(query: string, searchContext: SearchContext): Sear
         loadNeededInfoFromDatabase();
     }
 
-    if (isPureExpressionQuery) {
-        // For pure expression queries, use standard search without progressive phases
-        return performSearch(expression, searchContext, searchContext.enableFuzzyMatching);
-    }
+    // For pure expression queries, use standard search without progressive phases
+    const results = isPureExpressionQuery
+        ? performSearch(expression, searchContext, searchContext.enableFuzzyMatching)
+        : findResultsWithExpression(expression, searchContext);
 
-    return findResultsWithExpression(expression, searchContext);
+    return isRefused() ? [] : results;
 }
 
 function findFirstNoteWithQuery(query: string, searchContext: SearchContext): BNote | null {

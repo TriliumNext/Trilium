@@ -37,7 +37,11 @@ export function createSearchFieldEditor(config: SearchFieldEditorConfig): FieldE
             triliumSearchHighlighter,
             triliumSearchLinter(searchLintMessages(), validateOnServer),
             triliumNoteChips(resolveNoteChip),
-            hostedCompletion({ match: searchCompletionAt, list: createSearchCompletionList })
+            hostedCompletion({
+                match: (before, explicit, state) => searchCompletionAt(
+                    before, explicit, state.sliceDoc(0, state.selection.main.head)),
+                list: createSearchCompletionList
+            })
         ]
     });
 }
@@ -148,6 +152,7 @@ function searchLintMessages(): SearchLintMessages {
         relationNeedsProperty: t("search_lint.relation_needs_property"),
         textNeedsContains: t("search_lint.text_needs_contains"),
         contentNotOrdered: t("search_lint.content_not_ordered"),
+        reminderNeedsEquals: t("search_lint.reminder_needs_equals"),
         compareTheTitle: t("search_lint.compare_the_title"),
         useOperator: (operator) => t("search_lint.use_operator", { operator })
     };

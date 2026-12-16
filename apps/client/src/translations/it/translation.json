@@ -19,7 +19,7 @@
     "donate": "Fai una donazione",
     "donate_tooltip": "Fai una donazione per sostenere questo progetto",
     "channel": {
-      "nightly": "Ogni sera",
+      "nightly": "Nightly",
       "standalone": "Autonomo"
     }
   },
@@ -184,32 +184,19 @@
   },
   "export": {
     "close": "Chiudi",
-    "export_note_title": "Esporta la nota",
     "export": "Esporta",
     "choose_export_type": "Scegli prima il tipo di esportazione, per favore",
     "export_finished_successfully": "Esportazione terminata con successo.",
     "format_pdf": "PDF- allo scopo di stampa o esportazione.",
     "export_type_subtree": "Questa nota e tutti i suoi discendenti",
     "export_type_single": "Solo questa nota",
-    "what_to_export": "Cosa esportare",
-    "format": "Formato",
     "format_html_name": "HTML",
-    "format_html_description": "Mantiene tutta la formattazione",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "Mantiene gran parte della formattazione",
     "format_opml_name": "OPML",
-    "format_opml_description": "Formato di struttura con contenuto HTML",
     "format_share_name": "HTML per il web",
-    "format_share_description": "Sito statico pubblicabile che utilizza il tema \"shared-notes\"",
-    "recommended": "Consigliato",
-    "result_subtree_html": "Un archivio ZIP in cui le note di testo vengono salvate in formato HTML. Il codice, le immagini e gli altri file mantengono il loro formato originale.",
-    "result_subtree_markdown": "Un archivio ZIP in cui le note di testo vengono salvate in formato Markdown. Il codice, le immagini e gli altri file mantengono il loro formato originale.",
-    "result_share": "Un archivio ZIP contenente un sito web statico pronto per la pubblicazione che utilizza il tema \"shared-notes\".",
-    "result_opml": "Un unico file OPML in formato struttura. Sono inclusi i titoli e il testo delle note; non sono invece incluse immagini, file di codice e allegati.",
-    "result_single_html": "Un unico file HTML. Le immagini e gli allegati sono incorporati al suo interno.",
-    "result_single_markdown": "Un singolo file Markdown (.md).",
     "preparing_export": "Preparazione per l'esportazione…",
-    "export_in_progress_with_total": "Sono state esportate {{progressCount}} note su {{totalCount}}"
+    "export_in_progress_with_total": "Sono state esportate {{progressCount}} note su {{totalCount}}",
+    "format_docx_name": "Documento Word"
   },
   "password_not_set": {
     "body1": "Le note protette sono crittografate utilizzando una password utente, ma la password non è stata ancora impostata.",
@@ -536,7 +523,6 @@
     "paste-into": "Incolla in",
     "paste-after": "Incolla dopo",
     "duplicate": "Duplicato",
-    "export": "Esporta...",
     "import-into-note": "Importa nella nota...",
     "apply-bulk-actions": "Applica azioni in blocco...",
     "converted-to-attachments_one": "{{count}} nota è stata convertita in allegato.",
@@ -865,8 +851,6 @@
     "save_password": "Salva password",
     "password_stored": "La password di backup è stata salvata.",
     "password_not_stored": "Impossibile salvare la password di backup.",
-    "encryption_not_disabled": "La password di backup è stata rimossa, ma non è stato possibile disattivare la crittografia. I backup non saranno crittografati finché non si riattiverà la crittografia.",
-    "encryption_not_enabled": "La password di backup è stata salvata, ma non è stato possibile attivare la crittografia. I backup non saranno crittografati finché non si attiva la crittografia.",
     "compressed": "Compresso",
     "encrypted": "Crittografato"
   },
@@ -1074,10 +1058,10 @@
     "saturday": "Sabato",
     "sunday": "Domenica",
     "first-week-of-the-year": "Prima settimana dell'anno",
-    "first-week-contains-first-day": "La prima settimana contiene il primo giorno dell'anno",
-    "first-week-contains-first-thursday": "La prima settimana comprende il primo giovedì (ISO 8601)",
-    "first-week-has-minimum-days": "La prima settimana ha giorni ridotti",
-    "min-days-in-first-week": "Giorni minimi nella prima settimana",
+    "first-week-contains-first-day": "La settimana che comprende il 1° gennaio",
+    "first-week-contains-first-thursday": "La prima settimana dell'anno nuovo che comprenda almeno 4 giorni (secondo lo standard ISO 8601, in cui la settimana inizia il lunedì)",
+    "first-week-has-minimum-days": "La prima settimana del nuovo anno che comprenda almeno un determinato numero di giorni",
+    "min-days-in-first-week": "Giorni minimi nel nuovo anno",
     "first-week-warning": "Modificare questa impostazione potrebbe causare la creazione di duplicati rispetto alle Note settimanali esistenti.",
     "formatting-locale": "Formato data e numero",
     "formatting-locale-auto": "In base alla lingua dell'applicazione",
@@ -1129,7 +1113,8 @@
     "extracting": "Sono stati estratti {{progress}} elementi su {{total}}",
     "processing": "Elaborate {{progress}} note su {{total}}",
     "throttled": "Il servizio sta limitando il numero di richieste; l'importazione è in attesa che l'accesso venga ripristinato…",
-    "throttled-with-total": "{{progress}} note importate su {{total}} - il servizio sta limitando il numero di richieste, in attesa che l'accesso venga ripristinato…"
+    "throttled-with-total": "{{progress}} note importate su {{total}} - il servizio sta limitando il numero di richieste, in attesa che l'accesso venga ripristinato…",
+    "drawingImportedAsHandwriting": "Importa i disegni creati con RNote e Xournal++ come note scritte a mano anziché come file"
   },
   "include_note": {
     "dialog_title": "Includi nota",
@@ -1517,7 +1502,8 @@
     "map_image": "Una nota immagine su cui disegnare la mappa geografica al posto di una mappa del mondo. I marcatori e le forme vengono quindi posizionati con <code>mapPosition</code> e <code>mapShape</code>.",
     "meeting_recording": "Contrassegna una nota creata tramite il pulsante \"Trascrivi riunione\" nella barra di avvio, che contiene la trascrizione di una riunione.",
     "template_title_template": "Impostato su una nota modello: titolo predefinito delle note create dal modello, utilizzato al posto di <code>#titleTemplate</code> dell'elemento padre. Valutato come <code>#titleTemplate</code>, con le variabili <code>now</code> e <code>parentNote</code> iniettate, ad esempio <code>Riunione ${now.format('AAAA-MM-GG')}</code>.",
-    "calendar_hide_routine_events": "Nasconde gli eventi temporizzati che si ripetono per {{days}} o più giorni alla settimana dalle visualizzazioni Mese, Anno ed Elenco. Applica qualsiasi sia il suo valore."
+    "calendar_hide_routine_events": "Nasconde gli eventi temporizzati che si ripetono per {{days}} o più giorni alla settimana dalle visualizzazioni Mese, Anno ed Elenco. Applica qualsiasi sia il suo valore.",
+    "docx_template": "Documento Word (una nota di file) in cui viene inserita la nota quando viene esportata come documento Word, riprendendone gli stili, le intestazioni, i piè di pagina e le impostazioni di pagina. In genere è impostata come ereditaria."
   },
   "attribute_editor": {
     "help_text_body1": "Per aggiungere un'etichetta, basta digitare ad esempio <code>#rock</code> oppure, se si desidera aggiungere anche un valore, ad esempio <code>#year = 2020</code>",
@@ -1607,7 +1593,8 @@
     "convert_confirm": "Sei sicuro di voler convertire l'allegato '{{title}}' in una nota separata?",
     "convert_success": "L'allegato '{{title}}' è stato convertito in nota.",
     "enter_new_name": "Inserisci il nome del nuovo allegato",
-    "rename_attachment_title": "Rinominare l'allegato"
+    "rename_attachment_title": "Rinominare l'allegato",
+    "annotate_pdf": "Annotare a mano"
   },
   "calendar": {
     "mon": "Lun",
@@ -1759,7 +1746,6 @@
     "open_note_externally_title": "Il file verrà aperto in un'applicazione esterna e monitorato per eventuali modifiche. Potrai quindi caricare la versione modificata su Trilium.",
     "open_note_custom": "Inizia con...",
     "import_files": "Importa file...",
-    "export_note": "Esporta note...",
     "delete_note": "Elimina nota...",
     "save_revision": "Salva la revisione",
     "convert_into_attachment_failed": "Conversione della nota '{{title}}' fallita.",
@@ -1769,9 +1755,6 @@
     "open_note_on_server": "Apri una nota sul server",
     "view_revisions": "Revisioni...",
     "advanced": "Avanzato",
-    "export_as_image": "Esporta come immagine",
-    "export_as_image_png": "PNG (raster)",
-    "export_as_image_svg": "SVG (vector)",
     "note_map": "Mappa",
     "view_ocr_text": "Visualizza il testo OCR",
     "word_wrap": "Rientro automatico",
@@ -1792,7 +1775,14 @@
     "search_in_note_short": "Trovare",
     "note_attachments_short": "Allegati",
     "note_settings": "Impostazioni delle note",
-    "convert_block_references_changed": "Riferimenti a blocchi di questa nota che non funzionano più: {{lost}} perso, {{moved}} che punta a un altro blocco. La revisione salvata prima della conversione mantiene la nota così com'era."
+    "convert_block_references_changed": "Riferimenti a blocchi di questa nota che non funzionano più: {{lost}} perso, {{moved}} che punta a un altro blocco. La revisione salvata prima della conversione mantiene la nota così com'era.",
+    "convert_to_handwriting": "Converti in nota scritta a mano...",
+    "annotate_pdf": "Annotare a mano",
+    "convert_to_handwriting_warning": "I tratti a mano libera, il testo e le immagini della tela vengono mantenuti, con i relativi colori e dimensioni. Forme, linee e frecce diventano immagini, che possono essere spostate ma non più modificate. Tutti gli altri elementi vengono rimossi, e il testo e le immagini perdono la loro rotazione.\n\nVerrà salvata in anticipo una versione precedente della nota corrente, in modo da poter ripristinare la tela. Vuoi continuare?",
+    "convert_to_handwriting_successful": "La nota è stata convertita in una nota scritta a mano.",
+    "convert_to_handwriting_skipped_one": "{{count}} elemento è stato omesso perchè una nota scritta a mano non lo può contenere. La revisione salvata prima della conversione mantiene la tela così com'era.",
+    "convert_to_handwriting_skipped_other": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era.",
+    "convert_to_handwriting_skipped_many": "{{count}} elementi sono stati omessi perchè una nota scritta a mano non li può contenere. La revisione salvata prima della conversione mantiene la tela così com'era."
   },
   "onclick_button": {
     "no_click_handler": "Il widget pulsante '{{componentId}}' non ha un gestore di clic definito"
@@ -2153,7 +2143,7 @@
   "native_title_bar": {
     "title": "Barra del titolo nativa (richiede il riavvio dell'app)",
     "enabled": "abilitato",
-    "disabled": "disabile"
+    "disabled": "disattivata"
   },
   "theme": {
     "title": "Interfaccia utente",
@@ -2477,10 +2467,6 @@
     "note_is_read_only": "La nota è di sola lettura, ma può essere modificata cliccando su un pulsante.",
     "note_is_always_editable": "La nota è sempre modificabile, indipendentemente dalla sua lunghezza."
   },
-  "note-map": {
-    "button-link-map": "Mappa dei collegamenti",
-    "button-tree-map": "Mappa degli alberi"
-  },
   "note_types": {
     "text": "Testo",
     "code": "Codice",
@@ -2510,7 +2496,8 @@
     "note-types": "Tipi di note",
     "built-in-templates": "Modello predefinito",
     "more": "Di più",
-    "widget-preset-sample": "Ciao da un widget"
+    "widget-preset-sample": "Ciao da un widget",
+    "handwriting": "Scrittura a mano"
   },
   "protect_note": {
     "toggle-on": "Proteggi la nota"
@@ -2885,8 +2872,6 @@
   },
   "command_palette": {
     "tree-action-name": "Albero: {{name}}",
-    "export_note_title": "Nota di esportazione",
-    "export_note_description": "Esporta la nota corrente",
     "show_attachments_title": "Mostra allegati",
     "show_attachments_description": "Visualizza gli allegati delle note",
     "search_notes_title": "Cerca note",
@@ -3079,7 +3064,7 @@
     "note_paths_one": "{{count}} percorso",
     "note_paths_many": "{{count}} percorsi",
     "note_paths_other": "{{count}} percorsi",
-    "note_paths_title": "Nota percorsi",
+    "note_paths_title": "Percorsi nota",
     "code_note_switcher": "Cambia modalità lingua",
     "tab_width": "Larghezza della scheda: {{width}}",
     "tab_width_title": "Modifica la larghezza della scheda",
@@ -3433,9 +3418,9 @@
     "attachment_model_cannot_read_file": "{{- model}} non è in grado di leggere i PDF.",
     "attachment_refused": "\"{{name}}\" non è stato collegato. {{- reason}}",
     "remove_unreadable_attachments": "Rimuovi gli allegati {{- model}} non può essere letto",
-    "tools": "Utensili",
+    "tools": "Strumenti",
     "note_tools_description": "Cerca, leggi e modifica i tuoi appunti",
-    "web_search_disabled": "Disabile",
+    "web_search_disabled": "Disattivata",
     "web_search_builtin": "Utilizza la funzione di ricerca integrata del modello",
     "manage_search_providers": "Gestire i fornitori di ricerca…",
     "web_search_builtin_unsupported": "Questo modello non dispone di una funzione di ricerca web integrata. Scegli un motore di ricerca esterno.",
@@ -3858,8 +3843,6 @@
   },
   "spreadsheet": {
     "read-only": "Questa nota è di sola lettura.",
-    "export-xlsx": "Esporta in Excel (.xlsx)",
-    "export-csv": "Esporta in CSV (.csv)",
     "export-failed": "Non è stato possibile esportare il foglio Excel.",
     "export-csv-failed": "Non è stato possibile esportare il foglio di calcolo in formato CSV."
   },
@@ -4252,7 +4235,7 @@
       "stop-here": "Si fermi qui",
       "this-one-then-stop": "questo, poi fermati",
       "cancel": "cancellare",
-      "breadcrumb": "pangrattato",
+      "breadcrumb": "percorso",
       "to-next-word": "alla parola successiva",
       "to-line-end": "alla fine della linea",
       "inside": "dentro…",
@@ -4266,8 +4249,8 @@
       "sentence": "frase",
       "quoted-text": "testo citato",
       "parentheses": "parentesi",
-      "brackets": "parentesi",
-      "braces": "bretelle",
+      "brackets": "parentesi quadre",
+      "braces": "parentesi graffe",
       "single-quoted-text": "testo racchiuso tra virgolette singole",
       "word-with-punctuation": "parola con punteggiatura",
       "the-item-s-paragraphs": "i paragrafi dell'articolo",
@@ -4292,7 +4275,7 @@
       "insert-at-last-change": "inserire all'ultima modifica",
       "lower-upper-case": "minuscolo, maiuscolo…",
       "toggle-case": "custodia a levetta…",
-      "join-without-a-space": "unire senza spazio",
+      "join-without-a-space": "unisci senza spazio",
       "back-to-word-end": "torna alla fine della parola",
       "insert-at-line-start": "inserire all'inizio della riga",
       "search-this-word-part-of-a-word-too": "cerca questa parola, anche parte di una parola",
@@ -4326,40 +4309,40 @@
       "the-other-way": "dall'altro lato",
       "any-character-up-to-and-including-it": "qualsiasi carattere: fino a e incluso",
       "any-character-back-to-and-including-it": "qualsiasi carattere: indietro e incluso",
-      "any-character-up-to-just-before-it": "qualsiasi personaggio: fino a poco prima che",
-      "any-character-back-to-just-after-it": "qualsiasi personaggio: torna subito dopo",
+      "any-character-up-to-just-before-it": "qualsiasi carattere: fino al precedente",
+      "any-character-back-to-just-after-it": "qualsiasi carattere: indietro, il carattere successivo",
       "any-character-extend-to-it": "qualsiasi carattere: estendilo",
       "any-character-extend-back-to-it": "qualsiasi carattere: estendilo indietro",
       "any-character-extend-to-just-before-it": "qualsiasi carattere: estendi fino a poco prima di esso",
       "any-character-extend-back-to-just-after-it": "qualsiasi carattere: estendere indietro fino a subito dopo",
       "any-character-it-replaces-each-selected-one": "qualsiasi carattere: sostituisce ciascuno di quelli selezionati",
-      "any-character-jump-to-it-in-this-line": "qualsiasi personaggio: salta ad esso in questa riga",
-      "any-character-jump-back-to-it-in-this-line": "qualsiasi personaggio: torna indietro in questa riga",
-      "any-character-jump-to-just-before-it": "qualsiasi personaggio: salta subito prima di esso",
-      "any-character-jump-back-to-just-after-it": "qualsiasi personaggio: torna indietro subito dopo",
+      "any-character-jump-to-it-in-this-line": "qualsiasi carattere: salta ad esso su questa riga",
+      "any-character-jump-back-to-it-in-this-line": "qualsiasi carattere: tornaci indietro su questa riga",
+      "any-character-jump-to-just-before-it": "qualsiasi carattere: salta subito prima di esso",
+      "any-character-jump-back-to-just-after-it": "qualsiasi carattere: tornaci indietro subito dopo",
       "any-character-it-replaces-the-one-under-the-cursor": "qualsiasi carattere: sostituisce quello sotto il cursore",
       "a-named-register": "un registro denominato",
       "the-clipboard": "gli appunti",
-      "the-last-yank": "l'ultimo strappo",
+      "the-last-yank": "l'ultima copia",
       "nowhere": "luogo inesistente",
-      "set-a-mark-here": "segna qui",
-      "jump-to-a-mark": "saltare a un segno",
-      "back-to-before-the-last-jump": "tornare a prima dell'ultimo salto",
+      "set-a-mark-here": "metti un marchio qui",
+      "jump-to-a-mark": "salta a un marchio",
+      "back-to-before-the-last-jump": "prima dell'ultimo salto",
       "the-last-change": "l'ultima modifica",
       "record-a-macro-into-this-register": "registrare una macro in questo registro",
       "play-that-macro": "riproduci quella macro",
       "the-last-one-again": "di nuovo l'ultimo",
-      "yank-into-it": "tiralo dentro…",
-      "delete-into-it": "cancellalo dentro…",
+      "yank-into-it": "copia al suo interno…",
+      "delete-into-it": "cancella al suo interno…",
       "put-from-it": "messo da parte",
       "a-count-repeats-the-next-command": "un conteggio: ripete il comando successivo",
       "lines-down": "linee in basso",
       "words-forward": "parole in avanti",
-      "delete-lines": "eliminare le righe",
+      "delete-lines": "elimina righe",
       "go-to-that-line": "vai su quella linea",
-      "the-last-yank-or-delete": "l'ultimo strappo o cancellazione",
-      "case-ignored": "caso ignorato",
-      "case-matched": "caso corrispondente",
+      "the-last-yank-or-delete": "l'ultima copia o cancellazione",
+      "case-ignored": "maiuscole/minuscole ignorate",
+      "case-matched": "maiuscole/minuscole rispettate",
       "incomplete-pattern": "schema incompleto",
       "go-to-the-match": "andare alla partita",
       "earlier-searches": "ricerche precedenti",
@@ -4382,7 +4365,7 @@
       "type-normal-mode-keys-on-lines": "digitare i tasti in modalità normale sulle righe",
       "yank-copy-lines": "strappare (copiare) le linee",
       "put-paste-a-register": "mettere (incollare) un registro",
-      "join-lines": "linee di giunzione",
+      "join-lines": "unisci righe",
       "list-the-registers": "elencare i registri",
       "list-the-marks": "elenca i voti",
       "delete-marks": "eliminare i segni",
@@ -4425,7 +4408,7 @@
       "keys-that-can-follow": "Chiavi che possono seguire",
       "prompt-keys": "Tasti di richiesta",
       "clear-the-prompt": "cancellare il prompt",
-      "moving": "Trasloco",
+      "moving": "Movimento",
       "left-down-up-right": "sinistra, giù, su, destra",
       "next-word-previous-word-word-end": "parola successiva, parola precedente, fine parola",
       "line-start-first-character-line-end": "inizio riga, primo carattere, fine riga",
@@ -4682,8 +4665,11 @@
     "count_other": "{{count}} icone"
   },
   "blob_stub": {
-    "not_synced": "Il contenuto di questa nota è troppo grande per essere sincronizzato su questo dispositivo. Puoi invece aprirlo sul server di sincronizzazione.",
-    "open_on_server": "Apri sul server"
+    "not_synced": "Il contenuto di questa nota non è stato ricevuto da questo dispositivo e il server di sincronizzazione non è riuscito a fornirlo. È possibile aprirlo direttamente sul server di sincronizzazione.",
+    "open_on_server": "Apri sul server",
+    "downloading": "Scaricamento del contenuto di questa nota dal server di sincronizzazione...",
+    "download_failed": "Non è stato possibile scaricare il contenuto di questa nota dal server di sincronizzazione. Puoi riprovare oppure aprirla direttamente sul server di sincronizzazione.",
+    "try_again": "Prova ancora"
   },
   "desktop": {
     "web_placeholder": "Queste opzioni si applicano solo alle versioni desktop."
@@ -5081,7 +5067,7 @@
     "single_quotes": "virgolette singole",
     "single_quotes_description": "Lo stesso vale per un apostrofo dritto, che la maggior parte delle convenzioni riserva a una citazione annidata all'interno di un'altra.",
     "quotes_auto": "In base al linguaggio del contenuto della nota",
-    "quotes_off": "Disabile",
+    "quotes_off": "Disattivato",
     "punctuation": "Punteggiatura",
     "punctuation_description": "Sostituisce ... con i puntini di sospensione (…), e -- e --- racchiusi tra spazi con un trattino medio (–) e un trattino lungo (—).",
     "math": "Simboli matematici",
@@ -5606,5 +5592,17 @@
   },
   "scroll_rail": {
     "show_highlights": "Punti salienti"
+  },
+  "handwriting": {
+    "pen": "Penna",
+    "highlighter": "Evidenziatore",
+    "eraser": "Gomma",
+    "eraser_stroke": "Cancella interi tratti",
+    "eraser_partial": "Cancellare parti dei tratti",
+    "finger_drawing": "Disegno con le dita",
+    "pressure_sensitivity": "Sensibilità alla pressione",
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "zoom_to_fit": "Adatta all'area visualizzata"
   }
 }

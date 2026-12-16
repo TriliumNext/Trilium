@@ -1,4 +1,4 @@
-import { ComponentChild } from "preact";
+import { ComponentChild, render } from "preact";
 import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -202,6 +202,33 @@ describe("ColorPicker", () => {
             await act(async () => { vi.advanceTimersByTime(250); });
             expect(onChange).toHaveBeenCalledTimes(1);
             expect(onChange).toHaveBeenCalledWith("#ddeeff");
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it("drops a custom colour still in the debounce once another cell is picked", async () => {
+        vi.useFakeTimers();
+        try {
+            const onChange = vi.fn();
+            const container = await renderColorPicker(
+                <ColorPicker currentValue={null} onChange={onChange} />
+            );
+            const input = container.querySelector<HTMLInputElement>("input[type=color]");
+            expect(input).not.toBeNull();
+            if (!input) return;
+
+            await act(async () => {
+                input.value = "#aabbcc";
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            // A preset picked while the native picker still has a change pending, as a click
+            // outside it does, which also closes a menu that holds the picker.
+            await act(async () => { presetCells(container)[0]?.click(); });
+            await act(async () => { render(null, container); });
+            await act(async () => { vi.advanceTimersByTime(250); });
+
+            expect(onChange.mock.calls).toEqual([ [ "#e64d4d" ] ]);
         } finally {
             vi.useRealTimers();
         }

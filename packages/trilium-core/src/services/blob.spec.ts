@@ -53,13 +53,19 @@ describe("blob", () => {
             expect(blob.calculateContentHash({ ...base, textRepresentation: "t2" })).not.toBe(blob.calculateContentHash(base));
         });
 
-        it("stringifies buffer content via toString before hashing", () => {
-            const content = encodeUtf8("buffer payload");
+        it("hashes byte content as its UTF-8 text, keeping a byte order mark", () => {
+            const hashOf = (content: string | Uint8Array) =>
+                blob.calculateContentHash({ blobId: "bb", content, textRepresentation: null });
 
-            // The implementation uses content.toString(); a Uint8Array stringifies
-            // to its comma-separated byte values, not the decoded text.
-            expect(blob.calculateContentHash({ blobId: "bb", content, textRepresentation: null }))
-                .toBe(hash(`bb|${content.toString()}`));
+            expect({
+                text: hashOf(encodeUtf8("<p>payload</p>")),
+                bom: hashOf(new Uint8Array([ 0xef, 0xbb, 0xbf, 0x41 ])),
+                invalid: hashOf(new Uint8Array([ 0x41, 0xff, 0xe2, 0x82 ]))
+            }).toEqual({
+                text: hashOf("<p>payload</p>"),
+                bom: hash("bb|﻿A"),
+                invalid: hash("bb|A��")
+            });
         });
     });
 

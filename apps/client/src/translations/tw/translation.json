@@ -163,7 +163,6 @@
     "delete": "刪除"
   },
   "export": {
-    "export_note_title": "匯出筆記",
     "close": "關閉",
     "export_type_subtree": "此筆記及其所有子筆記",
     "export_type_single": "僅此筆記",
@@ -171,23 +170,10 @@
     "choose_export_type": "請先選擇匯出類型",
     "export_finished_successfully": "成功匯出。",
     "format_pdf": "PDF - 用於列印或與他人分享。",
-    "what_to_export": "要匯出的內容",
-    "format": "格式",
     "format_html_name": "HTML",
-    "format_html_description": "保留全部格式",
     "format_markdown_name": "Markdown",
-    "format_markdown_description": "保留大部分格式",
     "format_opml_name": "OPML",
-    "format_opml_description": "包含 HTML 內容的大綱格式",
     "format_share_name": "網頁用 HTML",
-    "format_share_description": "使用分享筆記主題建立的可發佈靜態網站",
-    "recommended": "推薦選項",
-    "result_subtree_html": "ZIP 壓縮檔，其中文字筆記以 HTML 格式儲存。程式碼、圖片及其他檔案則保留其原始格式。",
-    "result_subtree_markdown": "ZIP 壓縮檔，其中文字筆記以 Markdown 格式儲存。程式碼、圖片及其他檔案則保留其原始格式。",
-    "result_share": "ZIP 壓縮檔，內含使用分享筆記主題、可發布的靜態網站。",
-    "result_opml": "一個 OPML 大綱檔案。包含標題和正文內容；但不包含圖片、程式碼檔案及附件。",
-    "result_single_html": "一個 HTML 檔案。圖片和附件皆嵌入其中。",
-    "result_single_markdown": "一個 Markdown (.md) 檔案。",
     "preparing_export": "正在準備匯出……",
     "export_in_progress_with_total": "已匯出 {{progressCount}}/ {{totalCount}} 則筆記"
   },
@@ -890,7 +876,6 @@
     "open_note_externally_title": "檔案將在外部應用程式中打開並監視其更改。然後您可以將修改後的版本上傳回 Trilium。",
     "open_note_custom": "使用自訂程式打開筆記",
     "import_files": "匯入檔案",
-    "export_note": "匯出筆記",
     "delete_note": "刪除筆記",
     "save_revision": "儲存筆記修訂",
     "convert_into_attachment_failed": "筆記 '{{title}}' 轉換失敗。",
@@ -900,9 +885,6 @@
     "open_note_on_server": "在伺服器上開啟筆記",
     "view_revisions": "筆記歷史版本...",
     "advanced": "進階",
-    "export_as_image": "匯出為圖片",
-    "export_as_image_png": "PNG (點陣)",
-    "export_as_image_svg": "SVG (向量)",
     "note_map": "筆記地圖",
     "view_ocr_text": "顯示 OCR 文字",
     "word_wrap": "自動換行",
@@ -1597,10 +1579,6 @@
     "note_is_read_only": "筆記為唯讀，但可以透過點擊按鈕進行編輯。",
     "note_is_always_editable": "無論筆記長度如何，永遠可編輯。"
   },
-  "note-map": {
-    "button-link-map": "連結地圖",
-    "button-tree-map": "樹狀地圖"
-  },
   "tree-context-menu": {
     "open-in-a-new-tab": "在新分頁中打開",
     "open-in-a-new-split": "在新頁面分割中打開",
@@ -1625,7 +1603,6 @@
     "move-to": "移動至...",
     "paste-into": "貼上到裡面",
     "paste-after": "貼上到後面",
-    "export": "匯出",
     "import-into-note": "匯入至筆記",
     "apply-bulk-actions": "套用批次操作",
     "converted-to-attachments_one": "{{count}} 個筆記已被轉換為附件。",
@@ -2148,8 +2125,6 @@
   },
   "command_palette": {
     "tree-action-name": "樹：{{name}}",
-    "export_note_title": "匯出筆記",
-    "export_note_description": "匯出目前筆記",
     "show_attachments_title": "顯示附件",
     "show_attachments_description": "查看筆記附件",
     "search_notes_title": "搜尋筆記",

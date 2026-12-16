@@ -2,10 +2,15 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
 import attributes from "../../services/attributes";
+import LoadResults from "../../services/load_results";
 import { buildNote } from "../../test/easy-froca";
-import { type BookProperty, ViewProperty, ViewPropertySection } from "./NotePropertyMenu";
+import {
+    type BookProperty, type ToggleState, ViewProperty, ViewPropertyCards, ViewPropertySection
+} from "./NotePropertyMenu";
+import { ParentComponent } from "./react_utils";
 
 describe("A collection property's explanation", () => {
     let container: HTMLElement | undefined;
@@ -76,6 +81,102 @@ describe("A collection property's explanation", () => {
     });
 });
 
+describe("A switch that its property reads and writes", () => {
+    let container: HTMLElement | undefined;
+
+    afterEach(() => {
+        if (container) {
+            render(null, container);
+            container.remove();
+            container = undefined;
+        }
+    });
+
+    function draw(note: FNote, property: BookProperty, host = new Component()) {
+        const element = document.createElement("div");
+        container = element;
+        document.body.appendChild(element);
+        act(() => {
+            render(
+                <ParentComponent.Provider value={host}>
+                    <ViewProperty note={note} property={property} />
+                </ParentComponent.Provider>,
+                element);
+        });
+        return element;
+    }
+
+    /** The app reporting a change of an attribute of `noteId`. */
+    function reportChange(host: Component, noteId: string) {
+        const results = new LoadResults([ {
+            entityName: "attributes",
+            entityId: "changed1",
+            entity: { attributeId: "changed1", noteId, type: "label", name: "reminder" }
+        } as never ]);
+        results.addAttribute("changed1", "other");
+        act(() => { host.handleEvent("entitiesReloaded", { loadResults: results }); });
+    }
+
+    it("shows what it reads, writes the other value, and reads again after a change", async () => {
+        const note = buildNote({ title: "Calendar" }) as unknown as FNote;
+        const other = buildNote({ title: "Elsewhere" });
+        let state: ToggleState = { isOn: false, disabledReason: null };
+        const read = vi.fn(() => state);
+        const write = vi.fn(async () => {});
+        const host = new Component();
+        const element = draw(note, { type: "toggle", label: "Start of an event", read, write }, host);
+        const isOn = () => element.querySelector(".switch-button")?.classList.contains("on");
+        expect(element.textContent).toContain("Start of an event");
+        expect(isOn()).toBe(false);
+
+        await act(async () => element.querySelector<HTMLElement>("li.dropdown-item")?.click());
+        expect(write).toHaveBeenCalledExactlyOnceWith(note, true);
+
+        state = { isOn: true, disabledReason: null };
+        reportChange(host, other.noteId);
+        expect(isOn()).toBe(false);
+        reportChange(host, note.noteId);
+        expect(isOn()).toBe(true);
+    });
+
+    it("is disabled with its reason, and writes nothing", async () => {
+        const note = buildNote({ title: "Calendar" }) as unknown as FNote;
+        const write = vi.fn(async () => {});
+        const element = draw(note, {
+            type: "toggle", label: "End of an event", write,
+            read: () => ({ isOn: false, disabledReason: "Turned off elsewhere." })
+        });
+        const row = element.querySelector<HTMLElement>("li.dropdown-item");
+
+        expect(row?.querySelector(".bx-info-circle")?.getAttribute("title"))
+            .toBe("Turned off elsewhere.");
+        await act(async () => row?.click());
+        expect(write).not.toHaveBeenCalled();
+    });
+
+    it("stands in a group after a divider and under a heading, which a note can leave out", () => {
+        const note = buildNote({ title: "Calendar" }) as unknown as FNote;
+        const group: BookProperty = {
+            type: "group", label: "Remind for",
+            isVisible: (shown) => shown.type !== "search",
+            children: [ {
+                type: "toggle", label: "Start of an event", write: async () => {},
+                read: () => ({ isOn: true, disabledReason: null })
+            } ]
+        };
+        const element = draw(note, group);
+
+        expect([ ...element.children ].map((child) => child.textContent)).toEqual([
+            "", "Remind for", "Start of an event"
+        ]);
+        expect(element.firstElementChild?.classList.contains("dropdown-divider")).toBe(true);
+        expect(element.querySelector("h6.dropdown-header")?.textContent).toBe("Remind for");
+
+        const search = buildNote({ title: "Results", type: "search" }) as unknown as FNote;
+        expect(draw(search, group).children).toHaveLength(0);
+    });
+});
+
 describe("ViewPropertySection", () => {
     let container: HTMLElement | undefined;
 
@@ -125,6 +226,48 @@ describe("ViewPropertySection", () => {
         // The submenu's options stand nested under its own row, showing the default while unset.
         const select = element.querySelector<HTMLSelectElement>(".tn-card-section-nested select");
         expect(select?.value).toBe("00:30:00");
+    });
+
+    it("puts each group on a card of its own after the others, with its switches", () => {
+        const note = buildNote({ title: "Calendar" }) as unknown as FNote;
+        const write = vi.fn(async () => {});
+        const element = document.createElement("div");
+        container = element;
+        document.body.appendChild(element);
+        act(() => {
+            render(<ViewPropertyCards note={note} heading="General" className="general" properties={[
+                { type: "checkbox", label: "Week numbers", bindToLabel: "calendar:weekNumbers" },
+                {
+                    type: "group", label: "Remind for", children: [
+                        {
+                            type: "toggle", label: "Start of an event", write,
+                            read: () => ({ isOn: false, disabledReason: null })
+                        },
+                        {
+                            type: "toggle", label: "End of an event", write,
+                            read: () => ({ isOn: false, disabledReason: "Turned off elsewhere." })
+                        }
+                    ]
+                },
+                { type: "group", label: "Hidden", isVisible: () => false, children: [] }
+            ]} />, element);
+        });
+
+        const cards = [ ...element.querySelectorAll<HTMLElement>(".tn-card") ];
+        expect(cards.map((card) => card.querySelector(".tn-card-heading")?.textContent))
+            .toEqual([ "General", "Remind for" ]);
+        const [ general, reminders ] = cards;
+        expect(general?.classList.contains("general")).toBe(true);
+        expect(general && titles(general)).toEqual([ "Week numbers" ]);
+        expect(reminders && titles(reminders)).toEqual([ "Start of an event", "End of an event" ]);
+
+        const switches = [ ...reminders?.querySelectorAll<HTMLElement>(".switch-button") ?? [] ];
+        expect(switches.map((button) => button.classList.contains("disabled")))
+            .toEqual([ false, true ]);
+        expect(reminders?.querySelector(".tn-card-option-description")?.textContent)
+            .toBe("Turned off elsewhere.");
+        act(() => switches[0]?.click());
+        expect(write).toHaveBeenCalledExactlyOnceWith(note, true);
     });
 
     it("writes the label it is bound to", () => {

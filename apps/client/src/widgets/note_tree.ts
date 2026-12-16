@@ -25,6 +25,8 @@ import type LoadResults from "../services/load_results.js";
 import type { AttributeRow, BranchRow } from "../services/load_results.js";
 import noteCreateService from "../services/note_create.js";
 import options from "../services/options.js";
+import { whenPluginsListed } from "../plugins/plugins.js";
+import type { NoteReminderStatus } from "../services/reminders.js";
 import server from "../services/server.js";
 import { buildShareLink } from "../services/share_link.js";
 import shortcutService from "../services/shortcuts.js";
@@ -32,6 +34,7 @@ import toastService from "../services/toast.js";
 import treeService from "../services/tree.js";
 import utils from "../services/utils.js";
 import ws from "../services/ws.js";
+import { formatDateTime } from "../utils/formatters.js";
 import NoteContextAwareWidget from "./note_context_aware_widget.js";
 import { disposeReactWidget, renderReactWidgetAtElement } from "./react/react_utils.jsx";
 
@@ -149,6 +152,9 @@ interface RefreshContext {
 /** Entity changes below the given threshold will be processed without batching to avoid performance degradation. */
 const BATCH_UPDATE_THRESHOLD = 10;
 
+/** How often a read-only database, whose reminder service does not run, reads the icons again. */
+const READ_ONLY_REMINDER_REFRESH_MS = 60_000;
+
 export default class NoteTreeWidget extends NoteContextAwareWidget {
     private $tree!: JQuery<HTMLElement>;
     private $treeActions!: JQuery<HTMLElement>;
@@ -159,6 +165,9 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
     private lastFilteredHoistedNotePath?: string | null;
     private spotlightedNotePath?: string | null;
     private spotlightedNode: Fancytree.FancytreeNode | null = null;
+    /** The last reminder status read for each note, which a new icon shows until its own read. */
+    private readonly reminderStatuses = new Map<string, NoteReminderStatus>();
+    private reminderRefreshTimer?: Timeout;
     private tree!: Fancytree.Fancytree;
     /** Set while a focus asked for before the tree was built waits for it. */
     private focusesOnBuild = false;
@@ -232,10 +241,14 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
         });
 
         // note tree starts initializing already during render which is atypical
-        Promise.all([options.initializedPromise, froca.initializedPromise]).then(() => {
+        Promise.all([options.initializedPromise, froca.initializedPromise, whenPluginsListed()]).then(() => {
             this.applyDensity();
             this.initFancyTree();
             this.settleFirstRender();
+            if (options.is("databaseReadonly")) {
+                this.reminderRefreshTimer = setInterval(() => this.refreshReminderIcons(),
+                    READ_ONLY_REMINDER_REFRESH_MS);
+            }
         });
 
         this.setupNoteTitleTooltip();
@@ -314,6 +327,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
     cleanup() {
         this.toggleSettings(false);
+        clearInterval(this.reminderRefreshTimer);
     }
 
     initFancyTree() {
@@ -602,13 +616,13 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             clones: {
                 highlightActiveClones: true
             },
-            enhanceTitle: buildEnhanceTitle(),
+            enhanceTitle: buildEnhanceTitle(this.reminderStatuses),
             // this is done to automatically lazy load all expanded notes after tree load
             loadChildren: (event, data) => {
                 data.node.visit((subNode) => {
-                    // Load all lazy/unloaded child nodes
-                    // (which will trigger `loadChildren` recursively)
-                    if (subNode.isUndefined() && subNode.isExpanded()) {
+                    // Load all lazy/unloaded expanded folders (which triggers `loadChildren` recursively).
+                    // A branch can stay expanded on a note that no longer shows children.
+                    if (subNode.isFolder() && subNode.isUndefined() && subNode.isExpanded()) {
                         subNode.load();
                     }
                 });
@@ -1229,6 +1243,11 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
             this.applyDensity();
         }
 
+        if (loadResults.isOptionReloaded("reminderTimeZone")
+            || loadResults.isOptionReloaded("reminderAllDayTime")) {
+            this.refreshReminderIcons();
+        }
+
         if (loadResults.isEmptyForTree()) {
             return;
         }
@@ -1307,7 +1326,46 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                     // then it is assumed to be "contained" in the note and thus does not have to be displayed in the tree)
                     refreshCtx.noteIdsToReload.add(attrRow.noteId);
                 }
+            } else if (attrRow.type === "label" && attrRow.noteId) {
+                addReminderRefreshes(attrRow.noteId, attrRow, refreshCtx);
             }
+        }
+    }
+
+    /** Reads again the reminder status of the notes whose status can have changed. */
+    reminderStatusChangedEvent({ noteIds }: EventData<"reminderStatusChanged">) {
+        if (noteIds === null) {
+            this.refreshReminderIcons();
+            return;
+        }
+        if (!this.tree) {
+            return;
+        }
+        for (const node of noteIds.flatMap((noteId) => this.getNodesByNoteId(noteId))) {
+            this.refreshReminderIcon(node);
+        }
+    }
+
+    /** Reads again the reminder status of the notes that a `#reminder` label reaches. */
+    private refreshReminderIcons() {
+        if (!this.tree) {
+            return;
+        }
+        this.tree.visit((node) => {
+            if (froca.getNoteFromCache(node.data.noteId)?.hasLabel("reminder")) {
+                this.refreshReminderIcon(node);
+            }
+        });
+    }
+
+    /** Reads the status of the node's reminder icon again, or renders a title without one. */
+    private refreshReminderIcon(node: Fancytree.FancytreeNode) {
+        const indicator = node.span?.querySelector<HTMLElement>(
+            ".fancytree-title .reminder-indicator");
+        if (indicator) {
+            void readReminderStatus(node.data.noteId, indicator, this.reminderStatuses);
+        } else {
+            node.renderTitle();
         }
     }
 
@@ -1853,7 +1911,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
 }
 
-function buildEnhanceTitle() {
+function buildEnhanceTitle(reminderStatuses: Map<string, NoteReminderStatus>) {
     const createChildTemplate = document.createElement("span");
     createChildTemplate.className = "tree-item-button tn-icon add-note-button bx bx-plus";
     createChildTemplate.title = t("note_tree.create-child-note");
@@ -1952,7 +2010,113 @@ function buildEnhanceTitle() {
             $badge.attr("title", t("note_tree.subtree-hidden-tooltip", { count }));
             $span.append($badge);
         }
+
+        if (note.hasLabel("reminder")) {
+            await addReminderIndicator(node, reminderStatuses);
+        }
     };
+}
+
+/**
+ * Adds the notes whose reminder icon a changed label of `noteId` can change: the note and the notes
+ * that take its labels through a `template` or `inherit` relation. That is the case for
+ * `#reminder`, a `#reminder:` parameter, or any label while one of these notes has a `#reminder`.
+ * A note whose children take the label is reloaded, the others are updated.
+ */
+function addReminderRefreshes(
+    noteId: string, { name, isInheritable }: AttributeRow, refreshCtx: RefreshContext
+) {
+    const reach = getLabelReach(noteId, !!isInheritable);
+    const isReminderLabel = name === "reminder" || !!name?.startsWith("reminder:");
+    if (!isReminderLabel
+        && ![ ...reach.keys() ].some((id) => froca.getNoteFromCache(id)?.hasLabel("reminder"))) {
+        return;
+    }
+    for (const [ id, reachesChildren ] of reach) {
+        (reachesChildren ? refreshCtx.noteIdsToReload : refreshCtx.noteIdsToUpdate).add(id);
+    }
+}
+
+/**
+ * The notes that take the labels of `noteId`, the note included, each with whether its children
+ * take them too: through an inheritable label, or an inheritable `template` or `inherit` relation.
+ */
+function getLabelReach(noteId: string, isInheritable: boolean) {
+    const reach = new Map([ [ noteId, isInheritable ] ]);
+    const queue = [ noteId ];
+    for (let current = queue.pop(); current; current = queue.pop()) {
+        for (const relation of froca.getNoteFromCache(current)?.getTargetRelations() ?? []) {
+            if (relation.name !== "template" && relation.name !== "inherit") {
+                continue;
+            }
+            if (!reach.has(relation.noteId)) {
+                queue.push(relation.noteId);
+            }
+            reach.set(relation.noteId,
+                !!reach.get(relation.noteId) || isInheritable || relation.isInheritable);
+        }
+    }
+    return reach;
+}
+
+/**
+ * Adds the reminder icon after the title of a node whose note has a reminder, in the render of the
+ * row, since a later insertion costs a restyle of its own. Until its read answers, the icon shows
+ * the last status read for the note, or stays hidden.
+ */
+async function addReminderIndicator(
+    node: Fancytree.FancytreeNode, statuses: Map<string, NoteReminderStatus>
+) {
+    const { noteId } = node.data;
+    const indicator = document.createElement("span");
+    showReminderStatus(indicator, statuses.get(noteId));
+    node.span.querySelector(".fancytree-title")?.append(indicator);
+    await readReminderStatus(noteId, indicator, statuses);
+}
+
+/**
+ * Reads the status of the note's reminders into its icon and into `statuses`. A note without a
+ * status loses the icon; a failed read leaves the icon as it is.
+ */
+async function readReminderStatus(
+    noteId: string, indicator: HTMLElement, statuses: Map<string, NoteReminderStatus>
+) {
+    const { getReminderStatus } = await import("../services/reminders.js");
+    let status: NoteReminderStatus | null;
+    try {
+        status = await getReminderStatus(noteId);
+    } catch {
+        return;
+    }
+    if (!status) {
+        statuses.delete(noteId);
+        indicator.remove();
+        return;
+    }
+    statuses.set(noteId, status);
+    showReminderStatus(indicator, status);
+}
+
+/** Gives the icon the class and the tooltip of `status`; without a status, the icon is hidden. */
+function showReminderStatus(indicator: HTMLElement, status: NoteReminderStatus | undefined) {
+    const state = status?.status ?? "pending";
+    indicator.className = `note-indicator-icon reminder-indicator reminder-${state}`;
+    if (status) {
+        indicator.title = describeReminderStatus(status);
+    }
+}
+
+/** The tooltip of the reminder icon: the time of the notification, with the snooze or Dismiss. */
+function describeReminderStatus({ status, timeMs, untilMs }: NoteReminderStatus) {
+    const time = formatDateTime(timeMs, "medium", "short");
+    if (status === "snoozed" && untilMs !== null) {
+        const until = formatDateTime(untilMs, "medium", "short");
+        return t("note_tree.reminder-indicator-tooltip-snoozed", { time, until });
+    }
+    if (status === "dismissed") {
+        return t("note_tree.reminder-indicator-tooltip-dismissed", { time });
+    }
+    return t("note_tree.reminder-indicator-tooltip", { time });
 }
 
 /**

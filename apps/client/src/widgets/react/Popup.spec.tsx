@@ -276,6 +276,13 @@ describe("Popup", () => {
         pressOn(outside);
         expect(onDismiss).toHaveBeenCalledWith("outside");
 
+        // A context menu opened over it takes Escape first.
+        onDismiss.mockClear();
+        document.body.classList.add("context-menu-shown");
+        popup.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        document.body.classList.remove("context-menu-shown");
+        expect(onDismiss).not.toHaveBeenCalled();
+
         const dialogHeard = vi.fn();
         document.addEventListener("keydown", dialogHeard);
         popup.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -291,6 +298,27 @@ describe("Popup", () => {
         render(null, host);
         closeOpenPopups();
         expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it("is dismissed by a press inside an iframe outside it, which the page hears only as a blur", async () => {
+        anchorAt(100, 50);
+        const onDismiss = vi.fn();
+        const popup = await open({ onDismiss });
+        const focusFrameIn = async (parent: Element) => {
+            const frame = document.createElement("iframe");
+            parent.append(frame);
+            const activeElement = vi.spyOn(document, "activeElement", "get").mockReturnValue(frame);
+            window.dispatchEvent(new Event("blur"));
+            await new Promise((resolve) => setTimeout(resolve));
+            activeElement.mockRestore();
+            frame.remove();
+        };
+
+        await focusFrameIn(popup);
+        expect(onDismiss).not.toHaveBeenCalled();
+
+        await focusFrameIn(document.body);
+        expect(onDismiss).toHaveBeenCalledExactlyOnceWith("outside");
     });
 
     it("drops the click after a dismissing press unless it lands on what was pressed", async () => {

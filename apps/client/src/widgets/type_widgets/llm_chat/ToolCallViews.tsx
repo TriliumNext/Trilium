@@ -7,7 +7,7 @@ import { isAutoLinkAttribute } from "../../../entities/fattribute.js";
 import { formatValue } from "../../../services/attribute_renderer.js";
 import { t } from "../../../services/i18n.js";
 import { calculateHash } from "../../../services/link.js";
-import { NOTE_TYPES } from "../../../services/note_types.js";
+import { findNoteTypeMapping } from "../../../services/note_types.js";
 import { formatSize, openInAppHelpFromUrl } from "../../../services/utils.js";
 import CodeBlock from "../../react/CodeBlock.js";
 import { useNote } from "../../react/hooks/note.js";
@@ -17,6 +17,7 @@ import { NewNoteLink } from "../../react/NoteLink.js";
 import { ReadOnlyTextContent } from "../text/ReadOnlyText.js";
 import { renderMarkdown } from "./chat_markdown.js";
 import { isFailedToolCall, type ToolCall } from "./llm_chat_types.js";
+import { getReminderToolView, isReminderViewTool } from "./ReminderToolViews.js";
 
 const HELP_NOTE_PREFIX = "_help_";
 const CONTENT_PREVIEW_SOURCE_LENGTH = 1000;
@@ -38,6 +39,7 @@ export interface ToolCallView {
  */
 export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
     if (isFailedToolCall(toolCall) || toolCall.approval === "declined") return null;
+    if (isReminderViewTool(toolCall.toolName)) return getReminderToolView(toolCall);
 
     // What a writing tool writes is in its input, so it shows before the result arrives.
     if (toolCall.toolName === "create_note") {
@@ -56,6 +58,12 @@ export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
                 type={typeof type === "string" ? type : undefined} mime={typeof mime === "string" ? mime : undefined}
             />
         ) };
+    }
+
+    if (toolCall.toolName === "edit_note_data") {
+        const { operations } = toolCall.input;
+        if (!Array.isArray(operations) || operations.length === 0) return null;
+        return { body: <div className="llm-chat-written"><CodeBlock code={JSON.stringify(operations, null, 2)} mimeType="application/json" wrap /></div> };
     }
 
     if (toolCall.toolName === "set_attribute") {
@@ -448,7 +456,7 @@ function NoteResultRow({ noteId, preview, nested, onLinkClick, children }: {
  * map) have no view. The SVG loads through an `<img>`, which runs none of its scripts.
  */
 function WrittenContent({ type, mime, content, appended }: { type: string; mime?: string; content: string; appended?: boolean }) {
-    const noteType = type !== "text" && findNoteType(type, mime);
+    const noteType = type !== "text" && findNoteTypeMapping(type, mime);
     return (
         <div className="llm-chat-note-card">
             {noteType && <div className="llm-chat-note-card-facts">{noteType.title}</div>}
@@ -498,10 +506,6 @@ function hasWrittenContentView(type: string, mime: string | undefined, content: 
     return [ "text", "code", "mermaid", "search" ].includes(type);
 }
 
-function findNoteType(type: string, mime?: string) {
-    return NOTE_TYPES.find((nt) => nt.type === type && nt.mime === mime) ?? NOTE_TYPES.find((nt) => nt.type === type);
-}
-
 /** A capped list in a `get_note` result: `totalCount` counts past the entries it lists. */
 interface CappedList<T> {
     totalCount: number;
@@ -525,7 +529,7 @@ interface NoteMeta {
 
 /** What a `get_note` call learned about the note its summary line links. */
 function NoteMetaCard({ type, mime, childCount, attachmentCount, attributes, contentPreview }: NoteMeta) {
-    const noteType = findNoteType(type, mime);
+    const noteType = findNoteTypeMapping(type, mime);
     const facts = [
         noteType?.title ?? type,
         childCount > 0 && t("llm_chat.child_count", { count: childCount }),
@@ -823,7 +827,8 @@ export function markdownToPlainPreview(markdown: string): string {
     return stripTags(markdown)
         .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
         .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-        .replace(/^\s*\|?[\s:|-]+\|?\s*$/gm, "")
+        // A table separator row: one class, with no line break in it, so each line is scanned once.
+        .replace(/^(?:[^\S\r\n\u2028\u2029]|[:|-])+$/gm, "")
         .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
         .replace(/\*\*|__|~~|`|\|/g, "")
         .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, decodeEntity)

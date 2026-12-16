@@ -2,7 +2,7 @@ import type {
     AttachmentRow, AttributeType, CloneResponse, EraseExcessRevisionsOptions, NoteRow, NoteType,
     RevisionRow, RevisionSource, SavedAttachmentRow
 } from "@triliumnext/commons";
-import { dayjs, getNoteIcon, isDerivedAttachmentRole, isMarkdownMime } from "@triliumnext/commons";
+import { dayjs, getNoteIcon, isDerivedAttachmentRole, isHandwritingNote, isMarkdownMime } from "@triliumnext/commons";
 
 import cloningService from "../../services/cloning.js";
 import dateUtils from "../../services/utils/date.js";
@@ -11,6 +11,7 @@ import eventService from "../../services/events.js";
 import handlers from "../../services/handlers.js";
 import noteService from "../../services/notes.js";
 import optionService from "../../services/options.js";
+import { getPluginNoteTypeExtension, getPluginNoteTypeIcon } from "../../services/plugins.js";
 import protectedSessionService from "../../services/protected_session.js";
 import searchService from "../../services/search/services/search.js";
 import { normalizeSearchText, tokenizeNormalizedText } from "../../services/search/utils/text_utils.js";
@@ -319,6 +320,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
 
     isMarkdown() {
         return this.type === "code" && isMarkdownMime(this.mime);
+    }
+
+    isHandwriting() {
+        return isHandwritingNote(this.type, this.mime);
     }
 
     isImage() {
@@ -1533,7 +1538,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     getFileName() {
-        return formatDownloadTitle(this.title, this.type, this.mime);
+        const pluginExtension = this.type === "plugin" ? getPluginNoteTypeExtension(this.mime) : undefined;
+        return formatDownloadTitle(this.title, this.type, this.mime, pluginExtension);
     }
 
     /**
@@ -1618,7 +1624,8 @@ class BNote extends AbstractBeccaEntity<BNote> {
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
             workspaceIconClass: undefined,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
 
         return `tn-icon ${icon}`;

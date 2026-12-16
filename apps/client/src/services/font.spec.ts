@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyFontCss, createFontStylesheet, quoteFamily } from "./font.js";
+import { applyFontCss, createFontPreloadLink, createFontStylesheet, onFontChange, quoteFamily } from "./font.js";
 
 function fontStylesheets() {
     return Array.from(document.head.querySelectorAll<HTMLStyleElement>("style[data-font-stylesheet]"));
@@ -30,11 +30,30 @@ describe("font options stylesheet", () => {
         expect(style.textContent).toBe("");
     });
 
+    it("tells the listeners of a change of the fonts until they are removed", () => {
+        const listener = vi.fn();
+        const removeListener = onFontChange(listener);
+        applyFontCss("html:root {--main-font-family: Arial;}");
+        expect(listener).toHaveBeenCalledOnce();
+        removeListener();
+        applyFontCss("");
+        expect(listener).toHaveBeenCalledOnce();
+    });
+
     it("adds the stylesheet where none was rendered", () => {
         applyFontCss("html:root {--main-font-family: Arial;}");
         expect(fontStylesheets().map((style) => style.textContent)).toEqual([
             "html:root {--main-font-family: Arial;}"
         ]);
+    });
+
+    it("preloads a font file in the CORS mode the font load uses", () => {
+        const link = createFontPreloadLink("fonts/inter.woff2");
+        expect(link.rel).toBe("preload");
+        expect(link.getAttribute("as")).toBe("font");
+        expect(link.type).toBe("font/woff2");
+        expect(link.getAttribute("crossorigin")).toBe("anonymous");
+        expect(link.getAttribute("href")).toBe("fonts/inter.woff2");
     });
 });
 

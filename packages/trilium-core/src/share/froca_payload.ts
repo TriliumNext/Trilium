@@ -5,7 +5,7 @@ import type BAttachment from "../becca/entities/battachment.js";
 import type BAttribute from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
-import { buildLinkMap, buildTreeMap } from "../routes/api/note_map.js";
+import { buildRootLinksMap, buildLinkMap, buildTreeMap } from "../routes/api/note_map.js";
 import { buildRelationMap } from "../routes/api/relation-map.js";
 import * as sanitize from "../services/sanitizer.js";
 import { decodeUtf8 } from "../services/utils/binary.js";
@@ -39,8 +39,8 @@ export function buildFrocaPayload(note: SNote, canAccess?: (note: SNote) => bool
 
 /**
  * Collects `roots`, their visible children and the notes their relations point to (templates and
- * `#calendar:title` relations), with their owned attributes and the branches between them. Shaca
- * holds only shared notes, so a relation to a note outside the share is left out, as is every note
+ * `#calendar:title` relations), with their owned attributes and the branches to their children.
+ * Shaca holds only shared notes, so a relation to a note outside the share is left out, as is every note
  * that is protected or that `canAccess` refuses. A built-in template such as `_template_calendar`
  * is read from becca instead, as it lives in the hidden subtree, so the notes inherit its labels;
  * a note outside the hidden subtree is never read this way, whatever its ID.
@@ -56,17 +56,18 @@ export function buildFrocaRows<T extends PayloadNote>(
     getLink: (note: T) => string = (note) => getShareLink(note, sanitize.sanitizeUrl).href
 ): FrocaRows {
     const notes = new Map<string, T>();
+    const isIncluded = (candidate: PayloadNote | null | undefined): candidate is T =>
+        !!candidate && !candidate.isProtected && canAccess(candidate as T);
     const add = (candidate: PayloadNote | null | undefined) => {
-        if (candidate && !candidate.isProtected && canAccess(candidate as T)) {
-            notes.set(candidate.noteId, candidate as T);
+        if (isIncluded(candidate)) {
+            notes.set(candidate.noteId, candidate);
         }
     };
 
     for (const root of roots) {
         add(root);
-        const children = root instanceof BNote ? root.getChildNotes() : root.getVisibleChildNotes();
-        for (const child of children) {
-            add(child);
+        for (const branch of getChildBranches(root)) {
+            add(branch.getNote());
         }
     }
     for (const owner of [ ...notes.values() ]) {
@@ -100,8 +101,10 @@ export function buildFrocaRows<T extends PayloadNote>(
     for (const included of notes.values()) {
         rows.notes.push(getNoteRow(included));
         rows.links[included.noteId] = getLink(included);
-        for (const branch of included.parentBranches) {
-            if (notes.has(branch.parentNoteId)) {
+        // A branch to a child outside the rows still lists the child in the note's `children`,
+        // so a view that walks the subtree, such as a calendar, has froca load it from the share.
+        for (const branch of getChildBranches(included)) {
+            if (isIncluded(branch.getNote())) {
                 rows.branches.push(getBranchRow(branch));
             }
         }
@@ -153,18 +156,18 @@ export function getBlobRow(entity: SNote | BNote | SAttachment | BAttachment) {
 export type IsVisibleNote = (noteId: string) => boolean;
 
 /**
- * The note map of `mapRoot` the app draws, as a tree or as its relations, with only the notes
- * `isVisible` accepts, the links between them, and descendant counts made of those notes alone.
+ * The `mapType` view of the note map of `mapRoot` the app draws, with only the notes `isVisible`
+ * accepts, the links between them, and descendant counts made of those notes alone.
  */
 export function buildVisibleNoteMap(
     mapRoot: BNote,
-    mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[] },
+    mapType: "rootLinks" | "link" | "tree",
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth: number },
     isVisible: IsVisibleNote
 ) {
-    const map = mapType === "tree"
-        ? buildTreeMap(mapRoot, isVisible)
-        : buildLinkMap(mapRoot, filters, isVisible);
+    const map = mapType === "tree" ? buildTreeMap(mapRoot, isVisible)
+        : mapType === "link" ? buildLinkMap(mapRoot, filters, isVisible)
+            : buildRootLinksMap(mapRoot, filters, isVisible);
     const notes = map.notes.filter(([ noteId ]) => isVisible(noteId));
     const noteIds = new Set(notes.map(([ noteId ]) => noteId));
     return {
@@ -224,6 +227,11 @@ function readPlacedNoteIds(content: string | Uint8Array | null | undefined) {
     } catch {
         return [];
     }
+}
+
+/** The branches to the children of `note` that a shared page lists. */
+function getChildBranches(note: PayloadNote): (SBranch | BBranch)[] {
+    return note instanceof BNote ? note.getChildBranches() : note.getVisibleChildBranches();
 }
 
 function getBranchRow(branch: SBranch | BBranch) {

@@ -5,6 +5,12 @@ Trilium has a mobile web frontend which is optimized for touch based devices - s
 
 Mobile frontend is limited in features compared to the full desktop version. See below for more details on this.
 
+## Android app
+
+Trilium is available as an Android app on [Google Play](https://play.google.com/store/apps/details?id=org.triliumnotes.trilium). The app shows the mobile frontend described on this page, but keeps a full copy of the notes on the device, so it works offline. To share notes with the desktop application or a server, set up <a class="reference-link" href="Synchronization.md">Synchronization</a> with a server running the same version of Trilium.
+
+The APK of each version is also attached to its [GitHub release](https://github.com/TriliumNext/Trilium/releases/latest), for devices without Google Play.
+
 ## Layout basics
 
 Unlike the desktop version, the mobile version has a slightly different UI meant to better fit the constrained screens of a mobile phone.
@@ -25,6 +31,7 @@ Here is a non-exhaustive list of differences between the desktop version and the
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a> is shorter: _New window_ and _Keyboard shortcuts_ are left out, and _Switch to desktop version_ is under _Advanced_.
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> is displayed at the bottom of the screen. On wider screens, such as a tablet in landscape, it is a vertical bar on the left side of the screen instead, with the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a> at its top.
     *   On a phone, the launch bar uses a different configuration for icons than the desktop version. A tablet shows the desktop launch bar. See the dedicated page for more information on how to configure it.
+    *   On a phone, the launch bar also holds the <span class="tn-icon bx bx-bell"></span> bell of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a>. On a tablet, the bell is in the tab bar.
 *   Most of the note-related actions are grouped in the horizontal dots icon on the top-right of the note.
 *   The <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar.md">Right Sidebar</a> is replaced by the note panel, a sheet that opens from the bottom of the screen with the <span class="tn-icon bx bx-dock-bottom"></span> button to the left of those dots. Its tabs (outline, attributes, connections, AI chat and widgets) are switched from a bar at the bottom of the sheet.
     *   On wider screens, such as a tablet in either orientation, the right sidebar of the desktop version is shown instead, over the note: the <span class="tn-icon bx bx-dock-right"></span> button to the left of those dots shows it, as does the <span class="tn-icon bx bx-chevron-left"></span> strip on the right edge of the screen. Tap the note to hide it again.
@@ -124,6 +131,9 @@ The <span class="tn-icon cke cke-paper-clip"></span> button opens _Image_, _Came
 ## Installing as a PWA
 
 The mobile view can be set up as a PWA. While this does not offer any offline capabilities, it will display the application in full-screen and makes it easy to access via your mobile phone's home screen.
+
+> [!TIP]
+> On Android, consider the [Android app](#android-app) instead, which also works offline.
 
 === "<span class="tn-icon bx bxl-apple"></span> iOS with Safari"
 

@@ -30,6 +30,18 @@ describe("date_notes", () => {
         expect(result).toBe(note);
     });
 
+    it("getInboxNotePath resolves the inbox to its note path, and getInboxTarget asks without creating it", async () => {
+        const inbox = buildNote({ title: "Inbox" });
+        vi.spyOn(inbox, "getBestNotePathString").mockReturnValue(`root/${inbox.noteId}`);
+        server.get = vi.fn(async () => ({ noteId: inbox.noteId })) as typeof server.get;
+        expect(await dateNotes.getInboxNotePath()).toBe(`root/${inbox.noteId}`);
+
+        const target = { noteId: inbox.noteId };
+        server.get = vi.fn(async () => target) as typeof server.get;
+        expect(await dateNotes.getInboxTarget()).toBe(target);
+        expect(server.get).toHaveBeenCalledWith("special-notes/inbox-target");
+    });
+
     it("getTodayNote resolves today's day note", async () => {
         const note = buildNote({ title: "Today" });
         server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;

@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
 import becca from "../../becca/becca";
+import { getContext } from "../../services/context.js";
+import { parseReminderState, writeState } from "../../services/reminders/state.js";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
 
@@ -91,6 +93,26 @@ describe("Board API (core)", () => {
         expect(res.status).toBe(200);
         expect(res.body.cards).toBe(0);
         expect(statuses(board.noteId)).toEqual([ "Alpha" ]);
+    });
+
+    it("renames no label of the reminder service", async () => {
+        const board = await createTextNote(api, { title: "Board" });
+        const card = await createTextNote(api, { parentNoteId: board.noteId, title: "Card" });
+        const value = "k3Jd82LmQp0x 2026-12-14 dismissed 2026-12-13T07:00:00.000Z "
+            + "2026-12-13T07:20:04.512Z";
+        const state = parseReminderState(value);
+        if (!state) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        getContext().init(() => writeState(card.noteId, state));
+
+        const res = await api.put<{ cards: number }>(
+            `/api/notes/${board.noteId}/board/rename-column`,
+            { body: { attribute: "reminder:state", oldValue: value, newValue: "Renamed" } });
+
+        expect(res.status).toBe(200);
+        expect(res.body.cards).toBe(0);
+        expect(becca.getNoteOrThrow(card.noteId).getOwnedLabelValue("reminder:state")).toBe(value);
     });
 
     it("renames a column of a board grouped by a relation", async () => {

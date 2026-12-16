@@ -1,8 +1,9 @@
-import { CANVAS_ATTACHMENT_MIME, type NoteType } from "@triliumnext/commons";
+import { CANVAS_ATTACHMENT_MIME, HANDWRITING_MIME, type NoteType } from "@triliumnext/commons";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import BAttachment from "../becca/entities/battachment.js";
+import BAttribute, { REMINDER_WRITE } from "../becca/entities/battribute.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { ValidationError } from "../errors.js";
@@ -10,8 +11,12 @@ import blobService from "./blob.js";
 import { disableEntityEvents, getContext } from "./context.js";
 import { getLog } from "./log.js";
 import noteService, { findBookmarks, findLlmChatLinks, prepareTitle, saveLinks } from "./notes.js";
+import { getNotificationService } from "./notifications/index.js";
+import { NotificationError } from "./notifications/model.js";
 import optionService from "./options.js";
 import protectedSessionService from "./protected_session.js";
+import { getStateAttributeId } from "./reminders/identity.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { fakeRequestProvider } from "../test/request_provider.js";
 import { initRequest } from "./request.js";
 import { getSql } from "./sql/index.js";
@@ -501,6 +506,20 @@ describe("notes service (real DB)", () => {
             expect(relation!.value).toBe(target.note.noteId);
         });
 
+        it("leaves links whose anchor only starts with root", () => {
+            const target = createNote("root", { title: "spec-rootlike-target" });
+            const source = createNote("root", { title: "spec-rootlike-source" });
+
+            const content = `<a href="https://example.com/page#rootcause">x</a>`
+                + `<a href="https://example.com/#rootkit/${target.note.noteId}">y</a>`;
+            const { content: newContent } =
+                getContext().init(() => saveLinks(source.note, content));
+
+            expect(newContent).toBe(content);
+            expect(source.note.getRelations().filter((r) => r.name === "internalLink"))
+                .toHaveLength(0);
+        });
+
         it("creates internal-link relations for links to a part of a note", () => {
             const target = createNote("root", { title: "spec-part-target" });
             const source = createNote("root", { title: "spec-part-source" });
@@ -678,6 +697,112 @@ describe("notes service (real DB)", () => {
             // Pointed elsewhere, the node no longer relates the two notes.
             getContext().init(() => saveLinks(map.note, buildMap("https://example.com")));
             expect(map.note.getRelations().some((r) => r.name === "internalLink" && !r.isDeleted)).toBe(false);
+        });
+
+        it("relates a handwriting note to the notes its text boxes link to, and lets go of the ones dropped", () => {
+            const target = createNote("root", { title: "spec-ink-target" });
+            const sheet = (html: string) => JSON.stringify({
+                version: 2, paper: "blank", layout: "infinite",
+                objects: [
+                    { id: "s", w: 3, p: [ 0, 0, 128 ] },
+                    { o: "text", id: "a", x: 0, y: 0, w: 100, html: "<p>plain</p>" },
+                    { o: "text", id: "b", x: 0, y: 50, w: 100, html }
+                ]
+            });
+            const ink = createNote("root", { title: "spec-ink", type: "code", mime: HANDWRITING_MIME, content: sheet("") });
+            const links = () => ink.note.getRelations().filter((r) => r.name === "internalLink" && !r.isDeleted).map((r) => r.value);
+
+            const html = `<p>See <a class="reference-link" href="#root/${target.note.noteId}">spec-ink-target</a></p>`;
+            getContext().init(() => saveLinks(ink.note, sheet(html)));
+            expect(links()).toEqual([ target.note.noteId ]);
+
+            getContext().init(() => saveLinks(ink.note, sheet("<p>no link</p>")));
+            expect(links()).toEqual([]);
+            // Content that is not a document, text boxes without HTML and HTML outside a text box
+            // relate the note to nothing.
+            const unlinked = [
+                "{", "null", JSON.stringify({ objects: [ { o: "text", id: "a" }, null ] }),
+                JSON.stringify({ objects: [ { o: "image", id: "a", html } ] })
+            ];
+            for (const content of unlinked) {
+                getContext().init(() => saveLinks(ink.note, sheet(html)));
+                expect(links()).toEqual([ target.note.noteId ]);
+                getContext().init(() => saveLinks(ink.note, content));
+                expect(links()).toEqual([]);
+            }
+        });
+    });
+
+    describe("handwriting note boxes", () => {
+        it("relates a handwriting note to the notes its note boxes show", () => {
+            const target = createNote("root", { title: "spec-ink-included" });
+            const sheet = (objects: unknown[]) => JSON.stringify({ version: 2, paper: "blank", layout: "infinite", objects });
+            const ink = createNote("root", { title: "spec-ink-boxes", type: "code", mime: HANDWRITING_MIME, content: sheet([]) });
+            const links = () => ink.note.getRelations().filter((r) => r.name === "includeNoteLink" && !r.isDeleted).map((r) => r.value);
+
+            const box = { o: "note", id: "n", noteId: target.note.noteId, x: 0, y: 0, w: 480, h: 320 };
+            getContext().init(() => saveLinks(ink.note, sheet([ box, { o: "note", id: "m" }, { o: "image", noteId: target.note.noteId } ])));
+            expect(links()).toEqual([ target.note.noteId ]);
+            getContext().init(() => saveLinks(ink.note, sheet([])));
+            expect(links()).toEqual([]);
+        });
+    });
+
+    describe("handwriting images", () => {
+        const sheet = (...urls: string[]) => {
+            const pdfs = urls.filter((url) => url.endsWith("/open"));
+            return JSON.stringify({
+                version: 2, paper: "ruled", layout: "pages",
+                ...(pdfs.length && { pdfs, sheets: pdfs.map((_pdf, index) => [ 1280, 720, index, 0 ]) }),
+                objects: urls.filter((url) => !url.endsWith("/open"))
+                    .map((url, index) => ({ o: "image", id: `i${index}`, url, x: 0, y: 0, w: 100, h: 50 }))
+            });
+        };
+        const PDF = { role: "file", mime: "application/pdf", title: "slides.pdf", content: new Uint8Array([ 4, 5 ]) };
+        const pdfUrlOf = (attachmentId: string | undefined) => `api/attachments/${attachmentId}/open`;
+        const urlOf = (attachmentId: string | undefined) => `api/attachments/${attachmentId}/image/a.png`;
+        const isScheduled = (attachmentId: string | undefined) =>
+            !!becca.getAttachment(attachmentId ?? "")?.utcDateScheduledForErasureSince;
+
+        it("keeps the images on the sheet and the thumbnail, and schedules the others for erasure", () => {
+            const { note } = createNote("root", { type: "code", mime: HANDWRITING_MIME, content: sheet() });
+            const [ used, removed, thumbnail ] = getContext().init(() => [
+                note.saveAttachment(PNG),
+                note.saveAttachment({ ...PNG, title: "removed.png" }),
+                note.saveAttachment({ ...PNG, mime: "image/svg+xml", title: "handwriting-export.svg" })
+            ]);
+
+            getContext().init(() => noteService.updateNoteData(note.noteId, sheet(urlOf(used.attachmentId))));
+            expect([ used, removed, thumbnail ].map((attachment) => isScheduled(attachment.attachmentId)))
+                .toStrictEqual([ false, true, false ]);
+
+            // Undoing the removal puts the image back on the sheet, which keeps its attachment.
+            getContext().init(() => noteService.updateNoteData(note.noteId,
+                sheet(urlOf(used.attachmentId), urlOf(removed.attachmentId))));
+            expect(isScheduled(removed.attachmentId)).toBe(false);
+
+            // The PDF that is the paper of the note is kept as well, until it is taken away.
+            const pdf = getContext().init(() => note.saveAttachment(PDF));
+            getContext().init(() => noteService.updateNoteData(note.noteId, sheet(pdfUrlOf(pdf.attachmentId))));
+            expect(isScheduled(pdf.attachmentId)).toBe(false);
+            getContext().init(() => noteService.updateNoteData(note.noteId, sheet()));
+            expect(isScheduled(pdf.attachmentId)).toBe(true);
+        });
+
+        it("gives a duplicated note images of its own", async () => {
+            const { note } = createNote("root", { type: "code", mime: HANDWRITING_MIME, content: sheet() });
+            const image = getContext().init(() => note.saveAttachment(PNG));
+            const pdf = getContext().init(() => note.saveAttachment(PDF));
+            getContext().init(() => noteService.updateNoteData(note.noteId,
+                sheet(urlOf(image.attachmentId), pdfUrlOf(pdf.attachmentId))));
+
+            const copy = getContext().init(() => noteService.duplicateSubtree(note.noteId, "root")).note;
+            await vi.waitFor(() => expect(copy.getAttachmentsByRole("file")).toHaveLength(1));
+            const [ copied ] = copy.getAttachmentsByRole("image");
+            const [ copiedPdf ] = copy.getAttachmentsByRole("file");
+            expect(copied.attachmentId).not.toBe(image.attachmentId);
+            expect(copiedPdf.attachmentId).not.toBe(pdf.attachmentId);
+            expect(copy.getContent()).toBe(sheet(urlOf(copied.attachmentId), pdfUrlOf(copiedPdf.attachmentId)));
         });
     });
 
@@ -863,6 +988,55 @@ describe("notes service (real DB)", () => {
             expect(dupNote.getContent()).toContain(child.note.noteId);
         });
 
+        it("gives the duplicate attachments of its own, which its content refers to", async () => {
+            // A canvas refers to its images by the title of the attachment, not by its ID.
+            const scene = JSON.stringify({ elements: [ { type: "image", fileId: "file1" } ] });
+            const canvas = createNote("root", { title: "spec-dup-canvas", type: "canvas", content: scene }).note;
+            const saved = getContext().init(() => ({
+                image: canvas.saveAttachment({ role: "image", mime: "image/png", title: "file1", content: new Uint8Array([ 1, 2 ]) }),
+                library: canvas.saveAttachment({ role: "canvasLibraryItem", mime: "application/json", title: "item", content: "{}" })
+            }));
+
+            const canvasCopy = getContext().init(() => noteService.duplicateSubtree(canvas.noteId, "root")).note;
+            const copies = canvasCopy.getAttachments();
+            expect(copies.map(({ role, title }) => [ role, title ]).sort()).toEqual([
+                [ "canvasLibraryItem", "item" ], [ "image", "file1" ]
+            ]);
+            const copiedImage = copies.find(({ title }) => title === "file1");
+            expect(copiedImage?.attachmentId).not.toBe(saved.image.attachmentId);
+            expect([ ...(copiedImage?.getContent() as Uint8Array) ]).toEqual([ 1, 2 ]);
+            expect(canvasCopy.getContent()).toBe(scene);
+            expect(canvas.getAttachments()).toHaveLength(2);
+
+            // A text note refers to an attachment by its ID, in the URL of an image or in a link.
+            const text = createNote("root", { title: "spec-dup-text", content: "" }).note;
+            const { picture, file, unused } = getContext().init(() => ({
+                picture: text.saveAttachment({ role: "image", mime: "image/png", title: "a.png", content: new Uint8Array([ 3 ]) }),
+                file: text.saveAttachment({ role: "file", mime: "text/plain", title: "notes.txt", content: "kept" }),
+                unused: text.saveAttachment({ role: "image", mime: "image/png", title: "old.png", content: new Uint8Array([ 4 ]) })
+            }));
+            const html = (owner: BNote, pictureId?: string, fileId?: string) => (
+                `<img src="api/attachments/${pictureId}/image/a.png">`
+                + `<a href="#root/${owner.noteId}?viewMode=attachments&amp;attachmentId=${fileId}">notes</a>`
+            );
+            getContext().init(() => noteService.updateNoteData(text.noteId,
+                html(text, picture.attachmentId, file.attachmentId)));
+            expect(becca.getAttachment(unused.attachmentId ?? "")?.utcDateScheduledForErasureSince).toBeTruthy();
+
+            const textCopy = getContext().init(() => noteService.duplicateSubtree(text.noteId, "root")).note;
+            const copiedPicture = textCopy.getAttachmentsByRole("image").find(({ title }) => title === "a.png");
+            const [ copiedFile ] = textCopy.getAttachmentsByRole("file");
+            expect(copiedPicture?.attachmentId).toBeTruthy();
+            expect(copiedFile?.attachmentId).toBeTruthy();
+            expect(copiedPicture?.attachmentId).not.toBe(picture.attachmentId);
+            expect(copiedFile?.attachmentId).not.toBe(file.attachmentId);
+            await vi.waitFor(() => expect(textCopy.getContent())
+                .toBe(html(textCopy, copiedPicture?.attachmentId, copiedFile?.attachmentId)));
+            // The scan of the content found the copies and made no more of them, and an
+            // attachment on its way to erasure was not copied.
+            expect(textCopy.getAttachments().map(({ title }) => title).sort()).toEqual([ "a.png", "notes.txt" ]);
+        });
+
         it("refuses to duplicate the root note", () => {
             expect(() => getContext().init(() => noteService.duplicateSubtree("root", "root"))).toThrow(
                 /Duplicating root is not possible/
@@ -1045,6 +1219,13 @@ describe("notes service edge cases (real DB)", () => {
                 }));
 
             expect([ note.type, note.mime ]).toStrictEqual([ "code", "text/x-python" ]);
+
+            // A handwriting note is a code note that a child does not take after.
+            const sheet = createNote("root", { type: "code", mime: HANDWRITING_MIME, content: "{}" }).note;
+            const child = getContext().init(() => noteService.createNewNoteWithTarget("into", undefined, {
+                parentNoteId: sheet.noteId, title: "spec-under-sheet", content: ""
+            })).note;
+            expect([ child.type, child.mime ]).toStrictEqual([ "text", "text/html" ]);
             expect(branch.notePosition).toBeLessThan(sibling.branch.notePosition);
             expect(() => getContext().init(() => noteService.createNewNoteWithTarget("before", undefined, {
                 parentNoteId: "root", title: "spec-no-target", content: "", type: "text"
@@ -1082,6 +1263,32 @@ describe("notes service edge cases (real DB)", () => {
             expect(() => getContext().init(() => noteService.protectNoteRecursively(
                 note, true, false, new TaskContext("spec-protect-fail", "protectNotes", { protect: true })))).toThrow("cannot write");
             expect(error).toHaveBeenCalledTimes(2);
+        });
+
+        it("protects a note whose notifications fail to become private, logging a code", () => {
+            const error = vi.spyOn(getLog(), "error");
+            vi.spyOn(getNotificationService(), "protectNotificationsAbout")
+                .mockImplementationOnce(() => {
+                    throw new NotificationError("invalid-row");
+                })
+                .mockImplementationOnce(() => {
+                    throw new Error("specProtectFault");
+                });
+
+            protectedSessionService.setDataKey(PROTECTED_KEY);
+            const notes = [ createNote("root").note, createNote("root").note ];
+            for (const note of notes) {
+                getContext().init(() => noteService.protectNoteRecursively(note, true, false,
+                    new TaskContext("spec-protect-notices", "protectNotes", { protect: true })));
+            }
+
+            const rows = getSql().getColumn("SELECT isProtected FROM notes WHERE noteId IN (?, ?)",
+                notes.map((note) => note.noteId));
+            expect(rows).toStrictEqual([ 1, 1 ]);
+            const lines = error.mock.calls.map(([ line ]) => String(line));
+            expect(lines.map((line) => /: ([a-z-]+)\.$/.exec(line)?.[1]))
+                .toStrictEqual([ "invalid-row", "internal" ]);
+            expect(lines.join("\n")).not.toContain("specProtectFault");
         });
     });
 
@@ -1283,5 +1490,62 @@ describe("notes service edge cases (real DB)", () => {
 
             expect(() => getContext().init(() => noteService.duplicateSubtree(note.noteId, "root"))).toThrow(/protected session/);
         });
+    });
+});
+
+describe("the labels of the reminder service in notes", () => {
+    const STATE = "k3Jd82LmQp0x 2026-12-14 dismissed 2026-12-13T07:00:00.000Z "
+        + "2026-12-13T07:20:04.512Z";
+
+    /** The names of the attributes that a note owns, from the database. */
+    function namesOf(noteId: string) {
+        return getSql().getColumn<string>(/*sql*/`SELECT name FROM attributes
+            WHERE noteId = ? AND isDeleted = 0 ORDER BY name`, [ noteId ]);
+    }
+
+    function writeStateOn(noteId: string) {
+        const state = parseReminderState(STATE);
+        if (!state) {
+            throw new Error("The state of the spec does not parse.");
+        }
+        getContext().init(() => writeState(noteId, state));
+        return getStateAttributeId(noteId, state.key);
+    }
+
+    it("are not taken from the attributes of a new note, a child: copy or a duplicate", () => {
+        const parent = createNote("root").note;
+        getContext().init(() => {
+            new BAttribute({
+                noteId: parent.noteId, type: "label", name: "child:reminder:mark", value: "x",
+                position: 0
+            }).save({ writer: REMINDER_WRITE });
+            parent.addLabel("child:plain");
+        });
+        const created = createNote(parent.noteId, { attributes: [
+            { type: "label", name: "reminder:state", value: STATE },
+            { type: "label", name: "kept", value: "" }
+        ] }).note;
+        writeStateOn(created.noteId);
+
+        const copy = getContext().init(() =>
+            noteService.duplicateSubtree(created.noteId, "root")).note;
+
+        expect(namesOf(created.noteId)).toEqual([ "kept", "plain", "reminder:state" ]);
+        expect(namesOf(copy.noteId)).toEqual([ "kept", "plain" ]);
+    });
+
+    it("are put back under their IDs by the restore of a deleted note", () => {
+        const note = createNote("root").note;
+        const stateId = writeStateOn(note.noteId);
+        getContext().init(() => note.deleteNote(null,
+            new TaskContext("spec-delete", "deleteNotes", null)));
+        expect(namesOf(note.noteId)).toEqual([]);
+
+        const result = getContext().init(() => noteService.undeleteNote(note.noteId,
+            new TaskContext("spec-undelete", "undeleteNotes", null)));
+
+        expect(result.undeleted).toBe(true);
+        expect(becca.getAttributeOrThrow(stateId).value).toBe(STATE);
+        expect(namesOf(note.noteId)).toEqual([ "reminder:state" ]);
     });
 });

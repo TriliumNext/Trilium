@@ -19,18 +19,19 @@ describe("captureVideoThumbnail", () => {
     const { postWithSilentErrors } = mocks;
     let videos: HTMLVideoElement[];
     let drawImage: ReturnType<typeof vi.fn>;
+    let encoded: Blob | null;
 
     beforeEach(() => {
         mocks.isStandalone = false;
         videos = [];
         drawImage = vi.fn();
+        encoded = new Blob([ "jpeg" ], { type: "image/jpeg" });
         const createElement = document.createElement.bind(document);
         vi.spyOn(document, "createElement").mockImplementation((tagName: string) => {
             if (tagName === "canvas") {
                 return {
                     getContext: () => ({ drawImage }),
-                    toBlob: (callback: BlobCallback) =>
-                        callback(new Blob([ "jpeg" ], { type: "image/jpeg" }))
+                    toBlob: (callback: BlobCallback) => callback(encoded)
                 } as unknown as HTMLCanvasElement;
             }
             const element = createElement(tagName);
@@ -47,15 +48,16 @@ describe("captureVideoThumbnail", () => {
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.unstubAllGlobals();
     });
 
     /** Has the video `index` load a picture of `width` by `height` and seek into it. */
-    async function loadVideo(index: number, width: number, height: number) {
+    async function loadVideo(index: number, width: number, height: number, duration = 120) {
         await vi.waitFor(() => expect(videos[index]).toBeDefined());
         const video = videos[index];
         const src = video.getAttribute("src");
         Object.defineProperties(video, {
-            duration: { value: 120 },
+            duration: { value: duration },
             videoWidth: { value: width },
             videoHeight: { value: height }
         });
@@ -104,5 +106,30 @@ describe("captureVideoThumbnail", () => {
         postWithSilentErrors.mockRejectedValueOnce(new Error("No proxy"));
         expect(await captureVideoThumbnail(URL, "note1")).toBeNull();
         expect(videos).toHaveLength(1);
+    });
+
+    it("seeks to the start of a video of unknown length, and stores nothing without a picture", async () => {
+        const noPicture = captureVideoThumbnail(URL, "note1");
+        const { video } = await loadVideo(0, 0, 0, Infinity);
+        expect(video.currentTime).toBe(0);
+        expect(await noPicture).toBeNull();
+
+        encoded = null;
+        const notEncoded = captureVideoThumbnail(URL, "note1");
+        await loadVideo(1, 640, 480);
+        expect(await notEncoded).toBeNull();
+        expect(postWithSilentErrors).not.toHaveBeenCalledWith("link-embed/thumbnail", expect.anything());
+    });
+
+    it("rejects when the captured frame cannot be read back", async () => {
+        vi.stubGlobal("FileReader", class extends EventTarget {
+            error = new DOMException("Unreadable");
+            readAsDataURL() {
+                queueMicrotask(() => this.dispatchEvent(new Event("error")));
+            }
+        });
+        const capture = captureVideoThumbnail(URL, "note1");
+        await loadVideo(0, 640, 480);
+        await expect(capture).rejects.toThrow("Unreadable");
     });
 });

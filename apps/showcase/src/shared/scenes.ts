@@ -1,5 +1,8 @@
 import type { Page } from "playwright";
 
+/** A store whose screenshots `captureStoreShots()` captures. */
+export type Store = "play" | "appstore";
+
 export interface Scene {
     id: string;
     query: string;
@@ -14,6 +17,8 @@ export interface Scene {
     tablet?: { query: string; prepare?(page: Page): Promise<unknown>; alt: string };
     /** Replaces `caption` on Flathub. */
     flathubCaption?: string;
+    /** The stores that leave the scene out, such as Play, which takes at most 8 screenshots. */
+    skipOn?: Store[];
     alt: string;
 }
 
@@ -98,6 +103,14 @@ export const SCENES: Scene[] = [
             + "checklist, with the formatting toolbar open"
     },
     {
+        id: "handwriting",
+        query: "note.mime = 'application/vnd.triliumnotes.handwriting+json'",
+        desktopPrepare: zoomOutHandwriting,
+        caption: "Write by hand\nwith a pen",
+        alt: "A handwriting note with a geometry problem: a typed statement, a pyramid annotated "
+            + "in color and the solution written by hand"
+    },
+    {
         id: "board",
         query: "note.title = 'Trip planning'",
         caption: "Keep track\nof your tasks",
@@ -142,6 +155,7 @@ export const SCENES: Scene[] = [
     {
         id: "diagram",
         query: "note.title = 'Flow' AND note.type = 'mermaid'",
+        skipOn: [ "play" ],
         caption: "Draw flowcharts\nfrom plain text",
         alt: "A Mermaid flowchart above the text it is drawn from"
     },
@@ -170,6 +184,13 @@ export async function zoomOutMindMap(page: Page, steps: number) {
         }
     }, steps);
     await page.waitForTimeout(3000);
+}
+
+/** Zooms the open handwriting note out by one step of its zoom controls. */
+async function zoomOutHandwriting(page: Page) {
+    await page.locator(".handwriting-zoom button").first().click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(1000);
 }
 
 function collapseMapAttribution(page: Page) {

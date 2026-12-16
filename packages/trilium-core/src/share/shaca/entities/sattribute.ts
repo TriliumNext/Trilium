@@ -24,8 +24,7 @@ class SAttribute extends AbstractShacaEntity {
         this.value = value;
         this.isInheritable = !!isInheritable;
 
-        this.shaca.attributes[this.attributeId] = this;
-        this.shaca.notes[this.noteId].ownedAttributes.push(this);
+        this.shaca.notes[this.noteId].addOwnedAttribute(this);
 
         const targetNote = this.targetNote;
 

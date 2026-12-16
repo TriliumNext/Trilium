@@ -54,7 +54,8 @@
 }
 
 .nested-note-list-item.use-note-color,
-.note-book-card.use-note-color .note-book-header {
+.note-book-card.use-note-color .note-book-header,
+.dashboard-widget.use-note-color .dashboard-widget-header {
     span.tn-icon + span,
     .tn-icon,
     .rendered-note-attributes {

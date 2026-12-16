@@ -1,3 +1,5 @@
+import { serializeStructuralHtml } from "@triliumnext/turndown-plugin-gfm/src/lib/serialize-structural-html.js";
+import { Window } from "happy-dom";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -456,6 +458,53 @@ describe("renderSection", () => {
             "</details>"
         ]);
     });
+
+    it("lays out an item without text of its own over several lines, as the export does", () => {
+        expect(renderSection([
+            item("[Crash on \"save\"](https://x/1?a=1&b=2)", 2, "Search"),
+            item("[Link](https://x/2)", 3, "Search", [ "* A detail." ])
+        ], { collapsible: true })).toEqual([
+            "<details>",
+            "    <summary>Search (2)</summary>",
+            "    <ol>",
+            "        <li>",
+            "            <a href=\"https://x/1?a=1&amp;b=2\">Crash on \"save\"</a>",
+            "        </li>",
+            "        <li>",
+            "            <a href=\"https://x/2\">Link</a>",
+            "            <ul>",
+            "                <li>A detail.</li>",
+            "            </ul>",
+            "        </li>",
+            "    </ol>",
+            "</details>"
+        ]);
+    });
+
+    it("writes the collapsible blocks exactly as the Markdown export serializes them", () => {
+        const lines = renderSection([
+            item("Plain \"quoted\" text  with  spaces", 1, "Search"),
+            item("[Link](https://x/1?a=1&b=2)", 2, "Search"),
+            item("[Link](https://x/2) by someone", 3, "Search"),
+            item("[Link](https://x/3)", 4, "Search", [ "* A detail.", "* Another `a<b>`." ]),
+            item("**Title**  ", 5, "LLM", [ "Body \"text\".", "1.  One" ]),
+            item("*Emphasis* & `code`", 6, "LLM")
+        ], { collapsible: true });
+        const blocks = lines.join("\n").split("\n\n");
+        const { document } = new Window();
+        for (const block of blocks) {
+            const container = document.createElement("div");
+            container.innerHTML = block;
+            const details = container.firstElementChild;
+            expect(details?.nodeName).toBe("DETAILS");
+            if (details) {
+                // The container tags of `buildDetailsFilter()` in trilium-core's export/markdown.ts.
+                expect(serializeStructuralHtml(details as unknown as Element,
+                    [ "DETAILS", "UL", "OL", "LI", "BLOCKQUOTE" ])).toBe(block);
+            }
+        }
+        expect(blocks).toHaveLength(2);
+    });
 });
 
 describe("renderHighlights", () => {
@@ -485,6 +534,8 @@ describe("markdownToHtml", () => {
         expect(markdownToHtml("**Bold** and *em* and _em_, not safe_fetch or 2*3*4"))
             .toBe("<strong>Bold</strong> and <em>em</em> and <em>em</em>, not safe_fetch or 2*3*4");
         expect(markdownToHtml("&lt;style> stays")).toBe("&lt;style&gt; stays");
+        expect(markdownToHtml("A \"quoted\"  title — `a  b`"))
+            .toBe("A \"quoted\" title — <code>a  b</code>");
     });
 
     it("continues the text with its details and nests their list items", () => {

@@ -31,7 +31,8 @@ import geomapIcon from "../../assets/boxicons/bx-map.svg?raw";
 import mindmapIcon from "../../assets/boxicons/bx-network-chart.svg?raw";
 import textNoteIcon from "../../assets/boxicons/bx-note.svg?raw";
 import webClipperIcon from "../../assets/boxicons/bx-paperclip.svg?raw";
-import canvasIcon from "../../assets/boxicons/bx-pen.svg?raw";
+import handwritingIcon from "../../assets/boxicons/bx-pencil.svg?raw";
+import canvasIcon from "../../assets/boxicons/bx-whiteboard.svg?raw";
 import printerIcon from "../../assets/boxicons/bx-printer.svg?raw";
 import syncIcon from "../../assets/boxicons/bx-refresh-cw.svg?raw";
 import botIcon from "../../assets/boxicons/bx-robot.svg?raw";
@@ -52,12 +53,14 @@ import keepIcon from "../../assets/import/keep.svg?raw";
 import notionIcon from "../../assets/import/notion.svg?raw";
 import obsidianIcon from "../../assets/import/obsidian.svg?raw";
 import oneNoteIcon from "../../assets/import/onenote.svg?raw";
+import samsungNotesIcon from "../../assets/import/samsung-notes.svg?raw";
 import Button, { Link } from '../../components/Button.js';
 import Card from '../../components/Card.js';
 import DownloadButton from '../../components/DownloadButton.js';
 import Icon from '../../components/Icon.js';
 import Section from '../../components/Section.js';
 import SectionNav, { SectionNavItem } from '../../components/SectionNav.js';
+import { GOOGLE_PLAY_URL } from '../../download-helper.js';
 import { usePageTitle } from '../../hooks.js';
 import { StargazersContext } from '../../index.js';
 
@@ -327,6 +330,14 @@ function NoteTypesSection() {
                     description: t("note_types.canvas_description")
                 },
                 {
+                    title: t("note_types.handwriting_title"),
+                    imageUrl: "/type_handwriting.webp",
+                    darkImageUrl: "/type_handwriting-dark.webp",
+                    iconSvg: handwritingIcon,
+                    moreInfo: "https://docs.triliumnotes.org/user-guide/note-types/handwriting",
+                    description: t("note_types.handwriting_description")
+                },
+                {
                     title: t("note_types.mermaid_title"),
                     imageUrl: "/type_mermaid.webp",
                     darkImageUrl: "/type_mermaid-dark.webp",
@@ -473,6 +484,7 @@ function ImportSection() {
                             <span className="import-logo" role="img" aria-label={t("import.keep_title")} title={t("import.keep_title")}><Icon svg={keepIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.evernote_title")} title={t("import.evernote_title")}><Icon svg={evernoteIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.anytype_title")} title={t("import.anytype_title")}><Icon svg={anytypeIcon} /></span>
+                            <span className="import-logo" role="img" aria-label={t("import.samsung_notes_title")} title={t("import.samsung_notes_title")}><Icon svg={samsungNotesIcon} /></span>
                             <span className="import-logo" role="img" aria-label={t("import.obsidian_title")} title={t("import.obsidian_title")}><Icon svg={obsidianIcon} /></span>
                         </div>
                     </div>
@@ -571,7 +583,12 @@ function FaqSection() {
         <Section id="faq" className="faq" title={t("faq.title")}>
             <div className="faq-list">
                 <FaqItem question={t("faq.free_question")}>{t("faq.free_answer")}</FaqItem>
-                <FaqItem question={t("faq.mobile_question")}>{t("faq.mobile_answer")}</FaqItem>
+                <FaqItem question={t("faq.mobile_question")}>
+                    <Trans
+                        i18nKey="faq.mobile_answer"
+                        components={[ <Link key="google-play" href={GOOGLE_PLAY_URL} openExternally /> ]}
+                    />
+                </FaqItem>
                 <FaqItem question={t("faq.server_question")}>{t("faq.server_answer")}</FaqItem>
                 <FaqItem question={t("faq.cloud_question")}>
                     <Trans

@@ -1,16 +1,17 @@
 ---
 name: profiling-client-performance
-description: Use when diagnosing a hard client-side performance problem in Trilium — a stutter while typing, janky dragging, a slow widget, a periodic freeze, "why does this only lag on my real database?". Covers reading a recorded Chrome DevTools trace to find which subsystem is burning the main thread, then the in-app `debug_perf` profiler to measure what a specific operation costs. Includes analyze-trace.mjs; don't write a new trace parser or a throwaway timing harness.
+description: Use when diagnosing a hard client-side performance problem in Trilium — a stutter while typing, janky dragging, a slow widget, a periodic freeze, "why does this only lag on my real database?". Covers reading a recorded Chrome DevTools trace to find which subsystem is burning the main thread, then the in-app `debug_perf` profiler to measure what a specific operation costs. Also covers measuring a gesture (pan, pinch, drag) on a device with no devtools, such as an iPad, by logging frame intervals and section times to the server log, including GPU work that WebKit defers. Includes analyze-trace.mjs and gesture_perf.ts; don't write a new trace parser or a throwaway timing harness.
 ---
 
 # Profiling the Trilium client
 
-Two tools, used in order. Skipping the first wastes the second on the wrong subsystem.
+Three tools. The first two are used in order: skipping the first wastes the second on the wrong subsystem. The third is for a device with no devtools.
 
 | | reads | answers | needs |
 |---|---|---|---|
 | `analyze-trace.mjs` | a recorded `.json`/`.json.gz` trace | *which subsystem is burning the main thread* | nothing — works on production builds and traces someone else recorded |
 | `debug_perf` | a live session | *what does this specific operation cost, and how often* | source changes + a dev build |
+| `gesture_perf.ts` | the server log | *what does a gesture cost per frame on an iPad or a phone, and is it script or GPU* | source changes + the dev server |
 
 ## 1. Find the subsystem: analyze a trace
 
@@ -80,6 +81,46 @@ Most of these only appear at real data volumes. Point a dev build at a **copy** 
 $env:TRILIUM_DATA_DIR = "C:\path\to\a\copy-of-trilium-data"
 pnpm desktop:start
 ```
+
+## 3. Measure on a device with no devtools: `gesture_perf.ts`
+
+An iPad, a phone or the mobile app has no console to read `triliumPerf.report()` from, and a trace
+cannot be recorded there. `gesture_perf.ts` (in this skill's folder) sends its figures to the
+**server log** instead, so the user makes the gesture on the device and the numbers are read from
+`apps/server/data/log/trilium-<date>.log` (the device must load the client from `pnpm server:start`).
+
+1. Copy `gesture_perf.ts` next to the code under investigation and fix its import of `ws`.
+2. Export `logInfo` from `apps/client/src/services/ws.ts` for the time of the investigation; it
+   sends a `log-info` WebSocket message that the server writes as `JS Info: …`.
+3. Wrap each step of the gesture: `gesturePerf.time("pan", "pan.selfCopy", () => { … })`. Call
+   `gesturePerf.setContext(…)` with the canvas size, the zoom and any counter worth a column.
+4. Ask for a few gestures with half a second of rest between them: 400 ms without a timed section
+   ends a gesture and writes one entry. `grep -A12 "\[gesture-perf\]"` on the log reads them.
+
+An entry holds the time between animation frames during the gesture (mean, median, 90th percentile,
+maximum, and a count per range), the script time per frame, and each section's count, mean, maximum
+and total.
+
+**Read the frame intervals before the sections.** At 120 Hz a frame is 8.3 ms; a median of 16 ms with
+a script time near 0 means the frames are lost after the script: in the GPU process or the
+compositor. That is what a canvas that changes whole on every frame looks like.
+
+**Safari's timer has a resolution of 1 ms**, so a section reads `0.00` or `1.00`. Trust the totals over
+many frames, not one value.
+
+**WebKit defers canvas drawing**, so a section around `drawImage()` reads 0 ms whatever the copy
+costs. Set `gesturePerf.readback = true` and `gesturePerf.flushTarget` to the canvas's context: every
+second gesture then reads one pixel back after each section, which waits for the queued work and puts
+its cost into the section. Compare the two gestures of a pair: low without the read and high with it
+is GPU work; high both times is script. The read itself costs 1 to 2 ms, which a cheap section in the
+same gesture shows. This is how drawing a 1604×1812 canvas onto itself was found to take 15 to 19 ms a
+frame behind a script time of under 1 ms.
+
+**Compare variants in one session.** `gesturePerf.variant(2)` alternates every two gestures, so the
+old and the new code path run minutes apart on the same device and document. Put the variant in the
+context string, and check the log shows both ran before believing a verdict from the screen.
+
+Delete the copy, its call sites and the `logInfo` export when done.
 
 ## Interpreting what comes back
 

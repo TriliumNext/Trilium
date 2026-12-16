@@ -66,7 +66,6 @@ async function setupWindowShortcuts() {
     const actions = await getActionsForScope("window");
 
     for (const action of actions) {
-        /* v8 ignore next -- effectiveShortcuts is always normalized to an array by the loader (line 13) before this resolves, so the ?? [] fallback is unreachable */
         for (const shortcut of action.effectiveShortcuts ?? []) {
             shortcutService.bindGlobalShortcut(shortcut, () => runWindowAction(action.actionName));
         }

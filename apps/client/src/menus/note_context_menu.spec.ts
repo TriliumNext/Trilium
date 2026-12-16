@@ -1,10 +1,12 @@
+import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 // All mutable mock state lives in a hoisted holder so the (hoisted) vi.mock
 // factory below can reference it.
 const h = vi.hoisted(() => ({
     triggerCommand: vi.fn(),
-    options: {} as Record<string, string>
+    options: {} as Record<string, string>,
+    isMac: false
 }));
 
 vi.mock("../components/app_context.js", () => ({
@@ -24,7 +26,7 @@ vi.mock("../services/options.js", () => ({
 }));
 vi.mock("../services/server.js", () => ({ default: { post: vi.fn() } }));
 vi.mock("../services/utils.js", () => ({
-    default: { escapeHtml: (s: string) => s, isMac: () => false },
+    default: { escapeHtml: vi.fn((s: string) => s), isMac: () => h.isMac },
     reuseAcrossHotReloads: <T>(_hot: unknown, create: () => T) => create()
 }));
 // `context_menu_utils` imports `tree`, whose imports fail against the partial mocks above.
@@ -40,14 +42,19 @@ vi.mock("./table_context_menu.js", () => ({
     buildTableContextMenuSections: vi.fn(async () => null),
     hasTableCellSelection: vi.fn(async () => false)
 }));
-vi.mock("./text_editor_context_menu.js", async (importOriginal) => ({
-    ...await importOriginal<typeof import("./text_editor_context_menu.js")>(),
-    buildSortSelectionMenuItem: vi.fn(() => null)
-}));
+vi.mock("./text_editor_context_menu.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./text_editor_context_menu.js")>();
+    return {
+        ...original,
+        buildAiActionsMenuItem: vi.fn(original.buildAiActionsMenuItem),
+        buildSortSelectionMenuItem: vi.fn(() => null)
+    };
+});
 
 import { buildBlockReferenceMenuItems } from "../services/block_reference.js";
 import { copyHtml, copyTextWithToast } from "../services/clipboard_ext.js";
 import server from "../services/server.js";
+import utils from "../services/utils.js";
 import { setEditorNoteId } from "../widgets/react/NoteStore.js";
 import {
     buildMarkdownReferenceMenuItems
@@ -56,17 +63,19 @@ import { setupContextMenu } from "./browser_context_menu.js";
 import { buildCodeEditorContextMenuItems } from "./code_editor_context_menu.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
 import {
+    buildNoteContextMenuItems,
+    type ContextMenuHost,
+    type ContextMenuTarget,
+    getSelectedHtmlForMarkdown,
+    pasteFromClipboard,
+    showBrowserContextMenu
+} from "./note_context_menu.js";
+import {
     buildTableContextMenuSections,
     hasTableCellSelection,
     type TableMenuSections
 } from "./table_context_menu.js";
-import { buildSortSelectionMenuItem } from "./text_editor_context_menu.js";
-import {
-    buildNoteContextMenuItems,
-    type ContextMenuHost,
-    type ContextMenuTarget,
-    getSelectedHtmlForMarkdown
-} from "./note_context_menu.js";
+import { buildAiActionsMenuItem, buildSortSelectionMenuItem } from "./text_editor_context_menu.js";
 
 /**
  * Builds an editor whose editable DOM root is `domRoot` and selection HTML is `selectedHtml`. It
@@ -576,6 +585,56 @@ describe("buildNoteContextMenuItems", () => {
         expect(shown).not.toContain("electron_context_menu.search_in_trilium");
         expect(shown).toContain("electron_context_menu.copy");
     });
+    it("leads with the AI assistant row, and names the Mac modifier on a Mac", async () => {
+        h.isMac = true;
+        vi.mocked(buildAiActionsMenuItem).mockResolvedValueOnce({ title: "AI" });
+
+        try {
+            const items = await build({ isEditable: true });
+
+            expect(titles(items).slice(0, 3)).toEqual([ "AI", "---", "electron_context_menu.cut" ]);
+            expect(findItem(items, "electron_context_menu.cut")?.shortcut).toBe("Meta+X");
+            expect(findItem(items, "electron_context_menu.copy")?.shortcut).toBe("Meta+C");
+        } finally {
+            h.isMac = false;
+        }
+    });
+
+    it("offers nothing over a non-editable target with no selection or link", async () => {
+        expect(await build({ selectionText: "  " })).toEqual([]);
+    });
+
+    it("shortens a long selection in the search rows, and labels a link by its URL without text", async () => {
+        await build({ selectionText: "a rather long selection" });
+        expect(utils.escapeHtml).toHaveBeenCalledWith("a rather long…");
+        expect(utils.escapeHtml).not.toHaveBeenCalledWith("a rather long selection");
+
+        const url = "https://example.com";
+        run(await build({ linkURL: url }), "electron_context_menu.copy-link");
+        expect(copyHtml).toHaveBeenCalledWith(`<a href="${url}">${url}</a>`, url);
+    });
+
+    it("copies nothing as Markdown without a selection, and logs a failed conversion", async () => {
+        const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+        const copyAsMarkdown = async () => run(submenu(await build(), "electron_context_menu.copy"),
+            "electron_context_menu.copy-as-markdown");
+
+        try {
+            setSelection(null);
+            await copyAsMarkdown();
+            expect(server.post).not.toHaveBeenCalled();
+
+            const error = new Error("offline");
+            vi.mocked(server.post).mockRejectedValueOnce(error);
+            setSelection(document.createElement("span"), "<p>x</p>");
+            await copyAsMarkdown();
+            expect(server.post).toHaveBeenCalledOnce();
+            expect(copyTextWithToast).not.toHaveBeenCalled();
+            expect(consoleError).toHaveBeenCalledWith(expect.any(String), error);
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
 });
 
 describe("setupContextMenu (browser)", () => {
@@ -759,6 +818,23 @@ describe("setupContextMenu (browser)", () => {
         rightClick(div, { claimed: true });
         await settle();
 
+        expect(contextMenu.show).not.toHaveBeenCalled();
+    });
+
+    it("claims a selected SVG as read-only content, and leaves a page with no selection alone", async () => {
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        document.body.appendChild(svg);
+        setSelection(svg, "<b>text</b>", "text");
+
+        const rows = titles(await menuFor(svg));
+        expect(rows).not.toContain("electron_context_menu.cut");
+        expect(rows).toContain("electron_context_menu.copy");
+
+        vi.clearAllMocks();
+        vi.spyOn(window, "getSelection").mockReturnValue(null);
+        const event = rightClick(document.body);
+        await settle();
+        expect(event.defaultPrevented).toBe(false);
         expect(contextMenu.show).not.toHaveBeenCalled();
     });
 
@@ -1077,5 +1153,84 @@ describe("getSelectedHtmlForMarkdown", () => {
         setSelection(null);
 
         expect(await getSelectedHtmlForMarkdown()).toBe("");
+    });
+});
+
+describe("showBrowserContextMenu", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        vi.restoreAllMocks();
+    });
+
+    /** Shows the menu for `overrides` and returns the rows it went up with. */
+    async function shownItems(overrides: Partial<ContextMenuTarget> = {}) {
+        await showBrowserContextMenu(10, 20, target(overrides));
+        expect(contextMenu.show).toHaveBeenCalledOnce();
+        return vi.mocked(contextMenu.show).mock.calls[0][0].items;
+    }
+
+    it("shows no menu when no row applies", async () => {
+        setSelection(null);
+
+        await showBrowserContextMenu(10, 20, target({ selectionText: "" }));
+
+        expect(contextMenu.show).not.toHaveBeenCalled();
+    });
+
+    it("opens a web search in a new tab without an opener", async () => {
+        const open = vi.spyOn(window, "open").mockReturnValue(null);
+        setSelection(null);
+
+        run(await shownItems({ selectionText: "trilium" }), "electron_context_menu.search_online");
+
+        expect(open)
+            .toHaveBeenCalledWith("https://duckduckgo.com/?q=trilium", "_blank", "noopener");
+    });
+
+    it("copies the selected text escaped as HTML when the selection clones to no markup", async () => {
+        const items = await shownItems();
+
+        // The selection clones to nothing but still reads as text.
+        setSelection(document.createElement("span"), "", "a < b");
+        await run(items, "electron_context_menu.copy");
+        expect(copyHtml).toHaveBeenCalledExactlyOnceWith("a < b", "a < b");
+        expect(utils.escapeHtml).toHaveBeenCalledWith("a < b");
+
+        // Neither markup nor text, or no selection at all: nothing reaches the clipboard.
+        setSelection(document.createElement("span"), "", "");
+        await run(items, "electron_context_menu.copy");
+        vi.spyOn(window, "getSelection").mockReturnValue(null);
+        await run(items, "electron_context_menu.copy");
+        expect(copyHtml).toHaveBeenCalledOnce();
+    });
+});
+
+describe("pasteFromClipboard", () => {
+    it("takes the first HTML and the first plain-text flavor across the clipboard items", async () => {
+        const editor = fakeEditor(document.createElement("div"), "");
+        const item = (flavors: Record<string, string>) => ({
+            types: Object.keys(flavors),
+            getType: async (type: string) => ({ text: async () => flavors[type] })
+        });
+        Object.defineProperty(navigator, "clipboard", {
+            configurable: true,
+            value: {
+                read: vi.fn(async () => [
+                    item({ "text/html": "<b>first</b>" }),
+                    item({ "text/plain": "second", "text/html": "<i>second</i>" }),
+                    item({ "text/plain": "third" })
+                ])
+            }
+        });
+
+        try {
+            await pasteFromClipboard(editor as unknown as CKTextEditor, null, false);
+
+            expect(editor.pasteTarget.paste)
+                .toHaveBeenCalledExactlyOnceWith("<b>first</b>", "second");
+            expect(editor.pasteTarget.release).toHaveBeenCalledOnce();
+        } finally {
+            delete (navigator as { clipboard?: unknown }).clipboard;
+        }
     });
 });

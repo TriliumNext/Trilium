@@ -16,7 +16,7 @@ The project has no copy of this data and no way to access it.
 
 ### Automatic network activity
 
-*   The desktop and server versions periodically ask GitHub ([https://api.github.com/repos/TriliumNext/Trilium/releases/latest](https://api.github.com/repos/TriliumNext/Trilium/releases/latest)) whether a new stable version is out. This only checks; nothing is downloaded or installed. You can turn it off in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Other_. The web version and the Android app don't check for updates.
+*   The desktop and server versions periodically ask GitHub ([https://api.github.com/repos/TriliumNext/Trilium/releases/latest](https://api.github.com/repos/TriliumNext/Trilium/releases/latest)) whether a new stable version is out. This only checks; nothing is downloaded or installed. You can turn it off with _Software updates_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Notifications_. The web version and the Android app don't check for updates.
 *   The desktop version downloads spell-checking dictionaries as needed for the languages selected in its settings.
 
 ### Network activity you initiate

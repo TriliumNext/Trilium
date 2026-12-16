@@ -7,9 +7,17 @@ import {
     getBackup,
     getLog,
     getSql,
+    notifications,
     OLDEST_SUPPORTED_DB_VERSION,
+    options,
     sql_init as sqlInit
 } from "@triliumnext/core";
+import {
+    createUnavailableKeyring,
+    initKeyring,
+    KeyringError
+} from "@triliumnext/core/src/services/keyring/keyring.js";
+import { MemoryKeyring } from "@triliumnext/core/src/test/memory_keyring.js";
 import Database from "better-sqlite3";
 import fs from "fs";
 import os from "os";
@@ -669,6 +677,86 @@ describe("putting a restored database in place", () => {
         expect(db.log()).toContain("already current");
         expect(db.log()).toMatch(/opening the restored database$/m);
         expect(db.log()).toContain("finished in");
+    });
+
+    it("pauses forwarding in the delivery record before the exchange", async () => {
+        const db = attachedDatabase();
+        const pause = vi.spyOn(notifications.getNotificationForwarder(), "pauseFor");
+
+        await restoreDatabase({ path: validDatabase(), fileName: "backup.db", consumable: false });
+
+        expect(pause).toHaveBeenCalledExactlyOnceWith("restore");
+        expect(pause).toHaveBeenCalledBefore(db.detach);
+        expect(notifications.getNotificationForwarder().record.getState()?.pause?.causes)
+            .toEqual([ "restore" ]);
+    });
+
+    it("starts a keyring installation for the exchange, naming the document after it", async () => {
+        const db = attachedDatabase();
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        await keyring.setDocument("documentBefore");
+        await keyring.setDeviceState("approval.one", "digest");
+        const installation = keyring.getStatus().installation;
+        const setDocument = vi.spyOn(keyring, "setDocument");
+
+        try {
+            await restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
+
+        // The options are read through Becca, which holds the shared fixture here.
+        expect(setDocument.mock.calls).toEqual([ [ null ], [ options.getOption("documentId") ] ]);
+        const [ beforeExchange, afterExchange ] = setDocument.mock.invocationCallOrder;
+        expect(beforeExchange).toBeLessThan(db.detach.mock.invocationCallOrder[0]);
+        expect(afterExchange).toBeGreaterThan(db.open.mock.invocationCallOrder[0]);
+        expect(afterExchange).toBeLessThan(db.announce.mock.invocationCallOrder[0]);
+        expect(keyring.getStatus().installation).not.toBe(installation);
+        expect(await keyring.getDeviceState("approval.one")).toBeNull();
+    });
+
+    it("stops before the exchange when the keyring cannot record the replacement", async () => {
+        const db = attachedDatabase();
+        fs.writeFileSync(document, "the database it had");
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        vi.spyOn(keyring, "setDocument").mockRejectedValueOnce(new KeyringError("failed"));
+
+        try {
+            await expect(restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            })).rejects.toMatchObject({ reason: "swap-failed", message: "failed" });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
+        expect(db.detach).not.toHaveBeenCalled();
+        expect(fs.readFileSync(document, "utf-8")).toBe("the database it had");
+    });
+
+    it("completes a restore although the keyring cannot take its document", async () => {
+        const db = attachedDatabase();
+        const keyring = new MemoryKeyring();
+        initKeyring(keyring);
+        await keyring.setDocument("documentBefore");
+        const recordReplacement = keyring.setDocument.bind(keyring);
+        vi.spyOn(keyring, "setDocument").mockImplementation((documentId) => documentId === null
+            ? recordReplacement(null)
+            : Promise.reject(new KeyringError("failed")));
+
+        try {
+            await restoreDatabase({
+                path: validDatabase(), fileName: "backup.db", consumable: false
+            });
+        } finally {
+            initKeyring(createUnavailableKeyring());
+        }
+        expect(getRestoreProgress()).toMatchObject({ stage: "done" });
+        expect(db.announce).toHaveBeenCalledWith(events.DB_INITIALIZED);
+        expect(db.log()).toContain("the keyring could not be given the restored database: failed");
+        expect(keyring.getStatus()).toMatchObject({ state: "locked", reason: "no-document" });
     });
 
     it("migrates an older locked backup it was given, and takes on the password that opened it", async () => {

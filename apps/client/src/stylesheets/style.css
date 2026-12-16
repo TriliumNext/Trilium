@@ -169,12 +169,12 @@ body.desktop {
         }
 
         #launcher-pane,
-        #left-pane:has(> .custom-widgets:last-child),
+        #left-pane.has-trailing-custom-widgets,
         #rest-pane {
             padding-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom));
         }
 
-        #left-pane:not(:has(> .custom-widgets:last-child)) {
+        #left-pane:not(.has-trailing-custom-widgets) {
             .tree::after {
                 content: "";
                 display: block;
@@ -2816,23 +2816,6 @@ footer.webview-footer button {
     0% { opacity: 0.3; }
     50% { opacity: 1; }
     100% { opacity: 0.3; }
-}
-
-/* Reset on every item, so the nested items of a checked item are not struck through. */
-.ck-content ul.todo-list li {
-    --todo-description-decoration: none;
-    --todo-description-opacity: 1;
-}
-
-.ck-content ul.todo-list li:has(> span.todo-list__label input[type="checkbox"]:checked) {
-    --todo-description-decoration: line-through;
-    --todo-description-opacity: 0.6;
-}
-
-.ck-content ul.todo-list li span.todo-list__label__description {
-    text-decoration: var(--todo-description-decoration);
-    opacity: var(--todo-description-opacity);
-    transition: opacity 200ms ease;
 }
 
 /*

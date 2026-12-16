@@ -62,12 +62,12 @@
             "children": [
                 {
                     "isClone": false,
-                    "noteId": "HuUDA6d6hy8S",
+                    "noteId": "M1IY9wsIr7pV",
                     "notePath": [
                         "hD3V4hiu2VW4",
-                        "HuUDA6d6hy8S"
+                        "M1IY9wsIr7pV"
                     ],
-                    "title": "v0.108.0-rc.1",
+                    "title": "v0.108.1",
                     "notePosition": 10,
                     "prefix": null,
                     "isExpanded": false,
@@ -83,8 +83,43 @@
                         }
                     ],
                     "format": "markdown",
-                    "dataFileName": "v0.108.0-rc.1.md",
+                    "dataFileName": "v0.108.1.md",
                     "attachments": []
+                },
+                {
+                    "isClone": false,
+                    "noteId": "adLvqBIDSavh",
+                    "notePath": [
+                        "hD3V4hiu2VW4",
+                        "adLvqBIDSavh"
+                    ],
+                    "title": "v0.108.0",
+                    "notePosition": 20,
+                    "prefix": null,
+                    "isExpanded": false,
+                    "type": "text",
+                    "mime": "text/html",
+                    "attributes": [
+                        {
+                            "type": "relation",
+                            "name": "template",
+                            "value": "wyurrlcDl416",
+                            "isInheritable": false,
+                            "position": 60
+                        }
+                    ],
+                    "format": "markdown",
+                    "dataFileName": "v0.108.0.md",
+                    "attachments": [
+                        {
+                            "attachmentId": "xwnGl8y9AyNe",
+                            "title": "handwriting.webp",
+                            "role": "image",
+                            "mime": "image/webp",
+                            "position": 10,
+                            "dataFileName": "v0.108.0_handwriting.webp"
+                        }
+                    ]
                 },
                 {
                     "isClone": false,

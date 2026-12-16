@@ -15,6 +15,7 @@ import NodejsInAppHelpProvider from "./in_app_help_provider.js";
 import ServerLogService from "./log_provider.js";
 import ServerPlatformProvider from "./platform_provider.js";
 import dataDirs from "./services/data_dir.js";
+import { createServerKeyring } from "./services/keyring/index.js";
 import NodeRequestProvider from "./services/request.js";
 import { RESOURCE_DIR } from "./services/resource_dir.js";
 import { consumeSetupMarker, setupPlatform } from "./services/setup_marker.js";
@@ -60,17 +61,8 @@ export async function initializeServerCore() {
                 });
             },
             onTransactionRollback() {
-                void import("@triliumnext/core").then(({ cls, becca_loader, entity_changes }) => {
-                    const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                    if (entityChangeIds.length > 0) {
-                        logService.info("Transaction rollback dirtied the becca, forcing reload.");
-
-                        becca_loader.load();
-                    }
-
-                    // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                    entity_changes.recalculateMaxEntityChangeId();
+                void import("@triliumnext/core").then(({ becca_loader }) => {
+                    becca_loader.recoverFromRollback();
                 });
             }
         },
@@ -92,6 +84,7 @@ export async function initializeServerCore() {
         backup: new ServerBackupService(options),
         image: (await import("./services/image_provider.js")).serverImageProvider,
         config,
+        keyring: createServerKeyring("server"),
         // Read before core exists, because what it says is whether to open the database at all.
         setupMarker: consumeSetupMarker(),
         setupPlatform,

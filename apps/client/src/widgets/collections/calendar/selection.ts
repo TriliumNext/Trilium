@@ -1,4 +1,4 @@
-import { getTimedDurationMinutes } from "./utils";
+import { formatDateToLocalISO, getTimedDurationMinutes } from "./utils";
 
 /**
  * An event still being decided on: the range the reader dragged out, standing for a note that does
@@ -90,8 +90,41 @@ export interface AnchorPoint {
  * over — a committed ghost becomes the event popover's note, at the ghost's own anchor.
  */
 export type CalendarSelection =
-    | { noteId: string; anchor: AnchorPoint | null }
+    | { noteId: string; occurrence?: string; anchor: AnchorPoint | null }
     | { draft: EventDraft; anchor: AnchorPoint | null };
+
+/** The part of a FullCalendar event that {@link occurrenceKey} reads. */
+interface OccurrenceSource {
+    start: Date | null;
+    extendedProps: Record<string, unknown>;
+}
+
+/**
+ * Returns the local ISO date of one occurrence of a recurring event, which tells it apart from the
+ * other occurrences of the same note. Returns `undefined` for an event that does not repeat.
+ *
+ * The date rather than the full start, so that editing the series' times keeps the same occurrence
+ * selected.
+ */
+export function occurrenceKey(event: OccurrenceSource): string | undefined {
+    return event.extendedProps.recurring ? formatDateToLocalISO(event.start) : undefined;
+}
+
+/**
+ * Returns how `event` relates to the selection: `"selected"` for the chip the selection names,
+ * `"series"` for another occurrence of the same recurring note, `null` otherwise.
+ */
+export function selectionMatch(selection: CalendarSelection | null, event: OccurrenceSource & { extendedProps: { noteId?: unknown } }) {
+    if (!selection || !("noteId" in selection) || event.extendedProps.noteId !== selection.noteId) {
+        return null;
+    }
+
+    const occurrence = occurrenceKey(event);
+    if (!selection.occurrence || !occurrence || occurrence === selection.occurrence) {
+        return "selected";
+    }
+    return "series";
+}
 
 /**
  * The piece of the grid a popover is stood beside, narrowed to what can be stood beside at all.
@@ -120,6 +153,37 @@ export function narrowAnchorRect(rect: DOMRect, point: AnchorPoint | null): DOMR
     // The row's own height is kept: the card is aligned with the piece it belongs to rather than
     // with the height of the press, which is where the eye is looking either way.
     return new DOMRect(x, rect.top, 0, rect.height);
+}
+
+/**
+ * Returns the rect of the chip the popover points at: a chip of `occurrence` if any, else of the
+ * note; the one under `point`, else the first; `point` itself when no chip is drawn. A chip wider
+ * than the popover is narrowed to `point` by {@link narrowAnchorRect}.
+ */
+export function eventAnchorRect(container: HTMLElement | null, noteId: string, occurrence: string | undefined, point: AnchorPoint | null): DOMRect {
+    const noteSelector = `[data-event-note-id="${CSS.escape(noteId)}"]`;
+    const occurrenceChips = occurrence
+        ? container?.querySelectorAll<HTMLElement>(`${noteSelector}[data-event-occurrence="${CSS.escape(occurrence)}"]`)
+        : undefined;
+    const chips = occurrenceChips?.length
+        ? occurrenceChips
+        : container?.querySelectorAll<HTMLElement>(noteSelector);
+
+    if (chips?.length) {
+        let pick: HTMLElement | undefined;
+        if (point) {
+            for (const el of chips) {
+                const r = el.getBoundingClientRect();
+                if (r.left <= point.x && point.x <= r.right && r.top <= point.y && point.y <= r.bottom) {
+                    pick = el;
+                    break;
+                }
+            }
+        }
+        return narrowAnchorRect((pick ?? chips[0]).getBoundingClientRect(), point);
+    }
+
+    return new DOMRect(point?.x ?? 0, point?.y ?? 0, 0, 0);
 }
 
 /** How wide a piece may be and still be stood beside: the width of the widest card the calendar

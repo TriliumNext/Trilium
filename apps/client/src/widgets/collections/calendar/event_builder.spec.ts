@@ -1,14 +1,19 @@
 import rrulePlugin from "@fullcalendar/rrule";
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
+import {
+    EVENT_DATE_FIXTURES,
+    EVENT_TREE_FIXTURES
+} from "@triliumnext/commons/src/lib/reminders/event_date_fixtures.js";
 import { Calendar, EventInput } from "fullcalendar";
 import dayGridPlugin from "fullcalendar/daygrid";
 import themePlugin from "fullcalendar/themes/forma";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { buildNote, buildNotes } from "../../../test/easy-froca.js";
+import { buildEventTree, buildNote, buildNotes } from "../../../test/easy-froca.js";
 import { buildEvent, buildEvents, buildOccurrenceTitle, routineEventDisplay } from "./event_builder.js";
 import { LOCALE_MAPPINGS } from "./index.js";
-import { serializeRecurrence } from "./recurrence.js";
+import { serializeRecurrence } from "./recurrence_model.js";
+import { occurrenceKey } from "./selection.js";
 import { isValidDuration, parseDurationSeconds } from "./utils.js";
 
 describe("Building events", () => {
@@ -142,6 +147,37 @@ describe("Building events", () => {
             start: "2025-05-05T13:30:00",
             end: "2025-05-05"
         });
+    });
+
+    it("draws each date fixture at the start and the end that the shared rules give", async () => {
+        for (const fixture of EVENT_DATE_FIXTURES) {
+            const labels = Object.fromEntries(
+                Object.entries(fixture.labels).map(([ name, value ]) => [ `#${name}`, value ]));
+            const note = buildNote({ title: fixture.name, ...labels });
+            const [ event ] = await buildEvents([ note.noteId ]);
+            expect({ start: event?.start, end: event?.end ?? null }, fixture.name).toEqual({
+                start: withSeconds(fixture.start),
+                end: fixture.end === null ? null : withSeconds(fixture.end)
+            });
+        }
+    });
+
+    it("draws each tree fixture at one start, whatever order Froca loaded it in", async () => {
+        for (const [ index, fixture ] of EVENT_TREE_FIXTURES.entries()) {
+            for (const isReversed of [ false, true ]) {
+                const prefix = `tree${index}${isReversed ? "r" : "f"}`;
+                buildEventTree(fixture, prefix, isReversed);
+                const noteIds = Object.keys(fixture.startDates);
+                const events = await buildEvents(noteIds.map((noteId) => `${prefix}${noteId}`));
+                expect(events.map((event) => event.start), `${fixture.name}, ${prefix}`)
+                    .toEqual(noteIds.map((noteId) => fixture.startDates[noteId]));
+            }
+        }
+    });
+
+    it("draws nothing for a start date that is no date", async () => {
+        const noteIds = buildNotes([ { title: "Someday", "#startDate": "soon" } ]);
+        expect(await buildEvents(noteIds)).toEqual([]);
     });
 });
 
@@ -642,6 +678,62 @@ describe("Routine events", () => {
     });
 });
 
+describe("Recurrence exceptions", () => {
+    it("skips the dates of #recurrenceException, timed or all-day, ignoring what is no date",
+        async () => {
+        const noteIds = buildNotes([
+            {
+                title: "Timed", "#startDate": "2026-10-05", "#startTime": "18:30",
+                "#recurrence": "RRULE:FREQ=DAILY;UNTIL=20261009T235959Z",
+                "#recurrenceException": [ "2026-10-06", "2026-10-08", "soon", "2026-02-30" ]
+            },
+            {
+                title: "All day", "#startDate": "2026-10-05",
+                "#recurrence": "RRULE:FREQ=WEEKLY;COUNT=3",
+                "#recurrenceException": "2026-10-12"
+            }
+        ]);
+        const events = await buildEvents(noteIds);
+
+        expect(renderOccurrences(events, "2026-10-01").map(({ start }) => start)).toEqual([
+            "2026-10-05 00:00", "2026-10-05 18:30", "2026-10-07 18:30", "2026-10-09 18:30",
+            "2026-10-19 00:00"
+        ]);
+    });
+});
+
+describe("Occurrence keys", () => {
+    it("tells the occurrences of a recurring event apart, and leaves a single event without one", async () => {
+        const noteIds = buildNotes([
+            { title: "Gym", "#startDate": "2026-10-05", "#startTime": "18:00", "#recurrence": "RRULE:FREQ=WEEKLY;COUNT=3" },
+            { title: "Dentist", "#startDate": "2026-10-14", "#startTime": "10:00" }
+        ]);
+        const events = await buildEvents(noteIds);
+
+        const element = document.createElement("div");
+        document.body.append(element);
+        const calendar = new Calendar(element, {
+            plugins: [ themePlugin, dayGridPlugin, rrulePlugin ],
+            initialView: "dayGridMonth",
+            initialDate: "2026-10-12",
+            events
+        });
+        try {
+            calendar.render();
+            const keys = calendar.getEvents()
+                .map((event) => [ event.title, occurrenceKey(event) ])
+                .sort(([ a, x ], [ b, y ]) => `${a}${x}`.localeCompare(`${b}${y}`));
+            expect(keys).toEqual([
+                [ "Dentist", undefined ],
+                [ "Gym", "2026-10-05" ], [ "Gym", "2026-10-12" ], [ "Gym", "2026-10-19" ]
+            ]);
+        } finally {
+            calendar.destroy();
+            element.remove();
+        }
+    });
+});
+
 describe("buildOccurrenceTitle", () => {
     /** A FullCalendar event for the occurrence that starts on `start`. */
     function occurrence(titleTemplate: string | null, start: Date, seriesStart = "1990-05-12") {
@@ -729,6 +821,11 @@ function untilRule(date: string) {
             ends: { type: "until", date }
         }
     }) ?? "";
+}
+
+/** A local time of `normalizeEventDates()` with seconds, as `buildEvent()` passes it on. */
+function withSeconds(localTime: string) {
+    return localTime.includes("T") ? `${localTime}:00` : localTime;
 }
 
 function formatLocal(date: Date | null) {

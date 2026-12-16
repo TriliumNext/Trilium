@@ -22,6 +22,8 @@ import type BBranch from "../../becca/entities/bbranch.js";
 import type BNote from "../../becca/entities/bnote.js";
 import { getLog } from "../../services/log.js";
 import { convertDocumentNoteToText } from "../../services/document_conversion.js";
+import { annotatePdf } from "../../services/handwriting_annotation.js";
+import handwritingConversionService from "../../services/handwriting_conversion.js";
 import noteFormatConversionService from "../../services/note_format_conversion.js";
 import noteService from "../../services/notes.js";
 import {
@@ -623,6 +625,14 @@ function convertNoteFormat(req: Request<{ noteId: string }>) {
     return noteFormatConversionService.convertNoteFormat(note);
 }
 
+function convertNoteToHandwriting(req: Request<{ noteId: string }>) {
+    return handwritingConversionService.convertNoteToHandwriting(becca.getNoteOrThrow(req.params.noteId));
+}
+
+function annotatePdfNote(req: Request<{ noteId: string }>) {
+    return annotatePdf(becca.getNoteOrThrow(req.params.noteId), req.body?.sheets);
+}
+
 async function convertDocumentToText(req: Request<{ noteId: string }>) {
     await convertDocumentNoteToText(becca.getNoteOrThrow(req.params.noteId));
 }
@@ -653,5 +663,7 @@ export default {
     forceSaveRevision,
     convertNoteToAttachment,
     convertNoteFormat,
+    convertNoteToHandwriting,
+    annotatePdfNote,
     convertDocumentToText
 };

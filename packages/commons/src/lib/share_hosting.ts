@@ -14,7 +14,7 @@ export const SHARE_HOSTED_VIEW_TYPES: readonly string[] = [
  * manifest.
  */
 export const SHARE_HOSTED_NOTE_TYPES: readonly string[] = [
-    "canvas", "image", "mermaid", "mindMap", "noteMap", "relationMap", "render", "spreadsheet"
+    "canvas", "image", "mermaid", "mindMap", "noteMap", "plugin", "relationMap", "render", "spreadsheet"
 ];
 
 /**
@@ -46,17 +46,20 @@ export function resolveShareThemeGroups(
 }
 
 /**
- * Returns the key of a note map request, the same for the same root, kind and relation filters in
- * any order, under which the static export indexes the map it computed for that request.
+ * Returns the key of a note map request, the same for the same root, view, depth and relation
+ * filters in any order, under which the static export indexes the map it computed for that request.
+ * Only the key of the link map (`rootLinks`) holds the depth, as the other views do not follow
+ * relations.
  */
 export function getNoteMapDataKey(
     mapRootNoteId: string,
-    mapType: "tree" | "link",
-    filters: { excludeRelations: string[]; includeRelations: string[] }
+    mapType: "rootLinks" | "link" | "tree",
+    filters: { excludeRelations: string[]; includeRelations: string[]; depth?: number }
 ) {
     const params = new URLSearchParams([
         ...[ ...filters.excludeRelations ].sort().map((name) => [ "exclude", name ]),
-        ...[ ...filters.includeRelations ].sort().map((name) => [ "include", name ])
+        ...[ ...filters.includeRelations ].sort().map((name) => [ "include", name ]),
+        ...(mapType === "rootLinks" ? [ [ "depth", String(filters.depth) ] ] : [])
     ]);
     return `${mapRootNoteId}/${mapType}?${params}`;
 }

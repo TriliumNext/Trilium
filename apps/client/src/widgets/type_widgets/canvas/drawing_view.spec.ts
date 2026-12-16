@@ -139,12 +139,23 @@ describe("getZoomToFitView", () => {
     it("fits the shapes between the panels that cover the drawing", () => {
         const shape = { x: 0, y: 0, width: 1200, height: 100 };
         const fitBetween = (left: number, right: number) =>
-            getZoomToFitView([ shape ] as never, 1000, 500, { left, right });
+            getZoomToFitView([ shape ] as never, 1000, 500, { left, right, bottom: 0 });
 
         // 600 of the 1000 are free, from 0 to 600 and from 200 to 800.
         expect(fitBetween(0, 400)).toEqual({ zoom: { value: 0.5 }, scrollX: 0, scrollY: 450 });
         expect(fitBetween(200, 200)).toEqual({ zoom: { value: 0.5 }, scrollX: 400, scrollY: 450 });
         // Panels across the whole width leave the whole width.
         expect(fitBetween(600, 400)).toEqual(fit([ shape ]));
+    });
+
+    it("fits the shapes above a sheet that covers the bottom of the drawing", () => {
+        const shape = { x: 0, y: 0, width: 100, height: 400 };
+        const fitAbove = (bottom: number) =>
+            getZoomToFitView([ shape ] as never, 1000, 500, { left: 0, right: 0, bottom });
+
+        // 200 of the 500 are free, above the sheet.
+        expect(fitAbove(300)).toEqual({ zoom: { value: 0.5 }, scrollX: 950, scrollY: 0 });
+        // A sheet over the whole height leaves the whole height.
+        expect(fitAbove(500)).toEqual(fit([ shape ]));
     });
 });

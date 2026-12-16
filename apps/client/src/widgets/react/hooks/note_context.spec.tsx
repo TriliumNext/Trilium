@@ -1,17 +1,20 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
+import { loadPlugins } from "../../../plugins/plugins";
+import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../react_utils";
 import {
-    useContentElement, useGetContextDataFrom, useIsNoteReadOnly, useTextEditor
+    useContentElement, useEffectiveReadOnly, useGetContextDataFrom, useIsNoteReadOnly, usePublishedNoteActions,
+    useTextEditor
 } from "./note_context";
 
 describe("per-context hooks", () => {
@@ -61,6 +64,32 @@ describe("per-context hooks", () => {
     });
 });
 
+describe("usePublishedNoteActions", () => {
+    it("keeps the actions of each publisher, and takes its own back when it goes away", async () => {
+        const noteContext = new NoteContext();
+        const editorActions = <button />;
+        const pluginActions = <button />;
+        function Publisher({ id, actions }: { id: string, actions: typeof editorActions | false }) {
+            usePublishedNoteActions(noteContext, id, actions);
+            return null;
+        }
+
+        let editor = document.createElement("div");
+        let plugin = editor;
+        await act(async () => {
+            editor = renderInto(<Publisher id="editor" actions={editorActions} />);
+            plugin = renderInto(<Publisher id="plugin" actions={pluginActions} />);
+        });
+        expect(noteContext.getContextData("noteActions")).toEqual({ editor: editorActions, plugin: pluginActions });
+
+        await act(async () => render(<Publisher id="editor" actions={false} />, editor));
+        expect(noteContext.getContextData("noteActions")).toEqual({ plugin: pluginActions });
+
+        await act(async () => render(null, plugin));
+        expect(noteContext.hasContextData("noteActions")).toBe(false);
+    });
+});
+
 describe("useIsNoteReadOnly", () => {
     it("checks the note again when its type changes, as converting a document to text does", async () => {
         options.load({ autoReadonlySizeText: 100, autoReadonlySizeCode: 100 });
@@ -99,6 +128,35 @@ describe("useIsNoteReadOnly", () => {
         });
         await settle();
         expect(isReadOnly).toBe(true);
+    });
+});
+
+describe("useEffectiveReadOnly", () => {
+    it("honours #readOnly on a plugin note only where its note type says it can be read-only", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([ {
+            manifest: {
+                id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+                noteTypes: [
+                    { mime: "application/x-lockable", title: "Lockable", readOnly: true },
+                    { mime: "application/x-viewer", title: "Viewer" }
+                ]
+            },
+            entryAttachmentId: "shapes"
+        } ]);
+        await loadPlugins();
+        const lockable = buildNote({ "title": "Lockable", "type": "plugin", "mime": "application/x-lockable", "#readOnly": "" });
+        const viewer = buildNote({ "title": "Viewer", "type": "plugin", "mime": "application/x-viewer", "#readOnly": "" });
+        const results: boolean[] = [];
+        function Probe() {
+            results.push(useEffectiveReadOnly(lockable, undefined), useEffectiveReadOnly(viewer, undefined));
+            return null;
+        }
+
+        await act(async () => {
+            render(<ParentComponent.Provider value={new Component()}><Probe /></ParentComponent.Provider>, renderInto(null));
+        });
+        expect(results.slice(-2)).toEqual([ true, false ]);
+        vi.restoreAllMocks();
     });
 });
 

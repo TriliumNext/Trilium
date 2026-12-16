@@ -132,6 +132,29 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     recoveryCodeInitialVector: string;
     recoveryCodeSecurityKey: string;
     recoveryCodesEncrypted: string;
+    /**
+     * Device option: `legacy` for a factor sealed with a key from the database, `blocked` for one
+     * whose row a sync peer planted, `removed` after `TRILIUM_RESET_SECOND_FACTOR` removed it.
+     */
+    secondFactorState: string;
+    /**
+     * Device option, JSON {@link WrongCodeCount}: the wrong TOTP codes sent after a right password.
+     */
+    totpWrongCodeCount: string;
+    /**
+     * Device option, JSON {@link DeviceRecordEntry}`[]`: right passwords sent without a right code.
+     */
+    signInAttemptRecord: string;
+    /**
+     * Device option, JSON {@link DeviceRecordEntry}`[]`: the options a start repaired after a peer
+     * wrote them.
+     */
+    startupRepairRecord: string;
+    /**
+     * Device option, JSON: when each stored time (a backup date, the TOTP step) was first
+     * found ahead.
+     */
+    clockAheadMarks: string;
 
     lastSyncedPull: number;
     lastSyncedPush: number;
@@ -156,13 +179,6 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     rightPaneWidth: number;
     rightPaneCollapsedItems: string;
     rightPaneSelectedTab: string;
-    /**
-     * Which map the connections tab draws, `link` or `tree`. A preference of the reader's rather than
-     * a property of any one note: the tab is a lens on whatever note is being read, and a note map
-     * that is a note's own thing — a note map note, a hoisted map — is told which to draw by that
-     * note's own `mapType` label instead.
-     */
-    rightPaneNoteMapType: string;
     eraseEntitiesAfterTimeInSeconds: number;
     eraseEntitiesAfterTimeScale: number;
     autoReadonlySizeText: number;
@@ -179,6 +195,11 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
 
     // Appearance
     splitEditorOrientation: "horziontal" | "vertical";
+    /**
+     * Per device. Whether the app is shown on an e-ink screen, which turns motion, shadows and
+     * background effects off whatever their own options say.
+     */
+    eInkMode: boolean;
     motionEnabled: boolean;
     shadowsEnabled: boolean;
     backdropEffectsEnabled: boolean;
@@ -202,6 +223,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     effectiveSyncServerHost: string;
     /** Whether config.ini or an environment variable supplies the sync address. Read-only. */
     syncServerHostOverridden: boolean;
+    /** Whether the last sync of a device without a sync server did not finish. Read-only. */
+    isLastSyncUnfinished: boolean;
+    /**
+     * Whether the second factor is in the `legacy` state, so that downloads ask for credentials.
+     * Read-only.
+     */
+    isSecondFactorLegacy: boolean;
     hasUserBackendScripts: boolean;
     isPasswordSet: boolean;
     overrideThemeFonts: boolean;
@@ -270,6 +298,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     imagePngHandling: ImagePngHandling;
     downloadImagesAutomatically: boolean;
     checkForUpdates: boolean;
+    /** The release whose notice the user skipped, or an empty string. */
+    skippedSoftwareUpdateVersion: string;
     disableTray: boolean;
     /** When closing the window on desktop, hide it to the system tray instead of quitting. Requires the tray icon to be enabled. */
     closeToTray: boolean;
@@ -351,6 +381,32 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteHtmlSupportEnabled: boolean;
     /** Whether text notes are edited with the keys of Vim, on this device. */
     textNoteVimModeEnabled: boolean;
+    /** Whether one finger draws in handwriting notes, on this device. Otherwise fingers pan and zoom. */
+    handwritingFingerDrawing: boolean;
+    /** Whether a short tap with two fingers undoes in handwriting notes, on this device. */
+    handwritingTwoFingerUndo: boolean;
+    /**
+     * How much the pressure of a pen changes the width of the strokes drawn in handwriting notes on
+     * this device, from 0 (not at all) to 100.
+     */
+    handwritingPressureSensitivity: number;
+    /**
+     * Whether the eraser of handwriting notes removes each stroke it touches whole, or only the
+     * parts of strokes it covers, on this device.
+     */
+    handwritingEraserMode: "stroke" | "partial";
+    /** The hand that writes in handwriting notes, whose rails go on the other side of the note. */
+    handwritingHand: "right" | "left";
+    /**
+     * The color and the thickness of the pen and the highlighter of handwriting notes on this
+     * device, as JSON keyed by tool. A tool missing from it uses its default.
+     */
+    handwritingInkSettings: string;
+    /**
+     * The colors that the pen and the highlighter of handwriting notes offer, as a JSON list of
+     * `#rrggbb` colors, `[]` for none. Empty for the colors that a note can be given.
+     */
+    handwritingColors: string;
     /** Whether the notice that explains Vim mode was shown when it was first turned on. */
     textNoteVimModeNoticeShown: boolean;
     /** Whether six more Ctrl keys of Insert mode, such as `Ctrl+V`, follow Vim. */
@@ -395,6 +451,43 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     seenCallToActions: string;
     experimentalFeatures: string;
 
+    /** Whether the toast of a notification plays a sound. */
+    notificationSoundEnabled: boolean;
+    /** JSON array of the notification categories that are turned off. */
+    notificationDisabledCategories: string;
+    /** Silences the toasts and the sound of notifications on this device. */
+    notificationsSilent: boolean;
+    /**
+     * Device option: whether the desktop application shows alerts as system notifications. The
+     * value `default` follows the default of the system.
+     */
+    systemNotifications: "on" | "off" | "default";
+    /** The IANA zone of reminders, such as `Europe/Bucharest`. Empty until a client sets it. */
+    reminderTimeZone: string;
+    /** When a reminder whose start has no time is due, as `HH:mm`. */
+    reminderAllDayTime: string;
+    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
+    reminderDefaultSnooze: string;
+    /**
+     * Device option, JSON: since when each card of a reminder has been held without its reminder,
+     * by notification ID, in milliseconds.
+     */
+    reminderHeldSince: string;
+    /**
+     * Device option: the notes that pulls changed since the last converged sync, set apart by
+     * spaces, or `*` for every note.
+     */
+    reminderPullHolds: string;
+    /** Device option, JSON: the notes that the sync server held back in its last list. */
+    reminderServerHolds: string;
+    /** Device option: the holds of pushed batches, one JSON object per line. */
+    reminderPushHolds: string;
+    /**
+     * Device option, JSON: the notification IDs of the generations that this instance announced
+     * by an alert or by a summary.
+     */
+    reminderAnnounced: string;
+
     // AI / LLM
     /** Whether the AI/LLM features (chat sidebar, LLM chat notes) are enabled. */
     aiEnabled: boolean;
@@ -414,6 +507,21 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     ocrLanguage: string;
     ocrAutoProcessImages: boolean;
     ocrMinConfidence: string;
+}
+
+/** One entry of a record that a device keeps for its security records card. */
+export interface DeviceRecordEntry {
+    /** An option name, an entity name, or the kind of a sign-in attempt. */
+    name: string;
+    count: number;
+    /** UTC date time of the last time it was recorded. */
+    lastAt: string;
+}
+
+/** The wrong TOTP codes counted for the server, and when the last one was sent. */
+export interface WrongCodeCount {
+    count: number;
+    lastAt: string;
 }
 
 export type OptionNames = keyof OptionDefinitions;

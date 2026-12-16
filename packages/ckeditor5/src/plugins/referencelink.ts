@@ -1,7 +1,8 @@
 import {
-	ClickObserver, Command, type Editor, LinkEditing, ModelElement, ModelLivePosition,
-	type ModelPosition, Plugin, toWidget, type ViewDocumentClickEvent, ViewElement,
-	viewToModelPositionOutsideModelElement, Widget
+	ClickObserver, type ClipboardInputTransformationEvent, ClipboardPipeline, Command, type Editor,
+	LinkEditing, ModelElement, ModelLivePosition, type ModelPosition, Plugin, toWidget,
+	UpcastWriter, type ViewDocumentClickEvent, ViewElement, viewToModelPositionOutsideModelElement,
+	Widget
 } from "ckeditor5";
 
 import type { LinkedBlockChangedEvent } from "./block_reference/block_reference_editing.js";
@@ -106,7 +107,7 @@ interface BlockLinkTitle {
 
 export class ReferenceLinkEditing extends Plugin {
 	static get requires() {
-		return [ Widget, LinkEditing ];
+		return [ Widget, LinkEditing, ClipboardPipeline ];
 	}
 
 	static get pluginName() {
@@ -224,6 +225,23 @@ export class ReferenceLinkEditing extends Plugin {
         });
 
 		const view = this.editor.editing.view;
+
+		// `high`, so that the link and reference converters read the rewritten `href`.
+		this.listenTo<ClipboardInputTransformationEvent>(
+			this.editor.plugins.get( ClipboardPipeline ), 'inputTransformation', ( _evt, data ) => {
+				const writer = new UpcastWriter( view.document );
+				for ( const { item } of view.createRangeIn( data.content ) ) {
+					if ( !item.is( 'element', 'a' ) ) {
+						continue;
+					}
+					const href =
+						getCopiedNoteLinkHref( item.getAttribute( 'href' ), document.baseURI );
+					if ( href ) {
+						writer.setAttribute( 'href', href, item );
+					}
+				}
+			}, { priority: 'high' } );
+
 		view.addObserver( ClickObserver );
 		this.listenTo<ViewDocumentClickEvent>( view.document, 'click', ( _evt, data ) => {
 			this._fixMissingReference( data.domTarget );
@@ -450,6 +468,9 @@ function getText( element: ViewElement ): string {
 	return text;
 }
 
+/** A link to a note or to an attachment of one, as opposed to a web address or an anchor. */
+export const NOTE_LINK = /^#root(?:[/?]|$)/;
+
 /** The attachment a reference link points to, or `null` for a link to a note. */
 export function getAttachmentId( href: unknown ) {
 	const query = typeof href === 'string' ? href.split( '?' )[ 1 ] : undefined;
@@ -463,6 +484,31 @@ export function getAttachmentId( href: unknown ) {
 export function getNoteId( href: unknown ) {
 	const notePath = typeof href === 'string' ? href.split( '?' )[ 0 ].replace( /^#/, '' ) : '';
 	return notePath.split( '/' ).at( -1 ) || null;
+}
+
+/**
+ * `href` as a `#root/…` link when it points to a note through the address of `pageUrl`, else
+ * `null`. Chromium writes the links of a page it copies from as absolute addresses, so a link
+ * copied out of a read-only note reads `http://host/#root/abc`.
+ */
+function getCopiedNoteLinkHref( href: unknown, pageUrl: string ) {
+	if ( typeof href !== 'string' ) {
+		return null;
+	}
+
+	const hashIndex = href.indexOf( '#' );
+	const hash = href.slice( hashIndex );
+	if ( hashIndex <= 0 || !NOTE_LINK.test( hash ) ) {
+		return null;
+	}
+
+	try {
+		const page = new URL( pageUrl );
+		page.hash = '';
+		return new URL( href.slice( 0, hashIndex ), page ).href === page.href ? hash : null;
+	} catch {
+		return null;
+	}
 }
 
 declare module "ckeditor5" {

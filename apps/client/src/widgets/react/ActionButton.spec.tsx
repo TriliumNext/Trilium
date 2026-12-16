@@ -91,4 +91,13 @@ describe("ActionButton", () => {
 
         expect(document.querySelector(".tooltip-inner")?.textContent).toBe("Start presentation (F)");
     });
+
+    it("holds an icon element in place of the classes of an icon", async () => {
+        await act(async () => render(
+            <ActionButton icon={<svg className="tn-icon" />} text="Test the sound" />, container));
+        const button = container.querySelector("button");
+
+        expect(button?.firstElementChild?.matches("svg.tn-icon")).toBe(true);
+        expect(button?.className.trim().split(/\s+/)).toEqual([ "icon-action" ]);
+    });
 });

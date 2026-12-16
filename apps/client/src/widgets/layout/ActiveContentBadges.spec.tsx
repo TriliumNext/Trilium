@@ -23,6 +23,7 @@ vi.mock("../../services/utils", async (importOriginal) => ({
     isElectron: () => true
 }));
 
+import attributes from "../../services/attributes";
 import { buildNote } from "../../test/easy-froca";
 import { ActiveContentBadges } from "./ActiveContentBadges";
 
@@ -51,6 +52,44 @@ describe("ActiveContentBadges", () => {
         const backendItems = await menuItems({}, "backend");
         expect(backendItems).toContain(TRILIUM_API_DOCS);
         expect(backendItems).not.toContain(ELECTRON_API_DOCS);
+    });
+
+    it("switches the code of a script note and leaves the labels of a reminder alone", async () => {
+        const toggle = vi.spyOn(attributes, "toggleDangerousAttribute")
+            .mockResolvedValue(undefined);
+        const cases: { labels: Record<string, string>; willEnable: boolean }[] = [
+            {
+                labels: { "#run": "frontendStartup", "#reminder": "",
+                    "#reminder:description": "Call", "#notificationGroup": "Work" },
+                willEnable: false
+            },
+            {
+                labels: { "#disabled:run": "frontendStartup", "#disabled:reminder": "",
+                    "#disabled:notificationGroup": "Work" },
+                willEnable: true
+            }
+        ];
+        for (const { labels, willEnable } of cases) {
+            toggle.mockClear();
+            shownNote.current = buildNote({
+                title: "Script", type: "code", mime: "application/javascript;env=frontend",
+                ...labels
+            });
+            const host = document.createElement("div");
+            document.body.appendChild(host);
+            act(() => render(<ActiveContentBadges />, host));
+
+            const input = host.querySelector<HTMLInputElement>(".switch-toggle");
+            if (!input) throw new Error("expected the switch of the script to render");
+            act(() => input.click());
+
+            await vi.waitFor(() => expect(toggle).toHaveBeenCalled());
+            expect(toggle.mock.calls.map(([ , type, name, isOn ]) => [ type, name, isOn ]))
+                .toEqual([ [ "label", "run", willEnable ] ]);
+            act(() => render(null, host));
+            host.remove();
+        }
+        toggle.mockRestore();
     });
 
     async function menuItems(...args: Parameters<typeof openBadge>) {

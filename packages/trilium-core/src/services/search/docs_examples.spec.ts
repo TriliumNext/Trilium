@@ -13,12 +13,19 @@
  * claim does not hold, DO NOT bend the doc or the test. The engine is the
  * authority and the mismatch is a bug to report.
  */
-import { describe, it, expect, beforeEach } from "vitest";
+import {
+    formatLocalDate,
+    parseLocalDate
+} from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
+import BAttribute from "../../becca/entities/battribute.js";
 import BBranch from "../../becca/entities/bbranch.js";
 import BNote from "../../becca/entities/bnote.js";
 import { getContext } from "../context.js";
+import { getReminderKey, getStateAttributeId } from "../reminders/identity.js";
+import { formatReminderState } from "../reminders/state.js";
 import dateUtils from "../utils/date.js";
 import noteService from "../notes.js";
 import { findNoteByTitle, note, NoteBuilder } from "../../test/becca_mocking.js";
@@ -618,6 +625,181 @@ describe("Search documentation examples", () => {
             expect(findNoteByTitle(results, "Dune")).toBeTruthy();
             expect(findNoteByTitle(results, "LOTR")).toBeFalsy();
             expect(results.length).toEqual(1);
+        });
+    });
+
+    describe("Search by reminder date", () => {
+        beforeEach(() => {
+            // A Tuesday in the middle of a month, so that the next seven days stay in it.
+            vi.useFakeTimers({ now: new Date(2027, 2, 16, 10, 0), toFake: [ "Date" ] });
+        });
+
+        afterEach(() => {
+            vi.useRealTimers();
+        });
+
+        /** A note under the root with a `#reminder` label for each value. */
+        function reminderNote(title: string, ...values: string[]) {
+            const builder = note(title);
+            for (const value of values) {
+                builder.label("reminder", value);
+            }
+            rootNote.child(builder);
+            return builder.note;
+        }
+
+        function titlesFound(query: string) {
+            return search(query).map(({ noteId }) => becca.notes[noteId]?.title).sort();
+        }
+
+        /** The local date `days` after today, as `YYYY-MM-DD`. */
+        function today(days = 0) {
+            const day = parseLocalDate(dateUtils.localNowDate());
+            if (day === null) {
+                throw new Error("localNowDate() gives a date.");
+            }
+            return formatLocalDate(day + days);
+        }
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16`
+        it("`note.reminder = 2027-03-16` finds the reminders on that day", () => {
+            reminderNote("Dentist", "2027-03-16 09:30");
+            reminderNote("Day before", "2027-03-15 23:59");
+
+            expect(titlesFound("note.reminder = 2027-03-16")).toEqual([ "Dentist" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 14:30`
+        it("`note.reminder = 2027-03-16 14:30` finds the reminders at that time", () => {
+            reminderNote("Call", "2027-03-16 14:30");
+            reminderNote("Later call", "2027-03-16 15:00");
+
+            expect(titlesFound("note.reminder = 2027-03-16 14:30")).toEqual([ "Call" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 -> 2027-03-22`
+        it("`note.reminder = 2027-03-16 -> 2027-03-22` finds a range of days, also written with →",
+            () => {
+                reminderNote("Thursday", "2027-03-18");
+                reminderNote("Last day", "2027-03-22 23:30");
+                reminderNote("Day after", "2027-03-23");
+
+                const expected = [ "Last day", "Thursday" ];
+                expect(titlesFound("note.reminder = 2027-03-16 -> 2027-03-22")).toEqual(expected);
+                expect(titlesFound("note.reminder = 2027-03-16 → 2027-03-22")).toEqual(expected);
+            });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = 2027-03-16 12:00 -> 18:00`
+        it("`note.reminder = 2027-03-16 12:00 -> 18:00` finds the hours of one day", () => {
+            reminderNote("Lunch", "2027-03-16 13:00");
+            reminderNote("Morning", "2027-03-16 11:59");
+            reminderNote("Evening", "2027-03-16 18:30");
+
+            expect(titlesFound("note.reminder = 2027-03-16 12:00 -> 18:00")).toEqual([ "Lunch" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = TODAY`
+        it("`note.reminder = TODAY` finds the reminders of today", () => {
+            reminderNote("Today", `${today()} 18:00`);
+            reminderNote("Tomorrow", today(1));
+
+            expect(titlesFound("note.reminder = TODAY")).toEqual([ "Today" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = TODAY -> TODAY+6`
+        it("`note.reminder = TODAY -> TODAY+6` finds the reminders of the next seven days", () => {
+            reminderNote("Today", today());
+            reminderNote("Sixth day", today(6));
+            reminderNote("Seventh day", today(7));
+
+            expect(titlesFound("note.reminder = TODAY -> TODAY+6"))
+                .toEqual([ "Sixth day", "Today" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", `note.reminder = MONTH`
+        it("`note.reminder = MONTH` finds the reminders of this month", () => {
+            reminderNote("This month", `${today().slice(0, 7)}-01`);
+            reminderNote("Next month", "2027-04-01");
+
+            expect(titlesFound("note.reminder = MONTH")).toEqual([ "This month" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date",
+        // `note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)`
+        it("`note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)` leaves out today",
+            () => {
+                reminderNote("Tomorrow", today(1));
+                reminderNote("Today", today());
+                reminderNote("Today and later", today(), today(3));
+                rootNote.child(note("No reminder"));
+
+                const query = "note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)";
+                expect(titlesFound(query)).toEqual([ "Tomorrow" ]);
+            });
+
+        // Docs: Search.md § "Search by reminder date", the forms of a date
+        it("reads a time, a month, a year and the date values as the table of forms says", () => {
+            reminderNote("Afternoon", `${today()} 14:30`);
+            reminderNote("Next week", today(7));
+            reminderNote("Last month", "2027-02-10");
+
+            expect(titlesFound("note.reminder = 14:30")).toEqual([ "Afternoon" ]);
+            expect(titlesFound("note.reminder = 2027-03")).toEqual([ "Afternoon", "Next week" ]);
+            expect(titlesFound("note.reminder = 2027"))
+                .toEqual([ "Afternoon", "Last month", "Next week" ]);
+            expect(titlesFound("note.reminder = TODAY+7")).toEqual([ "Next week" ]);
+            expect(titlesFound("note.reminder = MONTH-1")).toEqual([ "Last month" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", a time after an arrow
+        it("reads an end time that comes before the start time on the next day", () => {
+            reminderNote("Night", "2027-03-17 01:00");
+            reminderNote("Morning", "2027-03-17 03:00");
+
+            expect(titlesFound("note.reminder = 2027-03-16 22:00 -> 02:00")).toEqual([ "Night" ]);
+        });
+
+        // Docs: Search.md § "Search by reminder date", what the search also finds
+        it("finds a repeating reminder on each date, an advance time and each day of an event",
+            () => {
+                reminderNote("Weekly", "2027-03-01 09:00 RRULE:FREQ=WEEKLY");
+                reminderNote("Early", "2027-03-20 14:30 notifyBeforeStart=1d");
+                rootNote.child(note("Trip").label("reminder").label("startDate", "2027-03-24")
+                    .label("endDate", "2027-03-26"));
+
+                expect(titlesFound("note.reminder = 2027-03-15")).toEqual([ "Weekly" ]);
+                expect(titlesFound("note.reminder = 2027-03-22")).toEqual([ "Weekly" ]);
+                expect(titlesFound("note.reminder = 2027-03-16")).toEqual([]);
+                expect(titlesFound("note.reminder = 2027-03-19 14:30")).toEqual([ "Early" ]);
+                expect(titlesFound("note.reminder = 2027-03-19 14:29")).toEqual([]);
+                expect(titlesFound("note.reminder = 2027-03-20")).toEqual([ "Early" ]);
+                for (const day of [ "2027-03-24", "2027-03-25", "2027-03-26" ]) {
+                    expect(titlesFound(`note.reminder = ${day}`), day).toEqual([ "Trip" ]);
+                }
+                expect(titlesFound("note.reminder = 2027-03-27")).toEqual([]);
+            });
+
+        // Docs: Search.md § "Search by reminder date", `=` alone, and an answered reminder
+        it("compares only with `=`, and still finds a reminder that was dismissed", () => {
+            const dismissed = reminderNote("Dismissed", "2027-03-16 09:00");
+            const key = getReminderKey({
+                anchorId: null, start: "2027-03-16T09:00", recurrence: null,
+                leadTime: { days: 0, minutes: 0 }, end: null
+            });
+            const atMs = Date.UTC(2027, 2, 16, 7, 1);
+            new BAttribute({
+                attributeId: getStateAttributeId(dismissed.noteId, key), noteId: dismissed.noteId,
+                type: "label", name: "reminder:state", value: formatReminderState({
+                    key, occurrence: "2027-03-16T09:00", kind: "dismissed", answeredMs: atMs,
+                    untilMs: null, atMs
+                })
+            });
+
+            expect(titlesFound("note.reminder = 2027-03-16")).toEqual([ "Dismissed" ]);
+            const context = new SearchContext();
+            expect(searchService.findResultsWithQuery("note.reminder != 2027-03-16", context))
+                .toEqual([]);
+            expect(context.getError()).toContain("can only be compared with \"=\"");
         });
     });
 });
