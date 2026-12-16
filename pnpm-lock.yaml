@@ -665,8 +665,8 @@ importers:
         specifier: 5.6.0
         version: 5.6.0
       nodemailer:
-        specifier: 10.6.1
-        version: 10.6.1
+        specifier: 10.6.3
+        version: 10.6.3
       unpdf:
         specifier: 3.0.0
         version: 3.0.0(@napi-rs/canvas@1.1.0)(pdfjs-dist@6.5.438)
@@ -9089,8 +9089,8 @@ packages:
     resolution: {integrity: sha512-mIrE/Cw9y+9Au6dS5vDKDhQza9YvG6w+ZrS6X+ZzA7yFW/soAeaups4Qzn1bL6g5FVy8WtP79+0j82oPIbqRjQ==}
     engines: {node: '>=18'}
 
-  nodemailer@10.6.1:
-    resolution: {integrity: sha512-d7kfFfS/tR4Aca+SBvRaQ+MXKNv7d2JiRe5TxaRcFT/kYMh4GGPnW9aKksTIEvyEbA7d/7HYWE4YPDEHxzJj/g==}
+  nodemailer@10.6.3:
+    resolution: {integrity: sha512-Dv3Q5hYfKOhVzrs6NeJDJm29wurE9pgoVLu7u/o7yvyRQxh1TFTVMPmBtgAZA7SS3SP2nC3RcwMf7vgxlyc21g==}
     engines: {node: '>=20.0.0'}
 
   nopt@8.1.0:
@@ -21190,7 +21190,7 @@ snapshots:
 
   node-releases@2.0.55: {}
 
-  nodemailer@10.6.1: {}
+  nodemailer@10.6.3: {}
 
   nopt@8.1.0:
     dependencies:
