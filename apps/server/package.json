@@ -65,7 +65,7 @@
     "@types/ws": "8.18.2",
     "@types/yauzl": "3.4.0",
     "archiver": "8.0.0",
-    "chokidar": "6.0.0",
+    "chokidar": "6.0.1",
     "color": "5.0.3",
     "compression": "1.8.2",
     "cookie-parser": "1.4.7",
