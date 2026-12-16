@@ -41,18 +41,16 @@ export default function CalendarTime({
 }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
-    const hour = Math.floor(time / MINUTES_PER_HOUR);
-    const minute = time % MINUTES_PER_HOUR;
-    const period = Math.floor(time / MINUTES_PER_PERIOD);
-    /** The minutes since the start of AM or PM. */
-    const timeInPeriod = time % MINUTES_PER_PERIOD;
+    const shown = splitTime(time);
+    /** The time that a column changes: the time shown, or the nearest time within `limits`. */
+    const limited = splitTime(clampTime(time, limits));
     const hours = isTwelveHour ? TWELVE_HOURS : HOURS;
     /** The hour of the value at `index` in the column of the hours. */
-    const toHour = (index: number) => isTwelveHour ? index + 12 * period : index;
+    const toHour = (index: number) => isTwelveHour ? index + 12 * limited.period : index;
     const hourLimits = getColumnLimits(hours.length, MINUTES_PER_HOUR,
         (index) => toHour(index) * MINUTES_PER_HOUR, limits);
     const minuteLimits = getColumnLimits(MINUTES.length, 1,
-        (index) => hour * MINUTES_PER_HOUR + index, limits);
+        (index) => limited.hour * MINUTES_PER_HOUR + index, limits);
     const periodLimits = getColumnLimits(dayPeriods.length, MINUTES_PER_PERIOD,
         (index) => index * MINUTES_PER_PERIOD, limits);
     const change = (next: number) => onChange(clampTime(next, limits));
@@ -65,11 +63,11 @@ export default function CalendarTime({
                 label={t("calendar.time_picker.hour")}
                 isLooping
                 values={hours}
-                value={isTwelveHour ? hour % 12 : hour}
+                value={isTwelveHour ? shown.hour % 12 : shown.hour}
                 min={hourLimits.min}
                 max={hourLimits.max}
                 enableScrollWheel={enableScrollWheel}
-                onChange={(index) => change(toHour(index) * MINUTES_PER_HOUR + minute)}
+                onChange={(index) => change(toHour(index) * MINUTES_PER_HOUR + limited.minute)}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
             <PickerColumn
@@ -77,11 +75,11 @@ export default function CalendarTime({
                 label={t("calendar.time_picker.minute")}
                 isLooping
                 values={MINUTES}
-                value={minute}
+                value={shown.minute}
                 min={minuteLimits.min}
                 max={minuteLimits.max}
                 enableScrollWheel={enableScrollWheel}
-                onChange={(index) => change(hour * MINUTES_PER_HOUR + index)}
+                onChange={(index) => change(limited.hour * MINUTES_PER_HOUR + index)}
             />
             {isTwelveHour && (
                 <PickerColumn
@@ -89,11 +87,11 @@ export default function CalendarTime({
                     label={t("calendar.time_picker.period")}
                     hasArrows={false}
                     values={dayPeriods}
-                    value={period}
+                    value={shown.period}
                     min={periodLimits.min}
                     max={periodLimits.max}
                     enableScrollWheel={enableScrollWheel}
-                    onChange={(index) => change(index * MINUTES_PER_PERIOD + timeInPeriod)}
+                    onChange={(index) => change(index * MINUTES_PER_PERIOD + limited.inPeriod)}
                 />
             )}
         </div>
@@ -119,10 +117,19 @@ export function clampTime(time: number, { min, max }: TimeLimits) {
     return Math.min(Math.max(time, min), max);
 }
 
+/** The hour, the minute, AM or PM, and the minutes since the start of AM or PM of `time`. */
+function splitTime(time: number) {
+    return {
+        hour: Math.floor(time / MINUTES_PER_HOUR),
+        minute: time % MINUTES_PER_HOUR,
+        period: Math.floor(time / MINUTES_PER_PERIOD),
+        inPeriod: time % MINUTES_PER_PERIOD
+    };
+}
+
 /**
  * The first and the last index of a column whose values have a time within `limits`. The value at
- * an index covers `length` minutes from `getStart(index)`. Without such a value, the time shown is
- * outside `limits`, and every value can be picked.
+ * an index covers `length` minutes from `getStart(index)`.
  */
 function getColumnLimits(
     count: number, length: number, getStart: (index: number) => number, limits: TimeLimits

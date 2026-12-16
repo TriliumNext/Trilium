@@ -1335,14 +1335,27 @@ describe("time", () => {
 
         it("shows a time given outside the range, which a move of a column takes into it", () => {
             const onTimeChanged = vi.fn();
-            renderCalendar({ ...ONE_DAY, mode: "rangeStart", startTime: "20:00", onTimeChanged });
-            expect(timeValues()).toEqual([ "20", "00" ]);
+            renderCalendar({ ...ONE_DAY, mode: "rangeStart", startTime: "20:30", onTimeChanged });
+            expect(timeValues()).toEqual([ "20", "30" ]);
             expect(isTimeDisabled("hours", 20)).toBe(true);
             expect(onTimeChanged).not.toHaveBeenCalled();
 
+            // The columns pick from 17:30, the nearest time within the range.
+            expect(timeLimits()).toEqual([ [ "0", "17" ], [ "0", "30" ] ]);
             act(() => timeRow("minutes", 5)?.click());
-            expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("17:30");
-            expect(timeValues()).toEqual([ "17", "30" ]);
+            expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("17:05");
+            expect(timeValues()).toEqual([ "17", "05" ]);
+
+            act(() => render(null, host));
+            renderCalendar({
+                ...ONE_DAY, mode: "rangeEnd", is24HourClock: false, startTime: "20:30",
+                endTime: "08:30", onTimeChanged
+            });
+            expect(timeValues()).toEqual([ "8", "30", "AM" ]);
+            expect(timeLimits()).toEqual([ [ "8", "11" ], [ "30", "59" ], [ "1", "1" ] ]);
+            act(() => timeRow("hours", 9)?.click());
+            expect(onTimeChanged).toHaveBeenLastCalledWith("21:30");
+            expect(timeValues()).toEqual([ "9", "30", "PM" ]);
         });
     });
 });
