@@ -153,9 +153,14 @@ describe("PickerColumn", () => {
         }
     });
 
-    it("moves by a value for each notch of the wheel", () => {
-        const onChange = renderColumn({ value: 4 });
+    it("moves by a value for each notch of the wheel if enabled", () => {
+        const onChange = vi.fn();
+        renderColumn({ value: 4, onChange });
+        // Without `enableScrollWheel`, the wheel scrolls the page.
+        expect(wheel(100, 500).defaultPrevented).toBe(false);
+        expect(onChange).not.toHaveBeenCalled();
 
+        renderColumn({ value: 4, onChange, enableScrollWheel: true });
         expect(wheel(100, 1000).defaultPrevented).toBe(true);
         expect(onChange).toHaveBeenLastCalledWith(5);
         // A trackpad's small events add up to a notch.
@@ -352,7 +357,7 @@ describe("PickerColumn", () => {
 
     describe("with `min` and `max`", () => {
         it("disables the values outside them, and stops at them instead of turning", () => {
-            const onChange = renderColumn({ value: 4, min: 2, max: 7 });
+            const onChange = renderColumn({ value: 4, min: 2, max: 7, enableScrollWheel: true });
             expect([
                 column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
             ]).toEqual([ "2", "7" ]);

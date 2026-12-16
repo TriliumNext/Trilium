@@ -31,10 +31,14 @@ export interface CalendarTimeProps {
     limits: TimeLimits;
     /** Whether the hours run from 00 to 23. By default, the clock of the formatting locale. */
     is24HourClock?: boolean;
+    /** Whether a notch of the wheel moves a column. */
+    enableScrollWheel?: boolean;
 }
 
 /** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
-export default function CalendarTime({ time, onChange, limits, is24HourClock }: CalendarTimeProps) {
+export default function CalendarTime({
+    time, onChange, limits, is24HourClock, enableScrollWheel
+}: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
     const hour = Math.floor(time / MINUTES_PER_HOUR);
@@ -64,6 +68,7 @@ export default function CalendarTime({ time, onChange, limits, is24HourClock }: 
                 value={isTwelveHour ? hour % 12 : hour}
                 min={hourLimits.min}
                 max={hourLimits.max}
+                enableScrollWheel={enableScrollWheel}
                 onChange={(index) => change(toHour(index) * MINUTES_PER_HOUR + minute)}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
@@ -75,6 +80,7 @@ export default function CalendarTime({ time, onChange, limits, is24HourClock }: 
                 value={minute}
                 min={minuteLimits.min}
                 max={minuteLimits.max}
+                enableScrollWheel={enableScrollWheel}
                 onChange={(index) => change(hour * MINUTES_PER_HOUR + index)}
             />
             {isTwelveHour && (
@@ -86,6 +92,7 @@ export default function CalendarTime({ time, onChange, limits, is24HourClock }: 
                     value={period}
                     min={periodLimits.min}
                     max={periodLimits.max}
+                    enableScrollWheel={enableScrollWheel}
                     onChange={(index) => change(index * MINUTES_PER_PERIOD + timeInPeriod)}
                 />
             )}

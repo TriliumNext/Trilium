@@ -67,6 +67,7 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
         <div className="calendar-dropdown-widget">
             <Calendar
                 hasHeader
+                enableScrollWheel
                 date={date}
                 onMonthChanged={setDate}
                 autoFocus

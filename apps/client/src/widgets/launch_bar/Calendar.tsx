@@ -15,6 +15,7 @@ import { useTriliumOptionInt } from "../react/hooks/options";
 import { isRightToLeft } from "../react/menu_context";
 import SwipePages from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
+import { useWheelSteps } from "../react/zoom_pan";
 import CalendarTime, {
     clampTime, formatTime, parseTime, type TimeLimits, WHOLE_DAY
 } from "./CalendarTime";
@@ -139,6 +140,13 @@ export interface CalendarArgs {
      * formatting locale.
      */
     is24HourClock?: boolean;
+    /**
+     * Whether a turn of the wheel moves the days view to the month before or after, the months
+     * view to the year before or after, and a time column to another value. Off by default, so
+     * that the wheel scrolls the page that the calendar is on. The years view scrolls under the
+     * wheel either way.
+     */
+    enableScrollWheel?: boolean;
 }
 
 /**
@@ -226,6 +234,7 @@ export default function Calendar(args: CalendarArgs) {
                         viewRef={monthsRef} isInert={view !== "months"} month={month}
                         todaysDate={args.todaysDate} limits={limits} activeDate={activeDate}
                         onMonthChanged={args.onMonthChanged} onMonthPicked={pickMonth}
+                        enableScrollWheel={args.enableScrollWheel}
                     />
                 )}
                 {isShown("years") && (
@@ -245,7 +254,7 @@ export default function Calendar(args: CalendarArgs) {
             <div className="calendar-date-part">{dateViews}</div>
             <CalendarTime
                 time={time} onChange={setTime} limits={getTimeLimits(args, activeDate)}
-                is24HourClock={args.is24HourClock}
+                is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
             />
         </div>
     );
@@ -302,6 +311,13 @@ export interface MonthCalendarProps {
      * formatting locale.
      */
     is24HourClock?: boolean;
+    /**
+     * Whether a turn of the wheel moves the days view to the month before or after, the months
+     * view to the year before or after, and a time column to another value. Off by default, so
+     * that the wheel scrolls the page that the calendar is on. The years view scrolls under the
+     * wheel either way.
+     */
+    enableScrollWheel?: boolean;
 }
 
 /**
@@ -311,7 +327,7 @@ export interface MonthCalendarProps {
 export function MonthCalendar({
     month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
     view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, startTime,
-    endTime, onTimeChanged, is24HourClock
+    endTime, onTimeChanged, is24HourClock, enableScrollWheel
 }: MonthCalendarProps) {
     const givenMonth = useMemo(() => {
         const date = dayjs(month);
@@ -338,6 +354,7 @@ export function MonthCalendar({
                 endTime={endTime}
                 onTimeChanged={onTimeChanged}
                 is24HourClock={is24HourClock}
+                enableScrollWheel={enableScrollWheel}
                 date={shownMonth}
                 todaysDate={dayjs()}
                 activeDate={parseDay(activeDate)}
@@ -520,8 +537,8 @@ function getHeaderLabel(view: CalendarView, month: Dayjs) {
 }
 
 /**
- * The weekday header above the weeks of the month of `date`. A key, a swipe or a new `date` slides
- * the weeks of another month in.
+ * The weekday header above the weeks of the month of `date`. A key, a swipe, a turn of the wheel
+ * with `enableScrollWheel` or a new `date` slides the weeks of another month in.
  */
 function CalendarDays(args: CalendarArgs) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
@@ -538,7 +555,10 @@ function CalendarDays(args: CalendarArgs) {
     const month = args.date.startOf("month");
     const monthIndex = getMonthIndex(month);
     const bodyRef = useRef<HTMLDivElement>(null);
-    const { focusDate, onFocus } = useKeyboardNavigation(args, firstDayOfWeekISO, bodyRef);
+    const { focusDate, onFocus, stepMonth } =
+        useKeyboardNavigation(args, firstDayOfWeekISO, bodyRef);
+    const onWheel = useWheelSteps(stepMonth);
+    const wheelHandler = args.enableScrollWheel ? onWheel : undefined;
     const { onMonthChanged } = args;
     const getMonthAt = (index: number) => month.add(index - monthIndex, "month");
 
@@ -547,10 +567,12 @@ function CalendarDays(args: CalendarArgs) {
             <CalendarWeekHeader
                 rawFirstDayOfWeek={rawFirstDayOfWeek}
                 hasWeekNumbers={args.hasWeekNumbers !== false}
+                onWheel={wheelHandler}
             />
             <div
                 ref={bodyRef} className="calendar-body" data-calendar-area="month"
                 data-menu-keys="ArrowUp ArrowDown" onFocus={(e) => onFocus(e.target)}
+                onWheel={wheelHandler}
             >
                 <SwipePages
                     page={monthIndex}
@@ -568,9 +590,10 @@ function CalendarDays(args: CalendarArgs) {
     );
 }
 
-function CalendarWeekHeader({ rawFirstDayOfWeek, hasWeekNumbers }: {
+function CalendarWeekHeader({ rawFirstDayOfWeek, hasWeekNumbers, onWheel }: {
     rawFirstDayOfWeek: number;
     hasWeekNumbers: boolean;
+    onWheel?: (e: WheelEvent) => void;
 }) {
     let localeDaysOfWeek = [...DAYS_OF_WEEK];
     const shifted = localeDaysOfWeek.splice(0, rawFirstDayOfWeek);
@@ -578,7 +601,7 @@ function CalendarWeekHeader({ rawFirstDayOfWeek, hasWeekNumbers }: {
     if (hasWeekNumbers) localeDaysOfWeek.unshift("");
 
     return (
-        <div className="calendar-week">
+        <div className="calendar-week" onWheel={onWheel}>
             {localeDaysOfWeek.map(dayOfWeek => <span key={dayOfWeek}>{dayOfWeek}</span>)}
         </div>
     )
@@ -713,7 +736,7 @@ interface KeyTarget {
 /**
  * Moves the focus over the days in `bodyRef` with the arrow keys, Page Up, Page Down, Home and
  * End, and clicks the focused day on Enter or Space, unless the parent sets `focusDate`. Returns
- * the day that has the focus.
+ * the day that has the focus, and `stepMonth()` for the wheel.
  */
 function useKeyboardNavigation(
     args: CalendarArgs, firstDayOfWeek: number, bodyRef: RefObject<HTMLDivElement | null>
@@ -763,7 +786,23 @@ function useKeyboardNavigation(
         setLastFocusDate((current) => current?.isSame(date, "day") ? current : dayjs(date));
     }
 
-    return { focusDate, onFocus };
+    /**
+     * Moves to the month before or after. The focus on a day of the grid moves to the same day of
+     * that month, as on Page Up and Page Down, or to the month's tab stop when that day is
+     * disabled.
+     */
+    function stepMonth(direction: 1 | -1) {
+        const day = getDayElement(document.activeElement, bodyRef.current);
+        if (!day) {
+            args.onMonthChanged?.(month.add(direction, "month"));
+            return;
+        }
+        const key = direction < 0 ? "PageUp" : "PageDown";
+        const target = getKeyTarget(key, dayjs(day.dataset.calendarDate), month, firstDayOfWeek);
+        if (target) moveFocus(target);
+    }
+
+    return { focusDate, onFocus, stepMonth };
 }
 
 /** Where `key` moves the focus from `from` in the grid of `month`; `undefined` for other keys. */

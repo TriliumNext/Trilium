@@ -3,7 +3,7 @@ A common pattern in note-taking is that a lot of notes will be centered around a
 
 For this, Trilium provides a concept of "day note". Trilium semi-automatically generates a single note for each day. Under this note you can save all those relevant notes.
 
-Select an existing day note, and the menubar contains a calendar widget. Select any day to create a note for that day. From the keyboard, the arrow keys move by day and week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by month, <kbd>Home</kbd> and <kbd>End</kbd> to the first and last day of the month, and <kbd>Enter</kbd> selects the day. On a touch screen, swiping left or right over the days moves to the next or the previous month. 
+Select an existing day note, and the menubar contains a calendar widget. Select any day to create a note for that day. From the keyboard, the arrow keys move by day and week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by month, <kbd>Home</kbd> and <kbd>End</kbd> to the first and last day of the month, and <kbd>Enter</kbd> selects the day. On a touch screen, swiping left or right over the days moves to the next or the previous month. Scrolling the mouse wheel down or up over the days also moves to the next or the previous month. 
 
 To reach a distant month quickly, click the month and the year above the days. The calendar then shows the months of that year, and clicking the year shows a list of years. Select a year to see its months, and a month to see its days. While the months are shown, the arrows, the mouse wheel and swiping move to the previous or the next year.
 

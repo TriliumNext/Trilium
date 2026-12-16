@@ -98,6 +98,23 @@ describe("DatePicker", () => {
         expect(tabStops()).toEqual([ "2026-10-30" ]);
     });
 
+    it("moves to the month before or after on the wheel if enabled, keeping the day", () => {
+        renderPicker({ value: "2026-10-31" });
+        // Without `enableScrollWheel`, the wheel scrolls the page.
+        expect(wheel(day("2026-10-14"), 100, 500).defaultPrevented).toBe(false);
+        expect(title()).toBe("calendar.october 2026");
+
+        renderPicker({ value: "2026-10-31", enableScrollWheel: true });
+        wheel(day("2026-10-14"), 100, 1000);
+        expect(title()).toBe("calendar.november 2026");
+        expect(tabStops()).toEqual([ "2026-11-30" ]);
+        // The focused day moves as on Page Up.
+        day("2026-11-30")?.focus();
+        wheel(day("2026-11-11"), -100, 2000);
+        expect(title()).toBe("calendar.october 2026");
+        expect(document.activeElement).toBe(day("2026-10-30"));
+    });
+
     it("reads no day notes", () => {
         const get = vi.spyOn(server, "get");
         renderPicker({ value: undefined });
@@ -287,6 +304,17 @@ function press(key: string) {
     act(() => {
         target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
     });
+}
+
+/** Turns the wheel over `target` by `deltaY`, `time` ms into the spec. */
+function wheel(target: Element | null, deltaY: number, time: number) {
+    if (!target) throw new Error("Nothing to turn the wheel over.");
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY });
+    Object.defineProperty(event, "timeStamp", { value: time });
+    act(() => {
+        target.dispatchEvent(event);
+    });
+    return event;
 }
 
 function preset(title: string) {

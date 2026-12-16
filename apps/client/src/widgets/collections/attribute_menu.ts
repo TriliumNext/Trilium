@@ -147,7 +147,8 @@ function buildDateItem<T>(notes: FNote[], attribute: PromotedAttribute): MenuCom
                 kind: "custom",
                 componentFn: () => DatePicker({
                     value: current.agreed ? current.value || undefined : undefined,
-                    onChange: (date) => { void setLabelOnNotes(notes, attribute.name, date); }
+                    onChange: (date) => { void setLabelOnNotes(notes, attribute.name, date); },
+                    enableScrollWheel: true
                 })
             }
         ]

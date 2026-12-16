@@ -140,11 +140,17 @@ interface DatePickerProps {
     onChange(date: string): void;
     /** Adds a Clear button, which calls this. */
     onClear?(): void;
+    /**
+     * Whether a turn of the mouse wheel moves to the month before or after, and in the months
+     * view to the year before or after. Off by default, so that the wheel scrolls the page that
+     * the picker is on. Turn it on where the picker is shown in a popup, such as a dropdown.
+     */
+    enableScrollWheel?: boolean;
 }
 /**
  * A month grid with buttons for today, tomorrow and the first day of next week. It opens on the
- * month of `value`, with that day marked. On a touch screen, a swipe sideways moves to the month
- * before or after.
+ * month of `value`, with that day marked. A swipe sideways on a touch screen, and a turn of the
+ * mouse wheel with `enableScrollWheel`, move to the month before or after.
  */
 export declare const DatePicker: FunctionComponent<DatePickerProps>;
 
@@ -408,8 +414,9 @@ interface MonthCalendarProps {
     hasWeekNumbers?: boolean;
     /**
      * Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM on a
-     * 12-hour clock. The mouse wheel, a swipe, a click on a value and the arrows at the ends of a
-     * column move its values, and Up, Down, Page Up, Page Down, Home and End on a focused column.
+     * 12-hour clock. A swipe, a click on a value, the arrows at the ends of a column and, with
+     * `enableScrollWheel`, the mouse wheel move its values, and so do Up, Down, Page Up, Page
+     * Down, Home and End on a focused column.
      * In a range mode, the columns pick the time of the start or the end. When both are on the
      * same day, the times that would put the start after the end are disabled.
      */
@@ -432,15 +439,23 @@ interface MonthCalendarProps {
      * formatting locale set in the options.
      */
     is24HourClock?: boolean;
+    /**
+     * Whether a turn of the mouse wheel moves the days view to the month before or after, the
+     * months view to the year before or after, and a time column to another value. Off by
+     * default, so that the wheel scrolls the page that the calendar is on. Turn it on where the
+     * calendar is shown in a popup, such as a dropdown. The years view scrolls under the wheel
+     * either way.
+     */
+    enableScrollWheel?: boolean;
 }
 /**
  * The calendar of the calendar launcher, with week numbers and the days of the adjacent months,
  * always six weeks tall. It follows the first day of the week set in the options. For a
  * FullCalendar view, use `Calendar`. The arrow keys, Page Up, Page Down, Home and End move the
- * focus between the days, and Enter clicks the focused one. On a touch screen, a swipe sideways
- * moves to the month before or after. The `months` and `years` views take the same keys, and in
- * the months view a swipe or the mouse wheel moves to the year before or after. With `hasTime`,
- * it also picks a time.
+ * focus between the days, and Enter clicks the focused one. A swipe sideways on a touch screen,
+ * and a turn of the mouse wheel with `enableScrollWheel`, move to the month before or after. The
+ * `months` and `years` views take the same keys, and in the months view the swipe and the wheel
+ * move to the year before or after. With `hasTime`, it also picks a time.
  */
 export declare const MonthCalendar: FunctionComponent<MonthCalendarProps>;
 

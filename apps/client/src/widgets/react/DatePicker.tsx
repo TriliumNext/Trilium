@@ -19,6 +19,12 @@ export interface DatePickerProps {
     onChange(date: string): void;
     /** Adds a Clear button, which calls this. */
     onClear?(): void;
+    /**
+     * Whether a turn of the wheel moves to the month before or after, and in the months view to the
+     * year before or after. Off by default, so that the wheel scrolls the page that the picker is
+     * on. Turn it on where the picker is shown in a popup, such as a menu.
+     */
+    enableScrollWheel?: boolean;
 }
 
 const DATE_FORMAT = "YYYY-MM-DD";
@@ -33,9 +39,12 @@ const DATE_FORMAT = "YYYY-MM-DD";
  * the week, Enter or Space picks the day, and Down from the last row returns to the buttons. The
  * arrows keep the month shown while the focus stays in its six weeks. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
  * and a click on a button or a day closes the menu, as a click on a custom row's control does.
- * On a touch screen, a swipe sideways moves to the month before or after.
+ * A swipe sideways on a touch screen, and a turn of the wheel with `enableScrollWheel`, move to
+ * the month before or after.
  */
-export default function DatePicker({ value, onChange, onClear }: DatePickerProps) {
+export default function DatePicker({
+    value, onChange, onClear, enableScrollWheel
+}: DatePickerProps) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
     const firstDayOfWeek = Number.isNaN(rawFirstDayOfWeek) ? 1 : rawFirstDayOfWeek;
     const today = dayjs().startOf("day");
@@ -145,6 +154,7 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
                 focusDate={focusDate}
                 weekNotes={[]}
                 markDayNotes={false}
+                enableScrollWheel={enableScrollWheel}
                 onDateClicked={(date) => onChange(date)}
                 onMonthChanged={showMonth}
             />

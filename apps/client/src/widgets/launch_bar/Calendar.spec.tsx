@@ -425,6 +425,29 @@ describe("MonthCalendar", () => {
             expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
             expect(shownMonth()).toBe("2026-10");
         });
+
+        it("moves a month per notch of the wheel if enabled, and a focused day with it", () => {
+            const onMonthChanged = vi.fn();
+            const props: MonthCalendarProps = {
+                month: "2026-10", activeDate: "2026-10-31", markDayNotes: false, onMonthChanged
+            };
+            renderCalendar(props);
+
+            // Without `enableScrollWheel`, the wheel scrolls the page.
+            expect(wheel(day("2026-10-14"), 100, 1000).defaultPrevented).toBe(false);
+            expect(onMonthChanged).not.toHaveBeenCalled();
+
+            renderCalendar({ ...props, enableScrollWheel: true });
+            expect(wheel(day("2026-10-14"), 100, 2000).defaultPrevented).toBe(true);
+            expect(shownMonth()).toBe("2026-11");
+            expect(focused()).toBeNull();
+            // Over the weekday header too. The focused day moves as on Page Up.
+            day("2026-11-30")?.focus();
+            expect(wheel(host.querySelector(".calendar-week span"), -100, 3000).defaultPrevented)
+                .toBe(true);
+            expect(position()).toEqual([ "2026-10-30", "2026-10" ]);
+            expect(onMonthChanged.mock.calls).toEqual([ [ "2026-11" ], [ "2026-10" ] ]);
+        });
     });
 });
 
@@ -610,34 +633,40 @@ describe("views", () => {
             expect(focused()).toBe("2027-12-01");
         });
 
-        it("moves to the year before or after on a swipe or a turn of the wheel", () => {
+        it("moves to the year before or after on a swipe, and on the wheel if enabled", () => {
             const onMonthChanged = vi.fn();
-            renderCalendar({
+            const props: MonthCalendarProps = {
                 month: "2026-10", view: "months", markDayNotes: false, onMonthChanged
-            });
+            };
+            renderCalendar(props);
+            const overMonths = () => view("months").querySelector(".calendar-cell");
 
+            // Without `enableScrollWheel`, the wheel scrolls the page.
+            expect(wheel(overMonths(), 100, 500).defaultPrevented).toBe(false);
+            expect(onMonthChanged).not.toHaveBeenCalled();
             swipeOver(month("2026-05"), 300, 100);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2027-10");
             expect(labelText()).toBe("2027");
 
+            renderCalendar({ ...props, enableScrollWheel: true });
             // The first event of a turn steps at once; the next ones once they add up to a notch.
-            expect(wheel(100, 1000).defaultPrevented).toBe(true);
+            expect(wheel(overMonths(), 100, 1000).defaultPrevented).toBe(true);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2028-10");
-            wheel(50, 1050);
+            wheel(overMonths(), 50, 1050);
             expect(onMonthChanged).toHaveBeenCalledTimes(2);
-            wheel(50, 1100);
+            wheel(overMonths(), 50, 1100);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2029-10");
             // After a rest, a small turn steps too. Firefox counts three lines to a notch.
-            wheel(-2, 1400);
+            wheel(overMonths(), -2, 1400);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2028-10");
-            wheel(-3, 1450, WheelEvent.DOM_DELTA_LINE);
+            wheel(overMonths(), -3, 1450, { deltaMode: WheelEvent.DOM_DELTA_LINE });
             expect(onMonthChanged).toHaveBeenLastCalledWith("2027-10");
-            wheel(-1, 1800);
+            wheel(overMonths(), -1, 1800);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
 
             // A sideways or a zooming turn is left alone.
-            expect(wheel(5, 2500, 0, { deltaX: 50 }).defaultPrevented).toBe(false);
-            expect(wheel(100, 3000, 0, { ctrlKey: true }).defaultPrevented).toBe(false);
+            expect(wheel(overMonths(), 5, 2500, { deltaX: 50 }).defaultPrevented).toBe(false);
+            expect(wheel(overMonths(), 100, 3000, { ctrlKey: true }).defaultPrevented).toBe(false);
             expect(onMonthChanged).toHaveBeenCalledTimes(6);
         });
 
@@ -993,6 +1022,23 @@ describe("time", () => {
             .toBeNull();
     });
 
+    it("moves a column a value for each notch of the wheel if enabled", () => {
+        const onTimeChanged = vi.fn();
+        const props: MonthCalendarProps = {
+            month: "2026-10", markDayNotes: false, hasTime: true, time: "14:05", onTimeChanged
+        };
+        renderCalendar(props);
+        const minutes = () => host.querySelector(".calendar-time-minutes");
+
+        // Without `enableScrollWheel`, the wheel scrolls the page.
+        expect(wheel(minutes(), 100, 1000).defaultPrevented).toBe(false);
+        expect(onTimeChanged).not.toHaveBeenCalled();
+
+        renderCalendar({ ...props, enableScrollWheel: true });
+        expect(wheel(minutes(), 100, 2000).defaultPrevented).toBe(true);
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:06");
+    });
+
     describe("in a range", () => {
         /** A range that starts and ends on 14 October 2026, picked on a 24-hour clock. */
         const ONE_DAY: MonthCalendarProps = {
@@ -1325,16 +1371,15 @@ function withRightToLeft(callback: () => void) {
     }
 }
 
-/** Turns the wheel over the months by `deltaY`, `time` ms into the spec. */
-function wheel(deltaY: number, time: number, deltaMode = 0, init: WheelEventInit = {}) {
-    const event = new WheelEvent("wheel", {
-        bubbles: true, cancelable: true, deltaY, deltaMode, ...init
-    });
+/** Turns the wheel over `target` by `deltaY`, `time` ms into the spec. */
+function wheel(target: Element | null, deltaY: number, time: number, init: WheelEventInit = {}) {
+    if (!target) throw new Error("Nothing to turn the wheel over.");
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY, ...init });
     Object.defineProperty(event, "timeStamp", { value: time });
     // happy-dom's `WheelEvent` is no `MouseEvent`, so it drops the modifier keys.
     Object.defineProperty(event, "ctrlKey", { value: !!init.ctrlKey });
     act(() => {
-        view("months").querySelector(".calendar-cell")?.dispatchEvent(event);
+        target.dispatchEvent(event);
     });
     return event;
 }

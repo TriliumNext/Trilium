@@ -56,16 +56,19 @@ export interface MonthsViewProps extends CellViewProps {
     onMonthChanged?(month: Dayjs): void;
     /** Receives the month clicked, or picked with Enter or Space. */
     onMonthPicked(month: Dayjs): void;
+    /** Whether a turn of the wheel moves to the year before or after. */
+    enableScrollWheel?: boolean;
 }
 
 /**
- * The months of a year in a grid of three columns. A swipe sideways or a turn of the wheel moves
- * to the year before or after. The arrow keys move the focus by month and row, Page Up and Page
- * Down by year, and Home and End to January and December. A month with no day within `limits` is
- * disabled, and the keys do not move the focus to it.
+ * The months of a year in a grid of three columns. A swipe sideways, and a turn of the wheel with
+ * `enableScrollWheel`, move to the year before or after. The arrow keys move the focus by month
+ * and row, Page Up and Page Down by year, and Home and End to January and December. A month with
+ * no day within `limits` is disabled, and the keys do not move the focus to it.
  */
 export function MonthsView({
-    viewRef, isInert, todaysDate, limits, month, activeDate, onMonthChanged, onMonthPicked
+    viewRef, isInert, todaysDate, limits, month, activeDate, onMonthChanged, onMonthPicked,
+    enableScrollWheel
 }: MonthsViewProps) {
     const year = month.year();
     /** The month a key or a click last moved the focus to. */
@@ -114,7 +117,8 @@ export function MonthsView({
         <div
             ref={viewRef} inert={isInert}
             className="calendar-view calendar-months-view calendar-body"
-            data-menu-keys="ArrowUp ArrowDown" onWheel={onWheel} onFocus={onFocus}
+            data-menu-keys="ArrowUp ArrowDown" onFocus={onFocus}
+            onWheel={enableScrollWheel ? onWheel : undefined}
         >
             <SwipePages
                 page={year}

@@ -36,6 +36,11 @@ export interface PickerColumnProps {
      * its values line up with those of a column beside it.
      */
     hasArrows?: boolean;
+    /**
+     * Whether a notch of the wheel moves the values. Off by default, so that the wheel scrolls the
+     * page that the column is on.
+     */
+    enableScrollWheel?: boolean;
     className?: string;
 }
 
@@ -65,16 +70,17 @@ const HOLD_FAST_SPEED = 0.02;
 
 /**
  * A column of values that scrolls up and down, with the picked value in the center and three
- * values above and below it, fading toward the ends. A click on a value, a key, a notch of the
- * wheel and the arrows at the ends move the values on a spring. Holding an arrow runs them,
- * slowly for the first second and then fast. A finger drags them, and after a flick they glide on
- * and stop on a value.
+ * values above and below it, fading toward the ends. A click on a value, a key, the arrows at the
+ * ends and, with `enableScrollWheel`, a notch of the wheel move the values on a spring. Holding an
+ * arrow runs them, slowly for the first second and then fast. A finger drags them, and after a
+ * flick they glide on and stop on a value.
  *
  * On the focused column, Up and Down move by a value, Page Up and Page Down by five values, and
  * Home and End to the first and the last value that can be picked.
  */
 export default function PickerColumn({
-    values, value, onChange, label, isLooping = false, min, max, hasArrows = true, className
+    values, value, onChange, label, isLooping = false, min, max, hasArrows = true,
+    enableScrollWheel = false, className
 }: PickerColumnProps) {
     const count = values.length;
     const bounds = getBounds(count, isLooping, min, max);
@@ -344,7 +350,7 @@ export default function PickerColumn({
             aria-valuenow={shown}
             aria-valuetext={values[shown]}
             data-menu-keys="ArrowUp ArrowDown"
-            onWheel={onWheel}
+            onWheel={enableScrollWheel ? onWheel : undefined}
             onPointerDown={onPointerDown}
             onClickCapture={onClickCapture}
             onClick={onClick}
