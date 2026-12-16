@@ -684,7 +684,7 @@
     "channel-disabled-description": "チャネル \"{{- title}}\" が無効化されたため、再度有効にするまで通知は転送されません。",
     "channel-changed-description": "チャネル \"{{- title}}\" は有効化された後に変更されたため、再度有効にするまで通知は転送されません。",
     "channel-record-description": "このデバイスの配信記録に、このチャネルが有効化された履歴がありません。通知設定で再度有効にするか、無効にしてください。",
-    "channel-scripting-description": "チャネル \"{{- title}}\" はバックエンドで実行されますが、このサーバーではバックエンドスクリプトが無効になっているため、通知は転送されません。",
+    "channel-scripting-description": "チャネル \"{{- title}}\" はバックエンドで実行されますが、このサーバーではバックエンドスクリプトがオフになっているため、通知は転送されません。",
     "forwarding-paused-title": "通知の転送が一時停止されました",
     "forwarding-paused-description": "データベースが復元、移動、またはロールバックされたため、通知設定で確認を行うまで通知は転送されません。",
     "forwarding-record-title": "通知の転送が停止しました",
