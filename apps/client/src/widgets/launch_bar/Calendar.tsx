@@ -678,8 +678,11 @@ function getKeyTarget(
     }
 }
 
-/** Whether the grid of `month`, its six weeks, shows `date`. */
-function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
+/**
+ * Whether the grid of `month`, its six weeks starting on `firstDayOfWeek` (7 for Sunday), shows
+ * `date`.
+ */
+export function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
     const start = getWeekStartDate(month, firstDayOfWeek);
     const end = getGridEnd(month, firstDayOfWeek);
     return !date.isBefore(start, "day") && !date.isAfter(end, "day");

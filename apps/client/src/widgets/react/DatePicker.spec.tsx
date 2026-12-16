@@ -130,7 +130,7 @@ describe("DatePicker", () => {
             expect(document.activeElement).toBe(day("2026-10-14"));
         });
 
-        it("moves by day, week and month, and down from the last week to the buttons", () => {
+        it("moves by day, week and month, and down from the last row to the buttons", () => {
             renderPicker({ value: "2026-10-14" });
             preset("date_picker.today")?.focus();
             press("ArrowUp");
@@ -152,13 +152,40 @@ describe("DatePicker", () => {
             press("Home");
             expect(document.activeElement).toBe(day("2026-08-24"));
 
-            // The grid of October 2026 ends on Sunday 1 November.
+            // The grid of October 2026 ends on Sunday 8 November.
             press("PageDown");
             press("PageDown");
             press("ArrowDown");
             expect(document.activeElement).toBe(day("2026-10-31"));
             press("ArrowDown");
+            expect(document.activeElement).toBe(day("2026-11-07"));
+            expect(title()).toBe("calendar.october 2026");
+            press("ArrowDown");
             expect(document.activeElement).toBe(preset("date_picker.today"));
+        });
+
+        it("keeps the month until the focus leaves its grid", () => {
+            renderPicker({ value: "2026-10-31" });
+            preset("date_picker.today")?.focus();
+            press("ArrowUp");
+
+            press("ArrowDown");
+            press("ArrowRight");
+            expect(document.activeElement).toBe(day("2026-11-08"));
+            expect(title()).toBe("calendar.october 2026");
+            press("ArrowRight");
+            expect(title()).toBe("calendar.november 2026");
+            expect(tabStops()).toEqual([ "2026-11-09" ]);
+
+            // The grid of November 2026 starts on Monday 26 October.
+            press("ArrowUp");
+            press("ArrowUp");
+            expect(title()).toBe("calendar.november 2026");
+            expect(tabStops()).toEqual([ "2026-10-26" ]);
+            // Page Down moves on from the month shown, keeping the day of the month.
+            press("PageDown");
+            expect(title()).toBe("calendar.december 2026");
+            expect(tabStops()).toEqual([ "2026-12-26" ]);
         });
 
         it("writes the focused day on Enter", () => {

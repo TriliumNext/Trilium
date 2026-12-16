@@ -749,14 +749,14 @@ describe("views", () => {
             try {
                 const onMonthChanged = vi.fn();
                 const onViewChanged = vi.fn();
-                // Picking the end of a range that starts in 2026: the focus starts on 2026, as
-                // the years before it are disabled. The rows from 2002 to 2046 are rendered.
+                // Picking the end of a range that starts in 2026: the view opens on 2026, as the
+                // years before it are disabled. The rows from 2004 to 2048 are rendered.
                 renderCalendar({
                     month: "2024-10", mode: "rangeEnd", startDate: "2026-03-15", view: "years",
                     markDayNotes: false, onMonthChanged, onViewChanged
                 });
                 const before = disabledYears();
-                expect([ before[0], before.at(-1), before.length ]).toEqual([ "2002", "2025", 24 ]);
+                expect([ before[0], before.at(-1), before.length ]).toEqual([ "2004", "2025", 22 ]);
                 expect(year("2025")?.getAttribute("aria-disabled")).toBe("true");
                 expect(year("2026")?.hasAttribute("aria-disabled")).toBe(false);
                 expect(yearTabStops()).toEqual([ "2026" ]);
@@ -770,22 +770,33 @@ describe("views", () => {
                 }
                 expect(focusedYear()).toBe("2026");
                 press("End");
-                expect(focusedYear()).toBe("2028");
-                // Page Up would land on 2019, so the focus stays instead of stopping at 2026.
+                expect(focusedYear()).toBe("2027");
+                // Page Up would land on 2018, so the focus stays instead of stopping at 2026.
                 press("PageUp");
-                expect(focusedYear()).toBe("2028");
+                expect(focusedYear()).toBe("2027");
                 expect(onMonthChanged).not.toHaveBeenCalled();
 
                 // Picking the start of a range that ends in 2026: the years after it are
-                // disabled. The rows from 2006 to 2050 are rendered.
+                // disabled.
                 act(() => render(null, host));
                 renderCalendar({
                     month: "2028-10", mode: "rangeStart", endDate: "2026-07-20", view: "years",
                     markDayNotes: false
                 });
                 const after = disabledYears();
-                expect([ after[0], after.at(-1), after.length ]).toEqual([ "2027", "2050", 24 ]);
+                expect([ after[0], after.at(-1), after.length ]).toEqual([ "2027", "2048", 22 ]);
                 expect(yearTabStops()).toEqual([ "2026" ]);
+
+                // A range that starts beyond the rows around the month shown: the view opens on
+                // 2050, with its row of 2049 to 2051 in the middle.
+                act(() => render(null, host));
+                renderCalendar({
+                    month: "2026-10", mode: "rangeEnd", startDate: "2050-03-15", view: "years",
+                    markDayNotes: false
+                });
+                expect(yearsView().scrollTop).toBe(349 * layout.rowHeight);
+                expect([ yearCells()[0], yearCells().at(-1) ]).toEqual([ "2028", "2072" ]);
+                expect(yearTabStops()).toEqual([ "2050" ]);
             } finally {
                 layout.restore();
             }

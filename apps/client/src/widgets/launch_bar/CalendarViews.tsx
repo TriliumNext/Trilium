@@ -155,7 +155,10 @@ export function MonthsView({
 }
 
 export interface YearsViewProps extends CellViewProps {
-    /** The year in the middle cell when the view opens. The focus starts on it. */
+    /**
+     * The year in the middle cell when the view opens, or the nearest year within `limits`. The
+     * focus starts on that year.
+     */
     year: number;
     /** The year marked as picked. */
     activeYear?: number;
@@ -165,15 +168,18 @@ export interface YearsViewProps extends CellViewProps {
 
 /**
  * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows of three, which scroll up and
- * down. Three rows show at once, with `year` in the middle cell when the view opens, and only the
- * rows near them are rendered. The arrow keys move the focus by year and row, Page Up and Page
+ * down. Three rows show at once, with `year` or the nearest year within `limits` in the middle
+ * cell when the view opens, and only the rows near them are rendered. The arrow keys move the focus by year and row, Page Up and Page
  * Down by three rows, and Home and End to the ends of the row. A year with no day within `limits`
  * is disabled, and the keys do not move the focus to it.
  */
 export function YearsView({
     viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked
 }: YearsViewProps) {
-    const [ grid ] = useState(() => getYearGrid(year));
+    const { minYear, maxYear } = getYearLimits(limits);
+    const clampToLimits = (cellYear: number) => Math.min(Math.max(cellYear, minYear), maxYear);
+    const startYear = clampToLimits(year);
+    const [ grid ] = useState(() => getYearGrid(startYear));
     /** The first visible row, read at the last scroll. */
     const [ topRow, setTopRow ] = useState(grid.anchorRow - 1);
     const [ lastFocus, setLastFocus ] = useState<number>();
@@ -185,17 +191,16 @@ export function YearsView({
         const row = getYearRow(cellYear, grid);
         return row >= firstRow && row < endRow;
     };
-    const { minYear, maxYear } = getYearLimits(limits);
     const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
     // When the focused year is scrolled out of the rendered rows, the tab stop is the middle of the
     // visible ones. When that year is disabled, the tab stop is the nearest year that is not.
-    const preferredFocus = lastFocus ?? year;
+    const preferredFocus = lastFocus ?? startYear;
     const shownFocus = isRendered(preferredFocus)
         ? preferredFocus
         : clampYear(grid.firstYear + 3 * (topRow + 1) + 1);
-    const focusYear = Math.min(Math.max(shownFocus, minYear), maxYear);
+    const focusYear = clampToLimits(shownFocus);
 
-    // Puts the row of `year` in the middle of the visible ones.
+    // Puts the row of `startYear` in the middle of the visible ones.
     useLayoutEffect(() => {
         const scroller = viewRef.current;
         const rowHeight = getRowHeight(scroller, grid);
