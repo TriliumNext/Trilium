@@ -209,7 +209,7 @@
     "collapseExpand": "收摺 / 展開節點",
     "notSet": "未設定",
     "goBackForwards": "在歷史記錄中前後移動",
-    "showJumpToNoteDialog": "顯示<a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/note-navigation.html#jump-to-note\">\"跳轉至\" 對話方塊</a>",
+    "showJumpToNoteDialog": "顯示 <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/note-navigation.html#jump-to-note\">「跳轉至」對話方塊</a>",
     "scrollToActiveNote": "捲動至使用中筆記",
     "jumpToParentNote": "跳轉至父級筆記",
     "collapseWholeTree": "收摺整個筆記樹",
@@ -223,14 +223,14 @@
     "creatingNotes": "新增筆記",
     "createNoteAfter": "在使用中筆記後新增筆記",
     "createNoteInto": "在使用中筆記中新增新子筆記",
-    "editBranchPrefix": "編輯使用中筆記克隆的<a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/tree-concepts.html#prefix\">前綴</a>",
+    "editBranchPrefix": "編輯目前筆記複本的 <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/tree-concepts.html#prefix\">前綴</a>",
     "movingCloningNotes": "移動 / 克隆筆記",
     "moveNoteUpDown": "在筆記列表中向上 / 向下移動筆記",
     "moveNoteUpHierarchy": "在層級結構中向上移動筆記",
     "multiSelectNote": "多選上 / 下筆記",
     "selectAllNotes": "選擇目前級別的所有筆記",
     "selectNote": "選擇筆記",
-    "copyNotes": "將使用中筆記（或目前選擇）複製到剪貼簿（用於<a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/cloning-notes.html#cloning-notes\">克隆</a>）",
+    "copyNotes": "將目前筆記（或目前選取項目）複製到剪貼簿（用於 <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/cloning-notes.html#cloning-notes\">建立複本</a>）",
     "cutNotes": "將目前筆記（或目前選擇）剪下到剪貼簿（用於移動筆記）",
     "pasteNotes": "將筆記貼上為使用中筆記的子筆記（根據是複製還是剪下至剪貼簿來決定是移動還是克隆）",
     "deleteNotes": "刪除筆記 / 子階層",
@@ -268,11 +268,11 @@
     "safeImportTooltip": "Trilium <code>.zip</code> 匯出的檔案可能包含可執行腳本。安全匯入會停用這些腳本；僅當該壓縮檔旨在執行腳本，且您信任其內容時，才應取消勾選此選項。",
     "safeImport": "安全匯入",
     "explodeArchivesTooltip": "根據 <code>.zip</code>、<code>.enex</code> 及 <code>.opml</code> 壓縮檔中的檔案建立筆記。若此功能關閉，則壓縮檔將以原始狀態附加。",
-    "explodeArchives": "讀取<code>.zip</code>、<code>.enex</code>和<code>.opml</code>封存文件的內容。",
+    "explodeArchives": "讀取 <code>.zip</code>、<code>.enex</code> 與 <code>.opml</code> 封存檔的內容。",
     "shrinkImagesTooltip": "減小導入圖片的大小，這可能會略微降低其品質。不適用於包含 Trilium 元資料的 <code>.zip</code> 導入，其圖片被假定已經壓縮過。",
     "shrinkImages": "壓縮圖片",
     "textImportedAsText": "如果元數據不明確，將HTML、Markdown和TXT匯入為文字筆記",
-    "codeImportedAsCode": "如果詮釋資料不明確，將識別的程式碼檔案（例如<code>.json</code>）匯入為程式碼筆記",
+    "codeImportedAsCode": "若從中繼資料無法明確判斷，則將可辨識的程式碼檔案（例如 <code>.json</code>）匯入為程式碼筆記",
     "replaceUnderscoresWithSpaces": "在匯入的筆記名稱中將下劃線替換為空格",
     "import": "匯入",
     "failed": "匯入失敗: {{message}}.",
@@ -722,7 +722,8 @@
     "reminder_state": "記錄您對此筆記的提醒是稍後提醒還是已關閉。由 Trilium 自動維護。",
     "reminder_activated": "記錄先前使筆記提醒保持關閉的因素何時被移除，以免已過去的日期再次通知您。由 Trilium 自動維護。",
     "reminder_mark": "記住您在提醒變更前已看過該筆記的提醒，因此若提醒再次出現，不會重複通知您。由 Trilium 自動維護。",
-    "always_light": "即使在深色主題下，筆記內容仍維持淺色，視窗其餘部分則保持深色。適用於畫布、試算表與手寫筆記。"
+    "always_light": "即使在深色主題下，筆記內容仍維持淺色，視窗其餘部分則保持深色。適用於畫布、試算表與手寫筆記。",
+    "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -914,7 +915,28 @@
       "custom_rule": "規則",
       "custom_hint": "iCalendar 重複規則（RRULE），可表達上方欄位無法涵蓋的設定。清除後將停止重複。",
       "count_years": "在標題中顯示年數",
-      "count_years_locked": "此事件已有標題範本（設定於筆記上或繼承而來）。請在筆記的屬性中變更。"
+      "count_years_locked": "此事件已有標題範本（設定於筆記上或繼承而來）。請在筆記的屬性中變更。",
+      "skipped_dates": "已略過的日期",
+      "restore_occurrence": "還原此發生場次",
+      "every_days_one": "每 {{count}} 天",
+      "every_weeks_one": "每 {{count}} 週",
+      "every_months_one": "每 {{count}} 個月",
+      "every_years_one": "每 {{count}} 年"
+    },
+    "occurrence": {
+      "title": "發生場次",
+      "date": "{{date}} 的發生場次",
+      "series_hint": "對日期、時間和重複規則的變更將套用至所有發生場次。"
+    },
+    "reminders": {
+      "title": "提醒",
+      "remind": "提醒",
+      "remind_at_end": "結束時提醒",
+      "more_options": "更多選項",
+      "no_end_hint": "此事件沒有結束時間。請先設定結束日期或結束時間。",
+      "off_elsewhere_hint": "此提醒已被事件繼承的標籤（例如來自其行事曆的標籤）關閉。",
+      "inherited_hint": "此時間是由事件繼承的標籤（例如來自其行事曆的標籤）所設定。",
+      "several_hint": "此事件有多個提醒時間。若要變更，請編輯筆記的屬性。"
     }
   },
   "close_pane_button": {
@@ -2038,7 +2060,10 @@
     "back-to-tree": "筆記樹",
     "display-density": "顯示密度",
     "display-density-relaxed": "寬鬆",
-    "display-density-dense": "緊密"
+    "display-density-dense": "緊密",
+    "reminder-indicator-tooltip": "提醒設定為 {{time}}。",
+    "reminder-indicator-tooltip-snoozed": "提醒設定為 {{time}}。已延後至 {{until}}。",
+    "reminder-indicator-tooltip-dismissed": "提醒設定為 {{time}}。已關閉。"
   },
   "title_bar_buttons": {
     "window-on-top": "保持此視窗置頂"
@@ -2668,7 +2693,11 @@
     "presentation-theme": "主題",
     "max-nesting-depth-description": "顯示集合子項之下的層數：0 只顯示子項，1 也顯示其子項，以此類推。留空則顯示所有層級。",
     "hide-routine-events": "隱藏例行事件",
-    "hide-routine-events-help": "在月、年與清單檢視中，隱藏每週重複 {{days}} 天以上的定時事件。日與週檢視仍會顯示。"
+    "hide-routine-events-help": "在月、年與清單檢視中，隱藏每週重複 {{days}} 天以上的定時事件。日與週檢視仍會顯示。",
+    "remind-for": "提醒時機",
+    "remind-for-start": "事件開始時",
+    "remind-for-end": "事件結束時",
+    "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。"
   },
   "table_context_menu": {
     "delete_row": "刪除列...",
@@ -2961,7 +2990,10 @@
     "event_attributes_hint": "選擇事件上要顯示哪些屬性及其順序。新屬性在您開啟之前會保持隱藏。",
     "event_attributes_overridden": "此日曆有 calendar:displayedAttributes 標籤，因此事件會顯示該標籤所列的屬性，而不是此處所選的屬性。",
     "minutes_one": "{{count}} 分鐘",
-    "hours_one": "{{count}} 小時"
+    "hours_one": "{{count}} 小時",
+    "skip_occurrence": "略過此發生場次",
+    "split_series": "在此拆分系列",
+    "remove_series_from_calendar": "從行事曆中移除系列..."
   },
   "read-only-info": {
     "edit-note": "編輯筆記"
@@ -4643,7 +4675,7 @@
   "doc_notes": {
     "hidden": "<p>隱藏樹用於記錄各種應用層資料，這些資料在大多數情況下不會顯示給使用者看。</p><p>請務必確認您清楚自己在做什麼。若在此子樹中進行不當的變更，可能會導致應用程式當機。</p>",
     "launchbar_command_launcher": "<p>此啟動器動作的鍵盤快捷鍵可於「選項」-&gt; 「快捷鍵」中進行設定。</p>",
-    "launchbar_history_navigation": "<p>「上一頁」與「下一頁」按鈕可讓您在瀏覽歷程中前後移動。</p><p>這些啟動器僅在桌面版中有效，在伺服器版中會被忽略，您可以改用瀏覽器原生的導覽按鈕。</p>",
+    "launchbar_history_navigation": "<p>上一頁與下一頁按鈕可讓您在瀏覽歷程中前後移動。</p><p>這些啟動器僅在桌面版中有效，在伺服器版中會被忽略，您可以改用瀏覽器原生的導覽按鈕。</p>",
     "launchbar_intro": "<p>歡迎使用啟動列設定。</p><p>您可以在此進行下列操作：</p><ul><li>將可用的啟動器拖曳到「可見」清單中，即可將其加入啟動列</li><li>將可見的啟動器拖曳到「可用」清單中，即可將其從啟動列隱藏</li><li>您也可以拖曳清單中的項目來重新排序</li><li>在「可見的啟動器」資料夾上按一下滑鼠右鍵，即可建立新的啟動器</li><li>若要還原為預設設定，可在右鍵選單中找到「重設」</li></ul>",
     "launchbar_note_launcher": "<p>您可以定義以下屬性：</p><ol><li><code>target</code> — 啟動啟動器時應開啟的筆記</li><li><code>hoistedNote</code> — 可選，將在開啟目標筆記前變更當前顯示的筆記</li><li><code>keyboardShortcut</code> - 可選，按下鍵盤快捷鍵將開啟該筆記</li></ol><p>Launchbar 會顯示啟動器中的標題／圖示，這些內容未必與目標筆記的標題／圖示相同。</p>",
     "launchbar_quick_search": "<p>只有在水平版面配置中才會顯示 <a href=\"#root/_help_Ms1nauBra7gq\" target=\"_blank\">快速搜尋列</a> ，因為在垂直版面配置中預設就已經可見.</p><p>如需更多資訊，請參閱 <a href=\"#root/_help_x0JgW8UqGXvq\" target=\"_blank\">垂直與水平版面配置</a>.</p>",
@@ -6209,7 +6241,28 @@
     "read_only": "資料庫為唯讀，因此無法回應提醒。",
     "not_ready": "Trilium 尚未就緒。請稍候再試。",
     "answer_failed": "無法回應提醒。",
-    "date_unwritable": "此提醒無法移到這個日期。請輸入其他日期。"
+    "date_unwritable": "此提醒無法移到這個日期。請輸入其他日期。",
+    "start_lead_time": "提醒時間",
+    "end_lead_time": "結束時的提醒時間",
+    "at_start": "開始時間",
+    "at_end": "結束時間",
+    "minutes_before_one": "{{count}} 分鐘前",
+    "hours_before_one": "{{count}} 小時前",
+    "days_before_one": "{{count}} 天前",
+    "custom": "自訂",
+    "several": "多次",
+    "remind_before": "提前提醒",
+    "custom_unit": "單位",
+    "unit_minutes": "分鐘",
+    "unit_hours": "小時",
+    "unit_days": "天",
+    "priority_high": "高",
+    "priority_medium": "一般",
+    "priority_low": "低",
+    "track_progress": "追蹤進行中進度",
+    "request_reschedule": "要求重新排程",
+    "priority": "優先順序",
+    "off": "關閉"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6219,5 +6272,51 @@
     "minutes_one": "{{count}} 分鐘",
     "hours_one": "{{count}} 小時",
     "days_one": "{{count}} 天"
+  },
+  "reminder_default_options": {
+    "title": "預設提醒設定",
+    "title_prefix": "通知標題前綴",
+    "remind_at_start": "在事件開始時提醒",
+    "remind_at_end": "在事件結束時提醒",
+    "notify": "通知",
+    "snooze": "延後提醒時間",
+    "snooze_default": "預設",
+    "snooze_for": "延後",
+    "off_elsewhere": "此提醒已被集合繼承的標籤關閉。",
+    "inherited_hint": "此時間是由集合繼承的標籤所設定。",
+    "several_hint": "此集合有多個提醒時間。若要變更，請編輯筆記的屬性。"
+  },
+  "reminder_dialog": {
+    "set_reminder": "設定提醒...",
+    "title": "提醒",
+    "new_title": "新增提醒",
+    "edit_title": "編輯提醒",
+    "back": "返回",
+    "add": "新增提醒",
+    "add_another": "新增另一個提醒",
+    "edit": "編輯",
+    "delete": "刪除",
+    "ok": "確定",
+    "description": "提醒說明（選填）",
+    "notify": "通知",
+    "notify_at_end": "結束時通知",
+    "more_options": "更多選項",
+    "next": "下次：{{time}}",
+    "expired": "已過期",
+    "dismissed": "已關閉",
+    "snoozed": "已延後",
+    "snoozed_until": "已延後至 {{time}}",
+    "invalid": "無效",
+    "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 #reminder 標籤，或將其刪除。",
+    "notifications_off": "兩個通知皆已關閉。",
+    "longhand_notice": "變更日期和時間也會將行事曆事件移至新的日期。",
+    "no_end_hint": "請先設定結束日期或結束時間。",
+    "no_start_time_hint": "請先設定開始時間。",
+    "invalid_date": "請輸入有效的日期。",
+    "invalid_time": "請輸入有效的時間。",
+    "end_before_start": "結束時間早於開始時間。",
+    "unsupported_rule": "提醒僅支援「重複」欄位可設定的規則。",
+    "too_long": "此提醒過長。請縮短其說明。",
+    "date_range": "{{start}} → {{end}}"
   }
 }
