@@ -27,10 +27,14 @@ const SHORT_MONTHS = [
 export const FIRST_YEAR = 1000;
 /** The last year the years view lists. */
 export const LAST_YEAR = 9999;
-/** The rows of years that the years view shows at once. */
-const VISIBLE_YEAR_ROWS = 3;
-/** The rows of years rendered beyond the visible ones, on each side. */
-const YEAR_ROWS_BUFFER = 6;
+/** The pages of years rendered beyond the visible ones, on each side. */
+const YEAR_PAGES_BUFFER = 2;
+
+/** The columns and the rows of a grid. */
+export interface GridSize {
+    columns: number;
+    rows: number;
+}
 
 /** The first and the last day that can be picked. Either can be missing. */
 export interface DateLimits {
@@ -170,47 +174,54 @@ export interface YearsViewProps extends CellViewProps {
     activeYear?: number;
     /** Receives the year clicked, or picked with Enter or Space. */
     onYearPicked(year: number): void;
+    /**
+     * The columns and the visible rows, 3 by 3 by default, read when the view opens. Each is odd
+     * and at least 3: an even number counts as the next odd one, so 6 by 4 shows 7 by 5.
+     */
+    gridSize?: GridSize;
 }
 
 /**
- * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows of three, which scroll up and
- * down. Three rows show at once, with `year` or the nearest year within `limits` in the middle
- * cell when the view opens, and only the rows near them are rendered. The focus starts on the
- * active year while it is visible, or else on the first visible year. The arrow keys move it by
- * year and row, Page Up and Page Down by three rows, and Home and End to the ends of the row. A
- * year with no day within `limits` is disabled, and the keys do not move the focus to it.
+ * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows that scroll up and down, with
+ * `year` or the nearest year within `limits` in the middle cell when the view opens. Only the rows
+ * near the visible ones are rendered. The focus starts on the active year while it is visible, or
+ * else on the first visible year. The arrow keys move it by year and row, Page Up and Page Down
+ * by the visible rows, and Home and End to the ends of the row. A year with no day within
+ * `limits` is disabled, and the keys do not move the focus to it.
  */
 export function YearsView({
-    viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked
+    viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked,
+    gridSize = { columns: 3, rows: 3 }
 }: YearsViewProps) {
     const { minYear, maxYear } = getYearLimits(limits);
     const clampToLimits = (cellYear: number) => Math.min(Math.max(cellYear, minYear), maxYear);
     const startYear = clampToLimits(year);
-    const [ grid ] = useState(() => getYearGrid(startYear));
+    const [ grid ] = useState(() => getYearGrid(startYear, gridSize));
     /** The first visible row, read at the last scroll. */
-    const [ topRow, setTopRow ] = useState(grid.anchorRow - 1);
+    const [ topRow, setTopRow ] = useState(() => getTopRowAround(grid.anchorRow, grid));
     const [ lastFocus, setLastFocus ] = useState<number>();
     const [ focusRequest, setFocusRequest ] = useState(0);
-    const firstRow = Math.max(0, Math.min(topRow - YEAR_ROWS_BUFFER,
-        grid.rowCount - VISIBLE_YEAR_ROWS - 2 * YEAR_ROWS_BUFFER));
-    const endRow = Math.min(firstRow + VISIBLE_YEAR_ROWS + 2 * YEAR_ROWS_BUFFER, grid.rowCount);
+    const bufferRows = YEAR_PAGES_BUFFER * grid.rows;
+    const firstRow = Math.max(0, Math.min(topRow - bufferRows,
+        grid.rowCount - grid.rows - 2 * bufferRows));
+    const endRow = Math.min(firstRow + grid.rows + 2 * bufferRows, grid.rowCount);
     const isRendered = (cellYear: number) => {
         const row = getYearRow(cellYear, grid);
         return row >= firstRow && row < endRow;
     };
     const isVisible = (cellYear: number) => {
         const row = getYearRow(cellYear, grid);
-        return row >= topRow && row < topRow + VISIBLE_YEAR_ROWS;
+        return row >= topRow && row < topRow + grid.rows;
     };
     const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
     // When the preferred year is disabled, the tab stop is the nearest year that is not.
     const focusYear = clampToLimits(getPreferredFocus());
 
-    // Puts the row of `startYear` in the middle of the visible ones.
+    // Scrolls the row of `startYear` to the middle, or as near as the scroll allows.
     useLayoutEffect(() => {
         const scroller = viewRef.current;
         const rowHeight = getRowHeight(scroller, grid);
-        if (scroller && rowHeight) scroller.scrollTop = (grid.anchorRow - 1) * rowHeight;
+        if (scroller && rowHeight) scroller.scrollTop = topRow * rowHeight;
     }, []);
 
     useLayoutEffect(() => {
@@ -241,11 +252,11 @@ export function YearsView({
     function getPreferredFocus() {
         if (lastFocus !== undefined && isRendered(lastFocus)) return lastFocus;
         if (activeYear !== undefined && isVisible(activeYear)) return activeYear;
-        return clampYear(grid.firstYear + 3 * topRow);
+        return clampYear(grid.firstYear + grid.columns * topRow);
     }
 
     function moveFocus(target: number) {
-        if (!isRendered(target)) setTopRow(getYearRow(target, grid) - 1);
+        if (!isRendered(target)) setTopRow(getTopRowAround(getYearRow(target, grid), grid));
         setLastFocus(target);
         setFocusRequest((request) => request + 1);
     }
@@ -266,8 +277,8 @@ export function YearsView({
 
     const cells: VNode[] = [];
     for (let row = firstRow; row < endRow; row++) {
-        for (let column = 0; column < 3; column++) {
-            const cellYear = grid.firstYear + 3 * row + column;
+        for (let column = 0; column < grid.columns; column++) {
+            const cellYear = grid.firstYear + grid.columns * row + column;
             if (cellYear < FIRST_YEAR || cellYear > LAST_YEAR) {
                 cells.push(<span key={cellYear} className="calendar-cell" />);
                 continue;
@@ -303,7 +314,11 @@ export function YearsView({
         >
             <div
                 className="calendar-years"
-                style={{ "--calendar-year-rows": grid.rowCount } as CSSProperties}
+                style={{
+                    "--calendar-year-rows": grid.rowCount,
+                    "--calendar-year-columns": grid.columns,
+                    "--calendar-visible-year-rows": grid.rows
+                } as CSSProperties}
             >
                 <div
                     className="calendar-years-window"
@@ -367,14 +382,14 @@ function getCellElement(target: EventTarget | null, root: HTMLElement | null, ke
     return root?.contains(target) ? target : null;
 }
 
-/** How far `key` moves the focus in a grid of three columns: by a cell, a row, or `page`. */
-function getGridStep(key: string, page: number) {
+/** How far `key` moves the focus in a grid of `columns`: by a cell, a row, or `page`. */
+function getGridStep(key: string, columns: number, page: number) {
     const rtl = isRightToLeft();
     switch (key) {
         case "ArrowLeft": return rtl ? 1 : -1;
         case "ArrowRight": return rtl ? -1 : 1;
-        case "ArrowUp": return -3;
-        case "ArrowDown": return 3;
+        case "ArrowUp": return -columns;
+        case "ArrowDown": return columns;
         case "PageUp": return -page;
         case "PageDown": return page;
         default: return undefined;
@@ -385,7 +400,7 @@ function getGridStep(key: string, page: number) {
 function getMonthKeyTarget(key: string, from: Dayjs) {
     if (key === "Home") return from.month(0);
     if (key === "End") return from.month(11);
-    const step = getGridStep(key, 12);
+    const step = getGridStep(key, 3, 12);
     return step === undefined ? undefined : from.add(step, "month");
 }
 
@@ -393,8 +408,11 @@ function getMonthSelector(month: Dayjs) {
     return `[data-calendar-month="${month.format("YYYY-MM")}"]`;
 }
 
-/** The rows of the years view, three years each, with `year` in the middle of its row. */
+/** The rows of the years view, with the year it opened on in the middle column. */
 interface YearGrid {
+    columns: number;
+    /** The rows visible at once. */
+    rows: number;
     /** The first year of the first row, which can come before {@link FIRST_YEAR}. */
     firstYear: number;
     rowCount: number;
@@ -402,23 +420,42 @@ interface YearGrid {
     anchorRow: number;
 }
 
-function getYearGrid(year: number): YearGrid {
-    const anchor = clampYear(year);
-    const anchorRow = Math.floor((anchor + 1 - FIRST_YEAR) / 3);
-    const firstYear = anchor - 1 - 3 * anchorRow;
-    return { firstYear, anchorRow, rowCount: Math.floor((LAST_YEAR - firstYear) / 3) + 1 };
+function getYearGrid(year: number, size: GridSize): YearGrid {
+    const columns = toOddCount(size.columns);
+    const anchorRowStart = clampYear(year) - (columns - 1) / 2;
+    // The rows before the row of `year`, enough to reach FIRST_YEAR.
+    const anchorRow = Math.ceil((anchorRowStart - FIRST_YEAR) / columns);
+    const firstYear = anchorRowStart - columns * anchorRow;
+    return {
+        columns,
+        rows: toOddCount(size.rows),
+        firstYear,
+        rowCount: Math.floor((LAST_YEAR - firstYear) / columns) + 1,
+        anchorRow
+    };
+}
+
+/** `count` rounded up to an odd number of at least 3, or 3 if it is not a finite number. */
+function toOddCount(count: number) {
+    const whole = Number.isFinite(count) ? Math.max(3, Math.ceil(count)) : 3;
+    return whole % 2 === 0 ? whole + 1 : whole;
 }
 
 function getYearRow(year: number, grid: YearGrid) {
-    return Math.floor((year - grid.firstYear) / 3);
+    return Math.floor((year - grid.firstYear) / grid.columns);
+}
+
+/** The first visible row that puts `row` in the middle, or as near as the scroll allows. */
+function getTopRowAround(row: number, grid: YearGrid) {
+    return Math.max(0, Math.min(row - (grid.rows - 1) / 2, grid.rowCount - grid.rows));
 }
 
 /** The year `key` moves the focus to from `from`; `undefined` for other keys. */
 function getYearKeyTarget(key: string, from: number, grid: YearGrid) {
-    const column = (from - grid.firstYear) % 3;
+    const column = (from - grid.firstYear) % grid.columns;
     if (key === "Home") return clampYear(from - column);
-    if (key === "End") return clampYear(from - column + 2);
-    const step = getGridStep(key, 3 * VISIBLE_YEAR_ROWS);
+    if (key === "End") return clampYear(from - column + grid.columns - 1);
+    const step = getGridStep(key, grid.columns, grid.columns * grid.rows);
     return step === undefined ? undefined : clampYear(from + step);
 }
 

@@ -840,6 +840,7 @@ describe("views", () => {
                     month: "2026-10", activeDate: "2025-01-04", view: "years", markDayNotes: false
                 });
                 // The rows hold 2025 to 2027, 341 rows after the row of 999 to 1001.
+                expect(yearsGrid()).toEqual([ "3", "3" ]);
                 expect(yearsView().scrollTop).toBe(341 * layout.rowHeight);
                 expect(yearCells().slice(0, 3)).toEqual([ "2004", "2005", "2006" ]);
                 expect(yearCells().at(-1)).toBe("2048");
@@ -971,6 +972,61 @@ describe("views", () => {
                 expect(yearsView().scrollTop).toBe(349 * layout.rowHeight);
                 expect([ yearCells()[0], yearCells().at(-1) ]).toEqual([ "2028", "2072" ]);
                 expect(yearTabStops()).toEqual([ "2050" ]);
+            } finally {
+                layout.restore();
+            }
+        });
+
+        it("show the columns and the rows given, each odd and at least 3", () => {
+            const layout = stubYearsLayout();
+            try {
+                // 6 by 4 shows 7 by 5: 2026 is in the middle of the rows from 2009 to 2043, and
+                // two pages of rows are rendered on each side.
+                const props: MonthCalendarProps = {
+                    month: "2026-10", activeDate: "2043-05-04", view: "years", markDayNotes: false,
+                    yearsGridSize: { columns: 6, rows: 4 }
+                };
+                renderCalendar(props);
+                expect(yearsGrid()).toEqual([ "7", "5" ]);
+                expect(yearsView().scrollTop).toBe(145 * layout.rowHeight);
+                expect(yearCells()).toHaveLength(25 * 7);
+                expect([ yearCells()[0], yearCells().at(-1) ]).toEqual([ "1939", "2113" ]);
+                expect(yearTabStops()).toEqual([ "2043" ]);
+
+                year("2026")?.focus();
+                press("ArrowDown");
+                expect(focusedYear()).toBe("2033");
+                press("End");
+                expect(focusedYear()).toBe("2036");
+                press("Home");
+                expect(focusedYear()).toBe("2030");
+                press("ArrowUp");
+                expect(focusedYear()).toBe("2023");
+                press("PageDown");
+                expect(focusedYear()).toBe("2058");
+                expect(yearsView().scrollTop).toBe(148 * layout.rowHeight);
+
+                // A new size shows at once. A side under 3, or not a number, counts as 3, and a
+                // fraction counts as the next odd number.
+                renderCalendar({ ...props, yearsGridSize: { columns: 1, rows: Number.NaN } });
+                expect(yearsGrid()).toEqual([ "3", "3" ]);
+                renderCalendar({ ...props, yearsGridSize: { columns: 5.2, rows: 3 } });
+                expect(yearsGrid()).toEqual([ "7", "3" ]);
+
+                // Near the first and the last year, the rows shown start at the top and end at
+                // the bottom, so 1022 is shown in the last row and 9976 in the first.
+                const fiveByFive: MonthCalendarProps = {
+                    view: "years", markDayNotes: false, yearsGridSize: { columns: 5, rows: 5 }
+                };
+                act(() => render(null, host));
+                renderCalendar({ ...fiveByFive, month: "1001-10", activeDate: "1022-01-01" });
+                expect(yearsView().scrollTop).toBe(0);
+                expect(yearTabStops()).toEqual([ "1022" ]);
+                act(() => render(null, host));
+                renderCalendar({ ...fiveByFive, month: "9998-10" });
+                expect(yearsView().scrollTop).toBe(1796 * layout.rowHeight);
+                expect(yearTabStops()).toEqual([ "9976" ]);
+                expect([ yearCells()[0], yearCells().at(-1) ]).toEqual([ "9876", "9999" ]);
             } finally {
                 layout.restore();
             }
@@ -1499,6 +1555,13 @@ function focusedYear() {
     return document.activeElement?.getAttribute("data-calendar-year");
 }
 
+/** The columns and the visible rows of the years, as the CSS of the view reads them. */
+function yearsGrid() {
+    const style = host.querySelector<HTMLElement>(".calendar-years")?.style;
+    return [ "--calendar-year-columns", "--calendar-visible-year-rows" ]
+        .map((name) => style?.getPropertyValue(name));
+}
+
 function withRightToLeft(callback: () => void) {
     const isRtl = window.glob.isRtl;
     window.glob.isRtl = true;
@@ -1532,25 +1595,26 @@ function scrollYears(top: number) {
 }
 
 /**
- * Lays out the years view, which happy-dom does not: three visible rows of 80 px. Returns the
- * sizes, and `restore()`, which takes the layout away.
+ * Lays out the years view, which happy-dom does not: rows of 80 px, as many visible as its CSS
+ * reads. Returns the row height, the height of three rows, and `restore()`, which takes the
+ * layout away.
  */
 function stubYearsLayout() {
     const rowHeight = 80;
-    const height = 3 * rowHeight;
-    const isYearsView = (element: HTMLElement) => element.classList.contains("calendar-years-view");
-    const restoreHeight =
-        stubGetter("clientHeight", (element) => isYearsView(element) ? height : 0);
-    const restoreScrollHeight = stubGetter("scrollHeight", (element) => {
-        if (!isYearsView(element)) return 0;
-        const rows = element.querySelector<HTMLElement>(".calendar-years")?.style
-            .getPropertyValue("--calendar-year-rows");
-        return Number(rows) * rowHeight;
-    });
+    /** The rows that the custom property `name` of the years in `element` counts. */
+    const countRows = (element: HTMLElement, name: string) => {
+        if (!element.classList.contains("calendar-years-view")) return 0;
+        const years = element.querySelector<HTMLElement>(".calendar-years");
+        return Number(years?.style.getPropertyValue(name));
+    };
+    const restoreHeight = stubGetter("clientHeight",
+        (element) => countRows(element, "--calendar-visible-year-rows") * rowHeight);
+    const restoreScrollHeight = stubGetter("scrollHeight",
+        (element) => countRows(element, "--calendar-year-rows") * rowHeight);
 
     return {
         rowHeight,
-        height,
+        height: 3 * rowHeight,
         restore() {
             restoreHeight();
             restoreScrollHeight();

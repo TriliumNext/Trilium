@@ -11,6 +11,7 @@ import { t } from "../../services/i18n";
 import search from "../../services/search";
 import server from "../../services/server";
 import toast from "../../services/toast";
+import { isDesktop } from "../../services/utils";
 import type { DropdownHandle } from "../react/Dropdown";
 import Calendar, { CalendarArgs, focusShownView } from "./Calendar";
 
@@ -76,6 +77,7 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
             <Calendar
                 hasHeader
                 enableScrollWheel
+                yearsGridSize={isDesktop() ? { columns: 5, rows: 5 } : undefined}
                 date={date}
                 onMonthChanged={setDate}
                 autoFocus

@@ -245,16 +245,17 @@
     }
 
     .calendar-years {
+        --calendar-year-row-height: calc(100cqh / var(--calendar-visible-year-rows));
         position: relative;
-        height: calc(var(--calendar-year-rows) * 100cqh / 3);
+        height: calc(var(--calendar-year-rows) * var(--calendar-year-row-height));
     }
 
     .calendar-years-window {
         display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        grid-auto-rows: calc(100cqh / 3);
+        grid-template-columns: repeat(var(--calendar-year-columns), 1fr);
+        grid-auto-rows: var(--calendar-year-row-height);
         position: absolute;
-        top: calc(var(--calendar-years-first-row) * 100cqh / 3);
+        top: calc(var(--calendar-years-first-row) * var(--calendar-year-row-height));
         inset-inline: 0;
 
         /* Room for the focus ring: after a scroll, a row can be a pixel off the view's edges. */

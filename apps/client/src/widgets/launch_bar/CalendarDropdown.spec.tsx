@@ -66,4 +66,32 @@ describe("CalendarDropdown", () => {
         expect(document.activeElement?.getAttribute("data-calendar-date")).toBe("2026-10-01");
         expect(focus).toHaveBeenLastCalledWith({ preventScroll: true });
     });
+
+    it("shows the years five by five in the desktop layout, and three by three on mobile", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        const device = window.glob.device;
+        document.body.classList.add("motion-disabled");
+        /** The columns and the visible rows of the years, after the label goes up two views. */
+        const showYears = () => {
+            act(() => render(
+                <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+            const label = host.querySelector<HTMLElement>(".calendar-header-label");
+            act(() => label?.click());
+            act(() => label?.click());
+            const style = host.querySelector<HTMLElement>(".calendar-years")?.style;
+            const grid = [ "--calendar-year-columns", "--calendar-visible-year-rows" ]
+                .map((name) => style?.getPropertyValue(name));
+            act(() => render(null, host));
+            return grid;
+        };
+        try {
+            window.glob.device = "desktop";
+            expect(showYears()).toEqual([ "5", "5" ]);
+            window.glob.device = "mobile";
+            expect(showYears()).toEqual([ "3", "3" ]);
+        } finally {
+            window.glob.device = device;
+            document.body.classList.remove("motion-disabled");
+        }
+    });
 });

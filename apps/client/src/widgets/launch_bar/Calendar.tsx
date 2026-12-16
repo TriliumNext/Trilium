@@ -24,8 +24,8 @@ import CalendarTime, {
     clampTime, formatTime, parseTime, type TimeLimits, WHOLE_DAY
 } from "./CalendarTime";
 import {
-    type DateLimits, findCell, isModified, isOutsideLimits, MonthsView, scrollYearsPage,
-    useCapturedKeys, YearsView
+    type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
+    scrollYearsPage, useCapturedKeys, YearsView
 } from "./CalendarViews";
 
 interface DateNotesForMonth {
@@ -154,6 +154,12 @@ export interface CalendarArgs {
      * wheel either way.
      */
     enableScrollWheel?: boolean;
+    /**
+     * The columns and the rows of years that the years view shows at once, 3 by 3 by default.
+     * Each is odd and at least 3, so that the year the view opens on is in the middle: an even
+     * number counts as the next odd one, so 6 by 4 shows 7 by 5.
+     */
+    yearsGridSize?: GridSize;
 }
 
 /**
@@ -273,9 +279,12 @@ export default function Calendar(args: CalendarArgs) {
                 )}
                 {isShown("years") && (
                     <YearsView
+                        // The view reads its size when it opens, so a new size opens it again.
+                        key={`${args.yearsGridSize?.columns}x${args.yearsGridSize?.rows}`}
                         viewRef={yearsRef} isInert={view !== "years"} year={month.year()}
                         todaysDate={args.todaysDate} limits={limits}
                         activeYear={activeDate?.year()} onYearPicked={pickYear}
+                        gridSize={args.yearsGridSize}
                     />
                 )}
             </div>
@@ -355,6 +364,12 @@ export interface MonthCalendarProps {
      * wheel either way.
      */
     enableScrollWheel?: boolean;
+    /**
+     * The columns and the rows of years that the years view shows at once, 3 by 3 by default.
+     * Each is odd and at least 3, so that the year the view opens on is in the middle: an even
+     * number counts as the next odd one, so 6 by 4 shows 7 by 5.
+     */
+    yearsGridSize?: GridSize;
 }
 
 /**
@@ -364,7 +379,7 @@ export interface MonthCalendarProps {
 export function MonthCalendar({
     month, activeDate, onDateClicked, onMonthChanged, markDayNotes, mode, startDate, endDate,
     view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, startTime,
-    endTime, onTimeChanged, is24HourClock, enableScrollWheel
+    endTime, onTimeChanged, is24HourClock, enableScrollWheel, yearsGridSize
 }: MonthCalendarProps) {
     const givenMonth = useMemo(() => {
         const date = dayjs(month);
@@ -392,6 +407,7 @@ export function MonthCalendar({
                 onTimeChanged={onTimeChanged}
                 is24HourClock={is24HourClock}
                 enableScrollWheel={enableScrollWheel}
+                yearsGridSize={yearsGridSize}
                 date={shownMonth}
                 todaysDate={dayjs()}
                 activeDate={parseDay(activeDate)}

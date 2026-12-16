@@ -447,6 +447,12 @@ interface MonthCalendarProps {
      * either way.
      */
     enableScrollWheel?: boolean;
+    /**
+     * The columns and the rows of years that the years view shows at once, 3 by 3 by default.
+     * Each is odd and at least 3, so that the year the view opens on is in the middle: an even
+     * number counts as the next odd one, so `{ columns: 6, rows: 4 }` shows 7 by 5.
+     */
+    yearsGridSize?: { columns: number; rows: number };
 }
 /**
  * The calendar of the calendar launcher, with week numbers and the days of the adjacent months,
