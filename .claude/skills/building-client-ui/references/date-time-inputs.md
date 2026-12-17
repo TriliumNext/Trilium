@@ -42,7 +42,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `onCheck` | `(result: DateInputCommit) => void` | what `check()` returns, after the first render and each time it changes. |
 | `dateInputRef` | `RefObject<DateInputHandle \| null>` | the handle. |
 
-Its text box is 8.5em wide, or 13em with `hasTime` (`DateInput.css`), enough for a date or a date with a time with AM or PM, and it grows when the host stretches the field. A host whose own rules size its text inputs, such as the Next theme's `width: 10em !important` for promoted attributes, leaves these fields out (`:not(.picker-input input)`).
+Its text box is 8.5em wide, or 13em with `hasTime` (`DateInput.css`), enough for a date or a date with a time with AM or PM, and it grows when the host stretches the field. When the host narrows the field, the text box shrinks and the button stays beside it, in every theme. A host whose own rules size its text inputs, such as the Next theme's `width: 10em !important` for promoted attributes, leaves these fields out (`:not(.picker-input input)`).
 
 ## `TimeInput` props
 
@@ -115,6 +115,16 @@ A date range, or any form where one calendar edits several fields, renders the f
 - **The host commits.** These fields do not commit when the focus leaves them. Commit when the focus leaves the group (`isInsideOrOwned()`) or a press lands outside it (`usePressOutside()`, both in `open_popups.ts`), on an Apply button after `confirmTime()` on the active field, and on Enter. Run `check()` on every field first, and `commit()` only once all of them pass, so that one end does not save alone. Enter in a field commits that field by itself, so a group catches Enter first with `onKeyDownCapture`.
 - Cancel calls `cancel()` on every field.
 - Narrow the limits of one end by the other with `narrowLimits()` from `date_text.ts`.
+
+## A field in an editor that closes when it is left
+
+An editor that ends its edit when the focus leaves it, such as the overlay of the Attributes pane (`AttributeEditorOverlay.tsx`, with `DateTimeField` in `AttributeValueEditor.tsx`), follows more rules, as the dropdown of the field is portaled to `<body>`:
+
+- **The dropdown is inside the editor.** Test the `relatedTarget` of a `focusout` with `isInsideOrOwned()`. It also counts a press on a part of the dropdown that takes no focus, which moves the focus to `<body>`.
+- **A press outside ends the edit, also with the focus outside the editor**, as after such a press. Listen for `pointerdown` on the document in the capture phase: the dropdown listens on the window, so it closes and commits the field first.
+- **Remove the listeners in the cleanup of a layout effect.** Chromium fires `focusout` when it removes the field that has the focus, which would end the edit a second time.
+- **Escape** first ends the edit of the field. An editor that closes at once on Escape calls `preventDefault()` on it in `inputProps.onKeyDown`, and the key goes on to the editor.
+- **The field reports only a commit.** An editor that writes the value into its row without a render keeps the value in state as well, to give it back as `value`.
 
 ## `DatePicker` props
 

@@ -13,7 +13,9 @@ import FormAutocomplete from "../react/FormAutocomplete";
 import Icon from "../react/Icon";
 import NoteAutocomplete from "../react/NoteAutocomplete";
 import AttributeEditorOverlay from "./AttributeEditorOverlay";
-import { resolveValueField, TARGET_NOTE_OPTS } from "./AttributeValueEditor";
+import {
+    DateTimeField, isDateTimeType, resolveValueField, TARGET_NOTE_OPTS
+} from "./AttributeValueEditor";
 
 interface AttributeCreationEditorProps {
     /** The note the attribute is created on, read for the definition that types the value field. */
@@ -160,6 +162,14 @@ export default function AttributeCreationEditor({ note, attribute, onCommit, onR
                         opts={TARGET_NOTE_OPTS}
                         noteIdChanged={(noteId) => {
                             attribute.value = noteId ?? "";
+                        }}
+                    />
+                ) : typed && isDateTimeType(typed.labelType) ? (
+                    <DateTimeField
+                        labelType={typed.labelType}
+                        initialValue={attribute.value ?? ""}
+                        onChange={(value) => {
+                            attribute.value = value;
                         }}
                     />
                 ) : typed && (

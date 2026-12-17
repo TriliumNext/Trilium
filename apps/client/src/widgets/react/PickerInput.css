@@ -17,6 +17,10 @@
         background: var(--picker-input-active-background);
     }
 
+    .picker-input-frame {
+        flex-wrap: nowrap;
+    }
+
     .picker-input-frame .picker-input-button {
         padding-inline: 5px;
         font-size: 1.3em;
