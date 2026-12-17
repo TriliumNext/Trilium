@@ -6,11 +6,11 @@ import {
     formatTime, getTimeValueLimits, isTimeValue, parseTime, parseTimeText, readTimeValue
 } from "../../utils/date_text";
 import { formatTimeText, getDateTextFormat, getTimePlaceholder } from "../../utils/formatters";
+import type { focusTimeColumns } from "../launch_bar/CalendarTime";
 import PickerInput, {
     fail, type FieldCheck, type FieldCommit, type FieldEditor, type FieldKind, pass,
     type PickerFieldProps, useInputHandle, usePickerDropdown, usePickerField
 } from "./PickerInput";
-import type { focusTimeColumns } from "./TimePicker";
 import type TimePicker from "./TimePicker";
 
 export interface TimeInputProps extends PickerFieldProps {
@@ -117,10 +117,11 @@ interface PickerModule {
 let pickerModule: Promise<PickerModule> | undefined;
 
 function loadPickerModule() {
-    pickerModule ??= import("./TimePicker").then((picker) => ({
-        TimePicker: picker.default,
-        focusTimeColumns: picker.focusTimeColumns
-    }));
+    pickerModule ??= Promise.all([ import("./TimePicker"), import("../launch_bar/CalendarTime") ])
+        .then(([ picker, columns ]) => ({
+            TimePicker: picker.default,
+            focusTimeColumns: columns.focusTimeColumns
+        }));
     return pickerModule;
 }
 

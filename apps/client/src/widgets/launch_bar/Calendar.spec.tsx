@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
-import { fakeFrames, swipeOver } from "../../test/dom_events";
+import { fakeFrames, stubVibration, swipeOver } from "../../test/dom_events";
 import { useTimeZone } from "../../test/time_zone";
 import { getTooltipInstance, loadTooltips } from "../react/hooks/tooltip";
 import Calendar, {
@@ -546,6 +546,45 @@ describe("views", () => {
             expect(onMonthChanged.mock.calls.map(([ value ]) => value.format("YYYY-MM"))).toEqual([
                 "2026-11", "2025-11", "2031-11", "2031-03"
             ]);
+        } finally {
+            layout.restore();
+        }
+    });
+
+    it("ticks for each month, year and row of years that the user moves to, not a pick", () => {
+        const layout = stubYearsLayout();
+        try {
+            const vibrate = stubVibration();
+            renderWithHeader();
+            act(() => arrows().next?.click());
+            swipeOver(day("2026-11-11"), 300, 100);
+            expect(shownMonth()).toBe("2026-12");
+            expect(vibrate.mock.calls).toEqual([ [ 10 ], [ 10 ] ]);
+
+            act(() => label()?.click());
+            act(() => arrows().previous?.click());
+            swipeOver(month("2025-05"), 300, 100);
+            expect(labelText()).toBe("2026");
+            expect(vibrate).toHaveBeenCalledTimes(4);
+
+            // The scroll that opens the years on 2026 gives no tick, nor does half a row.
+            act(() => label()?.click());
+            const top = yearsView().scrollTop;
+            scrollYears(top);
+            scrollYears(top + 0.4 * layout.rowHeight);
+            expect(vibrate).toHaveBeenCalledTimes(4);
+            scrollYears(top + 0.6 * layout.rowHeight);
+            scrollYears(top + 1.4 * layout.rowHeight);
+            scrollYears(top + 1.6 * layout.rowHeight);
+            expect(vibrate).toHaveBeenCalledTimes(6);
+            // Rows passed in one scroll event give one tick.
+            scrollYears(top - 1.6 * layout.rowHeight);
+            expect(vibrate).toHaveBeenCalledTimes(7);
+
+            act(() => year("2031")?.click());
+            act(() => month("2031-03")?.click());
+            expect(labelText()).toBe("calendar.march 2031");
+            expect(vibrate).toHaveBeenCalledTimes(7);
         } finally {
             layout.restore();
         }

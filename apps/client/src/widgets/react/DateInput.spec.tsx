@@ -9,6 +9,7 @@ vi.mock("../../services/i18n", async (importOriginal) => ({
 }));
 
 import options from "../../services/options";
+import { NARROW_LAYOUT } from "../../services/utils";
 import { renderInto } from "../../test/render";
 import type { DateInputDraft } from "../../utils/date_text";
 import DateInput, {
@@ -878,6 +879,7 @@ describe("DateInput, mobile", () => {
 
     afterEach(() => {
         window.glob.device = "desktop";
+        vi.restoreAllMocks();
     });
 
     it("shows a button with the name and the text of the field", () => {
@@ -932,6 +934,32 @@ describe("DateInput, mobile", () => {
         expect(canceled.onChange).not.toHaveBeenCalled();
     });
 
+    it("shows the calendar and the time apart while the screen is narrow", async () => {
+        const setNarrow = narrowScreen();
+        const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await field.open();
+        expect(segments()).toEqual([ "12/17/2026 *", "2:30 PM" ]);
+        field.clickDay("2026-12-20");
+        expect(segments()).toEqual([ "12/20/2026", "2:30 PM *" ]);
+        field.clickTime(".calendar-time-minutes", 45);
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20T14:45" ] ]);
+
+        await field.open();
+        setNarrow(false);
+        expect(segments()).toEqual([]);
+        expect(dialog()?.querySelector(".calendar-has-time")).not.toBeNull();
+    });
+
+    it("keeps the time beside the days on a desktop as narrow", async () => {
+        window.glob.device = "desktop";
+        narrowScreen();
+        const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await field.open();
+        expect(segments()).toEqual([]);
+        expect(dialog()?.querySelector(".calendar-has-time")).not.toBeNull();
+    });
+
     it("marks the button at a failed commit, and focuses it", () => {
         const field = renderField({ value: null, hasDropdown: true, isRequired: true });
         expect(field.commit()).toEqual({ isValid: false });
@@ -966,6 +994,41 @@ function focusedDay() {
 function markedDay() {
     return dialog()?.querySelector("[data-calendar-date][aria-pressed='true']")
         ?.getAttribute("data-calendar-date");
+}
+
+/** The segments that switch between the calendar and the time, the pressed one with a `*`. */
+function segments() {
+    return [ ...dialog()?.querySelectorAll(".date-picker-parts > .btn") ?? [] ].map((segment) => {
+        const text = segment.textContent?.trim().replace(/\s/g, " ");
+        return segment.getAttribute("aria-pressed") === "true" ? `${text} *` : text;
+    });
+}
+
+/**
+ * Makes the screen as narrow as `NARROW_LAYOUT`, and returns a function that makes it narrow or
+ * wide.
+ */
+function narrowScreen() {
+    const listeners = new Set<() => void>();
+    let isNarrow = true;
+    const matchMedia = window.matchMedia.bind(window);
+    vi.spyOn(window, "matchMedia").mockImplementation((media) => {
+        if (media !== NARROW_LAYOUT) return matchMedia(media);
+        return {
+            get matches() {
+                return isNarrow;
+            },
+            media,
+            addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+            removeEventListener: (_: string, listener: () => void) => {
+                listeners.delete(listener);
+            }
+        } as unknown as MediaQueryList;
+    });
+    return (narrow: boolean) => act(() => {
+        isNarrow = narrow;
+        for (const listener of listeners) listener();
+    });
 }
 
 /** The time that the columns of the dialog show, as `2:30 PM`. */

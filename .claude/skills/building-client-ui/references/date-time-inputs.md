@@ -81,6 +81,8 @@ Picks:
 
 In the mobile layout (`isMobile()`), the field is a button that shows the text, or "Choose a date" / "Choose a time". It opens the picker as a bottom sheet on a phone and as a dropdown over a dimmed page on a tablet. A tap on the dimmed page takes the picks back, where a press outside on desktop commits. There is no typing, no `inputRef` and no custom validity.
 
+In the bottom sheet, which the mobile layout opens while the screen is as narrow as `NARROW_LAYOUT`, `DateInput` with `hasTime` gives `DatePicker` `isTimeSeparate`: the calendar and the time columns are separate parts, switched by a segmented button at the top, and a pick of a day moves on to the time when it is required. Wider screens, and the desktop layout at any width, keep the time beside the days. The field follows the screen while the sheet is open.
+
 ## One calendar for several fields
 
 A date range, or any form where one calendar edits several fields, renders the fields with `hasDropdown={false}` and one `DatePicker` beside them. The worked example is the `DateRangeInput` fixture in `DateInput.range.spec.tsx`.
@@ -124,12 +126,15 @@ A date range, or any form where one calendar edits several fields, renders the f
 | `time` | `string \| undefined` | `HH:mm`. Without it, the columns show the first time that the limits allow on the day. |
 | `onTimeChange` | `(time: string \| undefined) => void` | a column moved, or `undefined` from _Remove time_. |
 | `isTimeRequired` | `boolean` | with `hasTime`, on by default: the columns always show. Off: _Add time_ and _Remove time_. |
+| `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a time. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
 | `minDate` / `maxDate` | `string` | either form of a `DateInput` value. Days, months, years, presets and, on the limit's day, times outside are disabled. |
 | `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | what a click picks. In a range mode, `value` and the time columns are the end that the mode picks. |
 | `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. |
 | `startTime` / `endTime` | `string` | the times of the ends, `HH:mm`. Without one, the end takes in its whole day. |
 
 The presets read the `firstDayOfWeek` option for _Next week_. When no day is within the limits, the presets give way to "No date is available."
+
+In a bottom sheet (`.mobile-bottom-menu`: the mobile form of `DateInput` on a phone, or a context menu on a phone), the picker fills the width of the sheet, with larger days.
 
 ## `TimePicker` props
 

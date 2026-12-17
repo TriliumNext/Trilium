@@ -5,7 +5,7 @@ import { useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { formatTime, getTimeValueLimits, isTimeValue, parseTime } from "../../utils/date_text";
-import CalendarTime from "../launch_bar/CalendarTime";
+import CalendarTime, { focusTimeColumns } from "../launch_bar/CalendarTime";
 import PickerButtons, { type PickerButton } from "./PickerButtons";
 
 export interface TimePickerProps {
@@ -61,9 +61,4 @@ export default function TimePicker({
             )}
         </div>
     );
-}
-
-/** Focuses the column of the hours in `root`, an element that contains a time picker. */
-export function focusTimeColumns(root: HTMLElement | null, options?: FocusOptions) {
-    root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
 }

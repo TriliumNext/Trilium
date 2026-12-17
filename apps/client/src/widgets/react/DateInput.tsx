@@ -2,6 +2,7 @@ import type { RefObject } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { isMobile, NARROW_LAYOUT } from "../../services/utils";
 import {
     type DateInputDraft, type DateTextFormat, type DateValueLimits, formatTime,
     getDateValueLimits, getLimitProblem, getTimeLimitsOfDay, getToday, isDateValue, isTimeValue,
@@ -10,6 +11,7 @@ import {
 import { formatDateText, getDatePlaceholder, getDateTextFormat } from "../../utils/formatters";
 import type { findDay, focusShownView, getTodayDay } from "../launch_bar/Calendar";
 import type DatePicker from "./DatePicker";
+import { useMediaQuery } from "./hooks/dom";
 import PickerInput, {
     fail, type FieldCheck, type FieldEditor, type FieldKind, pass, type PickerFieldProps,
     useInputHandle, usePickerDropdown, usePickerField
@@ -116,6 +118,8 @@ export default function DateInput(props: DateInputProps) {
     });
     const hasTime = !!props.hasTime;
     const isTimeShown = hasTime && props.isTimeRequired !== false;
+    // The bottom sheet of a narrow screen has no room for the time beside the days.
+    const isNarrow = useMediaQuery(NARROW_LAYOUT);
     const Picker = dropdown.module?.DatePicker;
 
     /** Without a time, a pick commits and closes the dropdown. */
@@ -160,6 +164,7 @@ export default function DateInput(props: DateInputProps) {
                         field.pickTime(time);
                     }}
                     isTimeRequired={props.isTimeRequired}
+                    isTimeSeparate={isMobile() && isNarrow}
                     onDone={hasTime ? () => {
                         field.confirmTime();
                         dropdown.finish();

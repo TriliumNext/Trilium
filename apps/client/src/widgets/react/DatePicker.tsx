@@ -8,16 +8,20 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import { formatTime, getTimeLimitsOfDay, isDateValue, limitTime } from "../../utils/date_text";
-import { formatDateText } from "../../utils/formatters";
+import {
+    formatTime, getTimeLimitsOfDay, isDateValue, isTimeValue, limitTime
+} from "../../utils/date_text";
+import { formatDateText, formatTimeText } from "../../utils/formatters";
 import Calendar, {
-    type CalendarMode, type CalendarView, findDay, focusShownView, getDateLimits, getTodayDay,
-    getValueLimits, isInGrid, useShownValue
+    type CalendarMode, type CalendarPart, type CalendarView, findDay, focusShownView,
+    getDateLimits, getTodayDay, getValueLimits, isInGrid, useShownValue
 } from "../launch_bar/Calendar";
+import { focusTimeColumns } from "../launch_bar/CalendarTime";
 import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
 import PickerButtons, { focusPickerButtons, type PickerButton } from "./PickerButtons";
+import SegmentedChoice, { type SegmentedChoiceOption } from "./SegmentedChoice";
 
 export interface DatePickerProps {
     /** The date shown as picked, as `YYYY-MM-DD`, or `undefined` for none. */
@@ -47,6 +51,12 @@ export interface DatePickerProps {
      * Add time, or with a time the columns and Remove time.
      */
     isTimeRequired?: boolean;
+    /**
+     * With `hasTime`, shows the calendar and the time columns one at a time, switched by a
+     * segmented button above them that shows the date and the time, instead of side by side. The
+     * time part always has the columns. A pick of a day moves on to the time when it is required.
+     */
+    isTimeSeparate?: boolean;
     /** Adds a Done button, which calls this. */
     onDone?(): void;
     /** Adds a Cancel button, which calls this. */
@@ -107,7 +117,11 @@ export default function DatePicker(props: DatePickerProps) {
     });
     const limits = getDateLimits(valueLimits);
     const pickedTime = getPickedTime(props);
-    const isTimeShown = !!hasTime && (isTimeRequired || pickedTime !== undefined);
+    const isTimeSeparate = !!hasTime && !!props.isTimeSeparate;
+    const isTimeShown = !!hasTime
+        && (isTimeRequired || pickedTime !== undefined || isTimeSeparate);
+    /** The part shown when the calendar and the time columns are apart. */
+    const [ part, setPart ] = useState<CalendarPart>("date");
 
     // The month, the focused day and the view follow a new value or new limits.
     const resetKey = `${value}|${valueLimits.min}|${valueLimits.max}`;
@@ -185,13 +199,35 @@ export default function DatePicker(props: DatePickerProps) {
         return rowButtons;
     }
 
+    /** The segments that switch between the calendar and the time columns. */
+    function getParts(): SegmentedChoiceOption<CalendarPart>[] {
+        const dateText = activeDate && formatDateText(activeDate.format(DATE_FORMAT));
+        const timeText = pickedTime && isTimeValue(pickedTime) && formatTimeText(pickedTime);
+        return [
+            { value: "date", icon: "bx-calendar", label: dateText || t("calendar.dates.date") },
+            { value: "time", icon: "bx-time", label: timeText || t("calendar.dates.time") }
+        ];
+    }
+
     /** Picks the day of a preset. As on a click on a day, a time outside its limits moves. */
     function pickPreset(date: Dayjs) {
         const day = date.format(DATE_FORMAT);
         onChange(day);
+        moveOnToTime();
         if (!isTimeShown || pickedTime === undefined) return;
         const limited = limitTime(day, pickedTime, valueLimits);
         if (limited !== pickedTime) onTimeChange?.(limited);
+    }
+
+    /** Shows the time part after a pick of a day, when the time is required. */
+    function moveOnToTime() {
+        if (isTimeSeparate && isTimeRequired) setPart("time");
+    }
+
+    /** Focuses the part shown, for Up on the buttons. */
+    function focusPart() {
+        if (isTimeSeparate && part === "time") focusTimeColumns(rootRef.current);
+        else focusShownView(rootRef.current);
     }
 
     /** Adds the first time that the limits allow on the day, midnight without limits. */
@@ -286,9 +322,15 @@ export default function DatePicker(props: DatePickerProps) {
         <div
             ref={rootRef}
             className={clsx("calendar-dropdown-widget date-picker",
-                isTimeShown && "calendar-has-time")}
+                isTimeShown && !isTimeSeparate && "calendar-has-time")}
             onFocus={onFocus}
         >
+            {isTimeSeparate && (
+                <SegmentedChoice<CalendarPart>
+                    className="date-picker-parts" options={getParts()} currentValue={part}
+                    onChange={setPart}
+                />
+            )}
             <Calendar
                 hasHeader
                 date={month}
@@ -300,7 +342,10 @@ export default function DatePicker(props: DatePickerProps) {
                 enableScrollWheel={enableScrollWheel}
                 view={view}
                 onViewChanged={setView}
-                onDateClicked={(date) => onChange(date)}
+                onDateClicked={(date) => {
+                    onChange(date);
+                    moveOnToTime();
+                }}
                 onMonthChanged={showMonth}
                 minDate={props.minDate}
                 maxDate={props.maxDate}
@@ -310,12 +355,12 @@ export default function DatePicker(props: DatePickerProps) {
                 startTime={props.startTime}
                 endTime={props.endTime}
                 hasTime={isTimeShown}
+                shownPart={isTimeSeparate ? part : undefined}
                 time={time}
                 onTimeChanged={onTimeChange}
             />
             <PickerButtons
-                className="date-picker-presets" buttons={getButtons()}
-                onUp={() => focusShownView(rootRef.current)}
+                className="date-picker-presets" buttons={getButtons()} onUp={focusPart}
             >
                 {hasNoDay(limits) && (
                     <span className="date-picker-no-date">

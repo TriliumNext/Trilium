@@ -20,6 +20,21 @@
         width: calc(var(--date-picker-width) - 16px);
     }
 
+    .date-picker-parts {
+        margin: 0 auto 4px;
+        width: fit-content;
+        max-width: 100%;
+
+        /* Room for the usual text of each part, such as 12/28/2026 and 12:58 PM. */
+        > .btn:first-child {
+            min-width: 9.25em;
+        }
+
+        > .btn:last-child {
+            min-width: 8em;
+        }
+    }
+
     .date-picker-presets {
         contain: inline-size;
 
@@ -46,5 +61,23 @@
     .calendar-week-number-disabled {
         padding: 0.25rem 0;
         font-size: 100%;
+    }
+
+    .mobile-bottom-menu & {
+        width: auto;
+
+        .calendar-header {
+            margin-block: 12px;
+        }
+
+        .calendar-header-label {
+            font-size: 1.2em;
+        }
+
+        .calendar-date,
+        .calendar-week-number-disabled {
+            padding: 0.4rem 0;
+            font-size: 120%;
+        }
     }
 }

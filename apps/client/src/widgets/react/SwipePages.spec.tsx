@@ -253,6 +253,28 @@ describe("SwipePages", () => {
         expect(pages()).toEqual([ "-1" ]);
         expect(frames.isPending).toBe(false);
     });
+
+    it("keeps every page drawn when stacked, the pages out of view hidden", () => {
+        const showStacked = (page: number) => {
+            act(() => render(
+                <SwipePages page={page} min={0} max={2} isStacked>
+                    {(shown) => <span>{shown}</span>}
+                </SwipePages>, host));
+            setWidth();
+        };
+        showStacked(0);
+        const first = host.querySelector(".swipe-page span");
+        expect(host.querySelector(".swipe-pages-stacked")).not.toBeNull();
+        expect(pages()).toEqual([ "0", "1 hidden inert", "2 hidden inert" ]);
+
+        showStacked(1);
+        expect(pages()).toEqual([ "0 before inert", "1", "2 hidden inert" ]);
+        expect(offset()).toBe(100);
+        settle();
+        expect(pages()).toEqual([ "0 hidden inert", "1", "2 hidden inert" ]);
+        // The page left is the same element, so whatever it holds keeps its state.
+        expect(host.querySelector(".swipe-page span")).toBe(first);
+    });
 });
 
 interface SwipeablePagesProps extends Pick<SwipePagesProps, "min" | "max" | "onSwipe"> {
@@ -340,12 +362,13 @@ function track() {
     return host.querySelector<HTMLElement>(".swipe-pages-track");
 }
 
-/** The pages drawn, each as its number, its side and whether it is inert. */
+/** The pages drawn, each as its number, its side or hidden, and whether it is inert. */
 function pages() {
     return [ ...host.querySelectorAll<HTMLElement>(".swipe-page") ].map((page) => [
         page.textContent,
         page.classList.contains("swipe-page-before") && "before",
         page.classList.contains("swipe-page-after") && "after",
+        page.classList.contains("swipe-page-hidden") && "hidden",
         page.inert && "inert"
     ].filter(Boolean).join(" "));
 }

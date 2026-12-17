@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
 import { isRightToLeft } from "../react/menu_context";
-import SwipePages, { isMotionDisabled } from "../react/SwipePages";
+import SwipePages, { isMotionDisabled, vibrateTick } from "../react/SwipePages";
 import { useWheelSteps } from "../react/zoom_pan";
 
 const SHORT_MONTHS = [
@@ -189,10 +189,11 @@ export interface YearsViewProps extends CellViewProps {
 /**
  * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows that scroll up and down, with
  * `year` or the nearest year within `limits` in the middle cell when the view opens. Only the rows
- * near the visible ones are rendered. The focus starts on the active year while it is visible, or
- * else on the first visible year. The arrow keys move it by year and row, Page Up and Page Down
- * by the visible rows, and Home and End to the ends of the row. A year with no day within
- * `limits` is disabled, and the keys do not move the focus to it.
+ * near the visible ones are rendered. On a device that can vibrate, each row that a scroll brings
+ * to the top gives a tick. The focus starts on the active year while it is visible, or else on the
+ * first visible year. The arrow keys move it by year and row, Page Up and Page Down by the visible
+ * rows, and Home and End to the ends of the row. A year with no day within `limits` is disabled,
+ * and the keys do not move the focus to it.
  */
 export function YearsView({
     viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked,
@@ -204,6 +205,8 @@ export function YearsView({
     const [ grid ] = useState(() => getYearGrid(startYear, gridSize));
     /** The first visible row, read at the last scroll. */
     const [ topRow, setTopRow ] = useState(() => getTopRowAround(grid.anchorRow, grid));
+    /** The row nearest the top at the last scroll, or the first visible row when the view opens. */
+    const nearestRowRef = useRef(topRow);
     const [ lastFocus, setLastFocus ] = useState<number>();
     const [ focusRequest, setFocusRequest ] = useState(0);
     const bufferRows = YEAR_PAGES_BUFFER * grid.rows;
@@ -267,11 +270,15 @@ export function YearsView({
         setFocusRequest((request) => request + 1);
     }
 
-    /** Renders the rows around the visible ones. */
+    /** Renders the rows around the visible ones, and ticks for each row that comes to the top. */
     function onScroll() {
         const scroller = viewRef.current;
         const rowHeight = getRowHeight(scroller, grid);
-        if (scroller && rowHeight) setTopRow(Math.floor(scroller.scrollTop / rowHeight));
+        if (!scroller || !rowHeight) return;
+        setTopRow(Math.floor(scroller.scrollTop / rowHeight));
+        const nearestRow = Math.round(scroller.scrollTop / rowHeight);
+        if (nearestRow !== nearestRowRef.current) vibrateTick();
+        nearestRowRef.current = nearestRow;
     }
 
     /** Moves the tab stop to a year that a click focused. */

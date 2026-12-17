@@ -332,6 +332,73 @@ describe("DatePicker", () => {
         });
     });
 
+    describe("with the time apart", () => {
+        beforeEach(() => {
+            document.body.classList.add("motion-disabled");
+            options.set("formattingLocale", "en");
+        });
+
+        it("switches between the calendar and the columns, named by the date and the time", () => {
+            renderPicker({
+                value: "2026-10-14", hasTime: true, time: "14:05", isTimeSeparate: true
+            });
+            expect(host.querySelector(".calendar-has-time, .calendar-with-time")).toBeNull();
+            expect([ segments(), shownPart() ]).toEqual([ [ "10/14/2026 *", "2:05 PM" ], "date" ]);
+
+            act(() => segment(1)?.click());
+            expect([ segments(), shownPart() ]).toEqual([ [ "10/14/2026", "2:05 PM *" ], "time" ]);
+            // A focus in the part that leaves moves to the part shown.
+            act(() => timeColumn("hours")?.focus());
+            act(() => segment(0)?.click());
+            expect([ shownPart(), document.activeElement ]).toEqual([ "date", day("2026-10-14") ]);
+
+            act(() => render(null, host));
+            renderPicker({ value: undefined, hasTime: true, isTimeSeparate: true });
+            expect(segments()).toEqual([ "calendar.dates.date *", "calendar.dates.time" ]);
+
+            // Without a time, nothing switches.
+            act(() => render(null, host));
+            renderPicker({ value: "2026-10-14", isTimeSeparate: true });
+            expect(segments()).toEqual([]);
+        });
+
+        it("moves on to the time at a day or a preset, with the focus, when it is required", () => {
+            const { onChange } = renderPicker({
+                value: "2026-10-14", hasTime: true, isTimeSeparate: true
+            });
+            act(() => day("2026-10-20")?.focus());
+            act(() => day("2026-10-20")?.click());
+            expect(onChange).toHaveBeenLastCalledWith("2026-10-20");
+            expect(shownPart()).toBe("time");
+            expect(document.activeElement).toBe(timeColumn("hours"));
+            act(() => segment(0)?.click());
+            act(() => preset("date_picker.tomorrow")?.click());
+            expect(shownPart()).toBe("time");
+
+            // An optional time waits on the calendar, and the columns preview it.
+            act(() => render(null, host));
+            renderPicker({
+                value: "2026-10-14", hasTime: true, isTimeRequired: false, isTimeSeparate: true
+            });
+            act(() => day("2026-10-20")?.click());
+            expect(shownPart()).toBe("date");
+            expect(timeValues()).toEqual([ "12", "00", "AM" ]);
+            expect(preset("calendar.dates.add_time")).toBeDefined();
+        });
+
+        it("moves Up from the buttons into the part shown", () => {
+            renderPicker({ value: "2026-10-14", hasTime: true, isTimeSeparate: true });
+            preset("date_picker.today")?.focus();
+            press("ArrowUp");
+            expect(document.activeElement).toBe(day("2026-10-14"));
+
+            act(() => segment(1)?.click());
+            preset("date_picker.today")?.focus();
+            press("ArrowUp");
+            expect(document.activeElement).toBe(timeColumn("hours"));
+        });
+    });
+
     it("adds Done and Cancel, and moves the focus over every button of the row", () => {
         const onDone = vi.fn();
         const onCancel = vi.fn();
@@ -516,10 +583,35 @@ function buttonNames() {
         .map((button) => button.textContent?.trim());
 }
 
+/** The segments that switch between the calendar and the time, the pressed one with a `*`. */
+function segments() {
+    return [ ...document.querySelectorAll<HTMLButtonElement>(".date-picker-parts > .btn") ]
+        .map((button) => {
+            const text = button.textContent?.trim().replace(/\s/g, " ");
+            return button.getAttribute("aria-pressed") === "true" ? `${text} *` : text;
+        });
+}
+
+function segment(index: number) {
+    return document.querySelectorAll<HTMLButtonElement>(".date-picker-parts > .btn")[index];
+}
+
+/** The part of a picker with the time apart that is not `inert`. */
+function shownPart() {
+    const page = document.querySelector(
+        ".swipe-pages-stacked > .swipe-pages-track > .swipe-page:not([inert])");
+    if (page?.querySelector(".calendar-time-page")) return "time";
+    return page?.querySelector(".calendar-date-page") ? "date" : undefined;
+}
+
 /** The values that the time columns show, as assistive technology reads them. */
 function timeValues() {
     return [ ...document.querySelectorAll(".calendar-time .picker-column") ]
         .map((column) => column.getAttribute("aria-valuetext"));
+}
+
+function timeColumn(column: "hours" | "minutes" | "period") {
+    return document.querySelector<HTMLElement>(`.calendar-time-${column}`);
 }
 
 /** The row of `value` in a time column, where a click moves it to the center. */

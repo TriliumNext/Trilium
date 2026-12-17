@@ -90,6 +90,11 @@ export default function CalendarTime({
     );
 }
 
+/** Focuses the column of the hours in `root`, an element that contains time columns. */
+export function focusTimeColumns(root: HTMLElement | null, options?: FocusOptions) {
+    root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
+}
+
 /** The hour, the minute, AM or PM, and the minutes since the start of AM or PM of `time`. */
 function splitTime(time: number) {
     return {

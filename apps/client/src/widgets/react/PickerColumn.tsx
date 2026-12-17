@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 
 import { isModified, useCapturedKeys } from "../launch_bar/CalendarViews";
 import Icon from "./Icon";
-import { isMotionDisabled, stepSpring } from "./SwipePages";
+import { isMotionDisabled, stepSpring, vibrateTick } from "./SwipePages";
 import { useWheelSteps } from "./zoom_pan";
 
 export interface PickerColumnProps {
@@ -73,7 +73,8 @@ const HOLD_FAST_SPEED = 0.02;
  * values above and below it, fading toward the ends. A click on a value, a key, the arrows at the
  * ends and, with `enableScrollWheel`, a notch of the wheel move the values on a spring. Holding an
  * arrow runs them, slowly for the first second and then fast. A finger drags them, and after a
- * flick they glide on and stop on a value.
+ * flick they glide on and stop on a value. On a device that can vibrate, each value that the user
+ * moves to the center gives a short pulse.
  *
  * On the focused column, Up and Down move by a value, Page Up and Page Down by five values, and
  * Home and End to the first and the last value that can be picked.
@@ -98,6 +99,8 @@ export default function PickerColumn({
     const isClickDroppedRef = useRef(false);
     /** The value given, or the value reported since. */
     const shownRef = useRef(value);
+    /** The value that was in the center at the last paint. */
+    const centeredRef = useRef(value);
     const [ shown, setShown ] = useState(value);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
@@ -115,6 +118,7 @@ export default function PickerColumn({
         const motion = motionRef.current;
         motion.glide = undefined;
         motion.hold = undefined;
+        motion.isUserMove = false;
         motion.target = bounds.isTurning ? getNearestTurn(value, getHeading(), count) : value;
         run();
     }, [ value ]);
@@ -167,6 +171,7 @@ export default function PickerColumn({
     function moveTo(target: number) {
         const motion = motionRef.current;
         motion.glide = undefined;
+        motion.isUserMove = true;
         motion.target = constrain(target, bounds);
         report(motion.target);
         run();
@@ -207,12 +212,19 @@ export default function PickerColumn({
         frameRef.current = undefined;
     }
 
-    /** Moves both tracks so that the position of the values is in the center. */
+    /**
+     * Moves both tracks so that the position of the values is in the center, and vibrates the
+     * device when the user moved another value there.
+     */
     function paint() {
-        const transform = getTrackTransform(motionRef.current.position, count, copies);
+        const motion = motionRef.current;
+        const transform = getTrackTransform(motion.position, count, copies);
         for (const track of [ trackRef.current, bandTrackRef.current ]) {
             if (track) track.style.transform = transform;
         }
+        const centered = toValue(motion.position, count, isLooping);
+        if (centered !== centeredRef.current && motion.isUserMove) vibrateTick();
+        centeredRef.current = centered;
     }
 
     function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>) {
@@ -226,6 +238,7 @@ export default function PickerColumn({
         motion.target = undefined;
         motion.glide = undefined;
         motion.hold = undefined;
+        motion.isUserMove = true;
         dragRef.current = {
             pointerId: e.pointerId,
             startY: e.clientY,
@@ -391,6 +404,8 @@ interface Motion {
     target?: number;
     glide?: Glide;
     hold?: Hold;
+    /** Whether the user moves the values, rather than a new `value`, which moves them silently. */
+    isUserMove?: boolean;
 }
 
 /** The values gliding on after a flick, slowing down by `rate` per ms to stop on `target`. */

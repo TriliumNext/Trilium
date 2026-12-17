@@ -288,6 +288,13 @@
         min-width: 0;
     }
 
+    .calendar-time-page {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100%;
+    }
+
     .calendar-time {
         --picker-column-border-radius: 0;
         display: flex;

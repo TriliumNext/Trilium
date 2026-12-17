@@ -22,10 +22,10 @@ import Button from "../react/Button";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import { isRightToLeft } from "../react/menu_context";
-import SwipePages from "../react/SwipePages";
+import SwipePages, { vibrateTick } from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
 import { useWheelSteps } from "../react/zoom_pan";
-import CalendarTime from "./CalendarTime";
+import CalendarTime, { focusTimeColumns } from "./CalendarTime";
 import {
     type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
     scrollYearsPage, useCapturedKeys, YearsView
@@ -65,6 +65,9 @@ export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
 
 /** What the calendar shows: the days of a month, the months of a year, or the years. */
 export type CalendarView = "days" | "months" | "years";
+
+/** A part of a calendar with time columns: the views of the dates, or the time columns. */
+export type CalendarPart = "date" | "time";
 
 /** The level of each view. A view has a cell for each period that a lower view shows. */
 const VIEW_LEVELS: Record<CalendarView, number> = { days: 0, months: 1, years: 2 };
@@ -143,6 +146,11 @@ export interface CalendarArgs {
     /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
     hasTime?: boolean;
     /**
+     * With `hasTime`, shows this part alone instead of the views and the time columns side by
+     * side. A change slides the other part in. Both parts take the height of the taller one.
+     */
+    shownPart?: CalendarPart;
+    /**
      * The time picked in the columns in the `single` mode, as `HH:mm`. Without it, the columns
      * show the first time that the limits allow on the active day until a column moves, and a
      * click on a day moves that time without a report.
@@ -189,7 +197,9 @@ interface DaysArgs extends CalendarArgs {
  * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
  * Backspace switches to the higher view, and in the header, Page Up and Page Down move to the
  * period before and after. The focus in a view starts on its active cell, or else on its first
- * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views.
+ * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views,
+ * or with `shownPart` one part at a time. On a device that can vibrate, a step to another month or
+ * year gives a tick, as does each row of years that a scroll brings to the top; a pick does not.
  */
 export default function Calendar(args: CalendarArgs) {
     const month = args.date.startOf("month");
@@ -219,9 +229,24 @@ export default function Calendar(args: CalendarArgs) {
     const [ timeDay, showTimeDay ] = useShownValue(activeDate, activeDate?.format("YYYY-MM-DD"));
     const timeLimits = getTimeLimits(valueLimits, timeDay);
     const time = useShownTime(args);
+    const datePartRef = useRef<HTMLDivElement>(null);
+    const timePartRef = useRef<HTMLDivElement>(null);
+    usePartFocus(args.shownPart, { date: datePartRef, time: timePartRef }, (part) => {
+        if (part === "date") findTabStop(viewRefs[view].current)?.focus();
+        else focusTimeColumns(timePartRef.current);
+    });
     const stepUnit = view === "days" ? "month" : "year";
     const canStep = (direction: 1 | -1) =>
         view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
+    const { onMonthChanged } = args;
+    /**
+     * Reports the month that a swipe, the wheel, a key or an arrow of the header steps to, with a
+     * tick. A pick in the months or the years view reports its month without one.
+     */
+    const onMonthStepped = onMonthChanged && ((stepped: Dayjs) => {
+        vibrateTick();
+        onMonthChanged(stepped);
+    });
 
     useEffect(() => {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
@@ -278,7 +303,7 @@ export default function Calendar(args: CalendarArgs) {
     /** Moves to the month, the year or the page of years before or after, within the limits. */
     function stepPeriod(direction: 1 | -1) {
         if (view === "years") scrollYearsPage(yearsRef.current, direction);
-        else if (canStep(direction)) args.onMonthChanged?.(month.add(direction, stepUnit));
+        else if (canStep(direction)) onMonthStepped?.(month.add(direction, stepUnit));
     }
 
     const dateViews = (
@@ -299,14 +324,14 @@ export default function Calendar(args: CalendarArgs) {
                 >
                     <CalendarDays
                         key={days.key} {...args} limits={limits} date={days.month}
-                        onDateClicked={onDateClicked}
+                        onDateClicked={onDateClicked} onMonthChanged={onMonthStepped}
                     />
                 </div>
                 {isShown("months") && (
                     <MonthsView
                         viewRef={monthsRef} isInert={view !== "months"} month={month}
                         todaysDate={args.todaysDate} limits={limits} activeDate={activeDate}
-                        onMonthChanged={args.onMonthChanged} onMonthPicked={pickMonth}
+                        onMonthChanged={onMonthStepped} onMonthPicked={pickMonth}
                         enableScrollWheel={args.enableScrollWheel}
                     />
                 )}
@@ -325,13 +350,26 @@ export default function Calendar(args: CalendarArgs) {
     );
     if (!args.hasTime) return dateViews;
 
+    const timeColumns = (
+        <CalendarTime
+            time={time.minutes ?? timeLimits.min} onChange={time.update} limits={timeLimits}
+            is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
+        />
+    );
+    if (args.shownPart) {
+        return (
+            <SwipePages page={args.shownPart === "time" ? 1 : 0} min={0} max={1} isStacked>
+                {(page) => (page
+                    ? <div ref={timePartRef} className="calendar-time-page">{timeColumns}</div>
+                    : <div ref={datePartRef} className="calendar-date-page">{dateViews}</div>)}
+            </SwipePages>
+        );
+    }
+
     return (
         <div className="calendar-with-time">
             <div className="calendar-date-part">{dateViews}</div>
-            <CalendarTime
-                time={time.minutes ?? timeLimits.min} onChange={time.update} limits={timeLimits}
-                is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
-            />
+            {timeColumns}
         </div>
     );
 }
@@ -607,6 +645,24 @@ function useViewFocus(
     return () => {
         isRequestedRef.current = true;
     };
+}
+
+/**
+ * Focuses the part shown with `focus` when `part` changes, if the focus was in the part left,
+ * which is `inert` from then on.
+ */
+function usePartFocus(
+    part: CalendarPart | undefined, partRefs: Record<CalendarPart, RefObject<HTMLElement | null>>,
+    focus: (part: CalendarPart) => void
+) {
+    const lastPartRef = useRef(part);
+
+    useLayoutEffect(() => {
+        const lastPart = lastPartRef.current;
+        lastPartRef.current = part;
+        if (!part || !lastPart || lastPart === part) return;
+        if (partRefs[lastPart].current?.contains(document.activeElement)) focus(part);
+    }, [ part ]);
 }
 
 interface CalendarHeaderProps {
