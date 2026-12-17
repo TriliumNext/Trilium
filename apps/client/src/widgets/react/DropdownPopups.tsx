@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef } from "preact/hooks";
 
 import { focusListItem } from "./FormList";
+import { handlesOwnKey } from "./Menu";
 import { suspendModalFocusTraps } from "./modal_focustrap";
 import Popup, { type PopupProps } from "./Popup";
 
@@ -11,7 +12,7 @@ import Popup, { type PopupProps } from "./Popup";
 export { focusListItem, suspendModalFocusTraps };
 export { default as Menu, MenuItemRows } from "./Menu";
 
-/** A panel's popup, whose items Up and Down move between. */
+/** A panel's popup, whose items Up and Down move between, unless `data-menu-keys` keeps them. */
 export function PanelPopup({ startAt, elementRef, ...props }: PopupProps & { startAt: "first" | "last" | undefined }) {
     const popupRef = useRef<HTMLDivElement | null>(null);
 
@@ -23,6 +24,7 @@ export function PanelPopup({ startAt, elementRef, ...props }: PopupProps & { sta
             const target = e.target as Element;
             if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
             if (!popup?.contains(target) || /input|textarea/i.test(target.tagName)) return;
+            if (handlesOwnKey(target, e.key)) return;
             e.preventDefault();
             e.stopPropagation();
             focusListItem(popup, e.key === "ArrowDown" ? "next" : "previous", target);

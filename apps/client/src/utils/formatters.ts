@@ -108,6 +108,22 @@ export function formatDateNumeric(date: string | Date | number | null | undefine
     return getDateTimeFormatter(locale, withTime ? "numeric-with-time" : "numeric", formatOptions).format(parsedDate);
 }
 
+/** Whether the formatting locale writes times on a 12-hour clock, with AM and PM. */
+export function isTwelveHourClock() {
+    return is12HourLocale(getFormattingLocale());
+}
+
+/** The names of the two halves of the day, such as AM and PM, in the formatting locale. */
+export function getDayPeriodNames(): [ string, string ] {
+    const formatter = getDateTimeFormatter(getFormattingLocale(), "hour-h12", {
+        hour: "numeric", hourCycle: "h12"
+    });
+    const getName = (hour: number, fallback: string) => formatter
+        .formatToParts(new Date(2000, 0, 1, hour))
+        .find((part) => part.type === "dayPeriod")?.value ?? fallback;
+    return [ getName(0, "AM"), getName(12, "PM") ];
+}
+
 /**
  * Formatters are memoized because building one costs roughly thirty times what using one does --
  * `Intl.DateTimeFormat` resolves and parses the locale's CLDR data in its constructor, then formats

@@ -7,8 +7,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import Calendar from "../launch_bar/Calendar";
-import { AdjustDateButton, MONTHS } from "../launch_bar/CalendarDropdown";
+import Calendar, { findDay, focusShownView, isInGrid } from "../launch_bar/Calendar";
 import Button from "./Button";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
@@ -20,26 +19,40 @@ export interface DatePickerProps {
     onChange(date: string): void;
     /** Adds a Clear button, which calls this. */
     onClear?(): void;
+    /**
+     * Whether a turn of the wheel moves to the month before or after, and in the months view to the
+     * year before or after. Off by default, so that the wheel scrolls the page that the picker is
+     * on. Turn it on where the picker is shown in a popup, such as a menu.
+     */
+    enableScrollWheel?: boolean;
 }
 
 const DATE_FORMAT = "YYYY-MM-DD";
 
 /**
  * A date picker: a month grid, opening on the month of {@link DatePickerProps.value} with that day
- * marked, above buttons for today, tomorrow and the first day of next week.
+ * marked, above buttons for today, tomorrow and the first day of next week. The label above the
+ * grid switches to the months of the year, then to the years, to reach a distant month quickly.
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
- * the week, Enter or Space picks the day, and Down from the last week returns to the buttons.
- * Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
+ * the week, Enter or Space picks the day, Backspace goes up to the months, and Down from the last
+ * row returns to the buttons. The focus starts on the picked day, or else on the first day. The
+ * arrows keep the month shown while the focus stays in its six weeks. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
  * and a click on a button or a day closes the menu, as a click on a custom row's control does.
+ * A swipe sideways on a touch screen, and a turn of the wheel with `enableScrollWheel`, move to
+ * the month before or after.
  */
-export default function DatePicker({ value, onChange, onClear }: DatePickerProps) {
+export default function DatePicker({
+    value, onChange, onClear, enableScrollWheel
+}: DatePickerProps) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
     const firstDayOfWeek = Number.isNaN(rawFirstDayOfWeek) ? 1 : rawFirstDayOfWeek;
     const today = dayjs().startOf("day");
     const activeDate = parseDate(value);
-    const [ focusDate, setFocusDate ] = useState(() => activeDate ?? today);
+    const [ focusDate, setFocusDate ] = useState(() => activeDate ?? today.startOf("month"));
+    /** The month shown, which can differ from the month of a day in its grid that has the focus. */
+    const [ month, setMonth ] = useState(() => focusDate.startOf("month"));
     const [ focusedPreset, setFocusedPreset ] = useState(0);
     /** Counts the keys that moved focus to a day, so each one focuses {@link focusDate} once rendered. */
     const [ dayFocusRequest, setDayFocusRequest ] = useState(0);
@@ -50,12 +63,9 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
         { title: t("date_picker.tomorrow"), date: today.add(1, "day") },
         { title: t("date_picker.next-week"), date: startOfNextWeek(today, firstDayOfWeek) }
     ];
-    const month = focusDate.startOf("month");
 
     useLayoutEffect(() => {
-        if (!dayFocusRequest) return;
-        rootRef.current?.querySelector<HTMLElement>(
-            `[data-calendar-date="${focusDate.format(DATE_FORMAT)}"]`)?.focus();
+        if (dayFocusRequest) findDay(rootRef.current, focusDate)?.focus();
     }, [ dayFocusRequest ]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Captured at the window, as `Menu` does: Bootstrap captures Up and Down at the document for
@@ -69,15 +79,40 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
     }, []);
 
     function onKeyDown(e: KeyboardEvent) {
-        const target = e.target instanceof Element ? e.target : null;
+        const target = e.target instanceof HTMLElement ? e.target : null;
         if (!target || !rootRef.current?.contains(target)) return;
         if (target.closest(".date-picker-presets")) onPresetKeyDown(e);
-        else if (target.closest(".date-picker-grid")) onGridKeyDown(e);
+        else if (target.dataset.calendarDate) onGridKeyDown(e);
     }
 
+    /** Focuses `date`, showing its month once it is out of the grid of the month shown. */
     function focusDay(date: Dayjs) {
+        if (!isInGrid(date, month, isoWeekday(firstDayOfWeek))) setMonth(date.startOf("month"));
         setFocusDate(date);
         setDayFocusRequest((request) => request + 1);
+    }
+
+    /**
+     * Shows `newMonth`. A focused day moves to the same day of that month, or to its last day.
+     * Otherwise the focus starts on the picked day of that month, or else on its first day.
+     */
+    function showMonth(newMonth: Dayjs) {
+        setMonth(newMonth);
+        const focusedDay = getFocusedDay();
+        if (focusedDay) {
+            setFocusDate(newMonth.date(Math.min(focusedDay.date(), newMonth.daysInMonth())));
+        } else {
+            setFocusDate(activeDate?.isSame(newMonth, "month")
+                ? activeDate
+                : newMonth.startOf("month"));
+        }
+    }
+
+    /** The day of the grid that has the focus, which a click can have moved it to. */
+    function getFocusedDay() {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || !focused.dataset.calendarDate) return undefined;
+        return rootRef.current?.contains(focused) ? dayjs(focused.dataset.calendarDate) : undefined;
     }
 
     function focusPreset(index: number) {
@@ -91,7 +126,7 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
         const back = isRightToLeft() ? "ArrowRight" : "ArrowLeft";
         if (e.key === forward) focusPreset((focusedPreset + 1) % count);
         else if (e.key === back) focusPreset((focusedPreset - 1 + count) % count);
-        else if (e.key === "ArrowUp") focusDay(focusDate);
+        else if (e.key === "ArrowUp") focusShownView(rootRef.current);
         else return;
         e.preventDefault();
         e.stopPropagation();
@@ -99,18 +134,21 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
 
     function onGridKeyDown(e: KeyboardEvent) {
         const rtl = isRightToLeft();
-        const gridEnd = getWeekStartDate(month.endOf("month"), isoWeekday(firstDayOfWeek)).add(6, "day");
         const weekStart = getWeekStartDate(focusDate, isoWeekday(firstDayOfWeek));
+        const dayBelow = focusDate.add(7, "day");
         switch (e.key) {
             case "ArrowLeft": focusDay(focusDate.add(rtl ? 1 : -1, "day")); break;
             case "ArrowRight": focusDay(focusDate.add(rtl ? -1 : 1, "day")); break;
             case "ArrowUp": focusDay(focusDate.subtract(7, "day")); break;
             case "ArrowDown":
-                if (focusDate.add(7, "day").isAfter(gridEnd, "day")) focusPreset(focusedPreset);
-                else focusDay(focusDate.add(7, "day"));
+                if (isInGrid(dayBelow, month, isoWeekday(firstDayOfWeek))) focusDay(dayBelow);
+                else focusPreset(focusedPreset);
                 break;
-            case "PageUp": focusDay(focusDate.subtract(1, "month")); break;
-            case "PageDown": focusDay(focusDate.add(1, "month")); break;
+            case "PageUp":
+            case "PageDown":
+                showMonth(month.add(e.key === "PageUp" ? -1 : 1, "month"));
+                setDayFocusRequest((request) => request + 1);
+                break;
             case "Home": focusDay(weekStart); break;
             case "End": focusDay(weekStart.add(6, "day")); break;
             // A click, so that a menu the picker stands in closes as it does for a pointer.
@@ -126,22 +164,18 @@ export default function DatePicker({ value, onChange, onClear }: DatePickerProps
 
     return (
         <div ref={rootRef} className="calendar-dropdown-widget date-picker">
-            <div className="calendar-header">
-                <AdjustDateButton date={month} setDate={setFocusDate} direction="prev" unit="month" />
-                <span className="date-picker-title">{MONTHS[month.month()]} {month.year()}</span>
-                <AdjustDateButton date={month} setDate={setFocusDate} direction="next" unit="month" />
-            </div>
-            <div className="date-picker-grid" data-menu-keys="ArrowUp ArrowDown">
-                <Calendar
-                    date={month}
-                    todaysDate={today}
-                    activeDate={activeDate}
-                    focusDate={focusDate}
-                    weekNotes={[]}
-                    markDayNotes={false}
-                    onDateClicked={(date) => onChange(date)}
-                />
-            </div>
+            <Calendar
+                hasHeader
+                date={month}
+                todaysDate={today}
+                activeDate={activeDate}
+                focusDate={focusDate}
+                weekNotes={[]}
+                markDayNotes={false}
+                enableScrollWheel={enableScrollWheel}
+                onDateClicked={(date) => onChange(date)}
+                onMonthChanged={showMonth}
+            />
             <div className="date-picker-presets" role="group" data-menu-keys="ArrowUp">
                 {presets.map(({ title, date }, index) => {
                     const pressed = !!activeDate?.isSame(date, "day");

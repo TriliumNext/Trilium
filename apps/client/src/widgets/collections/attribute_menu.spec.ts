@@ -254,6 +254,8 @@ describe("buildAttributeMenuItems", () => {
 
             expect(picker.value).toBe("2026-12-01");
             expect(picker.onClear).toBeUndefined();
+            // The menu is a popup, so the picker takes the wheel.
+            expect(picker.enableScrollWheel).toBe(true);
             picker.onChange("2026-12-24");
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", [ "2026-12-24" ]);
 
