@@ -23,7 +23,7 @@ overrides:
   # facets to work. A partial bump leaves two copies in the tree, which breaks
   # both typechecking (nominal type clashes) and runtime (lint markers, etc.).
   # Keep every core singleton pinned here so the whole tree resolves to one copy.
-  "@codemirror/view": "6.44.2"
+  "@codemirror/view": "6.44.3"
   "@codemirror/state": "6.7.6"
   "@codemirror/language": "6.13.1"
   "@codemirror/commands": "6.11.2"
