@@ -163,7 +163,9 @@ hour and most verdicts do not depend on the code running.
 - **MERGE** — right problem, right cause, right shape, fits. The spec proves the change and
   typecheck passes. Gaps, if any, are what the maintainer finishes on the branch in minutes: the
   `(closes #N)` subject, a rename, a doc paragraph, an `en-GB` twin, a redundant comment. List
-  them under *You finish*; they do not lower the verdict.
+  them under *You finish*; they do not lower the verdict. A subject without `(closes #N)` is
+  **not a gap when the description already closes the issue** (`Closes #N`, `Fixes #N`): GitHub
+  links and closes it from the body, so leave it off the list. The dossier marks that case.
 - **MERGE AFTER FIXES** — the same, but something is not right yet and the fix is local: a crash on
   bad input, a missing validation, a test for a well-covered module, a riding change to drop, the
   feature in the wrong menu. The shape stays. List each fix; the contributor or the maintainer does
