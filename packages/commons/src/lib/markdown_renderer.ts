@@ -214,7 +214,10 @@ function getNormalizedMimeFromMarkdownLanguage(language: string | undefined): st
     return MIME_TYPE_AUTO;
 }
 
-/** Decodes HTML entities in heading text; supplied by each {@link demoteHeadings} caller. */
+/**
+ * Decodes HTML entities in the text of the first `<h1>` to compare it with the title; supplied by
+ * each {@link demoteHeadings} caller.
+ */
 export type EntityDecoder = (str: string) => string;
 
 /**
@@ -228,8 +231,10 @@ export type EntityDecoder = (str: string) => string;
  * structure is preserved.
  *
  * The entity decoder is injected so each call-site keeps its own `unescapeHtml`
- * semantics: the markdown renderer (here) decodes numeric/hex/named entities, while
- * the HTML importer decodes only the five basic ones (matching `api.unescapeHtml`).
+ * semantics for the title comparison: the markdown renderer (here) decodes
+ * numeric/hex/named entities, while the HTML importer decodes only the five basic ones
+ * (matching `api.unescapeHtml`). Demoted headings keep their entities, so an escaped
+ * `&lt;` stays text.
  */
 export function demoteHeadings(
     content: string,
@@ -242,7 +247,7 @@ export function demoteHeadings(
     // heading down one level (clamping at <h6>) so nesting is preserved instead of
     // collapsing distinct <h1>/<h2> levels onto the same <h2>.
     if (H1.test(content)) {
-        content = shiftHeadingsDown(content, unescapeHtml);
+        content = shiftHeadingsDown(content);
     }
 
     return content;
@@ -266,16 +271,16 @@ function stripDuplicateTitleHeading(
 
 /**
  * Shifts `<h2>`–`<h5>` to `<h3>`–`<h6>` and the remaining `<h1>` to `<h2>`
- * (preserving attributes and decoding text). `<h6>` stays put — there is no `<h7>`.
+ * (preserving attributes and text). `<h6>` stays put — there is no `<h7>`.
  */
-function shiftHeadingsDown(content: string, unescapeHtml: EntityDecoder): string {
+function shiftHeadingsDown(content: string): string {
     // Shift the sub-headings first so the <h1>→<h2> demotion below isn't re-shifted.
     // The captured attributes are carried over to the demoted <h2>.
     return content
         .replace(/<(\/?)h([2-5])\b([^>]*)>/gi, (_match, slash, level, rest) =>
             `<${slash}h${Number(level) + 1}${rest}>`)
         .replace(ALL_H1, (_match, attrs, text) =>
-            `<h2${attrs}>${unescapeHtml(text)}</h2>`);
+            `<h2${attrs}>${text}</h2>`);
 }
 
 /**

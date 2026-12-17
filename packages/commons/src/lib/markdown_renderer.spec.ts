@@ -206,9 +206,9 @@ describe("renderToHtml", () => {
             expect(html).toBe("<h1>A</h1><p>body</p>");
         });
 
-        it("decodes named/decimal/hex entities and preserves unknown ones in demoted headings", () => {
-            const html = render("# A &amp; B &#65; &#x41; &unknownent;", "X");
-            expect(html).toBe("<h2>A & B A A &unknownent;</h2>");
+        it("keeps the entities of a demoted heading, so an escaped tag stays text", () => {
+            const html = render("# A &amp; B &#65; &lt;b&gt; &unknownent;", "X");
+            expect(html).toBe("<h2>A &amp; B &#65; &lt;b&gt; &unknownent;</h2>");
         });
 
         it("renders a non-h1 heading via the renderer (depth >= 2)", () => {
@@ -915,11 +915,9 @@ describe("demoteHeadings", () => {
             .toBe(`<h2 title="a<b>c">Main</h2><h3>A</h3>`);
     });
 
-    it("applies the injected decoder to the demoted <h1> text and the title comparison only", () => {
+    it("applies the injected decoder to the title comparison only", () => {
         const upper = (s: string) => s.toUpperCase();
-        // The decoder runs on the <h1> text but not on shifted sub-headings.
-        expect(demoteHeadings("<h1>a</h1><h2>b</h2>", "Title", upper)).toBe("<h2>A</h2><h3>b</h3>");
-        // The decoder is also used when comparing the first <h1> against the title.
+        expect(demoteHeadings("<h1>a</h1><h2>b</h2>", "Title", upper)).toBe("<h2>a</h2><h3>b</h3>");
         expect(demoteHeadings("<h1>a</h1>", "A", upper)).toBe("");
     });
 

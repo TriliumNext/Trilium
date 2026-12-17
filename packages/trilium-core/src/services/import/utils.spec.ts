@@ -123,6 +123,11 @@ describe("#handleH1", () => {
             "w/ a content <h1> carrying attributes, the attributes should be preserved on the demoted <h2>",
             [`<h1 id="top">Main</h1><h2>Sub</h2>`, "Doc"],
             `<h2 id="top">Main</h2><h3>Sub</h3>`
+        ],
+        [
+            "w/ an escaped tag in a content <h1>, the demoted <h2> should keep it as text",
+            ["<h1>Use &lt;b&gt; &amp;copy;</h1>", "Doc"],
+            "<h2>Use &lt;b&gt; &amp;copy;</h2>"
         ]
     ];
 
