@@ -661,10 +661,17 @@ Updates note content identified by its ID
 
 **Request body** (required)
 
-New content of the note. Send text (such as the HTML of a text note) as `text/plain` and binary data (such as the file of an image or file note) as `application/octet-stream`; other content types are not accepted.
+New content of the note, stored as sent. Send text (such as the HTML of a text note) as `text/plain`, JSON (such as a canvas or spreadsheet) as `text/plain` or `application/json`, and binary data (such as the file of an image or file note) as `application/octet-stream`; other content types are refused with `400 UNSUPPORTED_CONTENT_TYPE`.
 
-*   `text/plain`: `string`
-*   `application/octet-stream`: `string (binary)`
+=== "`text/plain`: `string`"
+
+=== "`application/json`: `object`"
+
+    ```json
+    {}
+    ```
+
+=== "`application/octet-stream`: `string (binary)`"
 
 **Responses**
 
@@ -2417,10 +2424,17 @@ Updates attachment content identified by its ID
 
 **Request body** (required)
 
-New content of the attachment. Send text as `text/plain` and binary data (such as an image or a PDF) as `application/octet-stream`; other content types are not accepted.
+New content of the attachment, stored as sent. Send text as `text/plain`, JSON as `text/plain` or `application/json`, and binary data (such as an image or a PDF) as `application/octet-stream`; other content types are refused with `400 UNSUPPORTED_CONTENT_TYPE`.
 
-*   `text/plain`: `string`
-*   `application/octet-stream`: `string (binary)`
+=== "`text/plain`: `string`"
+
+=== "`application/json`: `object`"
+
+    ```json
+    {}
+    ```
+
+=== "`application/octet-stream`: `string (binary)`"
 
 **Responses**
 
