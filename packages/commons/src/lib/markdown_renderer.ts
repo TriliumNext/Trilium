@@ -797,14 +797,21 @@ export class CustomMarkdownRenderer extends Renderer {
 
 /**
  * Removes Markdown backslash escapes (`2024\\.` -> `2024.`) from raw text, leaving backtick code
- * spans and `<code>` raw HTML unchanged, since backslash escapes don't apply inside them.
+ * spans and `<code>` raw HTML unchanged, since backslash escapes don't apply inside them. An
+ * escaped `<`, `>` or `&` becomes its entity, so it stays text in the HTML.
  */
 function unescapeMarkdown(text: string): string {
     return text
         .split(/(`+[^`]*`+|<code>[\s\S]*?<\/code>)/)
-        .map((part, index) => (index % 2 === 1 ? part : part.replace(/\\([!-/:-@[-`{-~])/g, "$1")))
+        .map((part, index) => (index % 2 === 1
+            ? part
+            : part.replace(/\\([!-/:-@[-`{-~])/g, (_match, char: string) =>
+                ESCAPED_HTML_CHARS[char] ?? char)))
         .join("");
 }
+
+/** The entity that an escaped character becomes in the HTML of a heading rendered from raw text. */
+const ESCAPED_HTML_CHARS: Record<string, string> = { "<": "&lt;", ">": "&gt;", "&": "&amp;" };
 
 /**
  * Render markdown to CKEditor-compatible HTML. Produces the same output the

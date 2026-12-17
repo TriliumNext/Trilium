@@ -201,6 +201,11 @@ describe("renderToHtml", () => {
             expect(html).toBe("<h1>2024. *x* `a\\.b`</h1>");
         });
 
+        it("keeps an escaped `<`, `>` or `&` in an <h1> as text", () => {
+            const html = render("# a \\<b\\> \\&copy;", "X", { demoteH1: false });
+            expect(html).toBe("<h1>a &lt;b&gt; &amp;copy;</h1>");
+        });
+
         it("keeps the first <h1> as-is when demoteH1 is false", () => {
             const html = render("# A\n\nbody", "X", { demoteH1: false });
             expect(html).toBe("<h1>A</h1><p>body</p>");

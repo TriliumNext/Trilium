@@ -75,7 +75,8 @@ describe("markdown", () => {
         for (const [ html, expected ] of [
             [ "<h1>2024.</h1>", "<h2>2024.</h2>" ],
             [ "<h1>1. Introduction</h1>", "<h2>1. Introduction</h2>" ],
-            [ "<h1>+</h1>", "<h2>+</h2>" ]
+            [ "<h1>+</h1>", "<h2>+</h2>" ],
+            [ "<h1>a &lt;b&gt; &amp;copy;</h1>", "<h2>a &lt;b&gt; &amp;copy;</h2>" ]
         ]) {
             const exported = markdownExportService.toMarkdown(html);
             expect(markdownService.renderToHtml(exported, "Title")).toBe(expected);
