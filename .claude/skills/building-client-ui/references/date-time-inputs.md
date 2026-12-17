@@ -24,7 +24,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
 | `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
-| `className` | `string` | on the root, beside `picker-input` and `date-input` or `time-input`. |
+| `className` | `string` | on the root, beside `picker-input` and `date-input` (with `has-time` for `hasTime`) or `time-input`. |
 | `inputProps` | input attributes | merged onto the text field, or on mobile onto the button: `aria-label`, `tabIndex`, `data-*`. A `readOnly` or `disabled` here counts as the prop. `value`, `type`, `onChange`, `onInput` and `onBlur` are left out. On desktop, its `onKeyDown` runs before the field's keys, and `preventDefault()` there skips them. |
 | `inputRef` | `RefObject<HTMLInputElement \| null>` | the text field. Stays `null` on mobile, which has no text field. |
 
@@ -41,6 +41,8 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `onDraftChange` | `(draft: DateInputDraft) => void` | the `{ date, time }` that a calendar shows for the field, as the user types or picks. Not called at the first render: start from `splitDateValue(value)`. |
 | `onCheck` | `(result: DateInputCommit) => void` | what `check()` returns, after the first render and each time it changes. |
 | `dateInputRef` | `RefObject<DateInputHandle \| null>` | the handle. |
+
+Its text box is 8.5em wide, or 13em with `hasTime` (`DateInput.css`), enough for a date or a date with a time with AM or PM, and it grows when the host stretches the field. A host whose own rules size its text inputs, such as the Next theme's `width: 10em !important` for promoted attributes, leaves these fields out (`:not(.picker-input input)`).
 
 ## `TimeInput` props
 

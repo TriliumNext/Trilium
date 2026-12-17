@@ -1,3 +1,6 @@
+import "./DateInput.css";
+
+import clsx from "clsx";
 import type { RefObject } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
@@ -129,7 +132,7 @@ export default function DateInput(props: DateInputProps) {
 
     return (
         <PickerInput
-            kindClassName="date-input"
+            kindClassName={clsx("date-input", hasTime && "has-time")}
             props={props}
             field={field}
             dropdown={dropdown}

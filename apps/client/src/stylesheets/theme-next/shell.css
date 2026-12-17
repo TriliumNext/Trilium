@@ -1318,7 +1318,19 @@ div.promoted-attribute-cell input {
     font-weight: 500;
 }
 
-div.promoted-attribute-cell input[type="text"] {
+div.promoted-attribute-cell > div.picker-input-mobile {
+    padding: 2px 6px;
+    min-height: auto;
+}
+
+div.promoted-attribute-cell .picker-input-mobile .picker-input-button {
+    border: 0;
+    padding: 2px 8px;
+    background: transparent;
+    font-weight: 500;
+}
+
+div.promoted-attribute-cell input[type="text"]:not(.picker-input input) {
     width: 10em !important;
 }
 
