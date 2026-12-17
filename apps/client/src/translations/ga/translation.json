@@ -26,8 +26,6 @@
     "logout": "Logáil amach",
     "show-cheatsheet": "Aicearraí méarchláir",
     "toggle-zen-mode": "Mód Zen",
-    "new-version-available": "Nuashonrú nua ar fáil",
-    "download-update": "Faigh an leagan {{latestVersion}}",
     "search_notes": "Cuardaigh nótaí",
     "show_deleted_notes": "Nótaí scriosta",
     "show_space_usage": "Úsáid spáis",
@@ -992,9 +990,6 @@
     "active": "Tá an seisiún cosanta gníomhach. Cliceáil chun an seisiún cosanta a fhágáil.",
     "inactive": "Cliceáil chun dul isteach i seisiún faoi chosaint"
   },
-  "update_available": {
-    "update_available": "Nuashonrú ar fáil"
-  },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Níl aon nóta sprice cumraithe ag an lainseálaí seo, mar sin níl aon rud le hoscailt. Socraigh a ghaol \"sprioc\" chun é a dhíriú ar nóta."
   },
@@ -1603,11 +1598,6 @@
     "description": "Meastar nach n-úsáidtear ceangaltáin nach ndéantar tagairt dóibh a thuilleadh in aon nóta agus is féidir iad a scriosadh go huathoibríoch tar éis tréimhse ama.",
     "erase_attachments_after_description": "Am sula scriostar ceangaltáin neamhúsáidte go buan.",
     "erase_now_button": "Scrios anois"
-  },
-  "network_connections": {
-    "network_connections_title": "Líonra",
-    "check_for_updates": "Seiceáil le haghaidh nuashonruithe go huathoibríoch",
-    "check_for_updates_description": "Seiceálann sé le haghaidh leaganacha nua ar GitHub agus taispeánann sé fógra sa roghchlár domhanda nuair a bhíonn sé ar fáil."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Nótaí Scriosta",

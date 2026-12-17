@@ -1153,8 +1153,6 @@
     "logout": "خروج",
     "show-cheatsheet": "نمایش برگه کمکی",
     "toggle-zen-mode": "حالت Zen",
-    "new-version-available": "به‌روزرسانی جدید در دسترس است",
-    "download-update": "دریافت نسخه {{latestVersion}}",
     "search_notes": "جستجوی یادداشت‌ها"
   },
   "zen_mode": {
@@ -1221,9 +1219,6 @@
   "protected_session_status": {
     "active": "نشست محافظت‌شده فعال است. برای خروج کلیک کنید.",
     "inactive": "برای ورود به نشست محافظت‌شده کلیک کنید"
-  },
-  "update_available": {
-    "update_available": "به‌روزرسانی در دسترس است"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "این راه‌انداز هیچ یادداشت هدفی پیکربندی نشده دارد، پس چیزی برای باز کردن وجود ندارد. ویژگی «target» آن را تنظیم کنید تا به یادداشتی اشاره کند."
@@ -1985,11 +1980,6 @@
     "erase_unused_attachments_now": "پاک کردن پیوست‌های استفاده‌نشده",
     "erase_now_button": "پاک کردن اکنون",
     "unused_attachments_erased": "پیوست‌های استفاده‌نشده پاک شدند."
-  },
-  "network_connections": {
-    "network_connections_title": "شبکه",
-    "check_for_updates": "بررسی خودکار به‌روزرسانی‌ها",
-    "check_for_updates_description": "نسخه‌های جدید را در GitHub بررسی می‌کند و هنگام در دسترس بودن در فهرست جهانی اعلان نشان می‌دهد."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "یادداشت‌های حذف‌شده",

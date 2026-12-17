@@ -1533,8 +1533,6 @@
     "logout": "Wyloguj się",
     "show-cheatsheet": "Skróty klawiszowe",
     "toggle-zen-mode": "Tryb Zen",
-    "new-version-available": "Dostępna nowa aktualizacja",
-    "download-update": "Pobierz wersję {{latestVersion}}",
     "search_notes": "Przeszukaj notatki",
     "fullscreen": "Pełny ekran",
     "show_deleted_notes": "Usunięte notatki",
@@ -1607,9 +1605,6 @@
   "protected_session_status": {
     "active": "Sesja chroniona jest aktywna. Kliknij, aby opuścić sesję chronioną.",
     "inactive": "Kliknij, aby wejść w sesję chronioną"
-  },
-  "update_available": {
-    "update_available": "Dostępna aktualizacja"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Ten przycisk uruchamiający nie ma skonfigurowanej notatki docelowej, więc nie ma czego otworzyć. Ustaw jego relację „target”, aby wskazywała notatkę."
@@ -2041,11 +2036,6 @@
     "description": "Załączniki, do których nie odwołuje się już żadna notatka, są uznawane za nieużywane i mogą zostać automatycznie trwale usunięte po upływie określonego czasu.",
     "erase_attachments_after_description": "Czas, po którym nieużywane załączniki zostaną trwale usunięte.",
     "erase_now_button": "Usuń trwale teraz"
-  },
-  "network_connections": {
-    "network_connections_title": "Połączenia sieciowe",
-    "check_for_updates": "Sprawdzaj aktualizacje automatycznie",
-    "check_for_updates_description": "Sprawdza w GitHub, czy są dostępne nowe wersje, i wyświetla powiadomienie w menu globalnym."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Usunięte notatki",

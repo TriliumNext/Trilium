@@ -51,9 +51,6 @@
       "details-button": "और विवरण देखें…"
     }
   },
-  "update_available": {
-    "update_available": "उपलब्ध अद्यतन"
-  },
   "code_buttons": {
     "execute_button_title": "स्क्रिप्ट एक्सीक्यूट करें",
     "trilium_api_docs_button_title": "ट्रिलियम एपीआई डॉक्स खोलें",
@@ -593,8 +590,6 @@
     "logout": "लॉगआउट",
     "show-cheatsheet": "चीटशीट दिखाएं",
     "toggle-zen-mode": "जेन (Zen) मोड",
-    "new-version-available": "नया अपडेट उपलब्ध है",
-    "download-update": "वर्ज़न {{latestVersion}} लें",
     "search_notes": "नोट्स सर्च करें"
   },
   "zen_mode": {
@@ -1140,11 +1135,6 @@
     "description": "जो अटैचमेंट अब किसी नोट द्वारा संदर्भित नहीं हैं, उन्हें अप्रयुक्त माना जाता है और एक निश्चित समय के बाद स्वचालित रूप से मिटाया जा सकता है।",
     "erase_attachments_after_description": "अप्रयुक्त अटैचमेंट्स को स्थायी रूप से मिटाने से पहले का समय।",
     "erase_now_button": "अभी मिटाएं"
-  },
-  "network_connections": {
-    "network_connections_title": "नेटवर्क कनेक्शंस",
-    "check_for_updates": "अपडेट्स के लिए अपने-आप चेक करें",
-    "check_for_updates_description": "गिटहब पर नए वर्जन्स की जांच करता है और उपलब्ध होने पर ग्लोबल मेनू में एक नोटिफिकेशन दिखाता है।"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "नोट मिटाने का समय (Erasure Timeout)",

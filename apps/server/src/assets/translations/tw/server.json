@@ -67,7 +67,7 @@
     "show-space-usage": "開啟「儲存空間佔用」頁面",
     "show-shortcut-hints": "顯示當前焦點所在小工具的鍵盤快捷鍵",
     "note-panels": "筆記面板",
-    "show-note-map": "在右側窗格中顯示筆記地圖",
+    "show-note-map": "在彈出式視窗中顯示備註的地圖",
     "peek-right-pane": "將右側窗格設為暫時性面板，使其懸浮於內容上方，並在失去焦點時關閉",
     "focus-collection-properties": "將焦點移至該集合的檢視類型選取器",
     "focus-formatting-toolbar": "在固定格式工具列與編輯器之間切換焦點",
@@ -78,7 +78,9 @@
     "split-view": "分割視圖",
     "move-split-left": "將目前選中的分割區與其左側的分割區互換位置，使筆記及焦點移動",
     "move-split-right": "將目前選中的分割區與其右側的分割區互換位置，使筆記及焦點移動",
-    "peek-left-pane": "將筆記樹以暫時性面板的形式顯示，使其懸浮於內容上方"
+    "peek-left-pane": "將筆記樹以暫時性面板的形式顯示，使其懸浮於內容上方",
+    "move-tab-left": "將活動分頁向左移動一個位置",
+    "move-tab-right": "將活動分頁向右移動一個位置"
   },
   "login": {
     "title": "登入",
@@ -250,14 +252,16 @@
     "move-split-right": "向右移動分割",
     "focus-split-left": "將焦點移至左側分割",
     "focus-split-right": "將焦點移至右側分割",
-    "peek-left-pane": "預覽筆記樹面板"
+    "peek-left-pane": "預覽筆記樹面板",
+    "move-tab-left": "將分頁左移",
+    "move-tab-right": "將分頁右移"
   },
   "weekdayNumber": "第 {weekNumber} 週",
   "quarterNumber": "第 {quarterNumber} 季度",
   "hidden-subtree": {
     "root-title": "隱藏的筆記",
     "search-history-title": "搜尋歷史",
-    "note-map-title": "筆記地圖",
+    "note-map-title": "全球備註地圖",
     "sql-console-history-title": "SQL 控制台歷史",
     "shared-notes-title": "分享筆記",
     "bulk-action-title": "批次操作",
@@ -285,7 +289,7 @@
     "quick-search-title": "快速搜尋",
     "protected-session-title": "受保護的作業階段",
     "sync-status-title": "同步狀態",
-    "settings-title": "設定",
+    "settings-title": "選項",
     "options-title": "選項",
     "appearance-title": "外觀",
     "shortcuts-title": "快捷鍵",
@@ -331,7 +335,12 @@
     "database-title": "資料庫",
     "record-meeting-title": "轉錄會議",
     "transcription-title": "轉錄",
-    "resources-title": "已下載的資源"
+    "resources-title": "已下載的資源",
+    "plugins-title": "外掛程式",
+    "handwriting-title": "手寫",
+    "notifications-title": "通知",
+    "resources-folder-title": "資源",
+    "notification-sound-title": "通知聲音"
   },
   "notes": {
     "new-note": "新增筆記",
@@ -342,7 +351,8 @@
   "backend_log": {
     "log-does-not-exist": "後端日誌文件 '{{ fileName }}' 暫不存在。",
     "reading-log-failed": "讀取後端日誌文件 '{{ fileName }}' 失敗。",
-    "log-file-unavailable": "無法開啟日誌檔案，因此僅顯示記憶體中保留的最新條目。Trilium 會持續嘗試開啟該檔案，並在成功開啟後將這些條目寫入其中。"
+    "log-file-unavailable": "無法開啟日誌檔案，因此僅顯示記憶體中保留的最新條目。Trilium 會持續嘗試開啟該檔案，並在成功開啟後將這些條目寫入其中。",
+    "earlier-entries-omitted": "此記錄檔過長，無法完整顯示，因此省略了前 {{size}} MiB 的內容。整個記錄檔位於檔案 {{fileName}} 中。"
   },
   "content_renderer": {
     "note-cannot-be-displayed": "無法顯示此類型筆記。",
@@ -452,18 +462,28 @@
       "misplaced-expression": "\"{{- token}}\" 的表達式位置不當或不完整",
       "fulltext-after-expression": "\"{{- token}}\" 不是有效的表達式。若要搜尋文字，請將其置於屬性篩選條件之前（例如：\"{{- token}} #label\"，而非 \"#label {{- token}}\"）。",
       "unrecognized-expression": "無法辨識的表達式 \"{{- token}}\"",
-      "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。"
+      "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。",
+      "reminder-operator": "「note.reminder」只能與「=」比較。範例：note.reminder = TODAY",
+      "reminder-date-missing": "在「note.reminder =」後面新增一個日期或一段日期範圍。範例：note.reminder = TODAY",
+      "reminder-range": "「{{- value}}」不是日期或日期範圍。範例：note.reminder = 2026-12-01 -> 2026-12-09",
+      "reminder-end-before-start": "範圍「{{- value}}」的結束日期早於開始日期。",
+      "reminder-not-available": "無法在此處搜尋提醒。",
+      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)"
     }
   },
   "password": {
-    "incorrect": "您輸入的密碼不正確。"
+    "incorrect": "您輸入的密碼不正確。",
+    "change-data-key-unreadable": "無法讀取受保護記事的密碼，因此密碼未變更。",
+    "restore-refused": "此知識庫的密碼已被移除。請輸入原本的密碼。",
+    "session-data-key-unreadable": "密碼正確，但無法讀取受保護備註的密鑰。"
   },
   "script": {
     "wrong-environment": "無法執行筆記「{{- noteTitle}}」（{{- noteId}}）。這是一個 {{- actualEnv}} 腳本，但嘗試在 {{- expectedEnv}} 中執行。"
   },
   "note_conversion": {
     "revision_before_markdown": "轉換為 Markdown 之前",
-    "revision_before_text": "轉換為文字筆記之前"
+    "revision_before_text": "轉換為文字筆記之前",
+    "revision_before_handwriting": "轉換為手寫筆記之前"
   },
   "onenote_import": {
     "root-title": "OneNote 匯入",
@@ -608,5 +628,137 @@
   },
   "llm_providers": {
     "flatpak_sandbox": "Trilium 是以 Flatpak 形式運作的，因此無法啟動安裝在其沙盒外的程式，例如 {{- cli}}。若要使用 {{- cli}}：\n\n1. 將其安裝在此電腦上，並透過終端機登入該程式。\n2. 在終端機中執行以下指令，允許 Trilium 啟動沙盒外的程式：\n\n{{- grantCommand}}\n\n3. 重新啟動 Trilium。\n\n此操作將使 Trilium 對您的電腦擁有與非 Flatpak 安裝相同的存取權限。若要撤銷此權限，請執行：\n\n{{- revokeCommand}}"
+  },
+  "handwriting": {
+    "annotation_title": "{{- title}}（註釋）"
+  },
+  "oauth_loopback": {
+    "page-title": "Trilium 登入",
+    "signed-in": "已登入。您可以關閉此視窗並返回 Trilium。",
+    "declined": "登入已被拒絕。您可以關閉此視窗，並返回 Trilium。",
+    "failed": "無法完成登入。您可以關閉此視窗，然後在 Trilium 中再試一次。",
+    "declined-error": "登入已被拒絕。",
+    "failed-error": "無法完成登入。",
+    "expired-error": "未能在十分鐘內完成登入。請再試一次。",
+    "cancelled-error": "登入已取消。"
+  },
+  "samsung_notes_import": {
+    "not-a-note": "此檔案不是 Samsung Notes 的記事。請將備註從 Samsung Notes 以「Samsung Notes 檔案」(.sdocx) 格式匯出，然後改為匯入該檔案。"
+  },
+  "open-executable-dialog": {
+    "title": "開啟程式",
+    "message": "要開啟「{{- name}}」嗎？",
+    "detail": "{{- path}}↵\n\n此檔案可以在您的電腦上執行程式。只有在您自己建立此連結且信任該檔案時，才可開啟。",
+    "cancel": "取消",
+    "open": "開啟"
+  },
+  "revisions": {
+    "draft_description": "未儲存的變更",
+    "fragment_description": "摘要的未儲存變更"
+  },
+  "second_factor": {
+    "refused-wait": "錯誤的驗證碼次數過多。請在 {{time}} 後再試一次。",
+    "refused-step-ahead": "在伺服器時間超前時使用了代碼。代碼在{{time}}後再次生效。",
+    "refused-unreadable": "第二個因素無法檢查。請使用 TRILIUM_RESET_SECOND_FACTOR 重新啟動伺服器以刪除它。",
+    "refused-removed": "第二個因素無法檢查。請使用 TRILIUM_RESET_SECOND_FACTOR 重新啟動伺服器以刪除它。",
+    "download-refused": "在再次設定第二個因素之前，下載時會要求輸入密碼和當前驗證碼。"
+  },
+  "notifications": {
+    "budget-toast": "通知被丟棄，因為一個腳本或客戶在短時間內觸發太多通知。",
+    "full-toast": "當此裝置持有這麼多通知時，就無法再產生新的通知。請關閉一些通知，以騰出空間。",
+    "startup-repair-title": "此裝置的設定已復原",
+    "startup-repair-description": "同步對等端已變更保留在此裝置上的設定，且已將其復原：{{- names}}。登入設定會保留記錄。",
+    "wrong-codes-title": "第二道驗證的驗證碼有誤",
+    "wrong-codes-description_one": "在輸入正確密碼後，連續輸入了 {{count}} 次錯誤的驗證碼，因此驗證碼現在需要等待一段時間才會被檢查。若不是您本人操作，請變更密碼。",
+    "channel-type-webhook": "Webhook",
+    "channel-type-email": "電子郵件",
+    "email-body": "您在 Trilium 有一則新通知：\n\n標題：{{title}}\n說明：{{description}}\n日期：{{date}}",
+    "email-body-without-description": "您在 Trilium 有一則新通知：\n\n標題：{{title}}\n日期：{{date}}",
+    "email-sign-in-page-title": "登入 Trilium",
+    "email-sign-in-page": "請返回 Trilium 查看是否已成功登入。您可以關閉此分頁。",
+    "payload-title-general": "通知",
+    "payload-title-reminder": "提醒",
+    "payload-title-security": "安全性通知",
+    "software-update-title": "Trilium {{version}} 已推出",
+    "software-update-release-notes": "檢視版本資訊",
+    "software-update-skip": "略過此版本",
+    "channel-stopped-title": "通知頻道已停止運作",
+    "channel-disabled-description": "頻道「{{- title}}」已停用，因此在重新啟用前將不會轉發任何通知。",
+    "channel-changed-description": "頻道「{{- title}}」在啟用後有所變更，因此在重新啟用前將不會轉發任何通知。",
+    "channel-record-description": "此裝置的傳送紀錄未包含該頻道的啟用狀態。請在通知設定中重新啟用或將其停用。",
+    "channel-scripting-description": "頻道「{{- title}}」於後端執行，但此伺服器已關閉後端指令碼功能，因此將不會轉發任何通知。",
+    "forwarding-paused-title": "通知轉發已暫停",
+    "forwarding-paused-description": "資料庫已還原、移動或回復至先前狀態，因此在您於通知設定中確認前，將不會轉發任何通知。",
+    "forwarding-record-title": "通知轉發已停止",
+    "forwarding-record-description": "無法讀取傳送紀錄，因此在恢復讀取前將不會轉發任何通知。通知設定中已列出該檔案名稱。",
+    "channel-address-description": "頻道「{{- title}}」已啟用，但此裝置尚未設定該頻道的位址，因此將不會轉發任何通知。請在通知設定中輸入位址。",
+    "channel-failing-title": "通知頻道發生錯誤",
+    "channel-failing-description": "通知無法透過該頻道傳送：可能是登入遭拒、安全連線失敗，或持續一小時內所有嘗試皆失敗。通知設定中會顯示最後一次的錯誤訊息。",
+    "channel-replaced-title": "通知頻道已變更目的地",
+    "channel-replaced-description": "頻道「{{- title}}」目前會將通知轉發至新的目的地。若非您本人所變更，請前往通知設定檢查該頻道。",
+    "system-hint": "開啟 Trilium 以檢視詳細資訊。",
+    "system-summary_one": "有 {{count}} 則提醒正在等待處理",
+    "system-progress": "已完成 {{percentage}}%",
+    "system-in-progress": "進行中",
+    "system-close": "關閉",
+    "system-test-title": "測試通知",
+    "system-test-description": "Trilium 的提醒通知將以此方式顯示。"
+  },
+  "keyring": {
+    "locked-title": "無法使用已儲存的密鑰",
+    "locked-description": "{{- device}} 的金鑰圈已鎖定，因此 Webhook 與指令碼無法使用其中的密鑰。{{- reason}} 您可以在「進階選項」中找到金鑰圈設定。",
+    "device-server": "伺服器",
+    "device-server-named": "伺服器 {{- name}}",
+    "device-desktop": "桌面版應用程式",
+    "device-desktop-named": "桌面版應用程式 {{- name}}",
+    "reason-key-missing": "找不到金鑰檔 keyring.json，但資料庫中存有密鑰。",
+    "reason-key-unreadable": "無法讀取金鑰檔 keyring.json。",
+    "reason-version-unsupported": "該金鑰檔建立自較新版本的 Trilium。",
+    "reason-kdf-unsupported": "該金鑰檔使用了此版本 Trilium 不支援的設定。",
+    "reason-password-missing": "金鑰受密碼保護，但尚未設定 TRILIUM_KEYRING_PASSWORD。",
+    "reason-password-wrong": "TRILIUM_KEYRING_PASSWORD 中的密碼錯誤。",
+    "reason-password-weak": "TRILIUM_KEYRING_PASSWORD 中的密碼長度少於 8 個字元。",
+    "reason-os-keyring": "作業系統的金鑰圈無法開啟此金鑰。",
+    "reason-configuration": "金鑰圈的環境變數彼此衝突。",
+    "approval-title": "指令碼需要獲得核准才能使用其密鑰",
+    "approval-description": "此指令碼目前的程式碼尚未在{{- device}}上獲得核准。您可以在「進階選項」中檢視並核准。",
+    "confirm-ticket": "核准單號 {{ticketId}}",
+    "confirm-approve-heading": "核准 {{- owner}} 的程式碼在此裝置上使用其密鑰。",
+    "confirm-note": "筆記：{{- title}}（{{noteId}}）",
+    "confirm-secrets": "密鑰：{{- names}}",
+    "confirm-no-secrets": "無透過 #secret 標籤命名的密鑰",
+    "confirm-digest": "摘要值：{{digest}}",
+    "confirm-reset-heading": "重設此裝置的金鑰圈。",
+    "confirm-reset-counts": "將刪除的密鑰數：{{items}}。將刪除的核准數：{{approvals}}。金鑰也會一併刪除。",
+    "confirm-reset-locked": "這將會刪除金鑰以及所有的密鑰與核准紀錄。",
+    "confirm-summary-approve": "核准 {{- owner}} 的程式碼",
+    "confirm-summary-reset": "重設金鑰圈",
+    "confirm-console-heading": "金鑰圈：有一項變更正在等待確認。",
+    "confirm-console-change": "變更項目：{{- summary}}",
+    "confirm-console-review": "檢視檔案：{{- fileName}}",
+    "confirm-console-code": "確認碼：  {{code}}",
+    "native-title": "確認金鑰圈變更",
+    "native-cancel": "取消",
+    "native-approve": "核准",
+    "native-reset": "重設",
+    "native-approve-message": "是否核准此程式碼在此裝置上使用其密鑰？",
+    "native-reset-message": "是否重設此裝置的金鑰圈？",
+    "native-detail": "此對話方塊後方的視窗顯示了此變更的具體內容（單號 {{ticketId}}）。\n\n若非您本人操作，請按下「取消」。"
+  },
+  "reminders": {
+    "snooze": "延後提醒",
+    "dismiss": "關閉提醒",
+    "default-text": "排定於 {{- start}}。",
+    "starts-at": "開始時間：{{- start}}。",
+    "starts-on": "開始日期：{{- start}}。",
+    "ends-at": "結束時間：{{- end}}。",
+    "ends-on": "結束日期：{{- end}}。",
+    "group-title": "{{- group}}：{{- title}}",
+    "snoozed-until": "已延後至 {{- until}}",
+    "dismissed": "已關閉",
+    "withdrawn": "此提醒已變更",
+    "fault-unreadable": "無法讀取此筆記的提醒",
+    "fault-unsupported": "尚未支援此筆記提醒的重複週期設定",
+    "more-due": "還有更多已到期的提醒"
   }
 }

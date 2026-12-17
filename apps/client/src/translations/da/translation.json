@@ -1227,8 +1227,6 @@
     "logout": "Log ud",
     "show-cheatsheet": "Tastaturgenveje",
     "toggle-zen-mode": "Zentilstand",
-    "new-version-available": "Ny opdatering tilgængelig",
-    "download-update": "Hent version {{latestVersion}}",
     "search_notes": "Søg i noter",
     "theme": "Tema"
   },
@@ -1298,9 +1296,6 @@
   "protected_session_status": {
     "active": "Beskyttet session er aktiv. Klik for at forlade den beskyttede session.",
     "inactive": "Klik for at starte en beskyttet session"
-  },
-  "update_available": {
-    "update_available": "Opdatering tilgængelig"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Denne launcher har ingen konfigureret målnoten, så der er intet at åbne. Sæt dens \"target\"-relation til at pege på en note."
@@ -2078,11 +2073,6 @@
     "erase_unused_attachments_now": "Slet ubrugte vedhæftninger",
     "erase_now_button": "Slet nu",
     "unused_attachments_erased": "Ubrugte vedhæftninger er blevet slettet permanent."
-  },
-  "network_connections": {
-    "network_connections_title": "Netværk",
-    "check_for_updates": "Tjek automatisk for opdateringer",
-    "check_for_updates_description": "Tjekker for nye versioner på GitHub og viser en notifikation i den globale menu, når der er en tilgængelig."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Slettede noter",
