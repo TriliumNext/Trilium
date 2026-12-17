@@ -197,6 +197,7 @@ export default class CodeMirror extends EditorView {
                 ...extensions,
                 highlightSelectionMatches(),
                 bracketMatching(),
+                unfocusedBracketsTheme,
                 codeFolding(),
                 foldGutter(),
                 indentationMarkers(),
@@ -963,6 +964,18 @@ const hiddenCaretTheme = Prec.highest(EditorView.theme({
     },
     ".cm-vimCursorLayer": {
         display: "none"
+    }
+}));
+
+/**
+ * Hides the bracket highlights while the editor has no focus, as the base theme of
+ * `bracketMatching()` does. The color themes style `.cm-matchingBracket` regardless of focus.
+ */
+const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
+    "&:not(.cm-focused) .cm-matchingBracket, &:not(.cm-focused) .cm-nonmatchingBracket": {
+        backgroundColor: "transparent",
+        outline: "none",
+        boxShadow: "none"
     }
 }));
 
