@@ -282,6 +282,29 @@
       "off_elsewhere_hint": "このリマインダーは、カレンダーなどから予定が継承したラベルによってオフになっています。",
       "inherited_hint": "この時刻は、カレンダーなどから予定が継承したラベルによって設定されています。",
       "several_hint": "この予定には複数のリマインダー時刻が設定されています。変更するには、ノートの属性を編集してください。"
+    },
+    "select_month": "月を選択",
+    "select_year": "年を選択",
+    "years_previous": "前の年",
+    "years_next": "次の年",
+    "months_short": {
+      "january": "1月",
+      "february": "2月",
+      "march": "3月",
+      "april": "4月",
+      "may": "5月",
+      "june": "6月",
+      "july": "7月",
+      "august": "8月",
+      "september": "9月",
+      "october": "10月",
+      "november": "11月",
+      "december": "12月"
+    },
+    "time_picker": {
+      "hour": "時",
+      "minute": "分",
+      "period": "午前 / 午後"
     }
   },
   "note_icon": {
