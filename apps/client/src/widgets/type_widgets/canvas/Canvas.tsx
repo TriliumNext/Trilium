@@ -7,7 +7,7 @@ import { useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly } from "../../react/hooks/note_context";
 import { useTriliumEvent } from "../../react/hooks/events";
 import type { ComponentChildren, RefObject } from "preact";
-import { useCallback, useRef, useState } from "preact/hooks";
+import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import {
     type AppState,
     type ExcalidrawImperativeAPI,
@@ -110,6 +110,8 @@ export function CanvasEditor({
         hasToolChooser ? rootEl : null, noteId
     );
     const [ isLibraryBrowserShown, setLibraryBrowserShown ] = useState(false);
+    // `useSidePanels()` and `usePropertiesSheet()` place the pickers of a drawing in a text note.
+    useTopLayerPickers(isEmbedded ? null : rootEl);
     // A canvas note loads the next note into the same Excalidraw editor, so a library that is
     // still downloading is added only if the editor shows the note it was asked for from.
     const noteIdRef = useRef(noteId);
@@ -237,6 +239,44 @@ export function CanvasEditor({
             />
         </div>
     )
+}
+
+/** The wrapper in which Radix renders the pickers of the properties (colors, fonts). */
+export const PICKER_SELECTOR = "[data-radix-popper-content-wrapper]";
+
+/**
+ * Moves each picker that opens in `root` into the top layer. Radix renders the pickers in the
+ * drawing, where the stacking context of `#center-pane` keeps them under the right pane.
+ */
+function useTopLayerPickers(root: HTMLElement | null) {
+    useEffect(() => {
+        if (!root) return;
+
+        const raisePickers = () => {
+            for (const picker of root.querySelectorAll<HTMLElement>(PICKER_SELECTOR)) {
+                setTopLayer(picker, true);
+            }
+        };
+        const observer = new MutationObserver(raisePickers);
+        observer.observe(root, { childList: true, subtree: true });
+        raisePickers();
+        return () => observer.disconnect();
+    }, [ root ]);
+}
+
+/**
+ * Moves `element` into the top layer, or back into the drawing. The `popover` attribute is present
+ * exactly while the element is in the top layer; removing it hides the popover.
+ */
+export function setTopLayer(element: HTMLElement, isMoved: boolean) {
+    if (isMoved === element.hasAttribute("popover")) return;
+
+    if (isMoved) {
+        element.setAttribute("popover", "manual");
+        element.showPopover();
+    } else {
+        element.removeAttribute("popover");
+    }
 }
 
 /**

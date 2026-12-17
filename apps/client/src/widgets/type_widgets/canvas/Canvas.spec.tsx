@@ -218,6 +218,53 @@ describe("CanvasEditor", () => {
         await mount({ isReadOnly: true });
         expect(getFactor()).toBe(1);
     });
+
+    describe("pickers", () => {
+        let showPopover: ReturnType<typeof vi.fn>;
+
+        beforeEach(() => {
+            // happy-dom has no Popover API.
+            showPopover = vi.fn();
+            Object.defineProperty(HTMLElement.prototype, "showPopover", {
+                value: showPopover,
+                configurable: true
+            });
+        });
+
+        afterEach(() => {
+            Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+        });
+
+        /** Mounts the editor, then opens a picker as Radix does, once Excalidraw has rendered. */
+        async function openPicker(props: Partial<CanvasEditorProps>) {
+            await mount(props);
+            await mount({
+                ...props,
+                children: <div className="picker" data-radix-popper-content-wrapper="" />
+            });
+            await act(async () => await Promise.resolve());
+            const picker = container.querySelector<HTMLElement>(".picker");
+            expect(picker).not.toBeNull();
+            return picker;
+        }
+
+        it("raises them into the top layer above the panes beside a canvas note (#13037)", async () => {
+            const picker = await openPicker({});
+            expect(picker?.getAttribute("popover")).toBe("manual");
+            expect(showPopover.mock.contexts).toEqual([ picker ]);
+
+            // A picker already raised stays as it is.
+            await mount({ children: <div className="picker" data-radix-popper-content-wrapper="" /> });
+            await act(async () => await Promise.resolve());
+            expect(showPopover).toHaveBeenCalledTimes(1);
+        });
+
+        it("leaves them to the drawing in a text note, which places them with its panel", async () => {
+            const picker = await openPicker({ isEmbedded: true });
+            expect(picker?.hasAttribute("popover")).toBe(false);
+            expect(showPopover).not.toHaveBeenCalled();
+        });
+    });
 });
 
 describe("getExcalidrawAssetPath", () => {

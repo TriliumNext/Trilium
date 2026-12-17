@@ -184,18 +184,6 @@
     color: inherit;
 }
 
-/* The pickers of the properties panel or sheet, in the top layer above it. Resets the user agent
-   style of a popover below the position that Radix sets inline. */
-:where(.canvas-drawing-editor [data-radix-popper-content-wrapper][popover]) {
-    inset: auto;
-    margin: 0;
-    border: none;
-    padding: 0;
-    overflow: visible;
-    background: none;
-    color: inherit;
-}
-
 /* Excalidraw narrows its controls for a docked library, which is beside the drawing instead. */
 .canvas-drawing-editor:has(.default-sidebar[data-side-panel]) .layer-ui__wrapper {
     width: 100% !important;
