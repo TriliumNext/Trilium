@@ -10,7 +10,7 @@ import appContext from "../../../components/app_context.js";
 import froca from "../../../services/froca.js";
 import { t } from "../../../services/i18n.js";
 import { goToLinkExt } from "../../../services/link.js";
-import { isCtrlKey } from "../../../services/utils.js";
+import { escapeHtml, isCtrlKey } from "../../../services/utils.js";
 import { readTimeValue } from "../../../utils/date_text.js";
 import { formatTimeText } from "../../../utils/formatters.js";
 import { safeUrlHref } from "../../../utils/url.js";
@@ -77,12 +77,12 @@ const labelTypeMappings: Record<ColumnType, Partial<ColumnDefinition>> = {
         editor: dateTimeEditor("date"),
         cssClass: NUMERIC_CELL_CLASS,
         // Values are stored as ISO ("YYYY-MM-DD"), which Tabulator would otherwise render as-is.
-        formatter: (cell) => formatLabelDate(cell.getValue(), false)
+        formatter: textFormatter((value) => formatLabelDate(value, false))
     },
     datetime: {
         editor: dateTimeEditor("datetime"),
         cssClass: NUMERIC_CELL_CLASS,
-        formatter: (cell) => formatLabelDate(cell.getValue(), true)
+        formatter: textFormatter((value) => formatLabelDate(value, true))
     },
     number: {
         editor: "number",
@@ -95,7 +95,7 @@ const labelTypeMappings: Record<ColumnType, Partial<ColumnDefinition>> = {
         editor: dateTimeEditor("time"),
         cssClass: NUMERIC_CELL_CLASS,
         // Written as the editor's field writes it, in the formatting locale.
-        formatter: (cell) => formatLabelTime(cell.getValue())
+        formatter: textFormatter(formatLabelTime)
     },
     url: {
         formatter: "link",
@@ -135,6 +135,14 @@ const labelTypeMappings: Record<ColumnType, Partial<ColumnDefinition>> = {
             relationTitle(aRow, column).localeCompare(relationTitle(bRow, column))
     }
 };
+
+/**
+ * A formatter that shows the text of `format` escaped, as Tabulator's `plaintext` formatter does:
+ * Tabulator writes the string of a formatter into the cell as HTML.
+ */
+function textFormatter(format: (value: unknown) => string) {
+    return (cell: CellComponent) => escapeHtml(format(cell.getValue()));
+}
 
 /** A stored time as `TimeInput` writes it, or the stored text when it is not a time. */
 function formatLabelTime(value: unknown) {
@@ -381,18 +389,18 @@ function wrapEditor(Component: (opts: EditorOpts) => JSX.Element): ((
         const container = new DocumentFragment();
         const elWithParams = <Component cell={cell} success={success} cancel={cancel} editorParams={editorParams} />;
         const editor = renderReactWidgetAtElement(null, elWithParams, container).children()[0];
-        onRendered(() => disposeOnRemoval(editor, container));
+        onRendered(() => disposeOnRemoval(editor, container, cell.getElement()));
         return editor;
     };
 }
 
 /**
- * Unmounts the tree of `editor` once Tabulator takes it out of its cell, which it does at the end
- * of an edit without unmounting it, so that an open dropdown of the editor closes too.
+ * Unmounts the tree of `editor` once Tabulator takes it out of `cellElement`, which it does at the
+ * end of an edit without unmounting it, so that an open dropdown of the editor closes too.
  */
-function disposeOnRemoval(editor: HTMLElement, container: DocumentFragment) {
-    const cellElement = editor.parentElement;
-    if (!cellElement) return;
+function disposeOnRemoval(
+    editor: HTMLElement, container: DocumentFragment, cellElement: HTMLElement
+) {
     const observer = new MutationObserver(() => {
         if (editor.parentElement === cellElement) return;
         observer.disconnect();
@@ -535,6 +543,7 @@ function DateTimeEditor({ cell, success, cancel, type }: EditorOpts & { type: Da
 
     useLayoutEffect(() => {
         const editor = containerRef.current;
+        /* v8 ignore next -- @preserve: the ref is attached by the time this layout effect runs */
         if (!editor) return;
         // Runs after the `focusout` of the field, which commits a changed value.
         const onFocusOut = (e: FocusEvent) => {

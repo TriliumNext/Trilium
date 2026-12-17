@@ -56,7 +56,6 @@
         cursor: pointer;
     }
 
-    /* The wrapper of the note search or of a date or time field takes the room of its field. */
     & .input-group,
     & .picker-input {
         flex: 1;
@@ -68,7 +67,6 @@
     }
 }
 
-/* The value of a creation row while its name is typed. */
 @container (width < 3em) {
     .attribute-list-panel .attribute-editor-overlay .picker-input-frame > input.form-control {
         padding-inline: 0;

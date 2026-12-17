@@ -645,6 +645,24 @@ describe("DateInput, dropdown", () => {
         expect(end.onChange).not.toHaveBeenCalled();
         end.press("F4");
 
+        // The start of a range: the field and its calendar take no day after the end.
+        const begin = renderField({
+            value: "2026-12-17", hasDropdown: true, mode: "rangeStart", endDate: "2026-12-20"
+        });
+        await begin.open();
+        expect(rangeMarks()).toEqual({
+            start: [ "2026-12-17" ], inRange: [ "2026-12-18", "2026-12-19" ], end: [ "2026-12-20" ]
+        });
+        expect(markedDay()).toBe("2026-12-17");
+        expect(dayAt("2026-12-21")?.getAttribute("aria-disabled")).toBe("true");
+        begin.type("12/15/2026");
+        expect(rangeMarks().start).toEqual([ "2026-12-15" ]);
+        begin.type("12/21/2026");
+        expect(begin.commit()).toEqual({ isValid: false });
+        expect(begin.message()).toBe("date_input.after_max 12/20/2026");
+        expect(begin.onChange).not.toHaveBeenCalled();
+        begin.press("F4");
+
         // Without a draft, the calendar opens on the other end, also one before today.
         const empty = renderField({
             value: null, hasDropdown: true, mode: "rangeEnd", startDate: "2026-03-05"

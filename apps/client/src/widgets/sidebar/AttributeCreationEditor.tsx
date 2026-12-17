@@ -167,7 +167,7 @@ export default function AttributeCreationEditor({ note, attribute, onCommit, onR
                 ) : typed && isDateTimeType(typed.labelType) ? (
                     <DateTimeField
                         labelType={typed.labelType}
-                        initialValue={attribute.value ?? ""}
+                        initialValue={attribute.value}
                         onChange={(value) => {
                             attribute.value = value;
                         }}

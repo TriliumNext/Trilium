@@ -901,6 +901,13 @@ describe("AttributeList", () => {
             expect(container.querySelector(".attribute-value-editor .picker-input-message"))
                 .not.toBeNull();
             expect(put).toHaveBeenCalledTimes(3);
+
+            // An emptied field leaves the label without a value.
+            await typeInto(field, "");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(put).toHaveBeenCalledTimes(4);
+            expect(savedValue(3, "due")).toBe("");
         });
 
         it("keeps the editor open while its calendar is used, until a press outside", async () => {

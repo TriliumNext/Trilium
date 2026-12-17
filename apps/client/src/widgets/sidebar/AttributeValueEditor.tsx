@@ -127,7 +127,7 @@ function LabelField({ typed, attribute, onEdit, onCommit }: {
         return (
             <DateTimeField
                 labelType={typed.labelType}
-                initialValue={attribute.value ?? ""}
+                initialValue={attribute.value}
                 onChange={onEdit}
             />
         );
@@ -176,14 +176,14 @@ export function isDateTimeType(labelType: LabelType): labelType is DateTimeType 
  */
 export function DateTimeField({ labelType, initialValue, onChange }: {
     labelType: DateTimeType;
-    initialValue: string;
+    initialValue: string | undefined;
     onChange(value: string): void;
 }) {
-    const [ value, setValue ] = useState(initialValue);
+    const [ value, setValue ] = useState<string | null | undefined>(initialValue);
     const fieldProps = {
         value,
         onChange: (newValue: string | null) => {
-            setValue(newValue ?? "");
+            setValue(newValue);
             onChange(newValue ?? "");
         },
         // Escape goes on to the overlay, which closes and puts the value back, rather than first

@@ -261,5 +261,16 @@ describe("RecurrenceEditor's end date", () => {
         });
         expect(setLabel).toHaveBeenCalledWith(
             note.noteId, "recurrence", "RRULE:FREQ=DAILY;UNTIL=20260715T235959");
+
+        // An emptied date leaves the rule without an end until a date is picked.
+        await act(async () => {
+            if (!field) return;
+            field.value = "";
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "Enter", bubbles: true, cancelable: true
+            }));
+        });
+        expect(setLabel).toHaveBeenLastCalledWith(note.noteId, "recurrence", "RRULE:FREQ=DAILY");
     });
 });

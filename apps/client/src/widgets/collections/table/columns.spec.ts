@@ -548,7 +548,7 @@ describe("buildColumnDefinitions — date and time columns", () => {
         await act(async () => {
             let rendered = () => {};
             const element = editor(
-                { getValue: () => value } as CellComponent,
+                { getValue: () => value, getElement: () => cell } as unknown as CellComponent,
                 (callback) => {
                     rendered = callback;
                 },
@@ -567,7 +567,7 @@ describe("buildColumnDefinitions — date and time columns", () => {
         });
         const input = cell.querySelector("input");
         if (!input) throw new Error("expected a text field");
-        return { cell, input, ends, tableKeys };
+        return { table, cell, input, ends, tableKeys };
     }
 
     function type(input: HTMLInputElement, text: string) {
@@ -604,6 +604,25 @@ describe("buildColumnDefinitions — date and time columns", () => {
         const time = await editCell("time", "07:30");
         expect(time.input.closest(".time-input")).not.toBeNull();
         expect(textOf(time.input)).toBe("7:30 AM");
+
+        // A row without the label.
+        const empty = await editCell("date", undefined);
+        expect(empty.input.value).toBe("");
+    });
+
+    it("grows upwards over the rows above when the pane has no room below the cell", async () => {
+        const { table, cell } = await editCell("date", "2026-12-20");
+        const editor = cell.firstElementChild as HTMLElement;
+        expect(editor.classList).not.toContain("grows-upwards");
+
+        table.style.overflowY = "auto";
+        table.getBoundingClientRect = () => ({ top: 0, bottom: 140 }) as DOMRect;
+        cell.getBoundingClientRect = () => ({ top: 100, bottom: 130 }) as DOMRect;
+        Object.defineProperty(editor, "offsetHeight", { value: 60, configurable: true });
+        act(() => {
+            table.dispatchEvent(new Event("scroll"));
+        });
+        expect(editor.classList).toContain("grows-upwards");
     });
 
     it("reports a changed value once, and ends an edit without a change on Enter", async () => {
@@ -624,6 +643,15 @@ describe("buildColumnDefinitions — date and time columns", () => {
         press(input, "Escape");
         expect(ends).toEqual([ [ "cancel" ] ]);
         expect(tableKeys).toEqual([]);
+
+        // An Escape that ends the composition of a character is the input method's own.
+        const composing = await editCell("date", "2026-12-20");
+        act(() => {
+            composing.input.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "Escape", isComposing: true, bubbles: true, cancelable: true
+            }));
+        });
+        expect(composing.ends).toEqual([]);
     });
 
     it("keeps Up, Home and End from moving the edit or scrolling the table", async () => {
@@ -679,6 +707,10 @@ describe("buildColumnDefinitions — date and time columns", () => {
         act(() => day.focus());
         expect(ends).toEqual([]);
 
+        // A change in the cell that leaves the editor in it keeps the editor mounted.
+        await act(async () => cell.append(document.createElement("span")));
+        expect(cell.contains(input)).toBe(true);
+
         // Tabulator empties the cell at the end of an edit, and leaves the editor mounted.
         await act(async () => cell.replaceChildren());
 
@@ -695,6 +727,21 @@ describe("buildColumnDefinitions — date and time columns", () => {
         expect(shown("22:45:10")).toBe("10:45 PM");
         expect(shown("after lunch")).toBe("after lunch");
         expect(shown(undefined)).toBe("");
+    });
+
+    it("shows markup in a value of each type as text, which Tabulator writes as HTML", () => {
+        const value = "<img src=x onerror=alert(1)>";
+        const types = [ "date", "datetime", "time" ] as const;
+        const cells = types.map((type) => {
+            const formatter = columnOf(type)?.formatter;
+            if (typeof formatter !== "function") throw new Error("expected a formatter of its own");
+            const cell = document.createElement("div");
+            cell.innerHTML = String(
+                formatter({ getValue: () => value } as CellComponent, {}, () => {}));
+            return { type, images: cell.querySelectorAll("img").length, text: cell.textContent };
+        });
+
+        expect(cells).toEqual(types.map((type) => ({ type, images: 0, text: value })));
     });
 });
 

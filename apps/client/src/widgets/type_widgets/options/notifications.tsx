@@ -271,6 +271,7 @@ export function ReminderSettings() {
                     value={allDayTime}
                     isRequired
                     onChange={(time) => {
+                        /* v8 ignore next -- @preserve: `isRequired` reports no empty time */
                         if (time) void setAllDayTime(time);
                     }}
                 />
