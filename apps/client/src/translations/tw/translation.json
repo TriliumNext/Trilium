@@ -937,6 +937,29 @@
       "off_elsewhere_hint": "此提醒已被事件繼承的標籤（例如來自其行事曆的標籤）關閉。",
       "inherited_hint": "此時間是由事件繼承的標籤（例如來自其行事曆的標籤）所設定。",
       "several_hint": "此事件有多個提醒時間。若要變更，請編輯筆記的屬性。"
+    },
+    "select_month": "選擇一個月份",
+    "select_year": "選擇一年",
+    "years_previous": "較早的年份",
+    "years_next": "較晚的年份",
+    "months_short": {
+      "january": "1月",
+      "february": "2月",
+      "march": "3月",
+      "april": "4月",
+      "may": "5月",
+      "june": "6月",
+      "july": "7月",
+      "august": "8月",
+      "september": "9月",
+      "october": "10月",
+      "november": "11月",
+      "december": "12月"
+    },
+    "time_picker": {
+      "hour": "時",
+      "minute": "分",
+      "period": "上午或下午"
     }
   },
   "close_pane_button": {
