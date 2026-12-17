@@ -507,7 +507,7 @@ describe("DatePicker", () => {
     });
 
     describe("in a menu", () => {
-        function renderInMenu() {
+        function renderInMenu(props: Partial<DatePickerProps> = {}) {
             const onChange = vi.fn();
             const onClose = vi.fn();
             act(() => render(
@@ -515,7 +515,9 @@ describe("DatePicker", () => {
                     anchor={{ x: 0, y: 0 }}
                     items={[ {
                         kind: "custom",
-                        componentFn: () => <DatePicker value="2026-10-14" onChange={onChange} />
+                        componentFn: () => (
+                            <DatePicker value="2026-10-14" onChange={onChange} {...props} />
+                        )
                     } ]}
                     onClose={onClose}
                 />, host));
@@ -561,6 +563,38 @@ describe("DatePicker", () => {
             press("Enter");
             expect(onChange).toHaveBeenCalledWith("2026-10-14");
             expect(onClose).toHaveBeenCalled();
+        });
+
+        // With the time, a pick waits for Done, as in the dropdown of a field.
+        it("keeps the menu open on picks with the time, and closes it on Done or Cancel", () => {
+            const onTimeChange = vi.fn();
+            const onDone = vi.fn();
+            const onCancel = vi.fn();
+            const { onChange, onClose } = renderInMenu({
+                hasTime: true, time: "14:05", isTimeRequired: false, onTimeChange, onDone, onCancel
+            });
+
+            act(() => day("2026-11-03")?.click());
+            act(() => preset("date_picker.today")?.click());
+            act(() => timeRow("minutes", 30)?.click());
+            act(() => preset("calendar.dates.remove_time")?.click());
+            expect(onChange.mock.calls).toEqual([ [ "2026-11-03" ], [ "2026-10-21" ] ]);
+            expect(onTimeChange.mock.calls).toEqual([ [ "14:30" ], [ undefined ] ]);
+            expect(onClose).not.toHaveBeenCalled();
+
+            act(() => preset("common.cancel")?.click());
+            expect([ onCancel.mock.calls.length, onClose.mock.calls.length ]).toEqual([ 1, 1 ]);
+            act(() => preset("date_picker.done")?.click());
+            expect([ onDone.mock.calls.length, onClose.mock.calls.length ]).toEqual([ 1, 2 ]);
+
+            // The switch between the date and the time of a phone's sheet.
+            act(() => render(null, host));
+            document.body.classList.add("motion-disabled");
+            const apart = renderInMenu({ hasTime: true, isTimeSeparate: true, onDone });
+            act(() => segment(1)?.click());
+            act(() => segment(0)?.click());
+            expect(segments()).toHaveLength(2);
+            expect(apart.onClose).not.toHaveBeenCalled();
         });
     });
 });

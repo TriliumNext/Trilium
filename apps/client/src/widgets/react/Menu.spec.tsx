@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { MenuHeaderAction, MenuHeaderActions, MenuItem } from "../../menus/context_menu";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
-import { FormDropdownDivider, FormDropdownSubmenu, FormListHeader, FormListItem } from "./FormList";
+import {
+    FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem
+} from "./FormList";
 import Menu, { bottomUpOrder, MenuItemRows, type MenuProps, MenuTile } from "./Menu";
 import { isAimingAt, shouldDropStart } from "./menu_context";
 
@@ -556,6 +558,60 @@ describe("Menu with declared rows", () => {
         } finally {
             vi.restoreAllMocks();
         }
+    });
+});
+
+describe("Menu with a custom row", () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    afterEach(() => render(null, host));
+
+    /** Dispatches a key at the focused element, as a keypress would. */
+    const press = (name: string, init: KeyboardEventInit = {}) =>
+        (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", {
+            key: name, bubbles: true, cancelable: true, ...init
+        }));
+
+    it("moves the focus with Tab round the controls of a custom row", () => {
+        render((
+            <Menu anchor={{ x: 10, y: 10 }} onClose={() => {}}>
+                <FormListItem>Copy</FormListItem>
+                <FormListCustomItem>
+                    <div>
+                        <button type="button" className="first" tabIndex={0}>1</button>
+                        <button type="button" className="between" tabIndex={-1}>2</button>
+                        <button type="button" tabIndex={0} disabled>3</button>
+                        <div inert><button type="button" tabIndex={0}>4</button></div>
+                        <button type="button" className="middle" tabIndex={0}>5</button>
+                        <button type="button" className="hidden" tabIndex={0}>6</button>
+                        <button type="button" className="last" tabIndex={0}>7</button>
+                    </div>
+                </FormListCustomItem>
+            </Menu>
+        ), host);
+        const [ first, between, hidden ] = [ "first", "between", "hidden" ].map((name) => {
+            const found = document.querySelector<HTMLElement>(`.tn-menu .${name}`);
+            if (!found) throw new Error(`expected the ${name} control`);
+            return found;
+        });
+        // As a control in a hidden view, it takes no focus.
+        hidden.focus = () => {};
+        /** Presses Tab, with Shift for `back`, and names the control that has the focus then. */
+        const tab = (back = false) => {
+            press("Tab", { shiftKey: back });
+            return document.activeElement?.className;
+        };
+
+        first.focus();
+        expect([ tab(), tab(), tab(), tab(true), tab(true), tab(true) ])
+            .toEqual([ "middle", "last", "first", "last", "middle", "first" ]);
+        expect(press("Tab")).toBe(false);
+
+        // From a control without a tab stop, such as a day just clicked, Tab moves on from there.
+        between.focus();
+        expect(tab()).toBe("middle");
+        between.focus();
+        expect(tab(true)).toBe("first");
     });
 });
 

@@ -13,7 +13,7 @@ import { isMobile } from "../../services/utils";
 import { DropdownPanel, type DropdownCloseReason, type DropdownHandle } from "./Dropdown";
 import FormTextBox from "./FormTextBox";
 import { useUniqueName } from "./hooks/dom";
-import { isInsideOrOwned } from "./open_popups";
+import { getTabStops, isInsideOrOwned } from "./open_popups";
 
 /** The props that the host of a picker input sets, whatever the kind of the input. */
 export interface PickerFieldProps {
@@ -709,12 +709,4 @@ function getButtonAttributes(inputProps: PickerFieldProps["inputProps"]) {
         placeholder: _placeholder, ...attributes
     } = inputProps ?? {};
     return attributes as ButtonHTMLAttributes<HTMLButtonElement>;
-}
-
-/** The elements of `root` that Tab stops on, in order. */
-function getTabStops(root: HTMLElement) {
-    const candidates = root.querySelectorAll<HTMLElement>(
-        "a[href], button, input, select, textarea, [tabindex]");
-    return [ ...candidates ].filter((element) => element.tabIndex >= 0
-        && !element.matches(":disabled") && !element.closest("[inert]"));
 }

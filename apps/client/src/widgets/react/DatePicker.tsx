@@ -4,6 +4,7 @@ import "./DatePicker.css";
 import type { Dayjs } from "@triliumnext/commons";
 import { getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
 import clsx from "clsx";
+import type { TargetedMouseEvent } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
@@ -101,7 +102,8 @@ const DATE_FORMAT = "YYYY-MM-DD";
  * arrows keep the month shown while the focus stays in its six weeks, and do not move onto a
  * disabled day. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
  * `data-menu-keys`, and a click on a button or a day closes the menu, as a click on a custom
- * row's control does. A swipe sideways on a touch screen, and a turn of the wheel with
+ * row's control does. With `hasTime`, a pick waits for _Done_, so only _Done_ and _Cancel_ close
+ * the menu. A swipe sideways on a touch screen, and a turn of the wheel with
  * `enableScrollWheel`, move to the month before or after.
  */
 export default function DatePicker(props: DatePickerProps) {
@@ -328,6 +330,7 @@ export default function DatePicker(props: DatePickerProps) {
             className={clsx("calendar-dropdown-widget date-picker",
                 isTimeShown && !isTimeSeparate && "calendar-has-time")}
             onFocus={onFocus}
+            onClick={hasTime ? keepPickInside : undefined}
         >
             {isTimeSeparate && (
                 <SegmentedChoice<CalendarPart>
@@ -374,6 +377,19 @@ export default function DatePicker(props: DatePickerProps) {
             </PickerButtons>
         </div>
     );
+}
+
+/** The buttons that end a pick with the time. */
+const CLOSING_BUTTONS = new Set([ "done", "cancel" ]);
+
+/**
+ * Stops a click from reaching a menu around the picker, which closes on it, unless the click is on
+ * _Done_ or _Cancel_.
+ */
+function keepPickInside(e: TargetedMouseEvent<HTMLDivElement>) {
+    const target = e.target instanceof Element ? e.target : null;
+    const key = target?.closest<HTMLElement>("[data-picker-button]")?.dataset.pickerButton;
+    if (!key || !CLOSING_BUTTONS.has(key)) e.stopPropagation();
 }
 
 /** The time of the end that the mode picks, or the time of the `single` mode. */

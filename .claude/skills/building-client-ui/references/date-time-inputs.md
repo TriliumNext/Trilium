@@ -152,6 +152,8 @@ The presets read the `firstDayOfWeek` option for _Next week_. When no day is wit
 
 In a bottom sheet (`.mobile-bottom-menu`: the mobile form of `DateInput` on a phone, or a context menu on a phone), the picker fills the width of the sheet, with larger days.
 
+In a menu row (`FormListCustomItem`), a click on a day or a preset closes the menu. With `hasTime`, a pick waits for _Done_: the picker keeps every click but those of _Done_ and _Cancel_ from the menu. Tab moves between the days, the time columns and the buttons. The date & time entry of the attribute menu (`DateTimeMenuPicker` in `collections/attribute_menu.ts`) holds the picks in state and writes them on _Done_; its submenu carries `tn-picker-submenu`, which lifts the 300px cap of a desktop submenu so the time stays beside the days.
+
 ## `TimePicker` props
 
 | Prop | Type | Notes |
@@ -161,6 +163,8 @@ In a bottom sheet (`.mobile-bottom-menu`: the mobile form of `DateInput` on a ph
 | `onClear` / `onCancel` / `onDone` | `() => void` | add _Clear_, _Cancel_ and _Done_. |
 | `minTime` / `maxTime` | `string` | `HH:mm`. The times outside are disabled. |
 | `enableScrollWheel` | `boolean` | a notch of the wheel moves a column. Turn it on in a popup. |
+
+In a menu row, a move of a column leaves the menu open, and a button closes it. The time entry of the attribute menu (`TimeMenuPicker` in `collections/attribute_menu.ts`) holds the picked time in state and writes it on _Done_.
 
 ## A new kind of field
 
