@@ -35,6 +35,8 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `hasTime` | `boolean` | off by default. The text can have a time, the picker shows the time columns, and its picks wait for _Done_. Without it, a value with a time shows its date alone, and an edit commits the date alone. |
 | `isTimeRequired` | `boolean` | with `hasTime`, on by default: a date without a time fails. Off: the time is optional, and the picker shows _Add time_ or, with a time, the columns and _Remove time_. |
 | `minDate` / `maxDate` | `string` | either form of `value`. The calendar disables what is outside, and a commit outside fails. A limit without a time takes in its whole day; a limit with a time applies only to a value with a time. Without them, 1000-01-01 to 9999-12-31. |
+| `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | the end of a range that the field holds. In a range mode, the field and its calendar accept nothing past the other end, and the draft of the field stands in for its end of `startDate` and `endDate`. |
+| `startDate` / `endDate` | `string` | `YYYY-MM-DD`. The calendar marks the range in every mode. The `single` mode limits nothing by it, for a field whose new value moves the whole range, such as the start of a calendar event. |
 | `hasDropdown` | `boolean` | on by default. Off for a field that a calendar elsewhere edits (see "One calendar for several fields"). |
 | `isActive` | `boolean` | marks the field that the external calendar edits (`picker-input-active`). |
 | `onActivate` | `() => void` | the field took the focus, or on mobile was tapped. |
@@ -130,7 +132,7 @@ An editor that ends its edit when the focus leaves it, such as the overlay of th
 
 | Prop | Type | Notes |
 |---|---|---|
-| `value` | `string \| undefined` | required. The picked day, `YYYY-MM-DD`. A new value shows its month. |
+| `value` | `string \| undefined` | required. The picked day, `YYYY-MM-DD`. A new value shows its month. In a range mode, a picker without one opens on the other end. |
 | `onChange` | `(date: string) => void` | required. Receives the day of a click or a preset. |
 | `onClear` | `() => void` | adds _Clear_. |
 | `onDone` / `onCancel` | `() => void` | add _Done_ and _Cancel_. |
@@ -142,7 +144,7 @@ An editor that ends its edit when the focus leaves it, such as the overlay of th
 | `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a time. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
 | `minDate` / `maxDate` | `string` | either form of a `DateInput` value. Days, months, years, presets and, on the limit's day, times outside are disabled. |
 | `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | what a click picks. In a range mode, `value` and the time columns are the end that the mode picks. |
-| `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. |
+| `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. Every mode marks the range; only a range mode limits a click by it. |
 | `startTime` / `endTime` | `string` | the times of the ends, `HH:mm`. Without one, the end takes in its whole day. |
 
 The presets read the `firstDayOfWeek` option for _Next week_. When no day is within the limits, the presets give way to "No date is available."

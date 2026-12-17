@@ -9,6 +9,7 @@ import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
+import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
@@ -210,5 +211,55 @@ describe("RecurrenceEditor's skipped dates", () => {
             title: "Once", "#startDate": "2026-12-01", "#recurrenceException": "2026-12-01"
         }));
         expect(document.querySelector(".calendar-recurrence-skipped")).toBeNull();
+    });
+});
+
+describe("RecurrenceEditor's end date", () => {
+    let container: HTMLElement;
+    const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+
+    beforeEach(() => {
+        options.set("formattingLocale", "en");
+        container = document.createElement("div");
+        document.body.appendChild(container);
+        setLabel.mockClear();
+    });
+
+    afterEach(() => {
+        act(() => render(null, container));
+        container.remove();
+    });
+
+    it("shows the end of a rule in the date field, and writes the date it commits", async () => {
+        const note = buildNote({
+            title: "Standup", "#startDate": "2026-06-01",
+            "#recurrence": "RRULE:FREQ=DAILY;UNTIL=20260630T235959"
+        });
+        act(() => render(
+            <ParentComponent.Provider value={new Component()}>
+                <RecurrenceEditor note={note} />
+            </ParentComponent.Provider>,
+            container));
+        const toggle = container
+            .querySelector<HTMLButtonElement>(".calendar-recurrence-dropdown button");
+        act(() => {
+            toggle?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            toggle?.click();
+        });
+
+        const field = document
+            .querySelector<HTMLInputElement>(".calendar-recurrence-dropdown .date-input input");
+        expect(field?.value).toBe("06/30/2026");
+        const enter = new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true
+        });
+        await act(async () => {
+            if (!field) return;
+            field.value = "07/15/2026";
+            field.dispatchEvent(new Event("input", { bubbles: true }));
+            field.dispatchEvent(enter);
+        });
+        expect(setLabel).toHaveBeenCalledWith(
+            note.noteId, "recurrence", "RRULE:FREQ=DAILY;UNTIL=20260715T235959");
     });
 });

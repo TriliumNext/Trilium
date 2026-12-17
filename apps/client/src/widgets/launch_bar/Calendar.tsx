@@ -111,13 +111,13 @@ export interface CalendarArgs {
     /** `single` by default. */
     mode?: CalendarMode;
     /**
-     * The first day of the range. The `rangeEnd` mode disables the days, the months and the years
-     * before it.
+     * The first day of the range, which every mode marks. The `rangeEnd` mode disables the days,
+     * the months and the years before it.
      */
     startDate?: Dayjs | null;
     /**
-     * The last day of the range. The `rangeStart` mode disables the days, the months and the years
-     * after it.
+     * The last day of the range, which every mode marks. The `rangeStart` mode disables the days,
+     * the months and the years after it.
      */
     endDate?: Dayjs | null;
     /**
@@ -931,31 +931,16 @@ function CalendarDay({
 
 type ActiveDateArgs = Pick<CalendarArgs, "mode" | "activeDate" | "startDate" | "endDate">;
 
-/**
- * How `date` is marked. The limits disable days in every mode, and only the range modes mark a
- * range.
- */
+/** How `date` is marked. The limits disable days in every mode, and every mode marks a range. */
 function getDayState(date: Dayjs, args: ActiveDateArgs & Pick<DaysArgs, "limits">) {
-    const { mode, activeDate, startDate, endDate } = args;
-    const isDisabled = isOutsideLimits(date, "day", args.limits);
-    if (mode === "rangeStart" || mode === "rangeEnd") {
-        const isPickingStart = mode === "rangeStart";
-        return {
-            isActive: isSameDay(date, isPickingStart ? startDate : endDate),
-            isRangeStart: isSameDay(date, startDate),
-            isRangeEnd: isSameDay(date, endDate),
-            isInRange: !!startDate && !!endDate
-                && date.isAfter(startDate, "day") && date.isBefore(endDate, "day"),
-            isDisabled
-        };
-    }
-
+    const { startDate, endDate } = args;
     return {
-        isActive: isSameDay(date, activeDate),
-        isRangeStart: false,
-        isRangeEnd: false,
-        isInRange: false,
-        isDisabled
+        isActive: isSameDay(date, getActiveDate(args)),
+        isRangeStart: isSameDay(date, startDate),
+        isRangeEnd: isSameDay(date, endDate),
+        isInRange: !!startDate && !!endDate
+            && date.isAfter(startDate, "day") && date.isBefore(endDate, "day"),
+        isDisabled: isOutsideLimits(date, "day", args.limits)
     };
 }
 

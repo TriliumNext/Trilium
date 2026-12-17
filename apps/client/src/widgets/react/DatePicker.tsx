@@ -71,9 +71,12 @@ export interface DatePickerProps {
     maxDate?: string;
     /** What a click picks, as in `Calendar`: in a range mode, `value` is the end that it picks. */
     mode?: CalendarMode;
-    /** The first day of the range, as `YYYY-MM-DD`. */
+    /**
+     * The first day of the range, as `YYYY-MM-DD`. Every mode marks the range, and only a range
+     * mode limits a click by it.
+     */
     startDate?: string;
-    /** The last day of the range, as `YYYY-MM-DD`. */
+    /** The last day of the range, as `startDate`. */
     endDate?: string;
     /** The time of the start of the range, as `HH:mm`. Without it, the start takes in its day. */
     startTime?: string;
@@ -85,7 +88,8 @@ const DATE_FORMAT = "YYYY-MM-DD";
 
 /**
  * A date picker: a month grid, opening on the month of {@link DatePickerProps.value} with that day
- * marked, above buttons for today, tomorrow and the first day of next week. The label above the
+ * marked, or in a range mode without a value on the month of the other end, above buttons for
+ * today, tomorrow and the first day of next week. The label above the
  * grid switches to the months of the year, then to the years, to reach a distant month quickly.
  * A new `value` shows its month again. Days, months, years and buttons outside the limits are
  * disabled, and the picker opens on the day within them nearest to the value or to today.
@@ -125,7 +129,7 @@ export default function DatePicker(props: DatePickerProps) {
 
     // The month, the focused day and the view follow a new value or new limits.
     const resetKey = `${value}|${valueLimits.min}|${valueLimits.max}`;
-    const opening = getOpening(activeDate, today, limits);
+    const opening = getOpening(activeDate ?? getOtherEnd(mode, startDate, endDate), today, limits);
     /** The month shown, which can differ from the month of a day in its grid that has the focus. */
     const [ month, setMonth ] = useShownValue(opening.month, resetKey);
     const [ focusDate, setFocusDate ] = useShownValue(opening.focusDate, resetKey);
@@ -380,15 +384,24 @@ function getPickedTime({ mode, time, startTime, endTime }: DatePickerProps) {
 }
 
 /**
- * The month and the focused day the picker opens on: the day of the value, or else the first day
- * of this month. A value or a today outside the limits moves to the nearest day within them.
+ * The month and the focused day the picker opens on: `shownDate`, or else the first day of this
+ * month. A day or a today outside the limits moves to the nearest day within them.
  */
-function getOpening(activeDate: Dayjs | null, today: Dayjs, limits: DateLimits) {
-    const day = activeDate ?? today;
+function getOpening(shownDate: Dayjs | null, today: Dayjs, limits: DateLimits) {
+    const day = shownDate ?? today;
     const inside = clampDay(day, limits);
     const month = inside.startOf("month");
-    if (activeDate || !inside.isSame(day, "day")) return { month, focusDate: inside };
+    if (shownDate || !inside.isSame(day, "day")) return { month, focusDate: inside };
     return { month, focusDate: clampDay(month, limits) };
+}
+
+/** The end of the range that `mode` does not pick, or `null` in the `single` mode. */
+function getOtherEnd(
+    mode: CalendarMode | undefined, startDate: Dayjs | null, endDate: Dayjs | null
+) {
+    if (mode === "rangeStart") return endDate;
+    if (mode === "rangeEnd") return startDate;
+    return null;
 }
 
 /** `day`, or the nearest day within `limits`. */

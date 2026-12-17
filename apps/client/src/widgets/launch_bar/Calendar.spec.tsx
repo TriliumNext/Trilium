@@ -171,7 +171,7 @@ describe("MonthCalendar", () => {
             expect(marks("2026-10-21")).toEqual([]);
         });
 
-        it("marks no range until both ends are set, and none in the single mode", () => {
+        it("marks no inside until both ends are set; the single mode limits nothing", () => {
             vi.spyOn(server, "get").mockResolvedValue({} as never);
 
             renderCalendar({ month: "2026-10", mode: "rangeStart", startDate: "2026-10-14" });
@@ -190,9 +190,10 @@ describe("MonthCalendar", () => {
                 activeDate: "2026-10-05"
             });
             expect(marks("2026-10-05")).toEqual([ "active" ]);
-            expect(host.querySelectorAll(
-                ".calendar-date-range-start, .calendar-date-range-end, .calendar-date-in-range, "
-                + ".calendar-date-disabled")).toHaveLength(0);
+            expect(marks("2026-10-14")).toEqual([ "range-start" ]);
+            expect(marks("2026-10-17")).toEqual([ "in-range" ]);
+            expect(marks("2026-10-20")).toEqual([ "range-end" ]);
+            expect(host.querySelectorAll(".calendar-date-disabled")).toHaveLength(0);
         });
     });
 

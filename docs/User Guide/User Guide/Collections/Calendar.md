@@ -30,7 +30,7 @@ At this point, the event hasn't been created yet to protect against accidental c
 
 The <span class="tn-icon bx bx-detail"></span> template field below the date and time shows the note type or template the event's note is made from. To make the event from another one, press the field and select it from the list; the calendar remembers the choice for the next event. Select _More templates…_ to change which templates are listed (see [Event templates](#event-templates)). The date and time entered for the event replace any dates and times the template carries.
 
-To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts; setting the end time before the start time moves the end date to the next day.
+To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts. The end can't be set before the start: the calendar that opens from the end date doesn't offer the days before the start date, and on the day of the start, an end time earlier than the start time is not accepted. To make an event end on the next day, set the end date first.
 
 To be reminded of the event, use the <span class="tn-icon bx bx-alarm"></span> reminder row below the time, the same way as in the popup of an existing event (see [Reminders](#reminders)). The row shows the reminder that the calendar or the template gives the event, if any.
 
@@ -60,7 +60,7 @@ When an event is clicked, a popup will show near the event which contains the fo
     *   Color picker to change the color of the event.
     *   Button to remove the event from the calendar, which can optionally delete its corresponding note.
 *   Calendar-specific features:
-    *   The start date and, for an event spanning several days, the end date.
+    *   The start date and, for an event spanning several days, the end date. The calendar that opens from either date highlights the days of the event.
     *   The start and end time with the duration to the right of them, and a <span class="tn-icon bx bx-x"></span> button that removes the time, making the event all-day. An all-day event shows an _Add time_ button instead.
     *   A full recurrence editor, opened from the dropdown below the time, to have the same event show up weekly, monthly, etc.
 *   The <a class="reference-link" href="../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Promoted Attributes</a> of the marker, if any.

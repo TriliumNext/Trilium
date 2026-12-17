@@ -626,6 +626,46 @@ describe("DateInput, dropdown", () => {
         await vi.waitFor(() => expect(focusedDay()).toBe("2026-12-20"));
     });
 
+    it("marks a range, its draft standing in for the end that a range mode holds", async () => {
+        // The end of a range: the field and its calendar take no day before the start.
+        const end = renderField({
+            value: "2026-12-20", hasDropdown: true, mode: "rangeEnd", startDate: "2026-12-17"
+        });
+        await end.open();
+        expect(rangeMarks()).toEqual({
+            start: [ "2026-12-17" ], inRange: [ "2026-12-18", "2026-12-19" ], end: [ "2026-12-20" ]
+        });
+        expect(markedDay()).toBe("2026-12-20");
+        expect(dayAt("2026-12-16")?.getAttribute("aria-disabled")).toBe("true");
+        end.type("12/22/2026");
+        expect(rangeMarks().end).toEqual([ "2026-12-22" ]);
+        end.type("12/16/2026");
+        expect(end.commit()).toEqual({ isValid: false });
+        expect(end.message()).toBe("date_input.before_min 12/17/2026");
+        expect(end.onChange).not.toHaveBeenCalled();
+        end.press("F4");
+
+        // Without a draft, the calendar opens on the other end, also one before today.
+        const empty = renderField({
+            value: null, hasDropdown: true, mode: "rangeEnd", startDate: "2026-03-05"
+        });
+        await empty.open();
+        expect(rangeMarks().start).toEqual([ "2026-03-05" ]);
+        expect(markedDay()).toBeUndefined();
+        empty.press("F4");
+
+        // The single mode marks the range and limits nothing.
+        const start = renderField({
+            value: "2026-12-17", hasDropdown: true, startDate: "2026-12-17", endDate: "2026-12-19"
+        });
+        await start.open();
+        expect(rangeMarks()).toEqual({
+            start: [ "2026-12-17" ], inRange: [ "2026-12-18" ], end: [ "2026-12-19" ]
+        });
+        expect(markedDay()).toBe("2026-12-17");
+        expect(dayAt("2026-12-20")?.hasAttribute("aria-disabled")).toBe(false);
+    });
+
     it("marks the day of the text, and moves the calendar without changing the text", async () => {
         const field = renderField({ value: "2026-12-17", hasDropdown: true });
         await field.open();
@@ -1013,6 +1053,18 @@ function focusedDay() {
 function markedDay() {
     return dialog()?.querySelector("[data-calendar-date][aria-pressed='true']")
         ?.getAttribute("data-calendar-date");
+}
+
+/** The days of the open dialog that mark the start, the inside and the end of a range. */
+function rangeMarks() {
+    const days = (className: string) => [ ...dialog()?.querySelectorAll(`.${className}`) ?? [] ]
+        .filter((day) => !day.closest("[inert]"))
+        .map((day) => day.getAttribute("data-calendar-date"));
+    return {
+        start: days("calendar-date-range-start"),
+        inRange: days("calendar-date-in-range"),
+        end: days("calendar-date-range-end")
+    };
 }
 
 /** The segments that switch between the calendar and the time, the pressed one with a `*`. */
