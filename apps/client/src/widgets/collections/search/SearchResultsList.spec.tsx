@@ -281,7 +281,7 @@ describe("SearchResultsList", () => {
 
 /** Mirrors the collection pipeline, which supplies the ids and refreshes them on `searchRefreshed`. */
 function Harness({ note, ntxId }: { note: FNote; ntxId: string }) {
-    const noteIds = useNoteIds(note, "searchPreview", ntxId);
+    const { noteIds } = useNoteIds(note, "searchPreview", ntxId);
     return <SearchResultsList note={note} noteIds={noteIds} ntxId={ntxId} />;
 }
 
