@@ -1,10 +1,11 @@
-import { Autoformat, AutoLink, BlockQuote, BlockToolbar, Bold, CKFinderUploadAdapter, Clipboard, Code, CodeBlock, Enter, Font, FontBackgroundColor, FontColor, GeneralHtmlSupport, Heading, HeadingButtonsUI, HorizontalLine, Image, ImageCaption, ImageInline, ImageResize, ImageStyle, ImageToolbar, ImageUpload, Alignment, Indent, IndentBlock, Italic, Link, List, ListProperties, MentionEditing, PageBreak, Paragraph, ParagraphButtonUI, PasteFromOffice, PictureEditing, RemoveFormat, SelectAll, ShiftEnter, SpecialCharacters, SpecialCharactersEssentials, Strikethrough, Style, Subscript, Superscript, Table, TableCaption, TableCellProperties, TableColumnResize, TableProperties, TableSelection, TableToolbar, TextPartLanguage, TextTransformation, TodoList, Typing, Underline, Undo, Bookmark, EmojiPicker, FindAndReplaceEditing } from "ckeditor5";
+import { Autoformat, BlockQuote, BlockToolbar, Bold, CKFinderUploadAdapter, Clipboard, Code, CodeBlock, Enter, Font, FontBackgroundColor, FontColor, GeneralHtmlSupport, Heading, HeadingButtonsUI, HorizontalLine, Image, ImageCaption, ImageInline, ImageResize, ImageStyle, ImageToolbar, ImageUpload, Alignment, Indent, IndentBlock, Italic, LinkEditing, LinkUI, List, ListProperties, MentionEditing, PageBreak, Paragraph, ParagraphButtonUI, PasteFromOffice, PictureEditing, RemoveFormat, SelectAll, ShiftEnter, SpecialCharacters, SpecialCharactersEssentials, Strikethrough, Style, Subscript, Superscript, Table, TableCaption, TableCellProperties, TableColumnResize, TableProperties, TableSelection, TableToolbar, TextPartLanguage, TextTransformation, TodoList, Typing, Underline, Undo, Bookmark, EmojiPicker, FindAndReplaceEditing } from "ckeditor5";
 // Nothing here comes from `ckeditor5-premium-features` any more: every premium plugin Trilium
 // once loaded has an in-tree GPL replacement — `SlashCommand` -> `TriliumSlashCommands`,
 // `FormatPainter` -> `TriliumFormatPainter`, `Template` -> `TriliumSnippets`. See each plugin's
 // doc comment for the details.
 import type { Plugin } from "ckeditor5";
 import AdaptiveColors from "./plugins/adaptive_colors.js";
+import AutoLink from "./plugins/autolink/autolink.js";
 import ChildNotePlugin from "./plugins/child_note.js";
 import ClipboardPasteTarget from "./plugins/clipboard_paste_target.js";
 import CutToNotePlugin from "./plugins/cuttonote.js";
@@ -253,7 +254,8 @@ export const CHAT_INPUT_PLUGINS: typeof Plugin[] = [
     BlockQuote,
     CodeBlock,
     List,
-    Link,
+    LinkEditing,
+    LinkUI,
     AutoLink
 ];
 
@@ -361,7 +363,8 @@ export const COMMON_PLUGINS: typeof Plugin[] = [
 	ImageUpload,
 	ImageResize,
 	ImageInline,
-	Link,
+	LinkEditing,
+	LinkUI,
 	AutoLink,
 	List,
 	ListProperties,
