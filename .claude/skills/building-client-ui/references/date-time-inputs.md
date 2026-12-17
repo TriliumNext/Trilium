@@ -120,13 +120,14 @@ A date range, or any form where one calendar edits several fields, renders the f
 
 ## A field in an editor that closes when it is left
 
-An editor that ends its edit when the focus leaves it, such as the overlay of the Attributes pane (`AttributeEditorOverlay.tsx`, with `DateTimeField` in `AttributeValueEditor.tsx`), follows more rules, as the dropdown of the field is portaled to `<body>`:
+An editor that ends its edit when the focus leaves it, such as the overlay of the Attributes pane (`AttributeEditorOverlay.tsx`, with `DateTimeField` in `AttributeValueEditor.tsx`) and the editor of a date or time cell in a table collection (`DateTimeEditor` in `collections/table/columns.tsx`), follows more rules, as the dropdown of the field is portaled to `<body>`:
 
 - **The dropdown is inside the editor.** Test the `relatedTarget` of a `focusout` with `isInsideOrOwned()`. It also counts a press on a part of the dropdown that takes no focus, which moves the focus to `<body>`.
 - **A press outside ends the edit, also with the focus outside the editor**, as after such a press. Listen for `pointerdown` on the document in the capture phase: the dropdown listens on the window, so it closes and commits the field first.
 - **Remove the listeners in the cleanup of a layout effect.** Chromium fires `focusout` when it removes the field that has the focus, which would end the edit a second time.
 - **Escape** first ends the edit of the field. An editor that closes at once on Escape calls `preventDefault()` on it in `inputProps.onKeyDown`, and the key goes on to the editor.
-- **The field reports only a commit.** An editor that writes the value into its row without a render keeps the value in state as well, to give it back as `value`.
+- **The field reports only a commit.** An editor that writes the value into its row without a render keeps the value in state as well, to give it back as `value`. An editor that ends on every commit, as a table cell does, ends an edit without a change itself: Enter reaches the editor after a commit that passes, and its own `focusout` listener runs after the field's.
+- **An editor that its host removes without unmounting it** unmounts its tree when it leaves the page, or an open dropdown stays on it. Tabulator removes a cell editor's element at the end of an edit and when it cancels one; `wrapEditor()` in `columns.tsx` unmounts every cell editor then.
 
 ## `DatePicker` props
 
