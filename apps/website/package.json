@@ -12,7 +12,7 @@
 		"i18next": "27.2.12",
 		"preact": "11.3.0",
 		"preact-iso": "2.12.2",
-		"preact-render-to-string": "6.8.3",
+		"preact-render-to-string": "6.8.4",
 		"react-i18next": "18.0.3"
 	},
 	"devDependencies": {
