@@ -8,7 +8,7 @@ import type { MenuHeaderAction, MenuHeaderActions, MenuItem } from "../../menus/
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import { FormDropdownDivider, FormDropdownSubmenu, FormListHeader, FormListItem } from "./FormList";
 import Menu, { bottomUpOrder, MenuItemRows, type MenuProps, MenuTile } from "./Menu";
-import { shouldDropStart } from "./menu_context";
+import { isAimingAt, shouldDropStart } from "./menu_context";
 
 vi.mock("../../services/keyboard_actions", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../services/keyboard_actions")>();
@@ -46,6 +46,35 @@ describe("shouldDropStart", () => {
     it("treats the left as the end in a right-to-left layout", () => {
         expect(shouldDropStart(at(750), 1000, true, false)).toBe(false);
         expect(shouldDropStart(at(50), 1000, true, false)).toBe(true);
+    });
+});
+
+describe("isAimingAt", () => {
+    /** A layer from x 200 to 400 and y 100 to 300. */
+    const layer = {
+        getBoundingClientRect: () => DOMRect.fromRect({ x: 200, y: 100, width: 200, height: 200 })
+    };
+    const trail = (...points: [number, number][]) => points.map(([ x, y ]) => ({ x, y }));
+
+    it("aims at a layer the pointer moves towards, diagonally included", () => {
+        expect(isAimingAt(trail([ 100, 150 ], [ 110, 150 ]), layer)).toBe(true);
+        expect(isAimingAt(trail([ 100, 50 ], [ 110, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 105, 60 ], [ 110, 70 ]), layer)).toBe(true);
+        // Within the tolerance above the layer's top corner.
+        expect(isAimingAt(trail([ 100, 50 ], [ 150, 70 ]), layer)).toBe(true);
+    });
+
+    it("aims nowhere when the pointer moves away, along the rows, or rests", () => {
+        expect(isAimingAt(trail([ 110, 50 ], [ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 100, 20 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ], [ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt(trail([ 100, 50 ]), layer)).toBe(false);
+        expect(isAimingAt([], layer)).toBe(false);
+    });
+
+    it("aims at a layer that opened towards the start, and not from over the layer", () => {
+        expect(isAimingAt(trail([ 500, 200 ], [ 490, 210 ]), layer)).toBe(true);
+        expect(isAimingAt(trail([ 300, 200 ], [ 310, 200 ]), layer)).toBe(false);
     });
 });
 
@@ -286,8 +315,16 @@ describe("Menu with declared rows", () => {
         expect(activeTitle(menu)).toBe("Copy");
     });
 
-    it("keeps a submenu in view open for 750ms once the pointer moves onto another row", async () => {
+    it("keeps a submenu open while the pointer heads for it across other rows", async () => {
         vi.useFakeTimers();
+        // happy-dom lays nothing out: every layer stands from x 200 to 400 and y 0 to 200.
+        const originalRect = HTMLElement.prototype.getBoundingClientRect;
+        const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+            .mockImplementation(function (this: HTMLElement) {
+                return this.matches(".dropdown-submenu > .dropdown-menu")
+                    ? DOMRect.fromRect({ x: 200, y: 0, width: 200, height: 200 })
+                    : originalRect.call(this);
+            });
         try {
             render((
                 <Menu anchor={{ x: 10, y: 10 }} onClose={vi.fn()}>
@@ -310,6 +347,15 @@ describe("Menu with declared rows", () => {
             const wait = (ms: number) => act(async () => {
                 await vi.advanceTimersByTimeAsync(ms);
             });
+            const move = (x: number, y: number) => act(() => {
+                document.dispatchEvent(new PointerEvent("pointermove", { clientX: x, clientY: y }));
+            });
+            /** Moves the pointer three times towards the layers, which replaces its whole trail. */
+            const aim = () => {
+                move(100, 10);
+                move(103, 13);
+                move(106, 16);
+            };
 
             // happy-dom runs no animation, so a submenu the pointer opened never leaves the
             // stylesheet's opening delay: unseen, it closes at once.
@@ -319,42 +365,63 @@ describe("Menu with declared rows", () => {
             expect(layers(menu)).toEqual([]);
 
             // Opened by a press, it shows at once, and stays while the pointer crosses a row on its
-            // way into the layer.
+            // way into the layer, a row with a submenu of its own included.
             act(() => press(rowTitled("Advanced")));
+            move(100, 10);
+            move(105, 15);
             enter(rowTitled("Copy"));
-            await wait(749);
+            await wait(299);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             expect(activeTitle(menu)).toBe("Copy");
+            move(110, 20);
+            enter(rowTitled("Export"));
+            await wait(299);
+            expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             enter(layer());
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
 
-            // The delay runs from the first row the pointer moves onto; the row it rests on then
-            // opens its own submenu, at once, as it replaces one in view.
+            // Once the pointer stops, the last row it crossed decides, 300ms later.
+            aim();
             enter(rowTitled("Copy"));
-            await wait(400);
             enter(rowTitled("Export"));
-            await wait(349);
+            await wait(299);
             expect(layers(menu)).toEqual([ [ "Reload" ] ]);
             await wait(1);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
             expect(layer()?.classList).toContain("tn-menu-immediate");
 
+            // Moving any other way, it changes at once.
+            aim();
+            enter(rowTitled("Copy"));
+            expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            move(90, 30);
+            expect(layers(menu)).toEqual([]);
+            act(() => press(rowTitled("Export")));
+            move(100, 50);
+            enter(rowTitled("Advanced"));
+            expect(layers(menu)).toEqual([ [ "Reload" ] ]);
+            act(() => press(rowTitled("Export")));
+
             // Back on the submenu's row, off the menu, or with a key, the submenu stays.
+            aim();
             enter(rowTitled("Copy"));
             enter(rowTitled("Export"));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            aim();
             enter(rowTitled("Copy"));
             act(() => void menu.dispatchEvent(new PointerEvent("pointerleave")));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
+            aim();
             enter(rowTitled("Copy"));
             act(() => void key(menu, "ArrowDown"));
-            await wait(750);
+            await wait(1000);
             expect(layers(menu)).toEqual([ [ "As PDF" ] ]);
             expect(activeTitle(menu)).toBe("Export");
         } finally {
+            rect.mockRestore();
             vi.useRealTimers();
         }
     });
