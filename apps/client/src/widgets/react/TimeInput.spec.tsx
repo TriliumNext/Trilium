@@ -97,6 +97,10 @@ describe("TimeInput, text", () => {
             .toBe(`date_input.format_description ${format} 2:30 PM`);
     });
 
+    it("puts the id on the text field, for a label", () => {
+        expect(renderField({ value: null, id: "alarm" }).input.id).toBe("alarm");
+    });
+
     it("commits, checks, cancels and focuses through the handle", () => {
         const field = renderField({ value: "14:30" });
         field.type("16:00");
@@ -271,7 +275,7 @@ describe("TimeInput, mobile", () => {
     });
 
     it("shows a button with the name and the text of the field", () => {
-        const field = renderField({ value: "14:30", inputProps: { id: "start" } });
+        const field = renderField({ value: "14:30", id: "start" });
         expect(field.root().querySelector("input")).toBeNull();
         expect(field.root().querySelector("button")?.id).toBe("start");
         expect(field.buttonText()).toBe("2:30 PM");

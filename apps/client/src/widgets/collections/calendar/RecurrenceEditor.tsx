@@ -15,8 +15,8 @@ import attributes from "../../../services/attributes";
 import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
 import { formatDateTime } from "../../../utils/formatters";
-import LabelValueInput from "../../attribute_widgets/label_value_input";
 import Chip from "../../react/Chip";
+import DateInput from "../../react/DateInput";
 import { DropdownPanel } from "../../react/Dropdown";
 import FormCheckbox from "../../react/FormCheckbox";
 import FormSelect from "../../react/FormSelect";
@@ -320,11 +320,10 @@ function EndsField({ ends, onChange }: {
                 />
 
                 {ends.type === "until" && (
-                    <LabelValueInput
-                        labelType="date"
+                    <DateInput
                         value={ends.date}
-                        onCommit={(date) => onChange({ type: "until", date })}
-                        inputProps={{ className: "form-control" }}
+                        onChange={(date) => onChange({ type: "until", date: date ?? "" })}
+                        inputProps={{ "aria-label": t("calendar.recurrence.until") }}
                     />
                 )}
 

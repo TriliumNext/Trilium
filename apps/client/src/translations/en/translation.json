@@ -5901,7 +5901,6 @@
     "reminder_time_zone_unknown": "This time zone is unknown, so no reminder is shown. Choose another one.",
     "reminder_all_day_time": "All-day reminders",
     "reminder_all_day_time_description": "The time at which a reminder without a time is shown.",
-    "reminder_all_day_time_invalid": "Enter a time.",
     "reminder_default_snooze": "Default snooze",
     "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
     "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",

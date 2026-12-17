@@ -44,6 +44,7 @@
 
     .promoted-attribute-cell {
         > .input-group,
+        > .picker-input,
         > .promoted-attribute-values {
             flex: 1;
             min-width: 0;

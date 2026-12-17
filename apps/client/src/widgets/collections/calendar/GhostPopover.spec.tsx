@@ -1,9 +1,10 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FNote from "../../../entities/fnote";
 import { type NoteTypeOption } from "../../../services/note_types";
+import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { type TemplateChoice } from "../../react/TemplateDropdown";
 import GhostPopover from "./GhostPopover";
@@ -11,16 +12,27 @@ import { EventDraft } from "./selection";
 
 // i18next is never initialized under test, so t() renders the key with the interpolated values
 // appended, e.g. "calendar_view.duration_hours_minutes|1|30".
-vi.mock("../../../services/i18n", () => ({
+vi.mock("../../../services/i18n", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../../services/i18n")>(),
     t: (key: string, opts?: Record<string, unknown>) => [ key, ...Object.values(opts ?? {}) ].join("|")
 }));
 
+// A field loads its picker when it takes the focus; loaded here, no import outlives the file.
+beforeAll(async () => {
+    await Promise.all([ import("../../react/DatePicker"), import("../../react/TimePicker") ]);
+});
+
 describe("GhostPopover", () => {
     let container: HTMLElement;
+    /** Takes the focus from a field, which commits it. */
+    let outside: HTMLInputElement;
 
     beforeEach(() => {
+        options.set("formattingLocale", "en");
+        options.set("locale", "en");
         container = document.createElement("div");
-        document.body.appendChild(container);
+        outside = document.createElement("input");
+        document.body.append(container, outside);
     });
 
     afterEach(() => {
@@ -60,13 +72,21 @@ describe("GhostPopover", () => {
     /** The button that asks for the note. */
     const createButton = () => document.querySelector<HTMLButtonElement>(".calendar-ghost-actions .btn-primary");
     const titleInput = () => document.querySelector<HTMLInputElement>(".calendar-ghost-body input");
-    const timeInputs = () => [ ...document.querySelectorAll<HTMLInputElement>(".calendar-ghost-body input[type=time]") ];
-    const dateInputs = () => [ ...document.querySelectorAll<HTMLInputElement>(".calendar-ghost-body input[type=date]") ];
+    const fieldInputs = (kind: string) =>
+        [ ...document.querySelectorAll<HTMLInputElement>(`.calendar-ghost-body .${kind} input`) ];
+    const timeInputs = () => fieldInputs("time-input");
+    const dateInputs = () => fieldInputs("date-input");
+    /** The text of a field, with the narrow no-break space before AM and PM as a space. */
+    const textOf = (input: HTMLInputElement) => input.value.replace(/\s/g, " ");
 
-    /** Commits a field as leaving it does, as the event popover's fields do (see EventDatesFields). */
-    function commitValue(input: HTMLInputElement, value: string) {
-        input.value = value;
-        act(() => { input.dispatchEvent(new Event("focusout")); });
+    /** Types `text` into a field and leaves it, which commits the field. */
+    function commitValue(input: HTMLInputElement, text: string) {
+        act(() => input.focus());
+        act(() => {
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        act(() => outside.focus());
     }
     const duration = () => document.querySelector(".calendar-event-duration")?.textContent;
 
@@ -198,15 +218,15 @@ describe("GhostPopover", () => {
         if (!addTime) throw new Error("The ghost has no button to add a time.");
         expect(timeInputs()).toHaveLength(0);
         // The same date fields as the event popover: a start and an end day for a whole-day draft.
-        expect(dateInputs().map((input) => input.value)).toEqual([ "2026-06-05", "" ]);
+        expect(dateInputs().map(textOf)).toEqual([ "06/05/2026", "" ]);
         expect(addTime.closest(".calendar-event-row")?.querySelector(".bx-time-five")).not.toBeNull();
         expect(duration()).toBeUndefined();
 
         act(() => { addTime.click(); });
         const [ start, end ] = timeInputs();
         expect(document.activeElement).toBe(start);
-        expect(start.value).toBe("09:00");
-        expect(end.value).toBe("10:00");
+        expect(textOf(start)).toBe("9:00 AM");
+        expect(textOf(end)).toBe("10:00 AM");
         expect(duration()).toBe("calendar_view.duration_hours|1");
 
         expect(dateInputs()).toHaveLength(2);
@@ -248,7 +268,7 @@ describe("GhostPopover", () => {
             />,
             container));
 
-        expect(dateInputs().map((input) => input.value)).toEqual([ "2026-06-05", "" ]);
+        expect(dateInputs().map(textOf)).toEqual([ "06/05/2026", "" ]);
     });
 
     it("lets the hours be removed again, making the draft whole-day", async () => {

@@ -1,3 +1,6 @@
+import "./DateInput.css";
+
+import clsx from "clsx";
 import type { RefObject } from "preact";
 import { useLayoutEffect, useRef } from "preact/hooks";
 
@@ -6,10 +9,10 @@ import { isMobile, NARROW_LAYOUT } from "../../services/utils";
 import {
     type DateInputDraft, type DateTextFormat, type DateValueLimits, formatTime, getDateTextFormat,
     getDateValueLimits, getLimitProblem, getTimeLimitsOfDay, getToday, isDateValue, isTimeValue,
-    joinDateValue, limitTime, parseDateText, splitDateValue, WHOLE_DAY
+    joinDateValue, limitTime, narrowLimits, parseDateText, splitDateValue, WHOLE_DAY
 } from "../../utils/date_text";
 import { formatDateText, getDatePlaceholder } from "../../utils/formatters";
-import type { findDay, focusShownView, getTodayDay } from "../launch_bar/Calendar";
+import type { CalendarMode, findDay, focusShownView, getTodayDay } from "../launch_bar/Calendar";
 import type DatePicker from "./DatePicker";
 import { useMediaQuery } from "./hooks/dom";
 import PickerInput, {
@@ -39,6 +42,18 @@ export interface DateInputProps extends PickerFieldProps {
     minDate?: string;
     /** The last value that the field accepts, in one of the two forms. Without it, 9999-12-31. */
     maxDate?: string;
+    /**
+     * The end of a range that the field holds, `rangeStart` or `rangeEnd`, as in `DatePicker`: the
+     * field and its calendar accept nothing past the other end. `single` by default.
+     */
+    mode?: CalendarMode;
+    /**
+     * The first day of a range, as `YYYY-MM-DD`, which the calendar marks in every mode. The draft
+     * of the field takes the place of the end that a range mode holds.
+     */
+    startDate?: string;
+    /** The last day of a range, as `startDate`. */
+    endDate?: string;
     /**
      * Whether the field has its calendar button and its dropdown. On by default. Turn it off for
      * a field that drives a calendar elsewhere in the UI.
@@ -120,6 +135,7 @@ export default function DateInput(props: DateInputProps) {
     const isTimeShown = hasTime && props.isTimeRequired !== false;
     // The bottom sheet of a narrow screen has no room for the time beside the days.
     const isNarrow = useMediaQuery(NARROW_LAYOUT);
+    const range = getRange(props, field.draft.date);
     const Picker = dropdown.module?.DatePicker;
 
     /** Without a time, a pick commits and closes the dropdown. */
@@ -129,7 +145,7 @@ export default function DateInput(props: DateInputProps) {
 
     return (
         <PickerInput
-            kindClassName="date-input"
+            kindClassName={clsx("date-input", hasTime && "has-time")}
             props={props}
             field={field}
             dropdown={dropdown}
@@ -146,6 +162,9 @@ export default function DateInput(props: DateInputProps) {
             {Picker && (
                 <Picker
                     value={field.draft.date}
+                    mode={props.mode}
+                    startDate={range.startDate}
+                    endDate={range.endDate}
                     onChange={(date) => {
                         field.rememberPicks();
                         field.pickDate(date);
@@ -312,9 +331,24 @@ function getRules(props: DateInputProps): FieldRules {
     return {
         hasTime,
         isTimeRequired: hasTime && props.isTimeRequired !== false,
-        limits: getDateValueLimits(props.minDate, props.maxDate),
+        limits: getFieldLimits(props),
         format: getDateTextFormat()
     };
+}
+
+/** The limits of `minDate` and `maxDate`, narrowed in a range mode by the other end. */
+function getFieldLimits({ minDate, maxDate, mode, startDate, endDate }: DateInputProps) {
+    const limits = getDateValueLimits(minDate, maxDate);
+    if (mode === "rangeEnd") return narrowLimits(limits, { min: startDate });
+    if (mode === "rangeStart") return narrowLimits(limits, { max: endDate });
+    return limits;
+}
+
+/** The range that the calendar marks, with `draftDate` as the end that a range mode holds. */
+function getRange({ mode, startDate, endDate }: DateInputProps, draftDate: string | undefined) {
+    if (mode === "rangeStart") return { startDate: draftDate, endDate };
+    if (mode === "rangeEnd") return { startDate, endDate: draftDate };
+    return { startDate, endDate };
 }
 
 function readFieldText(text: string, rules: FieldRules): TextReading {

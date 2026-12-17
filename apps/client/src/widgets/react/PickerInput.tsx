@@ -27,13 +27,18 @@ export interface PickerFieldProps {
     disabled?: boolean;
     /** Also turns off the button, the keys of the dropdown and the picks. */
     readOnly?: boolean;
+    /**
+     * The id of the text field, or on mobile of the button. `OptionCardSection` and `FormGroup` set
+     * it to bind their label.
+     */
+    id?: string;
     className?: string;
     /**
-     * Merged onto the text field, or on mobile onto the button: `id`, `aria-label`, `tabIndex`,
-     * data attributes. A `readOnly` or `disabled` here counts as the prop of the same name.
+     * Merged onto the text field, or on mobile onto the button: `aria-label`, `tabIndex`, data
+     * attributes. A `readOnly` or `disabled` here counts as the prop of the same name.
      */
     inputProps?: Omit<LooseInputHTMLAttributes<HTMLInputElement>,
-        "value" | "type" | "id" | "onChange" | "onInput" | "onBlur"> & { id?: string };
+        "value" | "type" | "id" | "onChange" | "onInput" | "onBlur">;
     inputRef?: RefObject<HTMLInputElement | null>;
 }
 
@@ -158,7 +163,7 @@ export default function PickerInput({
     kindClassName, props, field, dropdown, rootRef, hasDropdown, isActive, onActivate, icon,
     openLabel, chooseLabel, placeholder, example, children
 }: PickerInputProps) {
-    const { className, inputProps } = props;
+    const { id, className, inputProps } = props;
     const frameRef = useRef<HTMLDivElement>(null);
     const { inputRef } = field;
     const descriptionId = useUniqueName("picker-input-description");
@@ -216,7 +221,7 @@ export default function PickerInput({
         >
             {isMobileForm && hasDropdown && (
                 <DropdownPanel
-                    id={inputProps?.id}
+                    id={id}
                     dropdownRef={dropdown.ref}
                     mobileBottomSheet
                     hasPopup="dialog"
@@ -244,6 +249,7 @@ export default function PickerInput({
                 <button
                     type="button"
                     {...buttonAttributes}
+                    id={id}
                     className="btn select-button picker-input-button"
                     disabled={field.isDisabled}
                     aria-describedby={describedBy}
@@ -256,6 +262,7 @@ export default function PickerInput({
                 <div ref={frameRef} className="input-group picker-input-frame">
                     <FormTextBox
                         {...inputProps}
+                        id={id}
                         inputRef={inputRef}
                         currentValue={field.text}
                         placeholder={placeholder}

@@ -23,8 +23,9 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
-| `className` | `string` | on the root, beside `picker-input` and `date-input` or `time-input`. |
-| `inputProps` | input attributes | merged onto the text field, or on mobile onto the button: `id` (for a `<label for>`), `aria-label`, `tabIndex`, `data-*`. A `readOnly` or `disabled` here counts as the prop. `value`, `type`, `onChange`, `onInput` and `onBlur` are left out. On desktop, its `onKeyDown` runs before the field's keys, and `preventDefault()` there skips them. |
+| `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
+| `className` | `string` | on the root, beside `picker-input` and `date-input` (with `has-time` for `hasTime`) or `time-input`. |
+| `inputProps` | input attributes | merged onto the text field, or on mobile onto the button: `aria-label`, `tabIndex`, `data-*`. A `readOnly` or `disabled` here counts as the prop. `value`, `type`, `onChange`, `onInput` and `onBlur` are left out. On desktop, its `onKeyDown` runs before the field's keys, and `preventDefault()` there skips them. |
 | `inputRef` | `RefObject<HTMLInputElement \| null>` | the text field. Stays `null` on mobile, which has no text field. |
 
 ## `DateInput` props
@@ -34,12 +35,16 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `hasTime` | `boolean` | off by default. The text can have a time, the picker shows the time columns, and its picks wait for _Done_. Without it, a value with a time shows its date alone, and an edit commits the date alone. |
 | `isTimeRequired` | `boolean` | with `hasTime`, on by default: a date without a time fails. Off: the time is optional, and the picker shows _Add time_ or, with a time, the columns and _Remove time_. |
 | `minDate` / `maxDate` | `string` | either form of `value`. The calendar disables what is outside, and a commit outside fails. A limit without a time takes in its whole day; a limit with a time applies only to a value with a time. Without them, 1000-01-01 to 9999-12-31. |
+| `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | the end of a range that the field holds. In a range mode, the field and its calendar accept nothing past the other end, and the draft of the field stands in for its end of `startDate` and `endDate`. |
+| `startDate` / `endDate` | `string` | `YYYY-MM-DD`. The calendar marks the range in every mode. The `single` mode limits nothing by it, for a field whose new value moves the whole range, such as the start of a calendar event. |
 | `hasDropdown` | `boolean` | on by default. Off for a field that a calendar elsewhere edits (see "One calendar for several fields"). |
 | `isActive` | `boolean` | marks the field that the external calendar edits (`picker-input-active`). |
 | `onActivate` | `() => void` | the field took the focus, or on mobile was tapped. |
 | `onDraftChange` | `(draft: DateInputDraft) => void` | the `{ date, time }` that a calendar shows for the field, as the user types or picks. Not called at the first render: start from `splitDateValue(value)`. |
 | `onCheck` | `(result: DateInputCommit) => void` | what `check()` returns, after the first render and each time it changes. |
 | `dateInputRef` | `RefObject<DateInputHandle \| null>` | the handle. |
+
+Its text box is 8.5em wide, or 13em with `hasTime` (`DateInput.css`), enough for a date or a date with a time with AM or PM, and it grows when the host stretches the field. When the host narrows the field, the text box shrinks and the button stays beside it, in every theme. A host whose own rules size its text inputs, such as the Next theme's `width: 10em !important` for promoted attributes, leaves these fields out (`:not(.picker-input input)`).
 
 ## `TimeInput` props
 
@@ -48,7 +53,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `minTime` / `maxTime` | `string` | `HH:mm`. The columns disable the times outside, and a commit outside fails. Without them, the whole day. |
 | `timeInputRef` | `RefObject<TimeInputHandle \| null>` | the handle. |
 
-`TimeInput` always has its dropdown; it has no external-picker mode.
+`TimeInput` always has its dropdown; it has no external-picker mode. Its text box is 7em wide (`TimeInput.css`), enough for a time with AM or PM, and it grows when the host stretches the field, as a block container or a stacked card row does. The English placeholder (`HH:mm AM/PM`) needs about 9em, so an empty field shows only its start.
 
 ## The handles
 
@@ -113,11 +118,22 @@ A date range, or any form where one calendar edits several fields, renders the f
 - Cancel calls `cancel()` on every field.
 - Narrow the limits of one end by the other with `narrowLimits()` from `date_text.ts`.
 
+## A field in an editor that closes when it is left
+
+An editor that ends its edit when the focus leaves it, such as the overlay of the Attributes pane (`AttributeEditorOverlay.tsx`, with `DateTimeField` in `AttributeValueEditor.tsx`) and the editor of a date or time cell in a table collection (`DateTimeEditor` in `collections/table/columns.tsx`), follows more rules, as the dropdown of the field is portaled to `<body>`:
+
+- **The dropdown is inside the editor.** Test the `relatedTarget` of a `focusout` with `isInsideOrOwned()`. It also counts a press on a part of the dropdown that takes no focus, which moves the focus to `<body>`.
+- **A press outside ends the edit, also with the focus outside the editor**, as after such a press. Listen for `pointerdown` on the document in the capture phase: the dropdown listens on the window, so it closes and commits the field first.
+- **Remove the listeners in the cleanup of a layout effect.** Chromium fires `focusout` when it removes the field that has the focus, which would end the edit a second time.
+- **Escape** first ends the edit of the field. An editor that closes at once on Escape calls `preventDefault()` on it in `inputProps.onKeyDown`, and the key goes on to the editor.
+- **The field reports only a commit.** An editor that writes the value into its row without a render keeps the value in state as well, to give it back as `value`. An editor that ends on every commit, as a table cell does, ends an edit without a change itself: Enter reaches the editor after a commit that passes, and its own `focusout` listener runs after the field's.
+- **An editor that its host removes without unmounting it** unmounts its tree when it leaves the page, or an open dropdown stays on it. Tabulator removes a cell editor's element at the end of an edit and when it cancels one; `wrapEditor()` in `columns.tsx` unmounts every cell editor then.
+
 ## `DatePicker` props
 
 | Prop | Type | Notes |
 |---|---|---|
-| `value` | `string \| undefined` | required. The picked day, `YYYY-MM-DD`. A new value shows its month. |
+| `value` | `string \| undefined` | required. The picked day, `YYYY-MM-DD`. A new value shows its month. In a range mode, a picker without one opens on the other end. |
 | `onChange` | `(date: string) => void` | required. Receives the day of a click or a preset. |
 | `onClear` | `() => void` | adds _Clear_. |
 | `onDone` / `onCancel` | `() => void` | add _Done_ and _Cancel_. |
@@ -129,7 +145,7 @@ A date range, or any form where one calendar edits several fields, renders the f
 | `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a time. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
 | `minDate` / `maxDate` | `string` | either form of a `DateInput` value. Days, months, years, presets and, on the limit's day, times outside are disabled. |
 | `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | what a click picks. In a range mode, `value` and the time columns are the end that the mode picks. |
-| `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. |
+| `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. Every mode marks the range; only a range mode limits a click by it. |
 | `startTime` / `endTime` | `string` | the times of the ends, `HH:mm`. Without one, the end takes in its whole day. |
 
 The presets read the `firstDayOfWeek` option for _Next week_. When no day is within the limits, the presets give way to "No date is available."
