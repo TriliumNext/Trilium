@@ -5799,7 +5799,6 @@
     "reminder_time_zone_unknown": "此時區未知，因此不會顯示任何提醒。請選擇另一個時區。",
     "reminder_all_day_time": "全天提醒",
     "reminder_all_day_time_description": "未指定時間的提醒顯示的時間。",
-    "reminder_all_day_time_invalid": "請輸入時間。",
     "reminder_default_snooze": "預設延後時間",
     "reminder_default_snooze_description": "提醒未設定延遲時，「稍後提醒」提供的延遲時間，例如 10m 或 1h 30m。",
     "reminder_default_snooze_invalid": "請輸入延遲時間，例如 10m、1h 30m 或 1d。",

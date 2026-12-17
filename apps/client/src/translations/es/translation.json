@@ -6379,7 +6379,6 @@
     "reminder_time_zone_unknown": "Esta zona horaria es desconocida, por lo que no se muestra ningún recordatorio. Elija otra.",
     "reminder_all_day_time": "Recordatorios de todo el día",
     "reminder_all_day_time_description": "La hora a la que se muestra un recordatorio que no tiene hora.",
-    "reminder_all_day_time_invalid": "Introduzca una hora.",
     "reminder_default_snooze": "Aplazamiento predeterminado",
     "reminder_default_snooze_description": "El tiempo que ofrece «Posponer» cuando un recordatorio no indica ninguno, como 10m o 1h 30m.",
     "reminder_default_snooze_invalid": "Introduzca un tiempo como 10m, 1h 30m o 1d.",
