@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => {
     const state = {
         electron: false,
+        standalone: false,
         stored: {} as Record<string, string>,
         oauth: {} as Partial<OAuthStatus>,
         totpSet: false,
@@ -36,10 +37,12 @@ const mocks = vi.hoisted(() => {
     };
 });
 
-// The whole sign-in section is server-only; the desktop app authenticates differently.
+// Sign-in is server-only: the desktop app authenticates differently, and standalone has no routes
+// for it. `isStandalone` is a constant, so a getter lets each case choose it before rendering.
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../../services/utils")>()),
-    isElectron: () => mocks.state.electron
+    isElectron: () => mocks.state.electron,
+    get isStandalone() { return mocks.state.standalone; }
 }));
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -105,6 +108,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
     mocks.state.electron = false;
+    mocks.state.standalone = false;
     // What a real install holds for the protected-session row: a figure and the scale it is read at.
     mocks.state.stored = { protectedSessionTimeout: "600", protectedSessionTimeoutTimeScale: "1" };
     mocks.state.oauth = {};
@@ -170,6 +174,20 @@ describe("the page on a desktop build", () => {
             "sign_in_records.title"
         ]);
         expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+    });
+});
+
+describe("the page in the standalone build", () => {
+    it("offers the password and its protected session, without sign-in or its records", async () => {
+        mocks.state.standalone = true;
+        await open();
+
+        expect(cardHeadings()).toEqual([
+            "password.heading",
+            "password.protected_session_timeout"
+        ]);
+        expect(mocks.get).not.toHaveBeenCalledWith("oauth/status");
+        expect(mocks.get).not.toHaveBeenCalledWith("sign-in/records");
     });
 });
 
