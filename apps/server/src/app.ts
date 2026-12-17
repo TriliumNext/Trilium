@@ -183,5 +183,5 @@ export default async function buildApp() {
 
 function isEtapiContentPut(req: { method?: string; url?: string }) {
     const path = (req.url ?? "").split("?")[0];
-    return req.method === "PUT" && /^\/etapi\/(notes|attachments)\/[^/]+\/content$/.test(path);
+    return req.method === "PUT" && /^\/etapi\/(notes|attachments)\/[^/]+\/content\/?$/i.test(path);
 }

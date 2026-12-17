@@ -40,16 +40,23 @@ describe("etapi/note-content", () => {
     });
 
     it("put note content sent as application/json", async () => {
-        const json = '{"foo":"bar","n":[1,2]}';
-        await supertest(app)
-            .put(`/etapi/notes/${createdNoteId}/content`)
-            .auth(USER, token, { "type": "basic"})
-            .set("Content-Type", "application/json")
-            .send(json)
-            .expect(204);
+        const urls = [
+            `/etapi/notes/${createdNoteId}/content`,
+            `/etapi/notes/${createdNoteId}/content/`,
+            `/ETAPI/Notes/${createdNoteId}/Content`
+        ];
+        for (const [index, url] of urls.entries()) {
+            const json = `{"foo":"bar","n":[1,${index}]}`;
+            await supertest(app)
+                .put(url)
+                .auth(USER, token, { "type": "basic"})
+                .set("Content-Type", "application/json")
+                .send(json)
+                .expect(204);
 
-        const response = await getContentResponse();
-        expect(response.text).toStrictEqual(json);
+            const response = await getContentResponse();
+            expect(response.text).toStrictEqual(json);
+        }
     });
 
     it("refuses note content of an unsupported type", async () => {

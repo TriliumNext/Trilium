@@ -310,8 +310,8 @@ paths:
                             type: string
                     application/json:
                         schema:
-                            type: object
                             description: Any JSON document, stored as sent.
+                            example: { "key": "value" }
                     application/octet-stream:
                         schema:
                             type: string
@@ -819,8 +819,8 @@ paths:
                             type: string
                     application/json:
                         schema:
-                            type: object
                             description: Any JSON document, stored as sent.
+                            example: { "key": "value" }
                     application/octet-stream:
                         schema:
                             type: string

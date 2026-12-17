@@ -665,10 +665,12 @@ New content of the note, stored as sent. Send text (such as the HTML of a text n
 
 === "`text/plain`: `string`"
 
-=== "`application/json`: `object`"
+=== "`application/json`: `any`"
 
     ```json
-    {}
+    {
+        "key": "value"
+    }
     ```
 
 === "`application/octet-stream`: `string (binary)`"
@@ -2428,10 +2430,12 @@ New content of the attachment, stored as sent. Send text as `text/plain`, JSON a
 
 === "`text/plain`: `string`"
 
-=== "`application/json`: `object`"
+=== "`application/json`: `any`"
 
     ```json
-    {}
+    {
+        "key": "value"
+    }
     ```
 
 === "`application/octet-stream`: `string (binary)`"
