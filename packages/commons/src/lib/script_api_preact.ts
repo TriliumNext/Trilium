@@ -146,11 +146,53 @@ interface DatePickerProps {
      * the picker is on. Turn it on where the picker is shown in a popup, such as a dropdown.
      */
     enableScrollWheel?: boolean;
+    /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
+    hasTime?: boolean;
+    /**
+     * The time shown, as `HH:mm`, or `undefined` for none. Without it, the columns show the first
+     * time that the limits allow on the day until a column moves, and a click on a day moves that
+     * time without a report.
+     */
+    time?: string;
+    /** Receives the time picked, or `undefined` when the time is removed. */
+    onTimeChange?(time: string | undefined): void;
+    /**
+     * With `hasTime`, whether the columns always show. On by default. When off, the buttons have
+     * Add time, or with a time the columns and Remove time.
+     */
+    isTimeRequired?: boolean;
+    /** Adds a Done button, which calls this. */
+    onDone?(): void;
+    /** Adds a Cancel button, which calls this. */
+    onCancel?(): void;
+    /**
+     * The first value that the picker offers, as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. The days, the
+     * months, the years and the buttons before it are disabled, and on its day the times before
+     * its time. 1000-01-01 by default.
+     */
+    minDate?: string;
+    /** The last value that the picker offers, as `minDate`. 9999-12-31 by default. */
+    maxDate?: string;
+    /**
+     * What a click picks: a single day (`single`, the default), or the start (`rangeStart`) or the
+     * end (`rangeEnd`) of the range from `startDate` to `endDate`. In a range mode, `value` is the
+     * end that a click picks, and the days and the buttons past the other end are disabled.
+     */
+    mode?: "single" | "rangeStart" | "rangeEnd";
+    /** The first day of the range, as `YYYY-MM-DD`. */
+    startDate?: string;
+    /** The last day of the range, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /** The time of the start of the range, as `HH:mm`. Without it, the start takes in its day. */
+    startTime?: string;
+    /** The time of the end of the range, as `HH:mm`. Without it, the end takes in its day. */
+    endTime?: string;
 }
 /**
  * A month grid with buttons for today, tomorrow and the first day of next week. It opens on the
- * month of `value`, with that day marked. A swipe sideways on a touch screen, and a turn of the
- * mouse wheel with `enableScrollWheel`, move to the month before or after.
+ * month of `value`, with that day marked, and shows the month of a new `value`. A swipe sideways
+ * on a touch screen, and a turn of the mouse wheel with `enableScrollWheel`, move to the month
+ * before or after. With `hasTime`, it also picks a time.
  */
 export declare const DatePicker: FunctionComponent<DatePickerProps>;
 
@@ -380,7 +422,8 @@ interface MonthCalendarProps {
     onDateClicked?(date: string): void;
     /**
      * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
-     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes. In a
+     * range mode, a move to a disabled month gives the nearest month that is not disabled.
      */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */

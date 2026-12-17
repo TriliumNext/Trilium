@@ -2,7 +2,7 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { fakeFrames } from "../../test/dom_events";
+import { fakeFrames, stubVibration } from "../../test/dom_events";
 import PickerColumn, { type PickerColumnProps } from "./PickerColumn";
 
 const host = document.createElement("div");
@@ -491,6 +491,45 @@ describe("PickerColumn", () => {
         renderColumn({ values, value: ahead, isLooping: false, onChange });
         expect(Math.max(...settle())).toBe(ahead);
         expect(position()).toBe(ahead);
+    });
+
+    it("vibrates as the user moves each value to the center, not for a new `value`", () => {
+        const vibrate = stubVibration();
+        const onChange = vi.fn();
+        renderColumn({ value: 4, onChange });
+        renderColumn({ value: 6, onChange });
+        settle();
+        expect(vibrate).not.toHaveBeenCalled();
+
+        // A click moves G over H and I to J, with a pulse of 10 ms for each.
+        click(row(9));
+        settle();
+        expect(vibrate.mock.calls).toEqual([ [ 10 ], [ 10 ], [ 10 ] ]);
+        renderColumn({ value: 8, onChange });
+        settle();
+        expect(vibrate).toHaveBeenCalledTimes(3);
+
+        // A finger drags I over J and the turn to A and B, with a pulse for each.
+        send("pointerdown", 200, 0);
+        send("pointermove", 182, 16);
+        send("pointermove", 152, 32);
+        expect(vibrate).toHaveBeenCalledTimes(5);
+        send("pointermove", 134, 48);
+        expect(vibrate).toHaveBeenCalledTimes(5);
+        send("pointermove", 98, 64);
+        send("pointerup", 98, 300);
+        settle();
+        expect(position()).toBe(1);
+        expect(vibrate).toHaveBeenCalledTimes(6);
+
+        // A flick from B to C glides on over D to J.
+        send("pointerdown", 200, 1000);
+        send("pointermove", 190, 1016);
+        send("pointermove", 180, 1032);
+        send("pointerup", 180, 1034);
+        expect(onChange).toHaveBeenLastCalledWith(9);
+        settle();
+        expect(vibrate).toHaveBeenCalledTimes(14);
     });
 
     it("moves at once with motion turned off", () => {

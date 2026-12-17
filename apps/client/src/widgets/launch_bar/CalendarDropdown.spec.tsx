@@ -2,17 +2,27 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import date_notes from "../../services/date_notes";
 import options from "../../services/options";
 import server from "../../services/server";
+import { useTimeZone } from "../../test/time_zone";
 import CalendarDropdown from "./CalendarDropdown";
+
+const mocks = vi.hoisted(() => ({ calendarRoots: [] as unknown[] }));
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../components/app_context", () => ({
-    default: { tabManager: { getActiveContextNote: () => null } }
+    default: { tabManager: { getActiveContextNote: () => null, getActiveContext: () => null } }
 }));
 vi.mock("../../services/search", () => ({
-    default: { searchForNotes: () => Promise.resolve([]) }
+    default: { searchForNotes: () => Promise.resolve(mocks.calendarRoots) }
+}));
+vi.mock("../../services/date_notes", () => ({
+    default: {
+        getDayNote: vi.fn(() => Promise.resolve({ noteId: "day" })),
+        getWeekNote: vi.fn(() => Promise.resolve({ noteId: "week" }))
+    }
 }));
 
 const host = document.createElement("div");
@@ -94,4 +104,62 @@ describe("CalendarDropdown", () => {
             document.body.classList.remove("motion-disabled");
         }
     });
+
+    describe("in America/Los_Angeles", () => {
+        useTimeZone("America/Los_Angeles");
+
+        it("opens the day note and the week note of the day and the week clicked", async () => {
+            vi.setSystemTime(new Date(2026, 0, 14, 12));
+            const { day, week } = await renderWithWeekNotes();
+
+            await act(async () => day("2026-01-14")?.click());
+            await act(async () => week(0)?.click());
+            expect(vi.mocked(date_notes.getDayNote).mock.calls).toEqual([ [ "2026-01-14" ] ]);
+            expect(vi.mocked(date_notes.getWeekNote).mock.calls).toEqual([ [ "2026-W01" ] ]);
+        });
+    });
+
+    describe("in Pacific/Apia", () => {
+        useTimeZone("Pacific/Apia");
+
+        it("opens the day note and the week note of the day that the zone skipped", async () => {
+            vi.setSystemTime(new Date(2011, 11, 15, 12));
+            const { day, week } = await renderWithWeekNotes();
+
+            await act(async () => day("2011-12-30")?.click());
+            // The weeks of the grid start on November 28, December 5, 12, 19 and 26.
+            await act(async () => week(4)?.click());
+            expect(vi.mocked(date_notes.getDayNote).mock.calls).toEqual([ [ "2011-12-30" ] ]);
+            expect(vi.mocked(date_notes.getWeekNote).mock.calls).toEqual([ [ "2012-W01" ] ]);
+        });
+    });
 });
+
+/**
+ * Renders the dropdown with week notes enabled, once its week numbers can be clicked, with the
+ * weeks starting on Monday and the first week holding January 1.
+ */
+async function renderWithWeekNotes() {
+    options.load({
+        firstDayOfWeek: 1, firstWeekOfYear: 0, minDaysInFirstWeek: 4
+    } as Parameters<typeof options.load>[0]);
+    mocks.calendarRoots = [ { hasLabel: (name: string) => name === "enableWeekNote" } ];
+    vi.mocked(date_notes.getDayNote).mockClear();
+    vi.mocked(date_notes.getWeekNote).mockClear();
+    vi.spyOn(server, "get").mockResolvedValue([] as never);
+    try {
+        act(() => render(
+            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+        await vi.waitFor(() => {
+            expect(host.querySelector("a.calendar-week-number")).not.toBeNull();
+        });
+    } finally {
+        mocks.calendarRoots = [];
+    }
+    return {
+        day: (date: string) =>
+            host.querySelector<HTMLElement>(`[data-calendar-date="${date}"]`),
+        week: (index: number) =>
+            host.querySelectorAll<HTMLElement>("a.calendar-week-number")[index]
+    };
+}

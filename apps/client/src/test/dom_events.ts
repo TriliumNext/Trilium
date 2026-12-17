@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { vi } from "vitest";
+import { onTestFinished, vi } from "vitest";
 
 /**
  * Teaches happy-dom the mouse `on*` properties every real browser exposes.
@@ -43,6 +43,16 @@ export function swipeOver(target: Element | null, fromX: number, toX: number) {
             }));
         });
     }
+}
+
+/** Gives `navigator` a `vibrate()` spy, which happy-dom lacks, until the test ends. */
+export function stubVibration() {
+    const vibrate = vi.fn<Navigator["vibrate"]>(() => true);
+    Object.defineProperty(navigator, "vibrate", { configurable: true, value: vibrate });
+    onTestFinished(() => {
+        Reflect.deleteProperty(navigator, "vibrate");
+    });
+    return vibrate;
 }
 
 /**

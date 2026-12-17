@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
 import { isRightToLeft } from "../react/menu_context";
-import SwipePages, { isMotionDisabled } from "../react/SwipePages";
+import SwipePages, { isMotionDisabled, vibrateTick } from "../react/SwipePages";
 import { useWheelSteps } from "../react/zoom_pan";
 
 const SHORT_MONTHS = [
@@ -87,7 +87,11 @@ export function MonthsView({
     // with no month within `limits` has no tab stop.
     const yearMonths = SHORT_MONTHS.map((_, index) => month.month(index));
     const focusMonth = [ lastFocus, activeDate, ...yearMonths ].find(isFocusable);
-    const onWheel = useWheelSteps((direction) => onMonthChanged?.(month.add(direction, "year")));
+    const { minYear, maxYear } = getYearLimits(limits);
+    const onWheel = useWheelSteps((direction) => {
+        const target = month.add(direction, "year");
+        if (!isOutsideLimits(target, "year", limits)) onMonthChanged?.(target);
+    });
 
     useLayoutEffect(() => {
         if (!focusRequest || !focusMonth) return;
@@ -100,7 +104,7 @@ export function MonthsView({
         if (e.key === "Enter" || e.key === " ") {
             cell.click();
         } else {
-            const target = getMonthKeyTarget(e.key, dayjs(cell.dataset.calendarMonth));
+            const target = getMonthKeyTarget(e.key, dayjs.utc(cell.dataset.calendarMonth));
             if (!target || (target.year() !== year && !onMonthChanged)) return;
             if (!isMonthDisabled(target)) moveFocus(target);
         }
@@ -119,7 +123,8 @@ export function MonthsView({
         const value = getCellElement(e.target, viewRef.current, "calendarMonth")
             ?.dataset.calendarMonth;
         if (!value) return;
-        setLastFocus((current) => current?.isSame(value, "month") ? current : dayjs(value));
+        const focusedMonth = dayjs.utc(value);
+        setLastFocus((current) => current?.isSame(focusedMonth, "month") ? current : focusedMonth);
     }
 
     return (
@@ -130,7 +135,7 @@ export function MonthsView({
             onWheel={enableScrollWheel ? onWheel : undefined}
         >
             <SwipePages
-                page={year}
+                page={year} min={minYear} max={maxYear}
                 onSwipe={onMonthChanged && ((page) => onMonthChanged(month.year(page)))}
             >
                 {(page) => (
@@ -184,10 +189,11 @@ export interface YearsViewProps extends CellViewProps {
 /**
  * The years from {@link FIRST_YEAR} to {@link LAST_YEAR} in rows that scroll up and down, with
  * `year` or the nearest year within `limits` in the middle cell when the view opens. Only the rows
- * near the visible ones are rendered. The focus starts on the active year while it is visible, or
- * else on the first visible year. The arrow keys move it by year and row, Page Up and Page Down
- * by the visible rows, and Home and End to the ends of the row. A year with no day within
- * `limits` is disabled, and the keys do not move the focus to it.
+ * near the visible ones are rendered. On a device that can vibrate, each row that a scroll brings
+ * to the top gives a tick. The focus starts on the active year while it is visible, or else on the
+ * first visible year. The arrow keys move it by year and row, Page Up and Page Down by the visible
+ * rows, and Home and End to the ends of the row. A year with no day within `limits` is disabled,
+ * and the keys do not move the focus to it.
  */
 export function YearsView({
     viewRef, isInert, todaysDate, limits, year, activeYear, onYearPicked,
@@ -199,6 +205,8 @@ export function YearsView({
     const [ grid ] = useState(() => getYearGrid(startYear, gridSize));
     /** The first visible row, read at the last scroll. */
     const [ topRow, setTopRow ] = useState(() => getTopRowAround(grid.anchorRow, grid));
+    /** The row nearest the top at the last scroll, or the first visible row when the view opens. */
+    const nearestRowRef = useRef(topRow);
     const [ lastFocus, setLastFocus ] = useState<number>();
     const [ focusRequest, setFocusRequest ] = useState(0);
     const bufferRows = YEAR_PAGES_BUFFER * grid.rows;
@@ -213,7 +221,8 @@ export function YearsView({
         const row = getYearRow(cellYear, grid);
         return row >= topRow && row < topRow + grid.rows;
     };
-    const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
+    const isYearDisabled = (cellYear: number) =>
+        hasNoDay(limits) || cellYear < minYear || cellYear > maxYear;
     // When the preferred year is disabled, the tab stop is the nearest year that is not.
     const focusYear = clampToLimits(getPreferredFocus());
 
@@ -261,11 +270,15 @@ export function YearsView({
         setFocusRequest((request) => request + 1);
     }
 
-    /** Renders the rows around the visible ones. */
+    /** Renders the rows around the visible ones, and ticks for each row that comes to the top. */
     function onScroll() {
         const scroller = viewRef.current;
         const rowHeight = getRowHeight(scroller, grid);
-        if (scroller && rowHeight) setTopRow(Math.floor(scroller.scrollTop / rowHeight));
+        if (!scroller || !rowHeight) return;
+        setTopRow(Math.floor(scroller.scrollTop / rowHeight));
+        const nearestRow = Math.round(scroller.scrollTop / rowHeight);
+        if (nearestRow !== nearestRowRef.current) vibrateTick();
+        nearestRowRef.current = nearestRow;
     }
 
     /** Moves the tab stop to a year that a click focused. */
@@ -371,9 +384,25 @@ export function isModified(e: KeyboardEvent) {
     return e.ctrlKey || e.metaKey || e.altKey;
 }
 
-/** Whether the day or the month of `date` has no day within `limits`. */
-export function isOutsideLimits(date: Dayjs, unit: "day" | "month", { min, max }: DateLimits) {
-    return (!!min && date.isBefore(min, unit)) || (!!max && date.isAfter(max, unit));
+/** Whether the day, the month or the year of `date` has no day within `limits`. */
+export function isOutsideLimits(
+    date: Dayjs, unit: "day" | "month" | "year", limits: DateLimits
+) {
+    const { min, max } = limits;
+    return hasNoDay(limits) || (!!min && date.isBefore(min, unit))
+        || (!!max && date.isAfter(max, unit));
+}
+
+/** `month`, or else the first day of the month within `limits` nearest to it. */
+export function clampMonth(month: Dayjs, { min, max }: DateLimits) {
+    if (min && month.isBefore(min, "month")) return min.startOf("month");
+    if (max && month.isAfter(max, "month")) return max.startOf("month");
+    return month;
+}
+
+/** Whether `limits` leave no day: the first day that can be picked comes after the last. */
+export function hasNoDay({ min, max }: DateLimits) {
+    return !!min && !!max && min.isAfter(max, "day");
 }
 
 /** `target` if it is a cell in `root` that has the data attribute `key`. */

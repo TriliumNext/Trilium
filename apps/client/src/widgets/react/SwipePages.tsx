@@ -18,6 +18,11 @@ export interface SwipePagesProps {
     min?: number;
     /** The last page, if the sequence has one. */
     max?: number;
+    /**
+     * With `min` and `max`, keeps every page drawn in one place, so that the tallest page sets the
+     * height for all. The pages out of view are hidden and `inert`.
+     */
+    isStacked?: boolean;
 }
 
 /** How far a finger moves sideways, in px, before it counts as a swipe. */
@@ -32,15 +37,20 @@ const FLICK_WINDOW = 100;
 const SPRING_OMEGA = 0.022;
 /** How close to rest, in page widths, a slide counts as settled. */
 const SPRING_REST = 0.002;
+/** How long the device vibrates for a tick, in ms. */
+const TICK_DURATION = 10;
 
 /**
  * Pages in a sequence that slide sideways when `page` changes: a later page comes in from the
  * inline end, an earlier one from the inline start. With `onSwipe`, a finger on a touch screen
  * swipes between the pages, and they follow it until it lifts.
  *
- * The shown page sets the height. A page beside it during a slide is `inert`.
+ * The shown page sets the height, or with `isStacked` the tallest page. A page beside it during a
+ * slide is `inert`.
  */
-export default function SwipePages({ page, children, onSwipe, min, max }: SwipePagesProps) {
+export default function SwipePages({
+    page, children, onSwipe, min, max, isStacked
+}: SwipePagesProps) {
     const trackRef = useRef<HTMLDivElement>(null);
     const motionRef = useRef<Motion>({ page, offset: 0, velocity: 0 });
     const frameRef = useRef<number | undefined>(undefined);
@@ -140,25 +150,37 @@ export default function SwipePages({ page, children, onSwipe, min, max }: SwipeP
     }
 
     const { other } = motionRef.current;
+    const stackedPages = isStacked && min !== undefined && max !== undefined
+        ? Array.from({ length: max - min + 1 }, (_, index) => min + index)
+        : undefined;
+    const drawnPages = stackedPages ?? (other ? [ page, other.page ] : [ page ]);
+
+    /** The class of a page out of view: beside the shown page during a slide, or else hidden. */
+    function getSideClass(drawn: number) {
+        if (drawn === page) return undefined;
+        if (drawn !== other?.page) return "swipe-page-hidden";
+        return other.side > 0 ? "swipe-page-after" : "swipe-page-before";
+    }
+
     return (
         <div
             className={clsx("swipe-pages", {
                 "swipe-pages-swipeable": onSwipe,
-                "swipe-pages-sliding": other
+                "swipe-pages-sliding": other,
+                "swipe-pages-stacked": stackedPages
             })}
             onPointerDown={swipe.onPointerDown}
             onClickCapture={swipe.onClickCapture}
         >
             <div ref={trackRef} className="swipe-pages-track">
-                <div key={page} className="swipe-page">{children(page)}</div>
-                {other && (
+                {drawnPages.map((drawn) => (
                     <div
-                        key={other.page} inert
-                        className={`swipe-page swipe-page-${other.side > 0 ? "after" : "before"}`}
+                        key={drawn} inert={drawn !== page}
+                        className={clsx("swipe-page", getSideClass(drawn))}
                     >
-                        {children(other.page)}
+                        {children(drawn)}
                     </div>
-                )}
+                ))}
             </div>
         </div>
     );
@@ -244,6 +266,14 @@ function isInSequence(page: number, min: number | undefined, max: number | undef
 
 export function isMotionDisabled() {
     return document.body.classList.contains("motion-disabled");
+}
+
+/**
+ * Gives the short pulse that marks a value, a page or a row that the user moves into place, on a
+ * device that can vibrate.
+ */
+export function vibrateTick() {
+    navigator.vibrate?.(TICK_DURATION);
 }
 
 /** A distance toward the inline end as one toward the right, and the reverse. */

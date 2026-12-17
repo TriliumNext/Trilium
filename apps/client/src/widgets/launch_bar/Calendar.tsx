@@ -12,19 +12,22 @@ import { t } from "../../services/i18n";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import server from "../../services/server";
 import { isMobile } from "../../services/utils";
+import {
+    clampTime, type DateValueLimits, formatTime, getDateValueLimits, getTimeLimitsOfDay, getToday,
+    isTimeValue, narrowLimits, parseTime, type TimeLimits, WHOLE_DAY
+} from "../../utils/date_text";
+import { formatDayName } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import { isRightToLeft } from "../react/menu_context";
-import SwipePages from "../react/SwipePages";
+import SwipePages, { vibrateTick } from "../react/SwipePages";
 import { useViewZoom } from "../react/view_zoom";
 import { useWheelSteps } from "../react/zoom_pan";
-import CalendarTime, {
-    clampTime, formatTime, parseTime, type TimeLimits, WHOLE_DAY
-} from "./CalendarTime";
+import CalendarTime, { focusTimeColumns } from "./CalendarTime";
 import {
-    type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
+    clampMonth, type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
     scrollYearsPage, useCapturedKeys, YearsView
 } from "./CalendarViews";
 
@@ -63,6 +66,9 @@ export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
 /** What the calendar shows: the days of a month, the months of a year, or the years. */
 export type CalendarView = "days" | "months" | "years";
 
+/** A part of a calendar with time columns: the views of the dates, or the time columns. */
+export type CalendarPart = "date" | "time";
+
 /** The level of each view. A view has a cell for each period that a lower view shows. */
 const VIEW_LEVELS: Record<CalendarView, number> = { days: 0, months: 1, years: 2 };
 
@@ -76,6 +82,7 @@ const ARROW_TITLES: Record<CalendarView, [ string, string ]> = {
 /** The weeks in the grid of every month, so the grid keeps its height from month to month. */
 const WEEKS_IN_GRID = 6;
 
+/** The props of `Calendar`. Every date is a dayjs date in UTC mode. */
 export interface CalendarArgs {
     /** A day of the month shown. The months view shows its year, and the years view opens on it. */
     date: Dayjs;
@@ -95,7 +102,8 @@ export interface CalendarArgs {
     /**
      * Called with the first day of the new month when a key moves the focus out of the grid, a
      * swipe, the wheel or an arrow of the header moves to another month or year, or a month or a
-     * year is picked. Without it, the calendar stays on its month.
+     * year is picked. A move to a month outside the limits gives the nearest month within them.
+     * Without it, the calendar stays on its month.
      */
     onMonthChanged?(month: Dayjs): void;
     /** Focuses the grid once it is mounted. */
@@ -112,6 +120,14 @@ export interface CalendarArgs {
      * after it.
      */
     endDate?: Dayjs | null;
+    /**
+     * The first value that a click can pick, as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`, in every mode.
+     * The days, the months and the years before it are disabled, and on its day the times before
+     * its time. 1000-01-01 without it.
+     */
+    minDate?: string;
+    /** The last value that a click can pick, as `minDate`. 9999-12-31 without it. */
+    maxDate?: string;
     /**
      * The view shown, `days` by default. The header label, Backspace and a click on a month or a
      * year switch to another view, which stays until `view` changes.
@@ -130,16 +146,25 @@ export interface CalendarArgs {
     hasWeekNumbers?: boolean;
     /** Adds columns beside the days to pick a time: the hours, the minutes, and AM or PM. */
     hasTime?: boolean;
-    /** The time picked in the columns in the `single` mode, as `HH:mm`. Midnight by default. */
+    /**
+     * With `hasTime`, shows this part alone instead of the views and the time columns side by
+     * side. A change slides the other part in. Both parts take the height of the taller one.
+     */
+    shownPart?: CalendarPart;
+    /**
+     * The time picked in the columns in the `single` mode, as `HH:mm`. Without it, the columns
+     * show the first time that the limits allow on the active day until a column moves, and a
+     * click on a day moves that time without a report.
+     */
     time?: string;
     /** The time of the start of the range, which the `rangeStart` mode picks, as `HH:mm`. */
     startTime?: string;
     /** The time of the end of the range, which the `rangeEnd` mode picks, as `HH:mm`. */
     endTime?: string;
     /**
-     * Receives the time that a column moved to, as `HH:mm`. In a range mode, the columns do not
-     * pick a time that puts the start after the end, and a click on the day of the other end
-     * moves such a time to the time of that end.
+     * Receives the time that a column moved to, as `HH:mm`. The columns do not pick a time
+     * outside the limits, and a click on the day of a limit or of the other end of a range moves
+     * the time picked into them.
      */
     onTimeChanged?(time: string): void;
     /**
@@ -162,13 +187,20 @@ export interface CalendarArgs {
     yearsGridSize?: GridSize;
 }
 
+/** The props of the days view, with the days that can be picked. */
+interface DaysArgs extends CalendarArgs {
+    limits: DateLimits;
+}
+
 /**
  * A calendar with three views: the days of a month, the months of its year, and the years. Every
  * view fills the area of the days, so the calendar keeps its size. A switch to a higher view zooms
  * the view left into its cell of the new one, and a switch to a lower view zooms out of that cell.
  * Backspace switches to the higher view, and in the header, Page Up and Page Down move to the
  * period before and after. The focus in a view starts on its active cell, or else on its first
- * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views.
+ * cell that is not disabled. With `hasTime`, columns to pick a time are shown beside the views,
+ * or with `shownPart` one part at a time. On a device that can vibrate, a step to another month or
+ * year gives a tick, as does each row of years that a scroll brings to the top; a pick does not.
  */
 export default function Calendar(args: CalendarArgs) {
     const month = args.date.startOf("month");
@@ -192,8 +224,30 @@ export default function Calendar(args: CalendarArgs) {
     const requestFocus = useViewFocus(view, viewRefs);
     const isShown = (shown: CalendarView) => shown === view || shown === from;
     const activeDate = getActiveDate(args);
-    const limits = getDateLimits(args);
-    const [ time, setTime ] = useShownTime(getPickedTime(args), args.mode, args.onTimeChanged);
+    const valueLimits = getValueLimits(args);
+    const limits = getDateLimits(valueLimits);
+    // The day whose times the columns offer: the active day, or the day clicked since.
+    const [ timeDay, showTimeDay ] = useShownValue(activeDate, activeDate?.format("YYYY-MM-DD"));
+    const timeLimits = getTimeLimits(valueLimits, timeDay);
+    const time = useShownTime(args);
+    const datePartRef = useRef<HTMLDivElement>(null);
+    const timePartRef = useRef<HTMLDivElement>(null);
+    usePartFocus(args.shownPart, { date: datePartRef, time: timePartRef }, (part) => {
+        if (part === "date") findTabStop(viewRefs[view].current)?.focus();
+        else focusTimeColumns(timePartRef.current);
+    });
+    const stepUnit = view === "days" ? "month" : "year";
+    const canStep = (direction: 1 | -1) =>
+        view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
+    const { onMonthChanged } = args;
+    /**
+     * Reports the month that a swipe, the wheel, a key or an arrow of the header steps to, with a
+     * tick. A pick in the months or the years view reports its month without one.
+     */
+    const onMonthStepped = onMonthChanged && ((stepped: Dayjs) => {
+        vibrateTick();
+        onMonthChanged(clampMonth(stepped, limits));
+    });
 
     useEffect(() => {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
@@ -217,9 +271,12 @@ export default function Calendar(args: CalendarArgs) {
     function onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>) {
         args.onDateClicked(date, e);
         if (!args.hasTime) return;
-        // On the day of the other end of a range, the time moves into the range.
-        const limitedTime = clampTime(time, getTimeLimits(args, dayjs(date)));
-        if (limitedTime !== time) setTime(limitedTime);
+        const day = dayjs.utc(date);
+        showTimeDay(day);
+        // A missing time moves only its preview.
+        if (time.minutes === undefined) return;
+        const limitedTime = clampTime(time.minutes, getTimeLimits(valueLimits, day));
+        if (limitedTime !== time.minutes) time.update(limitedTime);
     }
 
     function pickMonth(picked: Dayjs) {
@@ -230,7 +287,7 @@ export default function Calendar(args: CalendarArgs) {
 
     function pickYear(year: number) {
         requestFocus();
-        args.onMonthChanged?.(month.year(year));
+        args.onMonthChanged?.(clampMonth(month.year(year), limits));
         showView("months");
     }
 
@@ -244,10 +301,10 @@ export default function Calendar(args: CalendarArgs) {
         showView(view === "days" ? "months" : "years");
     }
 
-    /** Moves to the month, the year or the page of years before or after. */
+    /** Moves to the month, the year or the page of years before or after, within the limits. */
     function stepPeriod(direction: 1 | -1) {
         if (view === "years") scrollYearsPage(yearsRef.current, direction);
-        else args.onMonthChanged?.(month.add(direction, view === "days" ? "month" : "year"));
+        else if (canStep(direction)) onMonthStepped?.(month.add(direction, stepUnit));
     }
 
     const dateViews = (
@@ -256,6 +313,7 @@ export default function Calendar(args: CalendarArgs) {
                 <CalendarHeader
                     view={view} month={month} headerRef={headerRef} labelRef={labelRef}
                     onLabelClicked={showUpperView} onStep={stepPeriod}
+                    canStepBack={canStep(-1)} canStepOn={canStep(1)}
                 />
             )}
             <div ref={areaRef} className={clsx("calendar-views", from && "calendar-views-zooming")}>
@@ -266,14 +324,15 @@ export default function Calendar(args: CalendarArgs) {
                         !isShown("days") && "calendar-view-hidden")}
                 >
                     <CalendarDays
-                        key={days.key} {...args} date={days.month} onDateClicked={onDateClicked}
+                        key={days.key} {...args} limits={limits} date={days.month}
+                        onDateClicked={onDateClicked} onMonthChanged={onMonthStepped}
                     />
                 </div>
                 {isShown("months") && (
                     <MonthsView
                         viewRef={monthsRef} isInert={view !== "months"} month={month}
                         todaysDate={args.todaysDate} limits={limits} activeDate={activeDate}
-                        onMonthChanged={args.onMonthChanged} onMonthPicked={pickMonth}
+                        onMonthChanged={onMonthStepped} onMonthPicked={pickMonth}
                         enableScrollWheel={args.enableScrollWheel}
                     />
                 )}
@@ -292,13 +351,26 @@ export default function Calendar(args: CalendarArgs) {
     );
     if (!args.hasTime) return dateViews;
 
+    const timeColumns = (
+        <CalendarTime
+            time={time.minutes ?? timeLimits.min} onChange={time.update} limits={timeLimits}
+            is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
+        />
+    );
+    if (args.shownPart) {
+        return (
+            <SwipePages page={args.shownPart === "time" ? 1 : 0} min={0} max={1} isStacked>
+                {(page) => (page
+                    ? <div ref={timePartRef} className="calendar-time-page">{timeColumns}</div>
+                    : <div ref={datePartRef} className="calendar-date-page">{dateViews}</div>)}
+            </SwipePages>
+        );
+    }
+
     return (
         <div className="calendar-with-time">
             <div className="calendar-date-part">{dateViews}</div>
-            <CalendarTime
-                time={time} onChange={setTime} limits={getTimeLimits(args, activeDate)}
-                is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
-            />
+            {timeColumns}
         </div>
     );
 }
@@ -312,7 +384,8 @@ export interface MonthCalendarProps {
     onDateClicked?(date: string): void;
     /**
      * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
-     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes. In a
+     * range mode, a move to a disabled month gives the nearest month that is not disabled.
      */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */
@@ -381,10 +454,8 @@ export function MonthCalendar({
     view, onViewChanged, hasHeader = true, hasWeekNumbers = true, hasTime, time, startTime,
     endTime, onTimeChanged, is24HourClock, enableScrollWheel, yearsGridSize
 }: MonthCalendarProps) {
-    const givenMonth = useMemo(() => {
-        const date = dayjs(month);
-        return (date.isValid() ? date : dayjs()).startOf("month");
-    }, [ month ]);
+    const givenMonth = useMemo(
+        () => (parseDay(month) ?? getTodayDay()).startOf("month"), [ month ]);
     /** The month a key or a swipe moved to, which applies while `givenMonth` is still `from`. */
     const [ movedTo, setMovedTo ] = useState<{ from: Dayjs, month: Dayjs }>();
     const shownMonth = movedTo?.from === givenMonth ? movedTo.month : givenMonth;
@@ -409,7 +480,7 @@ export function MonthCalendar({
                 enableScrollWheel={enableScrollWheel}
                 yearsGridSize={yearsGridSize}
                 date={shownMonth}
-                todaysDate={dayjs()}
+                todaysDate={getTodayDay()}
                 activeDate={parseDay(activeDate)}
                 weekNotes={[]}
                 markDayNotes={markDayNotes}
@@ -432,6 +503,54 @@ export function MonthCalendar({
 export function focusShownView(root: HTMLElement | null, options?: FocusOptions) {
     const view = root?.querySelector<HTMLElement>(".calendar-pane:not([inert])") ?? null;
     findTabStop(view)?.focus(options);
+}
+
+/** Today on the clock of the user, as a day in UTC mode. */
+export function getTodayDay() {
+    return dayjs.utc(getToday());
+}
+
+/**
+ * `given`, or the value that the returned function set since, until `key` changes. `key` is
+ * `given` by default; pass another one for a value that is a new object at each render.
+ */
+export function useShownValue<T>(given: T, key: unknown = given) {
+    const [ shown, setShown ] = useState<{ key: unknown; value: T }>();
+    const value = shown && Object.is(shown.key, key) ? shown.value : given;
+    return [ value, (next: T) => setShown({ key, value: next }) ] as const;
+}
+
+/** What limits the days and the times that a calendar can pick. */
+export type LimitArgs = Pick<CalendarArgs,
+    "mode" | "minDate" | "maxDate" | "startDate" | "endDate" | "startTime" | "endTime">;
+
+/**
+ * The values that a click can pick: those within `minDate` and `maxDate`, and in a range mode up
+ * to the other end, which takes in its whole day without a time.
+ */
+export function getValueLimits(args: LimitArgs): DateValueLimits {
+    const limits = getDateValueLimits(args.minDate, args.maxDate);
+    if (args.mode === "rangeEnd") {
+        return narrowLimits(limits, { min: toValue(args.startDate, args.startTime) });
+    }
+    if (args.mode === "rangeStart") {
+        return narrowLimits(limits, { max: toValue(args.endDate, args.endTime) });
+    }
+    return limits;
+}
+
+/** The days of `limits`, for the views and the keys. Limits that leave no value leave no day. */
+export function getDateLimits(limits: DateValueLimits): DateLimits {
+    const min = dayjs.utc(limits.min.slice(0, 10));
+    const max = dayjs.utc(limits.max.slice(0, 10));
+    const isEmpty = getTimeLimitsOfDay(limits.min.slice(0, 10), limits) === null;
+    return { min, max: isEmpty ? min.subtract(1, "day") : max };
+}
+
+/** The times that the columns can pick on `day`, or every time of a day outside the limits. */
+function getTimeLimits(limits: DateValueLimits, day: Dayjs | null | undefined): TimeLimits {
+    if (!day) return WHOLE_DAY;
+    return getTimeLimitsOfDay(day.format("YYYY-MM-DD"), limits) ?? WHOLE_DAY;
 }
 
 /** The last day in the grid of `month`, whose weeks start on `firstDayOfWeek` (7 for Sunday). */
@@ -463,17 +582,18 @@ function useShownView(
 }
 
 /**
- * The time of the time columns, in minutes from midnight: `time`, or the time that the returned
- * function moved to, until `time` or `mode` changes. Each move calls `onTimeChanged`.
+ * The time of the time columns, in minutes from midnight: the time picked, or the time that
+ * `update()` moved to, until the time picked or `mode` changes. `minutes` is `undefined` for a
+ * missing time until a column moves. Each move calls `onTimeChanged`.
  */
-function useShownTime(
-    time: string | undefined, mode: CalendarMode | undefined,
-    onTimeChanged?: (time: string) => void
-) {
-    const shownRef = useRef({ time, mode, minutes: parseTime(time) });
+function useShownTime(args: CalendarArgs) {
+    const time = getPickedTime(args);
+    const { mode, onTimeChanged } = args;
+    const given = { time, mode, minutes: time ? parseTime(time) : undefined };
+    const shownRef = useRef(given);
     const [ , redraw ] = useState(0);
     if (shownRef.current.time !== time || shownRef.current.mode !== mode) {
-        shownRef.current = { time, mode, minutes: parseTime(time) };
+        shownRef.current = given;
     }
 
     function update(minutes: number) {
@@ -482,7 +602,7 @@ function useShownTime(
         onTimeChanged?.(formatTime(minutes));
     }
 
-    return [ shownRef.current.minutes, update ] as const;
+    return { minutes: shownRef.current.minutes, update };
 }
 
 /**
@@ -529,6 +649,24 @@ function useViewFocus(
     };
 }
 
+/**
+ * Focuses the part shown with `focus` when `part` changes, if the focus was in the part left,
+ * which is `inert` from then on.
+ */
+function usePartFocus(
+    part: CalendarPart | undefined, partRefs: Record<CalendarPart, RefObject<HTMLElement | null>>,
+    focus: (part: CalendarPart) => void
+) {
+    const lastPartRef = useRef(part);
+
+    useLayoutEffect(() => {
+        const lastPart = lastPartRef.current;
+        lastPartRef.current = part;
+        if (!part || !lastPart || lastPart === part) return;
+        if (partRefs[lastPart].current?.contains(document.activeElement)) focus(part);
+    }, [ part ]);
+}
+
 interface CalendarHeaderProps {
     view: CalendarView;
     month: Dayjs;
@@ -537,15 +675,20 @@ interface CalendarHeaderProps {
     onLabelClicked(): void;
     /** Moves to the period before or after. */
     onStep(direction: 1 | -1): void;
+    /** Whether the limits allow the period before. */
+    canStepBack: boolean;
+    /** Whether the limits allow the period after. */
+    canStepOn: boolean;
 }
 
 /**
  * The label of the view, between arrows to the month, the year or the page of years before and
  * after. A click on the label switches from the days to the months, and from the months to the
- * years. The tooltips name the keys that do the same: Backspace, Page Up and Page Down.
+ * years. The tooltips name the keys that do the same: Backspace, Page Up and Page Down. The label
+ * is a polite live region, so that a screen reader reads the new month.
  */
 function CalendarHeader({
-    view, month, headerRef, labelRef, onLabelClicked, onStep
+    view, month, headerRef, labelRef, onLabelClicked, onStep, canStepBack, canStepOn
 }: CalendarHeaderProps) {
     const [ previousTitle, nextTitle ] = ARROW_TITLES[view];
     const labelTitle = getLabelTitle(view);
@@ -561,11 +704,12 @@ function CalendarHeader({
         <div ref={headerRef} className="calendar-header">
             <HeaderArrow
                 icon="bx bx-chevron-left" text={previousTitle} shortcut="PageUp"
-                onClick={() => onStep(-1)}
+                isDisabled={!canStepBack} onClick={() => onStep(-1)}
             />
             <Button
                 buttonRef={labelRef} className="calendar-header-label" kind="lowProfile"
-                text={getHeaderLabel(view, month)} disabled={view === "years"}
+                text={<span aria-live="polite">{getHeaderLabel(view, month)}</span>}
+                disabled={view === "years"}
                 onClick={(e) => {
                     e.stopPropagation();
                     onLabelClicked();
@@ -573,7 +717,7 @@ function CalendarHeader({
             />
             <HeaderArrow
                 icon="bx bx-chevron-right" text={nextTitle} shortcut="PageDown"
-                onClick={() => onStep(1)}
+                isDisabled={!canStepOn} onClick={() => onStep(1)}
             />
         </div>
     );
@@ -584,14 +728,15 @@ interface HeaderArrowProps {
     text: string;
     /** The key that does the same, named in the tooltip. */
     shortcut: string;
+    isDisabled: boolean;
     onClick(): void;
 }
 
-function HeaderArrow({ icon, text, shortcut, onClick }: HeaderArrowProps) {
+function HeaderArrow({ icon, text, shortcut, isDisabled, onClick }: HeaderArrowProps) {
     return (
         <ActionButton
             icon={icon} text={text} shortcut={shortcut} className="calendar-btn tn-tool-button"
-            noIconActionClass
+            noIconActionClass disabled={isDisabled}
             onClick={(e) => {
                 e.stopPropagation();
                 onClick();
@@ -617,9 +762,10 @@ function getLabelTitle(view: CalendarView) {
 
 /**
  * The weekday header above the weeks of the month of `date`. A key, a swipe, a turn of the wheel
- * with `enableScrollWheel` or a new `date` slides the weeks of another month in.
+ * with `enableScrollWheel` or a new `date` slides the weeks of another month in, within the
+ * months that have a day within the limits.
  */
-function CalendarDays(args: CalendarArgs) {
+function CalendarDays(args: DaysArgs) {
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
     const [ firstWeekOfYear ] = useTriliumOptionInt("firstWeekOfYear");
     const [ minDaysInFirstWeek ] = useTriliumOptionInt("minDaysInFirstWeek");
@@ -638,7 +784,7 @@ function CalendarDays(args: CalendarArgs) {
         useKeyboardNavigation(args, firstDayOfWeekISO, bodyRef);
     const onWheel = useWheelSteps(stepMonth);
     const wheelHandler = args.enableScrollWheel ? onWheel : undefined;
-    const { onMonthChanged } = args;
+    const { onMonthChanged, limits } = args;
     const getMonthAt = (index: number) => month.add(index - monthIndex, "month");
 
     return (
@@ -655,6 +801,8 @@ function CalendarDays(args: CalendarArgs) {
             >
                 <SwipePages
                     page={monthIndex}
+                    min={limits.min ? getMonthIndex(limits.min) : undefined}
+                    max={limits.max ? getMonthIndex(limits.max) : undefined}
                     onSwipe={onMonthChanged && ((index) => onMonthChanged(getMonthAt(index)))}
                 >
                     {(index) => (
@@ -690,7 +838,7 @@ function CalendarWeekHeader({ rawFirstDayOfWeek, hasWeekNumbers, onWheel }: {
  * The six weeks from the week of `date`, the first day of a month, with the days of the adjacent
  * months in them.
  */
-function CalendarMonth({ weekSettings, ...args }: CalendarArgs & { weekSettings: WeekSettings }) {
+function CalendarMonth({ weekSettings, ...args }: DaysArgs & { weekSettings: WeekSettings }) {
     const { date: month, ...dayArgs } = args;
     const start = getWeekStartDate(month, weekSettings.firstDayOfWeek);
     const isMarking = args.markDayNotes !== false;
@@ -746,10 +894,11 @@ function useDayNotes(month: Dayjs, isEnabled: boolean) {
 
 function CalendarDay({
     date, dateNotesForMonth, className, todaysDate, focusDate, onDateClicked, ...args
-}: { date: Dayjs, dateNotesForMonth?: DateNotesForMonth, className?: string } & CalendarArgs) {
-    const dateString = date.local().format('YYYY-MM-DD');
+}: { date: Dayjs, dateNotesForMonth?: DateNotesForMonth, className?: string } & DaysArgs) {
+    const dateString = date.format("YYYY-MM-DD");
     const dateNoteId = dateNotesForMonth?.[dateString];
     const { isActive, isRangeStart, isRangeEnd, isInRange, isDisabled } = getDayState(date, args);
+    const isToday = date.isSame(todaysDate, "day");
     return (
         <a
             className={clsx("calendar-date", className,
@@ -759,10 +908,14 @@ function CalendarDay({
                 isRangeEnd && "calendar-date-range-end",
                 isInRange && "calendar-date-in-range",
                 isDisabled && "calendar-date-disabled",
-                date.isSame(todaysDate, "day") && "calendar-date-today"
+                isToday && "calendar-date-today"
             )}
+            role="button"
+            aria-label={formatDayName(dateString)}
+            aria-pressed={isActive}
+            aria-current={isToday ? "date" : undefined}
             aria-disabled={isDisabled || undefined}
-            data-calendar-date={date.local().format("YYYY-MM-DD")}
+            data-calendar-date={dateString}
             data-href={dateNoteId && !isDisabled ? `#root/${dateNoteId}` : undefined}
             tabIndex={isSameDay(date, focusDate) ? 0 : -1}
             onClick={(e) => {
@@ -776,11 +929,15 @@ function CalendarDay({
     );
 }
 
-type DayStateArgs = Pick<CalendarArgs, "mode" | "activeDate" | "startDate" | "endDate">;
+type ActiveDateArgs = Pick<CalendarArgs, "mode" | "activeDate" | "startDate" | "endDate">;
 
-/** How `date` is marked. Only the range modes mark a range and disable days. */
-function getDayState(date: Dayjs, args: DayStateArgs) {
+/**
+ * How `date` is marked. The limits disable days in every mode, and only the range modes mark a
+ * range.
+ */
+function getDayState(date: Dayjs, args: ActiveDateArgs & Pick<DaysArgs, "limits">) {
     const { mode, activeDate, startDate, endDate } = args;
+    const isDisabled = isOutsideLimits(date, "day", args.limits);
     if (mode === "rangeStart" || mode === "rangeEnd") {
         const isPickingStart = mode === "rangeStart";
         return {
@@ -789,7 +946,7 @@ function getDayState(date: Dayjs, args: DayStateArgs) {
             isRangeEnd: isSameDay(date, endDate),
             isInRange: !!startDate && !!endDate
                 && date.isAfter(startDate, "day") && date.isBefore(endDate, "day"),
-            isDisabled: isOutsideLimits(date, "day", getDateLimits(args))
+            isDisabled
         };
     }
 
@@ -798,7 +955,7 @@ function getDayState(date: Dayjs, args: DayStateArgs) {
         isRangeStart: false,
         isRangeEnd: false,
         isInRange: false,
-        isDisabled: false
+        isDisabled
     };
 }
 
@@ -818,7 +975,7 @@ interface KeyTarget {
  * the day that has the focus, and `stepMonth()` for the wheel.
  */
 function useKeyboardNavigation(
-    args: CalendarArgs, firstDayOfWeek: number, bodyRef: RefObject<HTMLDivElement | null>
+    args: DaysArgs, firstDayOfWeek: number, bodyRef: RefObject<HTMLDivElement | null>
 ) {
     const month = args.date.startOf("month");
     /** The day a key or a click last moved the focus to. */
@@ -840,7 +997,7 @@ function useKeyboardNavigation(
         if (e.key === "Enter" || e.key === " ") {
             day.click();
         } else {
-            const from = dayjs(day.dataset.calendarDate);
+            const from = dayjs.utc(day.dataset.calendarDate);
             const target = getKeyTarget(e.key, from, month, firstDayOfWeek);
             if (!target) return;
             if (!getDayState(target.date, args).isDisabled) moveFocus(target);
@@ -862,22 +1019,25 @@ function useKeyboardNavigation(
     function onFocus(target: EventTarget | null) {
         const date = getDayElement(target, bodyRef.current)?.dataset.calendarDate;
         if (!date || args.focusDate) return;
-        setLastFocusDate((current) => current?.isSame(date, "day") ? current : dayjs(date));
+        const focusedDay = dayjs.utc(date);
+        setLastFocusDate((current) => current?.isSame(focusedDay, "day") ? current : focusedDay);
     }
 
     /**
-     * Moves to the month before or after. The focus on a day of the grid moves to the same day of
-     * that month, as on Page Up and Page Down, or to the month's tab stop when that day is
-     * disabled.
+     * Moves to the month before or after, if it has a day within the limits. The focus on a day of
+     * the grid moves to the same day of that month, as on Page Up and Page Down, or to the month's
+     * tab stop when that day is disabled.
      */
     function stepMonth(direction: 1 | -1) {
+        if (isOutsideLimits(month.add(direction, "month"), "month", args.limits)) return;
         const day = getDayElement(document.activeElement, bodyRef.current);
         if (!day) {
             args.onMonthChanged?.(month.add(direction, "month"));
             return;
         }
         const key = direction < 0 ? "PageUp" : "PageDown";
-        const target = getKeyTarget(key, dayjs(day.dataset.calendarDate), month, firstDayOfWeek);
+        const from = dayjs.utc(day.dataset.calendarDate);
+        const target = getKeyTarget(key, from, month, firstDayOfWeek);
         if (target) moveFocus(target);
     }
 
@@ -924,7 +1084,7 @@ export function isInGrid(date: Dayjs, month: Dayjs, firstDayOfWeek: number) {
  * The day that has the focus in the grid of `month` until a key or a click moves it: the active
  * day, or else the first day of the month that is not disabled.
  */
-function getDefaultFocusDate(month: Dayjs, args: CalendarArgs) {
+function getDefaultFocusDate(month: Dayjs, args: DaysArgs) {
     const isEnabledInMonth = (date: Dayjs) =>
         date.isSame(month, "month") && !getDayState(date, args).isDisabled;
     const activeDate = getActiveDate(args);
@@ -936,18 +1096,10 @@ function getDefaultFocusDate(month: Dayjs, args: CalendarArgs) {
 }
 
 /** The day marked as picked: the active day, or in a range mode the end that a click picks. */
-function getActiveDate({ mode, activeDate, startDate, endDate }: DayStateArgs) {
+function getActiveDate({ mode, activeDate, startDate, endDate }: ActiveDateArgs) {
     if (mode === "rangeStart") return startDate;
     if (mode === "rangeEnd") return endDate;
     return activeDate;
-}
-
-/** The days a click can pick: in a range mode, the days up to the other end of the range. */
-function getDateLimits({ mode, startDate, endDate }: DayStateArgs): DateLimits {
-    return {
-        min: mode === "rangeEnd" ? startDate : null,
-        max: mode === "rangeStart" ? endDate : null
-    };
 }
 
 /** The time of the time columns: the time of the start or the end in a range mode. */
@@ -957,19 +1109,11 @@ function getPickedTime({ mode, time, startTime, endTime }: CalendarArgs) {
     return time;
 }
 
-/**
- * The times that the columns can pick on `day`, a day of the end that a range mode picks. On the
- * day of the other end, the times stop at the time of that end.
- */
-function getTimeLimits(args: CalendarArgs, day: Dayjs | null | undefined): TimeLimits {
-    if (!day) return WHOLE_DAY;
-    if (args.mode === "rangeStart" && isSameDay(day, args.endDate)) {
-        return { ...WHOLE_DAY, max: parseTime(args.endTime) };
-    }
-    if (args.mode === "rangeEnd" && isSameDay(day, args.startDate)) {
-        return { ...WHOLE_DAY, min: parseTime(args.startTime) };
-    }
-    return WHOLE_DAY;
+/** The value of `day` with `time`, or of the day alone when `time` is missing or not valid. */
+function toValue(day: Dayjs | null | undefined, time: string | undefined) {
+    if (!day) return undefined;
+    const date = day.format("YYYY-MM-DD");
+    return time && isTimeValue(time) ? `${date}T${time}` : date;
 }
 
 /** Whether `target` is a node inside `root`. */
@@ -1008,7 +1152,7 @@ function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: 
                 className={clsx("calendar-week-number", "calendar-date",
                     weekNotes.includes(weekString) && "calendar-date-exists")}
                 data-calendar-week-number={weekNumber}
-                data-date={date.local().format("YYYY-MM-DD")}
+                data-date={date.format("YYYY-MM-DD")}
                 onClick={(e) => onWeekClicked(weekString, e)}
             >{weekNumber}</a>
         )
@@ -1021,8 +1165,8 @@ function CalendarWeek({ date, weekNumber, weekYear, weekNotes, onWeekClicked }: 
         >{weekNumber}</span>);
 }
 
-/** `value` as a day, or `null` when it is missing or not a valid date. */
+/** `value` as a day in UTC mode, or `null` when it is missing or not a valid date. */
 function parseDay(value: string | undefined) {
-    const date = value ? dayjs(value) : null;
+    const date = value ? dayjs.utc(value) : null;
     return date?.isValid() ? date : null;
 }

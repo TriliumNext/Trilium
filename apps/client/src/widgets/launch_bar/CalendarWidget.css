@@ -283,8 +283,16 @@
     }
 
     .calendar-date-part {
-        flex: 0 1 400px;
+        flex: 0 1 auto;
+        width: 400px;
         min-width: 0;
+    }
+
+    .calendar-time-page {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        height: 100%;
     }
 
     .calendar-time {

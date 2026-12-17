@@ -1,6 +1,7 @@
 import { useMemo } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { clampTime, type TimeLimits } from "../../utils/date_text";
 import { getDayPeriodNames, isTwelveHourClock } from "../../utils/formatters";
 import PickerColumn from "../react/PickerColumn";
 
@@ -12,15 +13,6 @@ const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute));
 const MINUTES_PER_HOUR = 60;
 /** The minutes of AM or PM. */
 const MINUTES_PER_PERIOD = 12 * MINUTES_PER_HOUR;
-
-/** The first and the last time that can be picked, in minutes from midnight. */
-export interface TimeLimits {
-    min: number;
-    max: number;
-}
-
-/** Every time of a day. */
-export const WHOLE_DAY: TimeLimits = { min: 0, max: 2 * MINUTES_PER_PERIOD - 1 };
 
 export interface CalendarTimeProps {
     /** The time shown, in minutes from midnight. */
@@ -98,23 +90,9 @@ export default function CalendarTime({
     );
 }
 
-/** `time` in minutes from midnight, or midnight when it is missing or not a valid `HH:mm`. */
-export function parseTime(time: string | undefined) {
-    const match = /^(\d{2}):(\d{2})$/.exec(time ?? "");
-    const hour = Number(match?.[1]);
-    const minute = Number(match?.[2]);
-    if (!match || hour > 23 || minute > 59) return 0;
-    return hour * MINUTES_PER_HOUR + minute;
-}
-
-/** `time`, in minutes from midnight, as `HH:mm`. */
-export function formatTime(time: number) {
-    return `${pad(Math.floor(time / MINUTES_PER_HOUR))}:${pad(time % MINUTES_PER_HOUR)}`;
-}
-
-/** `time`, or the time within `limits` nearest to it. */
-export function clampTime(time: number, { min, max }: TimeLimits) {
-    return Math.min(Math.max(time, min), max);
+/** Focuses the column of the hours in `root`, an element that contains time columns. */
+export function focusTimeColumns(root: HTMLElement | null, options?: FocusOptions) {
+    root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
 }
 
 /** The hour, the minute, AM or PM, and the minutes since the start of AM or PM of `time`. */

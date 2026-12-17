@@ -25,4 +25,21 @@
     > .swipe-pages-track > .swipe-page-after {
         inset-inline-start: 100%;
     }
+
+    &.swipe-pages-stacked > .swipe-pages-track {
+        display: grid;
+
+        > .swipe-page {
+            grid-area: 1 / 1;
+        }
+
+        > .swipe-page-before,
+        > .swipe-page-after {
+            position: relative;
+        }
+
+        > .swipe-page-hidden {
+            visibility: hidden;
+        }
+    }
 }

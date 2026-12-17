@@ -3,11 +3,14 @@ import { useRef, useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { handleSystemBack } from "../../services/system_back";
 import Dropdown, {
-    type DropdownHandle, DropdownPanel, type DropdownPanelProps, preloadDropdownPopups
+    type DropdownCloseReason, type DropdownHandle, DropdownPanel, type DropdownPanelProps,
+    preloadDropdownPopups
 } from "./Dropdown";
 import { FormDropdownSubmenu, FormListItem } from "./FormList";
 import { MenuItemRows } from "./Menu";
+import { closeOpenPopups } from "./open_popups";
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
 const focusTraps = vi.hoisted(() => ({ suspend: vi.fn(() => () => {}) }));
@@ -729,6 +732,142 @@ describe("Dropdown", () => {
             click(toggle);
             await vi.waitFor(() => expect(popup()).toBeNull());
             expect(document.body.classList.contains("backdrop-open")).toBe(false);
+        });
+    });
+
+    describe("for a field", () => {
+        const settle = () => new Promise((resolve) => setTimeout(resolve));
+
+        /** A field and the toggle of a panel in one frame, which the popup is placed beside. */
+        function renderField(props: Partial<DropdownPanelProps> = {}) {
+            function Harness() {
+                const frameRef = useRef<HTMLDivElement>(null);
+                return (
+                    <div className="field-frame" ref={frameRef}>
+                        <input className="field" />
+                        <DropdownPanel text="Open" anchorRef={frameRef} {...props}>
+                            <li className="dropdown-item" tabIndex={0}>Today</li>
+                        </DropdownPanel>
+                    </div>
+                );
+            }
+            render(<Harness />, host);
+            const frame = host.querySelector<HTMLElement>(".field-frame");
+            const field = host.querySelector<HTMLInputElement>(".field");
+            const toggle = host.querySelector<HTMLButtonElement>(".field-frame button");
+            if (!frame || !field || !toggle) throw new Error("expected the field to render");
+            vi.spyOn(frame, "getBoundingClientRect").mockReturnValue(
+                DOMRect.fromRect({ x: 20, y: 300, width: 300, height: 30 }));
+            vi.spyOn(toggle, "getBoundingClientRect").mockReturnValue(
+                DOMRect.fromRect({ x: 290, y: 300, width: 30, height: 30 }));
+            return { field, toggle };
+        }
+
+        it("is placed beside `anchorRef`, and stays open for a press in it", async () => {
+            const { field, toggle } = renderField();
+            click(toggle);
+            await vi.waitFor(() => expect(popup()?.style.visibility).toBe("visible"));
+            // Under the start of the frame, 2px below it.
+            expect([ popup()?.style.left, popup()?.style.top ]).toEqual([ "20px", "332px" ]);
+
+            field.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            await settle();
+            expect(popup()).not.toBeNull();
+
+            // The toggle is in the frame, so its press is no press outside, and its click closes.
+            click(toggle);
+            await settle();
+            expect(popup()).toBeNull();
+        });
+
+        it("gives its toggle the `aria-haspopup` it is asked for", () => {
+            const hasPopup = (toggle: HTMLButtonElement) => toggle.getAttribute("aria-haspopup");
+            expect(hasPopup(renderField({ hasPopup: "dialog" }).toggle)).toBe("dialog");
+            render(null, host);
+            expect(hasPopup(renderField().toggle)).toBe("true");
+            render(null, host);
+            expect(hasPopup(renderDropdown().toggle)).toBe("menu");
+        });
+
+        it("tells `onHidden` why it closed", async () => {
+            const onHidden = vi.fn();
+            const { toggle, handle } = renderDropdown({ panel: true, onHidden },
+                <li className="dropdown-item" tabIndex={0}>Today</li>);
+            const open = async () => {
+                handle()?.show();
+                await vi.waitFor(() => expect(popup()).not.toBeNull());
+            };
+            const expectClosedBy = async (reason: DropdownCloseReason) => {
+                await vi.waitFor(() => expect(popup()).toBeNull());
+                expect(onHidden).toHaveBeenLastCalledWith(reason);
+            };
+
+            click(toggle);
+            await vi.waitFor(() => expect(popup()).not.toBeNull());
+            click(toggle);
+            await expectClosedBy("toggle");
+
+            await open();
+            document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            await expectClosedBy("outside");
+
+            await open();
+            const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+            document.body.dispatchEvent(escape);
+            await expectClosedBy("escape");
+
+            // The system Back, and a keyboard shortcut that opens a dialog, count as Escape.
+            await open();
+            handleSystemBack();
+            await expectClosedBy("escape");
+            await open();
+            closeOpenPopups();
+            await expectClosedBy("escape");
+
+            await open();
+            popup()?.querySelector<HTMLElement>(".dropdown-item")?.click();
+            await expectClosedBy("inside");
+
+            await open();
+            handle()?.hide();
+            await expectClosedBy("handle");
+            await open();
+            handle()?.toggle();
+            await expectClosedBy("handle");
+            expect(onHidden).toHaveBeenCalledTimes(8);
+        });
+
+        it("tells `onHidden` that disabling closed it, and that a row of a menu did", async () => {
+            const onHidden = vi.fn();
+            let disable = () => {};
+            function Harness() {
+                const [ isDisabled, setIsDisabled ] = useState(false);
+                disable = () => setIsDisabled(true);
+                return (
+                    <DropdownPanel text="Open" disabled={isDisabled} onHidden={onHidden}>
+                        Today
+                    </DropdownPanel>
+                );
+            }
+            render(<Harness />, host);
+            const toggle = host.querySelector<HTMLButtonElement>("button");
+            if (!toggle) throw new Error("expected the toggle");
+            click(toggle);
+            await vi.waitFor(() => expect(popup()).not.toBeNull());
+            act(() => disable());
+            await vi.waitFor(() => expect(popup()).toBeNull());
+            expect(onHidden).toHaveBeenLastCalledWith("handle");
+            render(null, host);
+
+            const { toggle: menuToggle } = renderDropdown({ onHidden },
+                <FormListItem>By title</FormListItem>);
+            const row = () => popup()?.querySelector<HTMLElement>("li.dropdown-item");
+            click(menuToggle);
+            await vi.waitFor(() => expect(row()).toBeTruthy());
+            row()?.click();
+            await vi.waitFor(() => expect(popup()).toBeNull());
+            expect(onHidden).toHaveBeenLastCalledWith("inside");
+            expect(onHidden).toHaveBeenCalledTimes(2);
         });
     });
 });

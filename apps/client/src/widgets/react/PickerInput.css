@@ -1,0 +1,36 @@
+:where(:root) {
+    --picker-input-error-color: var(--form-error-text-color, var(--bs-form-invalid-color));
+    --picker-input-active-outline-color:
+        var(--input-focus-outline-color, var(--bs-focus-ring-color));
+    --picker-input-active-background: var(--input-focus-background, var(--input-background-color));
+}
+
+.picker-input {
+    &.is-invalid > .picker-input-frame,
+    &.is-invalid.picker-input-mobile .picker-input-button {
+        box-shadow: 0 0 0 1px var(--picker-input-error-color);
+    }
+
+    &.picker-input-active > .picker-input-frame {
+        outline: 3px solid var(--picker-input-active-outline-color);
+        outline-offset: 0;
+        background: var(--picker-input-active-background);
+    }
+
+    .picker-input-frame .picker-input-button {
+        padding-inline: 5px;
+        font-size: 1.3em;
+        cursor: pointer;
+    }
+
+    &.picker-input-mobile .picker-input-button {
+        width: 100%;
+        text-align: start;
+    }
+
+    .picker-input-message {
+        margin-top: 4px;
+        color: var(--picker-input-error-color);
+        font-size: 0.875em;
+    }
+}
