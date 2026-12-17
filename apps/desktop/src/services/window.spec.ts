@@ -388,7 +388,7 @@ describe("window service", () => {
             const opts = await createdOpts("next", "vertical");
             expect(opts.titleBarStyle).toBe("hiddenInset");
             expect(opts.transparent).toBe(true);
-            expect(opts.visualEffectState).toBe("active");
+            expect(opts.visualEffectState).toBe("followWindow");
             expect(opts.vibrancy).toBe("under-window");
             expect((await createdOpts("next-dark", "horizontal")).vibrancy).toBe("hud");
             // A theme without the Next stylesheets paints an opaque background.
@@ -631,6 +631,7 @@ describe("window service", () => {
             await windowService.createSetupWindow();
             const opts = state.windows[state.windows.length - 1].opts as Record<string, unknown>;
             expect(opts.vibrancy).toBe("under-window");
+            expect(opts.visualEffectState).toBe("followWindow");
         });
 
         it("draws the window controls over the page on every platform", async () => {
