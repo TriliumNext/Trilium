@@ -210,6 +210,47 @@ export interface ReminderSearchRequest {
     params?: ReminderSearchParams;
 }
 
+/** `POST /api/reminders/status`. */
+export interface ReminderStatusRequest {
+    noteIds: string[];
+}
+
+/**
+ * The status of a reminder: `scheduled` for a notification ahead, `due` for one that came and
+ * waits for an answer, `snoozed` until its snooze ends, `dismissed` with nothing ahead.
+ */
+export type ReminderStatus = "scheduled" | "due" | "snoozed" | "dismissed";
+
+/** The status of a note's reminders, as the reminder icon of the note tree shows it. */
+export interface ReminderStatusInfo {
+    status: ReminderStatus;
+    /** When the notification of the status is due, in UTC to the millisecond. */
+    time: string;
+    /** When its snooze ends, in UTC to the millisecond. Only for `snoozed`. */
+    until?: string;
+}
+
+/**
+ * The answer of `POST /api/reminders/status`: the status of each note's reminders. A note without
+ * a status is left out: it has no reminder, or none of them notified or ever notifies.
+ */
+export type ReminderStatuses = Record<string, ReminderStatusInfo>;
+
+/**
+ * `GET /api/reminders/note/:noteId/answers`: a notification of a reminder of the note whose
+ * answer counts now. A dismissal counts until a later occurrence comes, a snooze until it ends.
+ */
+export interface ReminderNoteAnswer {
+    /** The `#reminder` label of a shorthand reminder, or `null` for the longhand. */
+    attributeId: string | null;
+    notifyBefore: ReminderEdge;
+    answer: "dismissed" | "snoozed";
+    /** The answered occurrence in the reminder zone: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+    occurrence: string;
+    /** When the snooze ends, in UTC to the millisecond. */
+    until?: string;
+}
+
 /** `POST /api/reminders/remove`. */
 export interface ReminderRemoveRequest {
     definition: string;

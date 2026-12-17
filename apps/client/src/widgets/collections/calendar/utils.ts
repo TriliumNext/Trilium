@@ -1,13 +1,13 @@
 import {
     EVENT_LABELS,
     type EventLabelReaders,
+    readEventLabels,
     RECURRENCE_EXCEPTION_LABEL
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     createLabelReader,
     createWalkPass,
     walkAttributes,
-    type WalkNote,
     type WalkPass
 } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
@@ -18,6 +18,7 @@ import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
+import { getEndLeadLimit, toWalkNote } from "../reminder_model";
 
 export function parseStartEndDateFromEvent(e: DateSelectInfo | EventApi) {
     const startDate = formatDateToLocalISO(e.start);
@@ -195,21 +196,12 @@ export function getEventLabelReaders(
     return { read: createLabelReader(attributes), readInherited: createLabelReader(inherited) };
 }
 
-/** A note of Froca as the walk reads it. A search note is no parent. */
-export function toWalkNote(note: FNote): WalkNote<FAttribute> {
-    return {
-        noteId: note.noteId,
-        getOwnedAttributes: () => note.getOwnedAttributes(),
-        getParents: () => note.getParentNotes()
-            .filter((parent) => parent.type !== "search")
-            .map((parent) => ({
-                branchId: note.parentToBranch[parent.noteId], note: toWalkNote(parent)
-            })),
-        getTarget: (noteId) => {
-            const target = froca.notes[noteId];
-            return target ? toWalkNote(target) : null;
-        }
-    };
+/**
+ * The longest lead time of a notification about the end of `note`, in minutes. `null` for an
+ * event without an end.
+ */
+export function readEndLeadLimit(note: FNote): number | null {
+    return getEndLeadLimit(readEventLabels(getEventLabelReaders(note).read));
 }
 
 // Bounds for a FullCalendar slot duration / label interval, in seconds.

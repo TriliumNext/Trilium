@@ -109,9 +109,11 @@ interface CardEntry {
     key: string;
 }
 
-/** The cost of a build, which the log gives. */
+/** A read of every note: the horizon when it began, and its cost, which the log gives. */
 interface BuildStats {
     reason: string;
+    /** A reminder that came due at or after it was no candidate, so `takeDue()` did not send it. */
+    horizonMs: number;
     totalMs: number;
     slices: number;
     longestMs: number;
@@ -140,6 +142,8 @@ export default class ReminderService {
     private lastMarkMs = -Infinity;
     /** Notes to read at the next slice. */
     private readonly pending = new Set<string>();
+    /** Notes whose reminder status the slice can have changed, which `finishSlice()` sends. */
+    private readonly changedNotes = new Set<string>();
     /** Notes whose hold without a reminder can end at their read: a sync converged. */
     private readonly converged = new Set<string>();
     private readonly deferred: Record<Deferral, Set<string>> = {
@@ -445,7 +449,10 @@ export default class ReminderService {
     }
 
     private readAll(reason: string) {
-        this.build = { reason, totalMs: 0, slices: 0, longestMs: 0, notes: 0, differences: 0 };
+        this.build = {
+            reason, horizonMs: this.queue.getHorizonMs(),
+            totalMs: 0, slices: 0, longestMs: 0, notes: 0, differences: 0
+        };
         this.queue.beginRead();
         for (const noteId of this.getAllNotes()) {
             this.pending.add(noteId);
@@ -620,8 +627,10 @@ export default class ReminderService {
         }
         // What waited is read before what comes due now, so the pace goes to it first.
         this.wakePaced(nowMs);
+        // A due time or the end of a snooze changes the status, also when no card can be raised.
         for (const candidate of this.queue.takeDue(nowMs)) {
             this.pending.add(candidate.noteId);
+            this.changedNotes.add(candidate.noteId);
         }
         if (this.marked.size > 0 && nowMs >= this.lastMarkMs + MARK_QUIET_MS) {
             for (const noteId of this.marked.keys()) {
@@ -671,10 +680,13 @@ export default class ReminderService {
 
         const found = new Map<string, string>();
         let isChanged = false;
+        let isDueUnsent = false;
         for (const target of targets) {
-            const { isWritten, hasState, isOver } = this.commit(target, nowMs, settings,
-                { canEndUnresolved, isNoteWaiting });
+            const { isWritten, hasState, isOver, currentDueMs } = this.commit(target, nowMs,
+                settings, { canEndUnresolved, isNoteWaiting });
             isChanged = isWritten || isChanged;
+            isDueUnsent ||= currentDueMs !== null
+                && currentDueMs >= (this.build?.horizonMs ?? Infinity);
             // A reminder that is over is kept only for its card: its state decides no raise.
             if (target.definition && (this.cards.has(target.id) || (hasState && !isOver))) {
                 found.set(target.id, target.key);
@@ -684,6 +696,9 @@ export default class ReminderService {
             this.found.set(noteId, found);
         } else {
             this.found.delete(noteId);
+        }
+        if (isChanged || isDueUnsent) {
+            this.changedNotes.add(noteId);
         }
         // A withdrawal that waits for the pace or a retry keeps the converged sync that allowed it.
         if (!this.isWriteWaiting(noteId)) {
@@ -790,7 +805,10 @@ export default class ReminderService {
             this.deferred[block].add(noteId);
             this.retryAtMs = block === "retry" ? nowMs + RETRY_MS : this.retryAtMs;
         }
-        return { isWritten, hasState: result.hasState, isOver: result.isOver };
+        return {
+            isWritten, hasState: result.hasState, isOver: result.isOver,
+            currentDueMs: result.currentDueMs
+        };
     }
 
     /**
@@ -925,8 +943,17 @@ export default class ReminderService {
         }
     }
 
-    /** Writes the record of holds, the notice at the cap, and the log line of a finished build. */
+    /**
+     * Sends the notes whose reminder status the slice can have changed, and writes the record of
+     * holds, the notice at the cap, and the log line of a finished build.
+     */
     private finishSlice(nowMs: number, elapsedMs: number) {
+        if (this.changedNotes.size > 0) {
+            this.deps.sendToClients({
+                type: "reminder-status-changed", noteIds: [ ...this.changedNotes ]
+            });
+            this.changedNotes.clear();
+        }
         // A failed write keeps the flag, so the next slice writes the record again.
         if (this.isHeldSinceChanged) {
             try {

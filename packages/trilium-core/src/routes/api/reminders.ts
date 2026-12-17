@@ -14,12 +14,15 @@ import type {
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
+    ReminderNoteAnswer,
     ReminderPromptInfo,
-    ReminderRemoveResponse
+    ReminderRemoveResponse,
+    ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 
 import type { Request } from "../../http_interface";
 import config from "../../services/config.js";
+import { formatUtcDateTime } from "../../services/notifications/model.js";
 import {
     createReminder,
     findReminders,
@@ -33,6 +36,8 @@ import {
     getDefaultSnooze,
     isReminderCardId,
     readCard,
+    readNoteAnswers,
+    readReminderStatuses,
     ReminderAnswerError,
     rescheduleReminder,
     snoozeCard,
@@ -141,11 +146,35 @@ function getNoteReminders(req: Request<{ noteId: string }>) {
     return runMethod((): ReminderInfo[] => listReminders(req.params.noteId));
 }
 
+/** The answers that count now for the notifications of the note's reminders. */
+function getNoteAnswers(req: Request<{ noteId: string }>) {
+    return runMethod((): ReminderNoteAnswer[] => readNoteAnswers(req.params.noteId));
+}
+
 /** `{ definition }`: `removeReminder()` of a frontend script. */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
         const { definition } = (req.body ?? {}) as { definition?: unknown };
         return { isRemoved: removeReminder(definition) };
+    });
+}
+
+/** `{ noteIds }`: the status of each note's reminders, for the reminder icon of the tree. */
+function getStatuses(req: Request) {
+    return runMethod((): ReminderStatuses => {
+        const { noteIds } = (req.body ?? {}) as { noteIds?: unknown };
+        if (!Array.isArray(noteIds) || !noteIds.every((noteId) => typeof noteId === "string")) {
+            throw new ReminderApiError("invalid-input");
+        }
+        const statuses: ReminderStatuses = {};
+        for (const [ noteId, { status, timeMs, untilMs } ] of readReminderStatuses(noteIds)) {
+            statuses[noteId] = {
+                status,
+                time: formatUtcDateTime(timeMs),
+                ...(untilMs === null ? {} : { until: formatUtcDateTime(untilMs) })
+            };
+        }
+        return statuses;
     });
 }
 
@@ -216,5 +245,7 @@ export default {
     create,
     search,
     getNoteReminders,
-    remove
+    getNoteAnswers,
+    remove,
+    getStatuses
 };

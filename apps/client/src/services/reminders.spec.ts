@@ -1,4 +1,5 @@
 import type { WebSocketMessage } from "@triliumnext/commons";
+import type { ReminderStatuses } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type MessageHandler = (message: WebSocketMessage) => void;
@@ -10,7 +11,7 @@ vi.mock("./ws.js", () => ({
 }));
 
 import options from "./options.js";
-import { ensureReminderZone } from "./reminders.js";
+import { ensureReminderZone, getReminderStatus } from "./reminders.js";
 import server from "./server.js";
 
 const BROWSER_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -94,6 +95,63 @@ describe("ensureReminderZone", () => {
         await done;
 
         expect(save).not.toHaveBeenCalled();
+    });
+});
+
+describe("getReminderStatus", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("asks once per task, gives times in milliseconds or null, rejects on failure", async () => {
+        const post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue({
+            snoozedNote: { status: "snoozed", time: "2026-12-20 08:00:00.000Z",
+                until: "2026-12-20 08:30:00.000Z" },
+            dueNote: { status: "due", time: "2026-12-20 08:00:00.000Z" }
+        });
+        const timeMs = Date.UTC(2026, 11, 20, 8, 0);
+        const snoozed = { status: "snoozed", timeMs, untilMs: timeMs + 30 * 60_000 };
+
+        expect(await Promise.all([ getReminderStatus("snoozedNote"),
+            getReminderStatus("plainNote"), getReminderStatus("dueNote"),
+            getReminderStatus("snoozedNote") ])).toEqual([ snoozed, null,
+            { status: "due", timeMs, untilMs: null }, snoozed ]);
+        // Waits one task, so that a second request, if any, has been sent.
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/status",
+            { noteIds: [ "snoozedNote", "plainNote", "dueNote" ] });
+
+        post.mockRejectedValue(new Error("offline"));
+        await expect(Promise.all([ getReminderStatus("first"), getReminderStatus("second") ]))
+            .rejects.toThrow("offline");
+        expect(post).toHaveBeenCalledTimes(2);
+    });
+
+    it("answers the calls of a request after those of the request before it", async () => {
+        let answerFirst: (statuses: ReminderStatuses) => void = () => {};
+        const post = vi.spyOn(server, "postWithSilentErrors")
+            .mockReturnValueOnce(new Promise((resolve) => {
+                answerFirst = resolve;
+            }))
+            .mockResolvedValueOnce({ note: { status: "due", time: "2026-12-20 08:00:00.000Z" } });
+        const answered: string[] = [];
+        const nextTask = () => new Promise((resolve) => setTimeout(resolve));
+
+        const first = getReminderStatus("note").then((status) => {
+            answered.push(`first ${status?.status}`);
+        });
+        await nextTask();
+        const second = getReminderStatus("note").then((status) => {
+            answered.push(`second ${status?.status}`);
+        });
+        await nextTask();
+        // The second request goes out at once, and waits for the first one to answer.
+        expect(post).toHaveBeenCalledTimes(2);
+        expect(answered).toEqual([]);
+
+        answerFirst({ note: { status: "scheduled", time: "2026-12-20 08:00:00.000Z" } });
+        await Promise.all([ first, second ]);
+        expect(answered).toEqual([ "first scheduled", "second due" ]);
     });
 });
 

@@ -5,11 +5,12 @@ import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
+import froca from "../../services/froca";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
-import { bookPropertiesConfig } from "./collection-properties-config";
+import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
 
 describe("CollectionProperties", () => {
@@ -19,6 +20,32 @@ describe("CollectionProperties", () => {
                 "bindToLabel" in property && property.bindToLabel === "maxNestingDepth");
             expect(bindsDepth).toBe(false);
         }
+    });
+
+    it("switches the reminder of a calendar's events with its inheritable labels", async () => {
+        const [ start, end ] = CALENDAR_REMINDER_GROUP.children
+            .flatMap((child) => child.type === "toggle" ? [ child ] : []);
+        if (!start || !end) throw new Error("expected the switches of the start and the end");
+        const calendar = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
+        expect([ start.read(calendar), end.read(calendar) ]).toEqual([
+            { isOn: true, disabledReason: null }, { isOn: false, disabledReason: null }
+        ]);
+
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        await end.write(calendar, true);
+        expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${calendar.noteId}/attribute`, {
+            attributeId: undefined, type: "label", name: "reminder:notifyBeforeEnd", value: "on",
+            isInheritable: true
+        });
+        put.mockRestore();
+
+        buildNote({
+            title: "Archive", "#reminder(inheritable)": "off",
+            children: [ { id: "archivedCalendar", title: "2019" } ]
+        });
+        const archived = froca.notes.archivedCalendar;
+        if (!archived) throw new Error("expected the calendar to be built");
+        expect(start.read(archived).disabledReason).not.toBeNull();
     });
 
     it("puts the view's left controls after the view type switcher and the settings", () => {

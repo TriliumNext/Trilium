@@ -42,7 +42,9 @@ import {
     getSnoozeEnd,
     listPendingSnoozes,
     readCard,
+    readNoteAnswers,
     readRaiseOutlook,
+    readReminderStatuses,
     ReminderAnswerError,
     type RescheduleReference,
     rescheduleReminder,
@@ -1546,6 +1548,142 @@ describe("listPendingSnoozes", () => {
         });
 });
 
+describe("readReminderStatuses", () => {
+    it("gives the status of a reminder with the time it is set to", () => {
+        // A day ahead of 10:00 on 20 December.
+        const ahead = createNote("2026-12-20 10:00 notifyBeforeStart=1d");
+        const waiting = createNote("2026-12-14 09:00");
+        raise(waiting);
+        const snoozed = createNote("2026-12-14 09:00 | Snoozed");
+        answer(() => snoozeCard(refOf(raise(snoozed)[0]), { duration: "1h" }, user(NOW)));
+        const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+        answer(() => dismissCard(refOf(raise(dismissed)[0]), {}, user(NOW)));
+        const daily = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
+        answer(() => dismissCard(refOf(raise(daily)[0]), {}, user(NOW)));
+        // The parent has no start date, and passes its longhand to the event below it.
+        const calendar = createLabeled([ [ "reminder", "", true ] ]);
+        const event = createLabeled([ [ "startDate", "2026-12-16" ], [ "startTime", "18:30" ] ],
+            calendar.noteId);
+        const all = [ ahead, waiting, snoozed, dismissed, daily, calendar, event ];
+        const scheduledAt = (timeMs: number) =>
+            ({ status: "scheduled", timeMs, untilMs: null });
+
+        expect(statusesAt(all, NOW + MINUTE)).toEqual({
+            [ahead.noteId]: scheduledAt(Date.UTC(2026, 11, 19, 8, 0)),
+            [waiting.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [snoozed.noteId]: { status: "snoozed", timeMs: DUE, untilMs: NOW + HOUR },
+            [dismissed.noteId]: { status: "dismissed", timeMs: DUE, untilMs: null },
+            // A repeating reminder that was dismissed waits for its next date.
+            [daily.noteId]: scheduledAt(DUE + DAY),
+            [event.noteId]: scheduledAt(Date.UTC(2026, 11, 16, 16, 30))
+        });
+
+        // Back from its snooze, the reminder is due at its own time again.
+        expect(statusesAt([ snoozed ], NOW + HOUR)).toEqual({ [snoozed.noteId]:
+            { status: "due", timeMs: DUE, untilMs: null } });
+        expect(statusesAt([ daily ], DUE + DAY)).toEqual({ [daily.noteId]:
+            { status: "due", timeMs: DUE + DAY, untilMs: null } });
+    });
+
+    it("shows the first status of a note's reminders, and of one status the nearest to now", () => {
+        const ahead = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+            [ "reminder", "2026-12-18 08:00" ], [ "reminder", "2026-12-19 08:00" ] ]);
+        const waiting = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+            [ "reminder", "2026-12-14 08:00" ], [ "reminder", "2026-12-14 09:00" ],
+            [ "reminder", "2026-12-21 10:00" ] ]);
+        const snoozed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ], [ "reminder", "2026-12-20 10:00" ] ]);
+        const snoozedCards = raise(snoozed);
+        answer(() => snoozeCard(refOf(cardAt(snoozedCards, "2026-12-14T08:00")),
+            { duration: "30m" }, user(NOW)));
+        answer(() => snoozeCard(refOf(cardAt(snoozedCards, "2026-12-14T09:00")),
+            { duration: "1h" }, user(NOW)));
+        const waitingAndSnoozed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ] ]);
+        answer(() => snoozeCard(refOf(cardAt(raise(waitingAndSnoozed), "2026-12-14T08:00")),
+            { duration: "30m" }, user(NOW)));
+        const dismissed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ] ]);
+        const dismissedAndAhead = createLabeled([ [ "reminder", "2026-12-14 09:00" ],
+            [ "reminder", "2026-12-20 10:00" ] ]);
+        for (const card of [ ...raise(dismissed), ...raise(dismissedAndAhead) ]) {
+            answer(() => dismissCard(refOf(card), {}, user(NOW)));
+        }
+        const twentieth = Date.UTC(2026, 11, 20, 8, 0);
+
+        const all = [ ahead, waiting, snoozed, waitingAndSnoozed, dismissed, dismissedAndAhead ];
+        expect(statusesAt(all, NOW + MINUTE)).toEqual({
+            // The earliest time ahead, the latest one that came, the snooze that ends first.
+            [ahead.noteId]: { status: "scheduled", timeMs: Date.UTC(2026, 11, 18, 6, 0),
+                untilMs: null },
+            [waiting.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [snoozed.noteId]: { status: "snoozed", timeMs: DUE - HOUR,
+                untilMs: NOW + 30 * MINUTE },
+            [waitingAndSnoozed.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [dismissed.noteId]: { status: "dismissed", timeMs: DUE, untilMs: null },
+            [dismissedAndAhead.noteId]: { status: "scheduled", timeMs: twentieth, untilMs: null }
+        });
+    });
+
+    it("leaves out reminders that are off or never notified, skipped notes, and all without a zone",
+        () => {
+            const off = createNote("off");
+            // Written at 06:00, an hour after its time.
+            const past = createNote("2026-12-14 05:00");
+            const optedOut = createLabeled([ [ "startDate", "2026-12-20" ], [ "reminder", "" ],
+                [ "reminder", "off" ] ]);
+            const archived = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+                [ "archived", "" ] ]);
+            const ahead = createNote("2026-12-20 10:00");
+            const all = [ off, past, optedOut, archived, ahead ];
+
+            expect(Object.keys(statusesAt(all, NOW))).toEqual([ ahead.noteId ]);
+            expect(getContext().init(() => readReminderStatuses([ "unknownNote1" ])).size)
+                .toBe(0);
+            getContext().init(() => setOptions({ reminderTimeZone: "" }));
+            expect(statusesAt(all, NOW)).toEqual({});
+        });
+});
+
+describe("readNoteAnswers", () => {
+    it("gives a Dismiss until a later date comes, and a snooze until it ends", () => {
+        const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+        answer(() => dismissCard(refOf(raise(dismissed)[0]), {}, user(NOW)));
+        const snoozed = createNote("2026-12-14 09:00 | Snoozed");
+        answer(() => snoozeCard(refOf(raise(snoozed)[0]), { duration: "1h" }, user(NOW)));
+        const daily = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY | Daily");
+        answer(() => dismissCard(refOf(raise(daily)[0]), {}, user(NOW)));
+        const labelOf = (note: BNote) => note.getOwnedLabels("reminder")[0].attributeId;
+        const at = { notifyBefore: "start", occurrence: "2026-12-14T09:00" };
+
+        expect(noteAnswersAt(dismissed, NOW + MINUTE)).toEqual([
+            { attributeId: labelOf(dismissed), answer: "dismissed", ...at } ]);
+        expect(noteAnswersAt(snoozed, NOW + MINUTE)).toEqual([ { attributeId: labelOf(snoozed),
+            answer: "snoozed", until: formatUtcDateTime(NOW + HOUR), ...at } ]);
+        expect(noteAnswersAt(daily, NOW + MINUTE)).toMatchObject([ { answer: "dismissed" } ]);
+
+        // The card comes back at the end of the snooze, and the daily one at its next date.
+        expect(noteAnswersAt(snoozed, NOW + HOUR)).toEqual([]);
+        expect(noteAnswersAt(daily, DUE + DAY)).toEqual([]);
+        expect(noteAnswersAt(dismissed, DUE + DAY)).toHaveLength(1);
+    });
+
+    it("gives the longhand no label, and nothing for an unanswered note or without a zone", () => {
+        const event = createLabeled([ [ "startDate", "2026-12-14" ], [ "startTime", "09:00" ],
+            [ "reminder", "" ] ]);
+        answer(() => dismissCard(refOf(raise(event)[0]), {}, user(NOW)));
+        const unanswered = createNote("2026-12-14 09:00");
+        raise(unanswered);
+
+        expect(noteAnswersAt(event, NOW)).toEqual([ { attributeId: null, notifyBefore: "start",
+            answer: "dismissed", occurrence: "2026-12-14T09:00" } ]);
+        expect(noteAnswersAt(unanswered, NOW)).toEqual([]);
+        expect(getContext().init(() => readNoteAnswers("unknownNote1"))).toEqual([]);
+        getContext().init(() => setOptions({ reminderTimeZone: "" }));
+        expect(noteAnswersAt(event, NOW)).toEqual([]);
+    });
+});
+
 /** A note with a `#reminder` written at `writtenAtMs`. The clock goes back after. */
 function createNote(reminder: string, writtenAtMs = WRITTEN): BNote {
     return createReminderNote(reminder, { writtenAtMs });
@@ -1783,6 +1921,21 @@ function outlookOf(definition: ReminderDefinition | undefined, nowMs: number) {
 
 function pendingSnoozesAt(nowMs: number) {
     return getContext().init(() => listPendingSnoozes({ nowMs }));
+}
+
+function noteAnswersAt(note: BNote, nowMs: number) {
+    return getContext().init(() => readNoteAnswers(note.noteId, { nowMs }));
+}
+
+/** The status of each note's reminders at a time, as an object by note ID. */
+function statusesAt(notesToRead: BNote[], nowMs: number) {
+    const noteIds = notesToRead.map(({ noteId }) => noteId);
+    return Object.fromEntries(getContext().init(() => readReminderStatuses(noteIds, { nowMs })));
+}
+
+/** The card of an occurrence, such as `2026-12-14T09:00`, among the cards of a note. */
+function cardAt(cards: BNotification[], occurrence: string) {
+    return cards.find((card) => parseTag(card).occurrence === occurrence);
 }
 
 function user(nowMs: number): AnswerContext {

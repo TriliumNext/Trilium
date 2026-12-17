@@ -445,6 +445,35 @@ describe("Dropdown", () => {
             document.removeEventListener("keydown", bootstrapHeard, true);
         });
 
+        it("leaves Up and Down to an element that lists them in `data-menu-keys`", async () => {
+            const { toggle } = renderDropdown({ panel: true }, <>
+                <li className="dropdown-item" tabIndex={0}>By title</li>
+                <li><div className="grid" tabIndex={0} data-menu-keys="ArrowUp ArrowDown" /></li>
+            </>);
+            click(toggle);
+            await vi.waitFor(() => expect(popup()?.style.visibility).toBe("visible"));
+            const grid = popup()?.querySelector<HTMLElement>(".grid");
+            if (!grid) throw new Error("expected the grid");
+            // The grid's own handler, captured at the window after the panel's.
+            const prevented: boolean[] = [];
+            const gridHandler = (e: KeyboardEvent) => {
+                if (e.target !== grid) return;
+                prevented.push(e.defaultPrevented);
+                e.preventDefault();
+                e.stopPropagation();
+            };
+            window.addEventListener("keydown", gridHandler, true);
+
+            grid.focus();
+            for (const name of [ "ArrowDown", "ArrowUp" ]) {
+                grid.dispatchEvent(
+                    new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true }));
+            }
+            expect(prevented).toEqual([ false, false ]);
+            expect(document.activeElement).toBe(grid);
+            window.removeEventListener("keydown", gridHandler, true);
+        });
+
         it("scrolls a scrollable panel's content inside it, in the room the viewport leaves", async () => {
             // Content taller than the room: 100px each, in a viewport of 800.
             const { toggle } = renderDropdown({ panel: true, scrollable: true });

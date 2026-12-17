@@ -46,6 +46,7 @@ import { ParentComponent } from "../../react/react_utils";
 import { offeredTemplateIds, useTemplateChoice } from "../../react/TemplateDropdown";
 import { ViewModeProps } from "../interface";
 import type { PromotedAttributeSetting } from "../promoted_attributes";
+import type { ReminderDraft } from "../reminder_model";
 import {
     type CalendarViewData, changeEvent, DEFAULT_EVENT_TEMPLATES, moveOccurrence, newEvent
 } from "./api";
@@ -214,7 +215,8 @@ export default function CalendarView({
      * — which is where such a surface would have opened anyway.
      */
     const commitDraft = useCallback(async (
-        title: string, draft: EventDraft, template: NoteTypeOption | undefined
+        title: string, draft: EventDraft, template: NoteTypeOption | undefined,
+        reminder: ReminderDraft | null
     ) => {
         if (!selection || !("draft" in selection)) return;
 
@@ -222,6 +224,7 @@ export default function CalendarView({
             title: title.trim() || undefined,
             ...draft,
             template,
+            reminder: reminder ?? undefined,
             componentId: parentComponent?.componentId
         });
 
@@ -467,6 +470,7 @@ export default function CalendarView({
                         draft={selection.draft}
                         anchor={selection.anchor}
                         container={containerRef.current}
+                        parentNote={note}
                         templates={eventTemplates}
                         /* Handed over whole rather than fired and forgotten: a creation that fails has
                            to reach the ghost, which is what opens its form again for another try. */

@@ -154,6 +154,32 @@ describe("NoteContextMenu", () => {
         }
     });
 
+    it("ends with Set reminder above Delete note, which opens the note's reminders", async () => {
+        const note = buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" });
+        const parentComponent = new Component();
+        const triggerCommand = vi.spyOn(parentComponent, "triggerCommand")
+            .mockReturnValue(undefined);
+        const noteContext = new NoteContext("ntx-tab");
+        noteContext.noteId = note.noteId;
+        noteContext.viewScope = { viewMode: "default" };
+        render((
+            <ParentComponent.Provider value={parentComponent}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+
+        const rows = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+        expect(rows.slice(-2).map((row) => row.textContent?.trim()))
+            .toEqual([ "reminder_dialog.set_reminder", "note_actions.delete_note" ]);
+        rows.at(-2)?.click();
+        expect(triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: note.noteId });
+    });
+
     it("offers to keep a canvas light, and sets the label when turned on", async () => {
         const put = vi.spyOn(server, "put").mockResolvedValue({});
         onTestFinished(() => put.mockRestore());

@@ -96,6 +96,11 @@ export function parseReminderNotice(text: string): ReminderNotice | null {
     return value === "off" ? "off" : parseReminderDuration(value, "lead");
 }
 
+/** Reads the value of a notice label of the longhand, where an empty value is `on`. */
+export function parseNoticeLabel(text: string): ReminderNotice | null {
+    return text.trim() === "" ? { days: 0, minutes: 0 } : parseReminderNotice(text);
+}
+
 /** Writes a duration as days and minutes: `0m`, `1d`, `90m`, `1d30m`. */
 export function formatReminderDuration({ days, minutes }: ReminderDuration): string {
     if (days === 0 && minutes === 0) {

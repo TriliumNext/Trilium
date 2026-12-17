@@ -1,7 +1,7 @@
 import "./DesktopLayout.css";
 
 import clsx from "clsx";
-import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import appContext, { type EventNames } from "../components/app_context.js";
 import type NoteContext from "../components/note_context.js";
@@ -18,6 +18,7 @@ import { FixedFormattingToolbar } from "../widgets/layout/FormattingToolbar.js";
 import NoteActions from "../widgets/layout/NoteActions.js";
 import StatusBar from "../widgets/layout/StatusBar.js";
 import { placeCustomWidgets, useCustomWidgets, useLoadCustomWidgets } from "../widgets/react/hooks/custom_widgets.js";
+import { useParentClass } from "../widgets/react/hooks/dom.js";
 import { useLegacyWidget } from "../widgets/react/hooks/legacy.js";
 import { useTriliumOption } from "../widgets/react/hooks/options.js";
 import { useNoteContext } from "../widgets/react/hooks/note_context.js";
@@ -135,10 +136,15 @@ function CustomWidgets({ parent, slot, gap, builtInCount, keepsRoot }: {
     useEffect(() => () => {
         placedSlotWidgets.delete(slot);
     }, [ slot ]);
+    const ref = useRef<HTMLDivElement>(null);
+    const isShown = widgets.length > 0 || !!keepsRoot;
+    // `style.css` keeps the bottom safe area of `#left-pane` below the widgets that end it.
+    useParentClass(ref, "has-trailing-custom-widgets",
+        isShown && parent === "left-pane" && gap === builtInCount);
 
-    if (!widgets.length && !keepsRoot) return null;
+    if (!isShown) return null;
     return (
-        <div className="custom-widgets">
+        <div ref={ref} className="custom-widgets">
             {widgets.map((widget) => ("legacy" in widget
                 ? <LegacyCustomWidget key={widget.legacy.componentId} widget={widget.legacy} noteContext={noteContext} />
                 : <widget.preact.render key={widget.key} />

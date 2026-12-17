@@ -19,7 +19,9 @@ import type {
     ReminderAnswerResult,
     ReminderCardInfo,
     ReminderDismissResponse,
-    ReminderErrorCode
+    ReminderErrorCode,
+    ReminderNoteAnswer,
+    ReminderStatus
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     formatReminderDuration,
@@ -70,6 +72,7 @@ import {
     getAnswer,
     readCardNote,
     readScheduleFacts,
+    type ScheduleFacts,
     toDemotedTag,
     writeEntry
 } from "./commit.js";
@@ -78,6 +81,7 @@ import {
     type NoteReminders,
     readAllDayTime,
     readDefinitionSettings,
+    readNoteReminders,
     readRemindersFrom,
     readStoredOption,
     type ReminderDefinition,
@@ -85,6 +89,7 @@ import {
     walkReminderNote
 } from "./definitions.js";
 import { isCardHeld, isReminderCategoryOff } from "./index.js";
+import { createLabelWalkPass } from "./label_walk.js";
 import { AnswerBudget } from "./limits.js";
 import { removeStateAndMarks } from "./marks.js";
 import { buildLiveCard, describeAnswer, REMINDER_PRODUCER, toLiveCard } from "./payload.js";
@@ -167,6 +172,15 @@ export interface PendingSnooze {
     description: string;
 }
 
+/** The status of a note's reminders that the reminder icon of the tree shows. */
+export interface NoteReminderStatus {
+    status: ReminderStatus;
+    /** When the notification of the status is due: the next one, or the one that came. */
+    timeMs: number;
+    /** When its snooze ends; `null` for every status but `snoozed`. */
+    untilMs: number | null;
+}
+
 /** A generation of a reminder's notification: the one that the view shows for its ID. */
 interface ShownCard {
     row: BNotification;
@@ -204,6 +218,8 @@ type NoAnswer = Exclude<AnswerOutcome, { outcome: "answered" }>;
 const ID = new RegExp(`^${REMINDER_PRODUCER_NAME}:[A-Za-z0-9]{20}$`, "u");
 const LIVE_FORMS = new Set<ReminderTag["form"]>([ "due", "return", "back" ]);
 const TEN_MINUTES: ReminderDuration = { days: 0, minutes: 10 };
+/** The statuses of a note's reminders, from the one that the icon shows first. */
+const STATUS_ORDER: ReminderStatus[] = [ "due", "snoozed", "scheduled", "dismissed" ];
 const MS_PER_SECOND = 1000;
 const MS_PER_MINUTE = 60_000;
 
@@ -546,6 +562,68 @@ export function listPendingSnoozes(
     return snoozes.sort((a, b) => a.untilMs - b.untilMs || a.id.localeCompare(b.id));
 }
 
+/**
+ * The status of each note's reminders at `nowMs`, read as the commit reads it. A note is left out
+ * when none of its reminders notified or ever notifies, or without a zone.
+ */
+export function readReminderStatuses(
+    noteIds: Iterable<string>, { nowMs = Date.now() }: { nowMs?: number } = {}
+): Map<string, NoteReminderStatus> {
+    const statuses = new Map<string, NoteReminderStatus>();
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
+    if (!zone) {
+        return statuses;
+    }
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const settings = readDefinitionSettings();
+    const pass = createLabelWalkPass();
+    for (const noteId of noteIds) {
+        let shown: NoteReminderStatus | null = null;
+        for (const definition of readNoteReminders(noteId, settings, pass).reminders) {
+            const facts = readScheduleFacts(toTarget(definition), { zone, allDayTime, nowMs });
+            const status = readStatus(definition, facts, { zone, allDayTime });
+            if (status && (!shown || isShownBefore(status, shown, nowMs))) {
+                shown = status;
+            }
+        }
+        if (shown) {
+            statuses.set(noteId, shown);
+        }
+    }
+    return statuses;
+}
+
+/**
+ * The answers that count at `nowMs` for the notifications of a note's reminders: a dismissal until
+ * a later occurrence comes, and a snooze until it ends. Empty without a reminder zone.
+ */
+export function readNoteAnswers(
+    noteId: string, { nowMs = Date.now() }: { nowMs?: number } = {}
+): ReminderNoteAnswer[] {
+    const zone = getReminderZone(readStoredOption("reminderTimeZone"));
+    if (!zone) {
+        return [];
+    }
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const answers: ReminderNoteAnswer[] = [];
+    for (const definition of readNoteReminders(noteId, readDefinitionSettings()).reminders) {
+        const { answer, schedule } = readScheduleFacts(toTarget(definition),
+            { zone, allDayTime, nowMs });
+        // A later occurrence, or the card back from an ended snooze, replaces the answer.
+        if (!answer || schedule?.current) {
+            continue;
+        }
+        answers.push({
+            attributeId: definition.shorthandAttributeId,
+            notifyBefore: definition.edge,
+            answer: answer.kind,
+            occurrence: answer.occurrence,
+            ...(answer.untilMs === null ? {} : { until: formatUtcDateTime(answer.untilMs) })
+        });
+    }
+    return answers;
+}
+
 /** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */
 function findShownCard(id: string, nowMs: number): ShownCard | null {
     if (!ID.test(id)) {
@@ -837,6 +915,48 @@ function toTarget(definition: ReminderDefinition) {
     return {
         noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition
     };
+}
+
+/** The status of a reminder from the facts of its schedule; `null` when it has none. */
+function readStatus(
+    definition: ReminderDefinition,
+    { answer, schedule }: ScheduleFacts,
+    context: { zone: ReminderZone; allDayTime: number }
+): NoteReminderStatus | null {
+    /* v8 ignore next 3 -- the schedule is null only without a zone, which the caller checks */
+    if (!schedule) {
+        return null;
+    }
+    const dueOf = (occurrence: number) => getDueTime(definition.schedule, occurrence, context);
+    if (schedule.current) {
+        return { status: "due", timeMs: dueOf(schedule.current.occurrence), untilMs: null };
+    }
+    // Without a current occurrence, the snooze of the answer has not ended.
+    const answered = answer ? parseLocalDateTime(answer.occurrence) : null;
+    if (answer && answered !== null && answer.untilMs !== null) {
+        return { status: "snoozed", timeMs: dueOf(answered), untilMs: answer.untilMs };
+    }
+    if (schedule.nextWakeMs !== null) {
+        return { status: "scheduled", timeMs: schedule.nextWakeMs, untilMs: null };
+    }
+    if (answer && answered !== null) {
+        return { status: "dismissed", timeMs: dueOf(answered), untilMs: null };
+    }
+    return null;
+}
+
+/**
+ * Whether the icon shows reminder `a` before `b`: by `STATUS_ORDER`, then the one nearest to now.
+ * Of one status, that is the latest one that came, the earliest one ahead, or the snooze that
+ * ends first.
+ */
+function isShownBefore(a: NoteReminderStatus, b: NoteReminderStatus, nowMs: number) {
+    if (a.status !== b.status) {
+        return STATUS_ORDER.indexOf(a.status) < STATUS_ORDER.indexOf(b.status);
+    }
+    const distance = ({ timeMs, untilMs }: NoteReminderStatus) =>
+        Math.abs((untilMs ?? timeMs) - nowMs);
+    return distance(a) < distance(b);
 }
 
 /** The notes with a state, or a stored entry, of a snooze that has not ended at `nowMs`. */

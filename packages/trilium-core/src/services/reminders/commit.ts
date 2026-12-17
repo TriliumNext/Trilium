@@ -100,6 +100,8 @@ export interface CommitResult {
     erasedUpToMs: number | null;
     /** The due time of the current occurrence, which orders a reminder that waits; else now. */
     dueMs: number;
+    /** When the current occurrence came due, at its due time or the end of its snooze. */
+    currentDueMs: number | null;
     nextWakeMs: number | null;
     /** Whether the state label of the reminder stays after the commit. */
     hasState: boolean;
@@ -168,6 +170,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         refusal: null,
         erasedUpToMs: env.erasedUpToMs,
         dueMs: schedule?.current?.raisedAtMs ?? env.nowMs,
+        currentDueMs: schedule?.current?.raisedAtMs ?? null,
         nextWakeMs: schedule?.nextWakeMs ?? null,
         hasState: state !== null
             && !decision.writes.some(({ kind }) => kind === "remove-state"),

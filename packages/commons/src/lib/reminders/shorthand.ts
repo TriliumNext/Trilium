@@ -79,7 +79,7 @@ export type ShorthandResult = { reminder: ShorthandReminder } | ShorthandFaultRe
 /** The fields that `formatReminderShorthand()` writes. */
 export type ShorthandFields = Pick<ShorthandReminder, "dates" | "recurrence" | "notifyBeforeStart"
     | "notifyBeforeEnd" | "priority" | "snooze" | "asksForReschedule" | "tracksOngoingProgress"
-    | "description">;
+    | "description"> & Partial<Pick<ShorthandReminder, "anchorId">>;
 
 /** A token of the value: its text and where it lies. */
 interface Span {
@@ -189,8 +189,8 @@ export function parseReminderShorthand(value: string): ShorthandResult {
 /**
  * Writes a shorthand value from its fields, in one order and with one space between its parts:
  * the start, the end after an arrow, the rule, `notifyBeforeStart=`, `notifyBeforeEnd=`,
- * `priority=`, `snooze=`, the two flags and the description after a bar. A default writes no
- * item. The fields are written as given, so the caller checks them first.
+ * `priority=`, `snooze=`, `anchorId=`, the two flags and the description after a bar. A default
+ * writes no item. The fields are written as given, so the caller checks them first.
  */
 export function formatReminderShorthand(fields: ShorthandFields): string {
     const { dates, notifyBeforeStart, notifyBeforeEnd, priority, snooze } = fields;
@@ -216,6 +216,9 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
     }
     if (snooze) {
         parts.push(`snooze=${formatReminderDuration(snooze)}`);
+    }
+    if (fields.anchorId) {
+        parts.push(`anchorId=${fields.anchorId}`);
     }
     if (fields.asksForReschedule) {
         parts.push("askForReschedule");

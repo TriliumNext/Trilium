@@ -283,6 +283,13 @@ export type WebSocketMessage = AllTaskDefinitions | {
     isReoffer?: boolean;
 } | {
     /**
+     * The status of the reminders of these notes can have changed: a due time or the end of a
+     * snooze came, or the reminder service wrote their cards.
+     */
+    type: "reminder-status-changed";
+    noteIds: string[];
+} | {
+    /**
      * The transient notifications that changed or ended since the last such message. `seq` counts
      * the messages, so a client that misses one loads the list.
      */

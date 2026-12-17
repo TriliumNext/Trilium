@@ -124,12 +124,37 @@ describe("buildTreeContextMenuItems", () => {
         ]);
     });
 
-    it("ends with Advanced, right after Search in subtree", async () => {
-        const { build } = setUp();
-        const [ search, advanced ] = (await build()).slice(-2);
+    it("ends with Set reminder, Search in subtree and Advanced", async () => {
+        const { child, build } = setUp();
+        const [ reminder, search, advanced ] = (await build()).slice(-3);
+        if (!reminder || "kind" in reminder) throw new Error("expected the reminder row");
 
+        expect([ reminder.title, reminder.enabled ])
+            .toStrictEqual([ "reminder_dialog.set_reminder", true ]);
+        reminder.handler?.(reminder, {} as MouseEvent);
+        expect(appContextMock.triggerCommand)
+            .toHaveBeenCalledWith("showReminderDialog", { noteId: child.noteId });
         expect(search && "command" in search && search.command).toBe("searchInSubtree");
         expect(advanced && "uiIcon" in advanced && advanced.uiIcon).toBe("bx bxs-wrench");
+    });
+
+    it("offers no reminder for several selected notes, an options or a help page", async () => {
+        const { child } = setUp();
+        const [ branch ] = child.getParentBranches();
+        if (!branch) throw new Error("expected the branch of the child");
+        type Context = Parameters<typeof buildTreeContextMenuItems>[0];
+        const reminderRow = async (context: Partial<Context>) => {
+            const items = await buildTreeContextMenuItems({
+                note: child, branch, notePath: child.noteId, component: {} as Component, ...context
+            });
+            return items.find((item): item is MenuCommandItem<TreeCommandNames> =>
+                !("kind" in item) && item.title === "reminder_dialog.set_reminder");
+        };
+
+        expect((await reminderRow({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))?.enabled)
+            .toBe(false);
+        const help = buildNote({ id: "_help_reminders", title: "Help" });
+        expect((await reminderRow({ note: help }))?.enabled).toBe(false);
     });
 
     it("protects or unprotects the subtree after Archive, as the note stands, with both in its submenu", async () => {

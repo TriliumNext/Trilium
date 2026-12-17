@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
     formatReminderDuration,
     minutesToReminderDuration,
+    parseNoticeLabel,
     parseReminderDuration,
     parseReminderNotice,
     type ReminderDuration,
@@ -58,6 +59,16 @@ describe("parseReminderNotice", () => {
         for (const text of [ "", "  ", "true", "false", "yes", "no", "onn", "367d" ]) {
             expect(parseReminderNotice(text), text).toBeNull();
         }
+    });
+});
+
+describe("parseNoticeLabel", () => {
+    it("reads an empty value as on, and any other value as a notice", () => {
+        expect(parseNoticeLabel("")).toEqual({ days: 0, minutes: 0 });
+        expect(parseNoticeLabel("  ")).toEqual({ days: 0, minutes: 0 });
+        expect(parseNoticeLabel(" OFF ")).toBe("off");
+        expect(parseNoticeLabel("1h30m")).toEqual({ days: 0, minutes: 90 });
+        expect(parseNoticeLabel("true")).toBeNull();
     });
 });
 

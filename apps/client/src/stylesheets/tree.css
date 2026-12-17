@@ -1,3 +1,10 @@
+:where(:root) {
+    --tree-reminder-scheduled-color: var(--admonition-tip-accent-color, #40c025);
+    --tree-reminder-due-color: var(--admonition-caution-accent-color, #ff2e2e);
+    --tree-reminder-snoozed-color: var(--admonition-warning-accent-color, #e2aa03);
+    --tree-reminder-dismissed-color: var(--muted-text-color);
+}
+
 ul.fancytree-container {
     padding-inline-start: 0;
 }
@@ -196,6 +203,41 @@ span.fancytree-node.protected > span.fancytree-custom-icon {
 
 .note-indicator-icon.shared-indicator::before {
     content: "\ec03"; /* bx-share-alt */
+}
+
+.note-indicator-icon.reminder-indicator {
+    &::before {
+        content: "\e9a1"; /* bx-alarm */
+    }
+
+    &.reminder-pending { display: none; }
+    &.reminder-scheduled { color: var(--tree-reminder-scheduled-color); }
+    &.reminder-snoozed { color: var(--tree-reminder-snoozed-color); }
+    &.reminder-dismissed { color: var(--tree-reminder-dismissed-color); }
+
+    &.reminder-due {
+        display: inline-grid;
+        color: var(--tree-reminder-dismissed-color);
+
+        &::before,
+        &::after {
+            grid-area: 1 / 1;
+        }
+
+        &::after {
+            content: "\e9a1"; /* bx-alarm */
+            color: var(--tree-reminder-due-color);
+            animation: tree-reminder-due-pulse 1s steps(10, jump-none) alternate infinite;
+
+            @media (prefers-reduced-motion: reduce) {
+                animation: none;
+            }
+        }
+    }
+}
+
+@keyframes tree-reminder-due-pulse {
+    to { opacity: 0; }
 }
 
 span.fancytree-node.fancytree-active-clone:not(.fancytree-active) .fancytree-title {

@@ -9,6 +9,7 @@ import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
 import { buildNote } from "../../../test/easy-froca";
+import { toWalkNote } from "../reminder_model";
 import { buildEvents } from "./event_builder";
 import {
     formatDateToLocalISO,
@@ -21,7 +22,7 @@ import {
     offsetDate,
     parseStartEndDateFromEvent,
     parseStartEndTimeFromEvent,
-    toWalkNote,
+    readEndLeadLimit,
     updateEventTitles
 } from "./utils";
 
@@ -304,6 +305,19 @@ describe("getEventLabelReaders", () => {
             .toEqual([ "2026-12-16", null, "ring0" ]);
         const events = await buildEvents([ note.noteId ]);
         expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
+    });
+});
+
+describe("readEndLeadLimit", () => {
+    it("gives the longest lead time of the end, or none for an event without an end", () => {
+        expect(readEndLeadLimit(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:30"
+        }))).toBe(90);
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18"
+        }))).toBe(2 * 1440);
+        expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
+            .toBeNull();
     });
 });
 

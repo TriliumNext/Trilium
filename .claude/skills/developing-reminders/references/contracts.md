@@ -33,6 +33,7 @@ The schedule and the walk are contracts too: see
 | Event of a converged sync run | `SYNC_CONVERGED` in `events.ts` |
 | Completion request, field of a pull | `POST /api/sync/converged` with `{ instanceId, lastSyncedPush }`; `reminderHolds` |
 | Message of the summary | `{ type: "reminder-summary", id, count }`, with `claimed` when a core channel of the backend claimed it, and `isReoffer: true` when it is sent again after a release |
+| Message of a changed status | `{ type: "reminder-status-changed", noteIds }`, which the client turns into the app event `reminderStatusChanged` |
 
 - **A card is told from a notice by its tag.** Only a card has a tag that `parseReminderTag()`
   reads. The gate holds cards alone, and both notices are `low`, which nothing alerts for or

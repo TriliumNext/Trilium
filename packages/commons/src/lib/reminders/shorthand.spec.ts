@@ -278,6 +278,16 @@ describe("formatReminderShorthand", () => {
             .toBe("2027-03-16");
     });
 
+    it("writes the anchor after the snooze, so that a rewritten value keeps its key", () => {
+        expect(format({ dates: dates("2027-03-16", "10:00"), snooze: { days: 0, minutes: 5 },
+            anchorId: "meeting-1", asksForReschedule: true, description: "Call" }))
+            .toBe("2027-03-16 10:00 snooze=5m anchorId=meeting-1 askForReschedule | Call");
+        const reminder = read("2027-03-16 anchorId=a_1 | Call");
+        expect(format({ ...pickFields(reminder), anchorId: reminder.anchorId }))
+            .toBe("2027-03-16 anchorId=a_1 | Call");
+        expect(format({ dates: dates("2027-03-16"), anchorId: null })).toBe("2027-03-16");
+    });
+
     it("writes values that read back as their fields, for generated fields", () => {
         const random = createRandom(20270316);
         const pick = <T>(values: T[]) => values[Math.floor(random() * values.length)];
