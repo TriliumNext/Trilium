@@ -1,7 +1,7 @@
 import "./CalendarWidget.css";
 
 import type { RefObject } from "preact";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import FNote from "../../entities/fnote";
@@ -11,26 +11,9 @@ import { t } from "../../services/i18n";
 import search from "../../services/search";
 import server from "../../services/server";
 import toast from "../../services/toast";
-import ActionButton from "../react/ActionButton";
+import { isDesktop } from "../../services/utils";
 import type { DropdownHandle } from "../react/Dropdown";
-import FormDropdownList from "../react/FormDropdownList";
-import FormTextBox from "../react/FormTextBox";
-import Calendar, { CalendarArgs } from "./Calendar";
-
-export const MONTHS = [
-    t("calendar.january"),
-    t("calendar.february"),
-    t("calendar.march"),
-    t("calendar.april"),
-    t("calendar.may"),
-    t("calendar.june"),
-    t("calendar.july"),
-    t("calendar.august"),
-    t("calendar.september"),
-    t("calendar.october"),
-    t("calendar.november"),
-    t("calendar.december")
-];
+import Calendar, { CalendarArgs, focusShownView } from "./Calendar";
 
 /**
  * The content of the calendar launcher's dropdown, which `CalendarWidget` imports once the dropdown is
@@ -82,10 +65,22 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
     }
 
     return (
-        <div className="calendar-dropdown-widget">
-            <CalendarHeader date={date} setDate={setDate} />
+        <div
+            className="calendar-dropdown-widget" tabIndex={-1}
+            // A press beside the cells and buttons focuses this element, the nearest focusable
+            // one. The focus then moves to the view shown, so the keys keep working.
+            onFocus={(e) => {
+                if (e.target !== e.currentTarget) return;
+                focusShownView(e.currentTarget, { preventScroll: true });
+            }}
+        >
             <Calendar
+                hasHeader
+                enableScrollWheel
+                yearsGridSize={isDesktop() ? { columns: 5, rows: 5 } : undefined}
                 date={date}
+                onMonthChanged={setDate}
+                autoFocus
                 onDateClicked={async (date, e) => {
                     const note = await date_notes.getDayNote(date);
                     if (note) {
@@ -111,79 +106,4 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
             />
         </div>
     );
-}
-
-interface CalendarHeaderProps {
-    date: Dayjs;
-    setDate(date: Dayjs): void;
-}
-
-function CalendarHeader(props: CalendarHeaderProps) {
-    return (
-        <div className="calendar-header">
-            <CalendarMonthSelector {...props} />
-            <CalendarYearSelector {...props} />
-        </div>
-    )
-}
-
-function CalendarMonthSelector({ date, setDate }: CalendarHeaderProps) {
-    const months = useMemo(() => (
-        Array.from(MONTHS.entries().map(([ index, text ]) => ({
-            index: index.toString(), text
-        })))
-    ), []);
-
-    return (
-        <div className="calendar-month-selector">
-            <AdjustDateButton date={date} setDate={setDate} direction="prev" unit="month" />
-            <FormDropdownList
-                values={months} currentValue={date.month().toString()}
-                keyProperty="index" titleProperty="text"
-                onChange={(index) => setDate(date.set("month", parseInt(index, 10)))}
-                buttonProps={{ "data-calendar-input": "month" }}
-            />
-            <AdjustDateButton date={date} setDate={setDate} direction="next" unit="month" />
-        </div>
-    );
-}
-
-function CalendarYearSelector({ date, setDate }: CalendarHeaderProps) {
-    return (
-        <div className="calendar-year-selector">
-            <AdjustDateButton date={date} setDate={setDate} direction="prev" unit="year" />
-            <FormTextBox
-                type="number"
-                min="1900" max="2999" step="1"
-                currentValue={date.year().toString()}
-                onChange={(newValue) => {
-                    const year = parseInt(newValue, 10);
-                    if (!Number.isNaN(year)) {
-                        setDate(date.set("year", year));
-                    }
-                }}
-                data-calendar-input="year"
-            />
-            <AdjustDateButton date={date} setDate={setDate} direction="next" unit="year" />
-        </div>
-    )
-}
-
-export function AdjustDateButton({ date, setDate, unit, direction }: CalendarHeaderProps & {
-    direction: "prev" | "next",
-    unit: "month" | "year"
-}) {
-    return (
-        <ActionButton
-            icon={direction === "prev" ? "bx bx-chevron-left" : "bx bx-chevron-right" }
-            className="calendar-btn tn-tool-button"
-            noIconActionClass
-            text=""
-            onClick={(e) => {
-                e.stopPropagation();
-                const newDate = direction === "prev" ? date.subtract(1, unit) : date.add(1, unit);
-                setDate(newDate);
-            }}
-        />
-    )
 }

@@ -1,0 +1,28 @@
+.swipe-pages {
+    &.swipe-pages-swipeable {
+        touch-action: pan-y;
+    }
+
+    &.swipe-pages-sliding {
+        overflow: clip;
+
+        > .swipe-pages-track {
+            position: relative;
+        }
+    }
+
+    > .swipe-pages-track > .swipe-page-before,
+    > .swipe-pages-track > .swipe-page-after {
+        position: absolute;
+        top: 0;
+        width: 100%;
+    }
+
+    > .swipe-pages-track > .swipe-page-before {
+        inset-inline-end: 100%;
+    }
+
+    > .swipe-pages-track > .swipe-page-after {
+        inset-inline-start: 100%;
+    }
+}

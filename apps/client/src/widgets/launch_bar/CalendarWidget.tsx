@@ -30,6 +30,7 @@ export default function CalendarWidget({ launcherNote }: LauncherNoteProps) {
             }}
             ready={!!calendarDropdown}
             dropdownRef={dropdownRef}
+            dropdownContainerClassName="calendar-dropdown-menu"
             autoClose="outside"
         >
             {calendarDropdown && shownCount > 0 && (

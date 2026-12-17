@@ -16,7 +16,10 @@ vi.mock("../services/i18n", async () => {
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
 
 import options from "../services/options";
-import { formatDateNumeric, formatDateTime, formatDuration, getMeasurementSystem, isContentRightToLeft, resolveContentLanguage } from "./formatters";
+import {
+    formatDateNumeric, formatDateTime, formatDuration, getDayPeriodNames, getMeasurementSystem,
+    isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
+} from "./formatters";
 
 describe("formatters", () => {
     it("tolerates incorrect locale", () => {
@@ -180,6 +183,21 @@ describe("formatters", () => {
             expect(formatDateNumeric(undefined)).toBe("");
             expect(formatDateNumeric("")).toBe("");
         });
+    });
+
+    it("reads the clock and the names of AM and PM from the formatting locale", () => {
+        options.set("formattingLocale", "en-US");
+        expect(isTwelveHourClock()).toBe(true);
+        expect(getDayPeriodNames()).toEqual([ "AM", "PM" ]);
+
+        // A 24-hour locale still names the halves of the day, for a 12-hour clock asked for.
+        options.set("formattingLocale", "de");
+        expect(isTwelveHourClock()).toBe(false);
+        expect(getDayPeriodNames()).toEqual([ "AM", "PM" ]);
+
+        options.set("formattingLocale", "ko");
+        expect(isTwelveHourClock()).toBe(true);
+        expect(getDayPeriodNames()).toEqual([ "오전", "오후" ]);
     });
 
     describe("getMeasurementSystem", () => {
