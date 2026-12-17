@@ -1,7 +1,7 @@
 ---
 name: reviewing-pull-requests
 description: >-
-  Use whenever a Trilium pull request is to be judged — "review PR N", "is #N good?", "which PRs should I merge?", "list the merge candidates", "triage the open PRs", "does this fit Trilium?", "compare #A and #B", "draft feedback for this contributor", or any PR number or link with an evaluative question attached. Also use when asked what is mergeable, what to close, or whether a contributor's fix targets the bug it names. The judgement is about fit and shape (philosophy, targeting, complexity, spec, docs), never about CI, conflicts or the description; every candidate is checked out in a temporary worktree and its specs run red/green against the base. Provides review.mjs (list / dossier / verify / dupes / issue / clean) and references on the philosophy as the maintainers apply it, why PRs get closed here, and what an accepted change looks like. Never writes to GitHub. Not for an uncommitted local diff (/code-review) and not for CKEditor-plugin internals (ckeditor5-reviewing, which this skill delegates to).
+  Use whenever a Trilium pull request is to be judged — "review PR N", "is #N good?", "which PRs should I merge?", "list the merge candidates", "triage the open PRs", "does this fit Trilium?", "compare #A and #B", "draft feedback for this contributor", or any PR number or link with an evaluative question attached. Also use when asked what is mergeable, what to close, or whether a contributor's fix targets the bug it names. The judgement is about fit and shape (philosophy, targeting, complexity, spec, docs), never about conflicts or the description; every failing check is diagnosed from its log and either attributed to the PR or dismissed with a reason; every candidate is checked out in a temporary worktree and its specs run red/green against the base. Provides review.mjs (list / dossier / verify / dupes / issue / clean) and references on the philosophy as the maintainers apply it, why PRs get closed here, and what an accepted change looks like. Never writes to GitHub. Not for an uncommitted local diff (/code-review) and not for CKEditor-plugin internals (ckeditor5-reviewing, which this skill delegates to).
 ---
 
 # Reviewing pull requests
@@ -20,7 +20,8 @@ R=.claude/skills/reviewing-pull-requests/review.mjs
 node $R list                 # every open PR: kind, age, size by file kind, issues, flags, rivals
 node $R dupes                # open PRs competing for the same issue or subject
 node $R dossier 11536        # the PR in full: body, linked issues + their discussion, commits,
-                             # files by kind, human review threads (bots folded), rivals
+                             # files by kind, human review threads (bots folded), rivals, and
+                             # each failing check read from its job log and matched to the PR
 node $R verify 11536         # worktree at .claude/worktrees/pr-11536, install, typecheck, the
                              # PR's specs green on the branch and red with production reverted,
                              # sibling specs, dependency lines, docs impact — ~25 s for a small PR
@@ -31,12 +32,32 @@ node $R clean 11536          # remove the worktree (all of them without a number
 `dossier` and `verify` save their reports under `.claude/reviews/pr-N/` (gitignored). Nothing here
 writes to GitHub — see **Conduct**.
 
+## Failing checks are always explained
+
+A green run is not evidence: it proves a spec passed, not that it tests anything, and `verify`
+answers that. A **red** check is different: it can be a defect `verify` cannot see. `verify` runs
+specs without coverage, while CI enforces **100% coverage** (`apps/server`, `apps/standalone`
+with core, `apps/client/src/services`, `packages/ckeditor5`, `pdfjs-viewer`, `web-clipper`), so
+a new `?? ""` or `if` that no test reaches fails CI with every test green (#13097: two unreachable
+`??` fallbacks in `app.ts` failed "Test server" at 99.99% branches).
+
+The dossier's **Failing checks** section reads every failed job's log and lists the failing tests,
+the coverage gate and its uncovered rows, type errors and `##[error]` lines, marks those in files
+the PR changes (`← in this PR`), and shows main's latest completed run of the same job. Every
+report states the outcome of each red check, one of:
+
+- **Caused by the PR** — a failing spec, an uncovered line or a type error in a changed file, or
+  a job red on the branch and green on main with nothing else to explain it. It is a *Fix before
+  merge* (at least `MERGE AFTER FIXES`), however good the code is, and the finding names the lines.
+- **Not the PR's** — red on main too, a missing secret or token on a fork, a runner or network
+  flake, a file the PR does not touch. Say which, in one line, with the evidence.
+
+Checks still running are named as such; the verdict says it was given before CI finished.
+
 ## What is not a factor
 
 State these plainly in a report when the author or a bot leans on them:
 
-- **CI status.** Informational. Forks fail on missing tokens, runners flake, and a green run
-  proves the spec passed, not that it tests anything. `verify` answers the real question.
 - **Merge conflicts.** The maintainer merges `main` into the branch himself; a PR is merged with
   a merge commit, never squashed. Conflicts matter only when they span the whole change (a branch
   thousands of commits behind, like the MapLibre PR that was rebuilt instead).
@@ -117,7 +138,8 @@ defects; this skill still owns the verdict.
    the reporter's and the maintainer's words — if there is none, decide whether the problem is real
    before anything else), the **commits** (subject and body per commit; they land verbatim on
    `main`), the **files by kind and the flags**, the **human review threads** (what a maintainer
-   already asked; whether it was done), the **rivals**, and only then the description.
+   already asked; whether it was done), the **rivals**, the **failing checks** (each one caused by
+   the PR or not, see above), and only then the description.
 2. `node $R verify N`. Read the report: install, typecheck, each spec's green/red result and which
    tests prove the change, sibling specs, dependency lines, docs impact.
 3. **Read the diff in the worktree**, not on GitHub: `git -C .claude/worktrees/pr-N diff
@@ -204,6 +226,7 @@ maintainer answers.
 | `fix(…)` in the title | Is it a feature? A new plugin, component or module under a `fix(` subject is judged as a feature (discussed? documented? agreed?). |
 | "Minimal", "simple" | New classes, wrappers, single-caller helpers, new modules, regexes where a parser exists. |
 | "Same as #X but better" | `dupes`; judge both side by side. |
+| "CI failure is unrelated" | The dossier's Failing checks: a failing spec, uncovered line or type error in a changed file is the PR's; red on main too, or a missing fork secret, is not. |
 | Bot approval, `lgtm` | A mirror of a human APPROVED at best; nothing on its own. |
 
 ## Report block — one PR
@@ -215,6 +238,7 @@ Problem: <the issue in one sentence; whether the diff addresses that, in your wo
 Change: <what the diff does, in your words; prod +A/−B in F files, spec, docs>
 Fit: <principle engaged, with the precedent, or "fits">
 Verified: <spec proves N tests / passes without the change / none; typecheck; runtimes run>
+CI: <each red check: caused by the PR (what, where) or not (why); "all green" / "still running">
 Findings:
 - <heaviest first: fit, cause, scope, size, robustness, spec, docs, conventions>
 You finish: <gaps the maintainer closes on the branch>            [MERGE]
