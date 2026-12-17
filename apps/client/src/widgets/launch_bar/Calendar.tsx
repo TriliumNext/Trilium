@@ -27,7 +27,7 @@ import { useViewZoom } from "../react/view_zoom";
 import { useWheelSteps } from "../react/zoom_pan";
 import CalendarTime, { focusTimeColumns } from "./CalendarTime";
 import {
-    type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
+    clampMonth, type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
     scrollYearsPage, useCapturedKeys, YearsView
 } from "./CalendarViews";
 
@@ -102,7 +102,8 @@ export interface CalendarArgs {
     /**
      * Called with the first day of the new month when a key moves the focus out of the grid, a
      * swipe, the wheel or an arrow of the header moves to another month or year, or a month or a
-     * year is picked. Without it, the calendar stays on its month.
+     * year is picked. A move to a month outside the limits gives the nearest month within them.
+     * Without it, the calendar stays on its month.
      */
     onMonthChanged?(month: Dayjs): void;
     /** Focuses the grid once it is mounted. */
@@ -245,7 +246,7 @@ export default function Calendar(args: CalendarArgs) {
      */
     const onMonthStepped = onMonthChanged && ((stepped: Dayjs) => {
         vibrateTick();
-        onMonthChanged(stepped);
+        onMonthChanged(clampMonth(stepped, limits));
     });
 
     useEffect(() => {
@@ -286,7 +287,7 @@ export default function Calendar(args: CalendarArgs) {
 
     function pickYear(year: number) {
         requestFocus();
-        args.onMonthChanged?.(month.year(year));
+        args.onMonthChanged?.(clampMonth(month.year(year), limits));
         showView("months");
     }
 
@@ -383,7 +384,8 @@ export interface MonthCalendarProps {
     onDateClicked?(date: string): void;
     /**
      * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
-     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes. In a
+     * range mode, a move to a disabled month gives the nearest month that is not disabled.
      */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */

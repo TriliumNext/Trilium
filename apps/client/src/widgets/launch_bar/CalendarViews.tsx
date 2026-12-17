@@ -393,6 +393,13 @@ export function isOutsideLimits(
         || (!!max && date.isAfter(max, unit));
 }
 
+/** `month`, or else the first day of the month within `limits` nearest to it. */
+export function clampMonth(month: Dayjs, { min, max }: DateLimits) {
+    if (min && month.isBefore(min, "month")) return min.startOf("month");
+    if (max && month.isAfter(max, "month")) return max.startOf("month");
+    return month;
+}
+
 /** Whether `limits` leave no day: the first day that can be picked comes after the last. */
 export function hasNoDay({ min, max }: DateLimits) {
     return !!min && !!max && min.isAfter(max, "day");

@@ -1509,6 +1509,24 @@ describe("limits", () => {
         expect(labelText()).toBe("2026");
     });
 
+    it("move a step or a pick to a year they reach in part onto a month within them", () => {
+        const { onMonthChanged } = renderWithHeader({
+            minDate: "2026-10-13", maxDate: "2027-02-05", enableScrollWheel: true
+        });
+        const anyMonth = () => host.querySelector("[data-calendar-month]");
+        act(() => label()?.click());
+        act(() => arrows().next?.click());
+        expect(labelText()).toBe("2027");
+        act(() => arrows().previous?.click());
+        wheel(anyMonth(), 100, 1000);
+        swipeOver(anyMonth(), 100, 300);
+        act(() => label()?.click());
+        act(() => year("2027")?.click());
+        expect(labelText()).toBe("2027");
+        expect(onMonthChanged.mock.calls.map(([ value ]) => value.format("YYYY-MM")))
+            .toEqual([ "2027-02", "2026-10", "2027-02", "2026-10", "2027-02" ]);
+    });
+
     it("default to 1000-01-01 and 9999-12-31", () => {
         renderWithHeader({ initialMonth: "1000-01" });
         expect(gridDays()[0]).toBe("0999-12-30");

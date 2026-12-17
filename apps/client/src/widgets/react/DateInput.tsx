@@ -334,6 +334,20 @@ function checkText(text: string, rules: FieldRules): FieldCheck<DateInputCommit>
         return fail(t("date_input.invalid", { example: getExample(rules.isTimeRequired) }));
     }
     const { date, time } = reading;
+    return checkDateAndTime(date, time, rules) ?? pass(joinDateValue({ date, time }) ?? null);
+}
+
+/** What a commit gives without an edit: `value` itself, unless it fails. */
+function checkValue(value: string, rules: FieldRules): FieldCheck {
+    const { date, time } = splitDateValue(value);
+    if (!date) return fail(t("date_input.invalid", { example: getExample(rules.isTimeRequired) }));
+    return checkDateAndTime(date, rules.hasTime ? time : undefined, rules) ?? pass(value);
+}
+
+/** The failed check of a date and a time against the limits and a required time, if any. */
+function checkDateAndTime(
+    date: string, time: string | undefined, rules: FieldRules
+): FieldCheck<DateInputCommit> | undefined {
     const dateProblem = getLimitProblem(date, undefined, rules.limits);
     if (dateProblem) return fail(getLimitMessage(dateProblem, rules));
     // The date passes, so a failure of the time keeps it.
@@ -341,16 +355,7 @@ function checkText(text: string, rules: FieldRules): FieldCheck<DateInputCommit>
         return failTime(t("date_input.time_required", { example: getExample(true) }), date);
     }
     const timeProblem = getLimitProblem(date, time, rules.limits);
-    if (timeProblem) return failTime(getLimitMessage(timeProblem, rules), date);
-    return pass(joinDateValue({ date, time }) ?? null);
-}
-
-/** What a commit gives without an edit: `value` itself, unless it fails. */
-function checkValue(value: string, rules: FieldRules): FieldCheck {
-    const { date, time } = splitDateValue(value);
-    if (!date) return fail(t("date_input.invalid", { example: getExample(rules.isTimeRequired) }));
-    const problem = getLimitProblem(date, rules.hasTime ? time : undefined, rules.limits);
-    return problem ? fail(getLimitMessage(problem, rules)) : pass(value);
+    return timeProblem ? failTime(getLimitMessage(timeProblem, rules), date) : undefined;
 }
 
 /** A check that fails for the time of `date`, which passes. */

@@ -467,6 +467,24 @@ describe("DatePicker", () => {
             expect(onChange).not.toHaveBeenCalled();
         });
 
+        it("opens a year that they reach in part from the months and from the years", () => {
+            document.body.classList.add("motion-disabled");
+            const limits = { value: "2026-10-14", minDate: "2026-10-01", maxDate: "2027-02-28" };
+            renderPicker(limits);
+            act(() => label()?.click());
+            act(() => document.querySelectorAll<HTMLButtonElement>(".calendar-btn")[1]?.click());
+            expect(title()).toBe("2027");
+            act(() => month("2027-02")?.click());
+            expect([ title(), tabStops() ]).toEqual([ "calendar.february 2027", [ "2027-02-01" ] ]);
+
+            act(() => render(null, host));
+            renderPicker(limits);
+            act(() => label()?.click());
+            act(() => label()?.click());
+            act(() => year("2027")?.click());
+            expect(title()).toBe("2027");
+        });
+
         it("says that no date is available when they leave none", () => {
             renderPicker({ value: undefined, minDate: "2026-10-20", maxDate: "2026-10-10" });
             expect(document.querySelector(".date-picker-no-date")?.textContent)
@@ -634,6 +652,10 @@ function label() {
 
 function month(value: string) {
     return document.querySelector<HTMLElement>(`[data-calendar-month="${value}"]`);
+}
+
+function year(value: string) {
+    return document.querySelector<HTMLElement>(`[data-calendar-year="${value}"]`);
 }
 
 /** The days in the tab order, which has none of a month sliding out. */

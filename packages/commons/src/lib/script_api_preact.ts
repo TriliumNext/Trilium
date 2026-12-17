@@ -422,7 +422,8 @@ interface MonthCalendarProps {
     onDateClicked?(date: string): void;
     /**
      * Receives the month that a key, a swipe or the wheel moved to, or that a pick in the months or
-     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes.
+     * the years view moved to, as `YYYY-MM`. The calendar shows it until `month` changes. In a
+     * range mode, a move to a disabled month gives the nearest month that is not disabled.
      */
     onMonthChanged?(month: string): void;
     /** Whether days that have a day note are underlined. On by default. */

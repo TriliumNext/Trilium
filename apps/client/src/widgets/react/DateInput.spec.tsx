@@ -171,6 +171,23 @@ describe("DateInput, validity", () => {
         }
     });
 
+    it("checks a given value as typed text, a required time included", () => {
+        const field = renderField({ value: "2026-12-17", hasTime: true });
+        expect(field.message()).toBe("date_input.time_required 12/17/2026, 2:30 PM");
+        expect(field.input.validity.customError).toBe(true);
+        expect(field.onCheck.mock.calls).toEqual([ [ { isValid: false, date: "2026-12-17" } ] ]);
+        expect(field.commit()).toEqual({ isValid: false, date: "2026-12-17" });
+        field.setProps({ isTimeRequired: false });
+        expect(field.message()).toBeUndefined();
+        expect(field.handle.check()).toEqual({ isValid: true, value: "2026-12-17" });
+
+        const early = renderField({
+            value: "2026-12-17T09:00", hasTime: true, minDate: "2026-12-17T14:30"
+        });
+        expect(early.message()).toBe("date_input.before_min 12/17/2026, 2:30 PM");
+        expect(early.commit()).toEqual({ isValid: false, date: "2026-12-17" });
+    });
+
     it("fails commit() for an empty value in a required field, and marks the field", () => {
         const field = renderField({ value: null, isRequired: true });
         expect(field.message()).toBeUndefined();
