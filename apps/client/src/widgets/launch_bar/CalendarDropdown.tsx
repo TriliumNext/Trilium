@@ -12,8 +12,9 @@ import search from "../../services/search";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isDesktop } from "../../services/utils";
+import { isDateValue } from "../../utils/date_text";
 import type { DropdownHandle } from "../react/Dropdown";
-import Calendar, { CalendarArgs, focusShownView } from "./Calendar";
+import Calendar, { CalendarArgs, focusShownView, getTodayDay } from "./Calendar";
 
 /**
  * The content of the calendar launcher's dropdown, which `CalendarWidget` imports once the dropdown is
@@ -49,13 +50,13 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
     // Before the paint, so the dropdown never shows without its dates.
     useLayoutEffect(() => {
         const dateNote = appContext.tabManager.getActiveContextNote()?.getOwnedLabelValue("dateNote");
-        const activeDate = dateNote ? dayjs(`${dateNote}T12:00:00`) : null;
-        const todaysDate = dayjs();
+        const activeDate = dateNote && isDateValue(dateNote) ? dayjs.utc(dateNote) : null;
+        const todaysDate = getTodayDay();
         setCalendarArgs({
             activeDate,
             todaysDate
         });
-        setDate(dayjs(activeDate || todaysDate).startOf("month"));
+        setDate((activeDate ?? todaysDate).startOf("month"));
         // Non-critical.
         checkEnableWeekNotes().catch(() => {});
     }, [ shownCount ]);

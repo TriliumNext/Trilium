@@ -13,7 +13,7 @@ export { focusListItem, suspendModalFocusTraps };
 export { default as Menu, MenuItemRows } from "./Menu";
 
 /** A panel's popup, whose items Up and Down move between, unless `data-menu-keys` keeps them. */
-export function PanelPopup({ startAt, elementRef, ...props }: PopupProps & { startAt: "first" | "last" | undefined }) {
+export function PanelPopup({ startAt, elementRef, onPlaced, ...props }: PopupProps & { startAt: "first" | "last" | undefined }) {
     const popupRef = useRef<HTMLDivElement | null>(null);
 
     // Captured at the window, so Bootstrap's handler for keys in a `.dropdown-menu`, which finds
@@ -43,8 +43,9 @@ export function PanelPopup({ startAt, elementRef, ...props }: PopupProps & { sta
         <Popup
             {...props}
             elementRef={setElement}
-            onPlaced={() => {
+            onPlaced={(placement) => {
                 if (startAt && popupRef.current) focusListItem(popupRef.current, startAt);
+                onPlaced?.(placement);
             }}
         />
     );

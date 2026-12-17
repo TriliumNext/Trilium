@@ -7,9 +7,11 @@ import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
 import server from "../../services/server";
 import { fakeFrames, swipeOver } from "../../test/dom_events";
+import { useTimeZone } from "../../test/time_zone";
 import { getTooltipInstance, loadTooltips } from "../react/hooks/tooltip";
 import Calendar, {
-    type CalendarArgs, type CalendarView, findDay, MonthCalendar, type MonthCalendarProps
+    type CalendarArgs, type CalendarView, findDay, getTodayDay, MonthCalendar,
+    type MonthCalendarProps
 } from "./Calendar";
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
@@ -456,8 +458,8 @@ describe("Calendar", () => {
     it("focuses its grid once mounted, and stops at its edge without `onMonthChanged`", () => {
         act(() => render(
             <Calendar
-                date={dayjs("2026-10-01")} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
-                markDayNotes={false} onDateClicked={vi.fn()} autoFocus
+                date={dayjs.utc("2026-10-01")} todaysDate={getTodayDay()} activeDate={null}
+                weekNotes={[]} markDayNotes={false} onDateClicked={vi.fn()} autoFocus
             />, host));
         expect(focused()).toBe("2026-10-01");
 
@@ -475,8 +477,9 @@ describe("Calendar", () => {
         const onDateClicked = vi.fn();
         act(() => render(
             <Calendar
-                date={dayjs("2026-10-01")} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
-                markDayNotes={false} onDateClicked={onDateClicked} focusDate={dayjs("2026-10-14")}
+                date={dayjs.utc("2026-10-01")} todaysDate={getTodayDay()} activeDate={null}
+                weekNotes={[]} markDayNotes={false} onDateClicked={onDateClicked}
+                focusDate={dayjs.utc("2026-10-14")}
             />, host));
         expect(tabStops()).toEqual([ "2026-10-14" ]);
         day("2026-10-14")?.focus();
@@ -816,10 +819,10 @@ describe("views", () => {
                 .toEqual([ "2026-08", "2026-09", "2026-10", "2026-11", "2026-12" ]);
             expect(monthTabStops()).toEqual([ "2026-01" ]);
 
-            // No month of 2027 can be picked, so none of them takes the focus.
+            // No month of 2027 can be picked, so the arrow does not go there.
+            expect(arrows().next?.disabled).toBe(true);
             act(() => arrows().next?.click());
-            expect(disabledMonths()).toHaveLength(12);
-            expect(monthTabStops()).toEqual([]);
+            expect(labelText()).toBe("2026");
 
             // Nor in 2026, this month included, for a range that ends in 2025.
             act(() => render(null, host));
@@ -1360,6 +1363,234 @@ describe("time", () => {
     });
 });
 
+describe("days in UTC mode", () => {
+    describe("in Pacific/Apia", () => {
+        useTimeZone("Pacific/Apia");
+
+        it("shows each day of a month whose zone skipped a day, and marks the day once", () => {
+            renderCalendar({ month: "2011-12", activeDate: "2011-12-30", markDayNotes: false });
+            const days = gridDays();
+            expect([ days.length, new Set(days).size ]).toEqual([ 42, 42 ]);
+            // The grid starts on Monday, November 28.
+            expect(days.slice(31, 34)).toEqual([ "2011-12-29", "2011-12-30", "2011-12-31" ]);
+            expect(host.querySelectorAll(".calendar-date-active")).toHaveLength(1);
+            expect(marks("2011-12-30")).toEqual([ "active" ]);
+        });
+
+        it("reads the days and the months back from their cells for the keys", () => {
+            document.body.classList.add("motion-disabled");
+            try {
+                renderWithHeader();
+                day("2026-10-14")?.focus();
+                press("ArrowRight");
+                press("ArrowDown");
+                expect([ focused(), tabStops() ]).toEqual([ "2026-10-22", [ "2026-10-22" ] ]);
+
+                act(() => label()?.click());
+                month("2026-10")?.focus();
+                press("ArrowLeft");
+                expect([ focusedMonth(), monthTabStops() ]).toEqual([ "2026-09", [ "2026-09" ] ]);
+            } finally {
+                document.body.classList.remove("motion-disabled");
+            }
+        });
+    });
+
+    describe("in America/Los_Angeles", () => {
+        useTimeZone("America/Los_Angeles");
+
+        it("numbers the weeks as for local dates, and reports the week string of a click", () => {
+            options.load({
+                firstDayOfWeek: 1, firstWeekOfYear: 0, minDaysInFirstWeek: 4
+            } as Parameters<typeof options.load>[0]);
+            const onWeekClicked = vi.fn();
+            renderWithHeader({ initialMonth: "2026-01", onWeekClicked });
+            expect(shownWeekNumbers().slice(0, 2).map((week) => week.textContent))
+                .toEqual([ "1", "2" ]);
+            expect(shownWeekNumbers()[0]?.getAttribute("data-date")).toBe("2025-12-29");
+
+            act(() => (shownWeekNumbers()[0] as HTMLElement).click());
+            expect(onWeekClicked.mock.calls[0]?.[0]).toBe("2026-W01");
+        });
+    });
+});
+
+describe("limits", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("disable the days, the months and the years outside them, in the single mode", () => {
+        renderWithHeader({ minDate: "2026-10-14", maxDate: "2026-11-05" });
+        expect([ marks("2026-10-13"), marks("2026-10-14"), marks("2026-11-05"),
+            marks("2026-11-06") ]).toEqual([ [ "disabled" ], [], [], [ "disabled" ] ]);
+        expect(day("2026-10-13")?.getAttribute("aria-disabled")).toBe("true");
+
+        act(() => label()?.click());
+        expect(disabledMonths()).toEqual([ "2026-01", "2026-02", "2026-03", "2026-04", "2026-05",
+            "2026-06", "2026-07", "2026-08", "2026-09", "2026-12" ]);
+        act(() => label()?.click());
+        expect(disabledYears()).not.toContain("2026");
+        expect(disabledYears()).toEqual(expect.arrayContaining([ "2025", "2027" ]));
+    });
+
+    it("stop the arrows, the keys, the wheel and a swipe at the months of the limits", () => {
+        const { onMonthChanged } = renderWithHeader({
+            minDate: "2026-10-13", maxDate: "2026-11-05", enableScrollWheel: true
+        });
+        const anyDay = () => host.querySelector(".calendar-body [data-calendar-date]");
+        expect([ arrows().previous?.disabled, arrows().next?.disabled ]).toEqual([ true, false ]);
+        act(() => arrows().previous?.click());
+        wheel(anyDay(), -100, 1000);
+        swipeOver(anyDay(), 100, 300);
+        expect(onMonthChanged).not.toHaveBeenCalled();
+
+        day("2026-10-13")?.focus();
+        press("ArrowLeft");
+        press("PageUp");
+        expect(position()).toEqual([ "2026-10-13", "2026-10" ]);
+
+        act(() => arrows().next?.click());
+        expect(labelText()).toBe("calendar.november 2026");
+        expect(arrows().next?.disabled).toBe(true);
+        wheel(anyDay(), 100, 2000);
+        swipeOver(anyDay(), 300, 100);
+        expect(labelText()).toBe("calendar.november 2026");
+
+        // In the months view, the same stops at the years of the limits.
+        act(() => label()?.click());
+        expect([ arrows().previous?.disabled, arrows().next?.disabled ]).toEqual([ true, true ]);
+        const anyMonth = () => host.querySelector("[data-calendar-month]");
+        wheel(anyMonth(), 100, 3000);
+        swipeOver(anyMonth(), 300, 100);
+        expect(labelText()).toBe("2026");
+    });
+
+    it("default to 1000-01-01 and 9999-12-31", () => {
+        renderWithHeader({ initialMonth: "1000-01" });
+        expect(gridDays()[0]).toBe("0999-12-30");
+        expect([ marks("0999-12-31"), marks("1000-01-01") ]).toEqual([ [ "disabled" ], [] ]);
+        expect(arrows().previous?.disabled).toBe(true);
+
+        act(() => render(null, host));
+        renderWithHeader({ initialMonth: "9999-12" });
+        expect(gridDays().at(-1)).toBe("10000-01-09");
+        expect([ marks("9999-12-31"), marks("10000-01-01") ]).toEqual([ [], [ "disabled" ] ]);
+        expect(arrows().next?.disabled).toBe(true);
+    });
+
+    it("disable every day, month and year when they leave no value", () => {
+        for (const [ minDate, maxDate ] of [ [ "2026-10-20", "2026-10-10" ],
+            [ "2026-10-14T18:00", "2026-10-14T09:00" ] ]) {
+            renderWithHeader({ minDate, maxDate });
+            expect(host.querySelectorAll("[data-calendar-date]:not(.calendar-date-disabled)"))
+                .toHaveLength(0);
+            act(() => label()?.click());
+            expect(disabledMonths()).toHaveLength(12);
+            act(() => label()?.click());
+            expect(host.querySelectorAll("[data-calendar-year]:not(.calendar-date-disabled)"))
+                .toHaveLength(0);
+            act(() => render(null, host));
+        }
+    });
+
+    it("stop the time columns at the time of a limit on its day", () => {
+        renderWithHeader({
+            hasTime: true, is24HourClock: true, minDate: "2026-10-14T09:30",
+            activeDate: dayjs.utc("2026-10-14"), time: "09:45"
+        });
+        expect(timeLimits()).toEqual([ [ "9", "23" ], [ "30", "59" ] ]);
+
+        renderWithHeader({
+            hasTime: true, is24HourClock: true, maxDate: "2026-10-14T17:15",
+            activeDate: dayjs.utc("2026-10-14"), time: "17:00"
+        });
+        expect(timeLimits()).toEqual([ [ "0", "17" ], [ "0", "15" ] ]);
+    });
+
+    it("move a time into them when a click picks the day of a limit, and report it", () => {
+        const { onDateClicked, onTimeChanged } = renderWithHeader({
+            hasTime: true, is24HourClock: true, minDate: "2026-10-14T09:30",
+            activeDate: dayjs.utc("2026-10-20"), time: "08:00"
+        });
+        act(() => day("2026-10-14")?.click());
+        expect(onDateClicked.mock.calls.map(([ date ]) => date)).toEqual([ "2026-10-14" ]);
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:30" ] ]);
+    });
+});
+
+describe("a missing time", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("shows the first time of the active day, which a click moves without a report", () => {
+        const startOfRange = dayjs.utc("2026-10-12");
+        const endOfRange = dayjs.utc("2026-10-20");
+        const modes: Partial<CalendarArgs>[] = [
+            { mode: "single" },
+            { mode: "rangeStart", endDate: endOfRange },
+            { mode: "rangeEnd", startDate: startOfRange }
+        ];
+        for (const modeProps of modes) {
+            const { onDateClicked, onTimeChanged } = renderWithHeader({
+                hasTime: true, is24HourClock: true, minDate: "2026-10-14T09:30", ...modeProps
+            });
+            expect(timeValues(), modeProps.mode).toEqual([ "00", "00" ]);
+
+            act(() => day("2026-10-14")?.click());
+            expect(timeValues(), modeProps.mode).toEqual([ "09", "30" ]);
+            act(() => day("2026-10-15")?.click());
+            expect(timeValues(), modeProps.mode).toEqual([ "00", "00" ]);
+            expect(onDateClicked.mock.calls.map(([ date ]) => date))
+                .toEqual([ "2026-10-14", "2026-10-15" ]);
+            expect(onTimeChanged, modeProps.mode).not.toHaveBeenCalled();
+
+            act(() => timeRow("hours", 11)?.click());
+            expect(onTimeChanged, modeProps.mode).toHaveBeenCalledExactlyOnceWith("11:00");
+            act(() => render(null, host));
+        }
+    });
+
+    it("leaves the other end of a range its whole day", () => {
+        renderWithHeader({
+            hasTime: true, is24HourClock: true, mode: "rangeStart",
+            startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-14"),
+            startTime: "10:00"
+        });
+        expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+
+        renderWithHeader({
+            hasTime: true, is24HourClock: true, mode: "rangeEnd",
+            startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-14"), endTime: "10:00"
+        });
+        expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+    });
+});
+
+describe("names", () => {
+    it("name each day by its full date, and mark the picked day, today and the month", () => {
+        renderCalendar({ month: "2026-10", activeDate: "2026-10-14", markDayNotes: false });
+        const picked = day("2026-10-14");
+        expect([ picked?.getAttribute("role"), picked?.getAttribute("aria-label"),
+            picked?.getAttribute("aria-pressed"), picked?.hasAttribute("aria-current") ])
+            .toEqual([ "button", "Wednesday, October 14, 2026", "true", false ]);
+        expect(day("2026-10-15")?.getAttribute("aria-pressed")).toBe("false");
+        expect(day("2026-10-21")?.getAttribute("aria-current")).toBe("date");
+
+        const live = label()?.querySelector("[aria-live='polite']");
+        expect(live?.textContent).toBe("calendar.october 2026");
+    });
+});
+
 describe("findDay", () => {
     it("finds the day that can take the focus, not one in a month sliding out", () => {
         const root = document.createElement("div");
@@ -1443,12 +1674,12 @@ interface HeaderCalendarProps extends Partial<CalendarArgs> {
 
 /** A calendar with its header, on a month it keeps, as the launch bar shows it. */
 function HeaderCalendar({ initialMonth, onMonthChanged, ...props }: HeaderCalendarProps) {
-    const [ shown, setShown ] = useState(() => dayjs(initialMonth));
+    const [ shown, setShown ] = useState(() => dayjs.utc(initialMonth));
     return (
         <div className="calendar-dropdown-widget">
             <Calendar
-                hasHeader date={shown} todaysDate={dayjs()} activeDate={null} weekNotes={[]}
-                markDayNotes={false} onDateClicked={vi.fn()} {...props}
+                hasHeader date={shown} todaysDate={getTodayDay()} activeDate={null}
+                weekNotes={[]} markDayNotes={false} onDateClicked={vi.fn()} {...props}
                 onMonthChanged={(newMonth) => {
                     setShown(newMonth);
                     onMonthChanged?.(newMonth);
@@ -1459,14 +1690,17 @@ function HeaderCalendar({ initialMonth, onMonthChanged, ...props }: HeaderCalend
 }
 
 /** Renders a calendar with its header on October 2026, and returns the spies of its changes. */
-function renderWithHeader() {
+function renderWithHeader(props: Partial<HeaderCalendarProps> = {}) {
     const onMonthChanged = vi.fn<(month: Dayjs) => void>();
     const onViewChanged = vi.fn<(view: CalendarView) => void>();
+    const onDateClicked = vi.fn();
+    const onTimeChanged = vi.fn();
     act(() => render(
         <HeaderCalendar
             initialMonth="2026-10" onMonthChanged={onMonthChanged} onViewChanged={onViewChanged}
+            onDateClicked={onDateClicked} onTimeChanged={onTimeChanged} {...props}
         />, host));
-    return { onMonthChanged, onViewChanged };
+    return { onMonthChanged, onViewChanged, onDateClicked, onTimeChanged };
 }
 
 function label() {

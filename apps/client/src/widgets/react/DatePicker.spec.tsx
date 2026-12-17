@@ -206,6 +206,15 @@ describe("DatePicker", () => {
             expect(tabStops()).toEqual([ "2026-12-26" ]);
         });
 
+        it("moves the tab stop to a day that the focus moves to, and the keys on from it", () => {
+            renderPicker({ value: undefined });
+            expect(tabStops()).toEqual([ "2026-10-01" ]);
+            act(() => day("2026-10-21")?.focus());
+            expect(tabStops()).toEqual([ "2026-10-21" ]);
+            press("ArrowRight");
+            expect(document.activeElement).toBe(day("2026-10-22"));
+        });
+
         it("writes the focused day on Enter", () => {
             const { onChange } = renderPicker({ value: "2026-10-14" });
             preset("date_picker.today")?.focus();
@@ -245,6 +254,169 @@ describe("DatePicker", () => {
             press("Backspace");
             expect(title()).toBe("calendar.select_year");
             expect(document.activeElement?.getAttribute("data-calendar-year")).toBe("2026");
+        });
+    });
+
+    it("shows the month of a new value with its day focused, back in the days view", () => {
+        document.body.classList.add("motion-disabled");
+        renderPicker({ value: "2026-10-14" });
+        act(() => label()?.click());
+        expect(title()).toBe("2026");
+
+        renderPicker({ value: "2027-03-05" });
+        expect(title()).toBe("calendar.march 2027");
+        expect(tabStops()).toEqual([ "2027-03-05" ]);
+        expect(day("2027-03-05")?.classList.contains("calendar-date-active")).toBe(true);
+    });
+
+    it("names the date of each preset in its tooltip", () => {
+        renderPicker({ value: undefined });
+        expect([ "date_picker.today", "date_picker.tomorrow", "date_picker.next-week" ]
+            .map((name) => preset(name)?.title))
+            .toEqual([ "10/21/2026", "10/22/2026", "10/26/2026" ]);
+    });
+
+    describe("with a time", () => {
+        it("reports a time from the columns, and previews a missing one", () => {
+            const onTimeChange = vi.fn();
+            renderPicker({ value: "2026-10-14", hasTime: true, time: "14:05", onTimeChange });
+            act(() => timeRow("minutes", 30)?.click());
+            expect(onTimeChange).toHaveBeenLastCalledWith("14:30");
+
+            act(() => render(null, host));
+            renderPicker({
+                value: "2026-10-14", hasTime: true, minDate: "2026-10-14T09:30", onTimeChange
+            });
+            expect(timeValues()).toEqual([ "9", "30", "AM" ]);
+        });
+
+        it("adds and removes an optional time, from the first time the limits allow", () => {
+            const onTimeChange = vi.fn();
+            const props: Partial<DatePickerProps> = {
+                value: "2026-10-14", hasTime: true, isTimeRequired: false,
+                minDate: "2026-10-14T09:30", onTimeChange
+            };
+            renderPicker(props);
+            expect(host.querySelector(".calendar-time")).toBeNull();
+            expect(host.querySelector(".date-picker.calendar-has-time")).toBeNull();
+            act(() => preset("calendar.dates.add_time")?.click());
+            expect(onTimeChange).toHaveBeenLastCalledWith("09:30");
+
+            renderPicker({ ...props, time: "09:30" });
+            expect(host.querySelector(".calendar-time")).not.toBeNull();
+            expect(host.querySelector(".date-picker.calendar-has-time")).not.toBeNull();
+            expect(preset("calendar.dates.add_time")).toBeUndefined();
+            act(() => preset("calendar.dates.remove_time")?.click());
+            expect(onTimeChange).toHaveBeenLastCalledWith(undefined);
+
+            // Without a day, Add time starts at midnight.
+            renderPicker({ ...props, value: undefined, time: undefined });
+            act(() => preset("calendar.dates.add_time")?.click());
+            expect(onTimeChange).toHaveBeenLastCalledWith("00:00");
+        });
+
+        it("moves a time outside the limits of a preset's day into them", () => {
+            const onChange = vi.fn();
+            const onTimeChange = vi.fn();
+            act(() => render(
+                <DatePicker
+                    value="2026-10-14" onChange={onChange} hasTime time="08:00"
+                    minDate="2026-10-21T09:30" onTimeChange={onTimeChange}
+                />, host));
+            act(() => preset("date_picker.today")?.click());
+            expect(onChange).toHaveBeenCalledExactlyOnceWith("2026-10-21");
+            expect(onTimeChange).toHaveBeenCalledExactlyOnceWith("09:30");
+            act(() => preset("date_picker.tomorrow")?.click());
+            expect(onTimeChange).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    it("adds Done and Cancel, and moves the focus over every button of the row", () => {
+        const onDone = vi.fn();
+        const onCancel = vi.fn();
+        renderPicker({
+            value: "2026-10-14", hasTime: true, isTimeRequired: false, onClear: vi.fn(), onDone,
+            onCancel
+        });
+        const names = [ "date_picker.today", "date_picker.tomorrow", "date_picker.next-week",
+            "date_picker.clear", "calendar.dates.add_time", "common.cancel", "date_picker.done" ];
+        expect(buttonNames()).toEqual(names);
+        expect(preset("date_picker.done")?.classList.contains("btn-primary")).toBe(true);
+
+        preset("date_picker.today")?.focus();
+        for (const name of [ ...names.slice(1), names[0] ]) {
+            press("ArrowRight");
+            expect(document.activeElement).toBe(preset(name));
+        }
+        press("ArrowLeft");
+        expect(document.activeElement).toBe(preset("date_picker.done"));
+        expect(preset("date_picker.done")?.tabIndex).toBe(0);
+
+        act(() => preset("common.cancel")?.click());
+        act(() => preset("date_picker.done")?.click());
+        expect([ onCancel.mock.calls.length, onDone.mock.calls.length ]).toEqual([ 1, 1 ]);
+    });
+
+    describe("with limits", () => {
+        it("disables the days and the presets outside them, which the keys skip", () => {
+            renderPicker({ value: "2026-10-22", minDate: "2026-10-22", maxDate: "2026-11-05" });
+            expect(preset("date_picker.today")?.disabled).toBe(true);
+            expect(preset("date_picker.tomorrow")?.disabled).toBe(false);
+            expect(preset("date_picker.tomorrow")?.tabIndex).toBe(0);
+            expect(day("2026-10-21")?.classList.contains("calendar-date-disabled")).toBe(true);
+
+            preset("date_picker.tomorrow")?.focus();
+            press("ArrowUp");
+            press("ArrowLeft");
+            press("PageUp");
+            expect(document.activeElement).toBe(day("2026-10-22"));
+            press("PageDown");
+            expect([ title(), document.activeElement ])
+                .toEqual([ "calendar.november 2026", day("2026-11-05") ]);
+            press("PageDown");
+            press("ArrowRight");
+            expect([ title(), document.activeElement ])
+                .toEqual([ "calendar.november 2026", day("2026-11-05") ]);
+        });
+
+        it("opens on the day within them nearest to the value or to today", () => {
+            renderPicker({ value: "2026-12-25", maxDate: "2026-11-05" });
+            expect([ title(), tabStops() ]).toEqual([ "calendar.november 2026", [ "2026-11-05" ] ]);
+
+            act(() => render(null, host));
+            renderPicker({ value: undefined, minDate: "2027-02-10" });
+            expect([ title(), tabStops() ]).toEqual([ "calendar.february 2027", [ "2027-02-10" ] ]);
+        });
+
+        it("moves the view, and not the value, when they change", () => {
+            const { onChange } = renderPicker({ value: "2026-10-14" });
+            act(() => document.querySelectorAll<HTMLButtonElement>(".calendar-btn")[1]?.click());
+            expect(title()).toBe("calendar.november 2026");
+
+            act(() => render(
+                <DatePicker value="2026-10-14" onChange={onChange} minDate="2026-10-20" />, host));
+            expect([ title(), tabStops() ]).toEqual([ "calendar.october 2026", [ "2026-10-20" ] ]);
+            expect(onChange).not.toHaveBeenCalled();
+        });
+
+        it("says that no date is available when they leave none", () => {
+            renderPicker({ value: undefined, minDate: "2026-10-20", maxDate: "2026-10-10" });
+            expect(document.querySelector(".date-picker-no-date")?.textContent)
+                .toBe("date_picker.no_date_available");
+            expect(preset("date_picker.today")).toBeUndefined();
+            expect(document.querySelectorAll("[data-calendar-date]:not(.calendar-date-disabled)"))
+                .toHaveLength(0);
+        });
+
+        it("disables a preset past the other end of a range", () => {
+            renderPicker({
+                value: "2026-10-21", mode: "rangeStart", startDate: "2026-10-21",
+                endDate: "2026-10-21"
+            });
+            expect([ "date_picker.today", "date_picker.tomorrow", "date_picker.next-week" ]
+                .map((name) => preset(name)?.disabled)).toEqual([ false, true, true ]);
+            expect(day("2026-10-21")?.classList.contains("calendar-date-range-start")).toBe(true);
+            expect(day("2026-10-22")?.classList.contains("calendar-date-disabled")).toBe(true);
         });
     });
 
@@ -335,6 +507,24 @@ function wheel(target: Element | null, deltaY: number, time: number) {
 function preset(title: string) {
     return [ ...document.querySelectorAll<HTMLButtonElement>(".date-picker-presets button") ]
         .find((button) => button.textContent?.trim() === title);
+}
+
+/** The names of the buttons of the row below the grid, in their order. */
+function buttonNames() {
+    return [ ...document.querySelectorAll<HTMLButtonElement>(".date-picker-presets button") ]
+        .map((button) => button.textContent?.trim());
+}
+
+/** The values that the time columns show, as assistive technology reads them. */
+function timeValues() {
+    return [ ...document.querySelectorAll(".calendar-time .picker-column") ]
+        .map((column) => column.getAttribute("aria-valuetext"));
+}
+
+/** The row of `value` in a time column, where a click moves it to the center. */
+function timeRow(column: "hours" | "minutes" | "period", value: number) {
+    return document.querySelector<HTMLElement>(
+        `.calendar-time-${column} [data-picker-offset="${value}"]`);
 }
 
 function day(date: string) {

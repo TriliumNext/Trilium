@@ -87,7 +87,11 @@ export function MonthsView({
     // with no month within `limits` has no tab stop.
     const yearMonths = SHORT_MONTHS.map((_, index) => month.month(index));
     const focusMonth = [ lastFocus, activeDate, ...yearMonths ].find(isFocusable);
-    const onWheel = useWheelSteps((direction) => onMonthChanged?.(month.add(direction, "year")));
+    const { minYear, maxYear } = getYearLimits(limits);
+    const onWheel = useWheelSteps((direction) => {
+        const target = month.add(direction, "year");
+        if (!isOutsideLimits(target, "year", limits)) onMonthChanged?.(target);
+    });
 
     useLayoutEffect(() => {
         if (!focusRequest || !focusMonth) return;
@@ -100,7 +104,7 @@ export function MonthsView({
         if (e.key === "Enter" || e.key === " ") {
             cell.click();
         } else {
-            const target = getMonthKeyTarget(e.key, dayjs(cell.dataset.calendarMonth));
+            const target = getMonthKeyTarget(e.key, dayjs.utc(cell.dataset.calendarMonth));
             if (!target || (target.year() !== year && !onMonthChanged)) return;
             if (!isMonthDisabled(target)) moveFocus(target);
         }
@@ -119,7 +123,8 @@ export function MonthsView({
         const value = getCellElement(e.target, viewRef.current, "calendarMonth")
             ?.dataset.calendarMonth;
         if (!value) return;
-        setLastFocus((current) => current?.isSame(value, "month") ? current : dayjs(value));
+        const focusedMonth = dayjs.utc(value);
+        setLastFocus((current) => current?.isSame(focusedMonth, "month") ? current : focusedMonth);
     }
 
     return (
@@ -130,7 +135,7 @@ export function MonthsView({
             onWheel={enableScrollWheel ? onWheel : undefined}
         >
             <SwipePages
-                page={year}
+                page={year} min={minYear} max={maxYear}
                 onSwipe={onMonthChanged && ((page) => onMonthChanged(month.year(page)))}
             >
                 {(page) => (
@@ -213,7 +218,8 @@ export function YearsView({
         const row = getYearRow(cellYear, grid);
         return row >= topRow && row < topRow + grid.rows;
     };
-    const isYearDisabled = (cellYear: number) => cellYear < minYear || cellYear > maxYear;
+    const isYearDisabled = (cellYear: number) =>
+        hasNoDay(limits) || cellYear < minYear || cellYear > maxYear;
     // When the preferred year is disabled, the tab stop is the nearest year that is not.
     const focusYear = clampToLimits(getPreferredFocus());
 
@@ -371,9 +377,18 @@ export function isModified(e: KeyboardEvent) {
     return e.ctrlKey || e.metaKey || e.altKey;
 }
 
-/** Whether the day or the month of `date` has no day within `limits`. */
-export function isOutsideLimits(date: Dayjs, unit: "day" | "month", { min, max }: DateLimits) {
-    return (!!min && date.isBefore(min, unit)) || (!!max && date.isAfter(max, unit));
+/** Whether the day, the month or the year of `date` has no day within `limits`. */
+export function isOutsideLimits(
+    date: Dayjs, unit: "day" | "month" | "year", limits: DateLimits
+) {
+    const { min, max } = limits;
+    return hasNoDay(limits) || (!!min && date.isBefore(min, unit))
+        || (!!max && date.isAfter(max, unit));
+}
+
+/** Whether `limits` leave no day: the first day that can be picked comes after the last. */
+export function hasNoDay({ min, max }: DateLimits) {
+    return !!min && !!max && min.isAfter(max, "day");
 }
 
 /** `target` if it is a cell in `root` that has the data attribute `key`. */

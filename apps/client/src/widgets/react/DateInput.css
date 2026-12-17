@@ -1,0 +1,35 @@
+:where(:root) {
+    --date-input-error-color: var(--form-error-text-color, var(--bs-form-invalid-color));
+    --date-input-active-outline-color: var(--input-focus-outline-color, var(--bs-focus-ring-color));
+    --date-input-active-background: var(--input-focus-background, var(--input-background-color));
+}
+
+.date-input {
+    &.is-invalid > .date-input-frame,
+    &.is-invalid.date-input-mobile .date-input-button {
+        box-shadow: 0 0 0 1px var(--date-input-error-color);
+    }
+
+    &.date-input-active > .date-input-frame {
+        outline: 3px solid var(--date-input-active-outline-color);
+        outline-offset: 0;
+        background: var(--date-input-active-background);
+    }
+
+    .date-input-frame .date-input-button {
+        padding-inline: 5px;
+        font-size: 1.3em;
+        cursor: pointer;
+    }
+
+    &.date-input-mobile .date-input-button {
+        width: 100%;
+        text-align: start;
+    }
+
+    .date-input-message {
+        margin-top: 4px;
+        color: var(--date-input-error-color);
+        font-size: 0.875em;
+    }
+}

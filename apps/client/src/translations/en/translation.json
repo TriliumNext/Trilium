@@ -5711,7 +5711,26 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "next-week": "Next week",
-    "clear": "Clear"
+    "clear": "Clear",
+    "done": "Done",
+    "no_date_available": "No date is available."
+  },
+  "date_input": {
+    "open_calendar": "Open calendar",
+    "choose_date": "Choose a date",
+    "invalid": "Not a valid date. Example: {{example}}",
+    "time_required": "Add a time. Example: {{example}}",
+    "four_digit_year": "Use four digits for the year. Example: {{example}}",
+    "date_required": "Enter a date.",
+    "before_min": "Use a date on or after {{date}}.",
+    "after_max": "Use a date on or before {{date}}.",
+    "format_description": "Format: {{format}}. Example: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
   },
   "canvas": {
     "thin_stroke": "Thin pen stroke",

@@ -1,0 +1,1104 @@
+import { useState } from "preact/hooks";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../services/i18n", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../services/i18n")>(),
+    t: (key: string, values?: Record<string, unknown>) =>
+        [ key, ...Object.values(values ?? {}) ].join(" ")
+}));
+
+import options from "../../services/options";
+import { renderInto } from "../../test/render";
+import type { DateInputDraft } from "../../utils/date_text";
+import DateInput, {
+    type DateInputCommit, type DateInputHandle, type DateInputProps
+} from "./DateInput";
+
+beforeEach(() => {
+    vi.useFakeTimers({ toFake: [ "Date" ], now: new Date(2026, 11, 17, 10) });
+    options.set("formattingLocale", "en");
+    options.set("locale", "en");
+    options.set("firstDayOfWeek", "1");
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+});
+
+describe("DateInput, text", () => {
+    it("shows a value in the format of the locale, and reports nothing at the first render", () => {
+        const cases: [ Partial<DateInputProps>, string ][] = [
+            [ { value: "2026-12-17" }, "12/17/2026" ],
+            [ { value: "2026-12-17T14:30", hasTime: true }, "12/17/2026, 2:30 PM" ],
+            [ { value: "2026-12-17T14:30:15", hasTime: true }, "12/17/2026, 2:30 PM" ],
+            [ { value: "2026-12-17T14:30" }, "12/17/2026" ],
+            [ { value: null }, "" ]
+        ];
+        for (const [ props, text ] of cases) {
+            const field = renderField(props);
+            expect(field.text(), String(props.value)).toBe(text);
+            expect(field.message()).toBeUndefined();
+            expect(field.onChange).not.toHaveBeenCalled();
+            expect(field.onDraftChange).not.toHaveBeenCalled();
+            expect(field.onCheck).toHaveBeenCalledTimes(1);
+        }
+    });
+
+    it("has no popup attributes without a dropdown", () => {
+        const field = renderField({ value: "2026-12-17" });
+        for (const name of [ "role", "aria-haspopup", "aria-expanded", "aria-autocomplete" ]) {
+            expect(field.input.hasAttribute(name), name).toBe(false);
+        }
+        expect(field.root().querySelector(".date-input-button")).toBeNull();
+    });
+
+    it("shows a value that is not a date as it is, with the mark", () => {
+        for (const value of [ "17.12.2026", "2026-12-17T14:30Z" ]) {
+            const field = renderField({ value, hasTime: true });
+            expect(field.text()).toBe(value);
+            expect(field.message()).toBe("date_input.invalid 12/17/2026, 2:30 PM");
+            expect(field.input.getAttribute("aria-invalid")).toBe("true");
+            expect(field.onChange).not.toHaveBeenCalled();
+            expect(field.commit()).toEqual({ isValid: false });
+        }
+    });
+
+    it("commits once on Enter, rewrites the text, and leaves the focus out to the host", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("2026-12-17");
+        field.press("Enter");
+        expect(field.text()).toBe("12/17/2026");
+        field.type("2026-12-18");
+        expect(field.onChange).not.toHaveBeenCalled();
+        act(() => { field.input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+        expect(field.onChange).not.toHaveBeenCalled();
+        field.press("Enter");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-18" ] ]);
+        expect(field.text()).toBe("12/18/2026");
+        field.press("Enter");
+        expect(field.commit()).toEqual({ isValid: true, value: "2026-12-18" });
+        expect(field.onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("drops the time for text without one, and needs a time when it is required", () => {
+        const optional = renderField({
+            value: "2026-12-17T14:30", hasTime: true, isTimeRequired: false
+        });
+        optional.type("12/18/2026");
+        optional.press("Enter");
+        expect(optional.onChange.mock.calls).toEqual([ [ "2026-12-18" ] ]);
+
+        const required = renderField({ value: "2026-12-17T14:30", hasTime: true });
+        required.type("12/18/2026");
+        expect(required.commit()).toEqual({ isValid: false, date: "2026-12-18" });
+        expect(required.message()).toBe("date_input.time_required 12/17/2026, 2:30 PM");
+
+        const dateOnly = renderField({ value: "2026-12-17" });
+        dateOnly.type("12/18/2026 2:30 PM");
+        expect(dateOnly.commit()).toEqual({ isValid: false });
+    });
+
+    it("reads a date without a year as no date", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/18");
+        expect(field.onDraftChange).not.toHaveBeenCalled();
+        expect(field.commit()).toEqual({ isValid: false });
+        expect(field.message()).toBe("date_input.invalid 12/17/2026");
+    });
+});
+
+describe("DateInput, validity", () => {
+    it("follows each input with the custom validity, before any blur", () => {
+        const field = renderField({ value: "2026-12-17" });
+        expect(field.input.validity.valid).toBe(true);
+        field.type("12/40/2026");
+        expect(field.input.validity.customError).toBe(true);
+        expect(field.message()).toBeUndefined();
+        field.type("12/20/2026");
+        expect(field.input.validity.valid).toBe(true);
+    });
+
+    it("stops the submit of a form around the focused field, and marks it", () => {
+        const form = document.createElement("form");
+        const field = renderField({ value: "2026-12-17" }, form);
+        const onSubmit = vi.fn((e: Event) => e.preventDefault());
+        form.addEventListener("submit", onSubmit);
+        field.input.focus();
+        field.type("12/40/2026");
+        act(() => form.requestSubmit());
+        expect(onSubmit).not.toHaveBeenCalled();
+        expect(field.message()).toBe("date_input.invalid 12/17/2026");
+
+        field.type("12/20/2026");
+        act(() => form.requestSubmit());
+        expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps Enter on text that is not a date from the ancestors", () => {
+        const parent = document.createElement("div");
+        const onKeyDown = vi.fn();
+        parent.addEventListener("keydown", onKeyDown);
+        const field = renderField({ value: "2026-12-17" }, parent);
+        field.type("12/40/2026");
+        expect(field.press("Enter").defaultPrevented).toBe(true);
+        expect(onKeyDown).not.toHaveBeenCalled();
+        field.type("12/20/2026");
+        expect(field.press("Enter").defaultPrevented).toBe(false);
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
+    });
+
+    it("names what to fix in each message", () => {
+        const cases: [ Partial<DateInputProps>, string, string ][] = [
+            [ {}, "12/40/2026", "date_input.invalid 12/17/2026" ],
+            [ {}, "12/17/26", "date_input.four_digit_year 12/17/2026" ],
+            [ { isRequired: true }, "", "date_input.date_required" ],
+            [ { hasTime: true }, "12/18/2026", "date_input.time_required 12/17/2026, 2:30 PM" ],
+            [ { minDate: "2026-12-01" }, "11/30/2026", "date_input.before_min 12/01/2026" ],
+            [ { hasTime: true, maxDate: "2026-12-31T18:00" }, "12/31/2026 6:01 PM",
+                "date_input.after_max 12/31/2026, 6:00 PM" ],
+            [ { maxDate: "2026-12-31T18:00" }, "01/01/2027", "date_input.after_max 12/31/2026" ]
+        ];
+        for (const [ props, text, message ] of cases) {
+            const field = renderField({ value: "2026-12-17", ...props });
+            field.type(text);
+            expect(field.message(), text).toBeUndefined();
+            field.press("Enter");
+            expect(field.message(), text).toBe(message);
+            expect(field.root().classList.contains("is-invalid")).toBe(true);
+            expect(field.input.getAttribute("aria-describedby")).toContain(field.messageId());
+        }
+    });
+
+    it("fails commit() for an empty value in a required field, and marks the field", () => {
+        const field = renderField({ value: null, isRequired: true });
+        expect(field.message()).toBeUndefined();
+        expect(field.input.validity.customError).toBe(true);
+        expect(field.commit()).toEqual({ isValid: false });
+        expect(field.message()).toBe("date_input.date_required");
+    });
+
+    it("keeps the mark until the edit would commit, with the message of the reason", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/40/2026");
+        field.press("Enter");
+        field.type("12/17/26");
+        expect(field.message()).toBe("date_input.four_digit_year 12/17/2026");
+        field.type("12/17/2026");
+        expect(field.message()).toBeUndefined();
+        field.type("12/40/2026");
+        expect(field.message()).toBeUndefined();
+    });
+
+    it("drops the mark for a new limit that the edit passes, or keeps it with a new reason", () => {
+        const field = renderField({ value: "2026-12-17", minDate: "2026-12-20" });
+        field.type("12/18/2026");
+        field.press("Enter");
+        expect(field.message()).toBe("date_input.before_min 12/20/2026");
+        field.setProps({ minDate: "2026-12-01" });
+        expect(field.message()).toBeUndefined();
+        expect(field.input.validity.valid).toBe(true);
+
+        const timed = renderField({
+            value: "2026-12-17T14:30", hasTime: true, minDate: "2026-12-20"
+        });
+        timed.type("12/18/2026");
+        timed.press("Enter");
+        timed.setProps({ minDate: "2026-12-01" });
+        expect(timed.message()).toBe("date_input.time_required 12/17/2026, 2:30 PM");
+    });
+});
+
+describe("DateInput, limits", () => {
+    it("includes both limits, whether the date is typed, picked or given", () => {
+        const limits = { minDate: "2026-12-01", maxDate: "2026-12-31" };
+        const cases: [ string, string | null ][] = [
+            [ "12/01/2026", "2026-12-01" ], [ "12/31/2026", "2026-12-31" ],
+            [ "11/30/2026", null ], [ "01/01/2027", null ]
+        ];
+        for (const [ text, result ] of cases) {
+            const field = renderField({ value: "2026-12-17", ...limits });
+            field.type(text);
+            expect(field.handle.check(), String(text))
+                .toEqual(result ? { isValid: true, value: result } : { isValid: false });
+        }
+
+        const picked = renderField({ value: "2026-12-17", ...limits });
+        act(() => picked.handle.pickDate("2026-11-30"));
+        expect(picked.commit()).toEqual({ isValid: false });
+        expect(picked.message()).toBe("date_input.before_min 12/01/2026");
+
+        const given = renderField({ value: "2027-01-01", ...limits });
+        expect(given.message()).toBe("date_input.after_max 12/31/2026");
+        expect(given.commit()).toEqual({ isValid: false });
+    });
+
+    it("applies a limit with a time only to a value with a time", () => {
+        const field = renderField({
+            value: null, hasTime: true, isTimeRequired: false, minDate: "2026-12-17T14:30"
+        });
+        field.type("12/17/2026");
+        expect(field.handle.check()).toEqual({ isValid: true, value: "2026-12-17" });
+        field.type("12/17/2026 2:29 PM");
+        expect(field.commit()).toEqual({ isValid: false, date: "2026-12-17" });
+        expect(field.message()).toBe("date_input.before_min 12/17/2026, 2:30 PM");
+
+        const whole = renderField({ value: null, hasTime: true, minDate: "2026-12-17" });
+        whole.type("12/17/2026 12:00 AM");
+        expect(whole.handle.check()).toEqual({ isValid: true, value: "2026-12-17T00:00" });
+
+        const dateOnly = renderField({ value: "2026-12-17T09:00", minDate: "2026-12-17T14:30" });
+        expect(dateOnly.message()).toBeUndefined();
+        expect(dateOnly.handle.check()).toEqual({ isValid: true, value: "2026-12-17T09:00" });
+    });
+
+    it("checks the value again when a limit changes, and never reads text by the limits", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.setProps({ minDate: "2026-12-20" });
+        expect(field.message()).toBe("date_input.before_min 12/20/2026");
+
+        const swapped = renderField({ value: null, minDate: "2026-04-01" });
+        swapped.type("03/04/2026");
+        expect(swapped.commit()).toEqual({ isValid: false });
+        expect(swapped.message()).toBe("date_input.before_min 04/01/2026");
+    });
+
+    it("moves the time of a day pick into the limits, but leaves a typed time", () => {
+        const field = renderField({ value: null, hasTime: true, minDate: "2026-12-17T14:30" });
+        field.type("12/18/2026 9:00 AM");
+        act(() => field.handle.pickDate("2026-12-17"));
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+        field.type("12/17/2026 9:00 AM");
+        expect(field.commit()).toEqual({ isValid: false, date: "2026-12-17" });
+        expect(field.text()).toBe("12/17/2026 9:00 AM");
+
+        const day = renderField({
+            value: null, hasTime: true, minDate: "2026-12-17T09:00", maxDate: "2026-12-17T17:00"
+        });
+        day.type("12/16/2026 8:00 AM");
+        act(() => day.handle.pickDate("2026-12-17"));
+        expect(day.text()).toBe("12/17/2026, 9:00 AM");
+        day.type("12/16/2026 6:00 PM");
+        act(() => day.handle.pickDate("2026-12-17"));
+        expect(day.text()).toBe("12/17/2026, 5:00 PM");
+    });
+
+    it("confirms the one allowed minute, which a cancel takes back", () => {
+        const limits = { minDate: "2026-12-17T00:00", maxDate: "2026-12-17T00:00" };
+        const field = renderField({ value: null, hasTime: true, ...limits });
+        act(() => field.handle.pickDate("2026-12-17"));
+        expect(field.text()).toBe("12/17/2026");
+        expect(field.commit()).toEqual({ isValid: false, date: "2026-12-17" });
+        act(() => {
+            field.handle.confirmTime();
+            expect(field.handle.commit()).toEqual({ isValid: true, value: "2026-12-17T00:00" });
+        });
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17T00:00" ] ]);
+
+        const canceled = renderField({ value: null, hasTime: true, ...limits });
+        act(() => canceled.handle.pickDate("2026-12-17"));
+        act(() => {
+            canceled.handle.confirmTime();
+            canceled.handle.cancel();
+        });
+        expect(canceled.onChange).not.toHaveBeenCalled();
+        expect(canceled.text()).toBe("");
+    });
+
+    it("leaves text without a date and a typed time outside the limits at confirmTime()", () => {
+        const field = renderField({ value: null, hasTime: true, minDate: "2026-12-17T14:30" });
+        field.type("12/40/2026");
+        act(() => field.handle.confirmTime());
+        expect(field.text()).toBe("12/40/2026");
+        field.type("12/17/2026 9:00 AM");
+        act(() => field.handle.confirmTime());
+        expect(field.text()).toBe("12/17/2026 9:00 AM");
+        field.type("12/17/2026");
+        act(() => field.handle.confirmTime());
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+
+        const optional = renderField({ value: null, hasTime: true, isTimeRequired: false });
+        optional.type("12/17/2026");
+        act(() => optional.handle.confirmTime());
+        expect(optional.text()).toBe("12/17/2026");
+    });
+});
+
+describe("DateInput, time picks", () => {
+    it("takes the date of the text for a time pick", () => {
+        const field = renderField({ value: "2026-03-04", hasTime: true, isTimeRequired: false });
+        field.type("12/17/2026");
+        act(() => field.handle.pickTime("00:00"));
+        expect(field.text()).toBe("12/17/2026, 12:00 AM");
+        field.press("Enter");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17T00:00" ] ]);
+    });
+
+    it("keeps text without a date at a time pick, marks it, and drafts the time", () => {
+        const field = renderField({ value: "2026-03-04", hasTime: true, isTimeRequired: false });
+        for (const text of [ "12/17", "garbage" ]) {
+            field.type(text);
+            act(() => field.handle.pickTime("10:00"));
+            expect(field.text()).toBe(text);
+            expect(field.message()).toBe("date_input.invalid 12/17/2026");
+            expect(field.lastDraft()).toEqual(draft("2026-03-04", "10:00"));
+        }
+    });
+
+    it("reads a time without AM or PM on the 24-hour clock", () => {
+        const field = renderField({ value: null, hasTime: true });
+        field.type("12/17/2026 2:30");
+        expect(field.lastDraft()).toEqual(draft("2026-12-17", "02:30"));
+        field.press("Enter");
+        expect(field.text()).toBe("12/17/2026, 2:30 AM");
+        field.type("12/17/2026 12:30");
+        field.press("Enter");
+        expect(field.text()).toBe("12/17/2026, 12:30 PM");
+        expect(field.onChange.mock.calls)
+            .toEqual([ [ "2026-12-17T02:30" ], [ "2026-12-17T12:30" ] ]);
+    });
+
+    it("changes only the time that a column moves", () => {
+        const field = renderField({ value: null, hasTime: true });
+        field.type("12/17/2026 2:30 PM");
+        act(() => field.handle.pickTime("14:45"));
+        expect(field.text()).toBe("12/17/2026, 2:45 PM");
+    });
+
+    it("keeps a time picked in an empty field for the next day pick", () => {
+        const field = renderField({ value: null, hasTime: true });
+        act(() => field.handle.pickTime("09:15"));
+        expect(field.text()).toBe("");
+        expect(field.message()).toBeUndefined();
+        expect(field.lastDraft()).toEqual(draft(undefined, "09:15"));
+        act(() => field.handle.pickDate("2026-12-17"));
+        expect(field.text()).toBe("12/17/2026, 9:15 AM");
+    });
+
+    it("removes the time with a pick of no time", () => {
+        const field = renderField({
+            value: "2026-12-17T14:30", hasTime: true, isTimeRequired: false
+        });
+        act(() => field.handle.pickTime(undefined));
+        expect(field.text()).toBe("12/17/2026");
+        field.press("Enter");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17" ] ]);
+    });
+});
+
+describe("DateInput, host", () => {
+    it("shows the old value that a host gives back after a failed save", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/18/2026");
+        field.press("Enter");
+        expect(field.text()).toBe("12/18/2026");
+        field.setValue("2026-12-17");
+        expect(field.text()).toBe("12/17/2026");
+        expect(field.commit()).toEqual({ isValid: true, value: "2026-12-17" });
+    });
+
+    it("returns the value of an Enter from commit() before the host draws it", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/18/2026");
+        act(() => {
+            field.input.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+            expect(field.handle.commit()).toEqual({ isValid: true, value: "2026-12-18" });
+        });
+        expect(field.onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it("ends the edit at a new value, also an edit that shows the message", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/18/2026");
+        field.setValue("2026-12-20");
+        expect(field.text()).toBe("12/20/2026");
+        expect(field.lastDraft()).toEqual(draft("2026-12-20", undefined));
+
+        const values: [ string | null, string ][] = [
+            [ null, "" ], [ "2026-12-21", "12/21/2026" ], [ "2026-02-30", "2026-02-30" ]
+        ];
+        for (const [ value, text ] of values) {
+            field.type("garbage");
+            field.press("Enter");
+            expect(field.message(), text).toBe("date_input.invalid 12/17/2026");
+            field.setValue(value);
+            expect(field.text(), text).toBe(text);
+        }
+        field.setValue("2026-12-22");
+        expect(field.message()).toBeUndefined();
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("cancels the edit on Escape, and lets Escape go on without one", () => {
+        const parent = document.createElement("div");
+        const onKeyDown = vi.fn();
+        parent.addEventListener("keydown", onKeyDown);
+        const field = renderField({ value: "2026-12-17" }, parent);
+        field.type("12/40/2026");
+        field.press("Enter");
+        field.press("Escape");
+        expect(field.text()).toBe("12/17/2026");
+        expect(field.message()).toBeUndefined();
+        expect(onKeyDown).not.toHaveBeenCalled();
+        field.press("Escape");
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+});
+
+describe("DateInput, contract", () => {
+    it("calls onActivate when the field takes the focus", () => {
+        const onActivate = vi.fn();
+        const field = renderField({ value: null, onActivate });
+        act(() => field.input.focus());
+        expect(onActivate).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends the draft for each change, once for the picks of one event", () => {
+        const field = renderField({ value: "2026-12-17", hasTime: true, isTimeRequired: false });
+        field.type("12/18/2026");
+        field.type("12/18/202");
+        expect(field.onDraftChange.mock.calls).toEqual([ [ draft("2026-12-18", undefined) ] ]);
+        field.type("");
+        expect(field.lastDraft()).toEqual(draft(undefined, undefined));
+        act(() => {
+            field.handle.pickDate("2026-12-19");
+            field.handle.pickTime("08:00");
+        });
+        expect(field.onDraftChange).toHaveBeenCalledTimes(3);
+        expect(field.lastDraft()).toEqual(draft("2026-12-19", "08:00"));
+        act(() => field.handle.cancel());
+        expect(field.lastDraft()).toEqual(draft("2026-12-17", undefined));
+        field.setValue("2026-12-24");
+        expect(field.lastDraft()).toEqual(draft("2026-12-24", undefined));
+        expect(field.onDraftChange).toHaveBeenCalledTimes(5);
+
+        const dateOnly = renderField({ value: "2026-12-17T14:30" });
+        dateOnly.type("12/18/2026");
+        act(() => dateOnly.handle.cancel());
+        expect(dateOnly.lastDraft()).toEqual(draft("2026-12-17", undefined));
+    });
+
+    it("waits for the end of an IME composition, and leaves its Enter to it", () => {
+        const field = renderField({ value: "2026-12-17" });
+        act(() => { field.input.dispatchEvent(new CompositionEvent("compositionstart")); });
+        field.type("12/18/2026");
+        expect(field.onDraftChange).not.toHaveBeenCalled();
+        const enter = new KeyboardEvent("keydown", {
+            key: "Enter", isComposing: true, bubbles: true
+        });
+        act(() => { field.input.dispatchEvent(enter); });
+        expect(field.onChange).not.toHaveBeenCalled();
+        act(() => { field.input.dispatchEvent(new CompositionEvent("compositionend")); });
+        expect(field.lastDraft()).toEqual(draft("2026-12-18", undefined));
+
+        // The draft waits for the composition, so a day pick takes the time of the text.
+        const timed = renderField({ value: "2026-12-17T14:30", hasTime: true });
+        act(() => { timed.input.dispatchEvent(new CompositionEvent("compositionstart")); });
+        timed.type("12/18/2026 9:00 AM");
+        act(() => timed.handle.pickDate("2026-12-19"));
+        expect(timed.text()).toBe("12/19/2026, 9:00 AM");
+    });
+
+    it("sends the check at the first render and when it changes, also with the same draft", () => {
+        const field = renderField({ value: "2026-12-17" });
+        expect(field.onCheck.mock.calls).toEqual([ [ { isValid: true, value: "2026-12-17" } ] ]);
+        field.type("12/17/2026");
+        expect(field.onCheck).toHaveBeenCalledTimes(1);
+        field.type("12/17/2026 x");
+        expect(field.onDraftChange).not.toHaveBeenCalled();
+        expect(field.onCheck.mock.calls.at(-1)).toEqual([ { isValid: false } ]);
+    });
+
+    it("checks without a change: no report, no new text, no mark", () => {
+        const field = renderField({ value: "2026-12-17" });
+        field.type("12/40/2026");
+        act(() => expect(field.handle.check()).toEqual({ isValid: false }));
+        expect(field.text()).toBe("12/40/2026");
+        expect(field.message()).toBeUndefined();
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("clears the field, which commits as no date", () => {
+        const field = renderField({ value: "2026-12-17" });
+        act(() => field.handle.clear());
+        expect(field.text()).toBe("");
+        expect(field.commit()).toEqual({ isValid: true, value: null });
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
+
+        const empty = renderField({ value: "" });
+        empty.type("");
+        empty.press("Enter");
+        expect(empty.onChange).not.toHaveBeenCalled();
+    });
+
+    it("ignores a pick that is not a date or a time, and the picks of a read-only field", () => {
+        const field = renderField({ value: "2026-12-17", hasTime: true });
+        act(() => {
+            field.handle.pickDate("2026-02-30");
+            field.handle.pickTime("25:00");
+        });
+        expect(field.text()).toBe("12/17/2026");
+        expect(field.onDraftChange).not.toHaveBeenCalled();
+
+        const dateOnly = renderField({ value: "2026-12-17" });
+        act(() => dateOnly.handle.pickTime("08:00"));
+        expect(dateOnly.text()).toBe("12/17/2026");
+
+        for (const props of [ { readOnly: true }, { inputProps: { readOnly: true } } ]) {
+            const locked = renderField({ value: "2026-12-17T14:30", hasTime: true, ...props });
+            act(() => {
+                locked.handle.pickDate("2026-12-18");
+                locked.handle.pickTime("08:00");
+                locked.handle.clear();
+                locked.handle.confirmTime();
+            });
+            expect(locked.text()).toBe("12/17/2026, 2:30 PM");
+            expect(locked.input.readOnly).toBe(true);
+        }
+    });
+
+    it("focuses the text field", () => {
+        const field = renderField({ value: null });
+        act(() => field.handle.focus());
+        expect(document.activeElement).toBe(field.input);
+    });
+});
+
+describe("DateInput, dropdown", () => {
+    it("opens and closes with F4, the focus staying in the field, not with Alt+F4", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        expect(field.input.getAttribute("role")).toBe("combobox");
+        expect(field.input.getAttribute("aria-haspopup")).toBe("dialog");
+        expect(field.input.getAttribute("aria-autocomplete")).toBe("none");
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        act(() => {
+            field.root().querySelector(".date-input-button")?.dispatchEvent(press);
+        });
+        expect(press.defaultPrevented).toBe(true);
+        await field.open();
+        expect(document.activeElement).toBe(field.input);
+        expect(field.input.getAttribute("aria-expanded")).toBe("true");
+        expect(field.input.getAttribute("aria-controls")).toBe(dialog()?.id);
+        field.press("F4");
+        expect(dialog()).toBeNull();
+        expect(field.input.getAttribute("aria-expanded")).toBe("false");
+        expect(field.press("F4", { altKey: true }).defaultPrevented).toBe(false);
+        expect(field.input.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("opens with Down on the day of the draft, or else today; Alt+Up closes", async () => {
+        const field = renderField({ value: "2026-12-20", hasDropdown: true });
+        act(() => field.input.focus());
+        field.press("ArrowDown");
+        await vi.waitFor(() => expect(focusedDay()).toBe("2026-12-20"));
+
+        const empty = renderField({ value: null, hasDropdown: true });
+        act(() => empty.input.focus());
+        empty.press("ArrowDown", { altKey: true });
+        await vi.waitFor(() => expect(focusedDay()).toBe("2026-12-17"));
+        act(() => empty.input.focus());
+        empty.press("ArrowUp", { altKey: true });
+        expect(dialog()).toBeNull();
+
+        const limited = renderField({ value: null, hasDropdown: true, minDate: "2026-12-20" });
+        act(() => limited.input.focus());
+        limited.press("ArrowDown");
+        await vi.waitFor(() => expect(focusedDay()).toBe("2026-12-20"));
+    });
+
+    it("marks the day of the text, and moves the calendar without changing the text", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        field.type("12/20/2026");
+        expect(markedDay()).toBe("2026-12-20");
+        const arrows = dialog()?.querySelectorAll<HTMLElement>(".calendar-header .calendar-btn");
+        act(() => arrows?.[1]?.click());
+        expect(field.text()).toBe("12/20/2026");
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("commits and closes at a day pick without a time, the focus back in the field", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        expect(dialog()?.querySelector("[data-picker-button='done']")).toBeNull();
+        expect(dialog()?.querySelector("[data-picker-button='clear']")).not.toBeNull();
+        act(() => dayAt("2026-12-20")?.focus());
+        field.clickDay("2026-12-20");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
+        expect(dialog()).toBeNull();
+        expect(document.activeElement).toBe(field.input);
+
+        const required = renderField({ value: "2026-12-17", hasDropdown: true, isRequired: true });
+        await required.open();
+        expect(dialog()?.querySelector("[data-picker-button='clear']")).toBeNull();
+    });
+
+    it("commits and closes at Enter with the dropdown open, and keeps the key", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        field.type("12/20/2026");
+        expect(field.press("Enter").defaultPrevented).toBe(true);
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
+        expect(dialog()).toBeNull();
+    });
+
+    it("moves the focus to the field when the button opens the dropdown", async () => {
+        const other = createInput();
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        act(() => other.focus());
+        act(() => field.root().querySelector<HTMLElement>(".date-input-button")?.click());
+        await vi.waitFor(() => expect(dialog()).not.toBeNull());
+        expect(document.activeElement).toBe(field.input);
+    });
+
+    it("keeps the edit when the window loses the focus", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        field.type("12/20/2026");
+        const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        act(() => {
+            field.input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        hasFocus.mockRestore();
+        expect(field.onChange).not.toHaveBeenCalled();
+        expect(dialog()).not.toBeNull();
+    });
+
+    it("waits with the picks of a time for Done, a day first or a time first", async () => {
+        const field = renderField({ value: null, hasDropdown: true, hasTime: true });
+        await field.open();
+        field.clickDay("2026-12-20");
+        expect(field.text()).toBe("12/20/2026");
+        expect(field.onChange).not.toHaveBeenCalled();
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20T00:00" ] ]);
+        expect(dialog()).toBeNull();
+
+        const timeFirst = renderField({ value: null, hasDropdown: true, hasTime: true });
+        await timeFirst.open();
+        timeFirst.clickTime(".calendar-time-hours", 9);
+        timeFirst.clickDay("2026-12-20");
+        expect(timeFirst.text()).toBe("12/20/2026, 9:00 AM");
+        timeFirst.clickButton("done");
+        expect(timeFirst.onChange.mock.calls).toEqual([ [ "2026-12-20T09:00" ] ]);
+
+        const optional = renderField({
+            value: "2026-12-17", hasDropdown: true, hasTime: true, isTimeRequired: false
+        });
+        await optional.open();
+        optional.clickButton("add-time");
+        expect(optional.text()).toBe("12/17/2026, 12:00 AM");
+        optional.clickButton("done");
+        expect(optional.onChange.mock.calls).toEqual([ [ "2026-12-17T00:00" ] ]);
+    });
+
+    it("takes the picks back at Cancel and at Escape, with no report", async () => {
+        const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await field.open();
+        field.clickDay("2026-12-20");
+        field.clickButton("cancel");
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+        expect(dialog()).toBeNull();
+        await field.open();
+        field.clickDay("2026-12-21");
+        act(() => dayAt("2026-12-21")?.focus());
+        act(() => {
+            document.body.dispatchEvent(
+                new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        });
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+        expect(dialog()).toBeNull();
+        expect(document.activeElement).toBe(field.input);
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("takes back only the picks since the dropdown opened or the user typed", async () => {
+        const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await field.open();
+        field.clickDay("2026-12-20");
+        field.clickTime(".calendar-time-hours", 3);
+        field.clickButton("cancel");
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+
+        await field.open();
+        field.clickTime(".calendar-time-hours", 4);
+        field.clickButton("cancel");
+        expect(field.text()).toBe("12/17/2026, 2:30 PM");
+
+        await field.open();
+        field.clickDay("2026-12-20");
+        field.press("F4");
+        await field.open();
+        field.clickDay("2026-12-21");
+        field.clickButton("cancel");
+        expect(field.text()).toBe("12/20/2026, 2:30 PM");
+
+        await field.open();
+        field.clickDay("2026-12-22");
+        field.type("12/23/2026 2:30 PM");
+        field.clickDay("2026-12-24");
+        field.clickButton("cancel");
+        expect(field.text()).toBe("12/23/2026 2:30 PM");
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("reports once for a time, a day and the exit after them", async () => {
+        const next = createInput();
+        const field = renderField({ value: "2026-12-17T09:00", hasDropdown: true, hasTime: true });
+        await field.open();
+        field.clickTime(".calendar-time-hours", 10);
+        field.clickDay("2026-12-18");
+        const onFocus = vi.fn();
+        field.input.addEventListener("focus", onFocus);
+        field.leave(next);
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-18T10:00" ] ]);
+        expect(dialog()).toBeNull();
+        expect(onFocus).not.toHaveBeenCalled();
+        expect(document.activeElement).toBe(next);
+    });
+
+    it("closes at Escape while the picker loads, and keeps the key from a dialog", () => {
+        const parent = document.createElement("div");
+        const onKeyDown = vi.fn();
+        parent.addEventListener("keydown", onKeyDown);
+        const field = renderField({ value: "2026-12-17", hasDropdown: true }, parent);
+        act(() => {
+            for (const key of [ "F4", "Escape" ]) {
+                field.input.dispatchEvent(new KeyboardEvent("keydown", {
+                    key, bubbles: true, cancelable: true
+                }));
+            }
+        });
+        expect(onKeyDown).not.toHaveBeenCalled();
+        expect(field.input.getAttribute("aria-expanded")).toBe("false");
+    });
+
+    it("keeps the edit at a press in the popup without a focus target", async () => {
+        const next = createInput();
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        field.type("12/20/2026");
+        const popup = dialog() as HTMLElement;
+        act(() => {
+            popup.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            field.input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+            popup.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+        });
+        expect(field.onChange).not.toHaveBeenCalled();
+        expect(dialog()).not.toBeNull();
+        pressOn(next);
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
+        expect(dialog()).toBeNull();
+    });
+
+    it("commits once at a press outside after a preset with a pending time", async () => {
+        const next = createInput();
+        const field = renderField({ value: null, hasDropdown: true, hasTime: true });
+        await field.open();
+        field.type("12/17/2026 9:00 AM");
+        field.clickButton("tomorrow");
+        expect(field.text()).toBe("12/18/2026, 9:00 AM");
+        pressOn(next);
+        field.leave(next);
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-18T09:00" ] ]);
+    });
+
+    it("commits when the focus leaves from inside the popup", async () => {
+        const next = createInput();
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        field.type("12/20/2026");
+        const day = dayAt("2026-12-20");
+        act(() => day?.focus());
+        expect(field.onChange).not.toHaveBeenCalled();
+        act(() => {
+            day?.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: next }));
+        });
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
+        expect(dialog()).toBeNull();
+    });
+
+    it("takes Tab and Shift+Tab from the ends of the popup back to the field", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        const first = dialog()?.querySelector<HTMLElement>(".calendar-header .calendar-btn");
+        const last = dialog()?.querySelector<HTMLElement>("[data-picker-button][tabindex='0']");
+        for (const [ stop, isShifted ] of [ [ last, false ], [ first, true ] ] as const) {
+            act(() => stop?.focus());
+            const tab = new KeyboardEvent("keydown", {
+                key: "Tab", shiftKey: isShifted, bubbles: true, cancelable: true
+            });
+            act(() => { stop?.dispatchEvent(tab); });
+            expect(tab.defaultPrevented).toBe(true);
+            expect(document.activeElement).toBe(field.input);
+        }
+    });
+
+    it("gives the picker the limits, and stays open with the mark when Done fails", async () => {
+        const field = renderField({
+            value: null, hasDropdown: true, hasTime: true, minDate: "2026-12-17T14:30"
+        });
+        await field.open();
+        expect(dayAt("2026-12-16")?.getAttribute("aria-disabled")).toBe("true");
+        expect(dayAt("2026-12-17")?.getAttribute("aria-disabled")).toBeNull();
+        field.type("12/17/2026 9:00 AM");
+        field.clickButton("done");
+        expect(dialog()).not.toBeNull();
+        expect(field.message()).toBe("date_input.before_min 12/17/2026, 2:30 PM");
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
+
+    it("offers the first allowed time of a day from the grid, Today and Add time", async () => {
+        const limit = { minDate: "2026-12-17T14:30", hasDropdown: true, hasTime: true };
+        const grid = renderField({ value: null, ...limit });
+        await grid.open();
+        grid.clickDay("2026-12-17");
+        expect(shownTime()).toBe("2:30 PM");
+        grid.clickButton("done");
+        expect(grid.onChange.mock.calls).toEqual([ [ "2026-12-17T14:30" ] ]);
+
+        const today = renderField({ value: "2026-12-20T09:00", ...limit });
+        await today.open();
+        today.clickButton("today");
+        expect(today.text()).toBe("12/17/2026, 2:30 PM");
+
+        const added = renderField({ value: "2026-12-17", ...limit, isTimeRequired: false });
+        await added.open();
+        added.clickButton("add-time");
+        expect(added.text()).toBe("12/17/2026, 2:30 PM");
+    });
+});
+
+describe("DateInput, mobile", () => {
+    beforeEach(() => {
+        window.glob.device = "mobile";
+    });
+
+    afterEach(() => {
+        window.glob.device = "desktop";
+    });
+
+    it("shows a button with the name and the text of the field", () => {
+        const field = renderField({
+            value: "2026-12-17", hasDropdown: true, inputProps: { id: "due", "aria-label": "Due" }
+        });
+        const button = field.root().querySelector("button");
+        expect(field.root().querySelector("input")).toBeNull();
+        expect(button?.id).toBe("due");
+        expect(button?.getAttribute("aria-label")).toBe("Due");
+        expect(button?.textContent).toBe("12/17/2026");
+        const empty = renderField({ value: null, hasDropdown: true });
+        expect(empty.root().querySelector("button")?.textContent).toBe("date_input.choose_date");
+    });
+
+    it("commits and closes at a pick without a time", async () => {
+        const field = renderField({ value: null, hasDropdown: true });
+        await field.open();
+        field.clickDay("2026-12-20");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
+        expect(dialog()).toBeNull();
+    });
+
+    it("reports once at Done, and nothing at Cancel or a tap on the dimmed page", async () => {
+        const field = renderField({ value: "2026-12-17T14:30", hasDropdown: true, hasTime: true });
+        await field.open();
+        field.clickDay("2026-12-20");
+        field.clickButton("cancel");
+        await field.open();
+        field.clickDay("2026-12-21");
+        pressOn(document.body);
+        act(() => { field.root().dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+        expect(field.onChange).not.toHaveBeenCalled();
+        await field.open();
+        field.clickDay("2026-12-22");
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-22T14:30" ] ]);
+    });
+
+    it("confirms the one allowed minute at Done, and nothing at Cancel", async () => {
+        const limits = { minDate: "2026-12-17T00:00", maxDate: "2026-12-17T00:00" };
+        const field = renderField({ value: null, hasDropdown: true, hasTime: true, ...limits });
+        await field.open();
+        field.clickDay("2026-12-17");
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17T00:00" ] ]);
+
+        const canceled = renderField({ value: null, hasDropdown: true, hasTime: true, ...limits });
+        await canceled.open();
+        canceled.clickDay("2026-12-17");
+        canceled.clickButton("cancel");
+        expect(canceled.onChange).not.toHaveBeenCalled();
+    });
+
+    it("marks the button at a failed commit, and focuses it", () => {
+        const field = renderField({ value: null, hasDropdown: true, isRequired: true });
+        expect(field.commit()).toEqual({ isValid: false });
+        expect(field.root().classList.contains("is-invalid")).toBe(true);
+        expect(field.message()).toBe("date_input.date_required");
+        act(() => field.handle.focus());
+        expect(document.activeElement).toBe(field.root().querySelector("button"));
+    });
+
+    it("activates an external field at a tap, and opens nothing", () => {
+        const onActivate = vi.fn();
+        const field = renderField({ value: "2026-12-17", onActivate });
+        act(() => field.root().querySelector("button")?.click());
+        expect(onActivate).toHaveBeenCalledTimes(1);
+        expect(dialog()).toBeNull();
+    });
+});
+
+/** The open dialog of a dropdown, without the copy that a closing popup leaves. */
+function dialog() {
+    return document.querySelector<HTMLElement>(".date-input-dialog[id]");
+}
+
+function dayAt(date: string) {
+    return dialog()?.querySelector<HTMLElement>(`[data-calendar-date="${date}"]`);
+}
+
+function focusedDay() {
+    return document.activeElement?.getAttribute("data-calendar-date");
+}
+
+function markedDay() {
+    return dialog()?.querySelector("[data-calendar-date][aria-pressed='true']")
+        ?.getAttribute("data-calendar-date");
+}
+
+/** The time that the columns of the dialog show, as `2:30 PM`. */
+function shownTime() {
+    const texts = [ ...dialog()?.querySelectorAll(".calendar-time [role='spinbutton']") ?? [] ]
+        .map((column) => column.getAttribute("aria-valuetext"));
+    return `${texts[0]}:${texts[1]} ${texts[2]}`;
+}
+
+function createInput() {
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    return input;
+}
+
+/** A pointer press on `target`, from its start to its click. */
+function pressOn(target: HTMLElement) {
+    act(() => {
+        target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        target.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+        target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    });
+}
+
+/**
+ * Renders a field with `hasDropdown={false}` in a host that keeps its value, in `parent` when
+ * one is given.
+ */
+function renderField(props: Partial<DateInputProps>, parent?: HTMLElement) {
+    const onChange = vi.fn();
+    const onDraftChange = vi.fn();
+    const onCheck = vi.fn();
+    const handle: { current: DateInputHandle | null } = { current: null };
+    let setHostValue: (value: string | null | undefined) => void = () => {};
+    let setHostProps: (props: Partial<DateInputProps>) => void = () => {};
+
+    function Host() {
+        const [ value, setValue ] = useState(props.value);
+        const [ extra, setExtra ] = useState<Partial<DateInputProps>>({});
+        setHostValue = setValue;
+        setHostProps = setExtra;
+        return (
+            <DateInput
+                hasDropdown={false} {...props} {...extra} value={value} dateInputRef={handle}
+                onChange={(next) => {
+                    onChange(next);
+                    setValue(next);
+                }}
+                onDraftChange={onDraftChange} onCheck={onCheck}
+            />
+        );
+    }
+
+    let container: HTMLElement | undefined;
+    act(() => {
+        container = renderInto(<Host />);
+    });
+    if (parent) {
+        document.body.appendChild(parent);
+        parent.appendChild(container as HTMLElement);
+    }
+    const root = () => container?.querySelector(".date-input") as HTMLElement;
+    const input = root().querySelector("input") as HTMLInputElement;
+
+    return {
+        input,
+        onChange,
+        onDraftChange,
+        onCheck,
+        get handle() {
+            if (!handle.current) throw new Error("The field has no handle.");
+            return handle.current;
+        },
+        root,
+        // US English puts a narrow no-break space before AM and PM.
+        text: () => input.value.replace(/\s/g, " "),
+        message: () => root().querySelector(".date-input-message")?.textContent
+            ?.replace(/\s/g, " "),
+        messageId: () => root().querySelector(".date-input-message")?.id ?? "",
+        lastDraft: () => onDraftChange.mock.calls.at(-1)?.[0] as DateInputDraft | undefined,
+        type(text: string) {
+            act(() => {
+                input.value = text;
+                input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+        },
+        /** Commits through the handle and draws the result. */
+        commit() {
+            let result: DateInputCommit | undefined;
+            act(() => {
+                result = handle.current?.commit();
+            });
+            return result;
+        },
+        press(key: string, modifiers: KeyboardEventInit = {}) {
+            const event = new KeyboardEvent("keydown", {
+                key, bubbles: true, cancelable: true, ...modifiers
+            });
+            act(() => { input.dispatchEvent(event); });
+            return event;
+        },
+        /** Opens the dropdown with F4, or on mobile with the button, once the picker has loaded. */
+        async open() {
+            if (input) {
+                act(() => input.focus());
+                this.press("F4");
+            } else {
+                act(() => root().querySelector("button")?.click());
+            }
+            await vi.waitFor(() => expect(dialog()).not.toBeNull());
+        },
+        clickDay: (date: string) => act(() => dayAt(date)?.click()),
+        clickButton: (key: string) => act(() => {
+            dialog()?.querySelector<HTMLElement>(`[data-picker-button="${key}"]`)?.click();
+        }),
+        /** Clicks the value at `index` of a time column of the dialog. */
+        clickTime: (column: string, index: number) => act(() => {
+            dialog()?.querySelector<HTMLElement>(`${column} [data-picker-offset="${index}"]`)
+                ?.click();
+        }),
+        /** Moves the focus from the text field to `next`, outside the field. */
+        leave(next: HTMLElement) {
+            act(() => next.focus());
+        },
+        setValue(value: string | null) {
+            act(() => setHostValue(value));
+        },
+        setProps(next: Partial<DateInputProps>) {
+            act(() => setHostProps(next));
+        }
+    };
+}
+
+function draft(date: string | undefined, time: string | undefined) {
+    return { date, time };
+}

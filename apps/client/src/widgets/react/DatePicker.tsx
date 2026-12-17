@@ -3,11 +3,18 @@ import "./DatePicker.css";
 
 import type { Dayjs } from "@triliumnext/commons";
 import { getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
+import clsx from "clsx";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import Calendar, { findDay, focusShownView, isInGrid } from "../launch_bar/Calendar";
+import { formatTime, getTimeLimitsOfDay, isDateValue, limitTime } from "../../utils/date_text";
+import { formatDateText } from "../../utils/formatters";
+import Calendar, {
+    type CalendarMode, type CalendarView, findDay, focusShownView, getDateLimits, getTodayDay,
+    getValueLimits, isInGrid, useShownValue
+} from "../launch_bar/Calendar";
+import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
 import Button from "./Button";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
@@ -25,6 +32,54 @@ export interface DatePickerProps {
      * on. Turn it on where the picker is shown in a popup, such as a menu.
      */
     enableScrollWheel?: boolean;
+    /** Adds the columns of `Calendar` to pick a time. */
+    hasTime?: boolean;
+    /**
+     * The time shown, as `HH:mm`, or `undefined` for none. Without it, the columns show the first
+     * time that the limits allow on the day until a column moves, and a click on a day moves that
+     * time without a report.
+     */
+    time?: string;
+    /** Receives the time picked, or `undefined` when the time is removed. */
+    onTimeChange?(time: string | undefined): void;
+    /**
+     * With `hasTime`, whether the columns always show. On by default. When off, the buttons have
+     * Add time, or with a time the columns and Remove time.
+     */
+    isTimeRequired?: boolean;
+    /** Adds a Done button, which calls this. */
+    onDone?(): void;
+    /** Adds a Cancel button, which calls this. */
+    onCancel?(): void;
+    /**
+     * The first value that the picker offers, as `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. The days, the
+     * months, the years and the presets before it are disabled, and on its day the times before
+     * its time.
+     */
+    minDate?: string;
+    /** The last value that the picker offers, as `minDate`. */
+    maxDate?: string;
+    /** What a click picks, as in `Calendar`: in a range mode, `value` is the end that it picks. */
+    mode?: CalendarMode;
+    /** The first day of the range, as `YYYY-MM-DD`. */
+    startDate?: string;
+    /** The last day of the range, as `YYYY-MM-DD`. */
+    endDate?: string;
+    /** The time of the start of the range, as `HH:mm`. Without it, the start takes in its day. */
+    startTime?: string;
+    /** The time of the end of the range, as `HH:mm`. Without it, the end takes in its day. */
+    endTime?: string;
+}
+
+/** A button of the row below the grid. */
+interface RowButton {
+    key: string;
+    text: string;
+    title?: string;
+    isPressed?: boolean;
+    isDisabled?: boolean;
+    isPrimary?: boolean;
+    onClick(): void;
 }
 
 const DATE_FORMAT = "YYYY-MM-DD";
@@ -33,40 +88,67 @@ const DATE_FORMAT = "YYYY-MM-DD";
  * A date picker: a month grid, opening on the month of {@link DatePickerProps.value} with that day
  * marked, above buttons for today, tomorrow and the first day of next week. The label above the
  * grid switches to the months of the year, then to the years, to reach a distant month quickly.
+ * A new `value` shows its month again. Days, months, years and buttons outside the limits are
+ * disabled, and the picker opens on the day within them nearest to the value or to today.
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
  * the week, Enter or Space picks the day, Backspace goes up to the months, and Down from the last
  * row returns to the buttons. The focus starts on the picked day, or else on the first day. The
- * arrows keep the month shown while the focus stays in its six weeks. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through `data-menu-keys`,
- * and a click on a button or a day closes the menu, as a click on a custom row's control does.
- * A swipe sideways on a touch screen, and a turn of the wheel with `enableScrollWheel`, move to
- * the month before or after.
+ * arrows keep the month shown while the focus stays in its six weeks, and do not move onto a
+ * disabled day. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
+ * `data-menu-keys`, and a click on a button or a day closes the menu, as a click on a custom
+ * row's control does. A swipe sideways on a touch screen, and a turn of the wheel with
+ * `enableScrollWheel`, move to the month before or after.
  */
-export default function DatePicker({
-    value, onChange, onClear, enableScrollWheel
-}: DatePickerProps) {
+export default function DatePicker(props: DatePickerProps) {
+    const {
+        value, onChange, onClear, enableScrollWheel, hasTime, time, onTimeChange,
+        isTimeRequired = true, onDone, onCancel, mode
+    } = props;
     const [ rawFirstDayOfWeek ] = useTriliumOptionInt("firstDayOfWeek");
     const firstDayOfWeek = Number.isNaN(rawFirstDayOfWeek) ? 1 : rawFirstDayOfWeek;
-    const today = dayjs().startOf("day");
+    const today = getTodayDay();
     const activeDate = parseDate(value);
-    const [ focusDate, setFocusDate ] = useState(() => activeDate ?? today.startOf("month"));
+    const startDate = parseDate(props.startDate);
+    const endDate = parseDate(props.endDate);
+    const valueLimits = getValueLimits({
+        mode, minDate: props.minDate, maxDate: props.maxDate, startDate, endDate,
+        startTime: props.startTime, endTime: props.endTime
+    });
+    const limits = getDateLimits(valueLimits);
+    const pickedTime = getPickedTime(props);
+    const isTimeShown = !!hasTime && (isTimeRequired || pickedTime !== undefined);
+
+    // The month, the focused day and the view follow a new value or new limits.
+    const resetKey = `${value}|${valueLimits.min}|${valueLimits.max}`;
+    const opening = getOpening(activeDate, today, limits);
     /** The month shown, which can differ from the month of a day in its grid that has the focus. */
-    const [ month, setMonth ] = useState(() => focusDate.startOf("month"));
-    const [ focusedPreset, setFocusedPreset ] = useState(0);
-    /** Counts the keys that moved focus to a day, so each one focuses {@link focusDate} once rendered. */
+    const [ month, setMonth ] = useShownValue(opening.month, resetKey);
+    const [ focusDate, setFocusDate ] = useShownValue(opening.focusDate, resetKey);
+    const [ view, setView ] = useShownValue<CalendarView>("days", resetKey);
+    const [ focusedButton, setFocusedButton ] = useState<string>();
+    /** Counts the moves of the focus to a day, each focusing {@link focusDate} once rendered. */
     const [ dayFocusRequest, setDayFocusRequest ] = useState(0);
     const rootRef = useRef<HTMLDivElement>(null);
+    const resetKeyRef = useRef(resetKey);
 
-    const presets = [
-        { title: t("date_picker.today"), date: today },
-        { title: t("date_picker.tomorrow"), date: today.add(1, "day") },
-        { title: t("date_picker.next-week"), date: startOfNextWeek(today, firstDayOfWeek) }
-    ];
+    const buttons = getButtons();
+    const enabledButtons = buttons.filter((button) => !button.isDisabled).map(({ key }) => key);
+    const tabStopButton = focusedButton && enabledButtons.includes(focusedButton)
+        ? focusedButton
+        : enabledButtons[0];
 
     useLayoutEffect(() => {
         if (dayFocusRequest) findDay(rootRef.current, focusDate)?.focus();
     }, [ dayFocusRequest ]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // A new value moves a focus that is in the grid to the day of that value.
+    useLayoutEffect(() => {
+        if (resetKeyRef.current === resetKey) return;
+        resetKeyRef.current = resetKey;
+        if (getFocusedDay()) setDayFocusRequest((request) => request + 1);
+    }, [ resetKey ]); // eslint-disable-line react-hooks/exhaustive-deps
 
     // Captured at the window, as `Menu` does: Bootstrap captures Up and Down at the document for
     // anything inside a `.dropdown-menu`, which a handler on the picker would see too late.
@@ -78,54 +160,130 @@ export default function DatePicker({
         return () => window.removeEventListener("keydown", listener, true);
     }, []);
 
+    function getButtons() {
+        const rowButtons: RowButton[] = [];
+        if (!hasNoDay(limits)) {
+            const presets = [
+                { key: "today", text: t("date_picker.today"), date: today },
+                { key: "tomorrow", text: t("date_picker.tomorrow"), date: today.add(1, "day") },
+                {
+                    key: "next-week", text: t("date_picker.next-week"),
+                    date: startOfNextWeek(today, firstDayOfWeek)
+                }
+            ];
+            for (const { key, text, date } of presets) {
+                rowButtons.push({
+                    key, text,
+                    title: formatDateText(date.format(DATE_FORMAT)),
+                    isPressed: !!activeDate?.isSame(date, "day"),
+                    isDisabled: isOutsideLimits(date, "day", limits),
+                    onClick: () => pickPreset(date)
+                });
+            }
+        }
+        if (onClear) {
+            rowButtons.push({ key: "clear", text: t("date_picker.clear"), onClick: onClear });
+        }
+        if (hasTime && !isTimeRequired) {
+            rowButtons.push(pickedTime === undefined
+                ? { key: "add-time", text: t("calendar.dates.add_time"), onClick: addTime }
+                : {
+                    key: "remove-time", text: t("calendar.dates.remove_time"),
+                    onClick: () => onTimeChange?.(undefined)
+                });
+        }
+        if (onCancel) {
+            rowButtons.push({ key: "cancel", text: t("common.cancel"), onClick: onCancel });
+        }
+        if (onDone) {
+            rowButtons.push({
+                key: "done", text: t("date_picker.done"), isPrimary: true, onClick: onDone
+            });
+        }
+        return rowButtons;
+    }
+
+    /** Picks the day of a preset. As on a click on a day, a time outside its limits moves. */
+    function pickPreset(date: Dayjs) {
+        const day = date.format(DATE_FORMAT);
+        onChange(day);
+        if (!isTimeShown || pickedTime === undefined) return;
+        const limited = limitTime(day, pickedTime, valueLimits);
+        if (limited !== pickedTime) onTimeChange?.(limited);
+    }
+
+    /** Adds the first time that the limits allow on the day, midnight without limits. */
+    function addTime() {
+        const first = activeDate
+            ? getTimeLimitsOfDay(activeDate.format(DATE_FORMAT), valueLimits)?.min
+            : undefined;
+        onTimeChange?.(formatTime(first ?? 0));
+    }
+
     function onKeyDown(e: KeyboardEvent) {
         const target = e.target instanceof HTMLElement ? e.target : null;
         if (!target || !rootRef.current?.contains(target)) return;
-        if (target.closest(".date-picker-presets")) onPresetKeyDown(e);
+        if (target.closest(".date-picker-presets")) onButtonKeyDown(e, target);
         else if (target.dataset.calendarDate) onGridKeyDown(e);
     }
 
-    /** Focuses `date`, showing its month once it is out of the grid of the month shown. */
+    /** Focuses `date`, showing its month once it is out of the grid. A disabled day is skipped. */
     function focusDay(date: Dayjs) {
+        if (isOutsideLimits(date, "day", limits)) return;
         if (!isInGrid(date, month, isoWeekday(firstDayOfWeek))) setMonth(date.startOf("month"));
         setFocusDate(date);
         setDayFocusRequest((request) => request + 1);
     }
 
     /**
-     * Shows `newMonth`. A focused day moves to the same day of that month, or to its last day.
-     * Otherwise the focus starts on the picked day of that month, or else on its first day.
+     * Shows `newMonth`, unless no day of it is within the limits. A focused day moves to the same
+     * day of that month, or to its last day. Otherwise the focus starts on the picked day of that
+     * month, or else on its first day. Either moves into the limits. Returns whether it moved.
      */
     function showMonth(newMonth: Dayjs) {
+        if (isOutsideLimits(newMonth, "month", limits)) return false;
         setMonth(newMonth);
         const focusedDay = getFocusedDay();
+        let day: Dayjs;
         if (focusedDay) {
-            setFocusDate(newMonth.date(Math.min(focusedDay.date(), newMonth.daysInMonth())));
+            day = newMonth.date(Math.min(focusedDay.date(), newMonth.daysInMonth()));
         } else {
-            setFocusDate(activeDate?.isSame(newMonth, "month")
-                ? activeDate
-                : newMonth.startOf("month"));
+            day = activeDate?.isSame(newMonth, "month") ? activeDate : newMonth.startOf("month");
         }
+        setFocusDate(clampDay(day, limits));
+        return true;
     }
 
     /** The day of the grid that has the focus, which a click can have moved it to. */
     function getFocusedDay() {
         const focused = document.activeElement;
         if (!(focused instanceof HTMLElement) || !focused.dataset.calendarDate) return undefined;
-        return rootRef.current?.contains(focused) ? dayjs(focused.dataset.calendarDate) : undefined;
+        return rootRef.current?.contains(focused)
+            ? dayjs.utc(focused.dataset.calendarDate)
+            : undefined;
     }
 
-    function focusPreset(index: number) {
-        setFocusedPreset(index);
-        rootRef.current?.querySelectorAll<HTMLElement>(".date-picker-presets button")[index]?.focus();
+    /** Moves the tab stop of the grid to a day that a click or the host focused. */
+    function onFocus(e: FocusEvent) {
+        const target = e.target;
+        if (!(target instanceof HTMLElement) || !target.dataset.calendarDate) return;
+        const day = dayjs.utc(target.dataset.calendarDate);
+        if (!day.isSame(focusDate, "day")) setFocusDate(day);
     }
 
-    function onPresetKeyDown(e: KeyboardEvent) {
-        const count = presets.length + (onClear ? 1 : 0);
+    function focusButton(key: string | undefined) {
+        if (!key) return;
+        setFocusedButton(key);
+        rootRef.current?.querySelector<HTMLElement>(`[data-picker-button="${key}"]`)?.focus();
+    }
+
+    function onButtonKeyDown(e: KeyboardEvent, target: HTMLElement) {
+        const count = enabledButtons.length;
+        const index = enabledButtons.indexOf(target.dataset.pickerButton ?? "");
         const forward = isRightToLeft() ? "ArrowLeft" : "ArrowRight";
         const back = isRightToLeft() ? "ArrowRight" : "ArrowLeft";
-        if (e.key === forward) focusPreset((focusedPreset + 1) % count);
-        else if (e.key === back) focusPreset((focusedPreset - 1 + count) % count);
+        if (e.key === forward) focusButton(enabledButtons[(index + 1) % count]);
+        else if (e.key === back) focusButton(enabledButtons[(index - 1 + count) % count]);
         else if (e.key === "ArrowUp") focusShownView(rootRef.current);
         else return;
         e.preventDefault();
@@ -142,12 +300,13 @@ export default function DatePicker({
             case "ArrowUp": focusDay(focusDate.subtract(7, "day")); break;
             case "ArrowDown":
                 if (isInGrid(dayBelow, month, isoWeekday(firstDayOfWeek))) focusDay(dayBelow);
-                else focusPreset(focusedPreset);
+                else focusButton(tabStopButton);
                 break;
             case "PageUp":
             case "PageDown":
-                showMonth(month.add(e.key === "PageUp" ? -1 : 1, "month"));
-                setDayFocusRequest((request) => request + 1);
+                if (showMonth(month.add(e.key === "PageUp" ? -1 : 1, "month"))) {
+                    setDayFocusRequest((request) => request + 1);
+                }
                 break;
             case "Home": focusDay(weekStart); break;
             case "End": focusDay(weekStart.add(6, "day")); break;
@@ -163,7 +322,12 @@ export default function DatePicker({
     }
 
     return (
-        <div ref={rootRef} className="calendar-dropdown-widget date-picker">
+        <div
+            ref={rootRef}
+            className={clsx("calendar-dropdown-widget date-picker",
+                isTimeShown && "calendar-has-time")}
+            onFocus={onFocus}
+        >
             <Calendar
                 hasHeader
                 date={month}
@@ -173,37 +337,72 @@ export default function DatePicker({
                 weekNotes={[]}
                 markDayNotes={false}
                 enableScrollWheel={enableScrollWheel}
+                view={view}
+                onViewChanged={setView}
                 onDateClicked={(date) => onChange(date)}
                 onMonthChanged={showMonth}
+                minDate={props.minDate}
+                maxDate={props.maxDate}
+                mode={mode}
+                startDate={startDate}
+                endDate={endDate}
+                startTime={props.startTime}
+                endTime={props.endTime}
+                hasTime={isTimeShown}
+                time={time}
+                onTimeChanged={onTimeChange}
             />
             <div className="date-picker-presets" role="group" data-menu-keys="ArrowUp">
-                {presets.map(({ title, date }, index) => {
-                    const pressed = !!activeDate?.isSame(date, "day");
-                    return (
-                        <Button
-                            key={title} text={title} kind="lowProfile"
-                            className={pressed ? "active" : undefined} aria-pressed={pressed}
-                            tabIndex={index === focusedPreset ? 0 : -1}
-                            onClick={() => onChange(date.format(DATE_FORMAT))}
-                        />
-                    );
-                })}
-                {onClear && (
-                    <Button
-                        text={t("date_picker.clear")} kind="lowProfile"
-                        tabIndex={focusedPreset === presets.length ? 0 : -1}
-                        onClick={onClear}
-                    />
+                {hasNoDay(limits) && (
+                    <span className="date-picker-no-date">
+                        {t("date_picker.no_date_available")}
+                    </span>
                 )}
+                {buttons.map((button) => (
+                    <Button
+                        key={button.key} text={button.text} title={button.title}
+                        kind={button.isPrimary ? "primary" : "lowProfile"}
+                        className={button.isPressed ? "active" : undefined}
+                        aria-pressed={button.isPressed} disabled={button.isDisabled}
+                        tabIndex={button.key === tabStopButton ? 0 : -1}
+                        data-picker-button={button.key}
+                        onClick={button.onClick}
+                    />
+                ))}
             </div>
         </div>
     );
 }
 
+/** The time of the end that the mode picks, or the time of the `single` mode. */
+function getPickedTime({ mode, time, startTime, endTime }: DatePickerProps) {
+    if (mode === "rangeStart") return startTime;
+    if (mode === "rangeEnd") return endTime;
+    return time;
+}
+
+/**
+ * The month and the focused day the picker opens on: the day of the value, or else the first day
+ * of this month. A value or a today outside the limits moves to the nearest day within them.
+ */
+function getOpening(activeDate: Dayjs | null, today: Dayjs, limits: DateLimits) {
+    const day = activeDate ?? today;
+    const inside = clampDay(day, limits);
+    const month = inside.startOf("month");
+    if (activeDate || !inside.isSame(day, "day")) return { month, focusDate: inside };
+    return { month, focusDate: clampDay(month, limits) };
+}
+
+/** `day`, or the nearest day within `limits`. */
+function clampDay(day: Dayjs, { min, max }: DateLimits) {
+    if (min && day.isBefore(min, "day")) return min;
+    if (max && day.isAfter(max, "day")) return max;
+    return day;
+}
+
+/** `value` as a day in UTC mode, or `null` when it is missing or not a real `YYYY-MM-DD`. */
 function parseDate(value: string | undefined) {
-    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    const date = dayjs(`${value}T00:00:00`);
-    return date.isValid() ? date : null;
+    return value && isDateValue(value) ? dayjs.utc(value) : null;
 }
 
 /** `firstDayOfWeek` (0 for Sunday) as an ISO weekday (7 for Sunday). */

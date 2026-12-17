@@ -1,6 +1,24 @@
+:where(:root) {
+    --date-picker-no-date-color: var(--muted-text-color);
+}
+
 .calendar-dropdown-widget.date-picker {
-    width: 260px;
+    --date-picker-width: 260px;
+    width: var(--date-picker-width);
     padding: 8px;
+
+    &.calendar-has-time {
+        width: fit-content;
+        max-width: 100%;
+    }
+
+    .calendar-with-time {
+        column-gap: 1rem;
+    }
+
+    .calendar-date-part {
+        width: calc(var(--date-picker-width) - 16px);
+    }
 
     .date-picker-presets {
         display: flex;
@@ -10,20 +28,31 @@
         margin-top: 6px;
         padding-top: 6px;
         border-top: 1px solid var(--main-border-color);
+        contain: inline-size;
 
         .btn {
             padding: 2px 8px;
+            min-width: unset;
             font-size: 0.85em;
+        }
+
+        .btn:not(.btn-primary) {
             color: var(--muted-text-color);
         }
 
-        .btn:hover,
+        .btn:not(.btn-primary):hover,
         .btn.active {
             color: var(--calendar-color);
         }
 
         .btn.active {
             background: var(--calendar-day-highlight-background);
+        }
+
+        .date-picker-no-date {
+            padding: 2px 8px;
+            color: var(--date-picker-no-date-color);
+            font-size: 0.85em;
         }
     }
 
