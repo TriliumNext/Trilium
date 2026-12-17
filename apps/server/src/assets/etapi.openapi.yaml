@@ -298,14 +298,20 @@ paths:
             operationId: putNoteContentById
             requestBody:
                 description: >
-                    New content of the note. Send text (such as the HTML of a text note) as
-                    `text/plain` and binary data (such as the file of an image or file note) as
-                    `application/octet-stream`; other content types are not accepted.
+                    New content of the note, stored as sent. Send text (such as the HTML of a text
+                    note) as `text/plain`, JSON (such as a canvas or spreadsheet) as
+                    `text/plain` or `application/json`, and binary data (such as the file of an
+                    image or file note) as `application/octet-stream`; other content types are
+                    refused with `400 UNSUPPORTED_CONTENT_TYPE`.
                 required: true
                 content:
                     text/plain:
                         schema:
                             type: string
+                    application/json:
+                        schema:
+                            description: Any JSON document, stored as sent.
+                            example: { "key": "value" }
                     application/octet-stream:
                         schema:
                             type: string
@@ -802,14 +808,19 @@ paths:
             operationId: putAttachmentContentById
             requestBody:
                 description: >
-                    New content of the attachment. Send text as `text/plain` and binary data
-                    (such as an image or a PDF) as `application/octet-stream`; other content
-                    types are not accepted.
+                    New content of the attachment, stored as sent. Send text as `text/plain`, JSON
+                    as `text/plain` or `application/json`, and binary data (such as an image or a
+                    PDF) as `application/octet-stream`; other content types are refused with
+                    `400 UNSUPPORTED_CONTENT_TYPE`.
                 required: true
                 content:
                     text/plain:
                         schema:
                             type: string
+                    application/json:
+                        schema:
+                            description: Any JSON document, stored as sent.
+                            example: { "key": "value" }
                     application/octet-stream:
                         schema:
                             type: string
