@@ -144,9 +144,12 @@ export type NotificationEntryChange<T> =
     | { kind: "removed"; previous: T };
 
 /** The alert of a notification or of the summary of reminders, in the text scope of a channel. */
-export type NotificationAlert = NotificationAlertCommon & (
+export type NotificationAlert = NotificationAlertCommon & AlertBody;
+
+/** What an alert shows: a notification, or the summary of reminders. A host reads it per turn. */
+export type AlertBody =
     | { kind: "notification"; notification: TriliumNotification }
-    | { kind: "summary"; category: NotificationCategory; count: number });
+    | { kind: "summary"; category: NotificationCategory; count: number };
 
 export interface NotificationAlertCommon {
     /** Names the alert in every window of a device, so that the device shows it once. */
@@ -307,7 +310,8 @@ export function toPublicNotification<T extends ShownNotification>(notification: 
  * gives its public text with `isPrivateTextHidden`, and only the title of a plain note is used.
  */
 export function readNotificationText(
-    notification: ShownNotification,
+    notification: Pick<ShownNotification, "title" | "description" | "protectedTitle"
+        | "protectedDescription" | "sensitive">,
     context: NotificationTextContext
 ): NotificationText {
     const { title, description, protectedTitle, protectedDescription } = notification;

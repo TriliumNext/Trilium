@@ -763,7 +763,7 @@ describe("Search documentation examples", () => {
         it("finds a repeating reminder on each date, an advance time and each day of an event",
             () => {
                 reminderNote("Weekly", "2027-03-01 09:00 RRULE:FREQ=WEEKLY");
-                reminderNote("Early", "2027-03-20 14:30 notifyInAdvance=1d");
+                reminderNote("Early", "2027-03-20 14:30 notifyBeforeStart=1d");
                 rootNote.child(note("Trip").label("reminder").label("startDate", "2027-03-24")
                     .label("endDate", "2027-03-26"));
 
@@ -784,7 +784,7 @@ describe("Search documentation examples", () => {
             const dismissed = reminderNote("Dismissed", "2027-03-16 09:00");
             const key = getReminderKey({
                 anchorId: null, start: "2027-03-16T09:00", recurrence: null,
-                leadTime: { days: 0, minutes: 0 }
+                leadTime: { days: 0, minutes: 0 }, end: null
             });
             const atMs = Date.UTC(2027, 2, 16, 7, 1);
             new BAttribute({

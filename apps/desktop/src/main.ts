@@ -55,6 +55,7 @@ import { setupRestoreHandlers } from "./services/restore";
 import { getSecuritySettings, registerSecurityIpcHandlers } from "./services/security_settings";
 import { setupShellHandlers } from "./services/shell";
 import { markStartupMetric, setupStartupMetricsIpc } from "./services/startup_metrics";
+import { setupSystemNotifications } from "./services/system_notifications/channel";
 import { setupTranscriptionHandlers } from "./services/transcription";
 import { setupSystemTray } from "./services/tray";
 import windowService, { setupWindowing } from "./services/window";
@@ -125,6 +126,12 @@ export async function main() {
         // kept on.
         if (process.env.FLATPAK_ID) {
             features.push("SecretPortalKeyProviderUseForEncryption");
+
+            // On GNOME, Chromium passes the tray icon as a file under TMPDIR, read at each write.
+            // The sandbox's /tmp is private; this directory has the same path on the host.
+            if (process.env.XDG_RUNTIME_DIR) {
+                process.env.TMPDIR = join(process.env.XDG_RUNTIME_DIR, "app", process.env.FLATPAK_ID);
+            }
         }
         app.commandLine.appendSwitch("enable-features", features.join(","));
     }
@@ -163,6 +170,7 @@ export async function main() {
     setupStartupMetricsIpc();
     setupResourceDownloads();
     setupTranscriptionHandlers();
+    setupSystemNotifications();
 
     app.on("will-quit", () => {
         globalShortcut.unregisterAll();

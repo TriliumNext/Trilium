@@ -1,0 +1,105 @@
+:where(:root) {
+    --picker-column-arrow-color: var(--muted-text-color);
+    --picker-column-hover-color: var(--hover-item-text-color);
+    --picker-column-hover-background: var(--hover-item-background-color);
+    --picker-column-selected-color: var(--active-item-text-color);
+    --picker-column-selected-background: var(--active-item-background-color);
+    --picker-column-focus-outline-color: var(--input-focus-outline-color);
+
+    --picker-column-value-height: 2em;
+    --picker-column-border-radius: 6px;
+    --picker-column-edge-opacity: 25%;
+}
+
+/* Seven rows: `SIDE_VALUES` of `PickerColumn.tsx` on each side of the center. */
+.picker-column {
+    display: flex;
+    flex-direction: column;
+    border-radius: var(--picker-column-border-radius);
+    min-width: 3em;
+    font-variant-numeric: tabular-nums;
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+
+    &:focus-visible {
+        outline: 2px solid var(--picker-column-focus-outline-color);
+    }
+
+    &.picker-column-without-arrows {
+        padding-block: var(--picker-column-value-height);
+    }
+
+    .picker-column-arrow {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--picker-column-border-radius);
+        height: var(--picker-column-value-height);
+        color: var(--picker-column-arrow-color);
+        cursor: pointer;
+
+        > .tn-icon {
+            font-size: 1.25em;
+        }
+
+        &:hover {
+            background: var(--picker-column-hover-background);
+            color: var(--picker-column-hover-color);
+        }
+
+        &.picker-column-arrow-disabled {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+    }
+
+    .picker-column-viewport {
+        /* With a basis of `auto`, Chrome can resolve the rows' `cqh` to 0. */
+        flex: 1 0 0;
+        position: relative;
+        min-height: calc(7 * var(--picker-column-value-height));
+        overflow: hidden;
+        container-type: size;
+        mask-image: linear-gradient(
+            rgb(0 0 0 / var(--picker-column-edge-opacity)),
+            #000 calc(100% * 3 / 7) calc(100% * 4 / 7),
+            rgb(0 0 0 / var(--picker-column-edge-opacity))
+        );
+    }
+
+    .picker-column-track {
+        position: absolute;
+        top: 0;
+        inset-inline: 0;
+    }
+
+    .picker-column-value {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border-radius: var(--picker-column-border-radius);
+        height: calc(100cqh / 7);
+        white-space: nowrap;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--picker-column-hover-background);
+            color: var(--picker-column-hover-color);
+        }
+
+        &.picker-column-value-disabled {
+            opacity: 0.3;
+            pointer-events: none;
+        }
+    }
+
+    .picker-column-band {
+        position: absolute;
+        inset: 0;
+        clip-path: inset(calc(100% * 3 / 7) 0 round var(--picker-column-border-radius));
+        background: var(--picker-column-selected-background);
+        color: var(--picker-column-selected-color);
+        pointer-events: none;
+    }
+}

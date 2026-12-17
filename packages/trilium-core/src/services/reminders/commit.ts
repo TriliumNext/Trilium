@@ -40,7 +40,8 @@ import {
     describeAnswer,
     describeWithdrawal,
     REMINDER_PRODUCER,
-    type TextSettings
+    type TextSettings,
+    toLiveCard
 } from "./payload.js";
 import { getReminderSchedule, type ReminderSchedule, type ScheduleAnswer } from "./schedule.js";
 import {
@@ -99,6 +100,8 @@ export interface CommitResult {
     erasedUpToMs: number | null;
     /** The due time of the current occurrence, which orders a reminder that waits; else now. */
     dueMs: number;
+    /** When the current occurrence came due, at its due time or the end of its snooze. */
+    currentDueMs: number | null;
     nextWakeMs: number | null;
     /** Whether the state label of the reminder stays after the commit. */
     hasState: boolean;
@@ -138,7 +141,12 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
     const decision = decide({
         nowMs: env.nowMs,
         reminder: definition
-            ? { key: definition.key, isAllDay: definition.schedule.isAllDay, schedule }
+            ? {
+                key: definition.key,
+                isAllDay: definition.schedule.isAllDay,
+                schedule,
+                exceptions: definition.schedule.rule?.exceptions ?? null
+            }
             : null,
         wasFound: target.wasFound,
         removedBy: target.removedBy,
@@ -162,6 +170,7 @@ export function commitReminder(target: CommitTarget, env: CommitEnvironment): Co
         refusal: null,
         erasedUpToMs: env.erasedUpToMs,
         dueMs: schedule?.current?.raisedAtMs ?? env.nowMs,
+        currentDueMs: schedule?.current?.raisedAtMs ?? null,
         nextWakeMs: schedule?.nextWakeMs ?? null,
         hasState: state !== null
             && !decision.writes.some(({ kind }) => kind === "remove-state"),
@@ -297,19 +306,9 @@ class CommitWriter {
     private buildCard(
         definition: ReminderDefinition, raisedAtMs: number, tag: ReminderTag, occurrence: number
     ) {
-        const { start, end, isAllDay } = definition.schedule;
-        return buildLiveCard({
-            id: this.target.id,
-            raisedAtMs,
-            tag,
-            noteId: this.target.noteId,
-            note: this.read.note,
-            description: definition.description,
-            group: definition.group,
-            occurrence,
-            durationMinutes: end === null ? null : end - start,
-            isAllDay
-        }, this.env.settings.text);
+        return buildLiveCard(toLiveCard(definition, {
+            id: this.target.id, raisedAtMs, tag, note: this.read.note, occurrence
+        }), this.env.settings.text);
     }
 
     private replaceWithEntry(

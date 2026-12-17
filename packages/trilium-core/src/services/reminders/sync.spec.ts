@@ -355,6 +355,39 @@ describe("activation records in sync", () => {
         }
     });
 
+    it.each([ "the later remover", "the earlier remover" ])(
+        "keep the later time of a record of an edge, when %s syncs first",
+        (first) => {
+            const earlier = instances.create("earlier");
+            const later = instances.create("later");
+            const noteId = createNote(instances.server);
+            const [ firstOff, secondOff ] = instances.run(instances.server, () => {
+                const note = becca.getNoteOrThrow(noteId);
+                return [
+                    note.addLabel("reminder:notifyBeforeEnd", "off"),
+                    note.addLabel("reminder:notifyBeforeEnd", "off")
+                ].map((label) => label.attributeId);
+            });
+            instances.settle([ earlier, later ]);
+
+            instances.advance(HOUR);
+            instances.run(earlier, () => becca.getAttributeOrThrow(firstOff).markAsDeleted());
+            instances.advance(HOUR);
+            instances.run(later, () => becca.getAttributeOrThrow(secondOff).markAsDeleted());
+            for (const client of first === "the later remover"
+                ? [ later, earlier ] : [ earlier, later ]) {
+                instances.sync(client);
+            }
+            instances.settle([ earlier, later ]);
+
+            for (const instance of [ instances.server, earlier, later ]) {
+                expect(recordsOf(instance, noteId), instance.name)
+                    .toEqual([ `end ${iso(START + 2 * HOUR)}` ]);
+            }
+            expectConverged([ earlier, later ]);
+        }
+    );
+
     it.each([ "the remover of the later opt-out", "the instance that wrote the earlier time" ])(
         "keep the later of two times wherever they meet, when %s syncs first",
         (first) => {

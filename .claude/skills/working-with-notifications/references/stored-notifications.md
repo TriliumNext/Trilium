@@ -25,7 +25,7 @@ written. An empty text field (`title`, `description`, `protectedTitle`, `protect
 | `id` | a token: `[A-Za-z0-9_.:-]`, 1 to 100 characters, other than `.` and `..` (`isPathSafeId()`) | 16 random characters when absent; plain text on every device. A URL path cannot carry `.` or `..`; `getById()`, `update()` and `dismissById()` still take them, for a row that sync brings |
 | `title` | one line: no control character, so no tab and no line feed | required unless `noteId`, `link`, private text or `sensitive: true` is given |
 | `description` | line feeds allowed; no other control character, so no tab and no `\r` | |
-| `icon` | `[A-Za-z0-9 _-]`, 1 to 100 characters, such as `bx bx-calendar` | default: the icon of the category |
+| `icon` | `[A-Za-z0-9 _-]`, 1 to 100 characters, such as `bx bx-calendar` | default: the icon of the note of `noteId` or `link`, else the icon of the category |
 | `noteId` | the charset of an entity ID: `[A-Za-z0-9_]`, 4 to 128 characters | its existence is not checked |
 | `link` | `#`, a note path of entity IDs, then only the parameters below | with `noteId`, the last note of the path must be `noteId` |
 | `tag` | a token | several notifications can share a tag |

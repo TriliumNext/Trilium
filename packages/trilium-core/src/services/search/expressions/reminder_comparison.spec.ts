@@ -154,8 +154,8 @@ describe("several reminders on one note", () => {
         makeLabel("shorthands", "reminder", "2026-12-09", T0);
         calendar();
         entry("leads", "2026-12-20");
-        makeLabel("leads", "reminder:notifyInAdvance", "7d", T0);
-        makeLabel("leads", "reminder:notifyInAdvance", "1d", T0);
+        makeLabel("leads", "reminder:notifyBeforeStart", "7d", T0);
+        makeLabel("leads", "reminder:notifyBeforeStart", "1d", T0);
         entry("both", "2026-12-22");
         makeLabel("both", "reminder", "2026-12-24", T0);
         reminderNote("readable", "tomorrow");
@@ -192,12 +192,32 @@ describe("several reminders on one note", () => {
     });
 });
 
+describe("the notification about the end", () => {
+    it("finds the advance time of the end, which the span leaves out", () => {
+        reminderNote("meeting", "2027-03-16 10:00 -> 11:30 notifyBeforeEnd=on");
+        reminderNote("early", "2027-03-16 10:00 -> 11:30 notifyBeforeEnd=3h");
+        reminderNote("startOnly", "2027-03-16 10:00 -> 11:30");
+
+        expect(findByReminder("2027-03-16 11:30")).toEqual([ "meeting" ]);
+        expect(findByReminder("2027-03-16 08:30")).toEqual([ "early" ]);
+    });
+
+    it("ends an event without times at the midnight after its last day, whatever its end time",
+        () => {
+            reminderNote("range", "2027-03-16 -> 2027-03-18");
+            reminderNote("endTime", "2027-03-16 -> 2027-03-18 17:00");
+
+            expect(findByReminder("2027-03-18")).toEqual([ "endTime", "range" ]);
+            expect(findByReminder("2027-03-19")).toEqual([]);
+        });
+});
+
 describe("what does not count", () => {
     it("finds an answered occurrence, one before effectiveSince, and with the category off", () => {
         reminderNote("dismissed", "2026-12-09 14:30");
         const key = getReminderKey({
             anchorId: null, start: "2026-12-09T14:30", recurrence: null,
-            leadTime: { days: 0, minutes: 0 }
+            leadTime: { days: 0, minutes: 0 }, end: null
         });
         const answeredMs = Date.UTC(2026, 11, 9, 12, 31);
         makeLabel("dismissed", "reminder:state", formatReminderState({
@@ -219,7 +239,7 @@ describe("what does not count", () => {
     });
 
     it("reads the all-day time of the option", () => {
-        reminderNote("birthday", "2026-12-09 notifyInAdvance=1d");
+        reminderNote("birthday", "2026-12-09 notifyBeforeStart=1d");
         setOption("reminderAllDayTime", "18:00");
 
         expect(find("note.reminder = 2026-12-08 18:00").noteIds).toEqual([ "birthday" ]);

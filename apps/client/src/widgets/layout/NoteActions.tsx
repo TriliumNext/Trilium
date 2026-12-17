@@ -248,6 +248,11 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
 
                 <FormDropdownDivider />
 
+                <CommandItem icon="bx bx-alarm" text={t("reminder_dialog.set_reminder")}
+                    disabled={isInOptionsOrHelp}
+                    command={() => parentComponent?.triggerCommand("showReminderDialog", {
+                        noteId: note.noteId
+                    })} />
                 <CommandItem icon="bx bx-trash destructive-action-icon" text={t("note_actions.delete_note")} destructive
                     disabled={isInOptionsOrHelp}
                     command={() => branches.deleteNotes([note.getParentBranches()[0].branchId])}

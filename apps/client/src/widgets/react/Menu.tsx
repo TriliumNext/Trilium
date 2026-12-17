@@ -906,10 +906,10 @@ function holdWidth(menu: HTMLElement | null, level: number, hold: boolean) {
 }
 
 /**
- * Whether the element focused in a custom row handles `key` itself, as listed in the
- * space-separated `data-menu-keys` of it or an ancestor, as a date grid keeps Up and Down.
+ * Whether the focused element handles `key` itself, as listed in the space-separated
+ * `data-menu-keys` of it or an ancestor, as a date grid keeps Up and Down.
  */
-function handlesOwnKey(target: EventTarget | null, key: string) {
+export function handlesOwnKey(target: EventTarget | null, key: string) {
     const owner = target instanceof Element ? target.closest<HTMLElement>("[data-menu-keys]") : null;
     return !!owner?.dataset.menuKeys?.split(" ").includes(key);
 }

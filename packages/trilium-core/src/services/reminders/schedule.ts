@@ -17,6 +17,7 @@
  *    dated after that end, so rule 1 removes every occurrence, with the answer or without it.
  */
 
+import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import type { ReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { MINUTES_PER_DAY } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
@@ -41,6 +42,8 @@ export interface ScheduleDefinition {
     /** The last occurrence, as `getLastOccurrence()` gives it. Unused without a rule. */
     lastOccurrence: number;
     leadTime: ReminderDuration;
+    /** Whether the lead time counts back from the start or from the end. */
+    edge: ReminderEdge;
 }
 
 /** The answer that counts for the reminder, with its occurrence on the local clock. */
@@ -99,10 +102,36 @@ export function getReminderSchedule(
 }
 
 /**
+ * The local minutes from the start of an occurrence to the time that the lead time counts back
+ * from: the start, or the end. For a start without a time, it is the all-day time of the first
+ * day, or of the last day, the day before the midnight that ends the event.
+ */
+export function getAnchorOffset(definition: ScheduleDefinition, allDayTime: number): number {
+    const { start, end, isAllDay, edge } = definition;
+    if (edge === "start" || end === null) {
+        return isAllDay ? allDayTime : 0;
+    }
+    if (!isAllDay) {
+        return end - start;
+    }
+    const lastDay = Math.floor(end / MINUTES_PER_DAY) - 1;
+    return lastDay * MINUTES_PER_DAY - start + allDayTime;
+}
+
+/** The instant at which an occurrence of the definition is due, as the schedule raises it. */
+export function getDueTime(
+    definition: ScheduleDefinition,
+    occurrence: number,
+    { zone, allDayTime }: Pick<ScheduleContext, "zone" | "allDayTime">
+): number {
+    return new Series(definition, { zone, allDayTime }).getDue(occurrence);
+}
+
+/**
  * Whether an occurrence of the definition overlaps the range, or has an advance time in it: its
- * start, at `allDayTime` for a start without a time, minus the lead time, on the wall clock. The
- * span of an occurrence excludes its end and lasts at least a minute. Both ends of the range are
- * local times, both included.
+ * anchor (the start, or the end for a notification about the end, at `allDayTime` for a start
+ * without a time) minus the lead time, on the wall clock. The span of an occurrence excludes its
+ * end and lasts at least a minute. Both ends of the range are local times, both included.
  */
 export function matchesRange(
     definition: ScheduleDefinition, allDayTime: number, range: { from: number; to: number }
@@ -134,8 +163,10 @@ export function findOccurrenceInRange(
     const length = end === null ? 1 : Math.max(1, end - start);
     let earliest = findFirstStart(definition, range.from - length + 1, range.to, cutoff);
 
-    if (byAdvanceTime && (leadTime.days > 0 || leadTime.minutes > 0)) {
-        const offset = (definition.isAllDay ? allDayTime : 0)
+    // A notification at the start lies inside the span; the span excludes the end.
+    const isOutsideSpan = definition.edge === "end" || leadTime.days > 0 || leadTime.minutes > 0;
+    if (byAdvanceTime && isOutsideSpan) {
+        const offset = getAnchorOffset(definition, allDayTime)
             - leadTime.days * MINUTES_PER_DAY - leadTime.minutes;
         const advanced = findFirstStart(definition, range.from - offset, range.to - offset, cutoff);
         if (advanced !== null && (earliest === null || advanced < earliest)) {
@@ -178,20 +209,26 @@ class Series {
     private readonly zone: ReminderZone;
     /** The time of day of a start without a time, which the occurrences of a whole day keep. */
     private readonly timeOfDay: number;
+    /** The local minutes from the start of an occurrence to the anchor of its due time. */
+    private readonly anchorOffset: number;
     private readonly last: number;
 
-    constructor(definition: ScheduleDefinition, context: ScheduleContext) {
+    constructor(
+        definition: ScheduleDefinition,
+        context: Pick<ScheduleContext, "zone" | "allDayTime">
+    ) {
         this.definition = definition;
         this.zone = context.zone;
         this.timeOfDay = definition.isAllDay ? context.allDayTime : 0;
+        this.anchorOffset = getAnchorOffset(definition, context.allDayTime);
         this.last = definition.rule ? definition.lastOccurrence : definition.start;
     }
 
     /** The due time: the days of the lead time taken on the local clock, then its minutes. */
     getDue(occurrence: number): number {
         const { days, minutes } = this.definition.leadTime;
-        const localStart = occurrence + this.timeOfDay;
-        return this.zone.toInstant(localStart - days * MINUTES_PER_DAY) - minutes * MS_PER_MINUTE;
+        const localAnchor = occurrence + this.anchorOffset;
+        return this.zone.toInstant(localAnchor - days * MINUTES_PER_DAY) - minutes * MS_PER_MINUTE;
     }
 
     /** The end of an occurrence as an instant, or its start without an end. */
@@ -215,7 +252,7 @@ class Series {
         // A start whose due time has come lies before this bound, which a change of the clock
         // moves by a day at most.
         const bound = this.zone.toLocalMinutes(nowMs + minutes * MS_PER_MINUTE)
-            + (days + 1) * MINUTES_PER_DAY - this.timeOfDay;
+            + (days + 1) * MINUTES_PER_DAY - this.anchorOffset;
         let occurrence = this.getAtOrBefore(Math.min(bound, this.last));
         while (occurrence !== null && this.getDue(occurrence) > nowMs) {
             occurrence = this.getAtOrBefore(occurrence - 1);

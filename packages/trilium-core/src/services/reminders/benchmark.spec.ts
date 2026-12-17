@@ -83,6 +83,7 @@ const NOTE_COUNT = 100_000;
 const BATCH_SIZE = 1000;
 const PREFIX = "rmbench";
 const SEARCH_PREFIX = "rmsearch";
+const BOTH_PREFIX = "rmboth";
 /** The monthly rules of 10,000 occurrences of the search workloads, and as many with `UNTIL`. */
 const COUNTED_NOTES = 1000;
 /** The monthly rules of 1,000 occurrences that a sweep reads, one more beside them. */
@@ -359,6 +360,57 @@ class FakeWait {
  * counted rules within and past the reach of their counts, and nested folders that each pass a
  * relation on. Each prints one line that starts with "Reminder search benchmark".
  */
+describe.skip("Reminder benchmarks of notifications about the start and the end", () => {
+    const noteId = `${BOTH_PREFIX}Note`;
+    const settings = { zone: ZONE, allDayTime: "09:00" };
+
+    beforeAll(() => {
+        getContext().init(() => {
+            saveOptions();
+            getSql().transactional(() => {
+                insertNote(noteId, "root", 0);
+                for (let index = 0; index < 50; index++) {
+                    insertAttribute(`${noteId}a${index}`, noteId, "reminder",
+                        `2026-12-15 09:${pad(index)} -> 10:${pad(index)} notifyBeforeEnd=on`, false,
+                        { position: index });
+                }
+            });
+            becca_loader.load();
+        });
+    });
+
+    afterEach(() => {
+        notificationService?.stop();
+        notificationService = null;
+        vi.useRealTimers();
+        getContext().init(() => clearNotifications());
+    });
+
+    afterAll(() => cleanUp(BOTH_PREFIX));
+
+    it("8: reads a note with 50 labels of two notifications, and commits its 100 cards", () => {
+        fakeClock(DUE + DAY);
+        const readMs = median(Array.from({ length: 100 }, () =>
+            timed(() => readNoteReminders(noteId, settings))));
+        const { reminders } = readNoteReminders(noteId, settings);
+        const notifications = makeNotificationService();
+        notificationService = notifications;
+        let raises = 0;
+        let commitMs = 0;
+        // The pace raises 20 a minute, which the budget of the producer also allows.
+        for (const [ index, definition ] of reminders.entries()) {
+            const nowMs = DUE + DAY + Math.floor(index / 20) * MINUTE;
+            vi.setSystemTime(nowMs);
+            const commit = commitTarget(notifications, toCommitTarget(definition), nowMs);
+            raises += commit.raises;
+            commitMs += commit.commitMs;
+        }
+        console.log(`Reminder benchmark 8, a note with 50 labels of two notifications: the read `
+            + `${ms(readMs)} ms (median of 100), the commit of ${raises} cards ${ms(commitMs)} ms`);
+        expect([ reminders.length, raises ]).toEqual([ 100, 100 ]);
+    }, 600_000);
+});
+
 describe.skip("Reminder search benchmarks", () => {
     beforeAll(() => {
         const startedMs = performance.now();
@@ -593,7 +645,8 @@ function takeQueryApart(noteIds: string[], range: { from: number; to: number }) 
         for (const definition of definitions) {
             const key = getReminderKey({
                 anchorId: definition.anchorId, start: definition.start,
-                recurrence: definition.recurrence, leadTime: definition.schedule.leadTime
+                recurrence: definition.recurrence, leadTime: definition.schedule.leadTime,
+                end: null
             });
             getReminderNotificationId({
                 noteId: definition.noteId, key, zone: settings.zone,
@@ -742,10 +795,14 @@ function describeBuild(build: ReturnType<typeof readBuild>) {
 
 /** Runs the commit of a note's first reminder at the due time, with capacity to raise. */
 function commitAt(notifications: NotificationService, noteId: string) {
-    const target = getCommitTarget(noteId);
+    return commitTarget(notifications, getCommitTarget(noteId), DUE);
+}
+
+/** Runs the commit of a reminder at a time, with capacity to raise. */
+function commitTarget(notifications: NotificationService, target: CommitTarget, nowMs: number) {
     const startedMs = performance.now();
     const result = getContext().init(() => commitReminder(target, {
-        nowMs: DUE,
+        nowMs,
         notifications,
         settings: {
             zone: getReminderZone(ZONE),
@@ -772,8 +829,12 @@ function getCommitTarget(noteId: string): CommitTarget {
     if (!definition) {
         throw new Error(`Note ${noteId} has no reminder.`);
     }
+    return toCommitTarget(definition);
+}
+
+function toCommitTarget(definition: ReminderDefinition): CommitTarget {
     return {
-        noteId, id: definition.notificationId, key: definition.key, definition,
+        noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition,
         wasFound: false, removedBy: null
     };
 }
@@ -879,7 +940,7 @@ function insertYears() {
         insertNote(template, "root", 1000, long);
         insertAttribute(`${template}T`, template, "template", "", false, { written: long });
         insertAttribute(`${template}R`, template, "reminder", "", false, { written: long });
-        insertAttribute(`${template}N`, template, "reminder:notifyInAdvance", "15m", false,
+        insertAttribute(`${template}N`, template, "reminder:notifyBeforeStart", "15m", false,
             { written: long });
         for (let index = 0; index < NOTE_COUNT; index++) {
             planned.push(insertYearsNote(index));
@@ -924,7 +985,7 @@ function insertYearsNote(index: number) {
     const label = (suffix: string, name: string, value: string) =>
         insertAttribute(`${noteId}${suffix}`, noteId, name, value, false, { written });
     if (!isEntry) {
-        const items = [ rule, lead ? `notifyInAdvance=${lead}` : null ].filter(Boolean);
+        const items = [ rule, lead ? `notifyBeforeStart=${lead}` : null ].filter(Boolean);
         label("m", "reminder", `${date}${hasTime ? ` ${time}` : ""}`
             + `${items.length > 0 ? ` ${items.join(" ")}` : ""} | Entry ${index}`);
         return { noteId, kind };
@@ -944,7 +1005,7 @@ function insertYearsNote(index: number) {
         label("r", "recurrence", rule);
     }
     if (lead && kind !== "templated") {
-        label("n", "reminder:notifyInAdvance", lead);
+        label("n", "reminder:notifyBeforeStart", lead);
     }
     return { noteId, kind };
 }

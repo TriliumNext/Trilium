@@ -7,6 +7,10 @@ import { formatUtcDateTime } from "@triliumnext/core/src/services/notifications/
 import { clearProgramAnswers } from "@triliumnext/core/src/services/reminders/answers.js";
 import type ReminderService from "@triliumnext/core/src/services/reminders/service.js";
 import { deleteReminderNotes } from "@triliumnext/core/src/test/notification_fixtures.js";
+import {
+    createReminderNote,
+    raiseReminderCards
+} from "@triliumnext/core/src/test/reminder_cards.js";
 import type { Application } from "express";
 import supertest from "supertest";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -82,7 +86,8 @@ describe("etapi/notifications, the answers to reminders", () => {
         expect(read.body).toEqual({
             id: card.id, raisedAt: card.raisedAt, noteId: note.noteId,
             occurrence: "2026-12-14T09:00", isWaiting: true, isHeld: true, snooze: "5m",
-            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00", zone: ZONE
+            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00",
+            notifyBefore: "start", zone: ZONE
         });
         // A service that vouches for the card releases it.
         reminders.setReminderService({ isHeld: () => false } as unknown as ReminderService);
@@ -150,6 +155,32 @@ describe("etapi/notifications, the answers to reminders", () => {
                 expect((await dismiss(waiting.id, { raisedAt: waiting.raisedAt, start })
                     .expect(status)).body.code).toBe(code);
                 expect((await getReminder(waiting.id).expect(200)).body.isWaiting).toBe(true);
+            }
+        });
+
+    it("offers a new date only on the card scheduled last, of a reminder with both notifications",
+        async () => {
+            const late = Date.UTC(2026, 11, 14, 9, 40, 0);
+            const cases = [
+                [ "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on askForReschedule", "end" ],
+                [ "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=2h askForReschedule", "start" ]
+            ] as const;
+            for (const [ value, asking ] of cases) {
+                const note = createReminderNote(value, { writtenAtMs: WRITTEN });
+                const cards = raiseReminderCards(note, { zone: ZONE, nowMs: late });
+                const edges: string[] = [];
+                for (const card of cards) {
+                    const read = (await getReminder(card.id).expect(200)).body;
+                    edges.push(read.notifyBefore);
+                    expect(read.asksForReschedule, `${value}: ${read.notifyBefore}`)
+                        .toBe(read.notifyBefore === asking);
+                    if (read.notifyBefore !== asking) {
+                        const refused = await dismiss(card.id,
+                            { raisedAt: card.raisedAt, start: "2026-12-20 10:00" }).expect(409);
+                        expect(refused.body.code).toBe("REMINDER_NO_RESCHEDULE");
+                    }
+                }
+                expect(edges.sort()).toEqual([ "end", "start" ]);
             }
         });
 

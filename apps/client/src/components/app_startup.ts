@@ -1,4 +1,6 @@
-import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
+import {
+    REMINDER_HANDLER, SOFTWARE_UPDATE_NOTIFICATION, SOFTWARE_UPDATE_SKIP_ACTION_PREFIX
+} from "@triliumnext/commons/src/lib/notifications.js";
 
 import bundleService from "../services/bundle.js";
 import { setupClipboardImageEmbed } from "../services/clipboard_image_embed.js";
@@ -58,8 +60,10 @@ export async function startAppAroundLayout(root: HTMLElement) {
     }
 
     registerReminderHandler();
+    registerSoftwareUpdateHandler();
     notificationStore.start();
     startCoreChannels();
+    startSystemNotifications();
     checkReminderZone();
     setTimeout(() => bundleService.executeStartupBundles(), 2000);
     preloadCommonNoteTypes();
@@ -72,6 +76,35 @@ function registerReminderHandler() {
         const { handleReminderAction } = await import("../services/reminder_actions.js");
         await handleReminderAction(context);
     });
+}
+
+/**
+ * Runs the actions of the notice of a newer release: the skip action stores its release in
+ * `skippedSoftwareUpdateVersion`, which the backend reads to end the notice, and the other action
+ * and a click on the card open the release page.
+ */
+function registerSoftwareUpdateHandler() {
+    notificationStore.registerActionHandler(SOFTWARE_UPDATE_NOTIFICATION, async ({ action }) => {
+        if (action?.id.startsWith(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX)) {
+            const version = action.id.slice(SOFTWARE_UPDATE_SKIP_ACTION_PREFIX.length);
+            await options.save("skippedSoftwareUpdateVersion", version);
+        } else {
+            window.open(RELEASES_PAGE_URL);
+        }
+    });
+}
+
+const RELEASES_PAGE_URL = "https://github.com/TriliumNext/Trilium/releases/latest";
+
+/** Starts the part of the system notifications that runs in a window of the desktop application. */
+function startSystemNotifications() {
+    if (!utils.isElectron()) {
+        return;
+    }
+
+    import("../services/desktop_notifications.js")
+        .then(({ startDesktopNotifications }) => startDesktopNotifications())
+        .catch((e) => console.error("Could not start the system notifications.", e));
 }
 
 /** Sets the zone of reminders when none is set. Loads `services/reminders.ts` only then. */

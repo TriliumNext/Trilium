@@ -14,7 +14,7 @@ import { getPlatform } from "./platform";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
 import { getSetupTargetScreen, hasExistingData, isSetupRequested } from "./setup_mode";
 import sqlInit from "./sql_init";
-import { hashedBlobId, md5 } from "./utils/index";
+import { hashedBlobId, isEInkDevice, md5 } from "./utils/index";
 
 export default function getSharedBootstrapItems(assetPath: string, dbInitialized: boolean) {
     const sql = getSql();
@@ -46,13 +46,15 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
 
     // Setup not yet finished.
     if (!dbInitialized) {
+        // No option exists yet, so an e-ink device shows the theme the E-ink mode will default to.
+        const theme = isEInkDevice() ? "eink" : "next";
         return {
             ...commonItems,
-            theme: "next",
+            theme,
             themeCssUrl: false as const,
             themeUseNextAsBase: "next" as const,
             appCssNoteIds: [],
-            preloadFonts: getPreloadFonts(assetPath, "next", undefined, null),
+            preloadFonts: getPreloadFonts(assetPath, theme, undefined, null),
         };
     }
 

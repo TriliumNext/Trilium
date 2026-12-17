@@ -20,7 +20,7 @@ import dateUtils from "./utils/date.js";
 import keyboardActions from "./keyboard_actions.js";
 import { getLog } from "./log.js";
 import optionService from "./options.js";
-import { isWindows, randomSecureToken } from "./utils/index.js";
+import { isEInkDevice, isWindows, randomSecureToken } from "./utils/index.js";
 
 export function initDocumentOptions() {
     optionService.createOption("documentId", randomSecureToken(16), false);
@@ -253,6 +253,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "downloadImagesAutomatically", value: "true", isSynced: true },
     { name: "highlightsList", value: '["underline","color","bgColor"]', isSynced: true },
     { name: "checkForUpdates", value: "true", isSynced: true },
+    { name: "skippedSoftwareUpdateVersion", value: "", isSynced: true },
     { name: "disableTray", value: "false", isSynced: false },
     { name: "closeToTray", value: "false", isSynced: false },
     { name: "launchOnStartup", value: "false", isSynced: false },
@@ -306,7 +307,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "codeNoteThemeMatchesApp", value: "true", isSynced: false },
     { name: "codeNoteThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeNoteThemeDark", value: "default:vs-code-dark", isSynced: false },
-    { name: "eInkMode", value: "false", isSynced: false },
+    { name: "eInkMode", value: () => isEInkDevice() ? "true" : "false", isSynced: false },
     { name: "motionEnabled", value: "true", isSynced: false },
     { name: "shadowsEnabled", value: "true", isSynced: false },
     { name: "backdropEffectsEnabled", value: "true", isSynced: false },
@@ -428,6 +429,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "notificationSoundEnabled", value: "true", isSynced: true },
     { name: "notificationDisabledCategories", value: "[]", isSynced: true },
     { name: "notificationsSilent", value: "false", isSynced: false },
+    { name: "systemNotifications", value: "default", isSynced: false },
     { name: "reminderTimeZone", value: "", isSynced: true },
     { name: "reminderAllDayTime", value: "09:00", isSynced: true },
     { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
@@ -491,7 +493,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced"
+    "reminderAnnounced", "systemNotifications"
 ] as const satisfies readonly OptionNames[];
 
 /**

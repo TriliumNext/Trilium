@@ -396,7 +396,7 @@ export default class NotificationForwarder {
     }
 
     /**
-     * Writes the deliveries of a `high` generation that is younger than 23 hours, one for each
+     * Writes the deliveries of a forwarded generation that is younger than 23 hours, one for each
      * channel that runs here, unless the record holds it as ended. Runs inside the transaction
      * that stored the generation.
      */
@@ -406,15 +406,15 @@ export default class NotificationForwarder {
         }
 
         const notification = store.getNotification(notificationId);
-        if (notification?.attentionLevel === "high") {
+        if (notification && isForwarded(notification)) {
             this.writeDeliveries([ notification ], Date.now());
             this.armDueTimer();
         }
     }
 
     /**
-     * Writes the deliveries that are missing for the `high` generations of the last 23 hours, as at
-     * start, when a channel comes on and when a pause ends.
+     * Writes the deliveries that are missing for the forwarded generations of the last 23 hours,
+     * as at start, when a channel comes on and when a pause ends.
      */
     scan() {
         if (!this.isStarted || this.isPaused() || !this.record.getState()) {
@@ -424,7 +424,7 @@ export default class NotificationForwarder {
         const nowMs = Date.now();
         const context = store.getViewContext(nowMs);
         const notifications = store.getStoredNotifications().filter((notification) =>
-            notification.attentionLevel === "high" && isShownRow(notification, context));
+            isForwarded(notification) && isShownRow(notification, context));
         this.writeDeliveries(notifications, nowMs);
         this.armDueTimer();
     }
@@ -990,7 +990,7 @@ export default class NotificationForwarder {
         const found: Parameters<typeof ledger.insertDelivery>[0][] = [];
         const channels = this.getActiveChannels(true);
         for (const notification of store.getStoredNotifications()) {
-            if (notification.attentionLevel !== "high" || !isShownRow(notification, context)
+            if (!isForwarded(notification) || !isShownRow(notification, context)
                 || !isWithinDeadline(notification.notificationId, nowMs)) {
                 continue;
             }
@@ -1007,7 +1007,7 @@ export default class NotificationForwarder {
 
     private writeDeliveries(notifications: BNotification[], nowMs: number) {
         const candidates = notifications.filter((notification) =>
-            notification.attentionLevel === "high"
+            isForwarded(notification)
             && isWithinDeadline(notification.notificationId, nowMs)
             && !isDatedAhead(getTimeOfNotificationId(notification.notificationId), nowMs));
         if (candidates.length === 0) {
@@ -2451,6 +2451,17 @@ function holdsDeliveryState() {
 
 function isWithinDeadline(notificationId: string, nowMs: number) {
     return nowMs - getTimeOfNotificationId(notificationId) < NOTIFICATION_DELIVERY_DEADLINE_MS;
+}
+
+/**
+ * Whether channels forward a generation: one of level `high`, or a persistent one of the category
+ * `reminder` at any level. The standard entries and notices of that category are not forwarded.
+ */
+function isForwarded(
+    notification: Pick<BNotification, "attentionLevel" | "category" | "type">
+) {
+    return notification.attentionLevel === "high"
+        || (notification.category === "reminder" && notification.type === "persistent");
 }
 
 /** The producer of a delivery's generation, `client` for one that is no longer stored. */

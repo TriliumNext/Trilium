@@ -356,18 +356,25 @@ function useTypeWidgetEventGate(isDisplayed: boolean) {
  *
  * Driven by the `contentLoad` context data published from `useNoteInfo` (type resolution,
  * which fetches the content for the auto-readonly check) and `useNoteBlob` (the editors'
- * own content fetch), and paced by {@link useDelayedVisibility}: fast loads never flash it,
+ * own content fetch), and by `typeWidgetLoading`, which a type widget publishes while its view
+ * is not ready after that, and paced by {@link useDelayedVisibility}: fast loads never flash it,
  * slow loads fade it in, and loads stuck past the stall threshold (or failed outright)
  * offer a retry.
  */
-function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
+export function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
     noteContext: NoteContext | null | undefined,
     /** Whether the module of the note's type widget is still being imported. */
     isLoadingWidget: boolean
 }) {
     const contentLoad = useGetContextDataFrom(noteContext, "contentLoad");
-    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget);
+    const typeWidgetLoading = useGetContextDataFrom(noteContext, "typeWidgetLoading");
+    const isTypeWidgetLoading = !!typeWidgetLoading?.isLoading && typeWidgetLoading.noteId === noteContext?.noteId;
+    const phase = useDelayedVisibility(contentLoad?.state === "loading" || isLoadingWidget || isTypeWidgetLoading);
     const isError = contentLoad?.state === "error";
+    // The content can have loaded while the type widget still starts, which its own retry restarts.
+    const retryStalled = isTypeWidgetLoading && contentLoad?.state !== "loading" && typeWidgetLoading.retry
+        ? typeWidgetLoading.retry
+        : () => contentLoad?.retry();
 
     if (!isError && phase === "hidden") {
         return null;
@@ -381,7 +388,7 @@ function NoteDetailLoadingOverlay({ noteContext, isLoadingWidget }: {
                 </NoItems>
             ) : phase === "stalled" ? (
                 <NoItems icon="bx bx-loader-alt bx-spin" text={t("note_detail.content_load_stalled")}>
-                    <Button text={t("note_detail.content_load_retry")} onClick={() => contentLoad?.retry()} />
+                    <Button text={t("note_detail.content_load_retry")} onClick={retryStalled} />
                 </NoItems>
             ) : (
                 <Icon icon="bx bx-loader-alt bx-spin" />

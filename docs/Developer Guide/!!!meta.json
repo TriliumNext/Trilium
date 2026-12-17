@@ -2593,6 +2593,41 @@
                                 },
                                 {
                                     "isClone": false,
+                                    "noteId": "ww25ysFYOOsA",
+                                    "notePath": [
+                                        "jdjRLhLV3TtI",
+                                        "yeqU0zo0ZQ83",
+                                        "n9wYW9nUTynV",
+                                        "ww25ysFYOOsA"
+                                    ],
+                                    "title": "Reminders in the sync protocol",
+                                    "notePosition": 40,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reminders-in-the-sync-protocol",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-alarm",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reminders in the sync protocol.md",
+                                    "attachments": []
+                                },
+                                {
+                                    "isClone": false,
                                     "noteId": "MEC1pTXsDz0X",
                                     "notePath": [
                                         "jdjRLhLV3TtI",
@@ -2601,7 +2636,7 @@
                                         "MEC1pTXsDz0X"
                                     ],
                                     "title": "Sync client code",
-                                    "notePosition": 40,
+                                    "notePosition": 50,
                                     "prefix": null,
                                     "isExpanded": false,
                                     "type": "text",
@@ -2783,7 +2818,7 @@
                                         "XyTBCcVgBTuT"
                                     ],
                                     "title": "Tracing a sync",
-                                    "notePosition": 50,
+                                    "notePosition": 60,
                                     "prefix": null,
                                     "isExpanded": false,
                                     "type": "text",
@@ -3256,6 +3291,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "EH0YrOt5ZB3w",
+                            "notePath": [
+                                "jdjRLhLV3TtI",
+                                "HMrVxa1lJBKv",
+                                "EH0YrOt5ZB3w"
+                            ],
+                            "title": "Interacting with reminders",
+                            "notePosition": 30,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "interacting-with-reminders",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-alarm",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "Interacting with reminders.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "EkzGQJhQgZsP",
                             "notePath": [
                                 "jdjRLhLV3TtI",
@@ -3263,7 +3332,7 @@
                                 "EkzGQJhQgZsP"
                             ],
                             "title": "Markdown references",
-                            "notePosition": 30,
+                            "notePosition": 40,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -3290,7 +3359,7 @@
                                 "Gntibtjmzi7e"
                             ],
                             "title": "Trilium Backup Container (.tnbackup) file format",
-                            "notePosition": 40,
+                            "notePosition": 50,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

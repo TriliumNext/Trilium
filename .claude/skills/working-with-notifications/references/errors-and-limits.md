@@ -76,7 +76,7 @@ The answers to a reminder's card add six codes, mapped from the outcomes and fro
 | --- | --- | --- |
 | `REMINDER_NOT_FOUND` | 404 | no card of a reminder that the view shows has the ID, the ID is outside the pattern of a card, or the token lacks the read flag. After a 200 whose entry the list could not keep, it says nothing about that answer |
 | `REMINDER_NOT_WAITING` | 409 | the named generation is no longer the one that the view shows, it is an entry, or a stored answer covers the card |
-| `REMINDER_NO_RESCHEDULE` | 409 | `start` for a reminder that takes no new date: no `askForReschedule`, a repeat, a calendar entry whose dates other notes read, or no definition on this instance |
+| `REMINDER_NO_RESCHEDULE` | 409 | `start` for a reminder that takes no new date: no `askForReschedule`, a repeat, a calendar entry whose dates other notes read, a card that is not the last notification of its source (of a reminder that notifies about the start and the end, only the one due last takes a new date), or no definition on this instance |
 | `REMINDER_DATE_PASSED` | 400 | the new start is not after now |
 | `REMINDER_DATE_UNWRITABLE` | 400 | the planned move fails a check: a date into a label of reminders, labels that do not give the moved dates back, or reminders that would read otherwise |
 | `REMINDER_BUDGET` | 429 | programs gave 10 answers in the last minute, or `trilium:reminders` used its 30 raises of the minute |

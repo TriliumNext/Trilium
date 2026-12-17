@@ -66,6 +66,12 @@ export const SKILLS: SkillDefinition[] = [
             + "date, answering the pending ones, and how a reminder differs from moving an event.",
         summary: "creating, finding and answering reminders",
         file: "reminders.md"
+    },
+    {
+        name: "spreadsheets",
+        description: "Spreadsheet notes: sheet discovery, A1 range reads and version-checked range writes.",
+        summary: "reading and editing spreadsheet notes",
+        file: "spreadsheets.md"
     }
 ];
 

@@ -22,13 +22,13 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | Spec | Covers |
 | --- | --- |
 | commons `reminders/durations`, `shorthand`, `recurrence_rules`, `event_dates`, `label_order`, `local_time` | The grammars with each fault and its position; the bounds; the end rules on the shared fixtures; the walk under every order of input, cycles against a plain iteration, the group limits |
-| commons `builtin_attributes.spec.ts` | The ten entries, the two lists, the predicates with `child:` and capitals |
+| commons `builtin_attributes.spec.ts` | The thirteen entries (ten grant labels, the alias among them, and three service labels), the two lists, the predicates with `child:` and capitals |
 | core `identity`, `tags`, `state`, `activation`, `marks` | Fixed expected values: the sync protocol ([contracts.md](contracts.md)) |
 | core `zone`, `schedule` | Gaps, repeated hours, a skipped day; the seven rules, each under two zones; series stepped from wake to wake |
 | core `label_walk`, `definitions`, `payload` | The order under two orders of loading; skip rules; both syntaxes; `effectiveSince` by each kind of row; faults; each card field |
 | core `decide`, `commit`, `limits`, `candidates`, `service`, `summary` | Every row of the commit's table; slots, parking, the pace; what a row marks; the timer, the check, start and wake; announcements across a restart |
 | core `sync_wait`, `local_records`, `index` | Both rows of a change; the pull set, the push holds, the list and its versions; the records; the hooks |
-| core `answers`, `limits` | The lookup by the view's rule and the coverage for a program; the outcomes, with "the four tables unchanged" (`tableState()`) after every refusal; the view and the answer it shows in both orders; a new date: the three checks of the plan, the unchanged start, the cleanup, shared dates, the same rows as the client's two steps; the cap of programs and the producer's budget; `applyPlannedWrites()`; `AnswerBudget` |
+| core `answers`, `limits` | The lookup by the view's rule and the coverage for a program; the outcomes, with "the four tables unchanged" (`tableState()`) after every refusal; the view and the answer it shows in both orders; a new date: the three checks of the plan, the unchanged start, the cleanup, shared dates, the same rows as the client's two steps; the cap of programs and the producer's budget; `applyPlannedWrites()`; `AnswerBudget`; a press through `answerPress()`, as the actor of the port |
 | commons `event_dates.spec.ts` | `listEventDateWriteNames()` against every name that `planEventDateWrites()` writes for the fixtures |
 | core `sync.spec.ts` (in `services/reminders/`) | Merges and records between this version and an older one |
 | core `scenarios.spec.ts` | The cases of design 8.3 on several databases, numbered in each test's name |
@@ -47,6 +47,7 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | server `spec/etapi/notifications-reminders.spec.ts` | The three ETAPI routes of the answers: the reach, the bodies, the codes, the flags, the database, the cap, the long poll, A23's refusals |
 | client `services/reminders.spec.ts`, `reminder_actions.spec.ts`, `components/app_startup.spec.ts`, `options/notifications.spec.tsx`, `notifications.spec.ts`, `notification_alerts.spec.ts` | The zone check, the prompts and codes, the card, the summary |
 | client `fattribute.spec.ts`, `attribute_detail.spec.tsx`, `ActiveContentBadges.spec.tsx`, the calendar's specs, `recurrence_reference.spec.ts` | Hidden labels, help entries, the switch; the calendar over the shared rules; the occurrences against `rrule` |
+| client `notification_presses.spec.ts`, `notification_core_channels.spec.ts`, `llm_chat/ReminderToolViews.spec.tsx` | A click on a reminder card opens its note, and the handler gets the buttons alone; the summary offered to the core channels; the chat's views of the nine AI tools |
 
 ## Unit fixtures
 

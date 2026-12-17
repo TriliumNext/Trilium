@@ -135,6 +135,7 @@ export async function installViewerApp(data: Uint8Array, pageGeometry: Record<nu
     // spec file those would pile up and every message would be handled several times, so
     // record them here and strip them in uninstallViewerApp().
     trackWindowListeners();
+    trackWindowTimers();
     // happy-dom has no real parent frame (window.parent === window), so intercept instead of
     // racing the async message event — matches the approach in persistence.spec.ts.
     vi.spyOn(window.parent, "postMessage").mockImplementation((message: any) => {
@@ -195,9 +196,13 @@ export async function installViewerApp(data: Uint8Array, pageGeometry: Record<nu
     };
 }
 
-/** Tears down the globals `installViewerApp` touched, including any listeners it recorded. */
+/**
+ * Tears down the globals `installViewerApp` touched, including the listeners and timers it
+ * recorded.
+ */
 export function uninstallViewerApp() {
     untrackWindowListeners();
+    untrackWindowTimers();
     delete window.PDFViewerApplication;
     window.TRILIUM_LOAD_TOKEN = undefined;
     document.body.replaceChildren();
@@ -229,4 +234,41 @@ function untrackWindowListeners() {
         window.removeEventListener(type, listener, options as EventListenerOptions);
     }
     trackedListeners = [];
+}
+
+let trackedTimers: number[] = [];
+let timerTracking: { real: typeof window.setTimeout; wrapper: typeof window.setTimeout } | null = null;
+
+/**
+ * Starts recording `window.setTimeout` calls made by the code under test, such as the debounce
+ * of `setupAnnotationLiveUpdates()`, which would otherwise fire into the next test or after the
+ * environment is torn down.
+ */
+function trackWindowTimers() {
+    if (timerTracking) {
+        return;
+    }
+    const real = window.setTimeout;
+    const wrapper = ((...args: Parameters<typeof window.setTimeout>) => {
+        const id = real.apply(window, args);
+        trackedTimers.push(id);
+        return id;
+    }) as typeof window.setTimeout;
+    timerTracking = { real, wrapper };
+    window.setTimeout = wrapper;
+}
+
+/**
+ * Clears every recorded timer and restores the original `setTimeout`, unless `vi.useRealTimers()`
+ * has already replaced the wrapper of a fake one.
+ */
+function untrackWindowTimers() {
+    if (timerTracking?.wrapper === window.setTimeout) {
+        window.setTimeout = timerTracking.real;
+    }
+    timerTracking = null;
+    for (const id of trackedTimers) {
+        window.clearTimeout(id);
+    }
+    trackedTimers = [];
 }

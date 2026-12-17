@@ -1,4 +1,5 @@
 import type { LlmStreamChunk } from "./llm_api.js";
+import type { AlertPresentation } from "./notification_core_channels.js";
 import type { TransientNotification } from "./notifications.js";
 import type { ResourceDownloadProgress } from "./resources.js";
 
@@ -261,6 +262,10 @@ export type WebSocketMessage = AllTaskDefinitions | {
     /** A pending notification of level `medium` or `high` that came in within 10 minutes. */
     type: "notification-alert";
     notificationId: string;
+    /** What the core channels of the backend claimed. It binds the windows of its device. */
+    claimed?: AlertPresentation;
+    /** Sent again after a release. A window that `claimed` does not bind drops a key it offered. */
+    isReoffer?: boolean;
 } | {
     /** A generation or an erasure dated ahead came within the hour, so the view changed. */
     type: "notifications-due";
@@ -272,6 +277,17 @@ export type WebSocketMessage = AllTaskDefinitions | {
     type: "reminder-summary";
     id: string;
     count: number;
+    /** What the core channels of the backend claimed. It binds the windows of its device. */
+    claimed?: AlertPresentation;
+    /** Sent again after a release. A window that `claimed` does not bind drops a key it offered. */
+    isReoffer?: boolean;
+} | {
+    /**
+     * The status of the reminders of these notes can have changed: a due time or the end of a
+     * snooze came, or the reminder service wrote their cards.
+     */
+    type: "reminder-status-changed";
+    noteIds: string[];
 } | {
     /**
      * The transient notifications that changed or ended since the last such message. `seq` counts

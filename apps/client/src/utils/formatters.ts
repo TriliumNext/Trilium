@@ -4,9 +4,23 @@ import {
 
 import { t } from "../services/i18n";
 import options from "../services/options";
+import type { DateTextSource } from "./date_text";
 import type { MeasurementSystem } from "./units";
 
 type DateTimeStyle = "full" | "long" | "medium" | "short" | "none" | undefined;
+
+/** A date whose parts differ from each other: December 7, 2026, 14:05 in UTC. */
+const SAMPLE_DATE = Date.UTC(2026, 11, 7, 14, 5);
+
+/** The translation keys of the letters of each part in the placeholder of a date field. */
+const PLACEHOLDER_KEYS: Partial<Record<Intl.DateTimeFormatPartTypes, string>> = {
+    day: "date_input.format_day",
+    month: "date_input.format_month",
+    year: "date_input.format_year",
+    hour: "date_input.format_hour",
+    minute: "date_input.format_minute",
+    dayPeriod: "date_input.format_day_period"
+};
 
 /** Seconds-per-unit multipliers offered by the settings time-scale dropdowns. */
 const SECONDS_PER_MINUTE = 60;
@@ -96,16 +110,85 @@ export function formatDateNumeric(date: string | Date | number | null | undefine
 
     const locale = getFormattingLocale();
     const parsedDate = parseDate(date);
-    const formatOptions: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
-    if (withTime) {
-        // Pad the hour the way the locale's own short time pattern does: a 24-hour locale writes
-        // "02:05", a 12-hour one "2:05 AM". Either fixed choice is wrong somewhere, and `timeStyle`
-        // -- which would get both right -- cannot be combined with explicit date components.
-        formatOptions.hour = is12HourLocale(locale) ? "numeric" : "2-digit";
-        formatOptions.minute = "2-digit";
-    }
+    const variant = withTime ? "numeric-with-time" : "numeric";
+    return getDateTimeFormatter(locale, variant, getNumericOptions(locale, withTime))
+        .format(parsedDate);
+}
 
-    return getDateTimeFormatter(locale, withTime ? "numeric-with-time" : "numeric", formatOptions).format(parsedDate);
+/**
+ * The text of the value of a date field, in the format of `formatDateNumeric()`: `date` as
+ * `YYYY-MM-DD`, with `time` as `HH:mm`. It formats in UTC, so a time that a clock change skips
+ * keeps its hour.
+ */
+export function formatDateText(date: string, time?: string) {
+    const [ year, month, day ] = date.split("-").map(Number);
+    const [ hour, minute ] = (time ?? "00:00").split(":").map(Number);
+    return getUtcNumericFormatter(getFormattingLocale(), !!time)
+        .format(Date.UTC(year, month - 1, day, hour, minute));
+}
+
+/**
+ * The text of the value of a time field, `HH:mm`, written as `formatDateText()` writes a time. It
+ * formats in UTC, as `formatDateText()` does.
+ */
+export function formatTimeText(time: string) {
+    const [ hour, minute ] = time.split(":").map(Number);
+    return getUtcTimeFormatter(getFormattingLocale()).format(Date.UTC(2000, 0, 1, hour, minute));
+}
+
+/** The full date of a day, `YYYY-MM-DD`, with its weekday, as a screen reader names the day. */
+export function formatDayName(date: string) {
+    const [ year, month, day ] = date.split("-").map(Number);
+    return getDateTimeFormatter(getFormattingLocale(), "utc-date-full", {
+        dateStyle: "full", timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * The placeholder of a date field, as `DD.MM.YYYY`, or with `hasTime` as `DD.MM.YYYY, HH:mm`:
+ * the parts in the order and with the separators of the formatting locale, in the letters of
+ * the UI language.
+ */
+export function getDatePlaceholder(hasTime = false) {
+    return getPlaceholder(getUtcNumericFormatter(getFormattingLocale(), hasTime));
+}
+
+/** The placeholder of a time field, as `HH:mm`, built as `getDatePlaceholder()` builds its time. */
+export function getTimePlaceholder() {
+    return getPlaceholder(getUtcTimeFormatter(getFormattingLocale()));
+}
+
+/**
+ * What `Intl` formats in the formatting locale, from which `getDateTextFormat()` builds the parser
+ * of typed dates. The month names also come from the UI language and from English. The same
+ * locales give the same object.
+ */
+export function getDateTextSource(): DateTextSource {
+    const locale = getFormattingLocale();
+    const uiLocale = normalizeLocale(options.get("locale") || navigator.language);
+    const cacheKey = `${locale}|${uiLocale}`;
+    let source = dateTextSourceCache.get(cacheKey);
+    if (!source) {
+        source = readDateTextSource(locale, [ locale, uiLocale, "en" ]);
+        dateTextSourceCache.set(cacheKey, source);
+    }
+    return source;
+}
+
+/** Whether the formatting locale writes times on a 12-hour clock, with AM and PM. */
+export function isTwelveHourClock() {
+    return is12HourLocale(getFormattingLocale());
+}
+
+/** The names of the two halves of the day, such as AM and PM, in the formatting locale. */
+export function getDayPeriodNames(): [ string, string ] {
+    const formatter = getDateTimeFormatter(getFormattingLocale(), "hour-h12", {
+        hour: "numeric", hourCycle: "h12"
+    });
+    const getName = (hour: number, fallback: string) => formatter
+        .formatToParts(new Date(2000, 0, 1, hour))
+        .find((part) => part.type === "dayPeriod")?.value ?? fallback;
+    return [ getName(0, "AM"), getName(12, "PM") ];
 }
 
 /**
@@ -124,18 +207,27 @@ const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
 /** Memoized per locale: the hour cycle is a property of the locale, never of the date being shown. */
 const twelveHourLocaleCache = new Map<string, boolean>();
 
+/** Memoized per formatting locale and UI language, which only change with a restart. */
+const dateTextSourceCache = new Map<string, DateTextSource>();
+
+/**
+ * Every formatter is on the Gregorian calendar, also for the default locale that an unusable one
+ * falls back to. Day notes, the calendar collection and the date pickers are all Gregorian, so a
+ * formatted date names the same day they do. The locale keeps its own digits, as Persian does.
+ */
 function getDateTimeFormatter(locale: string, variant: string, formatOptions: Intl.DateTimeFormatOptions) {
     const cacheKey = `${locale}|${variant}`;
 
     let formatter = dateTimeFormatterCache.get(cacheKey);
     if (!formatter) {
+        const gregorianOptions = { ...formatOptions, calendar: "gregory" };
         try {
-            formatter = new Intl.DateTimeFormat(withTriliumCalendar(locale), formatOptions);
+            formatter = new Intl.DateTimeFormat(locale, gregorianOptions);
         } catch {
             // An unusable locale (e.g. the dev-only "en_rtl", which normalizes to the invalid
             // "en-rtl") makes the constructor throw; fall back to the environment default. Whether
             // it throws depends only on the locale, so the fallback caches under the same key.
-            formatter = new Intl.DateTimeFormat(undefined, formatOptions);
+            formatter = new Intl.DateTimeFormat(undefined, gregorianOptions);
         }
 
         dateTimeFormatterCache.set(cacheKey, formatter);
@@ -144,16 +236,81 @@ function getDateTimeFormatter(locale: string, variant: string, formatOptions: In
     return formatter;
 }
 
+/** The options of a numeric date with a year of four digits, and of its time with `withTime`. */
+function getNumericOptions(locale: string, withTime: boolean): Intl.DateTimeFormatOptions {
+    const formatOptions: Intl.DateTimeFormatOptions = {
+        year: "numeric", month: "2-digit", day: "2-digit"
+    };
+    return withTime ? { ...formatOptions, ...getTimeOptions(locale) } : formatOptions;
+}
+
+/** The options of the hour and the minutes of a time. */
+function getTimeOptions(locale: string): Intl.DateTimeFormatOptions {
+    // Pad the hour the way the locale's own short time pattern does: a 24-hour locale writes
+    // "02:05", a 12-hour one "2:05 AM". Either fixed choice is wrong somewhere, and `timeStyle`
+    // -- which would get both right -- cannot be combined with explicit date components.
+    return { hour: is12HourLocale(locale) ? "numeric" : "2-digit", minute: "2-digit" };
+}
+
+/** The formatter of `formatDateNumeric()` in UTC, for dates made with `Date.UTC()`. */
+function getUtcNumericFormatter(locale: string, withTime: boolean) {
+    return getDateTimeFormatter(locale, withTime ? "utc-numeric-with-time" : "utc-numeric", {
+        ...getNumericOptions(locale, withTime), timeZone: "UTC"
+    });
+}
+
+/** The formatter of the time that `getUtcNumericFormatter()` writes, alone. */
+function getUtcTimeFormatter(locale: string) {
+    return getDateTimeFormatter(locale, "utc-time", { ...getTimeOptions(locale), timeZone: "UTC" });
+}
+
 /**
- * Pins the Gregorian calendar for Persian, which CLDR otherwise renders on the Solar Hijri one. Day
- * notes, the calendar collection and the date pickers are all Gregorian, so a formatted date has to
- * name the same day they do. The locale's own digits are kept.
+ * What `formatter` writes for {@link SAMPLE_DATE}, with each part of the date and the time in the
+ * letters of the UI language.
  */
-function withTriliumCalendar(locale: string) {
-    const parsed = new Intl.Locale(locale);
-    return parsed.language === "fa"
-        ? new Intl.Locale(locale, { calendar: "gregory" }).toString()
-        : locale;
+function getPlaceholder(formatter: Intl.DateTimeFormat) {
+    return formatter.formatToParts(SAMPLE_DATE).map((part) => {
+        const key = PLACEHOLDER_KEYS[part.type];
+        return key ? t(key) : part.value;
+    }).join("");
+}
+
+/**
+ * What `Intl` formats in `locale`, for `getDateTextSource()`. The month names, and the words
+ * of long dates, come from each of `nameLocales`.
+ */
+function readDateTextSource(locale: string, nameLocales: string[]): DateTextSource {
+    const monthNames: string[][] = Array.from({ length: 12 }, () => []);
+    const dateWords: string[] = [];
+    for (const nameLocale of new Set(nameLocales)) {
+        for (const style of [ "long", "short" ] as const) {
+            const alone = getDateTimeFormatter(nameLocale, `utc-month-${style}`, {
+                month: style, timeZone: "UTC"
+            });
+            const inDate = getDateTimeFormatter(nameLocale, `utc-day-month-${style}-year`, {
+                day: "numeric", month: style, year: "numeric", timeZone: "UTC"
+            });
+            for (const [ month, names ] of monthNames.entries()) {
+                const date = Date.UTC(2000, month, 15);
+                names.push(alone.format(date));
+                for (const { type, value } of inDate.formatToParts(date)) {
+                    if (type === "month") names.push(value);
+                    // A word between spaces, such as `de`. This leaves out the marks of CJK dates.
+                    if (type === "literal" && /^\s/.test(value) && /\p{L}/u.test(value)) {
+                        dateWords.push(value);
+                    }
+                }
+            }
+        }
+    }
+
+    return {
+        dateParts: getUtcNumericFormatter(locale, false).formatToParts(SAMPLE_DATE),
+        dateTimeParts: getUtcNumericFormatter(locale, true).formatToParts(SAMPLE_DATE),
+        dayPeriodNames: getDayPeriodNames(),
+        monthNames,
+        dateWords
+    };
 }
 
 function is12HourLocale(locale: string) {

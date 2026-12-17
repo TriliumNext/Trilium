@@ -9,6 +9,7 @@ import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
 import noteAttributeCache from "../../../services/note_attribute_cache";
 import { buildNote } from "../../../test/easy-froca";
+import { toWalkNote } from "../reminder_model";
 import { buildEvents } from "./event_builder";
 import {
     formatDateToLocalISO,
@@ -21,7 +22,7 @@ import {
     offsetDate,
     parseStartEndDateFromEvent,
     parseStartEndTimeFromEvent,
-    toWalkNote,
+    readEndLeadLimit,
     updateEventTitles
 } from "./utils";
 
@@ -277,6 +278,17 @@ describe("getEventLabelReaders", () => {
         expect([ readInherited("startTime"), readInherited("endTime") ]).toEqual([ "09:00", null ]);
     });
 
+    it("passes over a template that Froca has not loaded, as Froca does", () => {
+        const note = buildNote({ id: "unloadedEntry", title: "Entry", "#startDate": "2026-12-16",
+            "~template": "notLoaded01" });
+        noteAttributeCache.invalidate();
+
+        expect(walkAttributes(toWalkNote(note))?.map(({ name }) => name))
+            .toEqual([ "startDate", "template" ]);
+        const { read, readInherited } = getEventLabelReaders(note);
+        expect([ read("startDate"), readInherited("startDate") ]).toEqual([ "2026-12-16", null ]);
+    });
+
     it("reads Froca for a note that takes from a group of templates past its limits", async () => {
         const ringIds = Array.from({ length: 51 }, (_, index) => `ring${index}`);
         for (const [ index, ringId ] of ringIds.entries()) {
@@ -293,6 +305,19 @@ describe("getEventLabelReaders", () => {
             .toEqual([ "2026-12-16", null, "ring0" ]);
         const events = await buildEvents([ note.noteId ]);
         expect(events.map((event) => event.start)).toEqual([ "2026-12-16" ]);
+    });
+});
+
+describe("readEndLeadLimit", () => {
+    it("gives the longest lead time of the end, or none for an event without an end", () => {
+        expect(readEndLeadLimit(buildNote({
+            title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00", "#endTime": "10:30"
+        }))).toBe(90);
+        expect(readEndLeadLimit(buildNote({
+            title: "Fair", "#startDate": "2027-03-16", "#endDate": "2027-03-18"
+        }))).toBe(2 * 1440);
+        expect(readEndLeadLimit(buildNote({ title: "Holiday", "#startDate": "2027-03-16" })))
+            .toBeNull();
     });
 });
 

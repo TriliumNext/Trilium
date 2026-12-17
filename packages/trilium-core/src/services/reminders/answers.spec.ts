@@ -1,7 +1,8 @@
 import {
-    type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
+    compareText, type CoreChannelActor, REMINDER_HANDLER, REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import type { ReminderDismissResponse } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import becca from "../../becca/becca.js";
@@ -41,7 +42,9 @@ import {
     getSnoozeEnd,
     listPendingSnoozes,
     readCard,
+    readNoteAnswers,
     readRaiseOutlook,
+    readReminderStatuses,
     ReminderAnswerError,
     type RescheduleReference,
     rescheduleReminder,
@@ -510,8 +513,8 @@ describe("Dismiss", () => {
     it("moves a calendar entry under its names, with every longhand reminder of the note", () => {
         const entry = createLabeled([ [ "calendar:startDate", "due" ], [ "due", "2026-12-14" ],
             [ "startTime", "09:00" ], [ "endTime", "10:00" ], [ "reminder", "" ],
-            [ "reminder:askForReschedule", "" ], [ "reminder:notifyInAdvance", "0m" ],
-            [ "reminder:notifyInAdvance", "1h" ], [ "reminder", "2026-12-15 09:00 | Own" ] ]);
+            [ "reminder:askForReschedule", "" ], [ "reminder:notifyBeforeStart", "0m" ],
+            [ "reminder:notifyBeforeStart", "1h" ], [ "reminder", "2026-12-15 09:00 | Own" ] ]);
         const onTime = cardOfLead(entry, raise(entry), 0);
         const hourAhead = cardOfLead(entry, cardsOf(entry), 60);
         answer(() => snoozeCard(refOf(hourAhead), {}, user(NOW)));
@@ -537,7 +540,7 @@ describe("Dismiss", () => {
     it("moves a calendar entry whose note has a label at fault, which keeps its fault", () => {
         const entry = createLabeled([ [ "startDate", "2026-12-14" ], [ "startTime", "09:00" ],
             [ "reminder", "" ], [ "reminder:askForReschedule", "" ],
-            [ "reminder:notifyInAdvance", "0m" ], [ "reminder:notifyInAdvance", "soon" ] ]);
+            [ "reminder:notifyBeforeStart", "0m" ], [ "reminder:notifyBeforeStart", "soon" ] ]);
         const [ card ] = raise(entry);
         expect(answer(() => dismissCard(refOf(card), { start: "2026-12-20 09:00" },
             program(NOW))).outcome).toBe("answered");
@@ -582,7 +585,7 @@ describe("Dismiss", () => {
         const entry = createLabeled([ [ "startDate", "2026-12-14" ],
             [ "calendar:startTime", "reminder:snooze" ], [ "reminder:snooze", "" ],
             [ "reminder", "" ], [ "reminder:askForReschedule", "" ],
-            [ "reminder:notifyInAdvance", "0m" ], [ "reminder:notifyInAdvance", "1h" ] ]);
+            [ "reminder:notifyBeforeStart", "0m" ], [ "reminder:notifyBeforeStart", "1h" ] ]);
         const cards = raise(entry);
         expect(cards).toHaveLength(2);
         const labels = labelsOf(entry);
@@ -622,7 +625,7 @@ describe("Dismiss", () => {
     it("moves nothing for the reminder's own start, and keeps the state of a sibling", () => {
         const labels: [ string, string ][] = [ [ "startDate", "2026-12-14" ],
             [ "startTime", "10:00" ], [ "reminder", "" ], [ "reminder:askForReschedule", "" ],
-            [ "reminder:notifyInAdvance", "1d" ], [ "reminder:notifyInAdvance", "1h" ] ];
+            [ "reminder:notifyBeforeStart", "1d" ], [ "reminder:notifyBeforeStart", "1h" ] ];
         for (const isTwoSteps of [ false, true ]) {
             const event = createLabeled(labels);
             const dayAhead = cardOfLead(event, raise(event), 24 * 60);
@@ -957,7 +960,8 @@ describe("readCard", () => {
         expect(readCard(card.id, { nowMs: NOW })).toEqual({
             id: card.id, raisedAt: card.raisedAt, noteId: note.noteId,
             occurrence: "2026-12-14T09:00", isWaiting: true, isHeld: true, snooze: "5m",
-            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00", zone: ZONE
+            asksForReschedule: true, isEntryDate: false, start: "2026-12-14 09:00",
+            notifyBefore: "start", zone: ZONE
         });
         // A service that vouches for the card releases it.
         setReminderService({ isHeld: () => false } as unknown as ReminderService);
@@ -1052,6 +1056,168 @@ describe("readCard", () => {
     });
 });
 
+describe("the new date of a reminder that notifies about the start and the end", () => {
+    /** 11:40 on 14 December in the zone, after every card of a meeting from 10:00. */
+    const LATE = Date.UTC(2026, 11, 14, 9, 40, 0);
+    const MEETING = [ [ "startDate", "2026-12-14" ], [ "startTime", "10:00" ],
+        [ "endTime", "11:00" ], [ "reminder", "" ], [ "reminder:askForReschedule", "" ] ] as const;
+
+    /** A shorthand value or the labels of a calendar event, and the cards that ask. */
+    const sources: [ string, string | [ string, string ][], string[] ][] = [
+        [ "a shorthand whose end is due last",
+            "2026-12-14 10:00 -> 11:30 notifyBeforeStart=10m notifyBeforeEnd=on", [ "end 0m" ] ],
+        [ "a shorthand whose end is due before its start",
+            "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=2h", [ "start 0m" ] ],
+        [ "a shorthand whose two notifications are due at one time",
+            "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=1h", [ "end 60m" ] ],
+        [ "a calendar event with two lead times of the end beside the start",
+            [ [ "reminder:notifyBeforeEnd", "2h" ], [ "reminder:notifyBeforeEnd", "on" ] ],
+            [ "end 0m" ] ],
+        [ "a calendar event with two lead times of the start alone",
+            [ [ "reminder:notifyBeforeStart", "1d" ], [ "reminder:notifyBeforeStart", "1h" ] ],
+            [ "start 1d", "start 60m" ] ]
+    ];
+
+    it.each(sources)("is offered only by the card scheduled last, in %s", (_case, source, asking) => {
+        const note = typeof source === "string"
+            ? createNote(`${source} askForReschedule`)
+            : createLabeled([ ...MEETING, ...source ]);
+        const cards = raise(note, LATE);
+        const port = connectPort("user");
+        expect(cards.map((card) => describeCardOf(note, card)).sort())
+            .toEqual(definitionsOf(note).map(describeDefinition).sort());
+
+        for (const card of cards) {
+            const label = describeCardOf(note, card);
+            const isAsking = asking.includes(label);
+            expect(readCard(card.id, { nowMs: LATE }), label).toMatchObject({
+                asksForReschedule: isAsking, notifyBefore: label.split(" ")[0]
+            });
+            if (isAsking) {
+                continue;
+            }
+            const before = tableState();
+            expect(codeOf(() => dismissCard(refOf(card), { start: "2026-12-20 10:00" },
+                program(LATE))), label).toBe("no-reschedule");
+            expect(codeOf(() => port.invoke(findShownAt(port, card, LATE),
+                { index: 1, id: "dismiss" }, { input: { start: "2026-12-20 10:00" },
+                    nowMs: LATE })), label).toBe("no-reschedule");
+            expect(tableState()).toEqual(before);
+            const dismissed = answer(() => dismissCard(refOf(card), {}, user(LATE)));
+            expect(dismissed.reschedule, label).toBeUndefined();
+            const reference = { ...refOf(card), noteId: note.noteId,
+                revision: definitionsOf(note)[0].revision };
+            expect(codeOf(() => rescheduleReminder(reference, "2026-12-20 10:00", user(LATE))),
+                label).toBe("stale");
+        }
+
+        // The card that asks moves the reminder, and every state of the source goes.
+        const keys = definitionsOf(note).map(({ key }) => key);
+        const first = cards.find((card) => describeCardOf(note, card) === asking[0]);
+        const offer = answer(() => dismissCard(refOf(first), {}, user(LATE))).reschedule;
+        answer(() => rescheduleReminder(referenceOf(offer), "2026-12-20 10:00", user(LATE)));
+        expect(definitionsOf(note).map(({ start }) => start))
+            .toEqual(keys.map(() => "2026-12-20T10:00"));
+        expect(keys.map((key) => readState(note.noteId, key))).toEqual(keys.map(() => null));
+    });
+
+    it("is offered by the greater key of two lead times of the start due at one time", () => {
+        // Without a change of the clock, `1d` and `24h` are due at one time under two keys.
+        // The end is due first.
+        const note = createLabeled([ ...MEETING, [ "reminder:notifyBeforeStart", "1d" ],
+            [ "reminder:notifyBeforeStart", "24h" ], [ "reminder:notifyBeforeEnd", "2d" ] ]);
+        const cards = raise(note, LATE);
+        expect(cards.map((card) => describeCardOf(note, card)).sort())
+            .toEqual([ "end 2d", "start 1440m", "start 1d" ]);
+        const [ lower, greater ] = definitionsOf(note)
+            .filter(({ edge }) => edge === "start")
+            .sort((a, b) => compareText(a.key, b.key))
+            .map(({ notificationId }) => cards.find(({ id }) => id === notificationId));
+        const dayBefore = formatUtcDateTime(Date.UTC(2026, 11, 13, 8, 0, 0));
+        expect([ lower?.raisedAt, greater?.raisedAt ]).toEqual([ dayBefore, dayBefore ]);
+
+        for (const card of cards) {
+            expect(readCard(card.id, { nowMs: LATE })?.asksForReschedule,
+                describeCardOf(note, card)).toBe(card === greater);
+        }
+        const before = tableState();
+        expect(codeOf(() => dismissCard(refOf(lower), { start: "2026-12-20 10:00" },
+            program(LATE)))).toBe("no-reschedule");
+        expect(tableState()).toEqual(before);
+        expect(answer(() => dismissCard(refOf(greater), {}, user(LATE))).reschedule)
+            .toBeDefined();
+    });
+
+    it("refuses a move that takes a key from another source, whatever the counts", () => {
+        const late16 = Date.UTC(2026, 11, 16, 9, 30, 0);
+        const cases = [
+            [ "2026-12-16 10:00 -> 11:00 notifyBeforeEnd=on askForReschedule",
+                "2026-12-16 10:00 -> 11:00 notifyBeforeStart=off notifyBeforeEnd=on",
+                "2026-12-17 10:00" ],
+            [ "2026-12-16 10:00 askForReschedule", "2026-12-16 10:00", "2026-12-17 10:00" ],
+            [ "2026-12-16 10:00 askForReschedule", "2026-12-17 10:00" ]
+        ];
+        for (const values of cases) {
+            const note = createLabeled(values.map((value) => [ "reminder", value ] as const));
+            const [ moved ] = definitionsOf(note).filter(({ shorthandValue }) =>
+                shorthandValue === values[0]).slice(-1);
+            const card = raise(note, late16).find(({ id }) => id === moved.notificationId);
+            const before = tableState();
+            expect(codeOf(() => dismissCard(refOf(card), { start: "2026-12-17 10:00" },
+                program(late16))), values[0]).toBe("date-unwritable");
+            expect(tableState()).toEqual(before);
+            expect(note.getOwnedLabels("reminder").map(({ value }) => value)).toEqual(values);
+        }
+    });
+
+    it("refuses a start without a time that takes the end from a meeting, and moves one with both",
+        () => {
+            const meeting = createNote(
+                "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on askForReschedule");
+            const end = raise(meeting, LATE).find((card) => describeCardOf(meeting, card) === "end 0m");
+            const before = tableState();
+            expect(codeOf(() => dismissCard(refOf(end), { start: "2026-12-20" }, program(LATE))))
+                .toBe("date-unwritable");
+            expect(tableState()).toEqual(before);
+
+            // Both notifications of one lead time move, each found by its edge.
+            const event = createLabeled([ ...MEETING, [ "reminder:notifyBeforeEnd", "on" ] ]);
+            const eventEnd = raise(event, LATE).find((card) =>
+                describeCardOf(event, card) === "end 0m");
+            expect(answer(() => dismissCard(refOf(eventEnd), { start: "2026-12-20 10:00" },
+                program(LATE))).outcome).toBe("answered");
+            expect(definitionsOf(event).map(describeDefinition)).toEqual([ "start 0m", "end 0m" ]);
+            expect(definitionsOf(event).map(({ start }) => start))
+                .toEqual([ "2026-12-20T10:00", "2026-12-20T10:00" ]);
+        });
+
+    it("keeps the end as the card that asks while the start is snoozed past it", () => {
+        const value = "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on askForReschedule";
+        const atStart = Date.UTC(2026, 11, 14, 8, 5, 0);
+        const atEnd = Date.UTC(2026, 11, 14, 9, 5, 0);
+        const atNoon = Date.UTC(2026, 11, 14, 10, 5, 0);
+        for (const isMoved of [ false, true ]) {
+            const note = createNote(value);
+            const [ start ] = raise(note, atStart);
+            const startKey = keyOf(start);
+            answer(() => snoozeCard(refOf(start), { duration: "115m" }, user(atStart)));
+            const end = raise(note, atEnd).find((card) => describeCardOf(note, card) === "end 0m");
+            expect(readCard(end?.id ?? "", { nowMs: atEnd })?.asksForReschedule).toBe(true);
+            if (isMoved) {
+                answer(() => dismissCard(refOf(end), { start: "2026-12-20 10:00" }, user(atEnd)));
+                expect(readState(note.noteId, startKey)).toBeNull();
+                raise(note, atNoon);
+                expect(cardsOf(note).filter(({ id }) => id === start.id)
+                    .map((card) => parseTag(card).form)).toEqual([ "snoozed" ]);
+            } else {
+                const back = raise(note, atNoon).filter(({ id }) => id === start.id).at(-1);
+                expect(parseTag(back ?? start).form).toBe("return");
+                expect(readCard(start.id, { nowMs: atNoon })?.asksForReschedule).toBe(false);
+            }
+        }
+    });
+});
+
 describe("the reschedule", () => {
     it("rewrites the dates of a shorthand, moves its end and keeps the rest", () => {
         const note = createNote(
@@ -1082,7 +1248,7 @@ describe("the reschedule", () => {
 
             expect(labelsOf(entry)).toEqual({ "calendar:startDate": "due", due: "2026-12-20",
                 startTime: "", reminder: "", "reminder:askForReschedule": "",
-                "reminder:notifyInAdvance": [ "0m", "1h" ] });
+                "reminder:notifyBeforeStart": [ "0m", "1h" ] });
             expect(template.getOwnedLabelValue("startTime")).toBe("08:30");
             for (const card of cards) {
                 expect(readState(entry.noteId, keyOf(card))).toBeNull();
@@ -1219,8 +1385,8 @@ describe("readRaiseOutlook", () => {
     it("tells a dismissed date from a reminder ahead, a snoozed one and one due now", () => {
         // A day ahead of 20 December, dismissed at 10:05 on 19 December in the zone.
         const fields = { startDate: "2026-12-20", startTime: "10:00",
-            notifyInAdvanceMinutes: 1440, description: "Car service" };
-        const service = createNote("2026-12-20 10:00 notifyInAdvance=1d | Car service");
+            notifyBeforeStartMinutes: 1440, description: "Car service" };
+        const service = createNote("2026-12-20 10:00 notifyBeforeStart=1d | Car service");
         const raisedAtMs = Date.UTC(2026, 11, 19, 8, 0);
         const [ card ] = raise(service, raisedAtMs);
         const afterMs = raisedAtMs + 6 * MINUTE;
@@ -1232,7 +1398,7 @@ describe("readRaiseOutlook", () => {
         const reworded = answer(() => createReminderEntry(service.noteId,
             { ...fields, description: "Service the car" }));
         expect(service.getOwnedLabelValue("reminder"))
-            .toBe("2026-12-20 10:00 notifyInAdvance=1d | Service the car");
+            .toBe("2026-12-20 10:00 notifyBeforeStart=1d | Service the car");
         expect(outlookOf(reworded.definition, afterMs)).toBe("dismissed");
         expect(readState(service.noteId, keyOf(card))?.kind).toBe("dismissed");
 
@@ -1244,7 +1410,7 @@ describe("readRaiseOutlook", () => {
         answer(() => snoozeCard(refOf(snoozedCard), { duration: "1h" }, user(NOW)));
         expect(outlookOf(definitionsOf(snoozed)[0], NOW + MINUTE)).toBe("scheduled");
         // Its lead time passed at 09:00, so the service raises it at once.
-        const early = createNote("2026-12-15 09:00 notifyInAdvance=1d");
+        const early = createNote("2026-12-15 09:00 notifyBeforeStart=1d");
         expect(outlookOf(definitionsOf(early)[0], NOW)).toBe("scheduled");
     });
 
@@ -1325,7 +1491,7 @@ describe("listPendingSnoozes", () => {
             note.isProtected = true;
             try {
                 expect(pendingSnoozesAt(NOW)).toMatchObject([ {
-                    description: expect.stringMatching(/^Reminder set to Dec 14, 2026/u) } ]);
+                    description: expect.stringMatching(/^Scheduled for Dec 14, 2026/u) } ]);
             } finally {
                 note.isProtected = false;
             }
@@ -1382,6 +1548,142 @@ describe("listPendingSnoozes", () => {
         });
 });
 
+describe("readReminderStatuses", () => {
+    it("gives the status of a reminder with the time it is set to", () => {
+        // A day ahead of 10:00 on 20 December.
+        const ahead = createNote("2026-12-20 10:00 notifyBeforeStart=1d");
+        const waiting = createNote("2026-12-14 09:00");
+        raise(waiting);
+        const snoozed = createNote("2026-12-14 09:00 | Snoozed");
+        answer(() => snoozeCard(refOf(raise(snoozed)[0]), { duration: "1h" }, user(NOW)));
+        const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+        answer(() => dismissCard(refOf(raise(dismissed)[0]), {}, user(NOW)));
+        const daily = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY");
+        answer(() => dismissCard(refOf(raise(daily)[0]), {}, user(NOW)));
+        // The parent has no start date, and passes its longhand to the event below it.
+        const calendar = createLabeled([ [ "reminder", "", true ] ]);
+        const event = createLabeled([ [ "startDate", "2026-12-16" ], [ "startTime", "18:30" ] ],
+            calendar.noteId);
+        const all = [ ahead, waiting, snoozed, dismissed, daily, calendar, event ];
+        const scheduledAt = (timeMs: number) =>
+            ({ status: "scheduled", timeMs, untilMs: null });
+
+        expect(statusesAt(all, NOW + MINUTE)).toEqual({
+            [ahead.noteId]: scheduledAt(Date.UTC(2026, 11, 19, 8, 0)),
+            [waiting.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [snoozed.noteId]: { status: "snoozed", timeMs: DUE, untilMs: NOW + HOUR },
+            [dismissed.noteId]: { status: "dismissed", timeMs: DUE, untilMs: null },
+            // A repeating reminder that was dismissed waits for its next date.
+            [daily.noteId]: scheduledAt(DUE + DAY),
+            [event.noteId]: scheduledAt(Date.UTC(2026, 11, 16, 16, 30))
+        });
+
+        // Back from its snooze, the reminder is due at its own time again.
+        expect(statusesAt([ snoozed ], NOW + HOUR)).toEqual({ [snoozed.noteId]:
+            { status: "due", timeMs: DUE, untilMs: null } });
+        expect(statusesAt([ daily ], DUE + DAY)).toEqual({ [daily.noteId]:
+            { status: "due", timeMs: DUE + DAY, untilMs: null } });
+    });
+
+    it("shows the first status of a note's reminders, and of one status the nearest to now", () => {
+        const ahead = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+            [ "reminder", "2026-12-18 08:00" ], [ "reminder", "2026-12-19 08:00" ] ]);
+        const waiting = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+            [ "reminder", "2026-12-14 08:00" ], [ "reminder", "2026-12-14 09:00" ],
+            [ "reminder", "2026-12-21 10:00" ] ]);
+        const snoozed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ], [ "reminder", "2026-12-20 10:00" ] ]);
+        const snoozedCards = raise(snoozed);
+        answer(() => snoozeCard(refOf(cardAt(snoozedCards, "2026-12-14T08:00")),
+            { duration: "30m" }, user(NOW)));
+        answer(() => snoozeCard(refOf(cardAt(snoozedCards, "2026-12-14T09:00")),
+            { duration: "1h" }, user(NOW)));
+        const waitingAndSnoozed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ] ]);
+        answer(() => snoozeCard(refOf(cardAt(raise(waitingAndSnoozed), "2026-12-14T08:00")),
+            { duration: "30m" }, user(NOW)));
+        const dismissed = createLabeled([ [ "reminder", "2026-12-14 08:00" ],
+            [ "reminder", "2026-12-14 09:00" ] ]);
+        const dismissedAndAhead = createLabeled([ [ "reminder", "2026-12-14 09:00" ],
+            [ "reminder", "2026-12-20 10:00" ] ]);
+        for (const card of [ ...raise(dismissed), ...raise(dismissedAndAhead) ]) {
+            answer(() => dismissCard(refOf(card), {}, user(NOW)));
+        }
+        const twentieth = Date.UTC(2026, 11, 20, 8, 0);
+
+        const all = [ ahead, waiting, snoozed, waitingAndSnoozed, dismissed, dismissedAndAhead ];
+        expect(statusesAt(all, NOW + MINUTE)).toEqual({
+            // The earliest time ahead, the latest one that came, the snooze that ends first.
+            [ahead.noteId]: { status: "scheduled", timeMs: Date.UTC(2026, 11, 18, 6, 0),
+                untilMs: null },
+            [waiting.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [snoozed.noteId]: { status: "snoozed", timeMs: DUE - HOUR,
+                untilMs: NOW + 30 * MINUTE },
+            [waitingAndSnoozed.noteId]: { status: "due", timeMs: DUE, untilMs: null },
+            [dismissed.noteId]: { status: "dismissed", timeMs: DUE, untilMs: null },
+            [dismissedAndAhead.noteId]: { status: "scheduled", timeMs: twentieth, untilMs: null }
+        });
+    });
+
+    it("leaves out reminders that are off or never notified, skipped notes, and all without a zone",
+        () => {
+            const off = createNote("off");
+            // Written at 06:00, an hour after its time.
+            const past = createNote("2026-12-14 05:00");
+            const optedOut = createLabeled([ [ "startDate", "2026-12-20" ], [ "reminder", "" ],
+                [ "reminder", "off" ] ]);
+            const archived = createLabeled([ [ "reminder", "2026-12-20 10:00" ],
+                [ "archived", "" ] ]);
+            const ahead = createNote("2026-12-20 10:00");
+            const all = [ off, past, optedOut, archived, ahead ];
+
+            expect(Object.keys(statusesAt(all, NOW))).toEqual([ ahead.noteId ]);
+            expect(getContext().init(() => readReminderStatuses([ "unknownNote1" ])).size)
+                .toBe(0);
+            getContext().init(() => setOptions({ reminderTimeZone: "" }));
+            expect(statusesAt(all, NOW)).toEqual({});
+        });
+});
+
+describe("readNoteAnswers", () => {
+    it("gives a Dismiss until a later date comes, and a snooze until it ends", () => {
+        const dismissed = createNote("2026-12-14 09:00 | Dismissed");
+        answer(() => dismissCard(refOf(raise(dismissed)[0]), {}, user(NOW)));
+        const snoozed = createNote("2026-12-14 09:00 | Snoozed");
+        answer(() => snoozeCard(refOf(raise(snoozed)[0]), { duration: "1h" }, user(NOW)));
+        const daily = createNote("2026-12-14 09:00 RRULE:FREQ=DAILY | Daily");
+        answer(() => dismissCard(refOf(raise(daily)[0]), {}, user(NOW)));
+        const labelOf = (note: BNote) => note.getOwnedLabels("reminder")[0].attributeId;
+        const at = { notifyBefore: "start", occurrence: "2026-12-14T09:00" };
+
+        expect(noteAnswersAt(dismissed, NOW + MINUTE)).toEqual([
+            { attributeId: labelOf(dismissed), answer: "dismissed", ...at } ]);
+        expect(noteAnswersAt(snoozed, NOW + MINUTE)).toEqual([ { attributeId: labelOf(snoozed),
+            answer: "snoozed", until: formatUtcDateTime(NOW + HOUR), ...at } ]);
+        expect(noteAnswersAt(daily, NOW + MINUTE)).toMatchObject([ { answer: "dismissed" } ]);
+
+        // The card comes back at the end of the snooze, and the daily one at its next date.
+        expect(noteAnswersAt(snoozed, NOW + HOUR)).toEqual([]);
+        expect(noteAnswersAt(daily, DUE + DAY)).toEqual([]);
+        expect(noteAnswersAt(dismissed, DUE + DAY)).toHaveLength(1);
+    });
+
+    it("gives the longhand no label, and nothing for an unanswered note or without a zone", () => {
+        const event = createLabeled([ [ "startDate", "2026-12-14" ], [ "startTime", "09:00" ],
+            [ "reminder", "" ] ]);
+        answer(() => dismissCard(refOf(raise(event)[0]), {}, user(NOW)));
+        const unanswered = createNote("2026-12-14 09:00");
+        raise(unanswered);
+
+        expect(noteAnswersAt(event, NOW)).toEqual([ { attributeId: null, notifyBefore: "start",
+            answer: "dismissed", occurrence: "2026-12-14T09:00" } ]);
+        expect(noteAnswersAt(unanswered, NOW)).toEqual([]);
+        expect(getContext().init(() => readNoteAnswers("unknownNote1"))).toEqual([]);
+        getContext().init(() => setOptions({ reminderTimeZone: "" }));
+        expect(noteAnswersAt(event, NOW)).toEqual([]);
+    });
+});
+
 /** A note with a `#reminder` written at `writtenAtMs`. The clock goes back after. */
 function createNote(reminder: string, writtenAtMs = WRITTEN): BNote {
     return createReminderNote(reminder, { writtenAtMs });
@@ -1435,8 +1737,8 @@ function createEntryFromTemplate() {
         entry.setLabel("due", "2026-12-14");
         entry.addLabel("reminder", "");
         entry.addLabel("reminder:askForReschedule", "");
-        entry.addLabel("reminder:notifyInAdvance", "0m");
-        entry.addLabel("reminder:notifyInAdvance", "1h");
+        entry.addLabel("reminder:notifyBeforeStart", "0m");
+        entry.addLabel("reminder:notifyBeforeStart", "1h");
         return { entry, template };
     });
     vi.setSystemTime(NOW);
@@ -1485,6 +1787,17 @@ function saveCard(
         utcDateModified: raisedAt
     }).save());
     return becca.notifications[notificationId];
+}
+
+/** The edge and the lead time of a definition, such as `end 0m`. */
+function describeDefinition({ edge, schedule }: ReminderDefinition) {
+    return `${edge} ${formatReminderDuration(schedule.leadTime)}`;
+}
+
+/** The edge and the lead time of the reminder of a card. */
+function describeCardOf(note: BNote, card: BNotification) {
+    const definition = definitionsOf(note).find(({ notificationId }) => notificationId === card.id);
+    return definition ? describeDefinition(definition) : "none";
 }
 
 /** The card of the longhand reminder of a lead time, in minutes. */
@@ -1610,6 +1923,21 @@ function pendingSnoozesAt(nowMs: number) {
     return getContext().init(() => listPendingSnoozes({ nowMs }));
 }
 
+function noteAnswersAt(note: BNote, nowMs: number) {
+    return getContext().init(() => readNoteAnswers(note.noteId, { nowMs }));
+}
+
+/** The status of each note's reminders at a time, as an object by note ID. */
+function statusesAt(notesToRead: BNote[], nowMs: number) {
+    const noteIds = notesToRead.map(({ noteId }) => noteId);
+    return Object.fromEntries(getContext().init(() => readReminderStatuses(noteIds, { nowMs })));
+}
+
+/** The card of an occurrence, such as `2026-12-14T09:00`, among the cards of a note. */
+function cardAt(cards: BNotification[], occurrence: string) {
+    return cards.find((card) => parseTag(card).occurrence === occurrence);
+}
+
 function user(nowMs: number): AnswerContext {
     return { source: "user", nowMs };
 }
@@ -1628,7 +1956,12 @@ function connectPort(actor: CoreChannelActor) {
 
 /** The generation of a card that the view of a port shows now. */
 function findShown(port: BackendNotificationPort, card: BNotification) {
-    const shown = getContext().init(() => port.find(card.id, { nowMs: NOW }));
+    return findShownAt(port, card, NOW);
+}
+
+/** The generation of a card that the view of a port shows at a time. */
+function findShownAt(port: BackendNotificationPort, card: BNotification, nowMs: number) {
+    const shown = getContext().init(() => port.find(card.id, { nowMs }));
     if (!shown) {
         throw new Error("The view shows no generation of the card.");
     }

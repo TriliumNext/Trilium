@@ -13,7 +13,9 @@ import type BNote from "../../../becca/entities/bnote.js";
 import blobService from "../../../services/blob.js";
 import markdownExport from "../../../services/export/markdown.js";
 import markdownImport from "../../../services/import/markdown.js";
+import { saveLinks } from "../../../services/notes.js";
 import { unwrapStringOrBuffer } from "../../../services/utils/binary.js";
+import { getStructuredNoteAdapter, structuredNoteContentSummary } from "./structured_note_adapter.js";
 
 const CONTENT_PREVIEW_MAX_LENGTH = 500;
 const ATTACHMENT_PREVIEW_MAX_LENGTH = 200;
@@ -124,6 +126,8 @@ export function flag(value: boolean | undefined): true | undefined {
  * Text notes are converted from HTML to Markdown to reduce token usage.
  */
 export function getNoteContentForLlm(note: BNote) {
+    const adapter = getStructuredNoteAdapter(note.type);
+    if (adapter) return structuredNoteContentSummary(adapter);
     if (note.type === "doc") {
         // Doc notes hold no content of their own: the client renders an explanatory page picked
         // by their `docName` label, out of its own translation catalog.
@@ -155,6 +159,23 @@ export function setNoteContentFromLlm(note: BNote, content: string) {
         note.setContent(markdownImport.renderToHtml(content, note.title));
     } else {
         note.setContent(content);
+    }
+}
+
+/** Save a revision unless the note has an owned or inherited #disableVersioning label. */
+export function saveLlmRevision(note: BNote) {
+    if (note.isLabelTruthy("disableVersioning")) {
+        return;
+    }
+    note.saveRevision({ source: "llm" });
+}
+
+/** Records the `internalLink` relations of what a tool wrote, as `updateNoteData()` does for the editor. */
+export function scanWrittenContent(note: BNote) {
+    const content = note.getContent();
+    const { forceFrontendReload, content: newContent } = saveLinks(note, content);
+    if (newContent !== content) {
+        note.setContent(newContent, { forceFrontendReload });
     }
 }
 
@@ -234,6 +255,9 @@ export function getContentPreview(note: BNote): string | null {
     if (!note.isContentAvailable()) {
         return null;
     }
+
+    const adapter = getStructuredNoteAdapter(note.type);
+    if (adapter) return structuredNoteContentSummary(adapter);
 
     // Check content size before loading to avoid expensive conversion for large notes
     const blob = note.blobId ? becca.getBlob({ blobId: note.blobId }) : null;

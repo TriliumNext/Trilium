@@ -60,6 +60,12 @@ export function getToolCallView(toolCall: ToolCall): ToolCallView | null {
         ) };
     }
 
+    if (toolCall.toolName === "edit_note_data") {
+        const { operations } = toolCall.input;
+        if (!Array.isArray(operations) || operations.length === 0) return null;
+        return { body: <div className="llm-chat-written"><CodeBlock code={JSON.stringify(operations, null, 2)} mimeType="application/json" wrap /></div> };
+    }
+
     if (toolCall.toolName === "set_attribute") {
         // The result names the attribute as saved, which differs from the input when the tool prefixed it with `disabled:`.
         const saved = toolCall.result ? parseAttribute(parseJson(toolCall.result)) : null;

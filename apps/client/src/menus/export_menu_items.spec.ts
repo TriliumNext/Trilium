@@ -48,6 +48,14 @@ vi.mock("../widgets/type_widgets/handwriting/handwriting_export", () => ({
 }));
 
 vi.mock("../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../plugins/plugins", () => ({
+    getPluginNoteTypeManifest: (mime: string) => ({
+        "text/vnd.abc": { mime, title: "Music Sheet", extensions: [ "abc" ] },
+        "text/vnd.widget": { mime, title: "Widget" }
+    })[mime],
+    isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc",
+    isPluginNoteTypePrintable: () => false
+}));
 vi.mock("../services/open", () => ({
     downloadFileNote: mocks.downloadFileNote,
     default: {
@@ -93,6 +101,8 @@ beforeEach(() => {
                     children: [ { id: "exportAlbumChild", title: "Child" } ]
                 },
                 { id: "exportDoc", title: "Doc", type: "doc" },
+                { id: "exportTune", title: "Tune", type: "plugin", mime: "text/vnd.abc" },
+                { id: "exportWidget", title: "Widget", type: "plugin", mime: "text/vnd.widget" },
                 {
                     id: "exportSearch", title: "Search", type: "search", "#searchString": "budget",
                     children: [ { id: "exportSearchResult", title: "Result" } ]
@@ -323,6 +333,27 @@ describe("buildExportMenuItems", () => {
         vi.spyOn(mindMap, "getAttachments").mockResolvedValue([]);
         click(svgRow);
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledWith("svg.export_to_svg"));
+    });
+
+    it("offers a plugin note as its file, named by its manifest, and as SVG and PNG where it is drawn as a picture", async () => {
+        expect((menuFor("exportChild/exportTune").items ?? []).map(describeRow)).toStrictEqual([
+            "Music Sheet .abc",
+            "SVG .svg (export.svg_tooltip)",
+            "PNG .png (export.png_tooltip)"
+        ]);
+        // A manifest without extensions downloads the note under its title alone.
+        expect(itemsFor("exportChild/exportWidget").map(describeRow)).toStrictEqual([ "file_properties.download undefined" ]);
+
+        const tune = froca.getNoteFromCache("exportTune");
+        if (!tune) throw new Error("expected the plugin note");
+        vi.spyOn(tune, "getAttachments").mockResolvedValue([
+            { title: "mindmap-export.svg", getBlob: async () => ({ content: "<svg>wrong</svg>" }) },
+            { title: "plugin-export.svg", getBlob: async () => ({ content: "<svg>tune</svg>" }) }
+        ] as never);
+        const svgRow = (menuFor("exportChild/exportTune").items ?? [])
+            .find((row): row is MenuCommandItem<never> => !("kind" in row) && row.title === "SVG");
+        svgRow?.handler?.(svgRow, new MouseEvent("click") as never);
+        await vi.waitFor(() => expect(mocks.downloadSvg).toHaveBeenCalledWith("Tune", "<svg>tune</svg>"));
     });
 
     it("offers a Mermaid diagram and a canvas as their file and as SVG and PNG pictures", () => {

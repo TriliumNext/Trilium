@@ -60,6 +60,8 @@ android {
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
+    // OnyxFirmware reaches the methods of the Boox firmware, which are hidden API.
+    implementation "org.lsposed.hiddenapibypass:hiddenapibypass:6.1"
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"

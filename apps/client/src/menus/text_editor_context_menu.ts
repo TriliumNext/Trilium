@@ -273,9 +273,18 @@ export async function getTextEditorAtSelection(): Promise<CKTextEditor | null> {
 export async function getTextEditorContaining(
     node: Node | null | undefined
 ): Promise<CKTextEditor | null> {
-    const element = node instanceof Element ? node : node?.parentElement;
-    const editor = element?.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance;
+    const editor = getEditorOfRootAround(node);
     return editor && getEditorNoteId(editor) ? editor : null;
+}
+
+/**
+ * Returns the text editor whose editable root contains `node`, including an editor that holds no
+ * note, such as the attribute editor or the editor of a handwriting text box. Every editor has
+ * `capturePasteTarget()`, so a paste needs no note. Returns `null` in the content of an embed, as
+ * `getTextEditorAtSelection()` does.
+ */
+export function getAnyTextEditorContaining(node: Node | null | undefined): CKTextEditor | null {
+    return isInEmbedContent(node) ? null : getEditorOfRootAround(node);
 }
 
 /**
@@ -321,6 +330,12 @@ function isInEmbedContent(node: Node | null | undefined) {
     const element = node instanceof Element ? node : node?.parentElement;
     const wrapper = element?.closest("[data-cke-ignore-events]");
     return !!wrapper && !!element?.closest(EDITOR_ROOT_SELECTOR)?.contains(wrapper);
+}
+
+/** The editor of the innermost editable root around `node`, or `null` outside one. */
+function getEditorOfRootAround(node: Node | null | undefined) {
+    const element = node instanceof Element ? node : node?.parentElement;
+    return element?.closest<EditorRootElement>(EDITOR_ROOT_SELECTOR)?.ckeditorInstance ?? null;
 }
 
 /** The editable root of a text editor, which CKEditor gives a reference to the editor. */

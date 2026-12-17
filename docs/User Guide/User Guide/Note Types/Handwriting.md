@@ -13,7 +13,7 @@ Right click an existing note in the <a class="reference-link" href="../Basic%20
 ### Writing and erasing
 
 *   To write, select the <span class="tn-icon bx bx-pen"></span> _Pen_ and draw on the page. A pen that senses pressure draws a thicker line the harder it is pressed. With a mouse or a finger, the thickness follows the speed of the stroke.
-*   To highlight, select the <span class="tn-icon bx bx-highlight"></span> _Highlighter_, which draws a wide, see-through line of even thickness.
+*   To highlight, select the <span class="tn-icon bx bx-highlight"></span> _Highlighter_, which draws a wide, see-through line of even thickness. Writing under it keeps its own color instead of taking the highlight's; on dark paper, light writing stays light.
 *   To erase, select the <span class="tn-icon bx bx-eraser"></span> _Eraser_ and drag across the ink. By default, the eraser removes every stroke it touches as a whole. While the eraser is selected, a rail on the side of the note offers the two ways to erase: to erase only the ink under the eraser, select <span class="tn-icon bx bx-cut"></span> _Erase parts of strokes_, and to go back, <span class="tn-icon bx bx-eraser"></span> _Erase whole strokes_. A stroke cut that way becomes separate strokes on either side, which keep the thickness they had. The setting applies to the device it is changed on. The eraser end of a pen (on pens that have one) erases whichever tool is selected, in the same way, and so does holding the button on the barrel of the pen.
 *   To undo or redo, press the <span class="tn-icon bx bx-undo"></span> and <span class="tn-icon bx bx-redo"></span> buttons in the bottom-left corner. On a touch screen, a short tap with two fingers also undoes. If a hand resting on the screen sets it off by accident, turn off _Two-finger tap to undo_ in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. The setting applies to that device alone.
 
@@ -55,6 +55,14 @@ A note opens at the place and zoom at which it was last left.
 ### Drawing with a finger
 
 To write with a finger on a touch screen, open the <span class="tn-icon bx bx-dots-vertical-rounded"></span> menu of the toolbar and turn on _Finger drawing_, or turn it on in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Handwriting_. One finger then draws, and two fingers scroll and zoom. In the menu, the option only appears on devices with a touch screen. It applies to that device alone, so a phone can draw with a finger while a tablet with a pen does not.
+
+### Writing on a Boox e-ink tablet
+
+In the mobile app on an Onyx Boox tablet, the tablet itself draws the stroke of the pen and of the highlighter while it is written, so the ink follows the pen as closely as in the tablet's own notes app. A moment after the pen lifts, the note draws the stroke in its place, which can change its look slightly. A shape made by keeping the pen still (see _Shapes_ below) takes the place of the tablet's stroke as soon as it is recognized, before the pen lifts.
+
+The tablet's ink shows well only over white, so turn on the E-ink mode (see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Themes.md">Themes</a>), which makes the desk around the pages white.
+
+With the _Pages_ layout, the tablet's page-turn buttons go to the previous and next page, as <kbd>Page Up</kbd> and <kbd>Page Down</kbd> do, instead of changing the volume. They work even after a tap outside the note, as long as the note is on screen.
 
 ### Writing with the left hand
 

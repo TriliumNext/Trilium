@@ -37,7 +37,7 @@ afterEach(() => {
 
 describe("which reminders", () => {
     it("returns each reminder with its earliest occurrence in the range", () => {
-        reminderNote("dentist", [ "2027-03-16 14:30 notifyInAdvance=30m | Dentist" ]);
+        reminderNote("dentist", [ "2027-03-16 14:30 notifyBeforeStart=30m | Dentist" ]);
         reminderNote("trip", [ "2027-03-10 -> 2027-03-20" ]);
         reminderNote("weekly", [ "2027-01-04 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR" ]);
         reminderNote("later", [ "2027-03-17" ]);
@@ -45,19 +45,20 @@ describe("which reminders", () => {
 
         expect(findReminders("2027-03-16 -> 2027-03-17")).toStrictEqual([
             { noteId: "trip", definition: "reminder:trip@2027-03-10 -> 2027-03-20",
-                startDate: "2027-03-10", endDate: "2027-03-20", occurrence: { date: "2027-03-10",
+                notifyBefore: "start", startDate: "2027-03-10", endDate: "2027-03-20", occurrence: { date: "2027-03-10",
                     notifyDate: "2027-03-10", notifyTime: "09:00", isDismissed: false } },
             { noteId: "dentist",
-                definition: "reminder:dentist@2027-03-16 14:30 notifyInAdvance=30m | Dentist",
-                startDate: "2027-03-16", startTime: "14:30", description: "Dentist",
-                notifyInAdvanceMinutes: 30, occurrence: { date: "2027-03-16", time: "14:30",
+                definition: "reminder:dentist@2027-03-16 14:30 notifyBeforeStart=30m | Dentist",
+                notifyBefore: "start", startDate: "2027-03-16", startTime: "14:30",
+                description: "Dentist", notifyBeforeStartMinutes: 30, occurrence: { date: "2027-03-16", time: "14:30",
                     notifyDate: "2027-03-16", notifyTime: "14:00", isDismissed: false } },
-            { noteId: "later", definition: "reminder:later@2027-03-17", startDate: "2027-03-17",
+            { noteId: "later", definition: "reminder:later@2027-03-17", notifyBefore: "start",
+                startDate: "2027-03-17",
                 occurrence: { date: "2027-03-17", notifyDate: "2027-03-17", notifyTime: "09:00",
                     isDismissed: false } },
             { noteId: "weekly",
                 definition: "reminder:weekly@2027-01-04 08:45 RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR",
-                startDate: "2027-01-04", startTime: "08:45",
+                notifyBefore: "start", startDate: "2027-01-04", startTime: "08:45",
                 recurrence: "RRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR", occurrence: { date: "2027-03-17",
                     time: "08:45", notifyDate: "2027-03-17", notifyTime: "08:45",
                     isDismissed: false } }
@@ -65,8 +66,8 @@ describe("which reminders", () => {
     });
 
     it("finds a reminder by its advance time only when asked, at the calculated time", () => {
-        reminderNote("allDay", [ "2027-03-20 notifyInAdvance=1d" ]);
-        reminderNote("timed", [ "2027-03-20 10:15 notifyInAdvance=1d2h" ]);
+        reminderNote("allDay", [ "2027-03-20 notifyBeforeStart=1d" ]);
+        reminderNote("timed", [ "2027-03-20 10:15 notifyBeforeStart=1d2h" ]);
         expect(findReminders("2027-03-19")).toEqual([]);
         expect(findReminders("2027-03-19", { includeAdvanceNotification: true })
             .map(({ noteId, occurrence }) => [ noteId, occurrence ])).toStrictEqual([
@@ -86,19 +87,19 @@ describe("which reminders", () => {
         const rows: TieRow[] = [
             [ [ "2026-12-09" ], [ "2026-12-09", "2026-12-09T23:59" ], true ],
             [ [ "2026-12-09" ], [ "2026-12-08", "2026-12-10", "2026-12-10T00:00" ], false ],
-            [ [ "2026-12-09 notifyInAdvance=1d" ],
+            [ [ "2026-12-09 notifyBeforeStart=1d" ],
                 [ "2026-12-08", "2026-12-08T09:00", "2026-12-09" ], true ],
-            [ [ "2026-12-09 notifyInAdvance=1d" ], [ "2026-12-08T08:00 -> 2026-12-08T08:59",
+            [ [ "2026-12-09 notifyBeforeStart=1d" ], [ "2026-12-08T08:00 -> 2026-12-08T08:59",
                 "2026-12-08T09:01 -> 2026-12-08T23:59", "2026-12-07" ], false ],
-            [ [ "2026-12-09 notifyInAdvance=1d" ], [ "2026-12-08T18:00" ], true, "18:00" ],
-            [ [ "2026-12-09 notifyInAdvance=1d" ], [ "2026-12-08T17:00 -> 2026-12-08T17:59" ],
+            [ [ "2026-12-09 notifyBeforeStart=1d" ], [ "2026-12-08T18:00" ], true, "18:00" ],
+            [ [ "2026-12-09 notifyBeforeStart=1d" ], [ "2026-12-08T17:00 -> 2026-12-08T17:59" ],
                 false, "18:00" ],
             [ [ "2026-12-09 14:30" ], [ "2026-12-09T14:30", "2026-12-09",
                 "2026-12-09T14:00 -> 2026-12-09T15:00" ], true ],
             [ [ "2026-12-09 14:30" ], [ "2026-12-09T14:31", "2026-12-09T14:29" ], false ],
-            [ [ "2026-12-09 14:30 notifyInAdvance=1h30m" ], [ "2026-12-09T13:00" ], true ],
-            [ [ "2026-12-09 14:30 notifyInAdvance=1h30m" ], [ "2026-12-09T12:59" ], false ],
-            [ [ "2026-12-09 00:30 notifyInAdvance=45m" ], [ "2026-12-08" ], true ],
+            [ [ "2026-12-09 14:30 notifyBeforeStart=1h30m" ], [ "2026-12-09T13:00" ], true ],
+            [ [ "2026-12-09 14:30 notifyBeforeStart=1h30m" ], [ "2026-12-09T12:59" ], false ],
+            [ [ "2026-12-09 00:30 notifyBeforeStart=45m" ], [ "2026-12-08" ], true ],
             [ [ "2026-12-01 10:00 -> 11:30" ], [ "2026-12-01T10:00", "2026-12-01T11:29" ], true ],
             [ [ "2026-12-01 10:00 -> 11:30" ], [ "2026-12-01T11:30", "2026-12-01T09:59" ], false ],
             [ [ "2026-12-01 10:00 -> 10:00" ], [ "2026-12-01T10:00" ], true ],
@@ -109,9 +110,9 @@ describe("which reminders", () => {
             [ [ "2026-12-01 -> 2026-12-05" ], [ "2026-12-06", "2026-11-30" ], false ],
             [ [ "2026-12-01 10:00 -> 2026-12-04 00:00" ], [ "2026-12-03T23:00" ], true ],
             [ [ "2026-12-01 10:00 -> 2026-12-04 00:00" ], [ "2026-12-04" ], false ],
-            [ [ "2026-12-20 notifyInAdvance=7d", "2026-12-20" ], [ "2026-12-13", "2026-12-20" ],
+            [ [ "2026-12-20 notifyBeforeStart=7d", "2026-12-20" ], [ "2026-12-13", "2026-12-20" ],
                 true ],
-            [ [ "2026-12-20 notifyInAdvance=7d", "2026-12-20" ], [ "2026-12-14 -> 2026-12-19" ],
+            [ [ "2026-12-20 notifyBeforeStart=7d", "2026-12-20" ], [ "2026-12-14 -> 2026-12-19" ],
                 false ],
             [ [ weekly ], [ "2027-01-06", "2027-01-06T08:45", "2037-01-05 -> 2037-01-11" ], true ],
             [ [ weekly ], [ "2027-01-05", "2027-01-03", "2027-01-06T08:46" ], false ],
@@ -123,23 +124,23 @@ describe("which reminders", () => {
             [ [ "2027-01-31 RRULE:FREQ=MONTHLY" ], [ "2027-02", "2027-02-28" ], false ],
             [ [ "2028-02-29 RRULE:FREQ=YEARLY" ], [ "2032-02-29" ], true ],
             [ [ "2028-02-29 RRULE:FREQ=YEARLY" ], [ "2029", "2029-02-28 -> 2029-03-01" ], false ],
-            [ [ "1990-03-14 RRULE:FREQ=YEARLY notifyInAdvance=7d" ],
+            [ [ "1990-03-14 RRULE:FREQ=YEARLY notifyBeforeStart=7d" ],
                 [ "2027-03-07", "2027-03-14" ], true ],
-            [ [ "1990-03-14 RRULE:FREQ=YEARLY notifyInAdvance=7d" ],
+            [ [ "1990-03-14 RRULE:FREQ=YEARLY notifyBeforeStart=7d" ],
                 [ "2027-03-08 -> 2027-03-13" ], false ],
             [ [ "2020-01-01 07:00 RRULE:FREQ=DAILY" ], [ "2020-01-01 -> 2030-01-01" ], true ],
             [ [ "2020-01-01 07:00 RRULE:FREQ=DAILY" ],
                 [ "2019", "2019-12-31 -> 2020-01-01T06:59" ], false ],
-            [ [ "2027-01-10 RRULE:FREQ=DAILY notifyInAdvance=2d" ], [ "2027-01-08" ], true ],
-            [ [ "2027-01-10 RRULE:FREQ=DAILY notifyInAdvance=2d" ], [ "2027-01-07" ], false ],
+            [ [ "2027-01-10 RRULE:FREQ=DAILY notifyBeforeStart=2d" ], [ "2027-01-08" ], true ],
+            [ [ "2027-01-10 RRULE:FREQ=DAILY notifyBeforeStart=2d" ], [ "2027-01-07" ], false ],
             [ [ "2027-01-04 RRULE:FREQ=DAILY;UNTIL=20261231" ],
                 [ "2027-01-04", "2026", "1990 -> 2999" ], false ],
-            [ [ "2027-03-28 05:30 notifyInAdvance=3h" ], [ "2027-03-28T02:30" ], true ],
-            [ [ "2027-03-28 05:30 notifyInAdvance=3h" ], [ "2027-03-28T01:30" ], false ],
-            [ [ "2027-03-28 03:30 notifyInAdvance=10m" ], [ "2027-03-28T03:20" ], true ],
-            [ [ "2027-03-28 03:30 notifyInAdvance=10m" ], [ "2027-03-28T04:20" ], false ],
-            [ [ "2027-03-29 03:30 notifyInAdvance=1d" ], [ "2027-03-28T03:30" ], true ],
-            [ [ "2027-03-29 03:30 notifyInAdvance=1d" ], [ "2027-03-28T04:30" ], false ]
+            [ [ "2027-03-28 05:30 notifyBeforeStart=3h" ], [ "2027-03-28T02:30" ], true ],
+            [ [ "2027-03-28 05:30 notifyBeforeStart=3h" ], [ "2027-03-28T01:30" ], false ],
+            [ [ "2027-03-28 03:30 notifyBeforeStart=10m" ], [ "2027-03-28T03:20" ], true ],
+            [ [ "2027-03-28 03:30 notifyBeforeStart=10m" ], [ "2027-03-28T04:20" ], false ],
+            [ [ "2027-03-29 03:30 notifyBeforeStart=1d" ], [ "2027-03-28T03:30" ], true ],
+            [ [ "2027-03-29 03:30 notifyBeforeStart=1d" ], [ "2027-03-28T04:30" ], false ]
         ];
         for (const [ values, ranges, isFound, allDayTime = "09:00" ] of rows) {
             resetBecca(allDayTime);
@@ -159,7 +160,8 @@ describe("which reminders", () => {
         becca.loaded = true;
         reminderNote("plain", [ "2027-03-16" ]);
         expect(listReminders("plain")).toStrictEqual([
-            { noteId: "plain", definition: "reminder:plain@2027-03-16", startDate: "2027-03-16" }
+            { noteId: "plain", definition: "reminder:plain@2027-03-16", notifyBefore: "start",
+                startDate: "2027-03-16" }
         ]);
     });
 
@@ -175,7 +177,7 @@ describe("which reminders", () => {
     it("ends a rule with UNTIL where the search ends it", () => {
         reminderNote("days", [ "2027-03-16 RRULE:FREQ=DAILY;UNTIL=20270318" ]);
         reminderNote("advance",
-            [ "2027-03-16 09:00 RRULE:FREQ=DAILY;UNTIL=20270318T090000 notifyInAdvance=720m" ]);
+            [ "2027-03-16 09:00 RRULE:FREQ=DAILY;UNTIL=20270318T090000 notifyBeforeStart=720m" ]);
         expect(occurrencesOf(findReminders("2027-03-18")))
             .toEqual([ "days 2027-03-18", "advance 2027-03-18 09:00" ]);
         expect(findReminders("2027-03-19")).toEqual([]);
@@ -192,8 +194,8 @@ describe("which reminders", () => {
     });
 
     it("writes a year outside 0000 to 9999 with a sign and six digits", () => {
-        reminderNote("first", [ "0000-01-01 notifyInAdvance=1d" ]);
-        reminderNote("last", [ "9999-12-31 09:00 RRULE:FREQ=DAILY notifyInAdvance=720m" ]);
+        reminderNote("first", [ "0000-01-01 notifyBeforeStart=1d" ]);
+        reminderNote("last", [ "9999-12-31 09:00 RRULE:FREQ=DAILY notifyBeforeStart=720m" ]);
         expect(findReminders("0000-01-01")[0].occurrence).toStrictEqual({ date: "0000-01-01",
             notifyDate: "-000001-12-31", notifyTime: "09:00", isDismissed: false });
         expect(findReminders("9999-12-31 21:00", { includeAdvanceNotification: true })[0]
@@ -232,6 +234,24 @@ describe("dismissed occurrences", () => {
             .toMatchObject({ date: "2027-03-15", isDismissed: true });
     });
 
+    it("gives a reminder of two notifications as two objects, each with its time and answer",
+        () => {
+            reminderNote("meeting",
+                [ "2027-03-16 10:00 -> 11:30 notifyBeforeStart=10m notifyBeforeEnd=on" ]);
+            writeState("meeting", "dismissed", "2027-03-16T10:00");
+            const describe = ({ notifyBefore, notifyBeforeStartMinutes, notifyBeforeEndMinutes,
+                occurrence }: ReminderInfo) =>
+                ({ notifyBefore, notifyBeforeStartMinutes, notifyBeforeEndMinutes, ...occurrence });
+            const fields = { notifyBeforeStartMinutes: 10, notifyBeforeEndMinutes: 0,
+                date: "2027-03-16", time: "10:00", notifyDate: "2027-03-16" };
+            expect(findReminders("2027-03-16", { includeDismissed: true }).map(describe)).toEqual([
+                { notifyBefore: "start", ...fields, notifyTime: "09:50", isDismissed: true },
+                { notifyBefore: "end", ...fields, notifyTime: "11:30", isDismissed: false }
+            ]);
+            expect(findReminders("2027-03-16").map(({ notifyBefore }) => notifyBefore))
+                .toEqual([ "end" ]);
+        });
+
     it("ignores a state that does not read or that names another key", () => {
         reminderNote("broken", [ "2027-03-16 10:00" ]);
         const { key } = readNoteReminders("broken", { zone: ZONE, allDayTime: "09:00" })
@@ -246,13 +266,13 @@ describe("dismissed occurrences", () => {
 
 describe("the order and the limit", () => {
     it("orders by occurrence with fixed ties, or the notes by a property", () => {
-        reminderNote("b", [ "2027-03-16 10:00", "2027-03-16 10:00 notifyInAdvance=1h" ]);
+        reminderNote("b", [ "2027-03-16 10:00", "2027-03-16 10:00 notifyBeforeStart=1h" ]);
         reminderNote("a", [ "2027-03-16 10:00" ]);
         reminderNote("c", [ "2027-03-16 00:00", "2027-03-16" ]);
         reminderNote("aa", [ "2027-03-16 00:00" ]);
         makeNote("d");
         for (const [ name, value ] of [ [ "reminder", "" ], [ "startDate", "2027-03-15" ],
-            [ "reminder:notifyInAdvance", "2h" ], [ "reminder:notifyInAdvance", "1h" ] ]) {
+            [ "reminder:notifyBeforeStart", "2h" ], [ "reminder:notifyBeforeStart", "1h" ] ]) {
             makeLabel("d", name, value, T0);
         }
         // A reminder without a time comes first on its day, before a note ID that sorts first.
@@ -419,7 +439,7 @@ describe("the range and startsAfter", () => {
 describe("the cost of a query", () => {
     it("reads each note once, no more notes than the search, and each reminder once", () => {
         reminderNote("many", [ "2027-03-16 10:00", "2027-03-16 11:00",
-            "2027-03-17 notifyInAdvance=1d" ]);
+            "2027-03-17 notifyBeforeStart=1d" ]);
         reminderNote("other", [ "2027-03-20" ]);
         makeNote("plain");
         const reads = vi.spyOn(ReminderQueryState.prototype, "getReminders");
@@ -500,8 +520,8 @@ function noteIdsInOrder(results: ReminderInfo[]) {
 
 /** Each result as its note, its occurrence and, past its start, its lead time. */
 function describeOrder(results: ReminderInfo[]) {
-    return results.map(({ noteId, occurrence, notifyInAdvanceMinutes }) =>
-        [ noteId, occurrence?.date, occurrence?.time, notifyInAdvanceMinutes ]
+    return results.map(({ noteId, occurrence, notifyBeforeStartMinutes }) =>
+        [ noteId, occurrence?.date, occurrence?.time, notifyBeforeStartMinutes ]
             .filter((part) => part !== undefined).join(" "));
 }
 

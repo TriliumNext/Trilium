@@ -141,7 +141,8 @@ event. `createNote()` stands for a helper that calls `noteService.createNewNote(
   spec).
 - A script channel is a code note with `note.setLabel("notificationChannel")`; backend scripting
   follows `config.Security.backendScriptingEnabled`, which a test sets and puts back.
-- Raise with `attentionLevel: "high"`, then advance the fake clock past the grace time, and past
+- Raise with `attentionLevel: "high"`, or as a reminder with `category: "reminder"` and
+  `type: "persistent"` at any level, then advance the fake clock past the grace time, and past
   1, 5 and 30 minutes for retries. Read the outcome from the `notification_deliveries` table
   (`status`, `reason`).
 - Stop both the forwarder and the service in `afterEach`.

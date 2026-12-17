@@ -31,7 +31,6 @@ export default function OtherSettings() {
             <RevisionSettings />
             <HtmlImportTags />
             <ShareSettings />
-            <NetworkSettings />
         </>
     );
 }
@@ -381,22 +380,6 @@ function ShareSettings() {
                 description={t("share.show_login_link_description")}
             >
                 <FormToggle currentValue={showLogInShareTheme} onChange={setShowLogInShareTheme} />
-            </OptionCardSection>
-        </Card>
-    );
-}
-
-function NetworkSettings() {
-    const [ checkForUpdates, setCheckForUpdates ] = useTriliumOptionBool("checkForUpdates");
-
-    return (
-        <Card heading={t("network_connections.network_connections_title")}>
-            <OptionCardSection
-                name="check-for-updates"
-                label={t("network_connections.check_for_updates")}
-                description={t("network_connections.check_for_updates_description")}
-            >
-                <FormToggle currentValue={checkForUpdates} onChange={setCheckForUpdates} />
             </OptionCardSection>
         </Card>
     );

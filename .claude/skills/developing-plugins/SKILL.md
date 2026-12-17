@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -119,10 +119,26 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   in `note_wrapper.ts`. The commons `isFullWidthNoteType()`, which shared pages and attachments
   read, knows no manifest, so a shared plugin note keeps the width of text. Leaving it out is
   not worth a lint warning: the note just keeps the width of text.
+- **File extensions.** `"extensions": [ "drawio", "dio" ]` on a manifest note type (lowercase, no
+  dot, one segment: `PLUGIN_EXTENSION_PATTERN`) routes a file to that note type on import and
+  names the file of one of its notes with the first entry. Core reads it through
+  `getPluginNoteTypeOfFile()` and `getPluginNoteTypeExtension()` (core `plugins.ts`, cached with
+  the icons). `importSingleFileAs()` checks it after Trilium's own formats and before the code,
+  image and file fallbacks, and drops only that extension from the title. `mapByNoteType()`
+  (single export), `BNote.getFileName()` (downloads), revision downloads and `mapExtension()`
+  (ZIP export) name the file with it; `formatDownloadTitle()` takes it as `typeExtension`, as
+  `utils/index.ts` must not import `plugins.ts`. Two plugins that list one extension: the first
+  plugin note under `_plugins` wins. `.drawio.svg` keeps `.svg` as its extension, so it stays an
+  image. Without the plugin, or with plugins disabled, the file imports as a file note and is not
+  converted later.
 - `id` allows only lowercase letters, digits and underscores, because it becomes part of a note
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
   schema rejects them, so the editor is stricter than the server.
+- **Permissions.** `"permissions": [ "downloads" ]` lists what a plugin may do beyond displaying its
+  notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
+  frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
+  newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
 - **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
   schema, and the sync assertions in `plugin_manifest.spec.ts`.
 
@@ -256,6 +272,59 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   at load (`dark=0` holds against a dark system) and sends a later change as the message
   `{ action: "invokeAction", actionName: "darkMode" | "lightMode" }`, which keeps the diagram.
   `invokeAction` is documented; the two action names are from the source of draw.io.
+- `useThemeColors()` is a curated set of the theme's colors (`ThemeColors`: background, panel,
+  popup, text, muted text, border, hover, selected, field, focus), never the app's own variable
+  names, which differ between the legacy and the Next theme and would become plugin API.
+  `readThemeColors()` in `PluginFrame.tsx` reads each from the first property of
+  `THEME_COLOR_PROPERTIES` that the theme declares and resolves it through an element of the page
+  to a plain color, so no `var()`, `hsl(var(--custom-color-hue) …)` or `light-dark()` reaches a
+  document where it would mean something else. Popups take the modal background, as the menus of
+  the Next theme are translucent over a blur. It is sent before `colorScheme`, so a plugin that
+  reacts to the scheme reads the new colors. The draw.io sample posts them to the editor as CSS
+  that sets the custom properties of `grapheditor.css` (light and `--dark-` alike) under
+  `:root:root`, as `{ trilium: "theme", css }`, an object that draw.io's own message handler,
+  which parses JSON text, ignores; the listener that applies it is added to `PreConfig.js` by
+  `vendor/build.ts`. It goes after the `configure` action: until then the `configure=1` listener
+  parses every message and logs "Error in configure message" for the object. The fixture's `themeColor(property)` reads a resolved color of the page.
+- `useThemeFont()` is the interface font: the computed `font-family` list and size of `body`,
+  with the files of the families that the app loads itself (`readInterfaceFont()` in
+  `custom_fonts.ts`). A family's files come from the `@font-face` rules of the app's stylesheets
+  (the theme's Inter, Montserrat in the legacy themes) or, for `trilium-font-<noteId>`, from the
+  user's font note that the options name (`registeredFonts`); a family installed on the device
+  has none, and a file is fetched once per address. `PluginFrame` reads it again on
+  `onFontChange()` (`font.ts`: `applyFontCss()` and `applyCustomFontsFromOptions()` call
+  `notifyFontChange()`), on a change of color scheme and of the `theme` option, and sends it
+  without files until they have loaded. A sandboxed document cannot fetch Trilium's files, but
+  `new FontFace(family, buffer)` fetches nothing, so it passes any policy. The draw.io sample adds
+  the family to its theme CSS for `.geEditor` and `--sm-font` (never the diagram) and posts the
+  files with it; `PreConfig.js` registers them. The fixture's `interfaceFontFamily()` reads the
+  family of the page.
+- `downloadFile({ name, mime, data })` saves a file to the device, for a plugin whose manifest
+  asks for `downloads`. Neither frame can download (`allow-downloads` is in no sandbox, nor in
+  the policy of a resource): the frame sends `downloadFile` and the page saves it with
+  `downloadPluginFile()` (`plugin_host.tsx`), which checks the permission, keeps the last part of
+  the name, falls back to `application/octet-stream` for a MIME type it does not accept, caps
+  the size at `MAX_PLUGIN_DOWNLOAD_SIZE` and answers `fileDownloaded` with why it refused. It
+  goes through a `data:` URL (`utils.triggerDownload()`), as the click was in the frame and the
+  page has no user activation. The draw.io sample passes `exportProtocol: 1` with `load`, so the
+  exports of its File menu arrive as `export` messages with a `filename` and no `requestId`,
+  binary formats as a base64 `data:` URL and text formats as text. Before, the editor saved them
+  itself: Firefox turned the `blob:null` link into a navigation of the editor frame, which the
+  `frame-src` of the plugin frame refused. `probeSandbox()` reports a download that a frame
+  starts itself as `download`.
+- `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
+  not one of the plugin. `NoteFrame` publishes `typeWidgetLoading: { noteId, isLoading }` on the
+  note context, which `NoteDetailLoadingOverlay` reads next to `contentLoad` (its delay, stall
+  message and retry), from its mount until the frame posts `rendered` and for as long as the
+  plugin asks. `rendered` is sent by an effect of `NoteTypeBoundary`, which runs after the effects
+  of the components of the plugin, so a `loading` asked for in the first render comes first.
+  Without it, a cold open showed the overlay for the content, a blank note while the frame
+  started, and the overlay again. Do not re-assert `contentLoad` instead: the overlay starts to
+  hide each time `useNoteBlob()` reports `loaded`. The frame is hidden with `visibility: hidden`
+  (`.plugin-note-frame.loading`), so it keeps its layout and loads. The frame counts the
+  components that ask; a hidden widget, a failure or an unmount ends the loading. The draw.io
+  sample calls it until the editor posts its first `load` event, which also hides the splash of
+  draw.io, and passes no `spin=1`.
 - Every export is plugin API. Removing or changing one breaks installed plugins and needs a new
   `PLUGIN_API_VERSION`.
 - `SvgSplitEditor` is the editor of Mermaid notes. It brings its toolbar buttons with it (see
@@ -288,8 +357,8 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
 Every plugin runs in a frame without an origin. The draw.io sample is the reference for a note
 type that draws the whole note, and the music sheet for a split editor.
 
-- **Two frames, one of them inert.** `PluginFrame` renders `<iframe sandbox="allow-scripts
-  allow-downloads" srcdoc>`. That document runs nothing: it holds a `Content-Security-Policy`
+- **Two frames, one of them inert.** `PluginFrame` renders `<iframe sandbox="allow-scripts"
+  srcdoc>`. That document runs nothing: it holds a `Content-Security-Policy`
   and a second `srcdoc` frame, which inherits the policy and runs the plugin. The outer frame
   exists because only the policy of a parent stops a frame from loading another page in its own
   place, with the note in the address. Measured from the plugin frame: no storage, no cookie, no
@@ -319,7 +388,9 @@ type that draws the whole note, and the music sheet for a split editor.
 - **What the frame gets in place of an address.** The saved picture needs the session, so the
   page fetches it and sends the `Blob`; `useNotePreview().url` is a `blob:` URL there. The theme
   is sent as the custom properties that the app's stylesheets declare, read at `body`
-  (`readThemeVariables()`, without `--ck-*`), with the font. Web fonts do not load in the frame.
+  (`readThemeVariables()`, without `--ck-*`), with the font. The frame cannot load a web font, so
+  the page sends the files of the interface font with `themeFont` and the frame registers them
+  from their bytes (`registerFontFaces()`); see `useThemeFont()`.
 - **Host components are reimplemented, not shared.** `Button` and `ImageViewer` are plain
   elements in the frame (no zoom and pan yet).
 - **A split editor keeps its frame off screen.** A note type whose manifest entry sets
@@ -491,11 +562,18 @@ embeds. It comes in one of two forms, which the plugin reads the same way:
   package. `file` is its path in the plugin directory and its name in the package (a relative
   path to a `.zip`, no segment starting with a dot). `trilium-plugin build` adds it, stored
   without compressing it again, and watches it in `dev`; `installPlugin()` keeps it as an
-  attachment of the plugin note (`getPluginFile()` in core), so it syncs with the plugin. The
-  server reads it from the attachment into memory (`yauzl.fromBufferPromise`), and the key of
-  its files is derived from the attachment's blob ID instead of a SHA-256. It is never
-  registered with the resource manager and is `installed` once the attachment is there. The
+  attachment of the plugin note, so it syncs with the plugin. The server reads it through
+  `getPluginFile()` in core into memory (`yauzl.fromBufferPromise`), and the key of its files is
+  derived from the `version` that `getPluginFile()` gives (blob IDs) instead of a SHA-256. It is
+  never registered with the resource manager and is `installed` once the attachment is there. The
   draw.io sample builds its archive reproducibly with `vendor/build.ts` and bundles it.
+- **A file over `PLUGIN_FILE_PART_SIZE` (8 MiB) is stored in parts**, attachments titled
+  `<file>.part<n>of<count>`, as the mobile app pulls no blob over
+  `MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE` (20 MiB) and gets an empty stub instead. The draw.io
+  archive is four. `getPluginFile()` joins them, and its `version` is their blob IDs in order; it
+  returns `null` while a part is missing or a sync stub, so a half-synced archive is never
+  opened. The manifest and the plugin know nothing of it. Scripts are never split, as the client
+  reads each as one attachment by ID: `installPlugin()` refuses a script over the part size.
 - **Downloaded**: too large for the package, fetched by Trilium's resource manager
   (`apps/server/src/services/resources.ts`, the one that downloads the transcription models)
   when the user agrees to. The rest of this section is about this form unless it says otherwise.
@@ -514,7 +592,7 @@ embeds. It comes in one of two forms, which the plugin reads the same way:
   the plugin notes are unchanged.
 - **Serving**: `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>` streams one
   file out of the archive, which is never unpacked (`findPluginResourceFile()`, yauzl, the
-  archive kept open). `key` changes with the archive (its SHA-256, or the blob of a bundled
+  archive kept open). `key` changes with the archive (its SHA-256, or the blobs of a bundled
   one), so the answer is cached for good (see
   "Sandboxed plugins" for what else it is). There is no directory index: ask for `index.html`
   by name.
@@ -716,15 +794,16 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useResource()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
 - **Enabling plugins by default.** Every plugin is sandboxed, but `pluginsEnabled` is still
   `false`: the sandbox is checked in Chromium only, and a plugin that arrives by sync runs
   without approval.
-- **Permissions.** Not implemented. They are enforceable now that every plugin is in a frame
-  (network hosts in the manifest, applied as the policy of the frame).
+- **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
+  policy of the frame. Nothing shows the user what a plugin asks for yet, as there is no install
+  screen.
 - **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
   flag is read from `config.ini` and the environment only.
 - **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.

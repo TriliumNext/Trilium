@@ -12,6 +12,7 @@ import type {
 import {
     readNotificationText
 } from "@triliumnext/commons/src/lib/notification_core_channels.js";
+import { getCategoryIcon } from "@triliumnext/commons/src/lib/notifications.js";
 
 import froca from "./froca.js";
 import { t } from "./i18n.js";
@@ -41,12 +42,6 @@ export interface DescribeContext {
     isClickable: boolean;
 }
 
-const CATEGORY_ICONS: Record<NotificationCategory, string> = {
-    general: "bx bx-bell",
-    reminder: "bx bx-alarm",
-    security: "bx bx-shield-quarter",
-    softwareUpdate: "bx bx-download"
-};
 /** The bidirectional formatting characters, which a card and a toast show as code points. */
 const BIDI_CONTROLS = /[\u{61C}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2066}-\u{2069}]/gu;
 
@@ -100,14 +95,17 @@ export function getNotificationMessage(
     return markBidiControls(description ? `${title}\n\n${description}` : title);
 }
 
-/** The icon of a notification: its own, or the one of its category. */
-export function getNotificationIcon(notification: ShownNotification) {
-    return notification.icon ?? getCategoryIcon(getCategory(notification));
-}
-
-/** The icon of a category, or the general one for a category that this client does not know. */
-export function getCategoryIcon(category: NotificationCategory) {
-    return CATEGORY_ICONS[category] ?? CATEGORY_ICONS.general;
+/**
+ * The icon of a notification: its own, the icon of the note that it refers to, or the icon of its
+ * category.
+ *
+ * @param noteIcon the icon of the note that the notification refers to, from froca.
+ */
+export function getNotificationIcon(
+    notification: ShownNotification,
+    noteIcon: string | undefined
+) {
+    return notification.icon ?? noteIcon ?? getCategoryIcon(getCategory(notification));
 }
 
 /** Replaces each bidi formatting character with its code point, which removes its effect. */
@@ -122,9 +120,10 @@ export function getActionCaption(action: NotificationAction, index: number) {
 }
 
 /**
- * What a surface shows of a notification in a text scope: the text, with the title of its note,
- * which froca loads, the icon, the buttons with their refs and captions, and whether a click does
- * something. The text has no hint: a surface adds its own where `isPrivateTextHidden` is set.
+ * What a surface shows of a notification in a text scope: the text and the icon, with the title and
+ * the icon of its note, which froca loads, the buttons with their refs and captions, and whether a
+ * click does something. The text has no hint: a surface adds its own where `isPrivateTextHidden` is
+ * set.
  */
 export async function describeNotification(
     notification: ShownNotification,
@@ -142,7 +141,7 @@ export async function describeNotification(
     const revision = notification.type === "transient" ? undefined : notification.revision;
     return {
         ...text,
-        icon: getNotificationIcon(notification),
+        icon: getNotificationIcon(notification, note?.getIcon()),
         actions: actions.map((action, index) => ({
             ref: revision === undefined
                 ? { index, id: action.id }
@@ -177,8 +176,6 @@ function getCategoryTitle(category: NotificationCategory) {
             return t("notifications.category-title.reminder");
         case "security":
             return t("notifications.category-title.security");
-        case "softwareUpdate":
-            return t("notifications.category-title.softwareUpdate");
         default:
             return t("notifications.category-title.general");
     }

@@ -200,6 +200,7 @@ export const ATTR_HELP: AttrHelpMap = {
         startTime: t("attribute_detail.start_time"),
         endTime: t("attribute_detail.end_time"),
         recurrence: t("attribute_detail.recurrence"),
+        recurrenceException: t("attribute_detail.recurrence_exception"),
         geolocation: t("attribute_detail.geolocation"),
         geoShape: t("attribute_detail.geo_shape"),
         mapPosition: t("attribute_detail.map_position"),
@@ -214,9 +215,21 @@ export const ATTR_HELP: AttrHelpMap = {
         "presentation:theme": t("attribute_detail.presentation_theme"),
         "slide:background": t("attribute_detail.slide_background"),
         reminder: { description: t("attribute_detail.reminder"), helpPage: REMINDERS_HELP_PAGE },
-        "reminder:notifyInAdvance": {
-            description: t("attribute_detail.reminder_notify_in_advance"),
+        "reminder:notifyBeforeStart": {
+            description: t("attribute_detail.reminder_notify_before_start"),
             helpPage: REMINDERS_HELP_PAGE
+        },
+        // The old name of `reminder:notifyBeforeStart`, read until the release.
+        "reminder:notifyInAdvance": {
+            description: t("attribute_detail.reminder_notify_before_start"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:notifyBeforeEnd": {
+            description: t("attribute_detail.reminder_notify_before_end"),
+            helpPage: REMINDERS_HELP_PAGE
+        },
+        "reminder:priority": {
+            description: t("attribute_detail.reminder_priority"), helpPage: REMINDERS_HELP_PAGE
         },
         "reminder:snooze": {
             description: t("attribute_detail.reminder_snooze"), helpPage: REMINDERS_HELP_PAGE

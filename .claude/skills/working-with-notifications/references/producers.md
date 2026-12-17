@@ -36,7 +36,7 @@ The reminder service raises the card of a reminder's occurrence with these field
 inside a transaction and undoes the transaction on a refusal; this sketch logs it instead:
 
 ```ts
-import { REMINDER_HANDLER } from "@triliumnext/commons";
+import { type NotificationAttentionLevel, REMINDER_HANDLER } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import { getLog } from "../log.js";
@@ -46,8 +46,10 @@ import type { NotificationProducer } from "../notifications/service.js";
 
 const REMINDERS: NotificationProducer = { kind: "built-in", name: "trilium:reminders" };
 
-/** Raises the card of one occurrence, once, at its due time. */
-export function raiseCard(card: { id: string; tag: string; noteId: string; dueMs: number }) {
+/** Raises the card of one occurrence, once, at its due time and at the reminder's priority. */
+export function raiseCard(card: {
+    id: string; tag: string; noteId: string; dueMs: number; priority: NotificationAttentionLevel;
+}) {
     try {
         const { outcome } = getNotificationService().create({
             id: card.id,
@@ -56,7 +58,7 @@ export function raiseCard(card: { id: string; tag: string; noteId: string; dueMs
             noteId: card.noteId,
             category: "reminder",
             type: "persistent",
-            attentionLevel: "high",
+            attentionLevel: card.priority,
             handler: REMINDER_HANDLER,
             actions: [
                 { id: "snooze", caption: t("reminders.snooze"), icon: "bx bx-alarm-snooze" },
@@ -75,9 +77,13 @@ export function raiseCard(card: { id: string; tag: string; noteId: string; dueMs
 - **One event, one generation, on every device.** `card.id` is `trilium:reminders:` and a hash of
   the note, the reminder, the reminder zone and, for a start without a time, the all-day time
   (`getReminderNotificationId()`), and `raisedAt` is the due time, so every instance that raises
-  the occurrence writes the same generation, and a dismissed one is not raised again. `card.tag`
-  names the reminder and the occurrence (`formatReminderTag()`), which lets any instance read the
-  card without its definition.
+  the occurrence writes the same generation, where the time-zone data of their runtimes agree,
+  and a dismissed one is not raised again. `card.tag` names the reminder and the occurrence
+  (`formatReminderTag()`), which lets any instance read the card without its definition.
+- **The attention level is the reminder's priority** (`#reminder:priority`, or `priority=` in a
+  shorthand), `medium` by default. It decides the toast and the sound, not the channels: a card
+  is `persistent` in the category `reminder`, so channels forward it at every level. The entries
+  and the notices of the producer are `standard`, and channels do not forward them.
 - **`whenOverBudget: "refuse"`** returns `overBudget` instead of queueing the raise. The queue
   writes a raise later as it was, without asking whether it still applies, and outside the
   caller's transaction; a feature that decides inside a transaction, or keeps its own retries,
@@ -162,7 +168,9 @@ has read the card's reminder on this instance:
 getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
     isHeld: (notification) => isCardHeld(notification),
     isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
-    onAlerted: (notification) => service?.onAlerted(notification)
+    onAlerted: (notification) => service?.onAlerted(notification),
+    onAlertPending: (notification) => service?.onAlertPending(notification),
+    onAlertDropped: (notification) => service?.onAlertDropped(notification)
 });
 
 // Later, for the generations that can go out now:
@@ -172,7 +180,7 @@ getNotificationService().releaseHeld([ notificationId ]);
 - **Register it where `initializeCore()` reaches**, before `startNotifications()`, so no generation
   alerts or sends before the gate exists. One gate per producer name; a second registration
   replaces the first.
-- **All three answer from memory**: the service asks them at every alert, and the forwarder asks
+- **They all answer from memory**: the service asks them at every alert, and the forwarder asks
   `isHeld()` at every check of a delivery.
 - **`isHeld()` true**: no alert, and the forwarder answers the delivery `{ hold: true }`, which
   waits without holding its channel, until its deadline of 23 hours after `raisedAt`.
@@ -181,7 +189,13 @@ getNotificationService().releaseHeld([ notificationId ]);
   of its `raisedAt`, not alerted yet.
 - **`isAnnounced()`** is asked for the alert alone, after `isHeld()`: a generation that the producer
   announced another way (the reminders' summary toast) gets no alert. Channel sends and marks keep
-  their rules. **`onAlerted()`** runs after an alert reached at least one client.
+  their rules. **`onAlerted()`** runs after an alert reached at least one client, or after a core
+  channel of the backend showed it.
+- **A claim of a backend channel** to show the alert (`claimed.isShown`, see
+  [core channels](core-channels.md)) calls **`onAlertPending()`** at the send, whether a client is
+  connected or not. Its end calls `onAlerted()` at the confirmation, or **`onAlertDropped()`** at
+  the release, after which the clients get the alert again. The reminders reserve the card in
+  memory meanwhile, so that no summary counts it twice and none loses it.
 
 ## Backend scripts
 
@@ -219,8 +233,8 @@ api.notifications.create({
   a backend notification.
 - Backend scripts run only with `backendScriptingEnabled` on.
 - **A custom request handler opens the bell to the network.** A `#customRequestHandler` script that
-  raises notifications lets whoever reaches its URL raise them, and a `high` one goes on through
-  the channels to the user's phone. Check a secret of the request before raising.
+  raises notifications lets whoever reaches its URL raise them, and a `high` one or a persistent
+  reminder goes on through the channels to the user's phone. Check a secret of the request before raising.
 - **A scheduled script runs on every device** (`#run=hourly`, `#run=daily`). Either restrict it
   with `#runOnInstance`, or give the event the same `id` and `raisedAt` on every device so that
   they store one generation.
@@ -434,9 +448,12 @@ A `GET` reads every notification, Trilium's own too.
   - A 200 counts on every device even where the list keeps no entry (the category off), so a
     later 404 for the ID says nothing about it. A `PATCH` or a `DELETE` of a card stays 400
     `NOTIFICATION_RESERVED_NAME`.
+  - The Developer Guide page _Interacting with reminders_ (under
+    `docs/Developer Guide/Developer Guide/Interoperability/`) tells programs how to find the card
+    of a reminder, compute its ID and answer it; a change of these routes updates it.
 - **A mark holds back a channel.** A notification that is marked or dismissed within the grace
   time of a channel is not forwarded, so a token that marks what it handled can hold back the
-  `high` notifications of other producers.
+  `high` notifications and the reminders of other producers.
 - **What a script and the card see.** The view of an ETAPI notification has
   `producer: "etapi:<etapiTokenId>"` and `etapiTokenName`, which `getEtapiTokenName()` of
   `store.ts` looks up at each read: the name in Becca, else in the row of a deleted token, and
@@ -451,7 +468,7 @@ component reads the store, never the socket.
 
 | Message | Meaning |
 | --- | --- |
-| `notification-alert` | Show the toast of one generation, and play the sound in one tab of each browser profile. |
+| `notification-alert` | Show the toast of one generation, and play the sound in one tab of each browser profile. `claimed` is what the core channels of the backend claimed, which binds a window of the desktop application; `isReoffer` marks the second offer after their release. |
 | `notifications-due` | A row dated ahead came within the hour; the store loads the view again. |
 | `transient-notifications` | Changed and ended transient notifications of the `shared` scope, with a `seq`; a gap loads the list again. |
 | `notification-forward` | A delivery of a frontend channel that a tab can claim. |

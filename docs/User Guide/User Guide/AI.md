@@ -169,7 +169,7 @@ Here are a few tools that Trilium provides for the LLM:
     *   Delete an attribute.
 *   For <a class="reference-link" href="Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>:
     *   Find the reminders of a date or of a range of dates, list the reminders of a note, and list the reminders that wait in the notification panel or are snoozed.
-    *   Create a reminder at a date of its own, or give a calendar event its own reminder, at its start or a set time before it. To change when you are reminded, the AI never moves the event.
+    *   Create a reminder at a date of its own, or give a calendar event its own reminder, at its start or at its end, or a set time before either. The AI sets a priority only when you ask for one. To change when you are reminded, the AI never moves the event.
     *   Snooze or dismiss a reminder that waits, or remove a reminder.
 *   At tree level:
     *   Get the direct children of a note.

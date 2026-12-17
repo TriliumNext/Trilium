@@ -309,9 +309,6 @@ body.layout-horizontal > .horizontal {
 }
 
 #launcher-pane button.global-menu-button {
-    --update-badge-x-offset: 3%;
-    --update-badge-y-offset: -12%;
-
     --hover-item-background-color: transparent;
 }
 
@@ -323,24 +320,6 @@ body.layout-horizontal > .horizontal {
     padding: 18px;
     color: var(--calendar-color);
     user-select: none;
-}
-
-.calendar-dropdown-widget .calendar-header {
-    gap: 10px;
-}
-
-.calendar-dropdown-widget .calendar-header input,
-.calendar-dropdown-widget .calendar-header [data-calendar-input="month"] {
-    --input-background-color: transparent;
-    --menu-background-color: transparent;
-}
-
-.calendar-dropdown-widget .calendar-header input:not(:focus) {
-    outline: 3px solid transparent;
-}
-
-.calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-    --select-arrow-svg: initial; /* Disable the dropdown arrow */
 }
 
 /* Week number column */
@@ -356,29 +335,6 @@ body.layout-horizontal > .horizontal {
 
 .calendar-dropdown-widget .calendar-week-number::after {
     display: none;
-}
-
-@media (max-width: 992px) {
-    .calendar-dropdown-widget .calendar-header button {
-        margin: 0 !important;
-        padding: 0;
-    }
-
-    .calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-        padding: 0 8px;
-        flex-grow: 1;
-    }
-}
-
-@media (min-width: 992px) {
-    .calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-        min-width: 120px;
-        padding: 0 10px;
-    }
-}
-
-.calendar-dropdown-widget .calendar-header .dropdown-toggle::after {
-    content: unset !important;
 }
 
 .calendar-dropdown-widget .calendar-week span {
@@ -420,10 +376,25 @@ body .calendar-dropdown-widget .calendar-body a:hover {
     text-decoration: unset;
 }
 
-body .calendar-dropdown-widget .calendar-body a.calendar-date-active {
+body .calendar-dropdown-widget .calendar-body a:focus-visible {
+    border-radius: 6px;
+}
+
+body .calendar-dropdown-widget .calendar-body a.calendar-date-active,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-start,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-end {
     border-radius: 6px;
     background: var(--calendar-day-selected-background);
     color: var(--calendar-day-selected-color) !important;
+}
+
+body .calendar-dropdown-widget .calendar-time {
+    --picker-column-hover-color: var(--calendar-day-hover-color);
+    --picker-column-hover-background: var(--calendar-day-hover-background);
+    --picker-column-selected-color: var(--calendar-day-selected-color);
+    --picker-column-selected-background: var(--calendar-day-selected-background);
+    --picker-column-border-radius: 6px;
+    font-size: 108%;
 }
 
 /*

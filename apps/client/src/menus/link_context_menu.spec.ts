@@ -44,7 +44,8 @@ vi.mock("../services/experimental_features", () => ({
 }));
 
 vi.mock("../services/content_renderer", () => ({
-    getEmbedBoxDefaults: mocks.getEmbedBoxDefaults
+    getEmbedBoxDefaults: mocks.getEmbedBoxDefaults,
+    loadEmbedBoxInputs: async () => {}
 }));
 
 vi.mock("./context_menu", () => ({ default: { show: mocks.show } }));
@@ -877,7 +878,8 @@ describe("openContextMenu", () => {
 
             const items = await openOn(editable.querySelector("a"), {});
 
-            expect(items.slice(4)).toMatchObject([
+            // After the four places to open the note in, a separator and Set reminder.
+            expect(items.slice(6)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.show_title" },
@@ -899,7 +901,7 @@ describe("openContextMenu", () => {
                 ...state, isTitleSupported: true, isCaptionSupported: false,
                 position: "center", isConvertibleToLink: false
             };
-            expect((await openOn(editable.querySelector("a"), {})).slice(4)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.include_position" },
@@ -909,7 +911,7 @@ describe("openContextMenu", () => {
             ]);
 
             state = { ...state, isTitleSupported: false };
-            expect((await openOn(editable.querySelector("a"), {})).slice(4)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
                 { kind: "separator" },
                 { title: "link_context_menu.include_size" },
                 { title: "link_context_menu.include_position" },
@@ -1028,7 +1030,7 @@ describe("openContextMenu", () => {
                 isTitleToggleable: false, isCaptionSupported: true, hasCaption: false,
                 isCaptionToggleable: false, isConvertibleToLink: false
             };
-            expect((await openOn(editable.querySelector("a"), {})).slice(4)).toMatchObject([
+            expect((await openOn(editable.querySelector("a"), {})).slice(6)).toMatchObject([
                 { kind: "separator" },
                 {
                     title: "link_context_menu.include_size",
@@ -1046,18 +1048,18 @@ describe("openContextMenu", () => {
             ]);
 
             // A link in the embedded content, an embed the editor does not know, and an editor
-            // without embeds.
+            // without embeds: the places to open the note in, a separator and Set reminder.
             expect(await openOn(editable.querySelector(".include-note-content a"), {}))
-                .toHaveLength(4);
+                .toHaveLength(6);
             state = null;
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(4);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
             hasPlugin = false;
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(4);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
             expect(mocks.getTextEditorContaining).toHaveBeenCalledTimes(4);
 
             // A read-only note is not looked up in the editor at all.
             editable.removeAttribute("contenteditable");
-            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(4);
+            expect(await openOn(editable.querySelector("a"), {})).toHaveLength(6);
             expect(mocks.getTextEditorContaining).toHaveBeenCalledTimes(4);
             expect(selectEmbedAt).not.toHaveBeenCalled();
         });
@@ -1096,8 +1098,31 @@ describe("openContextMenu", () => {
         await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), VIEW_SCOPE);
         expect(mocks.getAttachmentOfNote).toHaveBeenCalledWith("n1", "att-1");
 
-        expect(mocks.show.mock.calls.map(([ shown ]) => shown.items.length)).toEqual([ 4, 4 ]);
+        // The note's menu has a separator and Set reminder after Quick edit.
+        expect(mocks.show.mock.calls.map(([ shown ]) => shown.items.length)).toEqual([ 6, 4 ]);
         expect(mocks.getAttachmentActionGroups).not.toHaveBeenCalled();
+    });
+
+    it("offers the reminders of a linked note after Quick edit, not of a help page", async () => {
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent());
+        const { items } = mocks.show.mock.calls[0][0];
+        expect(items.slice(3)).toMatchObject([
+            { command: "openNoteInPopup" },
+            { kind: "separator" },
+            { title: "reminder_dialog.set_reminder", uiIcon: "bx bx-alarm" }
+        ]);
+        items[5].handler();
+        expect(mocks.triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: "n1" });
+
+        await linkContextMenu.openContextMenu("root/_help_abc", contextMenuEvent());
+        mocks.isShare = true;
+        try {
+            await linkContextMenu.openContextMenu("root/n1", contextMenuEvent());
+        } finally {
+            mocks.isShare = false;
+        }
+        expect(mocks.show.mock.calls.slice(1).map(([ shown ]) => shown.items.length))
+            .toEqual([ 4, 2 ]);
     });
 
     it("drops a menu whose attachment loads after a later menu opened", async () => {

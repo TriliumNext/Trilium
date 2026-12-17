@@ -20,6 +20,12 @@ export const EVENT_LABELS = [
 ] as const;
 export type EventLabelName = typeof EVENT_LABELS[number];
 
+/**
+ * The label of a skipped occurrence of an event's recurrence, one per date. Not one of the
+ * `EVENT_LABELS`: it can hold several values, and no `#calendar:` label renames it.
+ */
+export const RECURRENCE_EXCEPTION_LABEL = "recurrenceException";
+
 /** The labels that a new date is written to. */
 export const EVENT_DATE_LABELS = [ "startDate", "endDate", "startTime", "endTime" ] as const;
 export type EventDateLabelName = typeof EVENT_DATE_LABELS[number];
@@ -140,6 +146,23 @@ export function checkEventDates(
         return { fault: "end-before-start" };
     }
     return { times: { start, end: readEnd, isAllDay } };
+}
+
+/**
+ * The local minutes from the anchor of the start to that of the end: the length of a timed event,
+ * or the days from the first to the last day of an event without a time. `null` for an event
+ * without an end: its end does not come after its start, or it has no time and lasts one day.
+ */
+export function getAnchorDistance({ start, end, isAllDay }: EventTimes): number | null {
+    if (end === null || end <= start) {
+        return null;
+    }
+    if (!isAllDay) {
+        return end - start;
+    }
+    const lastDay = Math.floor(end / MINUTES_PER_DAY) - 1;
+    const distance = lastDay * MINUTES_PER_DAY - start;
+    return distance > 0 ? distance : null;
 }
 
 /**

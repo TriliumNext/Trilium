@@ -477,6 +477,20 @@ $$`;
         expect(markdownService.renderToHtml(input, "Title")).toStrictEqual(expected);
     });
 
+    it("round-trips a todo list whose custom state definition is missing", () => {
+        const original = `<ul class="todo-list"><li data-trilium-task-state="wait" title="Waiting for review">` +
+            `<label class="todo-list__label"><input type="checkbox" disabled="disabled">` +
+            `<span class="todo-list__label__description">Review</span></label>` +
+            `<p data-trilium-block-id="detail">More information</p></li></ul>`;
+        const markdown = markdownExportService.toMarkdown(original, { blockIds: "markers" });
+        expect(markdown).toContain('data-trilium-task-state="wait"');
+        expect(markdown).not.toContain("data-trilium-block-marker");
+        const imported = markdownService.renderToHtml(markdown, "Title");
+        expect(imported).toContain('data-trilium-task-state="wait"');
+        expect(imported).toContain('title="Waiting for review"');
+        expect(imported).toContain('data-trilium-block-id="detail"');
+    });
+
     it("round-trips two todo lists separated by an empty paragraph through the Markdown exporter", () => {
         const todoList = (text: string) =>
             `<ul class="todo-list"><li><label class="todo-list__label"><input type="checkbox" disabled="disabled">` +

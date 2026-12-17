@@ -157,6 +157,27 @@ describe("assets registration", () => {
         expect(state.createServer).not.toHaveBeenCalled();
     });
 
+    it("limits loads of the page unless TRILIUM_NO_RATE_LIMIT is set", async () => {
+        state.isDev = false;
+        const loadStatuses = async (app: express.Application) => {
+            const statuses: number[] = [];
+            for (let i = 0; i < 101; i++) {
+                statuses.push((await supertest(app).get("/")).status);
+            }
+            return statuses;
+        };
+
+        expect((await loadStatuses(await registerApp("production"))).at(-1)).toBe(429);
+
+        vi.stubEnv("TRILIUM_NO_RATE_LIMIT", "true");
+        try {
+            const statuses = await loadStatuses(await registerApp("production"));
+            expect(statuses.every((status) => status === 200)).toBe(true);
+        } finally {
+            vi.unstubAllEnvs();
+        }
+    });
+
     it("refuses to start in production without the built client", async () => {
         const empty = fs.mkdtempSync(path.join(os.tmpdir(), "trilium-assets-empty-"));
         state.resourceDir = empty;

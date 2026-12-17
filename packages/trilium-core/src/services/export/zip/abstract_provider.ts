@@ -4,6 +4,7 @@ import mimeTypes from "mime-types";
 import type BBranch from "../../../becca/entities/bbranch.js";
 import type BNote from "../../../becca/entities/bnote.js";
 import { ExportFormat, NoteMeta, NoteMetaFile } from "../../../meta.js";
+import { getPluginNoteTypeExtension } from "../../plugins.js";
 import type { ZipArchive } from "../../zip_provider.js";
 import { mapCodeMimeToExtension } from "../../utils/index.js";
 
@@ -109,6 +110,10 @@ export abstract class ZipExportProvider {
 
         if (mime?.toLowerCase()?.trim() === "text/mermaid") {
             return "txt";
+        }
+        const pluginExtension = type === "plugin" ? getPluginNoteTypeExtension(mime) : undefined;
+        if (pluginExtension) {
+            return pluginExtension;
         }
         return mapCodeMimeToExtension(mime) || mimeTypes.extension(mime) || "dat";
 

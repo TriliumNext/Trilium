@@ -120,8 +120,17 @@ end-to-end assertions to what survives.
   `isProtected = parentNote.isProtected && protectedSessionService.isProtectedSessionAvailable()`.
 - **Dates last**: `note.setDateCreatedAndModified(created, modified)` after every content save
   (attachments re-save the content and stamp the modification date with the current time).
-- **Labels** with `note.addLabel()`: the app's note color as `#color` (Keep's palette, Samsung Notes'
-  page background), `iconClass` on an import root.
+- **Labels** with `note.addLabel()` for a name that the importer chooses: the app's note color as
+  `#color` (Keep's palette, Samsung Notes' page background), `iconClass` on an import root.
+- **A name taken from the imported data** (a property, front matter, an attribute of the source app)
+  goes through `addImportedAttribute(note, type, name, value, taskContext.data)` of
+  `import/utils.ts`, never through `addLabel()`, as the Notion, Anytype, Obsidian and ENEX
+  importers do. It drops the labels that only the reminder code writes (`reminder:state`,
+  `reminder:activated`, `reminder:mark`), which `BAttribute.save()` refuses with a throw that fails
+  the import, and with Safe import it saves a dangerous name disabled, `#reminder` among them,
+  since a reminder raises a notification on every device. A spec case whose sample names
+  `reminder` and `reminder:state` proves that the importer goes through it. Background: the
+  `developing-reminders` skill, `references/guards.md`.
 - **Several notes under one root**: create the root, then `cls.setImportOrderPreserved(true)` so the
   notes keep the export's order.
 - **Images**: `imageService.saveImageToAttachment(noteId, bytes, name, shrinkImages)` and an

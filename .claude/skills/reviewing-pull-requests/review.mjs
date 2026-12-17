@@ -132,7 +132,7 @@ async function dossier() {
     p(`author ${d.author} (${d.association}) · opened ${d.ageDays}d ago · last update ${d.staleDays}d ago · ${pr.baseRefName} ← ${head}`);
     p(`labels: ${d.labels.join(", ") || "—"} · draft: ${pr.isDraft ? "yes" : "no"} · review decision: ${pr.reviewDecision || "—"}`
         + ` · mergeable: ${rest.mergeable_state ?? "?"} · checks: ${checkSummary(pr.statusCheckRollup)} (informational only)`);
-    p(`kind: ${d.kind} · conventional subject: ${d.conventional ? "yes" : "NO"} · \`(closes #N)\` in subject: ${d.closesInSubject ? "yes" : "no"}`);
+    p(`kind: ${d.kind} · conventional subject: ${d.conventional ? "yes" : "NO"} · \`(closes #N)\` in subject: ${d.closesInSubject ? "yes" : d.closesInBody ? "no, but the description closes it (not a gap)" : "no"}`);
     p();
     p(`## Size`);
     p(`+${pr.additions}/-${pr.deletions} in ${pr.changedFiles} files: ${mixLine(d.mix)}${d.files.length < pr.changedFiles ? `  (GitHub lists only ${d.files.length} of ${pr.changedFiles} files; the file table and flags below are incomplete — \`git diff --stat\` in the verify worktree has them all)` : ""}`);
@@ -527,7 +527,7 @@ function describePr(pr, allOpen) {
     if (files.some((f) => /options_interface\.ts|options_init\.ts|routes\/api\/options\.ts/.test(f.path))) fl.push("options");
     if (files.some((f) => /apps\/server\/src\/etapi\//.test(f.path))) fl.push("etapi");
     if (files.some((f) => /services\/(sync|entity_changes)|sync_/.test(f.path))) fl.push("sync");
-    if (mix["i18n-locale"].files) fl.push("locales(weblate-owned)");
+    if (mix["i18n-locale"].files) fl.push("locales");
     if (mix["docs-generated"].files && !mix.docs.files) fl.push("generated-docs-only");
     if (mix.docs.files && !mix["docs-generated"].files) fl.push("docs-unsynced");
     if (files.some((f) => f.changeType === "ADDED" && f.kind === "prod")) fl.push(`new-files:${files.filter((f) => f.changeType === "ADDED" && f.kind === "prod").length}`);
@@ -550,6 +550,7 @@ function describePr(pr, allOpen) {
         association: pr.authorAssociation, maintainer: MAINTAINER_ASSOC.has(pr.authorAssociation), isDraft: pr.isDraft,
         ageDays: daysSince(pr.createdAt), staleDays: daysSince(pr.updatedAt), labels: (pr.labels ?? []).map((l) => l.name),
         kind, conventional: Boolean(m), closesInSubject: /\((closes|fixes|resolves) #\d+\)/i.test(pr.title),
+        closesInBody: (pr.closingIssuesReferences ?? []).length > 0,
         files, mix, areas, issues: { closing, mentioned }, flags: fl, rivals
     };
 }

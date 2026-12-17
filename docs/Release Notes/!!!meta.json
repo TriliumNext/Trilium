@@ -62,13 +62,39 @@
             "children": [
                 {
                     "isClone": false,
+                    "noteId": "M1IY9wsIr7pV",
+                    "notePath": [
+                        "hD3V4hiu2VW4",
+                        "M1IY9wsIr7pV"
+                    ],
+                    "title": "v0.108.1",
+                    "notePosition": 10,
+                    "prefix": null,
+                    "isExpanded": false,
+                    "type": "text",
+                    "mime": "text/html",
+                    "attributes": [
+                        {
+                            "type": "relation",
+                            "name": "template",
+                            "value": "wyurrlcDl416",
+                            "isInheritable": false,
+                            "position": 60
+                        }
+                    ],
+                    "format": "markdown",
+                    "dataFileName": "v0.108.1.md",
+                    "attachments": []
+                },
+                {
+                    "isClone": false,
                     "noteId": "adLvqBIDSavh",
                     "notePath": [
                         "hD3V4hiu2VW4",
                         "adLvqBIDSavh"
                     ],
                     "title": "v0.108.0",
-                    "notePosition": 10,
+                    "notePosition": 20,
                     "prefix": null,
                     "isExpanded": false,
                     "type": "text",

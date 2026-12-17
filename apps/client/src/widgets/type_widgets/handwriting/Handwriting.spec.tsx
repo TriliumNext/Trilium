@@ -3,8 +3,8 @@ import { act } from "preact/test-utils";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-    getInkFigures, getKeyboardZoom, keepFocusOnSurface, useAlwaysLightPaper, ZOOM_STEP,
-    zoomOnCtrlWheel
+    getInkFigures, getKeyboardZoom, keepFocusOnSurface, useAlwaysLightPaper, usePageKeysFromBody,
+    ZOOM_STEP, zoomOnCtrlWheel
 } from "./Handwriting";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
@@ -126,5 +126,47 @@ describe("zoomOnCtrlWheel", () => {
         wheel();
         wheel("ctrlKey", true);
         expect(surface.wheel).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("usePageKeysFromBody", () => {
+    it("turns the page from a key that reaches the body, and leaves the others alone", () => {
+        let isShown = true;
+        const onStep = vi.fn(() => isShown);
+        function Probe() {
+            usePageKeysFromBody(onStep);
+            return null;
+        }
+        const host = document.createElement("div");
+        act(() => render(<Probe />, host));
+        const press = (target: EventTarget, key: string, init: KeyboardEventInit = {}) => {
+            const event = new KeyboardEvent("keydown", {
+                key, bubbles: true, cancelable: true, ...init
+            });
+            target.dispatchEvent(event);
+            return event;
+        };
+
+        // A Boox tablet's page buttons, with nothing focused after a tap outside the note.
+        expect(press(document.body, "PageDown").defaultPrevented).toBe(true);
+        expect(press(document.body, "PageUp").defaultPrevented).toBe(true);
+        expect(onStep.mock.calls).toEqual([ [ 1 ], [ -1 ] ]);
+
+        // A field keeps its keys, and so do the chords and the other keys.
+        const input = document.createElement("input");
+        document.body.append(input);
+        press(input, "PageDown");
+        press(document.body, "PageDown", { shiftKey: true });
+        press(document.body, "ArrowDown");
+        expect(onStep).toHaveBeenCalledTimes(2);
+
+        // A note that is not on screen leaves the key to the page.
+        isShown = false;
+        expect(press(document.body, "PageDown").defaultPrevented).toBe(false);
+
+        act(() => render(null, host));
+        input.remove();
+        press(document.body, "PageDown");
+        expect(onStep).toHaveBeenCalledTimes(3);
     });
 });

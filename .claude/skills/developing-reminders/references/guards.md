@@ -4,7 +4,7 @@ Two groups of labels are guarded, each by one predicate of `builtin_attributes.t
 
 | Group | Names | Predicate | Why |
 | --- | --- | --- | --- |
-| **Grant labels** | `reminder`, `reminder:notifyInAdvance`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
+| **Grant labels** | `reminder`, `reminder:notifyBeforeStart`, `reminder:notifyInAdvance` (its alias, until it goes), `reminder:notifyBeforeEnd`, `reminder:priority`, `reminder:snooze`, `reminder:askForReschedule`, `reminder:trackOngoingProgress`, `reminder:description`, `notificationGroup` | `isReminderGrantLabel()` | Whoever writes one raises a notification on every device, which can reach a channel outside Trilium. The label is the grant (design 5.6). |
 | **Service labels** | `reminder:state`, `reminder:activated`, `reminder:mark` | `isReminderServiceLabel()` | Only the reminder code writes them, under computed IDs. A forged state silences a reminder, a forged record hides an occurrence. |
 
 Both predicates read a name trimmed, in lower case and without its leading `child:` prefixes,
@@ -15,6 +15,13 @@ too. The grant checks of ETAPI, the imports and the LLM tools apply to labels on
   disables them (`disabled:` prefix), and the LLM tool `set_attribute` saves them disabled.
   `reminder`, `reminder:description` and `notificationGroup` have `hasUserValue`, so an
   anonymized database (`anonymization.ts`) scrubs their values as it scrubs a user's own labels.
+- **`reminder:priority` is a grant label too**: a `high` priority keeps a toast on every device
+  until it is closed, and `reminder:notifyBeforeEnd` adds a notification, which the channels
+  forward like any card. A name added to
+  `REMINDER_GRANT_LABELS` is covered at every reader of the list (`isReminderGrantLabel()`,
+  `isReminderReadRow()`: ETAPI, Safe import, the attribute tools of the AI, `planEntryWrites()`,
+  `ActiveContentBadges.tsx`, `READ_LABELS` of `sync_wait.ts`); the list takes only names of the
+  registry, which is why the alias keeps its entry until it goes.
 - **The internal routes do not ask about grant labels.** A request of the client is the user's.
 - **A grant label behind `child:` stays allowed.** It is how a calendar gives its entries a
   reminder (`#child:reminder`), and Safe import disables it already.
@@ -47,7 +54,7 @@ deleted rows back with their IDs: they are rows that the reminder code wrote.
 | `createNewNote()` with `attributes`, `copyChildAttributes()` (`child:`), the duplicate of a note (`notes.ts`) | | Dropped |
 | `bulk_actions.ts` | | The label actions skip them, as target and as new name; the relation actions meet the backstop |
 | `routes/api/board.ts`, the rename of a board column | | Skipped |
-| `importedAttributeName()` of `import/utils.ts`, which every importer calls | `disabled:` with Safe import, and for an import whose data has `canSetReminders: false` (set by the ETAPI ZIP import and the sender routes; the Notion and Anytype importers pass only `safeImport`) | `null`: dropped, whoever imports |
+| `importedAttributeName()` of `import/utils.ts`, and `addImportedAttribute()` over it, which every importer calls for a name that comes from its data (ZIP, ENEX, Notion, Anytype, Obsidian, the sender routes); a name that the importer chooses itself (`iconClass`, `color`) needs neither | `disabled:` with Safe import, and for an import whose data has `canSetReminders: false` (set by the ETAPI ZIP import and the sender routes; the Notion and Anytype importers pass only `safeImport`) | `null`: dropped, whoever imports |
 | The ZIP importer (`import/zip.ts`) | | Builds each attribute from type, name, value, position and `isInheritable` alone, never from an `attributeId` in the archive |
 | The ZIP export (`export/zip.ts`) | | Left out of the metadata |
 | ETAPI `POST`, `PATCH` and `DELETE` of an attribute (`apps/server/src/etapi/attributes.ts`) | 403 `PERMISSION_DENIED` without `notifications:write` | 400 `ATTRIBUTE_RESERVED_NAME` |
@@ -94,3 +101,7 @@ given:
 3. Add a case for each group to its spec, and a row to the table above.
 4. A writer that only copies a note's own rows (a duplicate, a restore) keeps service labels out,
    except a restore, which puts back the rows that the reminder code wrote.
+
+An importer does steps 1 and 2 by passing each name from its data through `addImportedAttribute()`
+with the import's rules (`taskContext.data`), as the writing-importers skill says. An AI tool that
+writes attributes follows `attribute_tools.ts` (adding-llm-mcp-tools skill).

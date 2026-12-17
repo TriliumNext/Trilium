@@ -3,16 +3,16 @@
  *
  * The host of core notification channels in this window. It keeps the channels, gives each one a
  * port bound to its text scope, builds the feed of each scope from the notification store, offers
- * each alert to the channels one turn at a time, and runs a press. The run of a press and
- * `describe()` load on first use.
+ * each alert to the channels one turn at a time, after what the core channels of the backend
+ * claimed, and runs a press. The run of a press and `describe()` load on first use.
  */
 import type {
-    ActionOutcome, ActionRef, AlertOffer, AlertPresentation, CoreChannelTextScope,
+    ActionOutcome, ActionRef, AlertBody, AlertOffer, AlertPresentation, CoreChannelTextScope,
     CoreDismissReason, CoreNotificationChannel, CoreNotificationPort, InvokeOptions,
     NotificationAction, NotificationActionHandler, NotificationAlert, NotificationClearResult,
     NotificationDismissResponse, NotificationFeed, NotificationFeedChange, NotificationFeedDiff,
     NotificationFeedLimits, NotificationFilter, NotificationMarkState, NotificationReach,
-    NotificationRef, ShownNotification
+    NotificationRef, ShownNotification, WebSocketMessage
 } from "@triliumnext/commons";
 import {
     canRunHandler, diffNotificationFeeds, isSameNotification, isShownNotification,
@@ -25,6 +25,7 @@ import notificationStore, {
     getErrorCode, type NotificationStore, type StorePublication
 } from "./notifications.js";
 import options from "./options.js";
+import { isElectron } from "./utils.js";
 import { logError, subscribeToMessages } from "./ws.js";
 
 /** The port of a channel in a window: the port of the contract, with promises and more. */
@@ -61,6 +62,8 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     hasHandler(notification: ShownNotification): boolean;
     /** Saves the Silent switch of this device. A refused save is logged and changes nothing. */
     setSilent(isSilent: boolean): Promise<void>;
+    /** The names of the handlers that this window has registered. */
+    getHandlerNames(): string[];
 }
 
 export type FrontendNotificationChannel = CoreNotificationChannel<FrontendNotificationPort>;
@@ -69,6 +72,8 @@ export type FrontendNotificationChannel = CoreNotificationChannel<FrontendNotifi
 const ALERT_WAIT_MS = 5000;
 /** The longest turn of a channel at an alert. */
 const ALERT_TURN_MS = 1000;
+/** A key of an offered alert is kept as long as the backend alerts for a generation. */
+const OFFERED_KEY_MEMORY_MS = 10 * 60 * 1000;
 const NO_LIMITS: NotificationFeedLimits = Object.freeze({
     isFull: false, dailyBudgetReached: Object.freeze([])
 });
@@ -92,9 +97,9 @@ interface ScopeState {
     subscriptions: Set<Subscription>;
 }
 
-/** The parts of an alert that a turn reads again from the feed of the channel's scope. */
-type AlertBody = Pick<Extract<NotificationAlert, { kind: "notification" }>, "kind" | "notification">
-    | Pick<Extract<NotificationAlert, { kind: "summary" }>, "kind" | "category" | "count">;
+/** The fields of an alert message about the claims of the core channels of the backend. */
+type BackendClaims = Pick<Extract<WebSocketMessage, { type: "notification-alert" }>,
+    "claimed" | "isReoffer">;
 
 export class CoreChannelHost {
 
@@ -107,6 +112,8 @@ export class CoreChannelHost {
     private isDelivering = false;
     private readonly queuedWakes: Wake[] = [];
     private isStarted = false;
+    /** The keys of the alerts that this window offered, with the time of their last offer. */
+    private readonly offeredKeys = new Map<string, number>();
 
     constructor(private readonly store: NotificationStore) {
         this.lastHandlers = store.actionHandlers.value;
@@ -126,10 +133,18 @@ export class CoreChannelHost {
 
         this.isStarted = true;
         subscribeToMessages((message) => {
+            if (message.type !== "notification-alert" && message.type !== "reminder-summary") {
+                return;
+            }
+            const key = message.type === "notification-alert" ? message.notificationId : message.id;
+            const earlier = this.startOffer(key, message);
+            if (!earlier) {
+                return;
+            }
             if (message.type === "notification-alert") {
-                void this.offerNotificationAlert(message.notificationId);
-            } else if (message.type === "reminder-summary") {
-                void this.offerAlert(message.id,
+                void this.offerNotificationAlert(message.notificationId, earlier);
+            } else {
+                void this.offerAlert(message.id, earlier,
                     () => ({ kind: "summary", category: "reminder", count: message.count }));
             }
         });
@@ -223,7 +238,8 @@ export class CoreChannelHost {
                 .save("notificationsSilent", isSilent ? "true" : "false")
                 .catch((e: unknown) => {
                     logError(`A notification request failed: silent, ${getErrorCode(e)}.`);
-                })
+                }),
+            getHandlerNames: () => [ ...store.actionHandlers.value.keys() ]
         };
     }
 
@@ -384,16 +400,44 @@ export class CoreChannelHost {
     }
 
     /**
-     * Offers the alert of a generation once it reached the store, while it is pending. Each turn
-     * reads the generation from the feed of the channel's scope.
+     * The claims that the first turn of an alert starts from: those of the backend in a window
+     * that they bind, else none. A key is remembered for ten minutes after the window last
+     * offered it.
+     *
+     * @returns `null` for a second offer of a key that this window offered before, in a window
+     *          that the claims do not bind: the window presented the alert at the first offer.
      */
-    private async offerNotificationAlert(notificationId: string) {
+    private startOffer(key: string, { claimed, isReoffer }: BackendClaims) {
+        const nowMs = Date.now();
+        for (const [ offeredKey, timeMs ] of this.offeredKeys) {
+            if (nowMs - timeMs > OFFERED_KEY_MEMORY_MS) {
+                this.offeredKeys.delete(offeredKey);
+            }
+        }
+
+        const isBound = isBoundByBackendClaims();
+        if (isReoffer && !isBound && this.offeredKeys.has(key)) {
+            return null;
+        }
+        this.offeredKeys.set(key, nowMs);
+        return isBound && claimed
+            ? { isShown: !!claimed.isShown, isSounded: !!claimed.isSounded }
+            : {};
+    }
+
+    /**
+     * Offers the alert of a generation once it reached the store, while it is pending. Each turn
+     * reads the generation from the feed of the channel's scope. A key that reaches no channel is
+     * forgotten, so that a second offer of the backend presents it.
+     */
+    private async offerNotificationAlert(notificationId: string, earlier: AlertPresentation) {
         const arrived = await this.store.waitFor(notificationId, ALERT_WAIT_MS);
         if (!arrived || arrived.state !== "pending") {
+            this.offeredKeys.delete(notificationId);
             return;
         }
 
-        await this.offerAlert(notificationId, (scope) => {
+        await this.offerAlert(notificationId, earlier, (scope) => {
             const notification = this.getScope(scope).feed.notifications
                 .find((shown) => shown.notificationId === notificationId);
             return notification?.state === "pending"
@@ -404,9 +448,14 @@ export class CoreChannelHost {
 
     /**
      * Gives the channels that present alerts one turn each, by rank, highest first. Each one is
-     * told what the earlier ones claimed. The offer ends when `read()` gives nothing.
+     * told what the earlier ones claimed, starting from what the backend claimed for this window.
+     * The offer ends when `read()` gives nothing.
      */
-    private async offerAlert(key: string, read: (scope: CoreChannelTextScope) => AlertBody | null) {
+    private async offerAlert(
+        key: string,
+        fromBackend: AlertPresentation,
+        read: (scope: CoreChannelTextScope) => AlertBody | null
+    ) {
         const isSilent = options.get("notificationsSilent") === "true";
         const isSoundOn = options.get("notificationSoundEnabled") === "true";
         const order = this.channels.filter(({ presentAlert }) => presentAlert)
@@ -414,7 +463,7 @@ export class CoreChannelHost {
             .sort((a, b) => (b.channel.alertRank ?? 0) - (a.channel.alertRank ?? 0)
                 || a.index - b.index);
 
-        let earlier: AlertPresentation = {};
+        let earlier = fromBackend;
         for (const { channel } of order) {
             if (!this.channels.includes(channel)) {
                 continue;
@@ -501,6 +550,14 @@ export class CoreChannelHost {
             + `${getErrorCode(error)}.`);
     }
 
+}
+
+/**
+ * Whether the claims of the core channels of the backend bind this window: whether the window runs
+ * on the backend's device, as a window of the desktop application does.
+ */
+function isBoundByBackendClaims() {
+    return isElectron();
 }
 
 /**

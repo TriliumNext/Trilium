@@ -14,13 +14,13 @@
   "keywords": [],
   "author": "Elian Doran <contact@eliandoran.me>",
   "license": "AGPL-3.0-or-later",
-  "packageManager": "pnpm@12.26.0",
+  "packageManager": "pnpm@12.29.0",
   "dependencies": {
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*"
   },
   "devDependencies": {
     "archiver": "8.0.0",
-    "js-yaml": "5.5.0"
+    "js-yaml": "5.6.0"
   }
 }

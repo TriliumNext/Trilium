@@ -219,6 +219,13 @@ describe("initStartupOptions", () => {
         const safeMode = runWith({}, { TRILIUM_SAFE_MODE: "true" }).set.get("openNoteContexts");
         expect(JSON.parse(safeMode ?? "")).toEqual([ { notePath: "root", active: true } ]);
     });
+
+    it("turns the E-ink mode on for a new database on an e-ink device only", () => {
+        expect(runWith({}).created.get("eInkMode")).toBe("false");
+        expect(runWith({}, { TRILIUM_EINK_DEVICE: "true" }).created.get("eInkMode")).toBe("true");
+        expect(runWith({ eInkMode: "false" }, { TRILIUM_EINK_DEVICE: "true" }).created.has("eInkMode"))
+            .toBe(false);
+    });
 });
 
 describe("the options of the device", () => {

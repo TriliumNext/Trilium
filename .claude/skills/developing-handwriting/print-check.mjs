@@ -22,7 +22,8 @@
  *   node .claude/skills/developing-handwriting/print-check.mjs --content note.json [--out dir]
  *
  * Samples of a canvas without bounds: tall-ruled (a dense note, a stroke on every rule),
- * small-grid, wide-dots, text-box. Samples laid out in pages: pages (three A4 sheets, a stroke
+ * small-grid, wide-dots, text-box, highlighter (a highlight over pen ink, whose blend must stay a
+ * vector). Samples laid out in pages: pages (three A4 sheets, a stroke
  * across the gap between two), mixed-sheets (sheets of three sizes, as a PDF gives them; jsdom
  * cannot load the PDF, so the sheets are bare).
  * `--content` takes the saved content of a handwriting note, as its blob holds it.
@@ -104,7 +105,8 @@ const cases = {
     }
 };
 
-const browser = await chromium.launch();
+// Where Playwright's own Chromium cannot run (NixOS), CHROME_BIN points at a system one.
+const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN || undefined });
 try {
     const tab = await browser.newPage({ viewport: { width: 642, height: 1 } });
     const rows = [];
@@ -218,6 +220,14 @@ function sampleContent(name: string) {
             sheets: [ { width: 794, height: 1123 }, { width: 1280, height: 720 }, { width: 400, height: 600 } ],
             strokes: [ stroke("s", wave(600), 4) ]
         });
+    }
+    if (name === "highlighter") {
+        // A thick yellow highlight across the pen's wave, which a darken blend keeps under the ink.
+        const highlight = createStroke({
+            id: "h", order: 1, tool: "highlighter", color: "#ffeb3b", size: 30, simulatePressure: false,
+            points: [ 0, 150, 0.5, 600, 150, 0.5 ]
+        });
+        return serializeInkDocument({ paper: "ruled", layout: "infinite", strokes: [ stroke("s", wave(600), 4), highlight ] });
     }
     if (name === "text-box") {
         return serializeInkDocument({

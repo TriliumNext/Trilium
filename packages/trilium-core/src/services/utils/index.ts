@@ -21,6 +21,8 @@ export function isElectron() { return getPlatform().isElectron; }
 export function isMac() { return getPlatform().isMac; }
 export function isWindows() { return getPlatform().isWindows; }
 export function isLinux() { return getPlatform().isLinux; }
+/** Whether the app runs on an e-paper tablet: the mobile app sets `TRILIUM_EINK_DEVICE` on a Boox. */
+export function isEInkDevice() { return getPlatform().getEnv("TRILIUM_EINK_DEVICE") === "true"; }
 
 // render and book are string note in the sense that they are expected to contain empty string
 const STRING_NOTE_TYPES = new Set(["text", "code", "relationMap", "search", "render", "book", "mermaid", "canvas", "webView", "plugin"]);
@@ -240,13 +242,18 @@ export function getContentDisposition(filename: string) {
     return `attachment; filename="${uriEncodedFilename}"; filename*=UTF-8''${uriEncodedFilename}`;
 }
 
-export function formatDownloadTitle(fileName: string, type: string | null, mime: string) {
+/**
+ * The name of the file that a download of a note, an attachment or a revision gives it.
+ * `typeExtension` names the file of a note type that this module cannot know, such as one of a
+ * plugin.
+ */
+export function formatDownloadTitle(fileName: string, type: string | null, mime: string, typeExtension?: string) {
     const fileNameBase = !fileName ? "untitled" : sanitizeFileName(fileName);
 
     const getExtension = () => {
         const ext = extname(fileName).toLowerCase().replace(".", "");
 
-        const noteTypeExtension = getNoteFileExtension(type, mime);
+        const noteTypeExtension = getNoteFileExtension(type, mime) ?? typeExtension;
         if (noteTypeExtension) return ext === noteTypeExtension ? "" : `.${noteTypeExtension}`;
         if (!mime) return "";
 

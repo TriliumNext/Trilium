@@ -105,6 +105,62 @@ describe("the activation record of a removed label", () => {
     });
 });
 
+describe("the activation record of a removed off of an edge", () => {
+    it("is written by each way of removal, with the kind of the edge", () => {
+        const notes = createNotes(7);
+        const labels = getContext().init(() => [
+            notes[0].addLabel("reminder:notifyBeforeEnd", "off", true),
+            notes[1].addLabel("reminder:notifyBeforeStart", "off"),
+            notes[2].addLabel("reminder:notifyBeforeEnd", "off"),
+            notes[3].addLabel("reminder:notifyInAdvance", "off", true),
+            notes[4].addLabel("reminder:notifyBeforeEnd", "off"),
+            notes[5].addLabel("reminder:notifyInAdvance", "Off"),
+            notes[6].addLabel("reminder", "off")
+        ]);
+        vi.setSystemTime(T2);
+
+        getContext().init(() => {
+            labels[0].markAsDeleted();
+            saveWith(labels[1], { name: "reminder:notifyBeforeEnd" });
+            saveWith(labels[2], { value: "10m" });
+            saveWith(labels[3], { isInheritable: false });
+            saveWith(labels[4], { value: " OFF " });
+            saveWith(labels[5], { name: "reminder:notifyBeforeStart" });
+            labels[6].markAsDeleted();
+        });
+
+        const time = iso(T2);
+        expect(notes.map(recordsOf)).toEqual([
+            [ `end inheritable ${time}` ],
+            [ `start ${time}` ],
+            [ `end ${time}` ],
+            [ `start inheritable ${time}` ],
+            [],
+            [],
+            [ `longhand ${time}` ]
+        ]);
+    });
+
+    it("is written for a template relation whose target carried an off or a record of an edge",
+        () => {
+            const [ template, holder ] = createNotes(2);
+            const consumers = createNotes(2);
+            getContext().init(() => {
+                template.addLabel("reminder:notifyBeforeEnd", "off", true);
+                template.addLabel("reminder:notifyBeforeStart", "off");
+                holder.addLabel("reminder:notifyBeforeEnd", "off").markAsDeleted();
+                consumers[0].addRelation("template", template.noteId).markAsDeleted();
+                consumers[1].addRelation("template", holder.noteId).markAsDeleted();
+            });
+
+            const time = iso(T1);
+            expect(consumers.map(recordsOf)).toEqual([
+                [ `end inheritable ${time}`, `start ${time}` ],
+                [ `end ${time}` ]
+            ]);
+        });
+});
+
 describe("the activation record of a removed template relation", () => {
     it("is written when the old target brought an opt-out, and not when it brought nothing", () => {
         const [ withOptOut, plain, otherPlain, repointed, unchanged ] = createNotes(5);
@@ -181,6 +237,8 @@ describe("the activation record of a removed template relation", () => {
             { type: "relation", name: "inherit" },
             { type: "label", name: "plain", value: "off" },
             { type: "label", name: "reminder" },
+            { type: "label", name: "reminder:notifyBeforeStart" },
+            { type: "label", name: "reminder:notifyBeforeEnd" },
             { type: "bogus", name: "reminder", value: "off" }
         ] as StoredAttributeRow[]) {
             expect(getBlockingKinds(row, null), JSON.stringify(row)).toEqual([]);
@@ -424,6 +482,14 @@ describe("activation records as values", () => {
         expect(compareRecords(read("self 2026-12-04T10:00:00.001Z"),
             read("all 2026-12-04T10:00:00.001Z"))).toBe(1);
         expect(compareRecords(earlier, read("self 2026-12-04T10:00:00.001Z"))).toBe(0);
+    });
+
+    it("read the kinds of the two edges, ordered by their time", () => {
+        const start = parseActivationRecord("start 2026-12-04T10:00:00.002Z");
+        const end = parseActivationRecord("end 2026-12-04T10:00:00.001Z");
+        expect([ start?.kind, end?.kind ]).toEqual([ "start", "end" ]);
+        expect(start && end && compareRecords(start, end)).toBe(1);
+        expect(parseActivationRecord("edge 2026-12-04T10:00:00.001Z")).toBeNull();
     });
 });
 

@@ -144,7 +144,8 @@ function createPort() {
             || !!notification.noteId
             || (notification.type !== "transient" && !!notification.link)),
         hasHandler: vi.fn(hasHandler),
-        setSilent: vi.fn(async () => {})
+        setSilent: vi.fn(async () => {}),
+        getHandlerNames: vi.fn(() => [ ...handlers ])
     } satisfies FrontendNotificationPort;
 }
 

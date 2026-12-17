@@ -380,6 +380,62 @@ export function ChoiceCardSection({
 
 // #endregion
 
+// #region Expandable Card Section
+
+export interface ExpandableCardSectionProps {
+    /** The name of the row, after its chevron. */
+    label: ComponentChildren;
+    className?: string;
+    /** The sections shown under the row while it is expanded. */
+    children: ComponentChildren;
+}
+
+/**
+ * A row that shows its child sections only while expanded, for options that are rarely changed. It
+ * starts collapsed. A click, Enter or Space toggles it.
+ */
+export function ExpandableCardSection({ label, className, children }: ExpandableCardSectionProps) {
+    const parentContext = useContext(CardSectionContext);
+    const nestingLevel = parentContext ? parentContext.nestingLevel + 1 : 0;
+    const style = { "--tn-card-section-nesting-level": nestingLevel || null };
+    const [ isExpanded, setIsExpanded ] = useState(false);
+    const toggle = () => setIsExpanded(!isExpanded);
+
+    return <>
+        <section
+            className={clsx(
+                "tn-card-section tn-card-highlight-on-hover tn-card-expandable", className,
+                { "tn-card-section-nested": nestingLevel > 0 }
+            )}
+            style={style}
+            role="button"
+            tabIndex={0}
+            aria-expanded={isExpanded}
+            onClick={toggle}
+            onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggle();
+                }
+            }}
+        >
+            <Icon
+                icon={isExpanded ? "bx bx-chevron-down" : "bx bx-chevron-right"}
+                className="tn-card-expandable-icon"
+            />
+            <span className="tn-card-expandable-label">{label}</span>
+        </section>
+
+        {isExpanded && (
+            <CardSectionContext.Provider value={{ nestingLevel }}>
+                {children}
+            </CardSectionContext.Provider>
+        )}
+    </>;
+}
+
+// #endregion
+
 // #region Item Creation Row
 
 interface ItemCreationRowButtonBase {

@@ -32,6 +32,8 @@ The <span class="tn-icon bx bx-detail"></span> template field below the date and
 
 To give the event a time before creating it (for example, after clicking a day in the month view), press _Add time_ and set the start and end time; the duration is shown to the right of them. To make the event all-day again, press the <span class="tn-icon bx bx-x"></span> button at the end of the row. Adding or removing a time keeps the dates, so an event can start at a time on one day and end at a time on another (for example, a night shift). Changing the start date or time moves the end by the same amount, keeping the duration. An empty end date means the event ends on the day it starts; setting the end time before the start time moves the end date to the next day.
 
+To be reminded of the event, use the <span class="tn-icon bx bx-alarm"></span> reminder row below the time, the same way as in the popup of an existing event (see [Reminders](#reminders)). The row shows the reminder that the calendar or the template gives the event, if any.
+
 After creating the event, it will show up on the calendar. To edit the content of the event (including recurrence), click on it to bring it into the popup view.
 
 > [!NOTE]
@@ -43,7 +45,7 @@ After creating the event, it will show up on the calendar. To edit the content o
     ![](3_Calendar_image.png)
 *   Left clicking the event will open a dedicated popup to quickly configure the event or edit its note content.
 *   Right click will offer more options including opening the note in a new split or window.
-*   Drag and drop an event on the calendar to move it to another day.
+*   Drag and drop an event on the calendar to move it to another day. For a repeating event, this moves only the occurrence that is dragged (see [Moving an occurrence](#moving-an-occurrence)).
 *   The length of an event can be changed by placing the mouse to the right edge of the event and dragging the mouse around.
 
 On a [read-only](../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md) calendar, events can't be dragged, resized or created, their context menu only offers the places to open them in, and the button to pin the current date is hidden. Switching between the month, week and day views still works, but the choice isn't saved.
@@ -63,6 +65,7 @@ When an event is clicked, a popup will show near the event which contains the fo
     *   A full recurrence editor, opened from the dropdown below the time, to have the same event show up weekly, monthly, etc.
 *   The <a class="reference-link" href="../Advanced%20Usage/Attributes/Promoted%20Attributes.md">Promoted Attributes</a> of the marker, if any.
 *   The note's content which can be edited directly from the panel.
+*   The reminder of the event, below the content (see [Reminders](#reminders)).
 
 To dismiss the popup:
 
@@ -97,8 +100,9 @@ In the <a class="reference-link" href="Collection%20Properties.md">Collection P
 *   Hide routine events from the month, year and list views (see [Hiding routine events](#hiding-routine-events)).
 *   Set the slot duration (the length of each time row in day/week view).
 *   Set the slot label interval (how often time labels appear on the axis in day/week view).
+*   Be reminded of the start or the end of every event, under _Remind for_ (see [Reminders](#reminders)).
 
-The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it). The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
+The same settings are also listed under _General_ in the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog (see [Event templates](#event-templates) for how to open it), except for the reminders, which are in its _Reminder defaults_ section (see [Reminders](#reminders)). The time slots are listed there whichever view the calendar is in. Its _Included notes_ section sets whether archived notes are shown and how deep the calendar looks for events (see [Limiting the depth](#limiting-the-depth)).
 
 ### Event templates
 
@@ -186,6 +190,7 @@ For each note of the calendar, the following attributes can be used:
 | `#startTime` | The time the event starts at. If this value is missing, then the event is considered a full-day event. The format is `HH:MM` (hours in 24-hour format and minutes). |
 | `#endTime` | Similar to `startTime`, it mentions the time at which the event ends (in relation with `endDate` if present, or `startDate`). |
 | `#recurrence` | This is an optional CalDAV `RRULE` string that if present, determines whether a task should repeat or not. Note that it does not include the `DTSTART` attribute, which is derived from the `#startDate` and `#startTime` directly. For examples of valid `RRULE` strings see [https://icalendar.org/rrule-tool.html](https://icalendar.org/rrule-tool.html) |
+| `#recurrenceException` | The date of an occurrence that a repeating event skips, in the `YYYY-MM-DD` format. Add one label per skipped date. See _Skipping an occurrence_ below. |
 | `#color` | Displays the event with a specified color (named such as `red`, `gray` or hex such as `#FF0000`). This will also change the color of the note in other places such as the note tree. |
 | `#calendar:color` | **❌️ Removed since v0.100.0. Use** `#color` **instead.**       <br>  <br>Similar to `#color`, but applies the color only for the event in the calendar and not for other places such as the note tree. |
 | `#iconClass` | If present, the icon of the note will be displayed to the left of the event title. |
@@ -226,6 +231,46 @@ To limit how deep the calendar looks for events, set _Maximum nesting depth_ und
 The built in calendar view also supports repeating tasks (e.g. every week, every month as well as more complex recurrency rules).
 
 Starting with v0.105.0, recurrence can be directly edited from the calendar by clicking on an event and then selecting the _Repeats_ option.
+
+Clicking one occurrence of a repeating event selects that occurrence, and the other occurrences of the series are marked with a dashed outline. The popup names the date of the clicked occurrence above the dates of the event, which are those of the whole series: changing the date, time or recurrence there changes every occurrence.
+
+### Skipping an occurrence
+
+To leave out one date of a repeating event, such as a meeting that is canceled on a holiday:
+
+1.  Click the occurrence in the calendar.
+2.  Click the <span class="tn-icon bx bx-trash"></span> button of the popup and select _Skip occurrence_.
+
+You can also right-click the occurrence and select _Skip occurrence_. The other button of the menu, _Remove series from calendar..._, removes the whole event, as the button does for an event that does not repeat.
+
+A skipped occurrence is also skipped by the [reminders](../Basic%20Concepts%20and%20Features/Notifications/Reminders.md) of the event. If its reminder is already shown, the notification is withdrawn.
+
+The skipped dates are listed under _Skipped dates_ in the _Repeats_ dropdown. To bring an occurrence back, click the <span class="tn-icon bx bx-x"></span> button of its date. A date that the event inherits, for example from a template, cannot be removed there.
+
+Each skipped date is stored as a `#recurrenceException` label, such as `#recurrenceException=2026-12-25`, so you can also add or remove them in the attributes of the note. A skipped occurrence still counts towards the number of times of a rule that ends after a number of times.
+
+### Moving an occurrence
+
+Dragging an occurrence of a repeating event to another day or time, or resizing it, moves only that occurrence. The occurrence becomes a note of its own, created as a child of the event's note, with the same title and the attributes that the event's note has for itself, such as its color and its reminder. The series then skips the original date, as _Skip occurrence_ does.
+
+The moved occurrence is an ordinary event: dragging it again moves only it, and it doesn't repeat. Its content starts empty, and later changes to the title or the attributes of the series don't reach it. To bring the occurrence back into the series, delete its note and restore the date under _Skipped dates_.
+
+Because the moved occurrence is a child of the event's note, it doesn't show when the calendar's _Maximum nesting depth_ stops at the event's level, for example `0` for an event that is a child note of the calendar.
+
+### Splitting a series
+
+To change a repeating event from one occurrence onward, for example a weekly meeting that moves to another time from March, split the series at that occurrence:
+
+1.  Click the occurrence in the calendar.
+2.  Click the <span class="tn-icon bx bx-cut"></span> _Split series here_ button of the popup.
+
+You can also right-click the occurrence and select _Split series here_.
+
+The event's note keeps the occurrences before the split: its recurrence now ends the day before. A copy of the note, placed right after it, takes the occurrence and the ones after it, repeating by the same rule. The copy has the same title, content, attachments and attributes, so you can then change its time, its recurrence or anything else without changing the earlier occurrences. For a rule that ends after a number of times, the two parts share the remaining number of times between them.
+
+The skipped dates on or after the split move to the copy. Moved occurrences stay where they are, as children of the original note.
+
+Only a series whose recurrence the _Repeats_ dropdown can show in its fields can be split, and not at its first occurrence. A reminder of the copy starts afresh: snoozing or dismissing an occurrence before the split doesn't carry over.
 
 ### Custom recurrence using a subset of RRULE
 
@@ -273,7 +318,29 @@ The day and week views always show routine events. To show them everywhere again
 
 ## Reminders
 
-To be reminded of an event, just add the `#reminder` flag to its note. To be reminded of every event of a calendar, add `#reminder(inheritable)` to the calendar note instead. The notification comes at the start of the event. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
+To be reminded of an event, click it and turn on _Remind_ in the row of the <span class="tn-icon bx bx-alarm"></span> icon, below the date and time in the popup. The notification comes at the start of the event. To be notified earlier, select a time in the list at the end of the line, from 5 minutes to 14 days before, or select _Custom_ and enter a number of minutes, hours or days in _Remind before_, on the line that appears below.
+
+To be notified about the end of the event as well, turn on _Remind at end_, below _Remind_, and select a time in its list. It is available only for an event that has an end, and its notification can't come before the start of the event.
+
+The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button after the list of _Remind_ opens a menu with the other settings. They can be changed while _Remind_ or _Remind at end_ is on:
+
+*   _Track ongoing progress_: meant for showing how far an event has run. It has no effect yet.
+*   _Request reschedule_: after you press _Dismiss_ on the notification, Trilium asks for a new date and moves the event to it. This doesn't apply to a repeating event.
+*   _Priority_: how much attention the notifications ask for: _High_, _Normal_ or _Low_.
+
+The popup writes these settings as `#reminder` labels of the event's note. Turning off both _Remind_ and _Remind at end_ removes those labels. The popup of a new event has the same row, and writes its settings when the event is created.
+
+To be reminded of every event of a calendar, turn on _Start of an event_ or _End of an event_ under _Remind for_, in the settings of the <a class="reference-link" href="Collection%20Properties.md">Collection Properties</a>. These switches add inheritable `#reminder` labels to the calendar note, so all of its events get the reminder. With only _End of an event_ on, the calendar note also gets `#reminder:notifyBeforeStart(inheritable)=off`, so no event of the calendar can turn on a notification about its start. Turning off both switches removes the `#reminder` and `#reminder:notifyBeforeEnd` labels of the calendar note. A time in `#reminder:notifyBeforeStart` stays, for the events that turn on their own reminder. A switch is disabled when a label that the calendar inherits turns its notification off, for example `#reminder=off` on a parent note.
+
+In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the _Reminder defaults_ section has the same switches, named _Remind at the start of an event_ and _Remind at the end of an event_. _Notify_ below a switch sets the time of its notifications, with the same choices as in the popup. For a custom time, select _Custom_ and enter the number and the unit after the list. The _Notify_ of the start stays while its switch is off, and then sets the time for the events that turn on their own reminder in their popup. The _Notify_ of the end shows only while its switch is on. The section also sets the other settings for all the events:
+
+*   _Notification title prefix_: the text before the title of each notification, such as _Birthday_ in _Birthday: John Smith_. It is stored in the `#notificationGroup` label.
+*   _Priority_, _Track ongoing progress_ and _Request reschedule_: the same settings as in the popup.
+*   _Snooze duration_: the duration that the _Snooze_ button suggests. _Default_ uses the _Default snooze_ from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Notifications_.
+
+These settings are written as inheritable labels of the calendar note. Turning off both switches keeps the other settings and the time of the start, so they still apply to an event that turns on its own reminder in its popup. An event that also has a time of its own is notified at both times.
+
+An event can still turn off its own notifications in its popup. However, the popup can't change a time that the calendar note sets, or a notification that has several times. Change those in the attributes of the notes. For more information, see <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>.
 
 ## Customizing the slot duration and label interval
 

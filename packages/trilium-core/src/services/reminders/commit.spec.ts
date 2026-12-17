@@ -150,6 +150,40 @@ describe("a raise", () => {
     });
 });
 
+describe("the card of a notification", () => {
+    it("has the text of its edge and the level of its priority", () => {
+        const note = createNote("2026-12-14 09:00 -> 10:00 notifyBeforeEnd=on priority=low");
+        const [ start, end ] = targetsOf(note);
+        commit(start, { nowMs: NOW });
+        commit(end, { nowMs: DUE + 3_600_000 });
+
+        const rows = cardsOf(note).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
+        expect(rows.map(({ attentionLevel }) => attentionLevel)).toEqual([ "low", "low" ]);
+        const [ startText, endText ] = rows.map(({ content }) => parseContent(content)?.description);
+        expect(startText).toMatch(/^Starts at Dec 14, 2026, 09:00\sAM\.$/u);
+        expect(endText).toMatch(/^Ends at Dec 14, 2026, 10:00\sAM\.$/u);
+    });
+
+    it("keeps the level of a waiting card, and gives the return of a snooze the new one", () => {
+        const note = createNote("2026-12-14 09:00 -> 12:00 priority=low");
+        commit(targetOf(note), { nowMs: NOW });
+        getContext().init(() => {
+            const label = note.getOwnedLabels("reminder")[0];
+            label.value = "2026-12-14 09:00 -> 12:00 priority=high";
+            label.save();
+        });
+        const target = targetOf(note);
+        expect(commit(target, { nowMs: NOW + 1000 }).decision.writes).toEqual([]);
+        expect(cardsOf(note).map(({ attentionLevel }) => attentionLevel)).toEqual([ "low" ]);
+
+        snooze(note, target.key, NOW + 2000);
+        commit(target, { nowMs: NOW + 3000 });
+        commit(target, { nowMs: DUE + 3 * 3_600_000 });
+        const returned = cardsOf(note).find(({ tag }) => parseReminderTag(tag ?? "")?.form === "return");
+        expect(returned?.attentionLevel).toBe("high");
+    });
+});
+
 describe("a card of a protected note", () => {
     afterEach(() => {
         protectedSessionService.resetDataKey();
@@ -290,7 +324,8 @@ describe("the facts that a commit reads", () => {
         const target = targetOf(note);
         commit(target, { nowMs: NOW });
         const [ card ] = cardsOf(note);
-        expect(card.content).toContain("10:30");
+        expect(parseContent(card.content)?.description)
+            .toMatch(/^Scheduled for Dec 14, 2026, 09:00\sAM\.$/u);
 
         // An older generation that sync brought, and one without a tag, change nothing.
         getContext().init(() => getSql().transactional(() => {
@@ -406,12 +441,16 @@ function createNote(reminder: string): BNote {
 }
 
 function targetOf(note: BNote): CommitTarget {
-    const [ definition ] = readNoteReminders(note.noteId,
-        { zone: ZONE, allDayTime: "09:00" }).reminders;
-    return {
-        noteId: note.noteId, id: definition.notificationId, key: definition.key, definition,
-        wasFound: true, removedBy: null
-    };
+    return targetsOf(note)[0];
+}
+
+/** The targets of every reminder of a note, in the order of its definitions. */
+function targetsOf(note: BNote): CommitTarget[] {
+    return readNoteReminders(note.noteId, { zone: ZONE, allDayTime: "09:00" }).reminders
+        .map((definition) => ({
+            noteId: note.noteId, id: definition.notificationId, key: definition.key, definition,
+            wasFound: true, removedBy: null
+        }));
 }
 
 interface EnvOverrides {

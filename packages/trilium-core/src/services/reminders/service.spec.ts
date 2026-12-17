@@ -1,4 +1,6 @@
 import {
+    type AlertPresentation,
+    type NotificationAlert,
     REMINDER_PRODUCER_NAME,
     type WebSocketMessage
 } from "@triliumnext/commons";
@@ -16,6 +18,9 @@ import { getReminderGenerations } from "../../test/reminder_cards.js";
 import cloning from "../cloning.js";
 import { getContext } from "../context.js";
 import { getLog } from "../log.js";
+import {
+    BackendNotificationHost, type BackendNotificationPort
+} from "../notifications/core_channels.js";
 import {
     formatUtcDateTime,
     getNotificationId,
@@ -70,7 +75,8 @@ let hasSyncServer: boolean;
 let isCategoryOff: boolean;
 
 beforeEach(() => {
-    vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+    // `runSlice()` times slices by `performance.now()`; a real one splits them by machine speed.
+    vi.useFakeTimers({ now: NOW, toFake: [ "Date", "setTimeout", "clearTimeout", "performance" ] });
     getContext().init(() => getSql().transactional(() => {
         // The reminders of the tests before.
         deleteReminderNotes();
@@ -120,7 +126,7 @@ describe("a reminder that comes due", () => {
         moveTo(DUE);
         const [ card ] = cardsOf(note);
         expect(card).toMatchObject({ raisedAt: formatUtcDateTime(DUE), type: "persistent",
-            attentionLevel: "high", category: "reminder", noteId: note.noteId });
+            attentionLevel: "medium", category: "reminder", noteId: note.noteId });
         expect(parseReminderTag(card.tag ?? "")?.form).toBe("due");
         expect(service.isHeld(card)).toBe(false);
         vi.advanceTimersByTime(0);
@@ -162,6 +168,60 @@ describe("a reminder that comes due", () => {
         getContext().init(() => service.onSyncConverged());
         settle();
         expect(cardsOf(overdue)).toHaveLength(1);
+    });
+});
+
+describe("the message of a changed status", () => {
+    it("names the notes whose cards a read wrote, and whose reminders came due", () => {
+        const dueNow = createNote("Now", "2026-12-14 08:00");
+        const later = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        expect(statusChanges()).toEqual([ [ dueNow.noteId ] ]);
+
+        moveTo(DUE);
+        expect(cardsOf(later)).toHaveLength(1);
+        expect(statusChanges()).toEqual([ [ dueNow.noteId ], [ later.noteId ] ]);
+    });
+
+    it("names a note whose snooze ended, and none at the read after the answer", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        moveTo(DUE);
+        const [ card ] = cardsOf(note);
+        getContext().init(() => getSql().transactional(() => snoozeCard(
+            toCardRef(card.id, card.raisedAt), { duration: "10m" },
+            { nowMs: DUE, source: "user", notifications: notificationService })));
+        sent.length = 0;
+        settle();
+        expect(statusChanges()).toEqual([]);
+
+        moveTo(DUE + 10 * MINUTE);
+        expect(statusChanges()).toEqual([ [ note.noteId ] ]);
+    });
+
+    it("names a note whose reminder came due while the category is off, which raises nothing",
+        () => {
+            isCategoryOff = true;
+            const note = createNote("Dentist", "2026-12-14 09:00");
+            start();
+            moveTo(DUE);
+            expect(cardsOf(note)).toEqual([]);
+            expect(statusChanges()).toEqual([ [ note.noteId ] ]);
+        });
+
+    it("names the notes that came due at the horizon, which the limit dropped", () => {
+        isCategoryOff = true;
+        const tied = [ 0, 1, 2 ].map((index) => createNote(`Tied ${index}`, "2026-12-14 09:00"));
+        restart(2);
+        expect(service.getCandidateCount()).toBe(0);
+
+        moveTo(DUE - REFILL_LEAD_MS);
+        expect(statusChanges()).toEqual([]);
+        moveTo(DUE);
+        expect(statusChanges().map((noteIds) => [ ...noteIds ].sort()))
+            .toEqual([ tied.map(({ noteId }) => noteId).sort() ]);
+        moveTo(DUE + CHECK_INTERVAL_MS);
+        expect(statusChanges()).toHaveLength(1);
     });
 });
 
@@ -220,7 +280,7 @@ describe("an answer", () => {
             moveTo(NOW + 10 * MINUTE);
             const [ back ] = cardsOf(note);
             expect(back).toMatchObject({ raisedAt: formatUtcDateTime(NOW + 10 * MINUTE),
-                type: "persistent", attentionLevel: "high" });
+                type: "persistent", attentionLevel: "medium" });
             expect(parseReminderTag(back.tag ?? "")).toMatchObject({ form: "return", atMs: NOW });
             expect(service.isHeld(back)).toBe(false);
         });
@@ -974,6 +1034,48 @@ describe("the summary alert", () => {
         getContext().init(() => service.requestSummary());
         expect(summaries().map(({ count }) => count)).toEqual([ 1 ]);
     });
+
+    it("is offered to a core channel of the backend without a client, and recorded once shown",
+        () => {
+            clients = 0;
+            const device = presentAlerts({});
+            const first = createNote("First", "2026-12-14 07:00");
+            start();
+            // Nothing claims it, and no client is connected: nothing is sent or recorded.
+            expect(device.offered)
+                .toEqual([ expect.objectContaining({ kind: "summary", count: 1 }) ]);
+            expect(summaries()).toEqual([]);
+
+            device.claim = { isShown: true };
+            getContext().init(() => service.requestSummary());
+            const [ summary ] = summaries();
+            expect(summary)
+                .toMatchObject({ count: 1, claimed: { isShown: true, isSounded: false } });
+            expect(announced.size).toBe(0);
+            expect(device.port.confirmAlert(summary.id)).toBe(true);
+            expect(announced).toEqual(new Set(cardsOf(first).map(({ notificationId }) =>
+                notificationId)));
+        });
+
+    it("leaves out a card while a core channel of the backend shows its alert, and counts it "
+        + "once the channel gives it back", () => {
+        const note = createNote("Dentist", "2026-12-14 09:00");
+        start();
+        const device = presentAlerts({ isShown: true });
+        moveTo(DUE);
+        vi.advanceTimersByTime(0);
+        const [ card ] = cardsOf(note);
+        expect(service.isAnnounced(card)).toBe(true);
+        getContext().init(() => service.requestSummary());
+        expect(summaries()).toEqual([]);
+
+        expect(device.port.releaseAlert(card.notificationId)).toBe(true);
+        expect(service.isAnnounced(card)).toBe(false);
+        device.claim = {};
+        getContext().init(() => service.requestSummary());
+        expect(summaries().map(({ count }) => count)).toEqual([ 1 ]);
+        expect(announced).toEqual(new Set([ card.notificationId ]));
+    });
 });
 
 describe("the options", () => {
@@ -1429,5 +1531,40 @@ function alerts() {
 
 function summaries() {
     return sent.flatMap((message) => message.type === "reminder-summary" ? [ message ] : []);
+}
+
+/** The notes of each message of a changed status, in their order. */
+function statusChanges() {
+    return sent.flatMap((message) =>
+        message.type === "reminder-status-changed" ? [ message.noteIds ] : []);
+}
+
+/**
+ * Registers a core channel of the backend that claims `claim` of each alert, and gives the alerts
+ * that it was offered. The test can change `claim`.
+ */
+function presentAlerts(claim: AlertPresentation) {
+    const host = new BackendNotificationHost({
+        getService: () => notificationService,
+        isSilent: () => false,
+        isSoundOn: () => true,
+        getEtapiTokenName: () => null,
+        subscribeToEntityEvents: () => {}
+    });
+    const ports: BackendNotificationPort[] = [];
+    const offered: NotificationAlert[] = [];
+    host.register({
+        id: "spec:device", actor: "user", text: "public", alertRank: 100,
+        connect: (port) => {
+            ports.push(port);
+        },
+        presentAlert: (alert, offer) => {
+            offered.push(alert);
+            offer.claim(device.claim);
+        }
+    });
+    notificationService.setAlertHost(host);
+    const device = { claim, offered, port: ports[0] };
+    return device;
 }
 

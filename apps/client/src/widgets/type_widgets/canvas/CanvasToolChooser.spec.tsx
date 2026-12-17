@@ -118,7 +118,7 @@ describe("CanvasToolChooser", () => {
         ]);
         // As in a handwriting note, + opens a menu and shares a group with the menu of the canvas.
         const insert = button("bx-plus");
-        expect(insert.querySelector(".tn-overlay-menu-arrow")).not.toBeNull();
+        expect(insert.querySelector(".tn-dropdown-arrow")).not.toBeNull();
         expect(insert.closest(".tn-overlay-control-group")?.querySelector(
             "button[aria-label=\"common.more_actions\"]"
         )).not.toBeNull();

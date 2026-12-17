@@ -45,7 +45,7 @@ function Toast({
             }}
         />
     );
-    const toastIcon = <Icon icon={icon.startsWith("bx ") ? icon : `bx bx-${icon}`} />;
+    const toastIcon = <Icon icon={icon.includes(" ") ? icon : `bx bx-${icon}`} />;
 
     function runClick(e: Event) {
         if (!onClick || (e.target as Element | null)?.closest("button, a")) return;

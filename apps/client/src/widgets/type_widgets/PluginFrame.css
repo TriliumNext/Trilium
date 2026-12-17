@@ -1,3 +1,7 @@
+.plugin-note-frame {
+    height: 100%;
+}
+
 .plugin-frame {
     display: block;
     width: 100%;
@@ -7,6 +11,10 @@
     &[hidden] {
         display: none;
     }
+}
+
+.plugin-note-frame.loading > .plugin-frame {
+    visibility: hidden;
 }
 
 .plugin-frame-stage {

@@ -881,6 +881,7 @@
     "start_time": "The time an event starts at, as <code>HH:MM</code> in 24-hour form. Without it the event lasts the whole day.",
     "end_time": "The time an event ends at, read against <code>#endDate</code> where there is one and <code>#startDate</code> otherwise.",
     "recurrence": "A CalDAV <code>RRULE</code> string making the event repeat. The start is taken from <code>#startDate</code> and <code>#startTime</code>, so the rule leaves <code>DTSTART</code> out.",
+    "recurrence_exception": "The date of an occurrence that a repeating event skips, e.g. <code>2026-12-25</code>. Add one label per skipped date. Reminders skip the date too.",
     "geolocation": "The latitude and longitude the note is placed at on a geo map.",
     "geo_shape": "A shape the note is drawn as on a geo map: the kind of shape, then the latitude and longitude of each point, e.g. <code>line:48.85,2.29 48.86,2.35</code> — or a circle as its center and reach in meters, <code>circle:48.85,2.29 500</code>.",
     "map_position": "The position of the note on an image map, as <code>x,y</code> in the map's coordinates: the pixels of the image, unless <code>map:imageBounds</code> names others.",
@@ -923,7 +924,9 @@
     "secret": "Names a secret that this backend script uses through <code>api.secrets</code>. You set its value in the <i>Secrets of scripts</i> card of the <i>Advanced</i> options.",
     "config_widget": "A frontend note whose component shows the settings of this notification channel. The dialog that enables the channel runs it only when you ask, after you review the channel.",
     "reminder": "Notifies you at a date. Left empty, it uses the note's <code>#startDate</code> and <code>#startTime</code>, and made inheritable on a calendar, it does so for every entry. <code>off</code> turns off a reminder that the note inherits. Any other value is a reminder of its own, such as <code>2026-12-16 09:00 | Call the dentist</code>.",
-    "reminder_notify_in_advance": "How early the reminder comes, such as <code>1d</code> for a day before, or <code>1h30m</code>. Each label of this name adds a reminder.",
+    "reminder_notify_before_start": "When the notification about the start comes: <code>on</code> for the start itself, a time before it such as <code>1d</code> or <code>1h30m</code>, or <code>off</code> for none. Each label of this name adds a notification.",
+    "reminder_notify_before_end": "Adds a notification about the end of the event: <code>on</code> for the end itself, or a time before it such as <code>10m</code>. <code>off</code> disables one that the note inherits.",
+    "reminder_priority": "How much attention the reminder asks for: <code>low</code>, <code>medium</code> or <code>high</code>. Without it, the priority is <code>medium</code>.",
     "reminder_snooze": "The delay that Snooze offers first, such as <code>10m</code>. Without it, Snooze offers the delay set in the Notifications options.",
     "reminder_ask_for_reschedule": "Asks for a new date when you dismiss the reminder. It does nothing for a reminder that repeats, and <code>false</code> turns off one that the note inherits.",
     "reminder_track_ongoing_progress": "Meant for showing how far an event has run. It has no effect yet.",
@@ -1185,6 +1188,11 @@
       "add_time": "Add time",
       "remove_time": "Remove time"
     },
+    "occurrence": {
+      "title": "Occurrence",
+      "date": "Occurrence on {{date}}",
+      "series_hint": "Changes to the date, time and recurrence apply to every occurrence."
+    },
     "recurrence": {
       "repeats": "Repeats",
       "frequency": "Frequency",
@@ -1195,6 +1203,8 @@
       "monthly": "Monthly",
       "yearly": "Yearly",
       "custom": "Custom",
+      "skipped_dates": "Skipped dates",
+      "restore_occurrence": "Restore this occurrence",
       "repeat_every": "Repeat every",
       "unit_days": "days",
       "unit_weeks": "weeks",
@@ -1209,7 +1219,48 @@
       "custom_rule": "Rule",
       "custom_hint": "An iCalendar recurrence rule (RRULE) that says more than the fields above can. Clearing it stops the repetition.",
       "count_years": "Show the number of years in the title",
-      "count_years_locked": "This event already has a title template, set on the note or inherited by it. Change it in the note's attributes."
+      "count_years_locked": "This event already has a title template, set on the note or inherited by it. Change it in the note's attributes.",
+      "every_days_one": "Every {{count}} day",
+      "every_days_other": "Every {{count}} days",
+      "every_weeks_one": "Every {{count}} week",
+      "every_weeks_other": "Every {{count}} weeks",
+      "every_months_one": "Every {{count}} month",
+      "every_months_other": "Every {{count}} months",
+      "every_years_one": "Every {{count}} year",
+      "every_years_other": "Every {{count}} years"
+    },
+    "reminders": {
+      "title": "Reminder",
+      "remind": "Remind",
+      "remind_at_end": "Remind at end",
+      "more_options": "More options",
+      "no_end_hint": "This event has no end. Set an end date or an end time first.",
+      "off_elsewhere_hint": "This reminder is turned off by a label that the event inherits, for example from its calendar.",
+      "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
+      "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
+    },
+    "select_month": "Select a month",
+    "select_year": "Select a year",
+    "years_previous": "Earlier years",
+    "years_next": "Later years",
+    "months_short": {
+      "january": "Jan",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Apr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Aug",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dec"
+    },
+    "time_picker": {
+      "hour": "Hour",
+      "minute": "Minute",
+      "period": "AM or PM"
     }
   },
   "close_pane_button": {
@@ -1257,8 +1308,6 @@
     "logout": "Log out",
     "show-cheatsheet": "Keyboard shortcuts",
     "toggle-zen-mode": "Zen mode",
-    "new-version-available": "New update available",
-    "download-update": "Get version {{latestVersion}}",
     "search_notes": "Search notes",
     "theme": "Theme"
   },
@@ -1336,9 +1385,6 @@
   "protected_session_status": {
     "active": "Protected session is active. Click to leave protected session.",
     "inactive": "Click to enter protected session"
-  },
-  "update_available": {
-    "update_available": "Update available"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "This launcher has no target note configured, so there's nothing to open. Set its \"target\" relation to point it at a note."
@@ -2199,11 +2245,6 @@
     "erase_now_button": "Erase now",
     "unused_attachments_erased": "Unused attachments have been erased."
   },
-  "network_connections": {
-    "network_connections_title": "Network",
-    "check_for_updates": "Check for updates automatically",
-    "check_for_updates_description": "Checks for new versions on GitHub and shows a notification in the global menu when available."
-  },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Deleted Notes",
     "description": "Deleted notes are first only marked as deleted and can be recovered from Recent Notes. After a period of time, they are permanently erased.",
@@ -2898,12 +2939,16 @@
     "reminder_minutes_one": "{{count}} minute",
     "reminder_minutes_other": "{{count}} minutes",
     "reminder_two_parts": "{{first}} and {{second}}",
-    "reminder_before": "{{duration}} before",
+    "reminder_before": "{{duration}} before the start",
     "reminder_at_start": "At the start",
+    "reminder_at_end": "At the end",
+    "reminder_before_end": "{{duration}} before the end",
+    "reminder_priority_low": "Low priority",
+    "reminder_priority_high": "High priority",
     "reminder_follows_event": "Moves with the event",
     "reminder_also_turns_on": "Also turns on: {{reminders}}",
     "reminder_notifies": "Notifies {{time}}",
-    "reminder_notifies_calculated": "Calculated from the date and the advance notice. If the clock changes in between, the notification can come an hour earlier or later.",
+    "reminder_notifies_calculated": "Calculated from the date of the event and the time before it. If the clock changes in between, the notification can come an hour earlier or later.",
     "reminder_snoozed_until": "Snoozed until {{time}}",
     "reminder_new_date": "New date: {{date}}",
     "reminder_outlook_waiting": "Its notification is already waiting.",
@@ -3039,7 +3084,10 @@
     "back-to-tree": "Note tree",
     "display-density": "Display density",
     "display-density-relaxed": "Relaxed",
-    "display-density-dense": "Dense"
+    "display-density-dense": "Dense",
+    "reminder-indicator-tooltip": "Reminder set to {{time}}.",
+    "reminder-indicator-tooltip-snoozed": "Reminder set to {{time}}. Snoozed until {{until}}.",
+    "reminder-indicator-tooltip-dismissed": "Reminder set to {{time}}. Dismissed."
   },
   "mobile_note_navigator": {
     "back": "Go up one level",
@@ -3876,7 +3924,11 @@
     "presentation-theme": "Theme",
     "max-nesting-depth-description": "How many levels below the collection's children are shown: 0 shows only the children, 1 also shows their children, and so on. Leave it empty to show every level.",
     "hide-routine-events": "Hide routine events",
-    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them."
+    "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
+    "remind-for": "Remind for",
+    "remind-for-start": "Start of an event",
+    "remind-for-end": "End of an event",
+    "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
   },
   "table_context_menu": {
     "delete_row": "Delete row...",
@@ -4082,6 +4134,9 @@
     "delete_note": "Delete note...",
     "event_color": "Event color",
     "remove_from_calendar": "Remove from calendar",
+    "skip_occurrence": "Skip occurrence",
+    "split_series": "Split series here",
+    "remove_series_from_calendar": "Remove series from calendar...",
     "remove_from_calendar_confirmation": "Are you sure you want to remove the event \"{{title}}\" from the calendar?",
     "new_event": "New event",
     "draft_title_placeholder": "Add a title",
@@ -4726,7 +4781,9 @@
       "note_moved_from": "<Note/> from <From/> to <To/>",
       "note_moved": "<Note/> to <To/>",
       "attachment_in_note": "<Title/> in <Note/>",
-      "search_in_subtree": "<Query/> in <Subtree/>"
+      "search_in_subtree": "<Query/> in <Subtree/>",
+      "read_note_data": "Read structured note data",
+      "edit_note_data": "Edit structured note data"
     },
     "search_providers": "Search Providers",
     "no_search_providers_configured": "No search providers configured yet.",
@@ -5654,7 +5711,26 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "next-week": "Next week",
-    "clear": "Clear"
+    "clear": "Clear",
+    "done": "Done",
+    "no_date_available": "No date is available."
+  },
+  "date_input": {
+    "open_calendar": "Open calendar",
+    "choose_date": "Choose a date",
+    "invalid": "Not a valid date. Example: {{example}}",
+    "time_required": "Add a time. Example: {{example}}",
+    "four_digit_year": "Use four digits for the year. Example: {{example}}",
+    "date_required": "Enter a date.",
+    "before_min": "Use a date on or after {{date}}.",
+    "after_max": "Use a date on or before {{date}}.",
+    "format_description": "Format: {{format}}. Example: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
   },
   "canvas": {
     "thin_stroke": "Thin pen stroke",
@@ -5782,8 +5858,7 @@
     "category-title": {
       "general": "Notification",
       "reminder": "Reminder",
-      "security": "Security notice",
-      "softwareUpdate": "Software update"
+      "security": "Security notice"
     },
     "copy-message": "Copy notification message",
     "remove": "Remove",
@@ -5799,7 +5874,7 @@
   "notification_settings": {
     "alerts_title": "Alerts",
     "sound": "Sound alerts",
-    "sound_description": "Plays a sound with the toast of a notification, on every device. To silence one device, turn on Silent in the notification panel.",
+    "sound_description": "Plays a sound with the alert of a notification, on every device. To silence one device, turn on Silent in the notification panel.",
     "custom_sound": "Custom sound",
     "custom_sound_description": "An MP3, OGG or WAV file of up to {{size}} that plays instead of the default sound.",
     "browse": "Browse...",
@@ -5829,7 +5904,19 @@
     "reminder_all_day_time_invalid": "Enter a time.",
     "reminder_default_snooze": "Default snooze",
     "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
-    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d."
+    "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",
+    "system_notifications": "System notifications",
+    "system_notifications_description": "Shows alerts as system notifications, also while Trilium is in the tray. Notifications about protected notes show only their public text.",
+    "test_system_notification": "Show a test notification",
+    "system_notifications_unavailable_platform": "System notifications aren't available on macOS.",
+    "system_notifications_unavailable_portable": "The portable version can't show system notifications.",
+    "system_notifications_unavailable_not-installed": "Only the installed version of Trilium can show system notifications.",
+    "system_notifications_unavailable_flatpak": "The Flatpak version can't show system notifications.",
+    "system_notifications_unavailable_unsupported": "This system can't show notifications.",
+    "system_notifications_failure_refused": "The system refused the last notification, so alerts show in Trilium for a while. Check that notifications are on for Trilium in the system settings.",
+    "system_notifications_failure_no-answer": "The system didn't respond to the last notification, so alerts show in Trilium for a while.",
+    "system_notifications_failure_error": "The last notification couldn't be shown, so alerts show in Trilium for a while.",
+    "software_updates_description": "Checks GitHub for a new version of Trilium every few hours."
   },
   "notification_channels": {
     "title": "Channels",
@@ -6282,9 +6369,87 @@
     "read_only": "The database is read-only, so the reminder cannot be answered.",
     "not_ready": "Trilium is not ready yet. Try again in a moment.",
     "answer_failed": "The reminder could not be answered.",
-    "date_unwritable": "This reminder can't be moved to this date. Enter another one."
+    "date_unwritable": "This reminder can't be moved to this date. Enter another one.",
+    "start_lead_time": "Time of the reminder",
+    "end_lead_time": "Time of the reminder at the end",
+    "at_start": "At start time",
+    "at_end": "At end time",
+    "minutes_before_one": "{{count}} min before",
+    "minutes_before_other": "{{count}} min before",
+    "hours_before_one": "{{count}} hour before",
+    "hours_before_other": "{{count}} hours before",
+    "days_before_one": "{{count}} day before",
+    "days_before_other": "{{count}} days before",
+    "custom": "Custom",
+    "several": "Several times",
+    "remind_before": "Remind before",
+    "custom_unit": "Unit",
+    "unit_minutes": "min",
+    "unit_hours": "hours",
+    "unit_days": "days",
+    "priority_high": "High",
+    "priority_medium": "Normal",
+    "priority_low": "Low",
+    "track_progress": "Track ongoing progress",
+    "request_reschedule": "Request reschedule",
+    "priority": "Priority",
+    "off": "Off"
   },
   "always_light_switch": {
     "title": "Always light"
+  },
+  "reminder_default_options": {
+    "title": "Reminder defaults",
+    "title_prefix": "Notification title prefix",
+    "remind_at_start": "Remind at the start of an event",
+    "remind_at_end": "Remind at the end of an event",
+    "notify": "Notify",
+    "snooze": "Snooze duration",
+    "snooze_default": "Default",
+    "snooze_for": "Snooze for",
+    "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
+    "inherited_hint": "This time is set by a label that the collection inherits.",
+    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
+  },
+  "reminder_dialog": {
+    "set_reminder": "Set reminder...",
+    "title": "Reminders",
+    "new_title": "New reminder",
+    "edit_title": "Edit reminder",
+    "back": "Back",
+    "add": "Add reminder",
+    "add_another": "Add another reminder",
+    "edit": "Edit",
+    "delete": "Delete",
+    "ok": "OK",
+    "description": "Reminder description (optional)",
+    "notify": "Notify",
+    "notify_at_end": "Notify at the end",
+    "more_options": "More options",
+    "next": "Next: {{time}}",
+    "expired": "Expired",
+    "dismissed": "Dismissed",
+    "snoozed": "Snoozed",
+    "snoozed_until": "Snoozed until {{time}}",
+    "invalid": "Not valid",
+    "invalid_hint": "This reminder can't be read. Change its #reminder label in the attributes of the note, or delete it.",
+    "notifications_off": "Both notifications are off.",
+    "longhand_notice": "Changing the date and time will also move the calendar event to the new date.",
+    "no_end_hint": "Set an end date or an end time first.",
+    "no_start_time_hint": "Set a start time first.",
+    "invalid_date": "Enter a valid date.",
+    "invalid_time": "Enter a valid time.",
+    "end_before_start": "The end comes before the start.",
+    "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
+    "too_long": "This reminder is too long. Shorten its description.",
+    "date_range": "{{start}} → {{end}}"
+  },
+  "time_input": {
+    "open_picker": "Open time picker",
+    "choose_time": "Choose a time",
+    "invalid": "Not a valid time. Example: {{example}}",
+    "time_required": "Enter a time.",
+    "before_min": "Use a time at or after {{time}}.",
+    "after_max": "Use a time at or before {{time}}."
   }
 }

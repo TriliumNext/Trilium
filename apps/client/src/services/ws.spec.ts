@@ -112,6 +112,10 @@ describe("dispatchMessage", () => {
         await ws.dispatchMessage({ type: "api-log-messages", noteId: "n1", messages: ["a"] } as any);
         expect(appCtx.triggerEvent).toHaveBeenCalledWith("apiLogMessages", { noteId: "n1", messages: ["a"] });
 
+        await ws.dispatchMessage({ type: "reminder-status-changed", noteIds: [ "n1", "n2" ] });
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledWith("reminderStatusChanged", { noteIds: [ "n1", "n2" ] });
+
         await ws.dispatchMessage({ type: "toast", message: "hi", timeout: 5 } as any);
         expect(toast.showMessage).toHaveBeenCalledWith("hi", 5);
 
@@ -566,7 +570,8 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
     });
 
-    it("tells the reconnect listeners when a connection is admitted after another", async () => {
+    it("tells the reconnect listeners and the reminder icons when a connection is admitted after "
+        + "another", async () => {
         const ws = await loadWsFresh();
         const listener = vi.fn();
         ws.subscribeToReconnect(listener);
@@ -583,9 +588,12 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
         // The backend sends nothing before it admits a connection.
         expect(listener).not.toHaveBeenCalled();
+        expect(appCtx.triggerEvent).not.toHaveBeenCalled();
         lastSocket.onmessage?.(ping);
         lastSocket.onmessage?.(ping);
         expect(listener).toHaveBeenCalledOnce();
+        expect(appCtx.triggerEvent)
+            .toHaveBeenCalledExactlyOnceWith("reminderStatusChanged", { noteIds: null });
     });
 
     it("sends the page's CSRF token as the first message of a connection", async () => {

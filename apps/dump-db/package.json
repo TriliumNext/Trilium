@@ -8,7 +8,7 @@
     "mime-types": "3.0.2",
     "sanitize-filename": "1.6.5",
     "tsx": "4.23.15",
-    "yargs": "18.2.0"
+    "yargs": "18.2.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",

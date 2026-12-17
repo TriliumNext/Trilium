@@ -148,6 +148,8 @@ export async function dispatchMessage(message: WebSocketMessage) {
         toastService.showError(t("ws.consistency-checks-failed"), 50 * 60000);
     } else if (messageType === "api-log-messages") {
         appContext.triggerEvent("apiLogMessages", { noteId: msg.noteId, messages: msg.messages });
+    } else if (messageType === "reminder-status-changed") {
+        appContext.triggerEvent("reminderStatusChanged", { noteIds: msg.noteIds });
     } else if (messageType === "toast") {
         toastService.showMessage(msg.message, msg.timeout);
     } else if (messageType === "unhandled-error") {
@@ -255,6 +257,8 @@ async function handleWebSocketMessage(event: MessageEvent<string>) {
             for (const listener of reconnectListeners) {
                 listener();
             }
+            // The `reminder-status-changed` messages sent meanwhile are lost.
+            appContext.triggerEvent("reminderStatusChanged", { noteIds: null });
         }
         wasConnectionAdmitted = true;
     }

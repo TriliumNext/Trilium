@@ -164,7 +164,8 @@ describe("etapi/the labels of reminders", () => {
         const getPermissions = vi.spyOn(etapiTokenService, "getPermissions")
             .mockReturnValue(new Set([ "notifications:read" ]));
 
-        for (const name of [ "reminder", "child:notificationGroup", "reminder:snooze" ]) {
+        for (const name of [ "reminder", "child:notificationGroup", "reminder:snooze",
+            "reminder:notifyBeforeStart", "reminder:notifyBeforeEnd", "reminder:priority" ]) {
             const refused = await post({ noteId, type: "label", name, value: "1d" }).expect(403);
             expect(refused.body).toMatchObject({ code: "PERMISSION_DENIED" });
         }

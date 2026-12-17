@@ -337,6 +337,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "startTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "endTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "recurrence", valueType: "text", hasUserValue: true },
+    // One label per skipped occurrence of the recurrence, by its date.
+    { type: "label", name: "recurrenceException", valueType: "date", hasUserValue: true },
     { type: "label", name: "geolocation", valueType: "text", hasUserValue: true },
     // A shape drawn onto a geo map: a kind, a colon, then a `lat,lng` per vertex (see the
     // client's geomap/shapes.ts).
@@ -368,9 +370,14 @@ const BUILTIN_ATTRIBUTES = [
     ] },
     { type: "label", name: "slide:background", valueType: "text", hasUserValue: true },
 
-    // Reminders. Writing one of the first seven raises notifications, so they are guarded as code.
+    // Reminders. Writing one of the first ten raises notifications, so they are guarded as code.
     { type: "label", name: "reminder", valueType: "text", isDangerous: true, hasUserValue: true },
+    { type: "label", name: "reminder:notifyBeforeStart", valueType: "text", isDangerous: true },
+    // The old name of `reminder:notifyBeforeStart`, read until the release.
     { type: "label", name: "reminder:notifyInAdvance", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:notifyBeforeEnd", valueType: "text", isDangerous: true },
+    { type: "label", name: "reminder:priority", valueType: "select", isDangerous: true,
+        selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "reminder:snooze", valueType: "text", isDangerous: true },
     { type: "label", name: "reminder:askForReschedule", valueType: "boolean", isDangerous: true },
     { type: "label", name: "reminder:trackOngoingProgress", valueType: "boolean",
@@ -491,7 +498,8 @@ export type FilterLabelsByType<U> = LabelsWithValueType<U>["name"] | DisabledFor
 
 /** The labels that define a reminder. Whoever can write one can raise a notification. */
 export const REMINDER_GRANT_LABELS = [
-    "reminder", "reminder:notifyInAdvance", "reminder:snooze", "reminder:askForReschedule",
+    "reminder", "reminder:notifyBeforeStart", "reminder:notifyInAdvance",
+    "reminder:notifyBeforeEnd", "reminder:priority", "reminder:snooze", "reminder:askForReschedule",
     "reminder:trackOngoingProgress", "reminder:description", "notificationGroup"
 ] as const satisfies readonly LabelNames[];
 

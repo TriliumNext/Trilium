@@ -3,7 +3,9 @@ import type {
     ReminderApiErrorBody,
     ReminderDismissResponse,
     ReminderErrorBody,
-    ReminderInfo
+    ReminderInfo,
+    ReminderNoteAnswer,
+    ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -242,6 +244,10 @@ describe("the routes of the methods of scripts", () => {
             [ "create", { noteId: note.noteId, reminder: { startDate: "2026-12-32" } }, 400,
                 "invalid-date" ],
             [ "create", { noteId: note.noteId }, 400, "invalid-input" ],
+            [ "create", { noteId: note.noteId, reminder: { startDate: "2026-12-20",
+                notifyBeforeEndMinutes: 0 } }, 400, "no-end" ],
+            [ "create", { noteId: note.noteId, reminder: { startDate: "2026-12-20",
+                notifyBeforeStartMinutes: false } }, 400, "no-notification" ],
             [ "create", undefined, 400, "invalid-input" ],
             [ "create", { noteId: "unknownNote1", reminder: { startDate: "2026-12-20" } }, 404,
                 "note-not-found" ],
@@ -317,6 +323,55 @@ describe("the routes of the methods of scripts", () => {
         vi.restoreAllMocks();
         expect(becca.getNoteOrThrow(note.noteId).getOwnedLabelValues("reminder"))
             .toEqual([ "2026-12-20" ]);
+    });
+});
+
+describe("the route of the statuses", () => {
+    it("answers the status of each note with its times in UTC, and refuses another body",
+        async () => {
+            const ahead = createNote("2026-12-20 10:00");
+            const waiting = createNote("2026-12-14 09:00");
+            raise(waiting);
+            const snoozed = createNote("2026-12-14 09:00 | Call");
+            await api.post("/api/reminders/snooze",
+                { body: { ...refOf(raise(snoozed)), duration: "15m" } });
+            const off = createNote("off");
+            const noteIds = [ ahead, waiting, snoozed, off ].map(({ noteId }) => noteId);
+
+            const response = await api.post<ReminderStatuses>("/api/reminders/status",
+                { body: { noteIds: [ ...noteIds, "unknownNote1" ] } });
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                [ahead.noteId]: { status: "scheduled", time: "2026-12-20 08:00:00.000Z" },
+                [waiting.noteId]: { status: "due", time: "2026-12-14 07:00:00.000Z" },
+                [snoozed.noteId]: { status: "snoozed", time: "2026-12-14 07:00:00.000Z",
+                    until: "2026-12-14 07:35:00.000Z" }
+            });
+
+            for (const body of [ undefined, { noteIds: ahead.noteId }, { noteIds: [ 1 ] } ]) {
+                expect(await api.post("/api/reminders/status", { body }), JSON.stringify(body))
+                    .toMatchObject({ status: 400, body: { code: "invalid-input" } });
+            }
+            vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            expect(await api.post("/api/reminders/status", { body: { noteIds: [] } }))
+                .toMatchObject({ status: 409, body: { code: "not-initialized" } });
+        });
+});
+
+describe("the route of a note's answers", () => {
+    it("answers a snooze with its label, and refuses before the database opens", async () => {
+        const note = createNote("2026-12-14 09:00 | Call");
+        const card = raise(note);
+        await api.post("/api/reminders/snooze", { body: { ...refOf(card), duration: "15m" } });
+
+        const url = `/api/reminders/note/${note.noteId}/answers`;
+        expect(await api.get<ReminderNoteAnswer[]>(url)).toMatchObject({ status: 200, body: [ {
+            attributeId: note.getOwnedLabels("reminder")[0].attributeId, notifyBefore: "start",
+            answer: "snoozed", occurrence: "2026-12-14T09:00", until: "2026-12-14 07:35:00.000Z"
+        } ] });
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        expect(await api.get(url))
+            .toMatchObject({ status: 409, body: { code: "not-initialized" } });
     });
 });
 

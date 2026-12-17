@@ -1,7 +1,7 @@
 import { lineToPoints } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import {
-    createStroke, getShortStrokeOutline, getStrokeOutline, HIGHLIGHTER_ALPHA, outlineStrokePoints,
+    createStroke, getShortStrokeOutline, getStrokeOutline, getStrokePaint, outlineStrokePoints,
     outlineToPath, type Stroke, StrokeBuilder, trimLiftOff, trimPrediction
 } from "./ink_document";
 import { recognizeLine, shapeToPoints } from "./ink_shapes";
@@ -17,6 +17,10 @@ export interface LiveStrokeHost {
     getWorldTransform(): { scale: number, x: number, y: number };
     /** The color that ink of `color` is drawn in, which follows the theme. */
     getInkColor(color: string): string;
+    /** Whether the paper is dark, which lays a highlighter over it with a lighten blend. */
+    isDarkPaper(): boolean;
+    /** Called when a hold makes a line or another shape of the stroke, with the pointer still down. */
+    onShape?(): void;
 }
 
 /** A stroke that `LiveStroke.finish()` ends, and the stroke as it was drawn if a hold made a shape of it. */
@@ -124,7 +128,9 @@ export default class LiveStroke {
         this.builder = new StrokeBuilder(this.stroke);
         this.settledUpTo = 0;
         this.predicted = [];
-        this.layer.style.opacity = stroke.tool === "highlighter" ? String(HIGHLIGHTER_ALPHA) : "";
+        const paint = getStrokePaint(stroke.tool, this.host.isDarkPaper());
+        this.layer.style.opacity = paint.opacity < 1 ? String(paint.opacity) : "";
+        this.layer.style.mixBlendMode = paint.blend === "normal" ? "" : paint.blend;
         this.addPoints([ e ]);
         this.watchHold(e);
         this.scheduleFrame();
@@ -243,6 +249,7 @@ export default class LiveStroke {
         this.stroke = { ...stroke, simulatePressure: false, points };
         this.predicted = [];
         this.redraw();
+        this.host.onShape?.();
     }
 
     private scheduleFrame() {
@@ -326,7 +333,7 @@ export default class LiveStroke {
 
     /**
      * Fills a part of the stroke. The parts overlap, so they are filled opaque and `layer` takes
-     * the highlighter's transparency.
+     * the stroke's opacity and blend.
      */
     private fill(ctx: CanvasRenderingContext2D, stroke: Stroke, outline: number[][]) {
         ctx.fillStyle = this.host.getInkColor(stroke.color);

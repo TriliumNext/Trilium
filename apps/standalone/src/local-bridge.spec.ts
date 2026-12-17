@@ -145,6 +145,16 @@ describe("startLocalServerWorker", () => {
             [ expect.anything() ]
         );
     });
+
+    it("hands the worker the environment set before it starts", async () => {
+        const bridge = await freshBridge();
+        bridge.setWorkerEnv("TRILIUM_EINK_DEVICE", "true");
+        bridge.startLocalServerWorker();
+        expect(lastWorker().postMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ env: { TRILIUM_EINK_DEVICE: "true" } }),
+            [ expect.anything() ]
+        );
+    });
 });
 
 describe("worker message handling", () => {

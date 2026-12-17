@@ -13,6 +13,7 @@ describe("ink surface input", () => {
     const onChange = vi.fn();
     const onStateChange = vi.fn();
     const onGesture = vi.fn();
+    const onShape = vi.fn();
     /**
      * `[x, y, width, height, globalAlpha]` of each `fillRect()` call on any canvas, where the view
      * shows it: a tile is a canvas of its own, which the view shows at the place of the tile.
@@ -22,6 +23,8 @@ describe("ink surface input", () => {
     const fillRectStyles: unknown[] = [];
     /** The `fillStyle` of each `fill()` call on any canvas. */
     const fills: unknown[] = [];
+    /** The `globalAlpha` and `globalCompositeOperation` of each `fill()` call on any canvas. */
+    const fillPaints: unknown[][] = [];
     /** The arguments of each `drawImage()` call on any canvas. */
     const drawImages: unknown[][] = [];
     /** What `performance.now()` returns, moved on by `wait()`. */
@@ -32,7 +35,7 @@ describe("ink surface input", () => {
         now = 0;
         vi.spyOn(performance, "now").mockImplementation(() => now);
         vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-            return stubContext(this, fillRects, fillRectStyles, fills, drawImages);
+            return stubContext(this, fillRects, fillRectStyles, fills, drawImages, fillPaints);
         });
         vi.stubGlobal("Path2D", class { moveTo() {} quadraticCurveTo() {} closePath() {} });
         vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -42,7 +45,8 @@ describe("ink surface input", () => {
         onChange.mockReset();
         onStateChange.mockReset();
         onGesture.mockReset();
-        surface = new InkSurface(container, { onChange, onGesture, onStateChange });
+        onShape.mockReset();
+        surface = new InkSurface(container, { onChange, onGesture, onStateChange, onShape });
     });
 
     afterEach(() => {
@@ -569,11 +573,14 @@ describe("ink surface input", () => {
         vi.advanceTimersByTime(400);
         pointer("pointerup", "pen", 1, 100, 200);
         expect(drawn()).toEqual([ wobblyLine.flat() ]);
+        expect(onShape).not.toHaveBeenCalled();
         surface.undo();
 
         // After a rest the stroke is a line from its start to the pen, wherever the pen goes next.
+        // The surface reports the shape while the pen is still down.
         draw(...wobblyLine);
         vi.advanceTimersByTime(600);
+        expect(onShape).toHaveBeenCalledOnce();
         pointer("pointermove", "pen", 1, 130, 250);
         pointer("pointerup", "pen", 1, 130, 250);
         expect(drawn()).toEqual([ straightLine ]);
@@ -595,6 +602,7 @@ describe("ink surface input", () => {
         vi.advanceTimersByTime(600);
         pointer("pointerup", "pen", 1, 100, 200);
         expect(drawn()).toEqual([ curve.flat() ]);
+        expect(onShape).toHaveBeenCalledOnce();
         surface.undo();
 
         // A rest where a stroke around a rectangle closes puts every point on its sides, and
@@ -604,6 +612,7 @@ describe("ink surface input", () => {
         ];
         draw(...rectangle);
         vi.advanceTimersByTime(600);
+        expect(onShape).toHaveBeenCalledTimes(2);
         pointer("pointermove", "pen", 1, 300, 300);
         pointer("pointerup", "pen", 1, 300, 300);
         const [ sides, ...others ] = parseInkDocument(surface.serialize()).strokes;
@@ -807,6 +816,38 @@ describe("ink surface input", () => {
         surface.eraserMode = "stroke";
         drag(5, 100, 100);
         expect(strokes()).toHaveLength(0);
+    });
+
+    it("lays a highlighter with darken, or lighten on dark paper, live and once drawn", async () => {
+        surface.destroy();
+        vi.spyOn(container, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 400, 300));
+        container.style.backgroundColor = "rgb(255, 255, 255)";
+        surface = new InkSurface(container, { onChange, onGesture, onStateChange });
+        const layer = container.querySelector<HTMLElement>(".handwriting-live-layer");
+        expect(layer).not.toBeNull();
+        const highlight = async (id: number, y: number) => {
+            surface.tool = "highlighter";
+            pointer("pointerdown", "pen", id, y, 0);
+            for (let x = 0; x <= 200; x += 10) pointer("pointermove", "pen", id, y, x);
+            const live = [ layer?.style.opacity, layer?.style.mixBlendMode ];
+            fillPaints.length = 0;
+            pointer("pointerup", "pen", id, y, 200);
+            await nextFrame();
+            return { live, drawn: [ ...new Set(fillPaints.map((paint) => paint.join(" "))) ] };
+        };
+
+        surface.load({ version: 2, paper: "ruled", layout: "infinite", strokes: [] });
+        expect(await highlight(1, 100)).toEqual({ live: [ "0.5", "darken" ], drawn: [ "0.5 darken" ] });
+
+        container.style.backgroundColor = "rgb(20, 20, 20)";
+        surface.refreshTheme();
+        expect(await highlight(2, 150))
+            .toEqual({ live: [ "0.5", "lighten" ], drawn: [ "0.5 lighten" ] });
+
+        surface.tool = "pen";
+        pointer("pointerdown", "pen", 3, 200, 0);
+        expect([ layer?.style.opacity, layer?.style.mixBlendMode ]).toEqual([ "", "" ]);
+        pointer("pointerup", "pen", 3, 200, 0);
     });
 
     it("keeps a highlighter stroke that it cuts one stroke, and saves each of its pieces", () => {
@@ -1982,10 +2023,12 @@ describe("ink surface input", () => {
 /**
  * A 2D context whose methods do nothing, as happy-dom draws no canvas, except that `fillRect()`
  * calls are recorded in `fillRects` with their `fillStyle` in `fillRectStyles`, the `fillStyle`
- * of `fill()` calls in `fills`, and `globalAlpha` is kept across `save()` and `restore()`.
+ * of `fill()` calls in `fills` and their alpha and blend in `fillPaints`, and `globalAlpha` is kept
+ * across `save()` and `restore()`.
  */
 function stubContext(
-    canvas: HTMLCanvasElement, fillRects: number[][], fillRectStyles: unknown[], fills: unknown[], drawImages: unknown[][]
+    canvas: HTMLCanvasElement, fillRects: number[][], fillRectStyles: unknown[], fills: unknown[],
+    drawImages: unknown[][], fillPaints: unknown[][] = []
 ) {
     const target: Record<string | symbol, unknown> = { globalAlpha: 1 };
     const saved: unknown[] = [];
@@ -2002,7 +2045,10 @@ function stubContext(
         fillRects.push([ x + offset.x, y + offset.y, width, height, target.globalAlpha as number ]);
         fillRectStyles.push(target.fillStyle);
     };
-    target.fill = () => fills.push(target.fillStyle);
+    target.fill = () => {
+        fills.push(target.fillStyle);
+        fillPaints.push([ target.globalAlpha, target.globalCompositeOperation ?? "source-over" ]);
+    };
     return new Proxy(target, {
         get: (object, key) => (key in object ? object[key] : (object[key] = () => {})),
         set: (object, key, value) => {

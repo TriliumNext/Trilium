@@ -275,6 +275,7 @@ vi.mock("./services/startup_metrics", () => ({
     setupStartupMetricsIpc: vi.fn()
 }));
 vi.mock("./services/transcription", () => ({ setupTranscriptionHandlers: vi.fn() }));
+vi.mock("./services/system_notifications/channel", () => ({ setupSystemNotifications: vi.fn() }));
 
 const realPlatform = process.platform;
 function setPlatform(platform: NodeJS.Platform) {
@@ -398,6 +399,8 @@ describe("main() bootstrap", () => {
         // Startup instrumentation is wired up and the boot phases are marked.
         const { markStartupMetric, setupStartupMetricsIpc } = await import("./services/startup_metrics.js");
         expect(setupStartupMetricsIpc).toHaveBeenCalled();
+        const systemNotifications = await import("./services/system_notifications/channel.js");
+        expect(systemNotifications.setupSystemNotifications).toHaveBeenCalled();
         for (const phase of ["main-process-start", "database-opened", "core-initialized", "server-started"]) {
             expect(markStartupMetric).toHaveBeenCalledWith(phase);
         }
@@ -496,6 +499,30 @@ describe("main() bootstrap", () => {
                 "enable-features", "GlobalShortcutsPortal,SecretPortalKeyProviderUseForEncryption");
         } finally {
             delete process.env.FLATPAK_ID;
+        }
+    });
+
+    it("moves TMPDIR to the per-app runtime directory inside Flatpak", async () => {
+        const originalEnv = process.env;
+        process.env = { ...originalEnv, XDG_RUNTIME_DIR: "/run/user/1000", TMPDIR: "/tmp" };
+        setPlatform("linux");
+        try {
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+
+            vi.resetModules();
+            process.env.FLATPAK_ID = "com.triliumnext.notes";
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/run/user/1000/app/com.triliumnext.notes");
+
+            // Without a runtime directory, TMPDIR stays where it was.
+            vi.resetModules();
+            process.env.TMPDIR = "/tmp";
+            delete process.env.XDG_RUNTIME_DIR;
+            await (await importMain()).main();
+            expect(process.env.TMPDIR).toBe("/tmp");
+        } finally {
+            process.env = originalEnv;
         }
     });
 

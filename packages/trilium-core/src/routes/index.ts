@@ -24,6 +24,7 @@ import relationMapApiRoute from "./api/relation-map";
 import recentChangesApiRoute from "./api/recent_changes";
 import deletedNotesApiRoute from "./api/deleted_notes";
 import boardRoute from "./api/board";
+import calendarRoute from "./api/calendar";
 import bulkActionRoute from "./api/bulk_action";
 import searchRoute from "./api/search";
 import specialNotesRoute from "./api/special_notes";
@@ -159,7 +160,9 @@ export function buildSharedApiRoutes({
     apiRoute(PST, "/api/reminders/create", remindersApiRoute.create);
     apiRoute(PST, "/api/reminders/search", remindersApiRoute.search);
     apiRoute(GET, "/api/reminders/note/:noteId", remindersApiRoute.getNoteReminders);
+    apiRoute(GET, "/api/reminders/note/:noteId/answers", remindersApiRoute.getNoteAnswers);
     apiRoute(PST, "/api/reminders/remove", remindersApiRoute.remove);
+    apiRoute(PST, "/api/reminders/status", remindersApiRoute.getStatuses);
 
     apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);
     apiRoute(PST, "/api/notification-channels", notificationChannelsApiRoute.createChannel);
@@ -434,6 +437,7 @@ export function buildSharedApiRoutes({
 
     apiRoute(PUT, "/api/notes/:noteId/board/rename-column", boardRoute.renameColumn);
     apiRoute(PUT, "/api/notes/:noteId/board/column-id", boardRoute.ensureColumnId);
+    apiRoute(PST, "/api/notes/:noteId/calendar/split-series", calendarRoute.splitSeries);
 
     apiRoute(PST, "/api/bulk-action/execute", bulkActionRoute.execute);
     apiRoute(PST, "/api/bulk-action/affected-notes", bulkActionRoute.getAffectedNoteCount);

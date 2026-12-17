@@ -209,8 +209,9 @@ describe("attributes service", () => {
                 [ "reminder:state", "child:reminder:mark", "reminderNote" ], "label", "reminder"))
                 .toEqual([
                     "reminder", "reminder:askForReschedule", "reminder:description",
-                    "reminder:notifyInAdvance", "reminder:snooze", "reminder:trackOngoingProgress",
-                    "reminderNote"
+                    "reminder:notifyBeforeEnd", "reminder:notifyBeforeStart",
+                    "reminder:notifyInAdvance", "reminder:priority", "reminder:snooze",
+                    "reminder:trackOngoingProgress", "reminderNote"
                 ]);
         });
     });
