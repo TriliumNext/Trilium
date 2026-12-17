@@ -18,11 +18,11 @@ import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
 
 import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
+import { getDateTextFormat } from "./date_text";
 import {
     formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
-    formatTimeText, getDatePlaceholder, getDateTextFormat, getDayPeriodNames,
-    getMeasurementSystem, getTimePlaceholder, isContentRightToLeft, isTwelveHourClock,
-    resolveContentLanguage
+    formatTimeText, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
+    getTimePlaceholder, isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
 } from "./formatters";
 
 describe("formatters", () => {

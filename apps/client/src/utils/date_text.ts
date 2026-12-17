@@ -1,3 +1,5 @@
+import { getDateTextSource } from "./formatters";
+
 /** The first and the last day that a date field accepts when no limit is given. */
 export const FIRST_DAY = "1000-01-01";
 export const LAST_DAY = "9999-12-31";
@@ -22,6 +24,9 @@ const CJK_DATE = /^(\d{4}) ?[年년] ?(\d{1,2}) ?[月월] ?(\d{1,2}) ?[日일]?$
 const VALUE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?)?$/;
 /** The value of a time field: `HH:mm`, which can have seconds that the field drops. */
 const TIME_VALUE = /^(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?$/;
+
+/** The format built from each object that `getDateTextSource()` returns. */
+const dateTextFormatCache = new WeakMap<DateTextSource, DateTextFormat>();
 
 /** A part of a numeric date. */
 export type DatePartType = "day" | "month" | "year";
@@ -131,6 +136,20 @@ export function parseTimeText(text: string, format: DateTextFormat): string | nu
         minutes = readTime(chunks[1 - periodIndex], period, format);
     }
     return minutes === null ? null : formatTime(minutes);
+}
+
+/**
+ * What the parser of typed dates needs from the formatting locale. The month names also come
+ * from the UI language and from English.
+ */
+export function getDateTextFormat(): DateTextFormat {
+    const source = getDateTextSource();
+    let format = dateTextFormatCache.get(source);
+    if (!format) {
+        format = createDateTextFormat(source);
+        dateTextFormatCache.set(source, format);
+    }
+    return format;
 }
 
 /** Builds what the parser needs from what `Intl` formats in the formatting locale. */

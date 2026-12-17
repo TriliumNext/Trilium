@@ -4,7 +4,7 @@ import {
 
 import { t } from "../services/i18n";
 import options from "../services/options";
-import { createDateTextFormat, type DateTextFormat, type DateTextSource } from "./date_text";
+import type { DateTextSource } from "./date_text";
 import type { MeasurementSystem } from "./units";
 
 type DateTimeStyle = "full" | "long" | "medium" | "short" | "none" | undefined;
@@ -159,19 +159,20 @@ export function getTimePlaceholder() {
 }
 
 /**
- * What the parser of typed dates needs from the formatting locale. The month names also come
- * from the UI language and from English.
+ * What `Intl` formats in the formatting locale, from which `getDateTextFormat()` builds the parser
+ * of typed dates. The month names also come from the UI language and from English. The same
+ * locales give the same object.
  */
-export function getDateTextFormat(): DateTextFormat {
+export function getDateTextSource(): DateTextSource {
     const locale = getFormattingLocale();
     const uiLocale = normalizeLocale(options.get("locale") || navigator.language);
     const cacheKey = `${locale}|${uiLocale}`;
-    let format = dateTextFormatCache.get(cacheKey);
-    if (!format) {
-        format = createDateTextFormat(readDateTextSource(locale, [ locale, uiLocale, "en" ]));
-        dateTextFormatCache.set(cacheKey, format);
+    let source = dateTextSourceCache.get(cacheKey);
+    if (!source) {
+        source = readDateTextSource(locale, [ locale, uiLocale, "en" ]);
+        dateTextSourceCache.set(cacheKey, source);
     }
-    return format;
+    return source;
 }
 
 /** Whether the formatting locale writes times on a 12-hour clock, with AM and PM. */
@@ -207,7 +208,7 @@ const dateTimeFormatterCache = new Map<string, Intl.DateTimeFormat>();
 const twelveHourLocaleCache = new Map<string, boolean>();
 
 /** Memoized per formatting locale and UI language, which only change with a restart. */
-const dateTextFormatCache = new Map<string, DateTextFormat>();
+const dateTextSourceCache = new Map<string, DateTextSource>();
 
 /**
  * Every formatter is on the Gregorian calendar, also for the default locale that an unusable one
@@ -275,7 +276,7 @@ function getPlaceholder(formatter: Intl.DateTimeFormat) {
 }
 
 /**
- * What `Intl` formats in `locale`, for `createDateTextFormat()`. The month names, and the words
+ * What `Intl` formats in `locale`, for `getDateTextSource()`. The month names, and the words
  * of long dates, come from each of `nameLocales`.
  */
 function readDateTextSource(locale: string, nameLocales: string[]): DateTextSource {

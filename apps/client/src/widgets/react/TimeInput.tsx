@@ -3,9 +3,10 @@ import { useRef } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import {
-    formatTime, getTimeValueLimits, isTimeValue, parseTime, parseTimeText, readTimeValue
+    formatTime, getDateTextFormat, getTimeValueLimits, isTimeValue, parseTime, parseTimeText,
+    readTimeValue
 } from "../../utils/date_text";
-import { formatTimeText, getDateTextFormat, getTimePlaceholder } from "../../utils/formatters";
+import { formatTimeText, getTimePlaceholder } from "../../utils/formatters";
 import type { focusTimeColumns } from "../launch_bar/CalendarTime";
 import PickerInput, {
     fail, type FieldCheck, type FieldCommit, type FieldEditor, type FieldKind, pass,

@@ -4,11 +4,11 @@ import { useLayoutEffect, useRef } from "preact/hooks";
 import { t } from "../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../services/utils";
 import {
-    type DateInputDraft, type DateTextFormat, type DateValueLimits, formatTime,
+    type DateInputDraft, type DateTextFormat, type DateValueLimits, formatTime, getDateTextFormat,
     getDateValueLimits, getLimitProblem, getTimeLimitsOfDay, getToday, isDateValue, isTimeValue,
     joinDateValue, limitTime, parseDateText, splitDateValue, WHOLE_DAY
 } from "../../utils/date_text";
-import { formatDateText, getDatePlaceholder, getDateTextFormat } from "../../utils/formatters";
+import { formatDateText, getDatePlaceholder } from "../../utils/formatters";
 import type { findDay, focusShownView, getTodayDay } from "../launch_bar/Calendar";
 import type DatePicker from "./DatePicker";
 import { useMediaQuery } from "./hooks/dom";

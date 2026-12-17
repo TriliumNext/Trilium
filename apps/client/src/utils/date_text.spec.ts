@@ -4,11 +4,11 @@ import { describe, expect, it } from "vitest";
 import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import {
-    createDateTextFormat, formatTime, getDateValueLimits, getLimitProblem, getTimeLimitsOfDay,
-    getTimeValueLimits, joinDateValue, limitTime, narrowLimits, parseDateText, parseTimeText,
-    readTimeValue, splitDateValue
+    createDateTextFormat, formatTime, getDateTextFormat, getDateValueLimits, getLimitProblem,
+    getTimeLimitsOfDay, getTimeValueLimits, joinDateValue, limitTime, narrowLimits, parseDateText,
+    parseTimeText, readTimeValue, splitDateValue
 } from "./date_text";
-import { formatDateText, formatTimeText, getDateTextFormat } from "./formatters";
+import { formatDateText, formatTimeText } from "./formatters";
 
 /** Every locale that can be picked as the formatting locale, and one on another calendar. */
 const LOCALE_IDS = [
