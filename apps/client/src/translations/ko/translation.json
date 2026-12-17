@@ -5448,7 +5448,9 @@
     "today": "오늘",
     "tomorrow": "내일",
     "next-week": "다음 주",
-    "clear": "지우기"
+    "clear": "지우기",
+    "done": "완료",
+    "no_date_available": "선택할 수 있는 날짜가 없습니다."
   },
   "sort_selection": {
     "sort_blocks": "블록 정렬",
@@ -6335,5 +6337,30 @@
     "too_long": "미리 알림이 너무 깁니다. 설명을 줄이세요.",
     "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
     "date_range": "{{start}} → {{end}}"
+  },
+  "date_input": {
+    "open_calendar": "달력 열기",
+    "choose_date": "날짜 선택",
+    "invalid": "날짜 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 함께 입력하세요. 예: {{example}}",
+    "four_digit_year": "연도를 네 자리로 입력하세요. 예: {{example}}",
+    "date_required": "날짜를 입력하세요.",
+    "before_min": "{{date}} 당일 또는 이후 날짜를 입력하세요.",
+    "after_max": "{{date}} 당일 또는 이전 날짜를 입력하세요.",
+    "format_description": "형식: {{format}}. 예: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "오전/오후"
+  },
+  "time_input": {
+    "open_picker": "시간 선택창 열기",
+    "choose_time": "시간 선택",
+    "invalid": "시간 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 입력하세요.",
+    "before_min": "{{time}} 또는 그 이후 시간을 입력하세요.",
+    "after_max": "{{time}} 또는 그 이전 시간을 입력하세요."
   }
 }
