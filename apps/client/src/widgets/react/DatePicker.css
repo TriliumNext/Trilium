@@ -25,7 +25,6 @@
         width: fit-content;
         max-width: 100%;
 
-        /* Room for the usual text of each part, such as 12/28/2026 and 12:58 PM. */
         > .btn:first-child {
             min-width: 9.25em;
         }
