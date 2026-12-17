@@ -901,7 +901,7 @@ describe("DateInput, mobile", () => {
 
     it("shows a button with the name and the text of the field", () => {
         const field = renderField({
-            value: "2026-12-17", hasDropdown: true, inputProps: { id: "due", "aria-label": "Due" }
+            value: "2026-12-17", hasDropdown: true, id: "due", inputProps: { "aria-label": "Due" }
         });
         const button = field.root().querySelector("button");
         expect(field.root().querySelector("input")).toBeNull();
@@ -910,6 +910,8 @@ describe("DateInput, mobile", () => {
         expect(button?.textContent).toBe("12/17/2026");
         const empty = renderField({ value: null, hasDropdown: true });
         expect(empty.root().querySelector("button")?.textContent).toBe("date_input.choose_date");
+        const external = renderField({ value: null, id: "end" });
+        expect(external.root().querySelector("button")?.id).toBe("end");
     });
 
     it("commits and closes at a pick without a time", async () => {

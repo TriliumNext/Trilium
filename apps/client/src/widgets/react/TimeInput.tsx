@@ -1,3 +1,5 @@
+import "./TimeInput.css";
+
 import type { RefObject } from "preact";
 import { useRef } from "preact/hooks";
 

@@ -27,12 +27,11 @@ import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
 import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
 import { WithLazyModule } from "../../react/LazyComponent";
+import TimeInput from "../../react/TimeInput";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 
 /** What the file picker offers: the three formats that a custom sound can have. */
 const SOUND_FILE_TYPES = "audio/mpeg,audio/ogg,audio/wav,.mp3,.ogg,.oga,.wav";
-/** The value of a time box, `HH:mm`, as `reminderAllDayTime` holds it. */
-const TIME_PATTERN = /^\d\d:\d\d$/;
 const loadChannelsCard = () => import("./notification_channels/ChannelsCard");
 
 export default function NotificationSettings() {
@@ -263,16 +262,19 @@ export function ReminderSettings() {
                     currentValue={zone} onChange={setZone}
                 />
             </OptionCardSection>
-            <CheckedTextOption
+            <OptionCardSection
                 name="reminder-all-day-time"
-                type="time"
                 label={t("notification_settings.reminder_all_day_time")}
                 description={t("notification_settings.reminder_all_day_time_description")}
-                error={t("notification_settings.reminder_all_day_time_invalid")}
-                value={allDayTime}
-                isValid={(text) => TIME_PATTERN.test(text)}
-                onSave={setAllDayTime}
-            />
+            >
+                <TimeInput
+                    value={allDayTime}
+                    isRequired
+                    onChange={(time) => {
+                        if (time) void setAllDayTime(time);
+                    }}
+                />
+            </OptionCardSection>
             <CheckedTextOption
                 name="reminder-default-snooze"
                 label={t("notification_settings.reminder_default_snooze")}
@@ -288,7 +290,6 @@ export function ReminderSettings() {
 
 interface CheckedTextOptionProps {
     name: string;
-    type?: "text" | "time";
     label: string;
     description: string;
     /** Shown while the text is refused. */
@@ -303,7 +304,7 @@ interface CheckedTextOptionProps {
  * refused text stays on screen with `error`.
  */
 function CheckedTextOption(
-    { name, type, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
+    { name, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
 ) {
     const [ refused, setRefused ] = useState<string | null>(null);
 
@@ -324,7 +325,7 @@ function CheckedTextOption(
             name={name} label={label} description={description}
             error={refused === null ? undefined : error}
         >
-            <FormTextBox type={type} currentValue={refused ?? value} onBlur={commit} />
+            <FormTextBox currentValue={refused ?? value} onBlur={commit} />
         </OptionCardSection>
     );
 }

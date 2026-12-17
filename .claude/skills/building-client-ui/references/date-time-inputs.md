@@ -23,8 +23,9 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
+| `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
 | `className` | `string` | on the root, beside `picker-input` and `date-input` or `time-input`. |
-| `inputProps` | input attributes | merged onto the text field, or on mobile onto the button: `id` (for a `<label for>`), `aria-label`, `tabIndex`, `data-*`. A `readOnly` or `disabled` here counts as the prop. `value`, `type`, `onChange`, `onInput` and `onBlur` are left out. On desktop, its `onKeyDown` runs before the field's keys, and `preventDefault()` there skips them. |
+| `inputProps` | input attributes | merged onto the text field, or on mobile onto the button: `aria-label`, `tabIndex`, `data-*`. A `readOnly` or `disabled` here counts as the prop. `value`, `type`, `onChange`, `onInput` and `onBlur` are left out. On desktop, its `onKeyDown` runs before the field's keys, and `preventDefault()` there skips them. |
 | `inputRef` | `RefObject<HTMLInputElement \| null>` | the text field. Stays `null` on mobile, which has no text field. |
 
 ## `DateInput` props
@@ -48,7 +49,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `minTime` / `maxTime` | `string` | `HH:mm`. The columns disable the times outside, and a commit outside fails. Without them, the whole day. |
 | `timeInputRef` | `RefObject<TimeInputHandle \| null>` | the handle. |
 
-`TimeInput` always has its dropdown; it has no external-picker mode.
+`TimeInput` always has its dropdown; it has no external-picker mode. Its text box is 7em wide (`TimeInput.css`), enough for a time with AM or PM, and it grows when the host stretches the field, as a block container or a stacked card row does. The English placeholder (`HH:mm AM/PM`) needs about 9em, so an empty field shows only its start.
 
 ## The handles
 
