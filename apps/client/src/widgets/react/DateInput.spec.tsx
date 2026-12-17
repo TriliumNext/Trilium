@@ -50,7 +50,7 @@ describe("DateInput, text", () => {
         for (const name of [ "role", "aria-haspopup", "aria-expanded", "aria-autocomplete" ]) {
             expect(field.input.hasAttribute(name), name).toBe(false);
         }
-        expect(field.root().querySelector(".date-input-button")).toBeNull();
+        expect(field.root().querySelector(".picker-input-button")).toBeNull();
     });
 
     it("shows a value that is not a date as it is, with the mark", () => {
@@ -574,7 +574,7 @@ describe("DateInput, dropdown", () => {
         expect(field.input.getAttribute("aria-autocomplete")).toBe("none");
         const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
         act(() => {
-            field.root().querySelector(".date-input-button")?.dispatchEvent(press);
+            field.root().querySelector(".picker-input-button")?.dispatchEvent(press);
         });
         expect(press.defaultPrevented).toBe(true);
         await field.open();
@@ -648,7 +648,7 @@ describe("DateInput, dropdown", () => {
         const other = createInput();
         const field = renderField({ value: "2026-12-17", hasDropdown: true });
         act(() => other.focus());
-        act(() => field.root().querySelector<HTMLElement>(".date-input-button")?.click());
+        act(() => field.root().querySelector<HTMLElement>(".picker-input-button")?.click());
         await vi.waitFor(() => expect(dialog()).not.toBeNull());
         expect(document.activeElement).toBe(field.input);
     });
@@ -952,7 +952,7 @@ describe("DateInput, mobile", () => {
 
 /** The open dialog of a dropdown, without the copy that a closing popup leaves. */
 function dialog() {
-    return document.querySelector<HTMLElement>(".date-input-dialog[id]");
+    return document.querySelector<HTMLElement>(".picker-input-dialog[id]");
 }
 
 function dayAt(date: string) {
@@ -1042,9 +1042,9 @@ function renderField(props: Partial<DateInputProps>, parent?: HTMLElement) {
         root,
         // US English puts a narrow no-break space before AM and PM.
         text: () => input.value.replace(/\s/g, " "),
-        message: () => root().querySelector(".date-input-message")?.textContent
+        message: () => root().querySelector(".picker-input-message")?.textContent
             ?.replace(/\s/g, " "),
-        messageId: () => root().querySelector(".date-input-message")?.id ?? "",
+        messageId: () => root().querySelector(".picker-input-message")?.id ?? "",
         lastDraft: () => onDraftChange.mock.calls.at(-1)?.[0] as DateInputDraft | undefined,
         type(text: string) {
             act(() => {

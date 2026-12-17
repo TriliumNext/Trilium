@@ -15,9 +15,9 @@ import Calendar, {
     getValueLimits, isInGrid, useShownValue
 } from "../launch_bar/Calendar";
 import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
-import Button from "./Button";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
+import PickerButtons, { focusPickerButtons, type PickerButton } from "./PickerButtons";
 
 export interface DatePickerProps {
     /** The date shown as picked, as `YYYY-MM-DD`, or `undefined` for none. */
@@ -71,17 +71,6 @@ export interface DatePickerProps {
     endTime?: string;
 }
 
-/** A button of the row below the grid. */
-interface RowButton {
-    key: string;
-    text: string;
-    title?: string;
-    isPressed?: boolean;
-    isDisabled?: boolean;
-    isPrimary?: boolean;
-    onClick(): void;
-}
-
 const DATE_FORMAT = "YYYY-MM-DD";
 
 /**
@@ -127,17 +116,10 @@ export default function DatePicker(props: DatePickerProps) {
     const [ month, setMonth ] = useShownValue(opening.month, resetKey);
     const [ focusDate, setFocusDate ] = useShownValue(opening.focusDate, resetKey);
     const [ view, setView ] = useShownValue<CalendarView>("days", resetKey);
-    const [ focusedButton, setFocusedButton ] = useState<string>();
     /** Counts the moves of the focus to a day, each focusing {@link focusDate} once rendered. */
     const [ dayFocusRequest, setDayFocusRequest ] = useState(0);
     const rootRef = useRef<HTMLDivElement>(null);
     const resetKeyRef = useRef(resetKey);
-
-    const buttons = getButtons();
-    const enabledButtons = buttons.filter((button) => !button.isDisabled).map(({ key }) => key);
-    const tabStopButton = focusedButton && enabledButtons.includes(focusedButton)
-        ? focusedButton
-        : enabledButtons[0];
 
     useLayoutEffect(() => {
         if (dayFocusRequest) findDay(rootRef.current, focusDate)?.focus();
@@ -161,7 +143,7 @@ export default function DatePicker(props: DatePickerProps) {
     }, []);
 
     function getButtons() {
-        const rowButtons: RowButton[] = [];
+        const rowButtons: PickerButton[] = [];
         if (!hasNoDay(limits)) {
             const presets = [
                 { key: "today", text: t("date_picker.today"), date: today },
@@ -222,9 +204,7 @@ export default function DatePicker(props: DatePickerProps) {
 
     function onKeyDown(e: KeyboardEvent) {
         const target = e.target instanceof HTMLElement ? e.target : null;
-        if (!target || !rootRef.current?.contains(target)) return;
-        if (target.closest(".date-picker-presets")) onButtonKeyDown(e, target);
-        else if (target.dataset.calendarDate) onGridKeyDown(e);
+        if (target?.dataset.calendarDate && rootRef.current?.contains(target)) onGridKeyDown(e);
     }
 
     /** Focuses `date`, showing its month once it is out of the grid. A disabled day is skipped. */
@@ -271,25 +251,6 @@ export default function DatePicker(props: DatePickerProps) {
         if (!day.isSame(focusDate, "day")) setFocusDate(day);
     }
 
-    function focusButton(key: string | undefined) {
-        if (!key) return;
-        setFocusedButton(key);
-        rootRef.current?.querySelector<HTMLElement>(`[data-picker-button="${key}"]`)?.focus();
-    }
-
-    function onButtonKeyDown(e: KeyboardEvent, target: HTMLElement) {
-        const count = enabledButtons.length;
-        const index = enabledButtons.indexOf(target.dataset.pickerButton ?? "");
-        const forward = isRightToLeft() ? "ArrowLeft" : "ArrowRight";
-        const back = isRightToLeft() ? "ArrowRight" : "ArrowLeft";
-        if (e.key === forward) focusButton(enabledButtons[(index + 1) % count]);
-        else if (e.key === back) focusButton(enabledButtons[(index - 1 + count) % count]);
-        else if (e.key === "ArrowUp") focusShownView(rootRef.current);
-        else return;
-        e.preventDefault();
-        e.stopPropagation();
-    }
-
     function onGridKeyDown(e: KeyboardEvent) {
         const rtl = isRightToLeft();
         const weekStart = getWeekStartDate(focusDate, isoWeekday(firstDayOfWeek));
@@ -300,7 +261,7 @@ export default function DatePicker(props: DatePickerProps) {
             case "ArrowUp": focusDay(focusDate.subtract(7, "day")); break;
             case "ArrowDown":
                 if (isInGrid(dayBelow, month, isoWeekday(firstDayOfWeek))) focusDay(dayBelow);
-                else focusButton(tabStopButton);
+                else focusPickerButtons(rootRef.current);
                 break;
             case "PageUp":
             case "PageDown":
@@ -352,24 +313,16 @@ export default function DatePicker(props: DatePickerProps) {
                 time={time}
                 onTimeChanged={onTimeChange}
             />
-            <div className="date-picker-presets" role="group" data-menu-keys="ArrowUp">
+            <PickerButtons
+                className="date-picker-presets" buttons={getButtons()}
+                onUp={() => focusShownView(rootRef.current)}
+            >
                 {hasNoDay(limits) && (
                     <span className="date-picker-no-date">
                         {t("date_picker.no_date_available")}
                     </span>
                 )}
-                {buttons.map((button) => (
-                    <Button
-                        key={button.key} text={button.text} title={button.title}
-                        kind={button.isPrimary ? "primary" : "lowProfile"}
-                        className={button.isPressed ? "active" : undefined}
-                        aria-pressed={button.isPressed} disabled={button.isDisabled}
-                        tabIndex={button.key === tabStopButton ? 0 : -1}
-                        data-picker-button={button.key}
-                        onClick={button.onClick}
-                    />
-                ))}
-            </div>
+            </PickerButtons>
         </div>
     );
 }

@@ -4,10 +4,11 @@ import { describe, expect, it } from "vitest";
 import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import {
-    createDateTextFormat, getDateValueLimits, getLimitProblem, getTimeLimitsOfDay, joinDateValue,
-    limitTime, narrowLimits, parseDateText, splitDateValue
+    createDateTextFormat, formatTime, getDateValueLimits, getLimitProblem, getTimeLimitsOfDay,
+    getTimeValueLimits, joinDateValue, limitTime, narrowLimits, parseDateText, parseTimeText,
+    readTimeValue, splitDateValue
 } from "./date_text";
-import { formatDateText, getDateTextFormat } from "./formatters";
+import { formatDateText, formatTimeText, getDateTextFormat } from "./formatters";
 
 /** Every locale that can be picked as the formatting locale, and one on another calendar. */
 const LOCALE_IDS = [
@@ -202,6 +203,81 @@ describe("parseDateText", () => {
             }
         }
         expect(failures).toEqual([]);
+    });
+});
+
+describe("parseTimeText", () => {
+    it("reads back every time of the day that a time field writes, in every locale", () => {
+        const failures: string[] = [];
+        for (const id of LOCALE_IDS) {
+            setLocale(id);
+            const format = getDateTextFormat();
+            for (let minutes = 0; minutes < 24 * 60; minutes++) {
+                const text = formatTimeText(formatTime(minutes));
+                if (parseTimeText(text, format) !== formatTime(minutes)) {
+                    failures.push(`${id}: ${text}`);
+                }
+            }
+        }
+        expect(failures).toEqual([]);
+    });
+
+    it("reads AM and PM before or after the time, and a time without them on 24 hours", () => {
+        const cases: [ string, string, string ][] = [
+            [ "en", "01:32 AM", "01:32" ],
+            [ "en", "1:32am", "01:32" ],
+            [ "en", "17:50", "17:50" ],
+            [ "en", "5:50 PM", "17:50" ],
+            [ "en", "PM 5:50", "17:50" ],
+            [ "en", "5 pm", "17:00" ],
+            [ "en", "12 AM", "00:00" ],
+            [ "en", "12:30 a.m.", "00:30" ],
+            [ "en", "2:30", "02:30" ],
+            [ "en", " 0:05 ", "00:05" ],
+            [ "de", "17:50", "17:50" ],
+            [ "de", "5:50 PM", "17:50" ],
+            [ "da", "14.05", "14:05" ],
+            [ "da", "14:05", "14:05" ],
+            [ "es", "2:30 p. m.", "14:30" ],
+            [ "ko", "오후 2:05", "14:05" ],
+            [ "tw", "下午2:05", "14:05" ],
+            [ "fa", "۱۴:۰۵", "14:05" ],
+            [ "ar", "\u{200F}٢:٠٥ م", "14:05" ]
+        ];
+        for (const [ id, text, expected ] of cases) {
+            setLocale(id);
+            expect(parseTimeText(text, getDateTextFormat()), `${id}: ${text}`).toBe(expected);
+        }
+    });
+
+    it("rejects what is not a time", () => {
+        setLocale("en");
+        const texts = [
+            "", "   ", "14", "1432", "24:00", "2:60", "2:3", "14:30 PM", "0 AM", "13 PM",
+            "2:30 PM PM", "PM", "AM PM", "2:30 5", "14:30:15", "14.05", "12/17/2026 14:30",
+            "\u{E001} 2:30", "2:30 \u{E002}"
+        ];
+        for (const text of texts) {
+            expect(parseTimeText(text, getDateTextFormat()), text).toBeNull();
+        }
+    });
+});
+
+describe("time values", () => {
+    it("reads the time of a value, dropping seconds", () => {
+        expect(readTimeValue("14:30")).toBe("14:30");
+        expect(readTimeValue("14:30:15")).toBe("14:30");
+        expect(readTimeValue("14:30:15.123")).toBe("14:30");
+        for (const value of [ "24:00", "14:60", "2:30", "14:30Z", "14:30+02:00",
+            "2026-12-17T14:30", "", null, undefined ]) {
+            expect(readTimeValue(value), String(value)).toBeUndefined();
+        }
+    });
+
+    it("fills in the whole day for a limit that is missing or not a time", () => {
+        expect(getTimeValueLimits()).toEqual({ min: 0, max: 1439 });
+        expect(getTimeValueLimits("09:30", "17:00:59")).toEqual({ min: 570, max: 1020 });
+        expect(getTimeValueLimits("24:00", "noon")).toEqual({ min: 0, max: 1439 });
     });
 });
 

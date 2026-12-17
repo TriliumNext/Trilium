@@ -20,6 +20,8 @@ const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}$/;
 const CJK_DATE = /^(\d{4}) ?[年년] ?(\d{1,2}) ?[月월] ?(\d{1,2}) ?[日일]?$/u;
 /** A value: `YYYY-MM-DD`, or with a time, which can have seconds that the field drops. */
 const VALUE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?)?$/;
+/** The value of a time field: `HH:mm`, which can have seconds that the field drops. */
+const TIME_VALUE = /^(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?$/;
 
 /** A part of a numeric date. */
 export type DatePartType = "day" | "month" | "year";
@@ -113,6 +115,24 @@ export function parseDateText(
     return null;
 }
 
+/**
+ * Reads typed text as a time of the day, with AM or PM before or after it, and returns it as
+ * `HH:mm`, or `null`. Without AM or PM, the hour is on the 24-hour clock.
+ */
+export function parseTimeText(text: string, format: DateTextFormat): string | null {
+    if (ANY_MARK.test(text)) return null;
+    const chunks = markPeriods(collapseSpaces(normalizeText(text)), format).split(" ");
+    const periodIndex = chunks.findIndex((chunk) => PERIOD_MARKS.includes(chunk));
+    let minutes: number | null = null;
+    if (chunks.length === 1) {
+        minutes = readTime(chunks[0], undefined, format);
+    } else if (chunks.length === 2 && periodIndex >= 0) {
+        const period = PERIOD_MARKS.indexOf(chunks[periodIndex]);
+        minutes = readTime(chunks[1 - periodIndex], period, format);
+    }
+    return minutes === null ? null : formatTime(minutes);
+}
+
 /** Builds what the parser needs from what `Intl` formats in the formatting locale. */
 export function createDateTextFormat(source: DateTextSource): DateTextFormat {
     const order = source.dateParts.map((part) => part.type).filter(isDatePartType);
@@ -184,6 +204,28 @@ export function isDateValue(date: string) {
 export function isTimeValue(time: string) {
     const match = /^(\d{2}):(\d{2})$/.exec(time);
     return !!match && Number(match[1]) < 24 && Number(match[2]) < MINUTES_PER_HOUR;
+}
+
+/**
+ * The time of `value`, the value of a time field, as `HH:mm`, or `undefined` when `value` is empty
+ * or not a time. Seconds are dropped.
+ */
+export function readTimeValue(value: string | null | undefined) {
+    const time = TIME_VALUE.exec(value ?? "")?.[1];
+    return time && isTimeValue(time) ? time : undefined;
+}
+
+/**
+ * The limits of `minTime` and `maxTime`, two values of a time field, in minutes from midnight. A
+ * limit that is missing or not a time takes in the whole day.
+ */
+export function getTimeValueLimits(minTime?: string, maxTime?: string): TimeLimits {
+    const min = readTimeValue(minTime);
+    const max = readTimeValue(maxTime);
+    return {
+        min: min ? parseTime(min) : WHOLE_DAY.min,
+        max: max ? parseTime(max) : WHOLE_DAY.max
+    };
 }
 
 /** Today on the clock of the user, as `YYYY-MM-DD`. */
@@ -293,12 +335,7 @@ function readDateTime(
     text: string, format: DateTextFormat, options: ReadOptions
 ): DateReading | null {
     const isIsoForm = ISO_DATE_TIME.test(text);
-    let marked = isIsoForm ? text.replace("t", " ") : text;
-    // Each whole name of AM or PM becomes one part, so `p. m.` in Spanish stays one name.
-    if (format.periodPattern) {
-        marked = collapseSpaces(marked.replace(format.periodPattern,
-            (name) => ` ${PERIOD_MARKS[format.dayPeriods.get(name) ?? 0]} `));
-    }
+    const marked = markPeriods(isIsoForm ? text.replace("t", " ") : text, format);
     const chunks = marked.split(" ");
     const periodIndex = chunks.findIndex((chunk) => PERIOD_MARKS.includes(chunk));
     const readings = new Map<string, DateReading>();
@@ -340,6 +377,16 @@ function readDateTime(
     }
 
     return readings.size === 1 ? [ ...readings.values() ][0] : null;
+}
+
+/**
+ * `text` with each whole name of AM or PM replaced by its mark, as a part of its own, so `p. m.`
+ * in Spanish stays one name.
+ */
+function markPeriods(text: string, format: DateTextFormat) {
+    if (!format.periodPattern) return text;
+    return collapseSpaces(text.replace(format.periodPattern,
+        (name) => ` ${PERIOD_MARKS[format.dayPeriods.get(name) ?? 0]} `));
 }
 
 /**

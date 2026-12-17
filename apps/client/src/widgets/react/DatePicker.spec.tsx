@@ -151,6 +151,7 @@ describe("DatePicker", () => {
         it("moves by day, week and month, and down from the last row to the buttons", () => {
             renderPicker({ value: "2026-10-14" });
             preset("date_picker.today")?.focus();
+            press("ArrowRight");
             press("ArrowUp");
 
             press("ArrowRight");
@@ -179,7 +180,7 @@ describe("DatePicker", () => {
             expect(document.activeElement).toBe(day("2026-11-07"));
             expect(title()).toBe("calendar.october 2026");
             press("ArrowDown");
-            expect(document.activeElement).toBe(preset("date_picker.today"));
+            expect(document.activeElement).toBe(preset("date_picker.tomorrow"));
         });
 
         it("keeps the month until the focus leaves its grid", () => {

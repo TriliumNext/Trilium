@@ -20,8 +20,9 @@ import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import {
     formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
-    getDatePlaceholder, getDateTextFormat, getDayPeriodNames, getMeasurementSystem,
-    isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
+    formatTimeText, getDatePlaceholder, getDateTextFormat, getDayPeriodNames,
+    getMeasurementSystem, getTimePlaceholder, isContentRightToLeft, isTwelveHourClock,
+    resolveContentLanguage
 } from "./formatters";
 
 describe("formatters", () => {
@@ -237,6 +238,22 @@ describe("formatters", () => {
                 options.set("formattingLocale", locale);
                 expect(toLetters(getDatePlaceholder()), locale).toBe(date);
                 expect(toLetters(getDatePlaceholder(true)), locale).toBe(dateTime);
+            }
+        });
+
+        it("writes a time alone as the date writes it, with the placeholder of that time", () => {
+            const cases: [ string, string, string ][] = [
+                [ "en", "2:05 AM", "HH:mm AM/PM" ],
+                [ "de", "02:05", "HH:mm" ],
+                [ "da", "02.05", "HH.mm" ],
+                [ "ko", "오전 2:05", "AM/PM HH:mm" ]
+            ];
+            for (const [ locale, text, placeholder ] of cases) {
+                options.set("formattingLocale", locale);
+                const time = formatTimeText("02:05");
+                expect(time.replace(/\s/g, " "), locale).toBe(text);
+                expect(formatDateText("2026-12-17", "02:05"), locale).toContain(time);
+                expect(toLetters(getTimePlaceholder()), locale).toBe(placeholder);
             }
         });
 

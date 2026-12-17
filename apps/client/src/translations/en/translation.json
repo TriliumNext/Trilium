@@ -6443,5 +6443,13 @@
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
     "too_long": "This reminder is too long. Shorten its description.",
     "date_range": "{{start}} → {{end}}"
+  },
+  "time_input": {
+    "open_picker": "Open time picker",
+    "choose_time": "Choose a time",
+    "invalid": "Not a valid time. Example: {{example}}",
+    "time_required": "Enter a time.",
+    "before_min": "Use a time at or after {{time}}.",
+    "after_max": "Use a time at or before {{time}}."
   }
 }

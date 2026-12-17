@@ -127,6 +127,15 @@ export function formatDateText(date: string, time?: string) {
         .format(Date.UTC(year, month - 1, day, hour, minute));
 }
 
+/**
+ * The text of the value of a time field, `HH:mm`, written as `formatDateText()` writes a time. It
+ * formats in UTC, as `formatDateText()` does.
+ */
+export function formatTimeText(time: string) {
+    const [ hour, minute ] = time.split(":").map(Number);
+    return getUtcTimeFormatter(getFormattingLocale()).format(Date.UTC(2000, 0, 1, hour, minute));
+}
+
 /** The full date of a day, `YYYY-MM-DD`, with its weekday, as a screen reader names the day. */
 export function formatDayName(date: string) {
     const [ year, month, day ] = date.split("-").map(Number);
@@ -141,11 +150,12 @@ export function formatDayName(date: string) {
  * the UI language.
  */
 export function getDatePlaceholder(hasTime = false) {
-    const parts = getUtcNumericFormatter(getFormattingLocale(), hasTime).formatToParts(SAMPLE_DATE);
-    return parts.map((part) => {
-        const key = PLACEHOLDER_KEYS[part.type];
-        return key ? t(key) : part.value;
-    }).join("");
+    return getPlaceholder(getUtcNumericFormatter(getFormattingLocale(), hasTime));
+}
+
+/** The placeholder of a time field, as `HH:mm`, built as `getDatePlaceholder()` builds its time. */
+export function getTimePlaceholder() {
+    return getPlaceholder(getUtcTimeFormatter(getFormattingLocale()));
 }
 
 /**
@@ -230,14 +240,15 @@ function getNumericOptions(locale: string, withTime: boolean): Intl.DateTimeForm
     const formatOptions: Intl.DateTimeFormatOptions = {
         year: "numeric", month: "2-digit", day: "2-digit"
     };
-    if (withTime) {
-        // Pad the hour the way the locale's own short time pattern does: a 24-hour locale writes
-        // "02:05", a 12-hour one "2:05 AM". Either fixed choice is wrong somewhere, and `timeStyle`
-        // -- which would get both right -- cannot be combined with explicit date components.
-        formatOptions.hour = is12HourLocale(locale) ? "numeric" : "2-digit";
-        formatOptions.minute = "2-digit";
-    }
-    return formatOptions;
+    return withTime ? { ...formatOptions, ...getTimeOptions(locale) } : formatOptions;
+}
+
+/** The options of the hour and the minutes of a time. */
+function getTimeOptions(locale: string): Intl.DateTimeFormatOptions {
+    // Pad the hour the way the locale's own short time pattern does: a 24-hour locale writes
+    // "02:05", a 12-hour one "2:05 AM". Either fixed choice is wrong somewhere, and `timeStyle`
+    // -- which would get both right -- cannot be combined with explicit date components.
+    return { hour: is12HourLocale(locale) ? "numeric" : "2-digit", minute: "2-digit" };
 }
 
 /** The formatter of `formatDateNumeric()` in UTC, for dates made with `Date.UTC()`. */
@@ -245,6 +256,22 @@ function getUtcNumericFormatter(locale: string, withTime: boolean) {
     return getDateTimeFormatter(locale, withTime ? "utc-numeric-with-time" : "utc-numeric", {
         ...getNumericOptions(locale, withTime), timeZone: "UTC"
     });
+}
+
+/** The formatter of the time that `getUtcNumericFormatter()` writes, alone. */
+function getUtcTimeFormatter(locale: string) {
+    return getDateTimeFormatter(locale, "utc-time", { ...getTimeOptions(locale), timeZone: "UTC" });
+}
+
+/**
+ * What `formatter` writes for {@link SAMPLE_DATE}, with each part of the date and the time in the
+ * letters of the UI language.
+ */
+function getPlaceholder(formatter: Intl.DateTimeFormat) {
+    return formatter.formatToParts(SAMPLE_DATE).map((part) => {
+        const key = PLACEHOLDER_KEYS[part.type];
+        return key ? t(key) : part.value;
+    }).join("");
 }
 
 /**

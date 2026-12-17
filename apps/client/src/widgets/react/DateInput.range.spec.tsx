@@ -416,7 +416,7 @@ function renderRange(
         // US English puts a narrow no-break space before AM and PM.
         text: (input: HTMLInputElement) => input.value.replace(/\s/g, " "),
         message: (input: HTMLInputElement) => input.closest(".date-input")
-            ?.querySelector(".date-input-message")?.textContent?.replace(/\s/g, " "),
+            ?.querySelector(".picker-input-message")?.textContent?.replace(/\s/g, " "),
         /** The time that the columns show, as `2:30 PM`. */
         shownTime() {
             const texts = [ ...root.querySelectorAll(".calendar-time [role='spinbutton']") ]
