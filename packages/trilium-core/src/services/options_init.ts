@@ -374,6 +374,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },
+    { name: "textNoteAlignImagesLeft", value: "false", isSynced: true },
     // Off: the tags this carries are the ones the editor has no feature for, and GHS's handling of
     // them is worse than their absence. See `textNoteHtmlSupportEnabled` for what turning it off costs.
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
