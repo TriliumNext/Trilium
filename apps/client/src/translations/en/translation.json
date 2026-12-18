@@ -3854,6 +3854,8 @@
     "custom_remove": "Remove replacement"
   },
   "editorfeatures": {
+    "align_images_left": "Align new images to the left",
+    "align_images_left_description": "Images and drawings you add go to the left instead of the center. You can still move each one from its toolbar, and images already in your notes stay where they are.",
     "title": "Features",
     "mathlive_enabled": "MathLive visual editor",
     "mathlive_description": "Math equations can be edited using a visual editor.",

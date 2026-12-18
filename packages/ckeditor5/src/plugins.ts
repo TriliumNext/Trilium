@@ -54,8 +54,10 @@ import CopyAnchorLinkButton from "./plugins/copy_anchor_link.js";
 import CopyLinkUrlButton from "./plugins/copy_link_url.js";
 import ImageActions from "./plugins/image_actions.js";
 import ImageToDrawing from "./plugins/image_to_drawing.js";
+import HandwritingDrawing from "./plugins/handwriting_drawing.js";
 import ClipboardBareImage from "./plugins/clipboard_bare_image.js";
 import ClipboardImageEmbed from "./plugins/clipboard_image_embed.js";
+import ImageDefaultAlignment from "./plugins/image_default_alignment.js";
 import ImageEditingSource from "./plugins/image_editing_source.js";
 import ClipboardPageStyles from "./plugins/clipboard_page_styles.js";
 import ClipboardPlainTextIndent from "./plugins/clipboard_plain_text_indent.js";
@@ -184,7 +186,9 @@ const TRILIUM_PLUGINS: typeof Plugin[] = [
     CopyLinkUrlButton,
     ImageActions,
     ImageToDrawing,
+    HandwritingDrawing,
     ClipboardImageEmbed,
+    ImageDefaultAlignment,
     ImageEditingSource,
     ClipboardBareImage,
     ClipboardPageStyles,

@@ -164,6 +164,7 @@ function EditorFeatures() {
         useTriliumOptionBool("textNoteLinkDetailsRetrievalEnabled");
     const [stickyTableHeadersEnabled, setStickyTableHeadersEnabled] =
         useTriliumOptionBool("textNoteStickyTableHeadersEnabled");
+    const [alignImagesLeft, setAlignImagesLeft] = useTriliumOptionBool("textNoteAlignImagesLeft");
     const [htmlSupportEnabled, setHtmlSupportEnabled] = useTriliumOptionBool("textNoteHtmlSupportEnabled");
 
     return (
@@ -225,6 +226,14 @@ function EditorFeatures() {
                     currentValue={stickyTableHeadersEnabled}
                     onChange={setStickyTableHeadersEnabled}
                 />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="align-images-left"
+                label={t("editorfeatures.align_images_left")}
+                description={t("editorfeatures.align_images_left_description")}
+            >
+                <FormToggle currentValue={alignImagesLeft} onChange={setAlignImagesLeft} />
             </OptionCardSection>
 
             <OptionCardSection
