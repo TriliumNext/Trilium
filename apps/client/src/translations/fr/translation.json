@@ -47,7 +47,7 @@
     "open-script-note": "Ouvrir une note script",
     "scripting-error": "La note de script n'a pas pu s'exécuter",
     "unhandled-error": {
-      "title": "Une tâche en arrière-plan a échoué",
+      "title": "Une  tâche  à échoue en arrière plan",
       "details-button": "Voir plus de détails...",
       "details-intro": "L'application est toujours en cours d'exécution et vos notes ne sont pas affectées. Si cela continue à se produire, envisagez de le signaler sur GitHub en collant les informations ci-dessous.",
       "details-title": "Informations techniques"
