@@ -389,6 +389,24 @@ export const RELATION_MAP_FILE_MIME = "application/vnd.triliumnotes.relationmap+
  */
 export const CHAT_FILE_MIME = "application/vnd.triliumnotes.chat+json";
 
+/**
+ * The title of the SVG image attachment that shows a handwriting drawing of a text note. The SVG
+ * carries the drawing itself in a `<metadata>` of {@link HANDWRITING_METADATA_ID}, and the title, as
+ * the last part of the URL of the image, tells such an image from any other.
+ */
+export const HANDWRITING_DRAWING_TITLE = "handwriting-drawing.svg";
+
+/** The `id` of the `<metadata>` of an SVG that holds the content of the handwriting it shows. */
+export const HANDWRITING_METADATA_ID = "trilium-handwriting";
+
+const HANDWRITING_DRAWING_URL = new RegExp(
+    `(?:^|/)api/attachments/([a-zA-Z0-9_]+)/image/${HANDWRITING_DRAWING_TITLE.replace(".", "\\.")}(?:[?#]|$)`);
+
+/** The ID of the attachment that the image URL `src` shows, if it is a handwriting drawing. */
+export function getHandwritingDrawingId(src: unknown) {
+    return typeof src === "string" ? src.match(HANDWRITING_DRAWING_URL)?.[1] : undefined;
+}
+
 /** Whether a note of `type` and `mime` is a handwriting note. */
 export function isHandwritingNote(type: string | null | undefined, mime: string | null | undefined) {
     return type === "code" && mime === HANDWRITING_MIME;

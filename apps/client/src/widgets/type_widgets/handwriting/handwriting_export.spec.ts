@@ -17,8 +17,8 @@ describe("renderHandwritingExport", () => {
     });
 
     /** Exports `content`, firing `load` on each picture as it appears, as jsdom loads none. */
-    async function render(content: string) {
-        const exporting = renderHandwritingExport(content);
+    async function render(content: string, options?: Parameters<typeof renderHandwritingExport>[1]) {
+        const exporting = renderHandwritingExport(content, options);
         let done = false;
         void exporting.finally(() => {
             done = true;
@@ -62,6 +62,18 @@ describe("renderHandwritingExport", () => {
 
         expect(await render(serializeInkDocument({ paper: "blank", layout: "infinite", strokes: [] })))
             .toBeUndefined();
+    });
+
+    it("leaves the paper clear and gives the ink a color for each color scheme with a themed ink", async () => {
+        const picture = await render(serializeInkDocument({
+            paper: "blank", layout: "infinite", strokes: [ stroke("first", [ 50, 50, 100, 100 ]) ]
+        }), { themedInk: { light: "#111111", dark: "#eeeeee" } });
+
+        expect(picture?.querySelector("rect")).toBeNull();
+        const path = picture?.querySelector("path");
+        const style = picture?.querySelector("style")?.textContent ?? "";
+        expect(path?.getAttribute("fill")).toBe("#111111");
+        expect(style.split("prefers-color-scheme: dark")[1]).toContain(`.${path?.getAttribute("class")} { fill: #eeeeee; }`);
     });
 });
 

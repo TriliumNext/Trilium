@@ -1,4 +1,4 @@
-import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
+import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, HANDWRITING_DRAWING_TITLE, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
 import {
     getContentFormat, isNoteEmbed, type NoteSaveBase, type SaveConflictReason,
     type SaveConflictResponse, type SavedAttachmentBase, type SavedAttachmentRow,
@@ -644,6 +644,9 @@ export function checkImageAttachments(note: BNote, content: string) {
     const foundFileIds = isCanvas
         ? collectCanvasImageFileIds(content)
         : collectDrawingImageTitles([ ...attachments, ...unknownAttachments ], foundAttachmentIds);
+    const handwritingFileIds = isCanvas
+        ? new Set<string>()
+        : collectHandwritingFileIds(attachments, foundAttachmentIds);
 
     for (const attachment of attachments) {
         // Only attachments that live in the note content are auto-scheduled for erasure when nothing
@@ -676,7 +679,8 @@ export function checkImageAttachments(note: BNote, content: string) {
         }
 
         const attachmentInContent = foundFileIds.has(attachment.title)
-            || (!!attachment.attachmentId && foundAttachmentIds.has(attachment.attachmentId));
+            || (!!attachment.attachmentId && (foundAttachmentIds.has(attachment.attachmentId)
+                || handwritingFileIds.has(attachment.attachmentId)));
 
         if (attachment.utcDateScheduledForErasureSince && attachmentInContent) {
             attachment.utcDateScheduledForErasureSince = null;
@@ -733,6 +737,7 @@ export function checkImageAttachments(note: BNote, content: string) {
         }
 
         copyDrawingImages(note, unknownAttachment, localAttachment);
+        copyHandwritingFiles(note, localAttachment);
 
         // Replace image links — every one of them. A string first argument to replace() rewrites
         // only the first match, which was survivable while each reference had an attachment of its
@@ -809,6 +814,62 @@ function collectDrawingImageTitles(attachments: BAttachment[], foundAttachmentId
         }
     }
     return titles;
+}
+
+/** The address of an image or a PDF in the content that the SVG of a handwriting drawing carries. */
+const HANDWRITING_FILE_URL = /api\/attachments\/([a-zA-Z0-9_]+)\/(?:image|open)/g;
+
+function isHandwritingDrawing(attachment: BAttachment) {
+    return isImageAttachmentRole(attachment.role) && attachment.title === HANDWRITING_DRAWING_TITLE;
+}
+
+function findHandwritingFileIds(drawing: BAttachment) {
+    const content = decodeUtf8(drawing.getContent());
+    return new Set([ ...content.matchAll(HANDWRITING_FILE_URL) ].map(([ , id ]) => id));
+}
+
+/**
+ * The IDs of the images and PDFs that the handwriting drawings among `attachments` in the content
+ * need to be edited again. Only the SVG of each drawing refers to them.
+ */
+function collectHandwritingFileIds(attachments: BAttachment[], foundAttachmentIds: Set<string>) {
+    const ids = new Set<string>();
+    for (const attachment of attachments) {
+        if (!attachment.attachmentId || !foundAttachmentIds.has(attachment.attachmentId)
+            || !isHandwritingDrawing(attachment)) {
+            continue;
+        }
+        for (const id of findHandwritingFileIds(attachment)) ids.add(id);
+    }
+    return ids;
+}
+
+/**
+ * Copies to `note` the images and PDFs of other notes that `drawing`, the copy of a handwriting
+ * drawing in `note`, refers to, and points the drawing at the copies.
+ */
+function copyHandwritingFiles(note: BNote, drawing: BAttachment) {
+    if (!isHandwritingDrawing(drawing)) {
+        return;
+    }
+
+    let content = decodeUtf8(drawing.getContent());
+    let isChanged = false;
+    for (const id of findHandwritingFileIds(drawing)) {
+        const file = becca.getAttachment(id);
+        if (!file || file.ownerId === note.noteId) {
+            continue;
+        }
+
+        const copy = file.copy();
+        copy.ownerId = note.noteId;
+        copy.setContent(file.getContent(), { forceSave: true });
+        content = replaceAll(content, `api/attachments/${id}/`, `api/attachments/${copy.attachmentId}/`);
+        isChanged = true;
+    }
+    if (isChanged) {
+        drawing.setContent(content, { forceSave: true });
+    }
 }
 
 /**

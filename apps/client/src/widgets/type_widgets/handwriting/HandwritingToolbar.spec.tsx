@@ -2,7 +2,8 @@ import { type ComponentChildren, render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { InsertMenu, LayoutPicker, PaperPicker } from "./HandwritingToolbar";
+import { InsertMenu } from "./HandwritingToolbar";
+import { LayoutPicker, PaperPicker } from "./PaperPicker";
 import { INK_LAYOUTS, type InkLayout, PAPER_STYLES } from "./ink_document";
 
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));

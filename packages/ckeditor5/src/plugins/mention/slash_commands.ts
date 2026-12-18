@@ -26,7 +26,7 @@ import {
 } from "@ckeditor/ckeditor5-icons";
 import bxBookmark from "boxicons/svg/regular/bx-bookmark.svg?raw";
 import bxBulb from "boxicons/svg/regular/bx-bulb.svg?raw";
-import bxChalkboard from "boxicons/svg/regular/bx-chalkboard.svg?raw";
+import bxsPen from "boxicons/svg/solid/bxs-pen.svg?raw";
 import bxCommentError from "boxicons/svg/regular/bx-comment-error.svg?raw";
 import bxError from "boxicons/svg/regular/bx-error.svg?raw";
 import bxErrorCircle from "boxicons/svg/regular/bx-error-circle.svg?raw";
@@ -56,7 +56,7 @@ import { getAdmonitionTitle } from "../admonition/admonition_ui.js";
 import aiIcon from "../ai_assistant/theme/icons/ai.svg?raw";
 import { COMMAND_NAME as CHILD_NOTE_COMMAND } from "../child_note.js";
 import { COMMAND_NAME as CONTENT_EMBED_COMMAND } from "../content_embed/content_embed.js";
-import { insertDrawingCanvas } from "../file_upload/file_upload_ui.js";
+import { INSERT_HANDWRITING_COMMAND } from "../handwriting_drawing.js";
 import { INSERT_ICON_COMMAND } from "../inline_icon/inline_icon_editing.js";
 import InlineIconUI from "../inline_icon/inline_icon_ui.js";
 import InsertDateTimePlugin, { COMMAND_NAME as INSERT_DATE_TIME_COMMAND, getDateTimeFormatOptions } from "../insert_date_time.js";
@@ -427,15 +427,13 @@ export function buildTriliumSlashCommands(editor: Editor): SlashCommandDefinitio
         ...buildAlignmentSlashCommands(editor),
         ...buildAdmonitionSlashCommands(editor),
         {
-            id: "drawing-canvas",
-            title: t("Drawing canvas"),
-            description: t("Insert a canvas to draw on."),
-            aliases: [ "excalidraw", "sketch", "whiteboard" ],
-            icon: bxChalkboard,
+            id: "handwriting",
+            title: t("Handwriting"),
+            description: t("Write or draw by hand and insert it as an image."),
+            aliases: [ "drawing canvas", "draw", "ink", "pen", "sketch", "whiteboard" ],
+            icon: bxsPen,
             willInsert: true,
-            commandName: "fileUpload",
-            isEnabled: canEmbedFiles,
-            execute: insertDrawingCanvas
+            commandName: INSERT_HANDWRITING_COMMAND
         },
         ...buildMermaidSlashCommands(editor),
         {

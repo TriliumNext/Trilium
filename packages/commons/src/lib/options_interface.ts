@@ -407,6 +407,12 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * `#rrggbb` colors, `[]` for none. Empty for the colors that a note can be given.
      */
     handwritingColors: string;
+    /** The paper that a drawing inserted by `/handwriting` starts with, such as `grid`. Synced. */
+    handwritingDrawingPaper: string;
+    /** Whether a drawing inserted by `/handwriting` starts as a canvas without bounds or in pages. Synced. */
+    handwritingDrawingLayout: "infinite" | "pages";
+    /** Whether a drawing inserted by `/handwriting` starts on light paper in any theme. Synced. */
+    handwritingDrawingAlwaysLight: boolean;
     /** Whether the notice that explains Vim mode was shown when it was first turned on. */
     textNoteVimModeNoticeShown: boolean;
     /** Whether six more Ctrl keys of Insert mode, such as `Ctrl+V`, follow Vim. */

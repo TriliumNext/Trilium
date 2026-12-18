@@ -771,7 +771,7 @@ describe("buildTriliumSlashCommands", () => {
         [ "media-embed", "Audio/video embed", INSERT_MEDIA_COMMAND ],
         [ "attach-file", "Attach file as a link", "fileUpload" ],
         [ "attach-and-embed-file", "Attach and embed file", "fileUpload" ],
-        [ "drawing-canvas", "Drawing canvas", "fileUpload" ],
+        [ "handwriting", "Handwriting", "insertHandwriting" ],
         [ "child-note", "Create a new child note", CHILD_NOTE_COMMAND ],
         [ "content-embed", "Include note", CONTENT_EMBED_COMMAND ],
         [ "page-break", "Page break", "pageBreak" ],
@@ -818,27 +818,7 @@ describe("buildTriliumSlashCommands", () => {
         click.mockRestore();
     });
 
-    it("inserts a drawing canvas as its button does, and returns the focus", () => {
-        const execute = vi.spyOn(editor, "execute").mockReturnValue(undefined);
-        const focus = vi.spyOn(editor.editing.view, "focus");
-
-        definition("drawing-canvas").execute?.(editor);
-
-        expect(execute).toHaveBeenCalledExactlyOnceWith("fileUpload", {
-            file: [ expect.objectContaining({
-                name: "Canvas.excalidraw", type: "application/vnd.excalidraw+json"
-            }) ],
-            asEmbed: true,
-            boxSize: "resizable",
-            hideTitle: true,
-            editable: true,
-            quiet: true,
-            focusEmbed: true
-        });
-        expect(focus).toHaveBeenCalled();
-    });
-
-    it.each([ "attach-and-embed-file", "drawing-canvas" ])(
+    it.each([ "attach-and-embed-file" ])(
         "offers %s only where both a file and an embed can go",
         (id) => {
             const fileUpload = { isEnabled: true };

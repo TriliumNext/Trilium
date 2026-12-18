@@ -1,8 +1,7 @@
 import "./HandwritingToolbar.css";
 
-import clsx from "clsx";
 import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
 import type FNote from "../../../entities/fnote";
@@ -11,14 +10,11 @@ import {
     FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem,
     FormListToggleableItem
 } from "../../react/FormList";
-import { useNoteLabelBoolean } from "../../react/hooks/note";
 import OverlayControlGroup, { OverlayControlButton, OverlayControlDropdown } from "../../react/OverlayControlGroup";
 import { TechnicalInfoToggle } from "../../react/TechnicalInfo";
-import TilePicker from "../../react/TilePicker";
-import { type Bounds, INK_LAYOUTS, type InkLayout, PAPER_STYLES, type PaperStyle } from "./ink_document";
-import { createPaperLines } from "./ink_paper";
 import type InkSurface from "./ink_surface";
 import type { InkSurfaceState, SurfaceTool } from "./ink_surface";
+import { LayoutPicker, PaperPicker } from "./PaperPicker";
 import { PressureSlider } from "./PressureSlider";
 
 /** The tools of the toolbar, with the keys of drawing apps: H pans, and Shift+P is a second pen. */
@@ -69,16 +65,22 @@ interface HandwritingToolbarProps {
     onTechnicalInfoChange(shown: boolean): void;
     onInsertImage(): void;
     onInsertPdf(): void;
-    onInsertNote(): void;
+    /** Left out for a drawing of a text note, whose picture shows no note boxes. */
+    onInsertNote?(): void;
+    /** Whether the paper stays light in a dark theme. */
+    isAlwaysLight: boolean;
+    onAlwaysLightChange(isAlwaysLight: boolean): void;
+    /** For a drawing of a text note, closes it. */
+    onDone?(): void;
 }
 
 /** The toolbar of a handwriting note: its tools, what can be inserted and the menu of its settings. */
 export default function HandwritingToolbar({
     note, surfaceRef, state, activeTool, onToolChange, sensitivity, onSensitivityChange, fingerDrawing,
-    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf, onInsertNote
+    onFingerDrawingChange, showsTechnicalInfo, onTechnicalInfoChange, onInsertImage, onInsertPdf, onInsertNote, onDone,
+    isAlwaysLight, onAlwaysLightChange
 }: HandwritingToolbarProps) {
     const pdfNames = usePdfNames(note, state.pdfs);
-    const [ isAlwaysLight, setIsAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
 
     return (
         <div className="handwriting-toolbar">
@@ -123,7 +125,7 @@ export default function HandwritingToolbar({
                         icon="bx bx-sun"
                         title={t("always_light_switch.title")}
                         currentValue={isAlwaysLight}
-                        onChange={setIsAlwaysLight}
+                        onChange={onAlwaysLightChange}
                     />
                     {state.pdfs.length > 0 && (
                         <FormDropdownSubmenu icon="bx bx-trash" title={t("handwriting.remove_pdf")}>
@@ -160,6 +162,17 @@ export default function HandwritingToolbar({
                     <TechnicalInfoToggle shown={showsTechnicalInfo} onChange={onTechnicalInfoChange} />
                 </OverlayControlDropdown>
             </OverlayControlGroup>
+
+            {onDone && (
+                <OverlayControlGroup titlePosition="bottom">
+                    <OverlayControlButton
+                        title={t("handwriting.drawing_done_title")}
+                        icon="bx-check"
+                        text={t("handwriting.drawing_done")}
+                        onClick={onDone}
+                    />
+                </OverlayControlGroup>
+            )}
         </div>
     );
 }
@@ -187,110 +200,10 @@ function usePdfNames(note: FNote | null | undefined, urls: string[]) {
     return pdfNames;
 }
 
-/** The part of the paper a tile of `PaperPicker` shows, in world units, at half its size. */
-const PAPER_PREVIEW_AREA = { minX: 0, minY: 0, maxX: 128, maxY: 96 };
-/** The part of the note a tile of `LayoutPicker` shows, and for pages, the end of one sheet and the start of the next. */
-const LAYOUT_PREVIEW_AREA = { minX: 0, minY: 0, maxX: 208, maxY: 96 };
-const LAYOUT_PREVIEW_SHEETS = [
-    { minX: 48, minY: 0, maxX: 160, maxY: 36 },
-    { minX: 48, minY: 52, maxX: 160, maxY: 96 }
-];
-/** The width of the outline around each dot of a preview, in CSS pixels, and the opacity of the dots. */
-const PAPER_PREVIEW_DOT_OUTLINE = 1.5;
-const PAPER_PREVIEW_DOT_ALPHA = 0.5;
-
-interface PaperPickerProps {
-    paper: PaperStyle;
-    lightPaper: boolean;
-    onChange(paper: PaperStyle): void;
-}
-
-/** The papers as tiles that show each one, for the paper submenu. */
-export function PaperPicker({ paper, lightPaper, onChange }: PaperPickerProps) {
-    return (
-        <TilePicker
-            className={clsx("handwriting-paper-picker", lightPaper && "light-paper")}
-            label={t("handwriting.paper")}
-            tiles={PAPER_STYLES.map((style) => ({
-                value: style,
-                label: t(`handwriting.paper_${style}`),
-                preview: <PaperPreview paper={style} />
-            }))}
-            value={paper}
-            onChange={onChange}
-        />
-    );
-}
-
-interface LayoutPickerProps {
-    layout: InkLayout;
-    paper: PaperStyle;
-    lightPaper: boolean;
-    onChange(layout: InkLayout): void;
-}
-
-/** The layouts as tiles that show each one on the current paper, for the paper submenu. */
-export function LayoutPicker({ layout, paper, lightPaper, onChange }: LayoutPickerProps) {
-    return (
-        <TilePicker
-            className={clsx("handwriting-paper-picker", "handwriting-layout-picker", lightPaper && "light-paper")}
-            label={t("handwriting.layout")}
-            columns={2}
-            tiles={INK_LAYOUTS.map((style) => ({
-                value: style,
-                label: t(`handwriting.layout_${style}`),
-                preview: <PaperPreview
-                    paper={paper}
-                    area={LAYOUT_PREVIEW_AREA}
-                    sheets={style === "pages" ? LAYOUT_PREVIEW_SHEETS : undefined}
-                />
-            }))}
-            value={layout}
-            onChange={onChange}
-        />
-    );
-}
-
-/**
- * Draws `paper` over `area`, or with `sheets`, on each sheet only, over the desk. The area is shown
- * at half its size.
- */
-function PaperPreview({ paper, area = PAPER_PREVIEW_AREA, sheets }: {
-    paper: PaperStyle;
-    area?: Bounds;
-    sheets?: Bounds[];
-}) {
-    const svgRef = useRef<SVGSVGElement>(null);
-    useEffect(() => {
-        const groups = (sheets ?? [ area ]).map((bounds) => createPaperLines(paper, bounds));
-        for (const lines of groups) {
-            if (!lines) continue;
-            // Dots shrink with the tile, so their outline adds the size they lose.
-            for (const dots of lines.querySelectorAll("path:not([fill='none'])")) {
-                dots.setAttribute("stroke", dots.getAttribute("fill") ?? "");
-                dots.setAttribute("stroke-width", String(PAPER_PREVIEW_DOT_OUTLINE));
-                dots.setAttribute("opacity", String(PAPER_PREVIEW_DOT_ALPHA));
-            }
-            svgRef.current?.append(lines);
-        }
-        return () => {
-            for (const lines of groups) lines?.remove();
-        };
-    }, [ paper, area, sheets ]);
-
-    return (
-        <svg ref={svgRef} className={clsx(sheets && "on-desk")} viewBox={`0 0 ${area.maxX} ${area.maxY}`} aria-hidden="true">
-            {sheets?.map(({ minX, minY, maxX, maxY }) => (
-                <rect key={minY} className="handwriting-sheet" x={minX} y={minY} width={maxX - minX} height={maxY - minY} />
-            ))}
-        </svg>
-    );
-}
-
 interface InsertMenuProps {
     onInsertImage(): void;
     onInsertPdf(): void;
-    onInsertNote(): void;
+    onInsertNote?(): void;
 }
 
 /**
@@ -302,7 +215,9 @@ export function InsertMenu({ onInsertImage, onInsertPdf, onInsertNote }: InsertM
         <OverlayControlDropdown title={t("handwriting.insert")} icon="bx-plus" menuIndicator>
             <FormListItem icon="bx bx-image-add" onClick={onInsertImage}>{t("handwriting.insert_image")}</FormListItem>
             <FormListItem icon="bx bxs-file-pdf" onClick={onInsertPdf}>{t("handwriting.insert_pdf")}</FormListItem>
-            <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>
+            {onInsertNote && (
+                <FormListItem icon="bx bx-note" onClick={onInsertNote}>{t("handwriting.insert_note")}</FormListItem>
+            )}
         </OverlayControlDropdown>
     );
 }

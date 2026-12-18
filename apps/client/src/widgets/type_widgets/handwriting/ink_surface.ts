@@ -1,6 +1,7 @@
 import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { isIOS } from "../../../services/utils";
+import { isDarkColor } from "../../../utils/dark_color";
 import {
     applyStrokePaint, AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId,
     createStroke, DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePaint, getStrokePath,
@@ -2126,14 +2127,6 @@ export function getPanSlop(pointerType: string) {
 /** Whether the eraser end or the barrel button of the pen of `e` is pressed. */
 function isPenErasing(e: PointerEvent) {
     return (e.buttons & (PEN_ERASER_BUTTON | PEN_BARREL_BUTTON)) !== 0;
-}
-
-/** Whether a computed color, `rgb(r, g, b)` or `color(srgb r g b)`, is nearer to black than to white. */
-export function isDarkColor(color: string) {
-    const channels = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-    if (channels.length < 3) return false;
-    const range = color.startsWith("rgb") ? 255 : 1;
-    return (0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]) / range < 0.5;
 }
 
 function isWithinSlop(touch: TouchPoint) {

@@ -1,0 +1,19 @@
+/* A drawing of a text note, over the whole window. */
+.handwriting-drawing-overlay {
+    position: fixed;
+    inset: 0;
+    /* Above the panes of the app and below Bootstrap's modal backdrop (1050), as a handwriting
+       note that fills the page. */
+    z-index: 1040;
+    background: linear-gradient(var(--main-background-color), var(--main-background-color)), Canvas;
+    /* The tab row under it drags the window of the desktop app. */
+    -webkit-app-region: no-drag;
+
+    > div {
+        height: 100%;
+    }
+
+    .handwriting-toolbar {
+        --handwriting-toolbar-top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
+    }
+}

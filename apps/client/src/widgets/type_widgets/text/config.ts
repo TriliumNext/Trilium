@@ -215,6 +215,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
                 "|",
                 "toggleImageCaption",
                 "|",
+                "editHandwriting",
                 "convertImageToDrawing"
             ],
             upload: {
@@ -326,6 +327,18 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             async convert(src) {
                 const noteId = opts.getNoteId?.();
                 return noteId ? convertImageToDrawing(noteId, src, opts.getComponentId?.()) : null;
+            }
+        },
+        handwritingDrawing: opts.getNoteId && {
+            async edit(src) {
+                const noteId = opts.getNoteId?.();
+                if (!noteId) return undefined;
+                // The handwriting editor loads with the first drawing.
+                const { editHandwritingDrawing } = await import("../handwriting/handwriting_drawing.js");
+                return await editHandwritingDrawing(noteId, src, {
+                    componentId: opts.getComponentId?.(),
+                    isNoteShown: () => opts.getNoteId?.() === noteId
+                });
             }
         },
         cutToNote: {
