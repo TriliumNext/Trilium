@@ -67,14 +67,20 @@ const HOLD_SLOW_TIME = 1000;
 /** How fast the values run while an arrow is held, in values per ms: first slow, then fast. */
 const HOLD_SLOW_SPEED = 0.006;
 const HOLD_FAST_SPEED = 0.02;
+/**
+ * The speed, in values per ms, above which a held arrow or a glide counts as fast: halfway between
+ * the two speeds of a held arrow.
+ */
+const FAST_SPEED = (HOLD_SLOW_SPEED + HOLD_FAST_SPEED) / 2;
 
 /**
  * A column of values that scrolls up and down, with the picked value in the center and three
  * values above and below it, fading toward the ends. A click on a value, a key, the arrows at the
  * ends and, with `enableScrollWheel`, a notch of the wheel move the values on a spring. Holding an
  * arrow runs them, slowly for the first second and then fast. A finger drags them, and after a
- * flick they glide on and stop on a value. On a device that can vibrate, each value that the user
- * moves to the center gives a short pulse.
+ * flick they glide on and stop on a value. While a held arrow or a glide moves them fast, the value
+ * in the center does not slide, so that it can be read. On a device that can vibrate, each value
+ * that the user moves to the center gives a short pulse.
  *
  * On the focused column, Up and Down move by a value, Page Up and Page Down by five values, and
  * Home and End to the first and the last value that can be picked.
@@ -99,8 +105,10 @@ export default function PickerColumn({
     const isClickDroppedRef = useRef(false);
     /** The value given, or the value reported since. */
     const shownRef = useRef(value);
-    /** The value that was in the center at the last paint. */
-    const centeredRef = useRef(value);
+    /** The position of the values at the last paint. */
+    const paintedRef = useRef(value);
+    /** Whether the band's track is on the nearest whole value, as the values move fast. */
+    const isBandStillRef = useRef(false);
     const [ shown, setShown ] = useState(value);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
@@ -214,17 +222,27 @@ export default function PickerColumn({
 
     /**
      * Moves both tracks so that the position of the values is in the center, and vibrates the
-     * device when the user moved another value there.
+     * device when the user moved another value there. While the values move fast, the band's track
+     * is placed on the nearest whole value instead.
      */
     function paint() {
         const motion = motionRef.current;
-        const transform = getTrackTransform(motion.position, count, copies);
-        for (const track of [ trackRef.current, bandTrackRef.current ]) {
-            if (track) track.style.transform = transform;
+        const { position } = motion;
+        const painted = paintedRef.current;
+        paintedRef.current = position;
+        // The band's track changes placement only on a whole value, where both placements match.
+        if (Math.floor(position) !== Math.floor(painted) || Number.isInteger(position)) {
+            isBandStillRef.current = isMovingFast(motion);
         }
-        const centered = toValue(motion.position, count, isLooping);
-        if (centered !== centeredRef.current && motion.isUserMove) vibrateTick();
-        centeredRef.current = centered;
+        const bandPosition = isBandStillRef.current ? Math.round(position) : position;
+        if (trackRef.current) {
+            trackRef.current.style.transform = getTrackTransform(position, count, copies);
+        }
+        if (bandTrackRef.current) {
+            bandTrackRef.current.style.transform = getTrackTransform(bandPosition, count, copies);
+        }
+        const centered = toValue(position, count, isLooping);
+        if (centered !== toValue(painted, count, isLooping) && motion.isUserMove) vibrateTick();
     }
 
     function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>) {
@@ -239,6 +257,9 @@ export default function PickerColumn({
         motion.glide = undefined;
         motion.hold = undefined;
         motion.isUserMove = true;
+        // The band's track moves with the finger from the start, also after a fast glide.
+        isBandStillRef.current = false;
+        paint();
         dragRef.current = {
             pointerId: e.pointerId,
             startY: e.clientY,
@@ -508,6 +529,14 @@ function advance(motion: Motion, elapsed: number, bounds: Bounds) {
         : stepToTarget(motion, elapsed);
     if (bounds.isLooping) wrapMotion(motion, bounds.count);
     return isAtRest && !motion.hold;
+}
+
+/**
+ * Whether a held arrow or a glide moves the values faster than {@link FAST_SPEED}. A move to a
+ * value on the spring, such as after a click, does not count.
+ */
+function isMovingFast({ hold, glide, velocity }: Motion) {
+    return (hold !== undefined || glide !== undefined) && Math.abs(velocity) > FAST_SPEED;
 }
 
 /** Moves the target of a held arrow on, once the arrow is held longer than {@link HOLD_DELAY}. */

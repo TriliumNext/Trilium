@@ -260,6 +260,36 @@ describe("PickerColumn", () => {
             expect(onChange).toHaveBeenCalledExactlyOnceWith(7);
         });
 
+        it("shows the value in the center in place while a glide is fast", () => {
+            renderColumn({ value: 4 });
+            flick(0);
+            // The glide starts at 0.0625 values per ms and ends on I. Until it slows to about
+            // 0.013, the band's track is on the whole value nearest to the other; from the next
+            // whole value on, four values before the end, it moves with the other again.
+            const glide = runFrames();
+            const slowFrom = glide.findIndex((tracks) =>
+                isSliding(tracks) && !Number.isInteger(tracks.main));
+            expect(slowFrom).toBeGreaterThan(20);
+            const fast = glide.slice(0, slowFrom);
+            expect(fast.every(isStill)).toBe(true);
+            expect(fast.filter((tracks) => !isSliding(tracks)).length).toBeGreaterThan(20);
+            expect(glide.slice(slowFrom).every(isSliding)).toBe(true);
+            expect(switchesOnWholeValues(glide)).toBe(true);
+            const speed = wrap((glide[slowFrom]?.main ?? NaN) - (glide[slowFrom - 1]?.main ?? NaN));
+            expect(speed / 16).toBeGreaterThan(0.01);
+            expect(speed / 16).toBeLessThan(0.013);
+            expect(Math.ceil(wrap(8 - (glide[slowFrom]?.main ?? NaN)))).toBe(4);
+            expect(position()).toBe(8);
+
+            // The same goes for a glide down. A finger that stops it puts the band's track back
+            // with the other.
+            flick(1000, -1);
+            runFrames(5);
+            expect(isSliding(currentTracks())).toBe(false);
+            send("pointerdown", 100, 2000);
+            expect(isSliding(currentTracks())).toBe(true);
+        });
+
         it("leaves a mouse alone, and a cancelled drag does not glide", () => {
             const onChange = renderColumn({ value: 4 });
             send("pointerdown", 200, 0, { pointerType: "mouse" });
@@ -319,6 +349,31 @@ describe("PickerColumn", () => {
             for (let time = 0; time <= 336; time += 16) frames.step();
             release();
             expect(onChange.mock.calls.slice(3)).toEqual([ [ stop ], [ stop + 1 ] ]);
+        });
+
+        it("show the value in the center in place while they run fast, until released", () => {
+            const values = Array.from({ length: 100 }, (_, index) => String(index));
+            renderColumn({ values, value: 5, isLooping: false });
+            pressArrow("down");
+            // A frame each 16 ms, from 0 ms on. For the first second, slow, the band's track moves
+            // with the other.
+            const held = runFrames(126);
+            expect(held.slice(0, 62).every(isSliding)).toBe(true);
+            // From 1200 ms on, fast, the band's track is on the whole value nearest to the other.
+            const fast = held.slice(75);
+            expect(fast.every(isStill)).toBe(true);
+            expect(fast.filter((tracks) => !isSliding(tracks)).length).toBeGreaterThan(40);
+
+            // Released, the values go on to the next whole value, and from a whole value on, the
+            // band's track moves with the other again.
+            release();
+            const released = runFrames();
+            const slidingFrom = released.findIndex((tracks) =>
+                isSliding(tracks) && !Number.isInteger(tracks.main));
+            expect(slidingFrom).toBeGreaterThanOrEqual(0);
+            expect(released.slice(slidingFrom).every(isSliding)).toBe(true);
+            expect(switchesOnWholeValues([ ...held, ...released ])).toBe(true);
+            expect(Number.isInteger(position())).toBe(true);
         });
 
         it("stop when the window loses the focus, and stop at the ends of the column", () => {
@@ -423,6 +478,8 @@ describe("PickerColumn", () => {
             expect(position()).toBe(2);
 
             pressArrow("down");
+            // The glide was fast when it stopped on C, but the band's track moves with the other.
+            expect(runFrames(15).every(isSliding)).toBe(true);
             for (let count = 0; count < 200; count++) frames.step();
             expect(position()).toBe(7);
             release();
@@ -491,6 +548,31 @@ describe("PickerColumn", () => {
         renderColumn({ values, value: ahead, isLooping: false, onChange });
         expect(Math.max(...settle())).toBe(ahead);
         expect(position()).toBe(ahead);
+    });
+
+    it("slides the band's track with the other on a move to a value, however fast", () => {
+        const values = Array.from({ length: 100 }, (_, index) => String(index));
+        renderColumn({ values, value: 50, isLooping: false });
+        // A click three values away, Page Down, End and a new `value` far away move faster than
+        // a held arrow at times.
+        click(row(53));
+        const moves = runFrames();
+        column().focus();
+        press("PageDown");
+        moves.push(...runFrames());
+        press("End");
+        moves.push(...runFrames());
+        renderColumn({ values, value: 0, isLooping: false });
+        moves.push(...runFrames());
+        expect(moves.length).toBeGreaterThan(40);
+        expect(moves.every(isSliding)).toBe(true);
+        expect(position()).toBe(0);
+
+        // A finger drags both tracks together too.
+        send("pointerdown", 400, 0);
+        send("pointermove", 300, 16);
+        expect(position()).toBeCloseTo(10 / 3);
+        expect(isSliding(currentTracks())).toBe(true);
     });
 
     it("vibrates as the user moves each value to the center, not for a new `value`", () => {
@@ -625,10 +707,10 @@ function row(offset: number) {
     return track().querySelector<HTMLElement>(`[data-picker-offset="${offset}"]`);
 }
 
-/** The value in the center, read from the transform of the main track. */
-function position() {
-    const shift = parseFloat(track().style.transform.slice("translateY(".length));
-    const rows = track().children.length;
+/** The value in the center of `element`, the main track or the band's, read from its transform. */
+function position(element = track()) {
+    const shift = parseFloat(element.style.transform.slice("translateY(".length));
+    const rows = element.children.length;
     const firstOffset = Number(track().firstElementChild?.getAttribute("data-picker-offset"));
     // The track is moved up by its rows above the center row, three below the top one.
     return Math.round((-shift / 100 * rows + firstOffset + 3) * 1e6) / 1e6 || 0;
@@ -714,4 +796,65 @@ function settle() {
         positions.push(position());
     }
     return positions;
+}
+
+/** The value in the center of the main track and of the band's track. */
+interface Tracks {
+    main: number;
+    band: number;
+}
+
+/** Runs frames until the values rest, at most `limit`, and returns both tracks after each. */
+function runFrames(limit = 400) {
+    const steps: Tracks[] = [];
+    for (let count = 0; frames.isPending && count < limit; count++) {
+        frames.step();
+        steps.push(currentTracks());
+    }
+    return steps;
+}
+
+function currentTracks(): Tracks {
+    return { main: position(), band: position(bandTrack()) };
+}
+
+/** Whether the band's track is where the main track is. */
+function isSliding({ main, band }: Tracks) {
+    return band === main;
+}
+
+/** Whether the band's track is on the whole value nearest to the main track. */
+function isStill({ main, band }: Tracks) {
+    return Number.isInteger(band) && Math.abs(band - main) <= 0.5;
+}
+
+/**
+ * Whether the band's track starts or stops moving with the main track only on a frame where the
+ * values reach or pass a whole value. On a whole value, both placements of the track are the same.
+ */
+function switchesOnWholeValues(steps: Tracks[]) {
+    let wasSliding: boolean | undefined;
+    for (const [ index, step ] of steps.entries()) {
+        if (Number.isInteger(step.main)) continue;
+        const previous = steps[index - 1];
+        const isSwitch = wasSliding !== undefined && isSliding(step) !== wasSliding;
+        if (isSwitch && previous && !Number.isInteger(previous.main)
+            && Math.floor(previous.main) === Math.floor(step.main)) {
+            return false;
+        }
+        wasSliding = isSliding(step);
+    }
+    return true;
+}
+
+/**
+ * Drags the values up (`direction` 1) or down by three values, and lets go at 0.0625 values per
+ * ms, `time` ms into the spec.
+ */
+function flick(time: number, direction: 1 | -1 = 1) {
+    send("pointerdown", 200, time);
+    for (const step of [ 1, 2, 3 ]) {
+        send("pointermove", 200 - 30 * step * direction, time + 16 * step);
+    }
+    send("pointerup", 200 - 90 * direction, time + 50);
 }
