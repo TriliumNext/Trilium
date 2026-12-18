@@ -4212,7 +4212,8 @@
   "modal": {
     "close": "Close",
     "cancel": "Cancel",
-    "help_title": "Display more information about this screen"
+    "help_title": "Display more information about this screen",
+    "back": "Back"
   },
   "wizard": {
     "back": "Back",

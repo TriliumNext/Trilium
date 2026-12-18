@@ -74,6 +74,7 @@ export default function RemindersDialog() {
     const openForm = (item: ReminderItem | null) => setForm({
         item, draft: item?.draft ?? createNewDraft(getWallClockNow(zone)), isFromList: true
     });
+    const backToList = () => setForm(null);
     // Back to the list for a form that the list opened; else the dialog closes.
     const closeForm = () => {
         if (form?.isFromList) {
@@ -121,10 +122,11 @@ export default function RemindersDialog() {
         <Modal
             className="reminders-dialog"
             size="md"
-            title={<DialogTitle form={form} onBack={() => setForm(null)} />}
+            title={<DialogTitle form={form} onBack={backToList} />}
             helpPageId={REMINDERS_HELP_PAGE}
             scrollable
-            isFullPageOnMobile
+            hasMobileHeader
+            onBack={form?.isFromList ? backToList : undefined}
             // Above the quick edit popup (999) and below the panels of dropdowns (1200).
             stackable
             zIndex={1100}

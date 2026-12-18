@@ -54,6 +54,22 @@
             transition: translate 200ms cubic-bezier(0.4, 0, 1, 1);
         }
 
+        /* This rule replaces the centering of style.css, which puts the page half off screen in
+           RTL. It stays apart from `translate`: lightningcss merges `transform` and `translate`
+           of one rule. */
+        .modal-dialog-with-mobile-header {
+            left: 0;
+            transform: none;
+        }
+
+        &:not(.show) .modal-dialog-with-mobile-header {
+            translate: 100% 0;
+
+            body[dir="rtl"] & {
+                translate: -100% 0;
+            }
+        }
+
         &.show {
             transition-duration: 300ms;
             transition-timing-function: ease-out;
@@ -63,6 +79,59 @@
                 transition: translate 300ms cubic-bezier(0.32, 0.72, 0, 1);
             }
         }
+    }
+
+    body.mobile .modal .modal-header.modal-mobile-header {
+        display: grid;
+        grid-template-columns: auto 1fr auto;
+        align-items: center;
+        gap: 8px;
+
+        > .modal-back-button {
+            justify-self: start;
+        }
+
+        > .modal-title {
+            display: block;
+            margin: 0;
+            min-width: 0;
+            overflow: hidden;
+            white-space: nowrap;
+            text-overflow: ellipsis;
+        }
+
+        > .modal-mobile-header-actions {
+            display: flex;
+            grid-column: 3;
+            justify-self: end;
+            align-items: center;
+            gap: 4px;
+
+            .btn {
+                --cmd-button-background-color: transparent;
+                box-shadow: none;
+                border-color: transparent;
+                padding-inline: 8px;
+                min-width: 0;
+                background: transparent;
+            }
+        }
+
+        body.ios & {
+            grid-template-columns: 1fr auto 1fr;
+
+            > .modal-title {
+                display: block;
+                padding-inline-start: 0;
+                text-align: center;
+            }
+        }
+    }
+
+    body.mobile .modal-dialog-with-mobile-header .modal-body {
+        padding-bottom: calc(
+            var(--bs-modal-padding) + var(--safe-area-inset-bottom, env(safe-area-inset-bottom))
+        );
     }
 }
 

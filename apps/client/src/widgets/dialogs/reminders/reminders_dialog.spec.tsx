@@ -7,6 +7,7 @@ import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import options from "../../../services/options";
 import server from "../../../services/server";
+import { handleSystemBack } from "../../../services/system_back";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
@@ -20,6 +21,17 @@ vi.mock("../../../services/i18n", () => ({
     t: (key: string) => key
 }));
 
+const mocks = vi.hoisted(() => ({
+    /** What `useMediaQuery()` answers, which is whether the viewport is a phone's. */
+    isPhone: false
+}));
+
+vi.mock("../../react/hooks/dom", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../react/hooks/dom")>()),
+    useMediaQuery: () => mocks.isPhone
+}));
+
+const initialDevice = window.glob.device;
 let puts: [ string, unknown ][];
 let removes: string[];
 let answers: ReminderNoteAnswer[];
@@ -48,6 +60,8 @@ beforeEach(() => {
 afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
+    mocks.isPhone = false;
+    window.glob.device = initialDevice;
 });
 
 describe("RemindersDialog", () => {
@@ -223,6 +237,32 @@ describe("RemindersDialog", () => {
         expect(titleOf(container)).toBe("reminder_dialog.title");
         expect(container.querySelector(".slide-in-backward .reminder-list")).not.toBeNull();
     });
+
+    it("heads the dialog on a phone, with the buttons of the form and a way back to the list",
+        async () => {
+            mocks.isPhone = true;
+            window.glob.device = "mobile";
+            const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Walk" });
+            const container = await open(note);
+            const header = () => container.querySelector(".modal-mobile-header");
+            expect(header()?.querySelector(".reminders-dialog-title")).toBeTruthy();
+            expect(header()?.querySelector(".modal-mobile-header-actions")).toBeNull();
+
+            await click(editButton(container));
+            const actions = header()?.querySelectorAll(".modal-mobile-header-actions button");
+            expect([ ...(actions ?? []) ].map((button) => button.textContent?.trim()))
+                .toEqual([ "reminder_dialog.delete", "reminder_dialog.ok" ]);
+            expect(container.querySelector(".modal-footer")).toBeNull();
+
+            await click(header()?.querySelector(".modal-back-button"));
+            expect(titleOf(container)).toBe("reminder_dialog.title");
+            await click(editButton(container));
+            expect(titleOf(container)).toBe("reminder_dialog.edit_title");
+            await act(async () => {
+                expect(handleSystemBack()).toBe(true);
+            });
+            expect(titleOf(container)).toBe("reminder_dialog.title");
+        });
 
     it("deletes a reminder from the list and from its form, which goes back to the list",
         async () => {
