@@ -275,10 +275,12 @@
         max-width: 100%;
     }
 
+    /* `useZoomToTimeColumns()` measures each part at its own height. */
     .calendar-with-time {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
+        align-items: flex-start;
         gap: 1rem 2.5rem;
     }
 

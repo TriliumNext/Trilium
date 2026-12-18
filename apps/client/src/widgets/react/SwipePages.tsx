@@ -73,7 +73,8 @@ export default function SwipePages({
         onStart() {
             stop();
             const { offset } = motionRef.current;
-            dragRef.current = { from: offset, offset, width: trackRef.current?.clientWidth ?? 0 };
+            const width = trackRef.current?.getBoundingClientRect().width ?? 0;
+            dragRef.current = { from: offset, offset, width };
         },
         onMove(dx) {
             const drag = dragRef.current;
@@ -204,7 +205,7 @@ interface Drag {
     from: number;
     /** The `offset` the finger moves the pages to. */
     offset: number;
-    /** The width of a page, in px. */
+    /** The width of a page on screen, in px, as the finger moves: a zoom changes it. */
     width: number;
 }
 

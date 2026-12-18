@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
@@ -1264,6 +1264,51 @@ describe("time", () => {
         renderCalendar({ ...props, enableScrollWheel: true });
         expect(wheel(minutes(), 100, 2000).defaultPrevented).toBe(true);
         expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:06");
+    });
+
+    it("zooms the days and their header to the height of the columns beside them", () => {
+        // happy-dom lays nothing out, so the heights are given: the zoom scales the date part's.
+        const heights = { datePart: 229, time: 280 };
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+            this: Element
+        ) {
+            const zoom = this instanceof HTMLElement ? Number(this.style.zoom || 1) : 1;
+            if (this.classList.contains("calendar-date-part")) {
+                return DOMRect.fromRect({ height: heights.datePart * zoom });
+            }
+            const height = this.classList.contains("calendar-time") ? heights.time : 0;
+            return DOMRect.fromRect({ height });
+        });
+        let notify: ResizeObserverCallback = () => {};
+        const observed: Element[] = [];
+        const disconnect = vi.fn();
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: ResizeObserverCallback) { notify = callback; }
+            observe(element: Element) { observed.push(element); }
+            disconnect = disconnect;
+        });
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+
+        renderCalendar({ month: "2026-10", markDayNotes: false, hasTime: true, time: "14:05" });
+        const datePart =
+            host.querySelector<HTMLElement>(".calendar-with-time > .calendar-date-part");
+        expect(Number(datePart?.style.zoom)).toBeCloseTo(280 / 229, 5);
+        expect(observed).toEqual([ datePart, host.querySelector(".calendar-time") ]);
+
+        // A font that loads or another theme changes the heights, and the zoom follows.
+        heights.datePart = 240;
+        heights.time = 300;
+        act(() => notify([], {} as ResizeObserver));
+        expect(Number(datePart?.style.zoom)).toBeCloseTo(300 / 240, 5);
+        // A hidden calendar measures nothing, and keeps no zoom until it is shown.
+        heights.datePart = 0;
+        act(() => notify([], {} as ResizeObserver));
+        expect(datePart?.style.zoom).toBe("");
+
+        act(() => render(null, host));
+        expect(disconnect).toHaveBeenCalledOnce();
     });
 
     describe("in a range", () => {

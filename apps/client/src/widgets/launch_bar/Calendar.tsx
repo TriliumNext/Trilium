@@ -236,6 +236,8 @@ export default function Calendar(args: CalendarArgs) {
         if (part === "date") findTabStop(viewRefs[view].current)?.focus();
         else focusTimeColumns(timePartRef.current);
     });
+    const withTimeRef = useRef<HTMLDivElement>(null);
+    useZoomToTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart);
     const stepUnit = view === "days" ? "month" : "year";
     const canStep = (direction: 1 | -1) =>
         view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
@@ -368,7 +370,7 @@ export default function Calendar(args: CalendarArgs) {
     }
 
     return (
-        <div className="calendar-with-time">
+        <div ref={withTimeRef} className="calendar-with-time">
             <div className="calendar-date-part">{dateViews}</div>
             {timeColumns}
         </div>
@@ -665,6 +667,31 @@ function usePartFocus(
         if (!part || !lastPart || lastPart === part) return;
         if (partRefs[lastPart].current?.contains(document.activeElement)) focus(part);
     }, [ part ]);
+}
+
+/**
+ * Zooms the date part in `rowRef`, the calendar beside its time columns, to the height of the
+ * columns. The zoom scales everything in it, so it keeps its proportions. It zooms again when
+ * either part changes size, as when a font loads or the theme changes.
+ */
+function useZoomToTimeColumns(rowRef: RefObject<HTMLElement | null>, isBeside: boolean) {
+    useLayoutEffect(() => {
+        const datePart = rowRef.current?.querySelector<HTMLElement>(".calendar-date-part");
+        const time = rowRef.current?.querySelector<HTMLElement>(".calendar-time");
+        if (!datePart || !time) return;
+
+        const zoom = () => {
+            datePart.style.zoom = "";
+            const height = datePart.getBoundingClientRect().height;
+            const timeHeight = time.getBoundingClientRect().height;
+            if (height && timeHeight) datePart.style.zoom = String(timeHeight / height);
+        };
+        zoom();
+        const observer = new ResizeObserver(zoom);
+        observer.observe(datePart);
+        observer.observe(time);
+        return () => observer.disconnect();
+    }, [ isBeside ]);
 }
 
 interface CalendarHeaderProps {
