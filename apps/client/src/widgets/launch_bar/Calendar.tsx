@@ -242,8 +242,10 @@ export default function Calendar(args: CalendarArgs) {
         if (part === "date") findTabStop(viewRefs[view].current)?.focus();
         else focusTimeColumns(timePartRef.current);
     });
+    // A new mode remounts the columns, which drops a time half-picked for the other end.
+    const timeKey = args.isTimeRequired === false ? args.mode : undefined;
     const withTimeRef = useRef<HTMLDivElement>(null);
-    useFitTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart);
+    useFitTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart, timeKey);
     const stepUnit = view === "days" ? "month" : "year";
     const canStep = (direction: 1 | -1) =>
         view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
@@ -361,8 +363,7 @@ export default function Calendar(args: CalendarArgs) {
 
     const timeColumns = (
         <CalendarTime
-            // A new mode remounts the columns, which drops a time half-picked for the other end.
-            key={args.isTimeRequired === false ? args.mode : undefined}
+            key={timeKey}
             time={time.minutes} onChange={time.update} limits={timeLimits}
             isRequired={args.isTimeRequired} is24HourClock={args.is24HourClock}
             enableScrollWheel={args.enableScrollWheel}
@@ -681,9 +682,12 @@ function usePartFocus(
 /**
  * Fits the time columns in `rowRef` to the height of the calendar beside them through their font
  * size: the sizes of a column are in `em`, so all of it scales. It fits them again when the
- * calendar changes size, as when a font loads or the theme changes.
+ * calendar changes size, as when a font loads or the theme changes, and when a new `columnsKey`
+ * replaces the columns.
  */
-function useFitTimeColumns(rowRef: RefObject<HTMLElement | null>, isBeside: boolean) {
+function useFitTimeColumns(
+    rowRef: RefObject<HTMLElement | null>, isBeside: boolean, columnsKey: string | undefined
+) {
     useLayoutEffect(() => {
         const datePart = rowRef.current?.querySelector<HTMLElement>(".calendar-date-part");
         const time = rowRef.current?.querySelector<HTMLElement>(".calendar-time");
@@ -701,7 +705,7 @@ function useFitTimeColumns(rowRef: RefObject<HTMLElement | null>, isBeside: bool
         const observer = new ResizeObserver(fit);
         observer.observe(datePart);
         return () => observer.disconnect();
-    }, [ isBeside ]);
+    }, [ isBeside, columnsKey ]);
 }
 
 interface CalendarHeaderProps {

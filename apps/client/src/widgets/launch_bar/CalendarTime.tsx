@@ -77,7 +77,7 @@ export default function CalendarTime({
         const nextTime = getPartsTime(next);
         const limited = nextTime === undefined ? undefined : clampTime(nextTime, limits);
         const isChanged = limited !== shown.time;
-        shown.show(limited === undefined ? next : toParts(limited, limits), limited);
+        shown.show(limited === undefined ? next : toParts(limited), limited);
         if (isChanged) onChange(limited);
     }
 
@@ -95,7 +95,7 @@ export default function CalendarTime({
         // Keeps a menu around the columns open.
         e.stopPropagation();
         const hadFocus = e.currentTarget === document.activeElement;
-        change(toParts(undefined, limits));
+        change(toParts(undefined));
         // The cleared time disables the button, so the focus moves on to the hours.
         if (hadFocus) focusTimeColumns(rootRef.current);
     }
@@ -177,17 +177,21 @@ interface TimeParts {
 
 /**
  * The parts of `given`, or the parts that `show()` set since, until `given` changes to a time other
- * than that of those parts. The returned `time` is the time of the parts shown, `undefined` for
- * parts without one.
+ * than that of those parts. Parts without a time have their hour and period kept within `limits`.
+ * The returned `time` is the time of the parts shown, `undefined` for parts without one.
  */
 function useShownParts(given: number | undefined, limits: TimeLimits) {
-    const shownRef = useRef({ given, time: given, parts: toParts(given, limits) });
+    const shownRef = useRef({ given, time: given, parts: toParts(given) });
     const [ , redraw ] = useState(0);
     const current = shownRef.current;
     if (current.given !== given) {
         shownRef.current = given === current.time
             ? { ...current, given }
-            : { given, time: given, parts: toParts(given, limits) };
+            : { given, time: given, parts: toParts(given) };
+    }
+    const limitedParts = limitPartialParts(shownRef.current.parts, limits);
+    if (limitedParts !== shownRef.current.parts) {
+        shownRef.current = { ...shownRef.current, parts: limitedParts };
     }
 
     function show(parts: TimeParts, time: number | undefined) {
@@ -198,17 +202,26 @@ function useShownParts(given: number | undefined, limits: TimeLimits) {
     return { time: shownRef.current.time, parts: shownRef.current.parts, show };
 }
 
-/**
- * The parts of `time`. Without a time, the hours and the minutes have no value, and the period is
- * that of the first time within `limits`.
- */
-function toParts(time: number | undefined, limits: TimeLimits): TimeParts {
-    if (time === undefined) {
-        const period = Math.floor(limits.min / MINUTES_PER_PERIOD);
-        return { hour: undefined, minute: undefined, period };
-    }
+/** The parts of `time`. Without a time, the hours and the minutes have no value, and it is AM. */
+function toParts(time: number | undefined): TimeParts {
+    if (time === undefined) return { hour: undefined, minute: undefined, period: 0 };
     const hour = Math.floor(time / MINUTES_PER_HOUR);
     return { hour, minute: time % MINUTES_PER_HOUR, period: getPeriod(hour) };
+}
+
+/**
+ * `parts`, or for parts without a time, the same parts with the hour and the period moved to the
+ * nearest ones that have a time within `limits`.
+ */
+function limitPartialParts(parts: TimeParts, limits: TimeLimits): TimeParts {
+    if (getPartsTime(parts) !== undefined) return parts;
+    const hour = parts.hour === undefined
+        ? undefined
+        : Math.floor(clampTime(parts.hour * MINUTES_PER_HOUR, limits) / MINUTES_PER_HOUR);
+    const period = hour === undefined
+        ? Math.floor(clampTime(parts.period * MINUTES_PER_PERIOD, limits) / MINUTES_PER_PERIOD)
+        : getPeriod(hour);
+    return hour === parts.hour && period === parts.period ? parts : { ...parts, hour, period };
 }
 
 /** The time of `parts` in minutes from midnight, or `undefined` while a column shows "--". */
@@ -223,7 +236,7 @@ function getPartsTime({ hour, minute }: TimeParts) {
  */
 function getBaseParts(parts: TimeParts, limits: TimeLimits) {
     const time = getPartsTime(parts);
-    return time === undefined ? parts : toParts(clampTime(time, limits), limits);
+    return time === undefined ? parts : toParts(clampTime(time, limits));
 }
 
 /** AM (0) or PM (1) of `hour`. */

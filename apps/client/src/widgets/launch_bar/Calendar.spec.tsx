@@ -1316,6 +1316,22 @@ describe("time", () => {
 
         act(() => render(null, host));
         expect(disconnect).toHaveBeenCalledOnce();
+
+        // A new mode replaces the columns of an optional time, which are fitted in turn.
+        const range = {
+            hasTime: true, isTimeRequired: false, startDate: dayjs.utc("2026-10-14"),
+            endDate: dayjs.utc("2026-10-20")
+        };
+        datePartHeight = 252;
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        const replaced = host.querySelector<HTMLElement>(".calendar-with-time > .calendar-time");
+        const replacedFontSize = () => parseFloat(replaced?.style.fontSize ?? "");
+        expect(replacedFontSize()).toBeCloseTo(252 / 18, 5);
+        expect(disconnect).toHaveBeenCalledTimes(2);
+        datePartHeight = 275;
+        act(() => notify([], {} as ResizeObserver));
+        expect(replacedFontSize()).toBeCloseTo(275 / 18, 5);
     });
 
     describe("in a range", () => {
@@ -1798,6 +1814,30 @@ describe("an optional time", () => {
         act(() => render(null, host));
         renderWithHeader({ ...OPTIONAL, is24HourClock: false, minDate: "2026-10-14T14:30" });
         expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "PM" ]);
+    });
+
+    it("moves a half-picked hour, or AM or PM, into the limits of the day clicked", () => {
+        const props = {
+            ...OPTIONAL, activeDate: dayjs.utc("2026-10-15"), minDate: "2026-10-14T14:30"
+        };
+        const { onTimeChanged } = renderWithHeader(props);
+        act(() => timeRow("hours", 9)?.click());
+        act(() => day("2026-10-14")?.click());
+        expect(timeValues()).toEqual([ "14", NOT_SET ]);
+        expect(timeLimits()[1]).toEqual([ "30", "59" ]);
+        // The hour stays on a day that allows the one picked first.
+        act(() => day("2026-10-15")?.click());
+        expect(timeValues()).toEqual([ "14", NOT_SET ]);
+        act(() => day("2026-10-14")?.click());
+        act(() => timeRow("minutes", 45)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:45");
+
+        act(() => render(null, host));
+        renderWithHeader({ ...props, is24HourClock: false });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+        act(() => day("2026-10-14")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "PM" ]);
+        expect(timeLimits()[0]).toEqual([ "2", "11" ]);
     });
 
     it("drops the half-picked time of one end of a range at the other end", () => {
