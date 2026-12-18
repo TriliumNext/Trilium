@@ -1,5 +1,6 @@
 import "./OptionsDialog.css";
 
+import clsx from "clsx";
 import type { RefObject } from "preact";
 import { useCallback, useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
@@ -20,6 +21,7 @@ import MasterDetailHeader from "../react/MasterDetailHeader";
 import Modal from "../react/Modal";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { PageHelpSlot } from "../type_widgets/options/components/OptionsPageHeader";
+import { isSubPage } from "../type_widgets/options/components/option_pages";
 import SettingsNavigation from "../type_widgets/options/components/SettingsNavigation";
 import SettingsSearch from "../type_widgets/options/components/SettingsSearch";
 import OptionsSearchPage, { hasSearchTerms } from "../type_widgets/options/search_page";
@@ -181,14 +183,21 @@ function ActivePageTitle() {
     return <>{note?.title}</>;
 }
 
+/** The settings page that has pages of its own, listed under it. */
+const PARENT_PAGE = "_optionsSlashCommands";
+
 /**
- * The children of `_options` to list in the settings modal, filtered to those applicable to the
- * running platform (see {@link isOptionPageVisibleOnPlatform}). Shared by the desktop sidebar
+ * The children of `_options` to list in the settings modal, each followed by the pages under it, filtered to
+ * those applicable to the running platform (see {@link isOptionPageVisibleOnPlatform}). Shared by the desktop sidebar
  * ({@link SettingsNavigation}) and the mobile master list ({@link MobileSettingsList}) so both stay
  * in sync.
  */
 export function useOptionPages() {
-    return useChildNotes("_options").filter(isOptionPageVisibleOnPlatform);
+    const pages = useChildNotes("_options");
+    const subPages = useChildNotes(PARENT_PAGE);
+    return pages
+        .flatMap((page) => (page.noteId === PARENT_PAGE ? [ page, ...subPages ] : [ page ]))
+        .filter(isOptionPageVisibleOnPlatform);
 }
 
 /**
@@ -285,6 +294,7 @@ function MobileSettingsList({ onSelect }: { onSelect: (noteId: string) => void }
             {pages.map((page) => (
                 <FormListItem
                     key={page.noteId}
+                    className={clsx(isSubPage(page) && "settings-sub-page")}
                     icon={page.getIcon()}
                     value={page.noteId}
                     active={page.noteId === activeNoteId}

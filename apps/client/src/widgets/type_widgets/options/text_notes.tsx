@@ -154,7 +154,6 @@ function EditorFeatures() {
     const [noteCompletionEnabled, setNoteCompletionEnabled] = useTriliumOptionBool("textNoteCompletionEnabled");
     const [linkTargetCompletionEnabled, setLinkTargetCompletionEnabled] =
         useTriliumOptionBool("textNoteCompletionLinkTargetsEnabled");
-    const [slashCommandsEnabled, setSlashCommandsEnabled] = useTriliumOptionBool("textNoteSlashCommandsEnabled");
     const [contentHintsEnabled, setContentHintsEnabled] = useTriliumOptionBool("textNoteContentHintsEnabled");
     const [scrollRailHighlightsEnabled, setScrollRailHighlightsEnabled] =
         useTriliumOptionBool("textNoteScrollRailHighlightsEnabled");
@@ -247,14 +246,6 @@ function EditorFeatures() {
                 }
             >
                 <FormToggle currentValue={noteCompletionEnabled} onChange={setNoteCompletionEnabled} />
-            </OptionCardSection>
-
-            <OptionCardSection
-                name="slash-commands-enabled"
-                label={t("editorfeatures.slash_commands_enabled")}
-                description={t("editorfeatures.slash_commands_description")}
-            >
-                <FormToggle currentValue={slashCommandsEnabled} onChange={setSlashCommandsEnabled} />
             </OptionCardSection>
 
             <OptionCardSection

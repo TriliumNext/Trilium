@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
         title: string;
         getIcon: () => string;
         hasLabel: (name: string) => boolean;
+        getParentNoteIds: () => string[];
     }[]
 }));
 
@@ -20,8 +21,8 @@ vi.mock("../../../dialogs/OptionsDialog", () => ({ useOptionPages: () => mocks.p
 import SettingsNavigation from "./SettingsNavigation";
 
 const PAGES = [
-    { noteId: "_optionsAppearance", title: "Appearance", getIcon: () => "bx bx-palette", hasLabel: () => false },
-    { noteId: "_optionsShortcuts", title: "Shortcuts", getIcon: () => "bx bx-keyboard", hasLabel: () => false }
+    { noteId: "_optionsAppearance", title: "Appearance", getIcon: () => "bx bx-palette", hasLabel: () => false, getParentNoteIds: () => [ "_options" ] },
+    { noteId: "_optionsShortcuts", title: "Shortcuts", getIcon: () => "bx bx-keyboard", hasLabel: () => false, getParentNoteIds: () => [ "_options" ] }
 ];
 
 describe("SettingsNavigation", () => {
@@ -44,6 +45,18 @@ describe("SettingsNavigation", () => {
         expect(first.className).toContain("no-tooltip-preview");
     });
 
+    it("sets a page under another page in, and points at it there", () => {
+        mocks.pages = [ ...PAGES, {
+            noteId: "_optionsSlashHandwriting", title: "/handwriting", getIcon: () => "bx bxs-pen",
+            hasLabel: () => false, getParentNoteIds: () => [ "_optionsSlashCommands" ]
+        } ];
+        const links = [ ...renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />).querySelectorAll("a") ];
+
+        expect(links.map((link) => link.classList.contains("settings-sub-page"))).toEqual([ false, false, true ]);
+        expect(links[2].getAttribute("href"))
+            .toBe("#root/_hidden/_options/_optionsSlashCommands/_optionsSlashHandwriting");
+    });
+
     it("marks the page being shown, for the eye and for a reader alike", () => {
         mocks.pages = PAGES;
         const links = [ ...renderInto(<SettingsNavigation activeNoteId="_optionsShortcuts" />).querySelectorAll("a") ];
@@ -59,7 +72,7 @@ describe("SettingsNavigation", () => {
             ...PAGES,
             {
                 noteId: "_optionsTranscription", title: "Transcription", getIcon: () => "bx bx-microphone",
-                hasLabel: (name) => name === "beta"
+                hasLabel: (name) => name === "beta", getParentNoteIds: () => [ "_options" ]
             }
         ];
         const links = [ ...renderInto(<SettingsNavigation activeNoteId="_optionsAppearance" />).querySelectorAll("a") ];

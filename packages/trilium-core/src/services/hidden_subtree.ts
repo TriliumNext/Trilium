@@ -333,6 +333,14 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     
                     // Content & editing
                     { id: "_optionsTextNotes", title: t("hidden-subtree.text-notes"), type: "contentWidget", icon: "bx-text" },
+                    {
+                        id: "_optionsSlashCommands", title: t("hidden-subtree.slash-commands-title"),
+                        type: "contentWidget", icon: "bx-terminal",
+                        // The commands with settings of their own, listed under the page.
+                        children: [
+                            { id: "_optionsSlashHandwriting", title: "/handwriting", type: "contentWidget", icon: "bxs-pen" }
+                        ]
+                    },
                     { id: "_optionsCodeNotes", title: t("hidden-subtree.code-notes-title"), type: "contentWidget", icon: "bx-code" },
                     { id: "_optionsHandwriting", title: t("hidden-subtree.handwriting-title"), type: "contentWidget", icon: "bx-pen" },
                     { id: "_optionsImages", title: "Images", type: "contentWidget", enforceDeleted: true },

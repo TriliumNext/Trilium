@@ -17,6 +17,10 @@
     cursor: pointer;
 }
 
+.settings-navigation .settings-navigation-item.settings-sub-page {
+    margin-inline-start: 24px;
+}
+
 .settings-navigation .settings-navigation-item:hover {
     background: var(--left-pane-item-hover-background, var(--accented-background-color));
     color: var(--main-text-color);

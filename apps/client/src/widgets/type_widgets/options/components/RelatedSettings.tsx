@@ -44,7 +44,7 @@ export default function RelatedSettings({ items, title }: RelatedSettingsProps) 
                         description={item.description}
                         href={targetNoteId
                             ? `#root/_hidden/${targetNoteId}`
-                            : `#root/_hidden/_options/${targetPage}`}
+                            : `#root/_hidden/_options/${targetPage === "_optionsSlashHandwriting" ? "_optionsSlashCommands/" : ""}${targetPage}`}
                         noContainedNavigation={!!targetNoteId || !!onClick}
                         onAction={onClick ?? (targetNoteId
                             ? (e) => {
