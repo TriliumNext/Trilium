@@ -73,6 +73,12 @@
         display: flex;
     }
 
+    body.mobile .modal .modal-dialog {
+        left: 50%;
+        transform: translateX(-50%);
+        width: 100%;
+    }
+
     body.mobile .modal-dialog.modal-dialog-full-page-on-mobile {
         width: 100%;
         height: 100%;
