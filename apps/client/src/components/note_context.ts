@@ -744,10 +744,11 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
 
 /**
  * Opens `notePath` in the note context that the target of `evt` is in, or in the active one
- * without such a target.
+ * without such a target. Opens a tab of its own instead when the user asked for that, unless
+ * `staysInTab`.
  */
 export function openInCurrentNoteContext(
-    evt: Pick<Event, "target"> | null, notePath: string, viewScope?: ViewScope
+    evt: Pick<Event, "target"> | null, notePath: string, viewScope?: ViewScope, staysInTab = false
 ) {
     const ntxId = $(evt?.target as Element)
         .closest("[data-ntx-id]")
@@ -755,7 +756,9 @@ export function openInCurrentNoteContext(
 
     const noteContext = ntxId ? appContext.tabManager.getNoteContextById(ntxId) : appContext.tabManager.getActiveContext();
 
-    if (noteContext) {
+    if (!staysInTab && appContext.tabManager.opensClickedNotesInNewTab(noteContext)) {
+        void appContext.tabManager.openNoteInOwnTab(notePath, viewScope);
+    } else if (noteContext) {
         noteContext.setNote(notePath, { viewScope }).then((resultContext) => {
             // setNote may have redirected to a new tab (e.g. when this context is pinned), which is
             // already activated — focus whichever context actually ended up showing the note.

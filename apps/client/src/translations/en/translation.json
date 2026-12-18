@@ -3856,7 +3856,9 @@
     "custom_remove": "Remove replacement"
   },
   "new_note_settings": {
-    "title": "New notes",
+    "title": "Opening notes",
+    "open_clicked_in_new_tab": "Open clicked notes in a new tab",
+    "open_clicked_in_new_tab_description": "A click on a note in the tree, on a link or in Jump to opens the note in a tab next to the current one, or switches to the tab that already shows it. Ctrl+click then stays in the current tab.",
     "open_in_new_tab": "Open new notes in a new tab",
     "open_in_new_tab_description": "A note you create or duplicate opens in a tab next to the current one, instead of replacing the note you are in."
   },

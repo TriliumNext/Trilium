@@ -370,6 +370,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteStickyTableHeadersEnabled: boolean;
     /** Whether a note just created opens in a tab of its own rather than in the current one. Synced. */
     openCreatedNotesInNewTab: boolean;
+    /** Whether a click on an existing note opens it in a tab of its own instead of the current one. */
+    openClickedNotesInNewTab: boolean;
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.

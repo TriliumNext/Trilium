@@ -384,7 +384,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                         }
 
                         node.setFocus(true);
-                    } else if (ctrlKey) {
+                    } else if (ctrlKey && (event.shiftKey || !this.opensInOwnTab())) {
                         const notePath = treeService.getNotePath(node);
                         appContext.tabManager.openTabWithNoteWithHoisting(notePath, {
                             activate: !!event.shiftKey,
@@ -393,6 +393,10 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                     } else if (event.altKey) {
                         node.setSelected(!node.isSelected());
                         node.setFocus(true);
+                    } else if (!ctrlKey && this.opensInOwnTab()) {
+                        // The tree marks the note as the active one once its tab is shown.
+                        this.clearSelectedNodes();
+                        void appContext.tabManager.openNoteInOwnTab(treeService.getNotePath(node));
                     } else if (data.node.isActive()) {
                         // this is important for single column mobile view, otherwise it's not possible to see again previously displayed note
                         this.tree.reactivate();
@@ -1896,6 +1900,14 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
 
         const { noteContext, opts } = this.getNavigationTarget();
         await noteContext?.setNote(resp.note.noteId, opts);
+    }
+
+    /**
+     * Whether a click on a note opens a tab of its own. Moving through the tree with the keyboard
+     * shows each note in the current tab either way.
+     */
+    private opensInOwnTab() {
+        return appContext.tabManager.opensClickedNotesInNewTab(this.getNavigationTarget().noteContext);
     }
 
     /** Returns the tree's own note context (or the active one), with `keepActiveDialog` set when they differ. */

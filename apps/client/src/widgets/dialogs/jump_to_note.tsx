@@ -81,7 +81,13 @@ export default function JumpToNoteDialogComponent() {
 
         setShown(false);
         if (suggestion.notePath) {
-            appContext.tabManager.getActiveContext()?.setNote(suggestion.notePath);
+            const { tabManager } = appContext;
+            const noteContext = tabManager.getActiveContext();
+            if (tabManager.opensClickedNotesInNewTab(noteContext)) {
+                await tabManager.openNoteInOwnTab(suggestion.notePath);
+            } else {
+                noteContext?.setNote(suggestion.notePath);
+            }
         } else if (suggestion.commandId) {
             await commandRegistry.executeCommand(suggestion.commandId);
         }
