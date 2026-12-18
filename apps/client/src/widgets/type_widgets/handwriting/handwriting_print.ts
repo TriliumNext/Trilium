@@ -16,6 +16,13 @@ import { getContentArea } from "./ink_thumbnail";
 
 /** The color of the ink that follows the theme, on white paper. */
 const PRINT_AUTO_COLOR = "#000";
+/**
+ * The CSS property of the ink that follows the theme, in a picture drawn with {@link ThemedInk}. The
+ * text of the text boxes takes its color from it.
+ */
+export const THEMED_INK_PROPERTY = "--handwriting-picture-ink";
+/** The class of a highlighter stroke in a picture drawn with {@link ThemedInk}. */
+const THEMED_HIGHLIGHTER_CLASS = "handwriting-picture-highlighter";
 /** The height of a text box before it is measured, in world units, which leaves its text room to wrap. */
 const UNMEASURED_HEIGHT = 100_000;
 /** The longest side of a printed page, in CSS pixels: 200 inches, the largest page a PDF viewer such as Acrobat shows. */
@@ -24,6 +31,60 @@ const MAX_PAGE_SIDE = 200 * 96;
 const PDF_PAGE_SCALE = 2;
 /** The longest side of the picture of a page of a PDF, in pixels. */
 const MAX_PDF_PAGE_PIXELS = 4800;
+
+/** The color of the ink that follows the theme, in a light and in a dark theme. */
+export interface ThemedInk {
+    light: string;
+    dark: string;
+}
+
+/**
+ * The colors of a picture that follows the color scheme of the page that shows it. The elements
+ * carry their colors in a light theme, and the rules of `getStyle()` those in a dark one.
+ */
+export class ThemedColors {
+
+    /** The class of each color that differs in a dark theme, by its color there. */
+    private classes = new Map<string, string>();
+
+    constructor(private ink: ThemedInk) {}
+
+    /** The attributes that fill a stroke of `color`, as {@link adaptInkColor} adapts it to each theme. */
+    getFill(color: string, isHighlighter: boolean) {
+        const isAuto = color === AUTO_COLOR;
+        const light = isAuto ? this.ink.light : adaptInkColor(color, false);
+        const dark = isAuto ? this.ink.dark : adaptInkColor(color, true);
+        const classes: string[] = [];
+        if (dark !== light) {
+            let name = this.classes.get(dark);
+            if (!name) {
+                name = `handwriting-picture-ink-${this.classes.size + 1}`;
+                this.classes.set(dark, name);
+            }
+            classes.push(name);
+        }
+        if (isHighlighter) classes.push(THEMED_HIGHLIGHTER_CLASS);
+        return { fill: light, ...(classes.length && { class: classes.join(" ") }) };
+    }
+
+    /** Returns the value of a text style with the black of the print in the color of the ink. */
+    adaptTextStyle(value: string) {
+        return value.replaceAll("rgb(0, 0, 0)", `var(${THEMED_INK_PROPERTY})`);
+    }
+
+    getStyle() {
+        const rules = [ ...this.classes ].map(([ color, name ]) => `.${name} { fill: ${color}; }`);
+        return [
+            `svg { ${THEMED_INK_PROPERTY}: ${this.ink.light}; }`,
+            "@media (prefers-color-scheme: dark) {",
+            `svg { ${THEMED_INK_PROPERTY}: ${this.ink.dark}; }`,
+            ...rules,
+            // The blend mode is in the style of the element.
+            `.${THEMED_HIGHLIGHTER_CLASS} { mix-blend-mode: ${getStrokePaint("highlighter", true).blend} !important; }`,
+            "}"
+        ].join("\n");
+    }
+}
 
 /** The size of a printed page, in CSS pixels. */
 export interface PageSize {
@@ -50,14 +111,16 @@ interface Placed {
 
 /**
  * Fills `container` with a handwriting note of `content` for printing, each page an SVG picture
- * with an `@page` rule of its size, or with none when `pageRules` is `false`, as for an export. A note laid out in pages prints each sheet as a page, up to
+ * with an `@page` rule of its size, or with none when `pageRules` is `false`, as for an export. With
+ * `colors`, the strokes take theirs from it. A note laid out in pages prints each sheet as a page, up to
  * the last one that holds content or a page of a PDF; a canvas without bounds prints as one page
  * of the size of its content. Strokes are vector paths and the text of text boxes stays text, so
  * the pages are sharp at any size; a page of a PDF is a picture. The note boxes are left out, as
  * from the thumbnail.
  */
 export async function renderHandwritingPrint(
-    content: string, container: HTMLElement, { pageRules = true }: { pageRules?: boolean } = {}
+    content: string, container: HTMLElement,
+    { pageRules = true, colors }: { pageRules?: boolean, colors?: ThemedColors } = {}
 ): Promise<HandwritingPrint> {
     const doc = parseInkDocument(content);
     // The content is laid out once, which measures the text boxes; pages take copies of it.
@@ -65,7 +128,7 @@ export async function renderHandwritingPrint(
     container.replaceChildren(source);
 
     const images = addImages(source, doc.images ?? []);
-    const strokes = addStrokes(source, doc);
+    const strokes = addStrokes(source, doc, colors);
     const texts = await addTextBoxes(source, doc.texts ?? []);
     await images.loaded;
     const items = [ ...images.placed, ...strokes, ...texts ];
@@ -259,7 +322,7 @@ async function toObjectUrl(picture: Picture) {
     return blob ? URL.createObjectURL(blob) : undefined;
 }
 
-function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
+function addStrokes(svg: SVGSVGElement, doc: InkDocument, colors?: ThemedColors): Placed[] {
     const placed: Placed[] = [];
     for (const stroke of doc.strokes) {
         const d = getStrokeSvgPath(stroke);
@@ -267,7 +330,8 @@ function addStrokes(svg: SVGSVGElement, doc: InkDocument): Placed[] {
         const paint = getStrokePaint(stroke.tool, false);
         const element = createSvgElement("path", {
             d,
-            fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false),
+            ...(colors?.getFill(stroke.color, stroke.tool === "highlighter")
+                ?? { fill: stroke.color === AUTO_COLOR ? PRINT_AUTO_COLOR : adaptInkColor(stroke.color, false) }),
             ...(paint.opacity < 1 && { "fill-opacity": paint.opacity }),
             ...(paint.blend !== "normal" && { style: `mix-blend-mode: ${paint.blend}` })
         });

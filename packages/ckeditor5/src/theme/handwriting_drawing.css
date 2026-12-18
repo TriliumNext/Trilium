@@ -1,0 +1,42 @@
+/* The button on the image of a handwriting drawing that opens the drawing again. */
+.ck.ck-editor__editable .tn-edit-handwriting {
+    position: absolute;
+    top: 8px;
+    inset-inline-end: 8px;
+    z-index: var(--ck-z-default);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--ck-color-base-border);
+    border-radius: 6px;
+    color: var(--ck-color-text);
+    background: var(--ck-color-base-background);
+    box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+    cursor: pointer;
+    opacity: 0;
+    transition: opacity 150ms;
+
+    svg {
+        width: 18px;
+        height: 18px;
+        fill: currentcolor;
+        pointer-events: none;
+    }
+}
+
+.ck.ck-editor__editable .ck-widget:is(:hover, .ck-widget_selected) > .tn-edit-handwriting {
+    opacity: 1;
+}
+
+/* No pointer hovers on a touch screen. */
+@media (hover: none) {
+    .ck.ck-editor__editable .tn-edit-handwriting {
+        opacity: 1;
+    }
+}
+
+.ck.ck-editor__editable.ck-read-only .tn-edit-handwriting {
+    display: none;
+}

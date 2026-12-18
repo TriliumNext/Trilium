@@ -66,17 +66,42 @@ interface ClipboardInk {
 /** The version of the thumbnail that each save sends. */
 const thumbnailVersions = new WeakMap<SavedData, number>();
 
-export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
+/** A drawing of a text note, shown in place of the content of a handwriting note. */
+export interface HandwritingDrawing {
+    /** Tells the drawings opened in this session apart. */
+    id: string;
+    /** The content to start from. */
+    content: string;
+    /** Whether it starts on light paper in any theme, as `#alwaysLight` keeps a handwriting note. */
+    lightPaper: boolean;
+    /** Called with each change, which nothing saves until the drawing closes. */
+    onChange(): void;
+    /** Called with the content, and whether its paper is always light, once the user is done. */
+    onClose(content: string, lightPaper: boolean): void;
+}
+
+interface HandwritingProps extends Pick<TypeWidgetProps, "note" | "noteContext"> {
+    /** Edits this drawing instead of `note`, which then only owns the images and PDFs added. */
+    drawing?: HandwritingDrawing;
+}
+
+export default function Handwriting({ note: ownerNote, noteContext, drawing }: HandwritingProps) {
+    /** The handwriting note shown, or `undefined` for a drawing, which has no note of its own. */
+    const note = drawing ? undefined : ownerNote;
+    const documentId = drawing?.id ?? note?.noteId;
+    const drawingRef = useRef(drawing);
+    drawingRef.current = drawing;
     const surfaceElRef = useRef<HTMLDivElement>(null);
     const [ containerEl, setContainerEl ] = useState<HTMLDivElement | null>(null);
-    const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(containerEl, note?.noteId);
+    const [ isFullscreen, isPageFullscreen, toggleFullscreen ] = useNoteFullscreen(containerEl, documentId);
     const surfaceRef = useRef<InkSurface | undefined>(undefined);
     /** The surface once it exists, for what is rendered into it. */
     const [ shownSurface, setShownSurface ] = useState<InkSurface>();
     const [ showsTechnicalInfo, setShowsTechnicalInfo ] = useTechnicalInfoShown();
-    const pendingDocRef = useRef<InkDocument | undefined>(undefined);
-    const noteIdRef = useRef(note?.noteId);
-    noteIdRef.current = note?.noteId;
+    const [ drawnDoc ] = useState(() => drawing && parseInkDocument(drawing.content));
+    const pendingDocRef = useRef<InkDocument | undefined>(drawnDoc);
+    const noteIdRef = useRef(documentId);
+    noteIdRef.current = documentId;
     /** The note whose strokes the surface shows. */
     const shownNoteIdRef = useRef<string | undefined>(undefined);
     const [ tool, setTool ] = useState<NoteTool>("pen");
@@ -103,7 +128,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     const isNewerRef = useRef(isNewer);
     isNewerRef.current = isNewer;
     const isReadOnly = useEffectiveReadOnly(note, noteContext) || isNewer;
-    const [ isAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    const [ isNoteAlwaysLight, setNoteAlwaysLight ] = useNoteLabelBoolean(note, "alwaysLight");
+    const [ isDrawingAlwaysLight, setDrawingAlwaysLight ] = useState(!!drawing?.lightPaper);
+    const isAlwaysLight = drawing ? isDrawingAlwaysLight : isNoteAlwaysLight;
     const [ fingerDrawing, setFingerDrawing ] = useTriliumOptionBool("handwritingFingerDrawing");
     const [ twoFingerUndo ] = useTriliumOptionBool("handwritingTwoFingerUndo");
     const [ savedSensitivity, setSensitivity ] = useTriliumOptionInt("handwritingPressureSensitivity");
@@ -171,7 +198,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         if (!previous || previous !== noteId) {
             shownNoteIdRef.current = noteId;
             surface.showView((noteId && sessionViews.get(noteId)) || doc.view || "content");
-            if (note?.noteId === noteId && hasObjects(doc)) void saveMissingThumbnail(surface, note);
+            if (note && note.noteId === noteId && hasObjects(doc)) void saveMissingThumbnail(surface, note);
         }
     }
 
@@ -202,6 +229,10 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         const surface = new InkSurface(surfaceElRef.current, {
             // As in canvas notes, each change postpones the save, so it runs once writing pauses.
             onChange: () => {
+                if (drawingRef.current) {
+                    drawingRef.current.onChange();
+                    return;
+                }
                 spacedUpdate.resetUpdateTimer();
                 spacedUpdate.scheduleUpdate();
             },
@@ -257,8 +288,9 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         surface.spacePanning = spaceHeld;
     }, [ tool, color, size, sensitivity, eraserMode, isReadOnly, fingerDrawing, twoFingerUndo, spaceHeld ]);
 
-    useAlwaysLightPaper(shownSurface, note?.noteId, isAlwaysLight, (surface) => {
+    useAlwaysLightPaper(shownSurface, documentId, isAlwaysLight, (surface) => {
         if (note) void saveThumbnail(surface, note);
+        drawing?.onChange();
     });
 
     // On a Boox tablet the firmware draws the stroke being written; it is told where and how here.
@@ -286,7 +318,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
      * select tool is picked, for the image to be moved to its place.
      */
     async function insertImages(files: Iterable<File>) {
-        const noteId = note?.noteId;
+        const noteId = ownerNote?.noteId;
         if (!noteId || isReadOnly) return;
         for (const file of files) {
             if (!file.type.startsWith("image/")) continue;
@@ -296,7 +328,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                 toast.showError(t("handwriting.image_failed", { name: file.name }));
                 continue;
             }
-            if (shownNoteIdRef.current !== noteId || !surfaceRef.current) return;
+            if (shownNoteIdRef.current !== documentId || !surfaceRef.current) return;
             surfaceRef.current.addImage(url, picture.naturalWidth, picture.naturalHeight);
             setTool("select");
         }
@@ -307,11 +339,11 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
      * sheet in use, one PDF after the other so that they keep their order.
      */
     async function insertPdfs(files: File[]) {
-        const noteId = note?.noteId;
+        const noteId = ownerNote?.noteId;
         if (!noteId || isReadOnly) return;
         for (const file of files) {
             const url = await uploadPdf(noteId, file);
-            if (shownNoteIdRef.current !== noteId || !surfaceRef.current) return;
+            if (shownNoteIdRef.current !== documentId || !surfaceRef.current) return;
             if (!url || !await surfaceRef.current.addPdf(url)) {
                 toast.showError(t("handwriting.pdf_failed", { name: file.name }));
             }
@@ -333,7 +365,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
     function copySelection(e: ClipboardEvent, cut: boolean) {
         const content = surfaceRef.current?.copySelection();
         if (isInTextBox(e.target) || !content || !e.clipboardData) return;
-        const data: ClipboardInk = { noteId: note?.noteId, content };
+        const data: ClipboardInk = { noteId: ownerNote?.noteId, content };
         e.clipboardData.setData(INK_CLIPBOARD_TYPE, JSON.stringify(data));
         e.preventDefault();
         if (cut && !isReadOnly) surfaceRef.current?.deleteSelection();
@@ -350,7 +382,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             return false;
         }
         if (typeof data.content !== "string") return false;
-        if (!surfaceRef.current.paste(data.content, data.noteId === note?.noteId, note?.noteId)) return false;
+        if (!surfaceRef.current.paste(data.content, data.noteId === ownerNote?.noteId, ownerNote?.noteId)) return false;
         setTool("select");
         return true;
     }
@@ -437,6 +469,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             surfaceRef.current?.deleteSelection();
         } else if (state.hasSelection && e.key === "Escape") {
             surfaceRef.current?.clearSelection();
+        } else if (drawing && e.key === "Escape") {
+            closeDrawing();
         } else if (modifier && !e.altKey && !e.shiftKey && key === "a") {
             setTool("select");
             surfaceRef.current?.selectAll();
@@ -466,6 +500,16 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
         }
     }
 
+    /** Hands the drawing to its host, with the text box being edited. */
+    function closeDrawing() {
+        if (surfaceRef.current) drawing?.onClose(surfaceRef.current.serialize(), isAlwaysLight);
+    }
+
+    // The keys of the tools work at once, as no click has given the surface the focus yet.
+    useEffect(() => {
+        if (drawingRef.current) containerEl?.focus({ preventScroll: true });
+    }, [ containerEl ]);
+
     function addNoteBoxes(surface: InkSurface, boxes: InkNoteBox[]) {
         surface.addBoxes(boxes);
         // The boxes take presses with the select tool, to be moved and resized.
@@ -479,8 +523,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             title: t("handwriting.insert_note_title"), okLabel: t("handwriting.insert")
         });
         const surface = surfaceRef.current;
-        if (!noteId || !surface || isReadOnly || noteIdRef.current !== note?.noteId) return;
-        if (noteId === note?.noteId) {
+        if (!noteId || !surface || isReadOnly || noteIdRef.current !== documentId) return;
+        if (noteId === ownerNote?.noteId) {
             toast.showMessage(t("handwriting.insert_note_self"));
             return;
         }
@@ -514,7 +558,8 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
             onDrop={(e) => {
                 const surface = surfaceRef.current;
                 // A note cannot show itself.
-                const noteIds = getDroppedNoteIds(e.dataTransfer).filter((noteId) => noteId !== note?.noteId);
+                // A drawing shows no note boxes in its picture.
+                const noteIds = drawing ? [] : getDroppedNoteIds(e.dataTransfer).filter((noteId) => noteId !== ownerNote?.noteId);
                 if (noteIds.length && surface && !isReadOnly) {
                     e.preventDefault();
                     e.stopPropagation();
@@ -565,7 +610,10 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
 
             {!isReadOnly && (
                 <HandwritingToolbar
-                    note={note}
+                    note={ownerNote}
+                    onDone={drawing && closeDrawing}
+                    isAlwaysLight={isAlwaysLight}
+                    onAlwaysLightChange={drawing ? setDrawingAlwaysLight : setNoteAlwaysLight}
                     surfaceRef={surfaceRef}
                     state={state}
                     activeTool={activeTool}
@@ -578,7 +626,7 @@ export default function Handwriting({ note, noteContext }: TypeWidgetProps) {
                     onTechnicalInfoChange={setShowsTechnicalInfo}
                     onInsertImage={() => imageInputRef.current?.click()}
                     onInsertPdf={() => pdfInputRef.current?.click()}
-                    onInsertNote={() => void insertNote()}
+                    onInsertNote={drawing ? undefined : () => void insertNote()}
                 />
             )}
 

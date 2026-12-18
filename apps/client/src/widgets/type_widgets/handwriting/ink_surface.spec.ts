@@ -5,7 +5,8 @@ import { AUTO_COLOR, createImage, createStroke, MAX_SHEETS, parseInkDocument } f
 import { darkenPicture, drawPicture } from "./ink_images";
 import LiveStroke from "./ink_live_stroke";
 import type { PdfPages } from "./ink_pdf";
-import InkSurface, { isDarkColor } from "./ink_surface";
+import { isDarkColor } from "../../../utils/dark_color";
+import InkSurface from "./ink_surface";
 
 describe("ink surface input", () => {
     let container: HTMLDivElement;

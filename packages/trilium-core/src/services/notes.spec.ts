@@ -900,6 +900,46 @@ describe("notes service (real DB)", () => {
         });
     });
 
+    describe("handwriting drawings in a text note", () => {
+        const HANDWRITING = { role: "image", mime: "image/svg+xml", title: "handwriting-drawing.svg" };
+        const svgOf = (url: string) => `<svg><metadata id="trilium-handwriting">{"url":"${url}"}</metadata></svg>`;
+        const urlOf = (attachmentId: string | undefined, title: string) => `api/attachments/${attachmentId}/image/${title}`;
+        const contentOf = (attachmentId: string | undefined) =>
+            `<figure class="image"><img src="${urlOf(attachmentId, HANDWRITING.title)}"></figure>`;
+
+        it("keeps the images that only the drawing refers to, for as long as the note shows it", () => {
+            const note = createNote("root", { title: "spec-handwriting-images" }).note;
+            const image = getContext().init(() => note.saveAttachment(PNG));
+            const drawing = getContext().init(() =>
+                note.saveAttachment({ ...HANDWRITING, content: svgOf(urlOf(image.attachmentId, "a.png")) }));
+            const isScheduled = () =>
+                !!becca.getAttachment(image.attachmentId ?? "")?.utcDateScheduledForErasureSince;
+
+            getContext().init(() => noteService.updateNoteData(note.noteId, contentOf(drawing.attachmentId)));
+            expect(isScheduled()).toBe(false);
+            getContext().init(() => noteService.updateNoteData(note.noteId, "<p>gone</p>"));
+            expect(isScheduled()).toBe(true);
+        });
+
+        it("copies a drawing pasted into another note along with its images", () => {
+            const source = createNote("root", { title: "spec-handwriting-source" }).note;
+            const image = getContext().init(() => source.saveAttachment(PNG));
+            const drawing = getContext().init(() =>
+                source.saveAttachment({ ...HANDWRITING, content: svgOf(urlOf(image.attachmentId, "a.png")) }));
+            const target = createNote("root", { title: "spec-handwriting-target" }).note;
+
+            getContext().init(() => noteService.updateNoteData(target.noteId, contentOf(drawing.attachmentId)));
+
+            const copies = target.getAttachments();
+            const copiedDrawing = copies.find((copy) => copy.title === HANDWRITING.title);
+            const copiedImage = copies.find((copy) => copy.title === PNG.title);
+            expect(copies).toHaveLength(2);
+            expect(target.getContent()).toContain(urlOf(copiedDrawing?.attachmentId, HANDWRITING.title));
+            expect(decodeUtf8(copiedDrawing?.getContent() ?? ""))
+                .toBe(svgOf(urlOf(copiedImage?.attachmentId, "a.png")));
+        });
+    });
+
     describe("getPortableContent", () => {
         it("puts in a canvas drawing the images that it refers to", () => {
             const note = createNote("root", { title: "spec-portable" }).note;

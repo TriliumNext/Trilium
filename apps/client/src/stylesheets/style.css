@@ -3157,3 +3157,15 @@ iframe.print-iframe {
 .tn-unknown-task-state .todo-list__label input[type="checkbox"] {
     outline: 3px solid var(--task-checkbox-unknown-state-color);
 }
+
+/*
+ * The image of a handwriting drawing is clear, so its ink follows the background it is on: the notes',
+ * whose brightness `updateColorSchemeClasses()` in services/theme.ts tells.
+ */
+img[src*="/image/handwriting-drawing.svg"] {
+    color-scheme: light;
+
+    body.dark-background & {
+        color-scheme: dark;
+    }
+}
