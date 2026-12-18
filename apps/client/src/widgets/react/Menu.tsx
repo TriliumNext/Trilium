@@ -36,7 +36,7 @@ import Popup, { type PopupProps } from "./Popup";
  */
 export interface MenuProps<T> extends Pick<PopupProps, "anchor" | "offset" | "container" | "portalClassName"
         | "backdropClassName" | "style" | "onClick" | "elementRef" | "aria-labelledby" | "placedByStylesheet"
-        | "keepOpenSelector"> {
+        | "keepOpenSelector" | "hasArrow"> {
     id?: string;
     className?: string;
     /** The side of its anchor it prefers: beside a point towards the right, or below an element. */

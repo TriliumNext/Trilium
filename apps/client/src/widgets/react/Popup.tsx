@@ -28,7 +28,7 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
      * Below the anchor, lined up with its start, by default.
      */
     placement?: Placement;
-    /** The gap, in pixels, it keeps from its anchor. */
+    /** The gap, in pixels, between its anchor and it, or the tip of its arrow. */
     offset?: number;
     /**
      * Caps its height to the room on the side it takes, for content that scrolls in it. Without,
@@ -72,6 +72,8 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
     onDismiss?(reason: "outside" | "escape"): void;
     /** Whether Escape dismisses it, as it does unless its content answers Escape itself, as a menu does. */
     escapeDismisses?: boolean;
+    /** Draws an arrow that points at the anchor. Not drawn while {@link placedByStylesheet}. */
+    hasArrow?: boolean;
     /**
      * A press in an element this selector matches does not dismiss it, for a surface it summons that
      * renders elsewhere in the page, as the shortcut-hints pane does. Named as on `Popover`.
@@ -83,8 +85,15 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
 /** How many pixels it keeps from the edges of the viewport. */
 const VIEWPORT_PADDING = 5;
 
-export default function Popup({ anchor, placement = "bottom-start", offset: gap = 0, capHeight = true, portalClassName, placedByStylesheet, reveal, backdropClassName, elementRef, container, onPlaced, onDismiss, escapeDismisses = true, keepOpenSelector, className, children, ...elementProps }: PopupProps) {
+/** How far a `.tn-floating-arrow` reaches out of its popup. Must match Popup.css. */
+export const ARROW_DEPTH = 12;
+/** The smallest distance between a `.tn-floating-arrow` and a corner of its popup. */
+export const ARROW_PADDING = 10;
+
+export default function Popup({ anchor, placement = "bottom-start", offset: gap = 0, capHeight = true, portalClassName, placedByStylesheet, reveal, backdropClassName, elementRef, container, onPlaced, onDismiss, escapeDismisses = true, keepOpenSelector, hasArrow, className, children, ...elementProps }: PopupProps) {
     const popupRef = useRef<HTMLDivElement | null>(null);
+    const arrowRef = useRef<HTMLDivElement>(null);
+    const isArrowShown = !!hasArrow && !placedByStylesheet;
     // Stable, so the element is handed on once rather than taken back and given again each render.
     const setElement = useCallback((element: HTMLDivElement | null) => {
         popupRef.current = element;
@@ -142,9 +151,20 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         // Places it now, and again whenever its anchor moves or the viewport or it changes size.
         // Only a menu at a point moves over it. A rect, such as a caret, marks text the popup must not
         // cover, so the popup keeps to one side and its height is capped to the room there.
-        const options = { placement, offset: gap, capHeight, shiftAcross: "x" in anchor };
+        const arrow = arrowRef.current;
+        const options = {
+            placement,
+            offset: arrow ? gap + ARROW_DEPTH : gap,
+            capHeight,
+            shiftAcross: "x" in anchor,
+            arrow: arrow ? { element: arrow, padding: ARROW_PADDING } : undefined
+        };
         const stopUpdating = autoUpdate(reference, popup, () => void placeFloating(popup, reference, options).then((side) => {
-            if (!closed) reportPlaced(side);
+            if (!closed) {
+                // Popup.css places `.tn-floating-arrow` by this attribute.
+                popup.dataset.placement = side;
+                reportPlaced(side);
+            }
             // Resolved after the stylesheet took over, so what it wrote goes again.
             else if (stylesheetPlaces.current) clearPlacement(popup);
         }));
@@ -152,7 +172,10 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
             closed = true;
             stopUpdating();
         };
-    }, [ "x" in anchor ? undefined : anchor, anchorX, anchorY, placement, gap, capHeight, placedByStylesheet ]);
+    }, [
+        "x" in anchor ? undefined : anchor, anchorX, anchorY, placement, gap, capHeight,
+        placedByStylesheet, isArrowShown
+    ]);
 
     const inWrapper = useRef(!!portalClassName);
     inWrapper.current = !!portalClassName;
@@ -221,6 +244,7 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
             ref={setElement}
             className={clsx("tn-popup", className)}
         >
+            {isArrowShown && <div ref={arrowRef} className="tn-floating-arrow" />}
             <PopupLayerContext.Provider value={layerRegistry}>
                 {children}
             </PopupLayerContext.Provider>
@@ -312,6 +336,7 @@ function clearPlacement(popup: HTMLElement) {
     popup.style.removeProperty("left");
     popup.style.removeProperty("top");
     popup.style.removeProperty("max-height");
+    delete popup.dataset.placement;
 }
 
 /** A popup, as the one it opened inside knows it. */

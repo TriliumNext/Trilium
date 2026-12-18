@@ -4,7 +4,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { closeOpenPopups, isInsideOrOwned, usePressOutside } from "./open_popups";
-import Popup, { placeFloating, type PopupProps } from "./Popup";
+import Popup, { ARROW_DEPTH, placeFloating, type PopupProps } from "./Popup";
 
 describe("Popup", () => {
     const host = document.createElement("div");
@@ -58,6 +58,32 @@ describe("Popup", () => {
         const popup = await open({ offset: 2 });
 
         expect(popup.style.top).toBe("82px");
+    });
+
+    it("draws an arrow at the anchor, except where the stylesheet places it", async () => {
+        const getWidth = function (this: HTMLElement) {
+            return this.classList.contains("tn-floating-arrow") ? 12 : 200;
+        };
+        vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(getWidth);
+        anchorAt(100, 50);
+        const popup = await open({ placement: "bottom", offset: 2, hasArrow: true });
+        const arrow = popup.querySelector<HTMLElement>(":scope > .tn-floating-arrow");
+
+        expect(arrow).not.toBeNull();
+        expect(popup.firstElementChild).toBe(arrow);
+        expect(popup.dataset.placement).toBe("bottom");
+        // Centered under the anchor, which ends at 80, past the gap and the arrow's depth.
+        expect(popup.style.left).toBe("40px");
+        expect(popup.style.top).toBe(`${80 + 2 + ARROW_DEPTH}px`);
+        // The arrow's middle is at the anchor's middle, 140.
+        expect(arrow?.style.left).toBe(`${140 - 40 - 6}px`);
+
+        render(
+            <Popup anchor={anchor} placedByStylesheet hasArrow><span>content</span></Popup>,
+            host
+        );
+        expect(popup.querySelector(".tn-floating-arrow")).toBeNull();
+        expect(popup.dataset.placement).toBeUndefined();
     });
 
     it("offsets an arrow along the edge facing the anchor, clear of the corners", async () => {
