@@ -57,8 +57,6 @@ export function isPresetLeadTime(leadTime: ReminderDuration) {
 
 interface LeadTimeSelectProps {
     edge: ReminderEdge;
-    /** The ID of the list, which a label of the caller names. Without it, an `aria-label` does. */
-    id?: string;
     /** The chosen item: a lead time as `formatReminderDuration()` writes it, or `custom`. */
     chosenKey: string;
     lock: EdgeReminder["lock"];
@@ -86,7 +84,7 @@ interface LeadTimeChoice {
  * preset lead times and _Custom_.
  */
 export function LeadTimeSelect({
-    edge, id, chosenKey, lock, isDisabled, limit, onCustom, onChange, onOff, isOff, onOn
+    edge, chosenKey, lock, isDisabled, limit, onCustom, onChange, onOff, isOff, onOn
 }: LeadTimeSelectProps) {
     const choices: LeadTimeChoice[] = [
         ...(onOff ? [ { key: OFF_KEY, title: t("reminders.off") } ] : []),
@@ -135,14 +133,13 @@ export function LeadTimeSelect({
 
     return (
         <FormSelect
-            id={id}
             values={choices}
             keyProperty="key"
             titleProperty="title"
             disabledProperty="isDisabled"
             currentValue={current}
             disabled={isDisabled}
-            aria-label={id ? undefined : LEAD_TIME_TITLES[edge]()}
+            aria-label={LEAD_TIME_TITLES[edge]()}
             onChange={onPick}
         />
     );

@@ -124,6 +124,7 @@ export default function RemindersDialog() {
             title={<DialogTitle form={form} onBack={() => setForm(null)} />}
             helpPageId={REMINDERS_HELP_PAGE}
             scrollable
+            isFullPageOnMobile
             // Above the quick edit popup (999) and below the panels of dropdowns (1200).
             stackable
             zIndex={1100}

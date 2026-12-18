@@ -1,7 +1,3 @@
-:where(:root) {
-    --reminder-form-separator-color: var(--muted-text-color);
-}
-
 .reminder-form {
     display: flex;
     flex-direction: column;
@@ -11,62 +7,16 @@
         margin: 0;
     }
 
-    .reminder-form-pair,
-    .reminder-form-notify {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-        align-items: center;
-        gap: 6px;
-    }
-
-    .reminder-form-pair {
-        width: 100%;
-    }
-
-    .reminder-form-notify {
-        grid-template-areas:
-            "label . end-caption"
-            "start-notice separator end-notice";
-        row-gap: 4px;
-
-        > .tn-card-option-label {
-            grid-area: label;
-            align-self: baseline;
-        }
-
-        > .reminder-form-caption.is-end {
-            grid-area: end-caption;
-            align-self: baseline;
-        }
-
-        > .reminder-form-separator { grid-area: separator; }
-        > .reminder-form-notice.is-start { grid-area: start-notice; }
-        > .reminder-form-notice.is-end { grid-area: end-notice; }
-        > .reminder-form-custom { grid-row: 3; }
-        > .reminder-form-custom.is-start { grid-column: 1; }
-        > .reminder-form-custom.is-end { grid-column: 3; }
-    }
-
-    .reminder-form-separator {
-        color: var(--reminder-form-separator-color);
-    }
-
-    .reminder-form-notice > .form-select {
-        min-width: 0;
-    }
-
     .reminder-form-custom {
         display: flex;
         gap: 4px;
-        min-width: 0;
 
         > .reminder-duration-amount {
             flex: 0 0 5em;
         }
 
         > .reminder-duration-unit {
-            flex: 1;
-            min-width: 0;
+            width: auto;
         }
     }
 }

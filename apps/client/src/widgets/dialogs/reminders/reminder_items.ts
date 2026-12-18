@@ -13,8 +13,10 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     formatLocalDate,
+    formatLocalDateTime,
     getDayNumber,
     MINUTES_PER_DAY,
+    parseLocalDateTime,
     parseLocalTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
@@ -164,6 +166,36 @@ export function toEventDates(draft: ReminderFormDraft): EventDates {
         startTime,
         endTime
     };
+}
+
+/** The start of a draft as a `DateInput` value, `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
+export function getDraftStart({ startDate, startTime }: ReminderFormDraft) {
+    return startTime ? `${startDate}T${startTime}` : startDate;
+}
+
+/**
+ * The end of a draft as a `DateInput` value, empty without an end. An end time without an end
+ * date is on the day of the start, and a timed end before the start is on the next day, as
+ * reminders read it. The end of a whole day has no time.
+ */
+export function getDraftEnd({ startDate, startTime, endDate, endTime }: ReminderFormDraft) {
+    if (!startTime || !endTime) {
+        return endDate;
+    }
+    const end = `${endDate || startDate}T${endTime}`;
+    const endAt = parseLocalDateTime(end);
+    const startAt = parseLocalDateTime(`${startDate}T${startTime}`);
+    if (endAt === null || startAt === null || endAt >= startAt) {
+        return end;
+    }
+    return formatLocalDateTime(endAt + MINUTES_PER_DAY, true);
+}
+
+/** `draft` with the start of `value`, a `DateInput` value, and its end moved as far. */
+export function moveDraftStart(draft: ReminderFormDraft, value: string): ReminderFormDraft {
+    const [ startDate, startTime = "" ] = value.split("T");
+    const [ endDate, endTime = "" ] = moveEnd(draft, value).split("T");
+    return { ...draft, startDate, startTime, endDate, endTime };
 }
 
 /** Whether the dates of a draft give an end, which a notification about the end needs. */
@@ -417,6 +449,24 @@ function readShorthandItem(attributeId: string, value: string): ReminderItem {
 function isSameDates(a: EventDates, b: EventDates) {
     return a.startDate === b.startDate && a.endDate === b.endDate
         && a.startTime === b.startTime && a.endTime === b.endTime;
+}
+
+/**
+ * The end of `draft` as a `DateInput` value, moved as far as the start moves to `value`: by the
+ * same minutes for an end with a time, else by the same days. When the start or the end does not
+ * read, the end stays as it is.
+ */
+function moveEnd(draft: ReminderFormDraft, value: string) {
+    const end = getDraftEnd(draft);
+    const endAt = parseLocalDateTime(end);
+    const from = parseLocalDateTime(getDraftStart(draft));
+    const to = parseLocalDateTime(value);
+    if (endAt === null || from === null || to === null) {
+        return end;
+    }
+    const isTimed = value.includes("T") && end.includes("T");
+    const days = Math.floor(to / MINUTES_PER_DAY) - Math.floor(from / MINUTES_PER_DAY);
+    return formatLocalDateTime(endAt + (isTimed ? to - from : days * MINUTES_PER_DAY), isTimed);
 }
 
 /** A time as the time input takes it, `HH:mm`; empty for none, as written when it does not read. */
