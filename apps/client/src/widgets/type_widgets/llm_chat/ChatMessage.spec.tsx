@@ -46,6 +46,16 @@ describe("ChatMessage footer", () => {
         expect(full?.querySelector(".llm-chat-usage-cost")?.textContent).toBe("~$0.50");
     });
 
+    it("moves to the next unit when the count rounds up to it", () => {
+        const shortened = (totalTokens: number) => renderFooter({ promptTokens: totalTokens, totalTokens })?.querySelector(".llm-chat-usage-tokens")?.textContent;
+        expect(shortened(999)).toBe("llm_chat.total_tokens(999)");
+        expect(shortened(9_940)).toBe("llm_chat.total_tokens(9.9k)");
+        expect(shortened(9_960)).toBe("llm_chat.total_tokens(10k)");
+        expect(shortened(999_400)).toBe("llm_chat.total_tokens(999k)");
+        expect(shortened(999_999)).toBe("llm_chat.total_tokens(1.0M)");
+        expect(shortened(1_250_000)).toBe("llm_chat.total_tokens(1.3M)");
+    });
+
     it("names the model of a provider that reports no tokens (the ACP agents)", () => {
         const footer = renderFooter({ model: "Gemini 3.8 Flash (Medium)", provider: "antigravity-agent" });
         expect(footer?.querySelector(".llm-chat-usage-model")?.textContent).toBe("Gemini 3.8 Flash (Medium)");
