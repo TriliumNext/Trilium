@@ -43,7 +43,8 @@ describe("etapi/note-content", () => {
         const urls = [
             `/etapi/notes/${createdNoteId}/content`,
             `/etapi/notes/${createdNoteId}/content/`,
-            `/ETAPI/Notes/${createdNoteId}/Content`
+            `/ETAPI/Notes/${createdNoteId}/Content`,
+            `/etapi/notes/${createdNoteId}/content?source=script`
         ];
         for (const [index, url] of urls.entries()) {
             const json = `{"foo":"bar","n":[1,${index}]}`;
@@ -67,6 +68,14 @@ describe("etapi/note-content", () => {
             .send("<a/>")
             .expect(400);
         expect(response.body.code).toStrictEqual("UNSUPPORTED_CONTENT_TYPE");
+
+        const untyped = await supertest(app)
+            .put(`/etapi/notes/${createdNoteId}/content`)
+            .auth(USER, token, { type: "basic" })
+            .expect(400);
+        expect(untyped.headers["content-type"]).toContain("application/json");
+        expect(untyped.body.code).toStrictEqual("UNSUPPORTED_CONTENT_TYPE");
+        expect(untyped.body.message).toContain("Content type 'none'");
     });
 
     it("put note content binary", async () => {
