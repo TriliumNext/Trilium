@@ -215,8 +215,8 @@ function getNormalizedMimeFromMarkdownLanguage(language: string | undefined): st
 }
 
 /**
- * Decodes HTML entities in the text of the first `<h1>` to compare it with the title; supplied by
- * each {@link demoteHeadings} caller.
+ * Decodes HTML entities in the first `<h1>` for the title comparison.
+ * Each {@link demoteHeadings} caller supplies its decoder.
  */
 export type EntityDecoder = (str: string) => string;
 
