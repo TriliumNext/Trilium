@@ -9,7 +9,10 @@ const mocks = vi.hoisted(() => ({
     showVimModeNotice: vi.fn()
 }));
 
-vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+vi.mock("../../../services/i18n", () => ({
+    t: (key: string) => key,
+    getAvailableLocales: () => [ { id: "en", name: "English" }, { id: "de", name: "Deutsch" } ]
+}));
 
 vi.mock("../../../services/syntax_highlight", () => ({
     ensureMimeTypesForHighlighting: async () => {},
@@ -105,6 +108,13 @@ describe("the formatting toolbar", () => {
 });
 
 describe("the editor features", () => {
+    it("starts with the language that notes are written in", () => {
+        open();
+        const labels = optionLabels();
+        expect(labels.indexOf("i18n.default-content-language"))
+            .toBe(labels.indexOf("vim_mode.option") - 1);
+    });
+
     it("offers link retrieval and sticky headers after link previews, writing them back", () => {
         open();
         const labels = optionLabels();

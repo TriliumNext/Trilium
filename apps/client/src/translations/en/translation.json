@@ -2374,7 +2374,7 @@
     "first-week-warning": "Changing this may cause duplicates with existing Week Notes.",
     "formatting-locale": "Date & number format",
     "formatting-locale-auto": "Based on the application's language",
-    "default-content-language": "Default content language",
+    "default-content-language": "Default note language",
     "default-content-language-description": "The language notes are written in unless one is set on the note itself, in the Basic Properties section. It affects features such as right-to-left alignment and which quotation marks typing produces.",
     "default-content-language-auto": "Based on the application's language"
   },
