@@ -5448,7 +5448,9 @@
     "today": "今日",
     "tomorrow": "明日",
     "next-week": "来週",
-    "clear": "クリア"
+    "clear": "クリア",
+    "done": "完了",
+    "no_date_available": "選択可能な日付がありません。"
   },
   "canvas": {
     "thin_stroke": "細いペン先",
@@ -6335,5 +6337,30 @@
     "unsupported_rule": "リマインダーは繰り返しの項目で設定できるルールのみに対応しています。",
     "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
     "date_range": "{{start}} → {{end}}"
+  },
+  "date_input": {
+    "open_calendar": "カレンダーを開く",
+    "choose_date": "日付を選択",
+    "invalid": "無効な日付です。例: {{example}}",
+    "time_required": "時刻を追加してください。例: {{example}}",
+    "four_digit_year": "年は 4 桁で入力してください。例: {{example}}",
+    "date_required": "日付を入力してください。",
+    "before_min": "{{date}} 以降の日付を指定してください。",
+    "after_max": "{{date}} 以前の日付を指定してください。",
+    "format_description": "形式: {{format}}。例: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
+  },
+  "time_input": {
+    "open_picker": "時刻選択を開く",
+    "choose_time": "時刻を選択",
+    "invalid": "無効な時刻です。例: {{example}}",
+    "time_required": "時刻を入力してください。",
+    "before_min": "{{time}} 以降の時刻を指定してください。",
+    "after_max": "{{time}} 以前の時刻を指定してください。"
   }
 }
