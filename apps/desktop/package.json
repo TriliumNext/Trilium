@@ -35,7 +35,7 @@
     "better-sqlite3": "13.2.0",
     "electron-debug": "5.0.0",
     "electron-dl": "5.0.0",
-    "sherpa-onnx-node": "2.0.3"
+    "sherpa-onnx-node": "2.0.4"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",
@@ -52,7 +52,7 @@
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",
     "@types/pngjs": "6.0.5",
-    "electron": "45.6.2",
+    "electron": "45.7.0",
     "gifenc": "1.0.3",
     "node-mocks-http": "1.18.1",
     "pngjs": "7.0.0"

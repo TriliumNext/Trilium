@@ -12,14 +12,14 @@ import { t } from "../../services/i18n";
 import { isMobile } from "../../services/utils";
 import {
     FormDropdownDivider, FormDropdownSubmenu, FormListCustomItem, FormListHeader, FormListItem,
-    FormListToggleableItem, MenuList
+    FormListToggleableItem, MenuList, titleId
 } from "./FormList";
 import { useUniqueName } from "./hooks/dom";
 import { useStaticTooltipWithKeyboardShortcut } from "./hooks/shortcuts";
 import Icon, { SvgIcon } from "./Icon";
 import {
-    type ActiveRow, isRightToLeft, MenuContext, type MenuContextValue, type MenuFilter,
-    MenuFilterContext, MenuLevelContext, type OpenSubmenu, pointerMoved, type RowEntry,
+    type ActiveRow, isAimingAt, isRightToLeft, MenuContext, type MenuContextValue, type MenuFilter,
+    MenuFilterContext, MenuLevelContext, type OpenSubmenu, type Point, pointerMoved, type RowEntry,
     shouldDropStart
 } from "./menu_context";
 import Popup, { type PopupProps } from "./Popup";
@@ -98,14 +98,26 @@ const ACTION_TOOLTIP = { placement: "top", animation: false } as const;
 /** How long typed letters keep adding to the text a row is looked up by. */
 const TYPEAHEAD_TIMEOUT = 500;
 
-/** How long a submenu in view stays open once the pointer moves onto another row of its level. */
-const SUBMENU_CLOSE_DELAY = 750;
+/**
+ * How long a submenu in view stays open once the pointer, heading for its layer across another row,
+ * stops moving.
+ */
+const SUBMENU_AIM_DELAY = 300;
 
-/** A change to the submenus at `level` that the pointer asked for, held back by `SUBMENU_CLOSE_DELAY`. */
+/** How many pointer positions `isAimingAt()` receives; it measures the heading from the oldest. */
+const POINTER_TRAIL_LENGTH = 3;
+
+/**
+ * A change to the submenus at `level` that the pointer asked for, held back while the pointer heads
+ * for `layer`, the layer of the submenu in view at that level.
+ */
 interface HeldChange {
     level: number;
     rowId?: string;
     anchor?: HTMLElement;
+    layer: HTMLElement;
+    /** The pointer position when the current wait started. */
+    from?: Point;
     timeout: number;
 }
 
@@ -129,6 +141,8 @@ export default function Menu<T>({ id, className, anchor, placement, bottomSheet,
         heldChange.current = undefined;
     }, []);
     useLayoutEffect(() => dropHeldChange, [ dropHeldChange ]);
+    /** The pointer's last positions, the newest last. */
+    const pointerTrail = useRef<Point[]>([]).current;
 
     const openSubmenu = useCallback((level: number, rowId?: string, anchor?: HTMLElement, chosen = false) => {
         dropHeldChange();
@@ -222,6 +236,32 @@ export default function Menu<T>({ id, className, anchor, placement, bottomSheet,
     // The held change runs with the state of the render it runs after.
     const applyHoverRef = useRef(applyHover);
     applyHoverRef.current = applyHover;
+    const releaseHeldChange = useCallback(() => {
+        const held = heldChange.current;
+        if (!held) return;
+        dropHeldChange();
+        applyHoverRef.current(held.level, held.rowId, held.anchor);
+    }, [ dropHeldChange ]);
+    /** Applies `change` once the pointer stops, or waits again while it heads for the layer. */
+    const waitForAim = useCallback((change: HeldChange) => {
+        change.from = pointerTrail.at(-1);
+        change.timeout = window.setTimeout(() => {
+            const moved = pointerTrail.at(-1) !== change.from;
+            if (moved && isAimingAt(pointerTrail, change.layer)) waitForAim(change);
+            else releaseHeldChange();
+        }, SUBMENU_AIM_DELAY);
+    }, [ pointerTrail, releaseHeldChange ]);
+    // On the document, as the pointer can leave the menu on its way to a layer.
+    useLayoutEffect(() => {
+        const onPointerMove = (e: PointerEvent) => {
+            pointerTrail.push({ x: e.clientX, y: e.clientY });
+            if (pointerTrail.length > POINTER_TRAIL_LENGTH) pointerTrail.shift();
+            const held = heldChange.current;
+            if (held && !isAimingAt(pointerTrail, held.layer)) releaseHeldChange();
+        };
+        document.addEventListener("pointermove", onPointerMove, { passive: true });
+        return () => document.removeEventListener("pointermove", onPointerMove);
+    }, [ pointerTrail, releaseHeldChange ]);
     const hoverSubmenu = (level: number, rowId?: string, anchor?: HTMLElement) => {
         const standing = open[level];
         if (!standing || standing.id === rowId || !isInView(standing, shownSubmenus)) {
@@ -229,19 +269,21 @@ export default function Menu<T>({ id, className, anchor, placement, bottomSheet,
             applyHover(level, rowId, anchor);
             return;
         }
-        // The delay runs from the first row the pointer moved onto; the last one decides.
+        // While the pointer heads for the layer, the last row it crossed decides once it stops.
         const held = heldChange.current;
         if (held?.level === level) {
             Object.assign(held, { rowId, anchor });
             return;
         }
         dropHeldChange();
-        const change: HeldChange = { level, rowId, anchor, timeout: 0 };
-        change.timeout = window.setTimeout(() => {
-            heldChange.current = undefined;
-            applyHoverRef.current(change.level, change.rowId, change.anchor);
-        }, SUBMENU_CLOSE_DELAY);
+        const layer = layerOf(menuRef.current, standing);
+        if (!layer || !isAimingAt(pointerTrail, layer)) {
+            applyHover(level, rowId, anchor);
+            return;
+        }
+        const change: HeldChange = { level, rowId, anchor, layer, timeout: 0 };
         heldChange.current = change;
+        waitForAim(change);
     };
     const context: MenuContextValue = {
         open, openSubmenu, hoverSubmenu, submenuShown, active, setActive, rows, registerRow,
@@ -889,6 +931,16 @@ function isInView(submenu: OpenSubmenu, shown: WeakSet<OpenSubmenu>) {
     return submenu.immediate || shown.has(submenu) || document.body.classList.contains("motion-disabled");
 }
 
+/** The layer of `submenu`, which renders into `menu`. */
+function layerOf(menu: HTMLElement | null, submenu: OpenSubmenu) {
+    const labelId = titleId(submenu.id);
+    const selector = ":scope > .dropdown-submenu > .dropdown-menu";
+    for (const layer of menu?.querySelectorAll<HTMLElement>(selector) ?? []) {
+        if (layer.getAttribute("aria-labelledby") === labelId) return layer;
+    }
+    return undefined;
+}
+
 /** The filter input of the submenu open in `menu`, if one is. */
 function filterInputIn(menu: HTMLElement | null) {
     return menu?.querySelector<HTMLInputElement>(FILTER_INPUT) ?? null;
@@ -906,10 +958,10 @@ function holdWidth(menu: HTMLElement | null, level: number, hold: boolean) {
 }
 
 /**
- * Whether the element focused in a custom row handles `key` itself, as listed in the
- * space-separated `data-menu-keys` of it or an ancestor, as a date grid keeps Up and Down.
+ * Whether the focused element handles `key` itself, as listed in the space-separated
+ * `data-menu-keys` of it or an ancestor, as a date grid keeps Up and Down.
  */
-function handlesOwnKey(target: EventTarget | null, key: string) {
+export function handlesOwnKey(target: EventTarget | null, key: string) {
     const owner = target instanceof Element ? target.closest<HTMLElement>("[data-menu-keys]") : null;
     return !!owner?.dataset.menuKeys?.split(" ").includes(key);
 }

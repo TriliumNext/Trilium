@@ -27,7 +27,7 @@
     "@triliumnext/core": "workspace:*",
     "@triliumnext/server": "workspace:*",
     "esbuild": "0.28.2",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "preact": "11.3.0",
     "tsx": "4.23.15"
   }

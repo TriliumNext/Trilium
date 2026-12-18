@@ -725,7 +725,6 @@
     "payload-title-general": "Notificación",
     "payload-title-reminder": "Recordatorio",
     "payload-title-security": "Aviso de seguridad",
-    "payload-title-softwareUpdate": "Actualización de software",
     "channel-stopped-title": "Se ha detenido un canal de notificaciones",
     "channel-disabled-description": "El canal «{{- title}}» se ha deshabilitado, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",
     "channel-changed-description": "El canal «{{- title}}» ha cambiado desde que se habilitó, por lo que no reenviará ninguna notificación hasta que se vuelva a habilitar.",
@@ -739,7 +738,19 @@
     "channel-failing-title": "Un canal de notificaciones está fallando",
     "channel-failing-description": "Las notificaciones no llegan a través del canal: se ha rechazado un inicio de sesión, ha fallado una conexión segura o todos los intentos han fallado durante una hora. La configuración de notificaciones muestra el último error.",
     "channel-replaced-title": "Un canal de notificaciones tiene un destino nuevo",
-    "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones."
+    "channel-replaced-description": "El canal «{{- title}}» ahora reenvía las notificaciones a un destino nuevo. Si no lo ha cambiado usted, revise el canal en la configuración de notificaciones.",
+    "system-hint": "Abra Trilium para ver los detalles.",
+    "system-summary_one": "{{count}} recordatorio pendiente",
+    "system-summary_other": "{{count}} recordatorios pendientes",
+    "system-summary_many": "{{count}} recordatorios pendientes",
+    "system-progress": "{{percentage}} % completado",
+    "system-in-progress": "En progreso",
+    "system-close": "Cerrar",
+    "system-test-title": "Notificación de prueba",
+    "system-test-description": "Trilium muestra sus alertas de esta manera.",
+    "software-update-title": "Trilium {{version}} está disponible",
+    "software-update-release-notes": "Ver las notas de la versión",
+    "software-update-skip": "Omitir esta versión"
   },
   "reminders": {
     "snooze": "Posponer",

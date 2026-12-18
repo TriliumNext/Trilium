@@ -684,6 +684,23 @@ describe("note_tools — write tools return post-write content", () => {
                 .toEqual({ noteId: "gc", content: "plain" });
         });
 
+        it("distinguishes a custom state with no Markdown symbol from an unchecked task", () => {
+            buildNote({
+                id: "_taskStates",
+                children: [
+                    { title: "Waiting", "#stateId": "wait", "#iconClass": "bx bx-time" },
+                    { title: "Review", "#stateId": "review", "#iconClass": "bx bx-search", "#markdownSymbol": "!" }
+                ]
+            });
+            const content = `<ul class="todo-list"><li data-trilium-task-state="wait" title="Waiting">Approve</li></ul>` +
+                `<p>Other tasks</p><ul class="todo-list"><li data-trilium-task-state="review">Read</li><li>Start</li></ul>`;
+            buildNote({ id: "tasks", type: "text", content });
+
+            const result = getTool("get_note_content").execute({ noteId: "tasks" }) as { content: string };
+            expect(result.content).toContain('data-trilium-task-state="wait"');
+            expect(result.content).toContain("- [!] Read\n- [ ] Start");
+        });
+
         it("rejects a missing note and a protected note", () => {
             expect(getTool("get_note_content").execute({ noteId: "nope" }))
                 .toEqual({ error: "Note not found" });

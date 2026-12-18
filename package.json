@@ -70,7 +70,7 @@
     "@playwright/test": "1.66.0",
     "@triliumnext/server": "workspace:*",
     "@types/express": "5.0.6",
-    "@types/node": "24.19.4",
+    "@types/node": "24.19.5",
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",

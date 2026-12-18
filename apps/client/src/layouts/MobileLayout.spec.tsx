@@ -273,6 +273,14 @@ describe("MobileLayout", () => {
             }
         }
     });
+
+    it("opens the password-not-set dialog, as the desktop layout does", async () => {
+        act(() => { renderLayout(); });
+        expect(document.querySelector(".password-not-set-dialog")).toBeNull();
+
+        await act(async () => { await appContext.triggerEvent("showPasswordNotSet", {}); });
+        await vi.waitFor(() => expect(document.querySelector(".password-not-set-dialog")).not.toBeNull());
+    });
 });
 
 /**

@@ -183,10 +183,12 @@
     "format_html_name": "HTML",
     "format_markdown_name": "Markdown",
     "format_opml_name": "OPML",
-    "format_share_name": "HTML für das Web",
+    "format_share_name": "Statische Webseite",
     "preparing_export": "Export wird vorbereitet …",
     "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
-    "format_docx_name": "Word Dokument"
+    "format_docx_name": "Word Dokument",
+    "subtree_html_tooltip": "Textnotizen werden als HTML mit ihrer gesamten Formatierung gespeichert. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format.",
+    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
@@ -847,8 +849,6 @@
     "logout": "Abmelden",
     "show-cheatsheet": "Cheatsheet anzeigen",
     "toggle-zen-mode": "Zen-Modus",
-    "new-version-available": "Neues Update verfügbar",
-    "download-update": "Version {{latestVersion}} herunterladen",
     "search_notes": "Notizen durchsuchen",
     "show_deleted_notes": "Gelöschte Notizen anzeigen",
     "show_space_usage": "Speicherplatzbelegung anzeigen"
@@ -910,9 +910,6 @@
   "protected_session_status": {
     "active": "Die geschützte Sitzung ist aktiv. Klicken Sie hier, um die geschützte Sitzung zu verlassen.",
     "inactive": "Klicken Sie hier, um die geschützte Sitzung aufzurufen"
-  },
-  "update_available": {
-    "update_available": "Update verfügbar"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Für diesen Starter ist keine Zielnotiz konfiguriert, daher gibt es nichts zu öffnen. Legen Sie die Relation \"target\" so fest, dass sie auf eine Notiz verweist."
@@ -1397,11 +1394,6 @@
     "description": "Anhänge, auf die keine Notiz mehr verweist, gelten als ungenutzt und können nach einer gewissen Zeit automatisch gelöscht werden.",
     "erase_attachments_after_description": "Zeitraum, nach dem ungenutzte Anhänge dauerhaft gelöscht werden.",
     "erase_now_button": "Jetzt löschen"
-  },
-  "network_connections": {
-    "network_connections_title": "Netzwerk",
-    "check_for_updates": "Automatisch nach Updates suchen",
-    "check_for_updates_description": "Prüft auf GitHub auf neue Versionen und zeigt bei Verfügbarkeit eine Benachrichtigung im globalen Menü an."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Gelöschte Notizen",

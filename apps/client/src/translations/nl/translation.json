@@ -222,11 +222,11 @@
   },
   "export": {
     "close": "Sluiten",
-    "export_type_subtree": "Deze notitie en alle onderliggende",
+    "export_type_subtree": "Deze notitie en alle onderliggende subnotities",
     "export_type_single": "Alleen deze notitie",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
-    "format_opml_name": "OPML",
+    "format_html_name": "Tekst als HTML",
+    "format_markdown_name": "Tekst als Markdown",
+    "format_opml_name": "OPML raamwerk",
     "format_share_name": "Statische website",
     "export": "Exporteren",
     "choose_export_type": "Kies alstublieft eerst het exporttype",
@@ -248,7 +248,9 @@
     "format_csv_name": "CSV",
     "csv_tooltip": "Een werkboek met meerdere bladen bewaren als een ZIP archief of een enkel CSV bestand per blad.",
     "docx_tooltip": "Opent in Word, Google Docs en LibreOffice, behoudt de kleuren, tabellen, lijsten en afbeeldingen. Diagrammen en ingebedde nota's worden weggelaten.",
-    "format_docx_name": "Word"
+    "format_docx_name": "Word",
+    "format_image_options_name": "Afbeelding…",
+    "image_options_tooltip": "Opent het Export dialoogvenster van het canvas, met opties zoals een donkere of transparante achtergrond en de schaal."
   },
   "help": {
     "title": "Cheatsheet",
@@ -305,7 +307,8 @@
     "editBranchPrefix": "pas het <a class=\"external\" href=\"https://triliumnext.github.io/Docs/Wiki/tree-concepts.html#prefix\">prefix</a> aan van een actieve notitiekloon",
     "multiSelectNote": "selecteer meerdere notities boven/onder",
     "editingNotes": "Notities bewerken",
-    "headings": "<code>##</code>, <code>###</code>, <code>####</code>  etc. gevolgd door spatie voor kop"
+    "headings": "<code>##</code>, <code>###</code>, <code>####</code>  etc. gevolgd door spatie voor kop",
+    "moveActiveTab": "Verplaats aktieve tab links/rechts"
   },
   "import": {
     "importIntoNote": "In notitie importeren",
@@ -342,7 +345,8 @@
     "processing": "{{progress}} notities van de {{total}} zijn verwerkt",
     "throttled": "De dienst beperkt het aantal verzoeken; de import wacht tot de toegang weer beschikbaar is…",
     "throttled-with-total": "{{progress}} notities van de {{total}} geïmporteerd — de dienst past een verzoekbeperking toe, wachten tot de toegang weer beschikbaar is…",
-    "successful": "Het importeren is succesvol voltooid."
+    "successful": "Het importeren is succesvol voltooid.",
+    "drawingImportedAsHandwriting": "Importeer RNote en Xournal++ tekeningen als handgeschreven notities in plaats van bestanden"
   },
   "file_upload": {
     "drop_or_browse_single": "Sleep een bestand hierheen, of klik om te bladeren",
@@ -612,7 +616,8 @@
     "source_description_draft": "Niet-opgeslagen wijzigingen, bewaard nadat de notitie elders is gewijzigd",
     "source_description_fragment": "Niet-opgeslagen wijzigingen in een fragment waarvan de blokken verdwenen zijn",
     "fragment_not_restorable": "Deze revisie bevat slechts enkele blokken van de notitie die er inmiddels niet meer in staan. Ze kan niet worden hersteld, maar wel worden gekopieerd.",
-    "copy_button": "Kopiëren"
+    "copy_button": "Kopiëren",
+    "diff_too_large": "Deze revisie verschilt te veel van de huidige notitie om de wijzigingen weer te geven."
   },
   "note_chips": {
     "more": "+{{count}} meer"
@@ -630,7 +635,8 @@
     "launchbar_widget_launcher": "<p>Bepaal de doel-widget nota in de gepromote attributen. Het widget zal gebruikt worden om het launchbar icoon weer te geven.</p><h4>Voorbeeld launchbar widget</h4><pre>{{sample}}</pre>",
     "task_state": "<p>Deze nota bepaalt een to-do taak status. Het nota icoon word weergegeven binnen de checkboxen om deze status weer te geven, de titel van de nota dient om de naam weer te geven.</p><p>De status is geconfigureerd door middel van de volgende gepromote attributen:</p><ul><li><code>Identifier</code> — vereist. De interne naam wordt bewaard als metadata inde opmaak van de nota. Enkel letters, cijfers, <code>-</code> en <code>_</code> worden toegelaten.<p class=\"admonition warning\">Voeg een <code>_</code> toe als voorvoegsel bij de identifiers van eigen taak status of een hyphen <code>-</code> om conflicten te vermijden met de taak status in toekomstige versies van Trilium.</p>Voorbeelden: <code>_uitgesteld</code>, <code>_wachten-op-feedback</code>, <code>_gevalideerd</code>.</li><li><code>Markdown symbool</code> — het enkele karakter gebruikt om de status weer te geven wanneer er wordt geëxporteerd naar Markdown; bijvoorbeeld, <code>/</code> produceert <code>- [/]</code>.</li><li><code>Telt als voltooid</code> — wanneer ingeschakeld, een taak in deze toestand wordt behandeld als voltooid.</li><li><code>Kleur</code> — de checkbox kleur voor deze status.</li><li><code>Verberg van de toolbar</code> — wanneer enabled, de status is uitgezonderd van de status lijst en de keyboard cyclus. Nota's welke dit al gebruiken blijven het correct weergeven.</li></ul><p class=\"admonition warning\">Veranderingen worden pas van kracht als de toepassing wordt herstart.</p>",
     "task_states": "<p>Deze nota bevat de taak statussen beschikbaar voor to-do checkboxes in de tekst editor. Elke child nota geeft een enkele status weer.</p><p>Status can worden toegevoegd, aangepast, herordend, of verwijderd. Om een nieuwe status toe te voegen, maak een child nota aan en stel de gepromote attributen in.</p><p class=\"admonition warning\">Veranderingen worden pas van kracht na het herstarten van de toepassing.</p>",
-    "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>"
+    "user_hidden": "<p>Deze nota dient als een aftakking gereserveerd voor de data geproduceerd door gebruiker-scripts die anders niet vrij data aan kunnen maken in de verborgen aftakking.</p>",
+    "launchbar_quick_search": "<p>The <a href=\"#root/_help_Ms1nauBra7gq\" target=\"_blank\">Snelle zoekregel\n</a> wordt alleen weergegeven in de horizontale layout, omdat het standaard zichtbaar is in de verticale layout.\n</p>\n<p>Voor meer informatie, zie \n<a href=\"#root/_help_x0JgW8UqGXvq\" target=\"_blank\">Verticale en horizontale layout\n</a>.\n</p>"
   },
   "sort_child_notes": {
     "sort_children_by": "Onderliggende notities sorteren op...",
@@ -893,7 +899,10 @@
     "template_title_template": "Stel in op een template nota: standaard titel van notas gemaakt met de template, gebruik deze in plaats van de bovenliggende nota <code>#titleTemplate</code>. Evalueer als <code>#titleTemplate</code>, met de geinjecteerd <code>now</code> and <code>parentNote</code> variabelen, e.g. <code>Afspraak ${now.format('YYYY-MM-DD')}</code>.",
     "calendar_hide_routine_events": "Verberg tijdgebonden gebeurtenissen die herhalen op {{days}} of meer dagen per week vanaf de Maan, Jaar en Lijst weergaven. Pas eender welke ingestelde waarde toe.",
     "map_image_bounds": "De coordianten van een afbeeldingskaart boven-link en onder-rechts hoeken, als <code>x,y x,y</code>, b.v. <code>-512,-512 512,512</code>. Posities op de kaart worden gelezen en geschreven in deze coördinaten in plaats van als afbeeldingspixels.",
-    "docx_template": "Word document (een Bestand nota) waar de nota in wordt geschreven wanneer het naar een Word document wordt geexporteerd, het neemt de stijlen, koppen, voeten en pagina setup. Typisch wordt deze overerfbaar gemaakt."
+    "docx_template": "Word document (een Bestand nota) waar de nota in wordt geschreven wanneer het naar een Word document wordt geexporteerd, het neemt de stijlen, koppen, voeten en pagina setup. Typisch wordt deze overerfbaar gemaakt.",
+    "start_date": "De datum waarop een evenement start, als <code>YYYY-MM-DD\n</code>, dat het in de kalender plaatst.",
+    "end_date": "De datum waarop het evenement eindigt, voor een dat meerdere dagen duurt, inclusief de einddatum.",
+    "geolocation": "De latitude en longitude waarop de notitie op de kaart geplaatst wordt."
   },
   "scroll_rail": {
     "show_highlights": "Higlights"
@@ -1493,5 +1502,12 @@
   "book": {
     "archived_notes_hidden_one": "Een gearchiveerde nota werd hier gekopieerd maar blijft verborgen tot je \"Toon gearchiveerde notas\" aan zet..",
     "archived_notes_hidden_other": "{{count}} gearchiveerde notas werden hier gekopieerd maar blijven verborgen tot je \"Toon gearchiveerde notas\" aan zet.."
+  },
+  "samsung_notes_import": {
+    "name": "Samsung Notities",
+    "description": "Van .sdocx bestanden",
+    "description_long": "In Samsung Notities, deel of bewaar een notitie als een \"Samsung Notes bestand\", kies daarna hier een of meer .sdoxc bestanden. Elk bestand wordt geimporteerd als aparte notitie.",
+    "choose_file": "Samsung Notes bestanden (.docx)",
+    "import": "Importeer"
   }
 }

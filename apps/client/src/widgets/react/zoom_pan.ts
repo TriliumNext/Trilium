@@ -103,12 +103,48 @@ export function useZoomPanWheel(
     }, [ apiRef, element, isFocusRequired ]);
 }
 
+/**
+ * Returns a `wheel` handler that calls `onStep` with 1 or -1 for each notch the wheel turns down
+ * or up, for content that pages, such as the years in the months view of the calendar. A sideways
+ * turn and a turn with Ctrl, which zooms, are left to the browser. The first event of a turn steps
+ * at once, whatever its size, so that a slow notch always counts. The next events of the turn step
+ * each time they add up to a notch, as a trackpad sends many small ones.
+ */
+export function useWheelSteps(onStep: (direction: 1 | -1) => void) {
+    const wheelRef = useRef({ time: -Infinity, direction: 0, pixels: 0 });
+
+    return (e: WheelEvent) => {
+        if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        e.preventDefault();
+
+        const pixels = toWheelPixels(e.deltaY, e.deltaMode);
+        const direction = pixels > 0 ? 1 : -1;
+        const wheel = wheelRef.current;
+        const isNewTurn = e.timeStamp - wheel.time > WHEEL_PAUSE || direction !== wheel.direction;
+        wheel.time = e.timeStamp;
+        wheel.direction = direction;
+        if (isNewTurn) {
+            wheel.pixels = 0;
+            onStep(direction);
+            return;
+        }
+
+        wheel.pixels += Math.abs(pixels);
+        if (wheel.pixels >= WHEEL_NOTCH_DELTA) {
+            wheel.pixels -= WHEEL_NOTCH_DELTA;
+            onStep(direction);
+        }
+    };
+}
+
 /** What one press of a zoom step multiplies the scale by. */
 export const ZOOM_STEP = 1.2;
 /** What one wheel notch multiplies the scale by. Below {@link ZOOM_STEP}: notches arrive in bursts. */
 const WHEEL_STEP = 1.1;
 /** The pixel `deltaY` of one mouse-wheel notch. A trackpad reports a fraction of this per event. */
-const WHEEL_NOTCH_DELTA = 100;
+export const WHEEL_NOTCH_DELTA = 100;
+/** How long, in ms, the wheel sends no event before its next event starts a new turn. */
+const WHEEL_PAUSE = 200;
 /**
  * The pixels one unit of `deltaY` is worth, indexed by `WheelEvent.deltaMode`: pixels, lines, pages.
  *
@@ -153,12 +189,17 @@ export function zoomStep(scale: number, direction: "in" | "out") {
  * reachable. Scrolling away from it is untouched, so the detent never holds the content back.
  */
 export function wheelTargetScale(scale: number, deltaY: number, deltaMode = 0) {
-    const pixels = deltaY * (WHEEL_DELTA_MODE_PIXELS[deltaMode] ?? 1);
+    const pixels = toWheelPixels(deltaY, deltaMode);
     const factor = WHEEL_STEP ** (Math.abs(pixels) / WHEEL_NOTCH_DELTA);
     const target = pixels < 0 ? scale * factor : scale / factor;
 
     const stepsOver = Math.sign(scale - FITTED_SCALE) * Math.sign(target - FITTED_SCALE) < 0;
     return stepsOver ? FITTED_SCALE : target;
+}
+
+/** A wheel's `deltaY` in pixels, from the unit its `deltaMode` names. */
+export function toWheelPixels(deltaY: number, deltaMode = 0) {
+    return deltaY * (WHEEL_DELTA_MODE_PIXELS[deltaMode] ?? 1);
 }
 
 interface PanBounds { minPositionX: number; maxPositionX: number; minPositionY: number; maxPositionY: number; }

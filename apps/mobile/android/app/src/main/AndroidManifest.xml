@@ -41,6 +41,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- The ticks of the time columns and the calendar: the WebView ignores navigator.vibrate()
+         without it. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- The geo map's locate button. Capacitor's WebChromeClient asks the user for these when the
          page first calls the Geolocation API; without them the WebView answers with a denial. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />

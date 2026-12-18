@@ -52,8 +52,6 @@
     "logout": "Вийти",
     "show-cheatsheet": "Показати Шпаргалку",
     "toggle-zen-mode": "Дзен-режим",
-    "new-version-available": "Доступне оновлення",
-    "download-update": "Отримати версію {{latest Version}}",
     "search_notes": "Пошук нотаток"
   },
   "modal": {
@@ -682,9 +680,6 @@
     "active": "Захищений сеанс активний. Натисніть, щоб вийти з захищеного сеансу.",
     "inactive": "Натисніть, щоб увійти до захищеного сеансу"
   },
-  "update_available": {
-    "update_available": "Доступне оновлення"
-  },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Цей Лаунчер не визначає цільову нотатку."
   },
@@ -1148,10 +1143,6 @@
     "manual_erasing_description": "Ви також можете запустити стирання вручну (без урахування часу очікування, визначеного вище):",
     "erase_unused_attachments_now": "Стерти невикористані вкладення нотаток зараз",
     "unused_attachments_erased": "Невикористані вкладення стерто."
-  },
-  "network_connections": {
-    "network_connections_title": "Мережеві підключення",
-    "check_for_updates": "Автоматична перевірка оновлень"
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Тайм-аут стирання нотатки",

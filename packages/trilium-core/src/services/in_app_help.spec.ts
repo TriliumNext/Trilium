@@ -1,6 +1,7 @@
+import { EMPTY_BLOB_ID, type HelpBundle, type HiddenSubtreeItem } from "@triliumnext/commons";
+import i18next from "i18next";
 import { describe, expect, it } from "vitest";
 
-import { EMPTY_BLOB_ID, type HelpBundle, type HiddenSubtreeItem } from "@triliumnext/commons";
 import becca from "../becca/becca.js";
 import { load } from "../becca/becca_loader.js";
 import { ValidationError } from "../errors.js";
@@ -117,6 +118,110 @@ describe("in_app_help", () => {
         expect(getHelpNoteContent("_help_missing", "ru"))
             .toBe('<img src="assets/help/test.png">');
         expect(getHelpNoteContent("_help_blank", "ru")).toBe("");
+    });
+
+    it("keeps English placements and localized titles after guide changes", async () => {
+        const clone: HiddenSubtreeItem = { id: "_helpClone", title: "Clone", type: "text" };
+        const english: HiddenSubtreeItem[] = [
+            { id: "_helpFirst", title: "First", type: "book", children: [
+                { id: "_helpNew", title: "New page", type: "text" },
+                clone
+            ] },
+            { id: "_helpSecond", title: "Second", type: "book", children: [
+                { id: "_helpMoved", title: "Moved", type: "text", icon: "bx-file" },
+                clone
+            ] }
+        ];
+        const russian: HiddenSubtreeItem[] = [
+            { id: "_helpSecond", title: "Второй", type: "book" },
+            { id: "_helpFirst", title: "Первый", type: "book", children: [
+                { id: "_helpMoved", title: "Перемещена", type: "text" },
+                { id: "_helpRemoved", title: "Удалена", type: "text" },
+                { ...clone, title: "Клон" }
+            ] }
+        ];
+
+        class PartialGuide extends TestHelpProvider {
+
+            override getHelpHiddenSubtreeData(locale?: string): HiddenSubtreeItem[] {
+                return locale === "ru" ? russian : english;
+            }
+
+            override getHelpContent(locale?: string): HelpBundle {
+                return locale === "ru" ? { _helpMoved: "<p>Русский текст</p>" } : {
+                    _helpMoved: "<p>English text</p>",
+                    _helpNew: "<p>New English text</p>"
+                };
+            }
+
+        }
+
+        const previous = i18next.language;
+        try {
+            initInAppHelp(new PartialGuide(english));
+            await i18next.changeLanguage("ru");
+            reloadBecca();
+
+            expect(getHelpHiddenSubtreeData().map(({ title }) => title))
+                .toEqual([ "Первый", "Второй" ]);
+            expect(becca.getNoteOrThrow("_helpFirst").getChildNotes().map(note => note.noteId))
+                .toEqual([ "_helpNew", "_helpClone" ]);
+            expect(becca.getNoteOrThrow("_helpSecond").getChildNotes().map(note => note.noteId))
+                .toEqual([ "_helpMoved", "_helpClone" ]);
+            expect(becca.getNote("_helpRemoved")).toBeNull();
+            expect(becca.getNoteOrThrow("_helpClone").title).toBe("Клон");
+            const moved = becca.getNoteOrThrow("_helpMoved");
+            expect(moved.title).toBe("Перемещена");
+            expect(moved.getLabelValue("iconClass")).toBe("bx bx-file");
+            expect(moved.getContent()).toBe("<p>Русский текст</p>");
+            const fresh = becca.getNoteOrThrow("_helpNew");
+            expect(fresh.title).toBe("New page");
+            expect(fresh.getContent()).toBe("<p>New English text</p>");
+
+            await i18next.changeLanguage("en");
+            reloadBecca();
+            expect(getHelpHiddenSubtreeData()).toBe(english);
+            expect(becca.getNoteOrThrow("_helpMoved").title).toBe("Moved");
+            expect(becca.getNoteOrThrow("_helpMoved").getContent()).toBe("<p>English text</p>");
+
+            await i18next.changeLanguage("ru");
+            reloadBecca();
+            expect(becca.getNoteOrThrow("_helpMoved").title).toBe("Перемещена");
+            expect(russian[0].children).toBeUndefined();
+        } finally {
+            await i18next.changeLanguage(previous);
+            reloadBecca();
+        }
+    });
+
+    it("keeps English titles when localized metadata is empty or invalid", async () => {
+        const english: HiddenSubtreeItem[] = [ { id: "_helpPage", title: "Page", type: "text" } ];
+        const variants: unknown[] = [
+            [],
+            { error: "Not an array" },
+            [ null, { id: "_helpPage", title: " ", children: "Not an array" } ]
+        ];
+        const previous = i18next.language;
+        try {
+            await i18next.changeLanguage("ru");
+            for (const data of variants) {
+                class InvalidLocale extends TestHelpProvider {
+
+                    override getHelpHiddenSubtreeData(locale?: string): HiddenSubtreeItem[] {
+                        return locale === "ru" ? data as HiddenSubtreeItem[] : english;
+                    }
+
+                }
+
+                initInAppHelp(new InvalidLocale(english));
+                expect(getHelpHiddenSubtreeData()).toBe(english);
+                reloadBecca();
+                expect(becca.getNoteOrThrow("_helpPage").title).toBe("Page");
+            }
+        } finally {
+            await i18next.changeLanguage(previous);
+            reloadBecca();
+        }
     });
 
     it("substitutes the platform's asset location into the pages", () => {

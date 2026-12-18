@@ -37,6 +37,9 @@ describe("CalendarWidget", () => {
         await vi.waitFor(() => expect(document.querySelector(".calendar-dropdown-stub")).not.toBeNull());
         expect(mocks.dropdownLoaded).toBe(true);
         expect(mocks.shownCounts.at(-1)).toBe(1);
+        // The calendar fills its popup, which has no padding of its own.
+        expect(document.querySelector(".calendar-dropdown-stub")?.closest(".dropdown-menu")
+            ?.classList.contains("calendar-dropdown-menu")).toBe(true);
 
         // Closing and opening again tells the calendar to go back to the active note's month.
         await open();

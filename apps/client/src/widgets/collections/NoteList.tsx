@@ -125,14 +125,15 @@ export function EmbeddedNoteList(props: Omit<NoteListProps, "isEnabled" | "viewT
 
 export function CustomNoteList({ note, viewType, isEnabled: shouldEnable, contentReady = true, notePath, highlightedTokens, displayOnlyCollections, ntxId, onReady, onProgressChanged, media, ...restProps }: NoteListProps) {
     const widgetRef = useRef<HTMLDivElement>(null);
-    const noteIds = useNoteIds(shouldEnable ? note : null, viewType, ntxId);
+    const { noteIds, isLoaded: noteIdsLoaded } = useNoteIds(shouldEnable ? note : null, viewType, ntxId);
     const isFullHeight = (viewType && viewType !== "list" && viewType !== "grid" && viewType !== "searchPreview");
     // The note the list was latched visible for, so a later load of the same note's content (the
     // editor fetching its blob) keeps the list mounted, while another note waits for its own.
     const [ latchedNote, setLatchedNote ] = useState<FNote | null>(null);
     const isIntersecting = !!note && latchedNote === note;
     const shouldRender = shouldRenderNoteList(note, viewType, isIntersecting, media);
-    const isEnabled = (note && shouldEnable && !!viewType && shouldRender);
+    // A print view reports ready once it has drawn its notes, so it waits for the list of them.
+    const isEnabled = (note && shouldEnable && !!viewType && shouldRender && (media !== "print" || noteIdsLoaded));
     useParentClass(widgetRef, "list-full-height", !!(isFullHeight && isEnabled));
 
     useEffect(() => {
@@ -228,8 +229,13 @@ export function shouldRenderNoteList(
     return !!(isFullHeight || isIntersecting || note?.type === "book" || media === "print");
 }
 
+/**
+ * The notes a collection shows. `isLoaded` is false until the list of `note` has loaded, while
+ * `noteIds` is still empty or holds the previous note's.
+ */
 export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOptions | undefined, ntxId: string | null | undefined) {
     const [ noteIds, setNoteIds ] = useState<string[]>([]);
+    const [ loadedNote, setLoadedNote ] = useState<FNote | null | undefined>(undefined);
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
     const directChildrenOnly = (viewType === "list" || viewType === "searchPreview" || viewType === "grid" || viewType === "table" || viewType === "dashboard" || note?.type === "search");
     const [ labelMaxDepth ] = useNoteLabelInt(note, "maxNestingDepth");
@@ -250,6 +256,7 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
         // are cloned/removed. Setting that same reference would be a no-op for React (Object.is), so
         // downstream effects never re-run. Copy it, and skip the update only when nothing changed.
         setNoteIds(prev => sameNoteIds(prev, result) ? prev : [ ...result ]);
+        setLoadedNote(note);
     }
 
     async function getNoteIds(note: FNote) {
@@ -310,7 +317,7 @@ export function useNoteIds(note: FNote | null | undefined, viewType: ViewTypeOpt
         return () => unsubscribeFromMessage(onImport);
     }, [ note, noteIds, includeArchived, directChildrenOnly, maxDepth ]);
 
-    return noteIds;
+    return { noteIds, isLoaded: loadedNote === note };
 }
 
 /** Order-sensitive equality for note-id lists, used to skip no-op `noteIds` updates. */

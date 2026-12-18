@@ -466,6 +466,36 @@ describe("CodeMirror", () => {
             expect(getGutterRules(editor).join("\n")).not.toContain("padding-inline-start");
         });
 
+        it("shows the bracket highlights of a color theme only while the editor has focus", async () => {
+            const theme = getThemeById("vs-code-dark");
+            expect(theme).not.toBeNull();
+            if (!theme) return;
+            editor = build();
+            await editor.setTheme(theme);
+            editor.loadText("(a) [b)");
+            // The caret before `(` marks a matching pair, the caret before `[` a non-matching one.
+            const marks = [ [ 0, ".cm-matchingBracket" ], [ 4, ".cm-nonmatchingBracket" ] ] as const;
+            const looks = () => marks.map(([ anchor, selector ]) => {
+                editor?.dispatch({ selection: { anchor } });
+                const mark = editor?.dom.querySelector(selector);
+                expect(mark).not.toBeNull();
+                if (!mark) return [];
+                const { backgroundColor, outlineStyle } = getComputedStyle(mark);
+                return [ backgroundColor, outlineStyle ];
+            });
+
+            expect(editor.hasFocus).toBe(false);
+            const hidden = [ "transparent", "none" ];
+            expect(looks()).toEqual([ hidden, hidden ]);
+
+            editor.focus();
+            await vi.waitFor(() => expect(editor?.dom.classList.contains("cm-focused")).toBe(true));
+            for (const [ backgroundColor, outlineStyle ] of looks()) {
+                expect(backgroundColor).not.toBe("transparent");
+                expect(outlineStyle).toBe("solid");
+            }
+        });
+
         it("clamps the indent size to a sane range", () => {
             editor = build();
 

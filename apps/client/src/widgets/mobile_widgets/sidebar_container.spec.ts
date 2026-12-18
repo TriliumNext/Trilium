@@ -28,7 +28,7 @@ describe("SidebarNavigation", () => {
         document.body.innerHTML = "";
     });
 
-    function swipeFromLeftEdge() {
+    function swipeFromLeftEdge(target: Element = document.body) {
         const sidebar = document.createElement("div");
         document.body.append(sidebar);
         const setActiveScreen = vi.fn();
@@ -36,9 +36,9 @@ describe("SidebarNavigation", () => {
         for (const [ type, x ] of [ [ "touchstart", 5 ], [ "touchmove", 40 ], [ "touchmove", 300 ] ] as const) {
             const event = new Event(type, { bubbles: true, cancelable: true });
             Object.defineProperty(event, "touches", { value: [ { clientX: x, clientY: 400 } ] });
-            document.body.dispatchEvent(event);
+            target.dispatchEvent(event);
         }
-        document.body.dispatchEvent(new Event("touchend", { bubbles: true }));
+        target.dispatchEvent(new Event("touchend", { bubbles: true }));
         return setActiveScreen;
     }
 
@@ -49,5 +49,15 @@ describe("SidebarNavigation", () => {
         // A palm resting on the edge of an e-paper tablet moves like a swipe.
         eInkMode.enabled = true;
         expect(swipeFromLeftEdge()).not.toHaveBeenCalled();
+    });
+
+    it("leaves a swipe that starts in swipeable pages to them", () => {
+        const pages = document.createElement("div");
+        pages.className = "swipe-pages swipe-pages-swipeable";
+        const day = document.createElement("a");
+        pages.append(day);
+        document.body.append(pages);
+
+        expect(swipeFromLeftEdge(day)).not.toHaveBeenCalled();
     });
 });

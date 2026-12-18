@@ -1173,8 +1173,6 @@
     "logout": "Đăng xuất",
     "show-cheatsheet": "Phím tắt",
     "toggle-zen-mode": "Chế độ Zen",
-    "new-version-available": "Bản cập nhật mới",
-    "download-update": "Tải phiên bản {{latestVersion}}",
     "search_notes": "Tìm kiếm các ghi chú",
     "theme": "Giao diện",
     "fullscreen": "Toàn màn hình"
@@ -1245,9 +1243,6 @@
   "protected_session_status": {
     "active": "Phiên làm việc được bảo vệ đang hoạt động. Nhấp để rời khỏi phiên làm việc được bảo vệ.",
     "inactive": "Nhấp để vào phiên làm việc được bảo vệ"
-  },
-  "update_available": {
-    "update_available": "Có bản cập nhật"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Mục khởi chạy này chưa được cấu hình ghi chú đích, vì vậy không có gì để mở. Hãy thiết lập quan hệ \"target\" của nó để trỏ tới một ghi chú."
@@ -2013,11 +2008,6 @@
     "erase_unused_attachments_now": "Xóa tệp đính kèm không có sẵn",
     "erase_now_button": "Xóa Ngay",
     "unused_attachments_erased": "Đã xóa tệp đính kèm không có sẵn."
-  },
-  "network_connections": {
-    "network_connections_title": "Mạng",
-    "check_for_updates": "Kiểm tra bản cập nhật tự động",
-    "check_for_updates_description": "Kiểm tra các phiên bản mới trên GitHub và hiển thi thông Báo trong menu toàn cục khi có sẵn."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Ghi Chú Đã Xóa",

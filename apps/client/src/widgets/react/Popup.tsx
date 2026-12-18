@@ -19,7 +19,8 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
         | "onClick" | "onPointerMove" | "onPointerLeave" | "onContextMenu" | "aria-labelledby"> {
     /**
      * What it stands beside: an element, a point in the viewport such as where a right-click landed,
-     * or a rect that is no element, such as a text editor's caret.
+     * or a rect that is no element, such as a text editor's caret. `isInsideOrOwned()` counts a
+     * popup beside an element as a part of what contains that element.
      */
     anchor: HTMLElement | { x: number, y: number } | ReferenceElement;
     /**
@@ -121,6 +122,8 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
 
     const anchorX = "x" in anchor ? anchor.x : undefined;
     const anchorY = "y" in anchor ? anchor.y : undefined;
+    const anchorElement = useRef<Element | undefined>(undefined);
+    anchorElement.current = anchor instanceof Element ? anchor : undefined;
 
     const stylesheetPlaces = useRef(placedByStylesheet);
     stylesheetPlaces.current = placedByStylesheet;
@@ -205,7 +208,10 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         dismiss.current("escape");
         return true;
     }), []);
-    useLayoutEffect(() => registerOpenPopup(() => dismiss.current?.("escape")), []);
+    useLayoutEffect(() => registerOpenPopup(() => dismiss.current?.("escape"), {
+        contains: layer.contains,
+        getAnchor: () => anchorElement.current
+    }), []);
 
     // Out of any ancestor that would clip it or, with a transform or a filter, place its fixed
     // position against itself. A browser showing an element fullscreen paints only that element.

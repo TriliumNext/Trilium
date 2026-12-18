@@ -50,7 +50,8 @@ headings are accepted as-is.
 98 % are `fix(<area>): …` with an area (`search`, `share`, `desktop`, `collections/table`), not a
 file. The close keyword is always `closes`, always in the subject: `(closes #N)`, bare `(#N)` when
 the issue stays open, `(regression of #N)`. The subject describes the user-visible outcome in the
-imperative, not the mechanism.
+imperative, not the mechanism. In an external PR, a closing keyword in the description
+(`Closes #N`) does the same job, and a subject without one is then not a gap.
 
 ## A feature
 
@@ -165,7 +166,7 @@ written beside the codebase rather than in it. Run them in the verify worktree
 
 | rule | check |
 |---|---|
-| bugfix subject carries `(closes #N)` | `git log --format=%s $R \| grep -E '^fix' \| grep -vE '\((closes\|regression of) #[0-9]+\)'` |
+| bugfix subject carries `(closes #N)`, unless the PR description already closes the issue | `git log --format=%s $R \| grep -E '^fix' \| grep -vE '\((closes\|regression of) #[0-9]+\)'` |
 | no non-null assertion `!` | added lines: `git diff -U0 $R -- '*.ts' '*.tsx' \| grep '^+' \| grep -P '[A-Za-z0-9_)\]]!(?=[.\[);,]\|$)'` (strings and `!==` excluded by eye) |
 | no `forEach` | `git diff -U0 $R \| grep '^+' \| grep -E '\.forEach\('` |
 | no inline `style=` in JSX | `git diff -U0 $R -- '*.tsx' \| grep '^+' \| grep -E '\bstyle=\{'` |

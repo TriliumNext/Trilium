@@ -1238,6 +1238,29 @@
       "off_elsewhere_hint": "This reminder is turned off by a label that the event inherits, for example from its calendar.",
       "inherited_hint": "This time is set by a label that the event inherits, for example from its calendar.",
       "several_hint": "This event has several reminder times. To change them, edit the attributes of the note."
+    },
+    "select_month": "Select a month",
+    "select_year": "Select a year",
+    "years_previous": "Earlier years",
+    "years_next": "Later years",
+    "months_short": {
+      "january": "Jan",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Apr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Aug",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dec"
+    },
+    "time_picker": {
+      "hour": "Hour",
+      "minute": "Minute",
+      "period": "AM or PM"
     }
   },
   "close_pane_button": {
@@ -5688,7 +5711,26 @@
     "today": "Today",
     "tomorrow": "Tomorrow",
     "next-week": "Next week",
-    "clear": "Clear"
+    "clear": "Clear",
+    "done": "Done",
+    "no_date_available": "No date is available."
+  },
+  "date_input": {
+    "open_calendar": "Open calendar",
+    "choose_date": "Choose a date",
+    "invalid": "Not a valid date. Example: {{example}}",
+    "time_required": "Add a time. Example: {{example}}",
+    "four_digit_year": "Use four digits for the year. Example: {{example}}",
+    "date_required": "Enter a date.",
+    "before_min": "Use a date on or after {{date}}.",
+    "after_max": "Use a date on or before {{date}}.",
+    "format_description": "Format: {{format}}. Example: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
   },
   "canvas": {
     "thin_stroke": "Thin pen stroke",
@@ -5860,7 +5902,6 @@
     "reminder_time_zone_unknown": "This time zone is unknown, so no reminder is shown. Choose another one.",
     "reminder_all_day_time": "All-day reminders",
     "reminder_all_day_time_description": "The time at which a reminder without a time is shown.",
-    "reminder_all_day_time_invalid": "Enter a time.",
     "reminder_default_snooze": "Default snooze",
     "reminder_default_snooze_description": "The delay that Snooze offers when a reminder sets none, such as 10m or 1h 30m.",
     "reminder_default_snooze_invalid": "Enter a delay such as 10m, 1h 30m or 1d.",
@@ -6402,5 +6443,13 @@
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
     "too_long": "This reminder is too long. Shorten its description.",
     "date_range": "{{start}} → {{end}}"
+  },
+  "time_input": {
+    "open_picker": "Open time picker",
+    "choose_time": "Choose a time",
+    "invalid": "Not a valid time. Example: {{example}}",
+    "time_required": "Enter a time.",
+    "before_min": "Use a time at or after {{time}}.",
+    "after_max": "Use a time at or before {{time}}."
   }
 }

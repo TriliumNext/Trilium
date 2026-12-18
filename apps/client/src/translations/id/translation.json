@@ -905,8 +905,6 @@
     "logout": "Keluar",
     "show-cheatsheet": "Tampilkan Lembar Contekan",
     "toggle-zen-mode": "Mode Zen",
-    "new-version-available": "Pembaruan Baru Tersedia",
-    "download-update": "Dapatkan Versi {{latestVersion}}",
     "search_notes": "Cari catatan",
     "show_deleted_notes": "Tampilkan Catatan yang Dihapus",
     "show_space_usage": "Tampilkan Penggunaan Ruang"
@@ -971,9 +969,6 @@
   "protected_session_status": {
     "active": "Sesi terlindungi aktif. Klik untuk keluar dari sesi terlindungi.",
     "inactive": "Klik untuk masuk ke sesi terlindungi"
-  },
-  "update_available": {
-    "update_available": "Pembaruan tersedia"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Launcher ini belum memiliki catatan target yang dikonfigurasi, sehingga tidak ada yang dapat dibuka. Atur relasi \"target\" agar menunjuk ke sebuah catatan."
@@ -1593,11 +1588,6 @@
     "erase_unused_attachments_now": "Hapus lampiran yang tidak digunakan",
     "unused_attachments_erased": "Lampiran yang tidak digunakan telah dihapus.",
     "erase_now_button": "Hapus sekarang"
-  },
-  "network_connections": {
-    "network_connections_title": "Jaringan",
-    "check_for_updates": "Periksa pembaruan secara otomatis",
-    "check_for_updates_description": "Memeriksa versi baru di GitHub dan menampilkan notifikasi di menu global saat tersedia."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Catatan Terhapus",

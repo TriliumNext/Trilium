@@ -1708,8 +1708,6 @@
     "logout": "Disconnettiti",
     "show-cheatsheet": "Scorciatoie da tastiera",
     "toggle-zen-mode": "Modalità Zen",
-    "new-version-available": "Nuovo aggiornamento disponibile",
-    "download-update": "Ottieni la versione {{latestVersion}}",
     "search_notes": "Cerca note",
     "show_deleted_notes": "Note eliminate",
     "show_space_usage": "Utilizzo dello spazio",
@@ -1790,9 +1788,6 @@
   "protected_session_status": {
     "active": "La sessione protetta è attiva. Clicca per uscire dalla sessione protetta.",
     "inactive": "Clicca per entrare nella sessione protetta"
-  },
-  "update_available": {
-    "update_available": "Aggiornamento disponibile"
   },
   "note_launcher": {
     "this_launcher_doesnt_define_target_note": "Questo launcher non ha alcuna nota di destinazione configurata, quindi non c'è nulla da aprire. Imposta la sua relazione \"target\" in modo che punti a una nota."
@@ -2268,11 +2263,6 @@
     "description": "Gli allegati a cui non fa più riferimento nessuna nota vengono considerati inutilizzati e possono essere cancellati automaticamente dopo un certo periodo di tempo.",
     "erase_attachments_after_description": "Tempo che intercorre prima che gli allegati inutilizzati vengano cancellati definitivamente.",
     "erase_now_button": "Cancella ora"
-  },
-  "network_connections": {
-    "network_connections_title": "Rete",
-    "check_for_updates": "Controlla automaticamente gli aggiornamenti",
-    "check_for_updates_description": "Verifica la presenza di nuove versioni su GitHub e, se disponibili, visualizza una notifica nel menu globale."
   },
   "note_erasure_timeout": {
     "note_erasure_timeout_title": "Note eliminate",

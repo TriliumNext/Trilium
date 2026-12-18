@@ -26,6 +26,21 @@
     padding: 1px 0;
 }
 
+.promoted-attribute-cell > .picker-input {
+    margin-inline-start: 10px;
+    padding: 0;
+
+    > .picker-input-frame {
+        margin-inline-start: 0;
+        padding-block: 1px;
+    }
+}
+
+.promoted-attribute-cell > .picker-input-mobile {
+    padding-block: 1px;
+    min-height: 40px;
+}
+
 .promoted-attribute-cell div.input-group {
     margin-inline-start: 10px;
     display: flex;
