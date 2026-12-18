@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import options from "../services/options.js";
 import server from "../services/server.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
@@ -381,6 +382,51 @@ function openEmptyTabs(tm: TabManager, count: number) {
 function ntxOrder(tm: TabManager) {
     return tm.mainNoteContexts.map((nc) => nc.ntxId);
 }
+
+describe("opening a clicked note in a tab of its own", () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    it("is up to the option, and never applies to a popup", async () => {
+        const tm = new TabManager();
+        const [ tab ] = await openEmptyTabs(tm, 1);
+        const isOn = vi.spyOn(options, "is").mockReturnValue(false);
+        expect(tm.opensClickedNotesInNewTab(tab)).toBe(false);
+        isOn.mockReturnValue(true);
+        expect(tm.opensClickedNotesInNewTab(tab)).toBe(true);
+        expect(tm.opensClickedNotesInNewTab(new NoteContext("_popup-editor"))).toBe(false);
+        expect(tm.opensClickedNotesInNewTab(null)).toBe(false);
+    });
+
+    it("uses an empty tab, switches to the tab that shows the note, or opens a new one", async () => {
+        buildNote({ id: "one", title: "One" });
+        buildNote({ id: "two", title: "Two" });
+        const tm = new TabManager();
+        const [ first, second ] = await openEmptyTabs(tm, 2);
+        tm.activeNtxId = first.ntxId;
+        const setNote = vi.spyOn(first, "setNote").mockResolvedValue(undefined as never);
+        const open = vi.spyOn(tm, "openTabWithNoteWithHoisting").mockResolvedValue(first);
+        const activate = vi.spyOn(tm, "activateNoteContext").mockResolvedValue(undefined);
+
+        await tm.openNoteInOwnTab("root/one");
+        expect(setNote).toHaveBeenCalledWith("root/one", { viewScope: undefined });
+
+        first.noteId = "one";
+        second.noteId = "two";
+        for (const context of [ first, second ]) {
+            context.viewScope = { viewMode: "default" };
+        }
+        await tm.openNoteInOwnTab("root/two");
+        expect(activate).toHaveBeenCalledExactlyOnceWith(second.ntxId);
+        expect(open).not.toHaveBeenCalled();
+
+        await tm.openNoteInOwnTab("root/one");
+        expect(activate).toHaveBeenCalledOnce();
+
+        await tm.openNoteInOwnTab("root/three");
+        expect(open).toHaveBeenCalledExactlyOnceWith("root/three",
+            expect.objectContaining({ activate: true, placement: "afterCurrent" }));
+    });
+});
 
 describe("note contexts outside the tab row", () => {
     it("resolves a registered context by its id without listing it among the tabs", async () => {

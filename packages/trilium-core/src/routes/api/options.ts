@@ -147,6 +147,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "textNoteStickyTableHeadersEnabled",
     "textNoteAlignImagesLeft",
     "openCreatedNotesInNewTab",
+    "openClickedNotesInNewTab",
     "textNoteHtmlSupportEnabled",
     "textNoteVimModeEnabled",
     "handwritingFingerDrawing",

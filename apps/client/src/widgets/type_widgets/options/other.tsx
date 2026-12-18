@@ -38,6 +38,7 @@ export default function OtherSettings() {
 
 function NewNoteSettings() {
     const [ opensInNewTab, setOpensInNewTab ] = useTriliumOptionBool("openCreatedNotesInNewTab");
+    const [ opensClickedInNewTab, setOpensClickedInNewTab ] = useTriliumOptionBool("openClickedNotesInNewTab");
 
     return (
         <Card heading={t("new_note_settings.title")}>
@@ -47,6 +48,14 @@ function NewNoteSettings() {
                 description={t("new_note_settings.open_in_new_tab_description")}
             >
                 <FormToggle currentValue={opensInNewTab} onChange={setOpensInNewTab} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="open-clicked-notes-in-new-tab"
+                label={t("new_note_settings.open_clicked_in_new_tab")}
+                description={t("new_note_settings.open_clicked_in_new_tab_description")}
+            >
+                <FormToggle currentValue={opensClickedInNewTab} onChange={setOpensClickedInNewTab} />
             </OptionCardSection>
         </Card>
     );

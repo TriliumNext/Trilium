@@ -25,13 +25,16 @@ vi.mock("./ws.js", () => {
 // (via note_context) and let us assert on the navigation commands link.ts dispatches.
 const triggerCommand = vi.fn();
 const openTabWithNoteWithHoisting = vi.fn();
+const opensClickedNotesInNewTab = vi.fn(() => false);
 const getNoteContextById = vi.fn((_ntxId: string) => ({ noteId: "abcdefghijkl" }));
 vi.mock("../components/app_context.js", () => ({
     default: {
         triggerCommand: (...args: unknown[]) => triggerCommand(...args),
         tabManager: {
             openTabWithNoteWithHoisting: (...args: unknown[]) => openTabWithNoteWithHoisting(...args),
-            getNoteContextById: (ntxId: string) => getNoteContextById(ntxId)
+            getNoteContextById: (ntxId: string) => getNoteContextById(ntxId),
+            getCommandContext: () => null,
+            opensClickedNotesInNewTab: () => opensClickedNotesInNewTab()
         }
     }
 }));
@@ -973,7 +976,7 @@ describe("goToLinkExt", () => {
         }
         expect(openInCurrentNoteContext).toHaveBeenCalledTimes(2);
         expect(openInCurrentNoteContext).toHaveBeenLastCalledWith(
-            expect.anything(), "root/aaaaaaaaaaaa", expect.anything());
+            expect.anything(), "root/aaaaaaaaaaaa", expect.anything(), false);
         expect(openSpy).toHaveBeenCalledTimes(2);
         expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
 
@@ -992,6 +995,21 @@ describe("goToLinkExt", () => {
         expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("openInWindow", expect.anything());
         openSpy.mockRestore();
         split.remove();
+    });
+
+    it("stays in the tab on ctrl+click where a click opens a tab of its own", () => {
+        opensClickedNotesInNewTab.mockReturnValue(true);
+        goToLinkExt(leftClick({ ctrlKey: true }), "#root/aaaaaaaaaaaa");
+        expect(openInCurrentNoteContext).toHaveBeenLastCalledWith(
+            expect.anything(), "root/aaaaaaaaaaaa", expect.anything(), true);
+        goToLinkExt(leftClick(), "#root/aaaaaaaaaaaa");
+        expect(openInCurrentNoteContext).toHaveBeenLastCalledWith(
+            expect.anything(), "root/aaaaaaaaaaaa", expect.anything(), false);
+        expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
+
+        goToLinkExt(leftClick({ ctrlKey: true, shiftKey: true }), "#root/aaaaaaaaaaaa");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
+        opensClickedNotesInNewTab.mockReturnValue(false);
     });
 
     it("opens a note in place from the preview button of the link toolbar", () => {

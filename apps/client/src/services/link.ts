@@ -242,7 +242,10 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
     const isInEditor = !!$link && isInEditableText($link);
     // In the text being edited, these follow the link as the first button of its toolbar does.
     const isFollowClick = isInEditor && isLeftClick && !shiftKey && (ctrlKey || isDoubleClick);
-    const openInNewTab = !isFollowClick
+    // Where a click opens a tab of its own, Ctrl+click is the way to stay in the current one.
+    const staysInTab = !!isLeftClick && !!ctrlKey && !shiftKey && !targetIsBlank && !isDoubleClick
+        && !isFollowClick && opensClickedNotesInNewTab($link);
+    const openInNewTab = !isFollowClick && !staysInTab
         && ((isLeftClick && (ctrlKey || targetIsBlank)) || isDoubleClick || isMiddleClick);
     const activate = (isLeftClick && ctrlKey && shiftKey) || (isMiddleClick && shiftKey);
     const openInNewWindow = isLeftClick && evt?.shiftKey && !ctrlKey;
@@ -283,7 +286,7 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
                 placement: "afterCurrent"
             });
         } else if (isLeftClick) {
-            openInCurrentNoteContext(evt, notePath, viewScope);
+            openInCurrentNoteContext(evt, notePath, viewScope, staysInTab);
         }
     } else if (hrefLink) {
         const isInEditedContent = isInEditor
@@ -320,6 +323,13 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
     }
 
     return true;
+}
+
+/** Whether a click on `$link` opens a tab of its own, as the user can ask for. */
+function opensClickedNotesInNewTab($link: JQuery<HTMLElement> | null | undefined) {
+    const { tabManager } = appContext;
+    return tabManager.opensClickedNotesInNewTab(
+        tabManager.getCommandContext($link?.closest("[data-ntx-id]").attr("data-ntx-id")));
 }
 
 /**

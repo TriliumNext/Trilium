@@ -6,12 +6,14 @@ import server from "../services/server.js";
 import options from "../services/options.js";
 import froca from "../services/froca.js";
 import treeService from "../services/tree.js";
+import utils from "../services/utils.js";
 import { calculateHash, getNoteIdFromUrl, parseNavigationStateFromUrl } from "../services/navigation_state.js";
 import NoteContext from "./note_context.js";
 import appContext from "./app_context.js";
 import { partitionPinnedFirst } from "../services/tab_pinning.js";
 import type { EventData, NoteCommandData, WindowPosition } from "./app_context.js";
 import type FNote from "../entities/fnote.js";
+import type { ViewScope } from "../services/link.js";
 
 /** Where a newly created tab is inserted in the row: appended to the end, or right after the active tab. */
 type TabPlacement = "end" | "afterCurrent";
@@ -537,6 +539,40 @@ export default class TabManager extends Component {
 
         // if no tab with this note has been found we'll create new tab
         await this.openContextWithNote(noteId, { activate: true });
+    }
+
+    /**
+     * Whether a click on a note in `noteContext` opens a tab of its own, as the user can ask for.
+     * Never on mobile, which shows one tab at a time, nor in a popup, which is none of the tabs.
+     */
+    opensClickedNotesInNewTab(noteContext: NoteContext | null | undefined) {
+        return !!noteContext && options.is("openClickedNotesInNewTab") && !utils.isMobile()
+            && this.noteContexts.includes(noteContext);
+    }
+
+    /**
+     * Shows the note at `notePath` in a tab of its own: the one that already shows it, the current
+     * one if that is empty, or else a new one next to the current one.
+     */
+    async openNoteInOwnTab(notePath: string, viewScope?: ViewScope) {
+        const { noteId } = treeService.getNoteIdAndParentIdFromUrl(notePath);
+        const activeContext = this.getActiveContext();
+        const existing = [ activeContext, ...this.noteContexts ]
+            .find((noteContext) => noteContext && noteContext.noteId === noteId);
+        if (existing) {
+            if (existing !== activeContext) {
+                await this.activateNoteContext(existing.ntxId);
+            }
+            if (viewScope || existing.viewScope?.viewMode !== "default") {
+                await existing.setNote(notePath, { viewScope });
+            }
+        } else if (activeContext?.isEmpty()) {
+            await activeContext.setNote(notePath, { viewScope });
+        } else {
+            await this.openTabWithNoteWithHoisting(notePath, {
+                activate: true, viewScope, placement: "afterCurrent"
+            });
+        }
     }
 
     async activateNoteContext(ntxId: string | null, triggerEvent: boolean = true) {
