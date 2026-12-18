@@ -161,11 +161,7 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
     return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
 }
 
-/**
- * Turnish's ATX heading rule, except that a run of `#` at the end of the text is escaped: a
- * Markdown reader takes ` #` at the end of an ATX heading as an optional closing sequence and
- * drops it, so `<h2>Issue #</h2>` would be imported back as "Issue".
- */
+/** Escape trailing hashes so Markdown readers keep them as heading text. */
 const headingFilter: Rule = {
     filter: [ "h1", "h2", "h3", "h4", "h5", "h6" ],
     replacement (content, node) {
