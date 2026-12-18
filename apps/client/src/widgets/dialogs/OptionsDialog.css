@@ -103,6 +103,10 @@ body.mobile .modal.options-dialog.mobile-master-detail {
     }
 
     .options-mobile-nav {
+        .settings-sub-page {
+            padding-inline-start: 32px;
+        }
+
         padding-block: 8px;
         padding-left: var(--options-pane-inset-left);
         padding-right: var(--options-pane-inset-right);

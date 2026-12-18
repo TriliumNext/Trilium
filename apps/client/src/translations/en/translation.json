@@ -4529,6 +4529,10 @@
     "sample_agentflow": "Agentflow"
   },
   "handwriting": {
+    "drawing_done": "Done",
+    "drawing_done_title": "Close and show the drawing in the note (Esc)",
+    "drawing_open_failed": "Could not open the handwriting of this image.",
+    "drawing_save_failed": "Could not save the drawing. It stays open, so that you can try again.",
     "pen": "Pen",
     "highlighter": "Highlighter",
     "eraser": "Eraser",
@@ -4598,6 +4602,14 @@
     "technical_info_tiles": "Tiles: {{count}}",
     "left_handed": "Left-handed",
     "settings": "Handwriting settings"
+  },
+  "slash_command_settings": {
+    "commands": "Commands",
+    "handwriting_description": "The paper, the layout and the colors that new drawings start with.",
+    "new_drawings": "New drawings",
+    "new_drawings_description": "What /handwriting opens with. Drawings already in your notes keep their own settings, which you can change in the menu of the drawing.",
+    "always_light_description": "Keeps white paper in the editor and in the image. When off, the image has no background of its own and the ink follows the light or dark theme.",
+    "handwriting_settings_description": "Pen, touch and color settings shared with handwriting notes."
   },
   "handwriting_settings": {
     "writing": "Writing",
@@ -5016,9 +5028,10 @@
       "descending": "Descending",
       "some-rows-were-sorted-together-because-merged-cells-tie-them-to-each-other": "Some rows were sorted together because merged cells tie them to each other",
       "more-actions": "More actions",
-      "drawing-canvas": "Drawing canvas",
+      "handwriting": "Handwriting",
+      "edit-handwriting": "Edit handwriting",
       "editable": "Editable",
-      "insert-a-canvas-to-draw-on": "Insert a canvas to draw on.",
+      "write-or-draw-by-hand-and-insert-it-as-an-image": "Write or draw by hand and insert it as an image.",
       "tabs": "Tabs",
       "tab-title": "Tab title",
       "tab-0": "Tab %0",

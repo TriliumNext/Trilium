@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { t } from "../../../../services/i18n";
 import { useOptionPages } from "../../../dialogs/OptionsDialog";
 import { Badge } from "../../../react/Badge";
+import { getOptionPageHref, isSubPage } from "./option_pages";
 
 interface SettingsNavigationProps {
     /** Note ID of the settings page currently being displayed (e.g. `_optionsAppearance`). */
@@ -30,8 +31,10 @@ export default function SettingsNavigation({ activeNoteId }: SettingsNavigationP
                 return (
                     <a
                         key={page.noteId}
-                        href={`#root/_hidden/_options/${page.noteId}`}
-                        className={clsx("settings-navigation-item no-tooltip-preview", { active: isActive })}
+                        href={getOptionPageHref(page)}
+                        className={clsx("settings-navigation-item no-tooltip-preview", {
+                            active: isActive, "settings-sub-page": isSubPage(page)
+                        })}
                         aria-current={isActive ? "page" : undefined}
                     >
                         <span className={page.getIcon()} />
