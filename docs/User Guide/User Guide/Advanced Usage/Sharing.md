@@ -139,6 +139,8 @@ To protect shared notes with a username and password, you can use the `#shareCre
 
 A note behind credentials stays hidden from the pages that use it as a `~shareHtml` snippet or a `~shareTemplate`: a visitor who has not entered its credentials gets the page without the snippet, or with the default template.
 
+After ten wrong credentials from one address within 15 minutes, the server refuses credentials from that address until the 15 minutes are over, even correct ones. Shared notes without a password stay available to it. Credentials of another shared note do not count as wrong. Since the limit applies per address, choose a password that is hard to guess.
+
 ## Advanced sharing options
 
 ### Customizing the appearance of shared notes

@@ -38,8 +38,15 @@ describe("share routes", () => {
         }));
         vi.doMock("./share_provider.js", () => ({ registerShareProvider }));
         const routes = (await import("./routes.js")).default;
-        const handlers = new Map<string, (req: Request, res: Response) => Promise<void>>();
-        const router = { get: (path: string, handler: never) => handlers.set(path, handler) };
+        type Handler = (req: Request, res: Response, next?: () => void) => Promise<void> | void;
+        const handlers = new Map<string, Handler>();
+        const limiters = new Set<Handler>();
+        const router = {
+            get: (path: string, limiter: Handler, handler: Handler) => {
+                limiters.add(limiter);
+                handlers.set(path, handler);
+            }
+        };
         routes.register(router as unknown as Router);
 
         const sent: unknown[][] = [];
@@ -56,6 +63,12 @@ describe("share routes", () => {
         for (const path of Object.keys(replies)) {
             await handlers.get(path)?.(request, res);
         }
+        const next = vi.fn();
+        expect(limiters.size).toBe(1);
+        for (const limiter of limiters) {
+            await limiter(request, res, next);
+        }
+        expect(next).toHaveBeenCalledOnce();
 
         expect(registerShareProvider).toHaveBeenCalledOnce();
         expect(ensureShareHighlighting).toHaveBeenCalledOnce();
