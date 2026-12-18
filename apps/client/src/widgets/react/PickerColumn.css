@@ -83,7 +83,7 @@
         white-space: nowrap;
         cursor: pointer;
 
-        &:hover {
+        .picker-column:not(.picker-column-scrolled) &:hover {
             background: var(--picker-column-hover-background);
             color: var(--picker-column-hover-color);
         }

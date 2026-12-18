@@ -614,6 +614,34 @@ describe("PickerColumn", () => {
         expect(vibrate).toHaveBeenCalledTimes(14);
     });
 
+    it("turns the rows' hover off as the values move, until the pointer moves", () => {
+        renderColumn({ value: 4 });
+        expect(isHoverOn()).toBe(true);
+
+        // The browser keeps `:hover` on a row that moves from under a pointer at rest.
+        click(row(6));
+        frames.step();
+        frames.step();
+        expect(isHoverOn()).toBe(false);
+        // A move of the mouse while the values still move leaves it off.
+        movePointer(3);
+        expect(isHoverOn()).toBe(false);
+
+        // So do a move that goes nowhere, as Chromium sends when content appears under the
+        // pointer, and a finger, which has no hover.
+        settle();
+        movePointer(0);
+        movePointer(2, "touch");
+        expect(isHoverOn()).toBe(false);
+        movePointer(2);
+        expect(isHoverOn()).toBe(true);
+
+        // A new `value` moves the values too.
+        renderColumn({ value: 1 });
+        settle();
+        expect(isHoverOn()).toBe(false);
+    });
+
     it("moves at once with motion turned off", () => {
         document.body.classList.add("motion-disabled");
         const onChange = renderColumn({ value: 4 });
@@ -725,6 +753,20 @@ function wrap(value: number) {
 function arrows() {
     return [ ...host.querySelectorAll(".picker-column-arrow") ].map((arrow) =>
         arrow.classList.contains("picker-column-arrow-disabled") ? "disabled" : "enabled");
+}
+
+/** Whether the rows can show a hover background: the column has no `picker-column-scrolled`. */
+function isHoverOn() {
+    return !column().classList.contains("picker-column-scrolled");
+}
+
+/** Moves a pointer over a row by `distance` px, a mouse unless `pointerType` says otherwise. */
+function movePointer(distance: number, pointerType = "mouse") {
+    act(() => {
+        row(3)?.dispatchEvent(new PointerEvent("pointermove", {
+            bubbles: true, pointerType, movementY: distance
+        }));
+    });
 }
 
 /** Clicks `element`; `detail` is 0 for a click from the keyboard. */

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 
 import { isModified, useCapturedKeys } from "../launch_bar/CalendarViews";
 import Icon from "./Icon";
+import { pointerMoved } from "./menu_context";
 import { isMotionDisabled, stepSpring, vibrateTick } from "./SwipePages";
 import { useWheelSteps } from "./zoom_pan";
 
@@ -110,6 +111,8 @@ export default function PickerColumn({
     /** Whether the band's track is on the nearest whole value, as the values move fast. */
     const isBandStillRef = useRef(false);
     const [ shown, setShown ] = useState(value);
+    /** Whether the values moved since the pointer last moved, which turns the rows' hover off. */
+    const [ isScrolled, setIsScrolled ] = useState(false);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
     const rowDeps = [ values, copies, bounds.isTurning, bounds.min, bounds.max ];
@@ -230,6 +233,8 @@ export default function PickerColumn({
         const { position } = motion;
         const painted = paintedRef.current;
         paintedRef.current = position;
+        // The browser keeps `:hover` on a row that moves from under the pointer.
+        if (position !== painted) setIsScrolled(true);
         // The band's track changes placement only on a whole value, where both placements match.
         if (Math.floor(position) !== Math.floor(painted) || Number.isInteger(position)) {
             isBandStillRef.current = isMovingFast(motion);
@@ -340,6 +345,15 @@ export default function PickerColumn({
         moveTo(hold.direction > 0 ? Math.ceil(target) : Math.floor(target));
     }
 
+    /**
+     * Gives the rows their hover back on a real move of a mouse or a pen while the values rest, as
+     * the browser then puts `:hover` on the row under the pointer.
+     */
+    function restoreHover(e: TargetedPointerEvent<HTMLDivElement>) {
+        if (e.pointerType === "touch" || !pointerMoved(e) || frameRef.current !== undefined) return;
+        setIsScrolled(false);
+    }
+
     function onClickCapture(e: TargetedMouseEvent<HTMLDivElement>) {
         // A click from the keyboard or a script has no click count.
         if (!isClickDroppedRef.current || e.detail === 0) return;
@@ -375,7 +389,7 @@ export default function PickerColumn({
         <div
             ref={columnRef}
             className={clsx("picker-column", !hasArrows && "picker-column-without-arrows",
-                className)}
+                isScrolled && "picker-column-scrolled", className)}
             role="spinbutton"
             tabIndex={0}
             aria-label={label}
@@ -386,6 +400,7 @@ export default function PickerColumn({
             data-menu-keys="ArrowUp ArrowDown"
             onWheel={enableScrollWheel ? onWheel : undefined}
             onPointerDown={onPointerDown}
+            onPointerMove={restoreHover}
             onClickCapture={onClickCapture}
             onClick={onClick}
         >
