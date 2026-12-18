@@ -22,6 +22,7 @@ import {
     MenuFilterContext, MenuLevelContext, type OpenSubmenu, type Point, pointerMoved, type RowEntry,
     shouldDropStart
 } from "./menu_context";
+import { getTabStops } from "./open_popups";
 import Popup, { type PopupProps } from "./Popup";
 
 /**
@@ -35,7 +36,7 @@ import Popup, { type PopupProps } from "./Popup";
  */
 export interface MenuProps<T> extends Pick<PopupProps, "anchor" | "offset" | "container" | "portalClassName"
         | "backdropClassName" | "style" | "onClick" | "elementRef" | "aria-labelledby" | "placedByStylesheet"
-        | "keepOpenSelector"> {
+        | "keepOpenSelector" | "hasArrow"> {
     id?: string;
     className?: string;
     /** The side of its anchor it prefers: beside a point towards the right, or below an element. */
@@ -83,8 +84,9 @@ export interface MenuProps<T> extends Pick<PopupProps, "anchor" | "offset" | "co
 
 
 /**
- * The keys the menu keeps while focus is inside a custom row: those that leave it, unless the
- * focused element lists the key in `data-menu-keys`. See `handlesOwnKey()`.
+ * The keys the menu keeps while focus is inside a custom row: those that leave it, and Tab, which
+ * moves between its controls, unless the focused element lists the key in `data-menu-keys`. See
+ * `handlesOwnKey()`.
  */
 const KEYS_LEAVING_CUSTOM_ROW = new Set([ "ArrowUp", "ArrowDown", "Escape", "Tab" ]);
 /** The keys the menu always keeps while focus is in a submenu's filter input. See `isFilterKey()`. */
@@ -460,8 +462,10 @@ export default function Menu<T>({ id, className, anchor, placement, bottomSheet,
                     if (open.length) closeLevel(open.length);
                     else close();
                     break;
-                // Focus stays in the menu until it closes.
-                case "Tab": break;
+                // Focus stays in the menu until it closes, moving only inside a custom row.
+                case "Tab":
+                    moveInCustomRow(rows.values(), e);
+                    break;
                 default: {
                     if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
                     const typed = typeahead.current;
@@ -969,6 +973,29 @@ export function handlesOwnKey(target: EventTarget | null, key: string) {
 /** Where a custom row takes focus: the element its content marks as its way in with `tabindex="0"`. */
 function focusTarget(row: HTMLElement | undefined) {
     return row?.querySelector<HTMLElement>("[tabindex='0']") ?? null;
+}
+
+/**
+ * Moves the focus to the next tab stop of the custom row that has it, or with Shift to the previous
+ * one, wrapping at the ends of the row. Skips a stop that does not take the focus, such as one in a
+ * hidden view.
+ */
+function moveInCustomRow(rows: Iterable<RowEntry>, e: KeyboardEvent) {
+    const from = e.target;
+    if (!(from instanceof HTMLElement)) return;
+    const row = [ ...rows ].find((entry) => entry.custom && entry.element.contains(from));
+    if (!row) return;
+    const direction = e.shiftKey
+        ? Node.DOCUMENT_POSITION_PRECEDING
+        : Node.DOCUMENT_POSITION_FOLLOWING;
+    const isAhead = (stop: HTMLElement) => !!(from.compareDocumentPosition(stop) & direction);
+    const stops = getTabStops(row.element).filter((stop) => stop !== from);
+    if (e.shiftKey) stops.reverse();
+    const next = Math.max(stops.findIndex(isAhead), 0);
+    for (const stop of [ ...stops.slice(next), ...stops.slice(0, next) ]) {
+        stop.focus({ preventScroll: true });
+        if (document.activeElement === stop) return;
+    }
 }
 
 /**

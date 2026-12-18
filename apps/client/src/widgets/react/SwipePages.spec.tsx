@@ -120,6 +120,24 @@ describe("SwipePages", () => {
         expect(onSwipe).toHaveBeenLastCalledWith(1);
     });
 
+    it("measures a finger's move against the page as shown, which a zoom widens", () => {
+        const onSwipe = showSwipeable();
+        // A zoom of 2 shows the page twice as wide as it is laid out.
+        const element = track();
+        if (!element) throw new Error("The pages have no track.");
+        Object.defineProperty(element, "clientWidth", { configurable: true, value: WIDTH });
+        element.getBoundingClientRect = () => DOMRect.fromRect({ width: 2 * WIDTH });
+
+        send("pointerdown", 300, 0);
+        send("pointermove", 290, 50);
+        send("pointermove", 100, 100);
+        expect(offset()).toBeCloseTo(-25);
+        // 200 px of the 800 px shown is too short to move to the next page.
+        send("pointerup", 100, 300);
+        settle();
+        expect(onSwipe).not.toHaveBeenCalled();
+    });
+
     it("starts the slide at the speed of the finger, and stops it at the page", () => {
         // Half a page, the last 190 px in 24 ms.
         const slide = (liftAfter: number) => {
@@ -314,11 +332,11 @@ function showSwipeable(props: Omit<SwipeablePagesProps, "onSwipe"> = {}) {
     return onSwipe;
 }
 
-/** Makes the pages `WIDTH` px wide, as happy-dom lays nothing out. */
+/** Shows the pages `WIDTH` px wide, as happy-dom lays nothing out. */
 function setWidth() {
     const element = track();
     if (!element) return;
-    Object.defineProperty(element, "clientWidth", { configurable: true, value: WIDTH });
+    element.getBoundingClientRect = () => DOMRect.fromRect({ width: WIDTH });
 }
 
 /**

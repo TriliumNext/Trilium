@@ -760,14 +760,17 @@ describe("DateInput, dropdown", () => {
         timeFirst.clickButton("done");
         expect(timeFirst.onChange.mock.calls).toEqual([ [ "2026-12-20T09:00" ] ]);
 
+        // An optional time is picked once the hour and the minute have a value.
         const optional = renderField({
             value: "2026-12-17", hasDropdown: true, hasTime: true, isTimeRequired: false
         });
         await optional.open();
-        optional.clickButton("add-time");
-        expect(optional.text()).toBe("12/17/2026, 12:00 AM");
+        optional.clickTime(".calendar-time-hours", 9);
+        expect(optional.text()).toBe("12/17/2026");
+        optional.clickTime(".calendar-time-minutes", 15);
+        expect(optional.text()).toBe("12/17/2026, 9:15 AM");
         optional.clickButton("done");
-        expect(optional.onChange.mock.calls).toEqual([ [ "2026-12-17T00:00" ] ]);
+        expect(optional.onChange.mock.calls).toEqual([ [ "2026-12-17T09:15" ] ]);
     });
 
     it("takes the picks back at Cancel and at Escape, with no report", async () => {
@@ -926,7 +929,7 @@ describe("DateInput, dropdown", () => {
         expect(field.onChange).not.toHaveBeenCalled();
     });
 
-    it("offers the first allowed time of a day from the grid, Today and Add time", async () => {
+    it("offers the first allowed time of a day from the grid and Today", async () => {
         const limit = { minDate: "2026-12-17T14:30", hasDropdown: true, hasTime: true };
         const grid = renderField({ value: null, ...limit });
         await grid.open();
@@ -940,10 +943,13 @@ describe("DateInput, dropdown", () => {
         today.clickButton("today");
         expect(today.text()).toBe("12/17/2026, 2:30 PM");
 
-        const added = renderField({ value: "2026-12-17", ...limit, isTimeRequired: false });
-        await added.open();
-        added.clickButton("add-time");
-        expect(added.text()).toBe("12/17/2026, 2:30 PM");
+        // An optional time picked minute first moves into the limits with the hour.
+        const optional = renderField({ value: "2026-12-17", ...limit, isTimeRequired: false });
+        await optional.open();
+        expect(shownTime()).toBe("calendar.time_picker.not_set:calendar.time_picker.not_set PM");
+        optional.clickTime(".calendar-time-minutes", 15);
+        optional.clickTime(".calendar-time-hours", 2);
+        expect(optional.text()).toBe("12/17/2026, 2:30 PM");
     });
 });
 

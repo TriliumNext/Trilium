@@ -9,6 +9,7 @@
     --picker-column-value-height: 2em;
     --picker-column-border-radius: 6px;
     --picker-column-edge-opacity: 25%;
+    --picker-column-selected-font-weight: bold;
 }
 
 /* Seven rows: `SIDE_VALUES` of `PickerColumn.tsx` on each side of the center. */
@@ -83,7 +84,7 @@
         white-space: nowrap;
         cursor: pointer;
 
-        &:hover {
+        .picker-column:not(.picker-column-scrolled) &:hover {
             background: var(--picker-column-hover-background);
             color: var(--picker-column-hover-color);
         }
@@ -100,6 +101,7 @@
         clip-path: inset(calc(100% * 3 / 7) 0 round var(--picker-column-border-radius));
         background: var(--picker-column-selected-background);
         color: var(--picker-column-selected-color);
+        font-weight: var(--picker-column-selected-font-weight);
         pointer-events: none;
     }
 }

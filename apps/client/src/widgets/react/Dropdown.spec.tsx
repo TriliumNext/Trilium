@@ -11,6 +11,7 @@ import Dropdown, {
 import { FormDropdownSubmenu, FormListItem } from "./FormList";
 import { MenuItemRows } from "./Menu";
 import { closeOpenPopups } from "./open_popups";
+import { ARROW_DEPTH } from "./Popup";
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
 const focusTraps = vi.hoisted(() => ({ suspend: vi.fn(() => () => {}) }));
@@ -778,6 +779,16 @@ describe("Dropdown", () => {
             click(toggle);
             await settle();
             expect(popup()).toBeNull();
+        });
+
+        it("keeps the gap it is given from `anchorRef` to the tip of its arrow", async () => {
+            const { toggle } = renderField({ offset: 6, hasArrow: true });
+            click(toggle);
+            await vi.waitFor(() => expect(popup()?.style.visibility).toBe("visible"));
+
+            expect(popup()?.querySelector(".tn-floating-arrow")).not.toBeNull();
+            // The frame ends at 330.
+            expect(popup()?.style.top).toBe(`${330 + 6 + ARROW_DEPTH}px`);
         });
 
         it("gives its toggle the `aria-haspopup` it is asked for", () => {

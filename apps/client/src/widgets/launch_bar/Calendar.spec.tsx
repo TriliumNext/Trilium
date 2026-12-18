@@ -1,7 +1,7 @@
 import { render } from "preact";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import options from "../../services/options";
@@ -1223,6 +1223,12 @@ describe("time", () => {
         renderCalendar({ ...props, time: "09:30" });
         expect(timeColumns().map(([ , value ]) => value)).toEqual([ "9", "30", "AM" ]);
         expect(onTimeChanged).toHaveBeenCalledTimes(5);
+
+        // Home and End go to 1 and to 12, as the column reads the hours from 1 to 12.
+        act(() => host.querySelector<HTMLElement>(".calendar-time-hours")?.focus());
+        press("Home");
+        press("End");
+        expect(onTimeChanged.mock.calls.slice(5)).toEqual([ [ "01:30" ], [ "00:30" ] ]);
     });
 
     it("runs the hours from 00 to 23 on a 24-hour clock, by default the locale's clock", () => {
@@ -1264,6 +1270,68 @@ describe("time", () => {
         renderCalendar({ ...props, enableScrollWheel: true });
         expect(wheel(minutes(), 100, 2000).defaultPrevented).toBe(true);
         expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:06");
+    });
+
+    it("fits the columns to the height of the days and their header beside them", () => {
+        // happy-dom lays nothing out: the calendar's height is given, and the columns are nine
+        // rows of `2em`.
+        let datePartHeight = 229;
+        vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+            this: Element
+        ) {
+            if (this.classList.contains("calendar-date-part")) {
+                return DOMRect.fromRect({ height: datePartHeight });
+            }
+            const isTime = this.classList.contains("calendar-time");
+            const height = isTime ? 18 * parseFloat(getComputedStyle(this).fontSize) : 0;
+            return DOMRect.fromRect({ height });
+        });
+        let notify: ResizeObserverCallback = () => {};
+        const observed: Element[] = [];
+        const disconnect = vi.fn();
+        vi.stubGlobal("ResizeObserver", class {
+            constructor(callback: ResizeObserverCallback) { notify = callback; }
+            observe(element: Element) { observed.push(element); }
+            disconnect = disconnect;
+        });
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+        });
+
+        renderCalendar({ month: "2026-10", markDayNotes: false, hasTime: true, time: "14:05" });
+        const time = host.querySelector<HTMLElement>(".calendar-with-time > .calendar-time");
+        const fontSize = () => parseFloat(time?.style.fontSize ?? "");
+        expect(fontSize()).toBeCloseTo(229 / 18, 5);
+        expect(observed).toEqual([ host.querySelector(".calendar-date-part") ]);
+
+        // A font that loads or another theme changes the calendar's height, and the columns
+        // follow.
+        datePartHeight = 252;
+        act(() => notify([], {} as ResizeObserver));
+        expect(fontSize()).toBeCloseTo(252 / 18, 5);
+        // A hidden calendar measures nothing, and the columns keep their size.
+        datePartHeight = 0;
+        act(() => notify([], {} as ResizeObserver));
+        expect(fontSize()).toBeCloseTo(252 / 18, 5);
+
+        act(() => render(null, host));
+        expect(disconnect).toHaveBeenCalledOnce();
+
+        // A new mode replaces the columns of an optional time, which are fitted in turn.
+        const range = {
+            hasTime: true, isTimeRequired: false, startDate: dayjs.utc("2026-10-14"),
+            endDate: dayjs.utc("2026-10-20")
+        };
+        datePartHeight = 252;
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        const replaced = host.querySelector<HTMLElement>(".calendar-with-time > .calendar-time");
+        const replacedFontSize = () => parseFloat(replaced?.style.fontSize ?? "");
+        expect(replacedFontSize()).toBeCloseTo(252 / 18, 5);
+        expect(disconnect).toHaveBeenCalledTimes(2);
+        datePartHeight = 275;
+        act(() => notify([], {} as ResizeObserver));
+        expect(replacedFontSize()).toBeCloseTo(275 / 18, 5);
     });
 
     describe("in a range", () => {
@@ -1631,6 +1699,156 @@ describe("a missing time", () => {
             startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-14"), endTime: "10:00"
         });
         expect(timeLimits()).toEqual([ [ "0", "23" ], [ "0", "59" ] ]);
+    });
+});
+
+describe("an optional time", () => {
+    const NOT_SET = "calendar.time_picker.not_set";
+    const OPTIONAL: Partial<HeaderCalendarProps> = {
+        hasTime: true, is24HourClock: true, isTimeRequired: false,
+        activeDate: dayjs.utc("2026-10-14")
+    };
+
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("shows -- without a time, and reports a time once both columns have a value", () => {
+        const { onTimeChanged } = renderWithHeader(OPTIONAL);
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect([ emptyTimeRow("hours")?.textContent, emptyTimeRow("minutes")?.textContent ])
+            .toEqual([ "--", "--" ]);
+        expect(clearButton()?.disabled).toBe(true);
+
+        act(() => timeRow("hours", 9)?.click());
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        expect(clearButton()?.disabled).toBe(false);
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("minutes", 30)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("09:30");
+
+        // Either column back on "--" leaves no time.
+        act(() => emptyTimeRow("hours")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
+        act(() => timeRow("hours", 10)?.click());
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:30" ], [ undefined ], [ "10:30" ] ]);
+
+        // A required time has neither.
+        renderWithHeader({ ...OPTIONAL, isTimeRequired: true });
+        expect(host.querySelectorAll(".calendar-time [data-picker-empty]")).toHaveLength(0);
+        expect(clearButton()).toBeNull();
+    });
+
+    it("clears the time with the button after the last column, and keeps the focus", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, time: "14:05" });
+        expect(timeValues()).toEqual([ "14", "05" ]);
+        const clear = clearButton();
+        expect(clear?.previousElementSibling?.classList.contains("calendar-time-minutes"))
+            .toBe(true);
+        expect([ clear?.classList.contains("bx-x"), clear?.type ]).toEqual([ true, "button" ]);
+
+        act(() => clear?.focus());
+        act(() => clear?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect(clear?.disabled).toBe(true);
+        expect(document.activeElement).toBe(host.querySelector(".calendar-time-hours"));
+
+        // A click that leaves the focus elsewhere leaves it there.
+        act(() => timeRow("hours", 8)?.click());
+        act(() => timeRow("minutes", 0)?.click());
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        onTestFinished(() => outside.remove());
+        outside.focus();
+        act(() => clear?.click());
+        expect(document.activeElement).toBe(outside);
+    });
+
+    it("keeps AM or PM on a 12-hour clock, for the hour picked", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, is24HourClock: false });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+        // The hours read from 1 to 12, with "--" between 12 and 1.
+        expect(timeRow("hours", 0)?.nextElementSibling).toBe(emptyTimeRow("hours"));
+        expect(timeRow("hours", 1)?.previousElementSibling).toBe(emptyTimeRow("hours"));
+        act(() => timeRow("period", 1)?.click());
+        act(() => timeRow("hours", 2)?.click());
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("minutes", 15)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:15");
+        expect(timeValues()).toEqual([ "2", "15", "PM" ]);
+        // The last column is AM or PM, and the button clears back to AM.
+        expect(clearButton()?.previousElementSibling?.classList.contains("calendar-time-period"))
+            .toBe(true);
+        act(() => clearButton()?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+    });
+
+    it("puts -- right before the first time of a limit, and moves a time into it", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, minDate: "2026-10-14T14:30" });
+        expect(timeLimits()).toEqual([ [ "14", "23" ], [ "0", "59" ] ]);
+        expect(timeRow("hours", 14)?.previousElementSibling).toBe(emptyTimeRow("hours"));
+        expect(isTimeDisabled("hours", 13)).toBe(true);
+
+        // Without an hour, a minute of any hour within the limits can be picked.
+        act(() => timeRow("minutes", 15)?.click());
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("hours", 14)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:30");
+        expect(timeValues()).toEqual([ "14", "30" ]);
+        expect(timeLimits()[1]).toEqual([ "30", "59" ]);
+        expect(timeRow("minutes", 30)?.previousElementSibling).toBe(emptyTimeRow("minutes"));
+
+        // Within one hour, the minutes without an hour are those of that hour.
+        act(() => render(null, host));
+        renderWithHeader({
+            ...OPTIONAL, minDate: "2026-10-14T14:30", maxDate: "2026-10-14T14:50"
+        });
+        expect(timeLimits()).toEqual([ [ "14", "14" ], [ "30", "50" ] ]);
+
+        // On a limit's day, AM or PM starts as that of the limit's first time.
+        act(() => render(null, host));
+        renderWithHeader({ ...OPTIONAL, is24HourClock: false, minDate: "2026-10-14T14:30" });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "PM" ]);
+    });
+
+    it("moves a half-picked hour, or AM or PM, into the limits of the day clicked", () => {
+        const props = {
+            ...OPTIONAL, activeDate: dayjs.utc("2026-10-15"), minDate: "2026-10-14T14:30"
+        };
+        const { onTimeChanged } = renderWithHeader(props);
+        act(() => timeRow("hours", 9)?.click());
+        act(() => day("2026-10-14")?.click());
+        expect(timeValues()).toEqual([ "14", NOT_SET ]);
+        expect(timeLimits()[1]).toEqual([ "30", "59" ]);
+        // The hour stays on a day that allows the one picked first.
+        act(() => day("2026-10-15")?.click());
+        expect(timeValues()).toEqual([ "14", NOT_SET ]);
+        act(() => day("2026-10-14")?.click());
+        act(() => timeRow("minutes", 45)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:45");
+
+        act(() => render(null, host));
+        renderWithHeader({ ...props, is24HourClock: false });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+        act(() => day("2026-10-14")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "PM" ]);
+        expect(timeLimits()[0]).toEqual([ "2", "11" ]);
+    });
+
+    it("drops the half-picked time of one end of a range at the other end", () => {
+        const range = {
+            ...OPTIONAL, startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-20")
+        };
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        act(() => timeRow("hours", 9)?.click());
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
     });
 });
 
@@ -2023,4 +2241,14 @@ function timeLabels(column: TimeColumn) {
 function timeRow(column: TimeColumn, value: number) {
     return host.querySelector<HTMLElement>(
         `.calendar-time-${column} [data-picker-offset="${value}"]`);
+}
+
+/** The "--" of a time column for an optional time, where a click moves it to the center. */
+function emptyTimeRow(column: TimeColumn) {
+    return host.querySelector<HTMLElement>(`.calendar-time-${column} [data-picker-empty="0"]`);
+}
+
+/** The button after the time columns that clears an optional time. */
+function clearButton() {
+    return host.querySelector<HTMLButtonElement>(".calendar-time > .calendar-time-clear");
 }
