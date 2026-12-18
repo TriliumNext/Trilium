@@ -105,7 +105,7 @@ describe("RemindersDialog", () => {
         expect(hasTime(end)).toBe(false);
         await commit(start, "3/16/2027 6:30 PM");
         expect(hasTime(end)).toBe(true);
-        await click(buttonWithText(container, "reminder_dialog.ok"));
+        await click(buttonWithText(container, "reminder_dialog.create"));
 
         expect(puts).toEqual([ [ `notes/${note.noteId}/attribute`, {
             attributeId: undefined, type: "label", name: "reminder",
@@ -251,7 +251,7 @@ describe("RemindersDialog", () => {
             await click(editButton(container));
             const actions = header()?.querySelectorAll(".modal-mobile-header-actions button");
             expect([ ...(actions ?? []) ].map((button) => button.textContent?.trim()))
-                .toEqual([ "reminder_dialog.delete", "reminder_dialog.ok" ]);
+                .toEqual([ "reminder_dialog.delete", "reminder_dialog.save" ]);
             expect(container.querySelector(".modal-footer")).toBeNull();
 
             await click(header()?.querySelector(".modal-back-button"));
@@ -302,19 +302,19 @@ describe("RemindersDialog", () => {
                 .toBe("reminder_dialog.longhand_notice");
             // A stored start that does not read is shown as it is written, with the message.
             const start = dateField(container, "reminder_dialog.start");
-            const ok = buttonWithText(container, "reminder_dialog.ok");
+            const save = buttonWithText(container, "reminder_dialog.save");
             expect(textOf(start)).toBe("2027-02-30T10:00");
             expect(messageOf(start)).toBe("date_input.invalid");
-            expect(ok?.disabled).toBe(true);
+            expect(save?.disabled).toBe(true);
             // Typed text that does not read stays, and the draft keeps the stored start.
             await commit(start, "soon");
             expect(messageOf(start)).toBe("date_input.invalid");
-            expect(ok?.disabled).toBe(true);
+            expect(save?.disabled).toBe(true);
             await commit(start, "");
             expect(messageOf(start)).toBe("date_input.date_required");
             await commit(start, "3/20/2027 10:00 AM");
             expect(messageOf(start)).toBeUndefined();
-            expect(ok?.disabled).toBe(false);
+            expect(save?.disabled).toBe(false);
         });
 
     it("lists the date and the time of an event whose dates do not read, as they are written",
@@ -351,7 +351,7 @@ describe("RemindersDialog", () => {
                 .map((option) => option.value)).toEqual([ "off", "15m" ]);
 
             await choose(start, "off");
-            await click(buttonWithText(container, "reminder_dialog.ok"));
+            await click(buttonWithText(container, "reminder_dialog.save"));
             expect(puts.map(([ , body ]) => body)).toMatchObject([
                 { name: "reminder:notifyBeforeStart", value: "off" }
             ]);
@@ -402,7 +402,7 @@ describe("RemindersDialog", () => {
         const container = await open(note);
         await click(editButton(container));
         await commit(dateField(container, "reminder_dialog.end"), "1/1/2099 10:20 AM");
-        await click(buttonWithText(container, "reminder_dialog.ok"));
+        await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
             { value: "2099-01-01 10:00 -> 10:20 notifyBeforeEnd=20m | Talk" }
         ]);
@@ -425,7 +425,7 @@ describe("RemindersDialog", () => {
             // An end without a time lasts until the end of its day.
             await commit(end, "1/5/2099");
             expect(messageOf(end)).toBeUndefined();
-            await click(buttonWithText(container, "reminder_dialog.ok"));
+            await click(buttonWithText(container, "reminder_dialog.save"));
             expect(puts.map(([ , body ]) => body)).toMatchObject([
                 { value: "2099-01-03 21:00 -> 2099-01-05" }
             ]);
@@ -451,7 +451,7 @@ describe("RemindersDialog", () => {
         const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Same" });
         const container = await open(note);
         await click(editButton(container));
-        await click(buttonWithText(container, "reminder_dialog.ok"));
+        await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts).toEqual([]);
         expect(container.querySelector(".reminder-list")).not.toBeNull();
     });

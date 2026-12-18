@@ -144,7 +144,7 @@ export default function RemindersDialog() {
                 )}
                 <Button
                     kind="primary"
-                    text={t("reminder_dialog.ok")}
+                    text={editedItem ? t("reminder_dialog.save") : t("reminder_dialog.create")}
                     disabled={isBusy || fault !== null}
                     onClick={() => void save()}
                 />
