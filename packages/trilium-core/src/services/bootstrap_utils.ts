@@ -135,7 +135,8 @@ function getPreloadFonts(assetPath: string, theme: string, themeBase: string | u
     return fonts;
 }
 
-const NEXT_THEMES = [ "next", "next-light", "next-dark", "eink" ];
+const NOTION_THEMES = [ "siyuan-notion", "siyuan-notion-light", "siyuan-notion-dark" ];
+const NEXT_THEMES = [ "next", "next-light", "next-dark", ...NOTION_THEMES, "eink" ];
 
 function isNextTheme(theme: string | undefined) {
     return !!theme && NEXT_THEMES.includes(theme);
@@ -168,6 +169,10 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
         return `${assetPath}/stylesheets/theme-next-light.css`;
     } else if (theme === "next-dark") {
         return `${assetPath}/stylesheets/theme-next-dark.css`;
+    } else if (theme === "siyuan-notion" || theme === "siyuan-notion-light") {
+        return `${assetPath}/stylesheets/theme-notion-light.css`;
+    } else if (theme === "siyuan-notion-dark") {
+        return `${assetPath}/stylesheets/theme-notion-dark.css`;
     } else if (theme === "eink") {
         return `${assetPath}/stylesheets/theme-eink.css`;
     } else if (!getPlatform().getEnv("TRILIUM_SAFE_MODE") && themeNote) {
@@ -178,7 +183,7 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
 }
 
 function getCustomThemeCssUrl(theme: string, themeNote: BNote | null) {
-    if (["auto", "light", "dark", "next", "next-light", "next-dark", "eink"].includes(theme)) {
+    if (["auto", "light", "dark", "next", "next-light", "next-dark", ...NOTION_THEMES, "eink"].includes(theme)) {
         return undefined;
     }
 

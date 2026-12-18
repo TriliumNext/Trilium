@@ -145,7 +145,9 @@ describe("bootstrap_utils (real DB)", () => {
             dark: `${ASSET_PATH}/stylesheets/theme-dark.css`,
             next: `${ASSET_PATH}/stylesheets/theme-next.css`,
             "next-light": `${ASSET_PATH}/stylesheets/theme-next-light.css`,
-            "next-dark": `${ASSET_PATH}/stylesheets/theme-next-dark.css`
+            "next-dark": `${ASSET_PATH}/stylesheets/theme-next-dark.css`,
+            "siyuan-notion-light": `${ASSET_PATH}/stylesheets/theme-notion-light.css`,
+            "siyuan-notion-dark": `${ASSET_PATH}/stylesheets/theme-notion-dark.css`
         };
 
         for (const [theme, expected] of Object.entries(expectations)) {

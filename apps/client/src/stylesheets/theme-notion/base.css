@@ -1,0 +1,188 @@
+/*
+ * The shapes of the Notion theme, which looks like the Notion theme of SiYuan ("Savor"): flat panes,
+ * hairlines instead of shadows, small corners, and an accent of coral beside the blue. Loaded over
+ * a Next theme. `theme-notion-light.css` and `theme-notion-dark.css` set the `--notion-*` colors.
+ */
+:root {
+    --allow-background-effects: false;
+
+    --main-font-family: "Inter", ui-sans-serif, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
+    --center-pane-border-radius: 8px;
+    --tab-bar-height: 44px;
+    --tab-height: 32px;
+    --left-pane-item-selected-shadow-size: 1px;
+
+    --root-background: var(--notion-pane);
+    --main-background-color: var(--notion-page);
+    --main-text-color: var(--notion-text);
+    --muted-text-color: var(--notion-muted);
+    --main-border-color: var(--notion-border);
+    --subtle-border-color: var(--notion-border);
+    --accented-background-color: var(--notion-surface);
+
+    --link-color: var(--notion-blue);
+    --link-hover-background: color-mix(in srgb, var(--notion-blue) 12%, transparent);
+    --link-selection-outline-color: color-mix(in srgb, var(--notion-blue) 45%, transparent);
+    --selection-background-color: color-mix(in srgb, var(--notion-blue) 28%, transparent);
+    --input-focus-outline-color: color-mix(in srgb, var(--notion-blue) 60%, transparent);
+
+    --hover-item-text-color: var(--notion-text);
+    --hover-item-background-color: var(--notion-hover);
+    --active-item-text-color: var(--notion-text);
+    --active-item-background-color: var(--notion-active);
+
+    --left-pane-background-color: var(--notion-pane);
+    --left-pane-peek-background: var(--notion-pane);
+    --left-pane-text-color: var(--notion-pane-text);
+    --left-pane-item-hover-background: var(--notion-hover);
+    --left-pane-item-selected-background: color-mix(in srgb, var(--notion-coral) 14%, transparent);
+    --left-pane-item-selected-color: var(--notion-coral-text);
+    --left-pane-item-selected-shadow: none;
+    --left-pane-item-action-button-background: var(--notion-hover);
+    --left-pane-item-action-button-hover-background: var(--notion-active);
+    --left-pane-item-action-button-hover-shadow: none;
+    --left-pane-item-selected-action-button-hover-shadow: none;
+
+    --launcher-pane-vert-background-color: var(--notion-pane);
+    --launcher-pane-vert-text-color: var(--notion-pane-text);
+    --launcher-pane-vert-button-hover-color: var(--notion-text);
+    --launcher-pane-vert-button-hover-background: var(--notion-active);
+    --launcher-pane-vert-button-hover-shadow: none;
+    --launcher-pane-horiz-background-color: var(--notion-pane);
+    --launcher-pane-horiz-border-color: var(--notion-border);
+    --launcher-pane-horiz-button-hover-color: var(--notion-text);
+
+    --classic-toolbar-vert-layout-background-color: var(--notion-page);
+    --right-pane-background-color: var(--notion-page);
+    --right-pane-peek-background: var(--notion-page);
+    --right-pane-heading-color: var(--notion-muted);
+    --right-pane-item-hover-background: var(--notion-hover);
+    --bottom-panel-background-color: var(--notion-page);
+    --status-bar-border-color: var(--notion-border);
+    --gutter-hover-color: var(--notion-border);
+
+    --active-tab-background-color: var(--notion-page);
+    --active-tab-text-color: var(--notion-text);
+    --active-tab-icon-color: var(--notion-coral);
+    --active-tab-shadow: 0 0 0 1px var(--notion-border);
+    --inactive-tab-text-color: var(--notion-muted);
+    --inactive-tab-hover-background-color: var(--notion-hover);
+    --new-tab-button-background: transparent;
+    --new-tab-button-color: var(--notion-muted);
+    --new-tab-button-shadow: none;
+    --new-tab-button-hover-background: var(--notion-active);
+    --new-tab-button-hover-color: var(--notion-text);
+    --tab-close-button-hover-background: var(--notion-coral);
+
+    --menu-text-color: var(--notion-text);
+    --menu-background-color: var(--notion-menu);
+    --menu-background-color-no-backdrop: var(--notion-menu);
+    --menu-item-icon-color: var(--notion-muted);
+    --menu-item-delimiter-color: var(--notion-border);
+    --dropdown-border-color: var(--notion-border);
+    --dropdown-shadow-opacity: .12;
+
+    --modal-background-color: var(--notion-menu);
+    --modal-border-color: var(--notion-border);
+    --modal-title-color: var(--notion-muted);
+    --tool-dialog-background-color: var(--notion-menu);
+    --grouped-background-color: var(--notion-surface);
+    --grouped-card-background-color: var(--notion-menu);
+
+    --input-background-color: var(--notion-hover);
+    --input-hover-background: var(--notion-active);
+    --input-text-color: var(--notion-text);
+    --input-placeholder-color: var(--notion-muted);
+    --input-focus-background: var(--notion-menu);
+    --input-focus-color: var(--notion-text);
+    --quick-search-background: var(--notion-hover);
+    --quick-search-color: var(--notion-muted);
+    --quick-search-hover-background: var(--notion-active);
+    --quick-search-focus-background: var(--notion-menu);
+    --quick-search-focus-color: var(--notion-text);
+
+    --cmd-button-background-color: var(--notion-hover);
+    --cmd-button-text-color: var(--notion-text);
+    --cmd-button-icon-color: var(--notion-coral);
+    --cmd-button-hover-background-color: var(--notion-active);
+    --cmd-button-hover-text-color: var(--notion-text);
+    --cmd-button-shadow-color: transparent;
+
+    --note-icon-background-color: var(--notion-hover);
+    --note-icon-color: var(--notion-coral);
+    --note-icon-hover-background-color: var(--notion-active);
+
+    --card-background-color: var(--notion-surface);
+    --card-background-hover-color: var(--notion-active);
+    --promoted-attribute-card-background-color: var(--notion-surface);
+    --badge-background-color: var(--notion-hover);
+
+    --inline-code-background-color: var(--notion-hover);
+    --inline-code-border-color: transparent;
+    --inline-code-hover-background-color: var(--notion-active);
+    --code-block-box-shadow: none;
+    --text-note-table-header-background: var(--notion-surface);
+
+    --ck-editor-toolbar-button-on-background: color-mix(in srgb, var(--notion-coral) 16%, transparent);
+    --ck-editor-toolbar-button-on-color: var(--notion-coral-text);
+    --ck-editor-toolbar-dropdown-button-open-background: var(--notion-hover);
+
+    --task-checkbox-with-state-background: var(--notion-blue);
+    --task-checkbox-done-color: var(--notion-blue);
+    --task-checkbox-done-hover-color: color-mix(in srgb, var(--notion-blue) 80%, black);
+
+    --scrollbar-thumb-color: var(--notion-scrollbar);
+    --scrollbar-thumb-hover-color: var(--notion-muted);
+
+    --admonition-note-accent-color: var(--notion-blue);
+    --admonition-tip-accent-color: #65b84d;
+    --admonition-important-accent-color: #9a6dd7;
+    --admonition-caution-accent-color: #eb5757;
+    --admonition-warning-accent-color: #f3a92f;
+}
+
+/* A hairline between the panes, which have no shadow to set them apart. */
+body.desktop #left-pane {
+    border-inline-end: 1px solid var(--notion-border);
+}
+
+:is(#left-pane, .tree-popup-sidebar) span.fancytree-node.fancytree-active::before {
+    border-radius: 4px;
+}
+
+.ck-content :is(h1, h2, h3, h4, h5, h6):where(:not(.excalidraw *)) {
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+
+/* Inline code is red on grey. `style.css` gives all code the text color with `!important`. */
+:root .ck-content code:not(pre code) {
+    border-radius: 3px;
+    color: var(--notion-code) !important;
+}
+
+/* A quote is a bar beside the text. */
+.ck-content blockquote {
+    padding: .2em 1em;
+    border: 0 !important;
+    border-inline-start: 3px solid currentColor !important;
+    border-radius: 0;
+    background: none;
+
+    &::before,
+    &::after {
+        content: none;
+    }
+}
+
+/* A callout is a tinted box without an outline. */
+.ck-content .admonition {
+    border-color: transparent;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--accent-color) 12%, transparent);
+}
+
+:root .ck-content pre:has(> code),
+.attachment-content-wrapper pre {
+    border-radius: 4px;
+}

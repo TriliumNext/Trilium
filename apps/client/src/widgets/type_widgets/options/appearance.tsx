@@ -42,6 +42,12 @@ const THEME_FAMILIES: ThemeFamily[] = [
         schemes: THEME_FAMILY_SCHEMES.modern
     },
     {
+        key: "notion",
+        title: t("theme.notion_themes"),
+        icon: "bx bx-book-open",
+        schemes: THEME_FAMILY_SCHEMES.notion
+    },
+    {
         key: "legacy",
         title: t("theme.legacy_themes"),
         icon: "bx bx-history",

@@ -1,10 +1,12 @@
 import type { UserTheme } from "@triliumnext/commons";
 
 import { readCssVar } from "../utils/css-var.js";
+import { isDarkColor } from "../utils/dark_color.js";
 
 export function getThemeStyle(): "auto" | "light" | "dark" {
     const configuredTheme = window.glob?.theme;
-    if (configuredTheme === "auto" || configuredTheme === "next") {
+    if (configuredTheme === "auto" || configuredTheme === "next"
+        || configuredTheme === "siyuan-notion") {
         return "auto";
     }
 
@@ -12,11 +14,12 @@ export function getThemeStyle(): "auto" | "light" | "dark" {
         return configuredTheme;
     }
 
-    if (configuredTheme === "next-light" || configuredTheme === "eink") {
+    if (configuredTheme === "next-light" || configuredTheme === "siyuan-notion-light"
+        || configuredTheme === "eink") {
         return "light";
     }
 
-    if (configuredTheme === "next-dark") {
+    if (configuredTheme === "next-dark" || configuredTheme === "siyuan-notion-dark") {
         return "dark";
     }
 
@@ -50,7 +53,8 @@ type ThemeBase = "next" | "next-light" | "next-dark";
  * `eink` is not a choice of the theme option: the E-ink mode applies it over whatever is chosen.
  */
 const BUILTIN_THEMES = new Set([
-    "auto", "light", "dark", "next", "next-light", "next-dark", "eink"
+    "auto", "light", "dark", "next", "next-light", "next-dark",
+    "siyuan-notion", "siyuan-notion-light", "siyuan-notion-dark", "eink"
 ]);
 
 /** Marks the always-present baseline `theme-light.css` link, used as the insertion anchor when swapping themes. */
@@ -81,6 +85,24 @@ export function getConfiguredThemeStylesheets(stylesheetsPath: string, theme: st
 
     if (theme === "next-dark") {
         return [{ href: `${stylesheetsPath}/theme-next-dark.css` }];
+    }
+
+    // The colors and shapes of the Notion theme, over the Next theme of the same color scheme.
+    if (theme === "siyuan-notion") {
+        return [
+            { href: `${stylesheetsPath}/theme-next-light.css` },
+            { href: `${stylesheetsPath}/theme-next-dark.css`, media: "(prefers-color-scheme: dark)" },
+            { href: `${stylesheetsPath}/theme-notion-light.css`, media: "(prefers-color-scheme: light)" },
+            { href: `${stylesheetsPath}/theme-notion-dark.css`, media: "(prefers-color-scheme: dark)" }
+        ];
+    }
+
+    if (theme === "siyuan-notion-light" || theme === "siyuan-notion-dark") {
+        const scheme = theme === "siyuan-notion-light" ? "light" : "dark";
+        return [
+            { href: `${stylesheetsPath}/theme-next-${scheme}.css` },
+            { href: `${stylesheetsPath}/theme-notion-${scheme}.css` }
+        ];
     }
 
     if (theme === "eink") {
@@ -153,12 +175,29 @@ export function createStylesheetLink(ref: StylesheetRef, opts?: { base?: boolean
     return linkEl;
 }
 
-/** Toggles the `light-theme`/`dark-theme` body classes to match the active theme's `--theme-style`. */
+/**
+ * Toggles the `light-theme`/`dark-theme` body classes to match the active theme's `--theme-style`, and
+ * `dark-background` to match the background it paints.
+ */
 export function updateColorSchemeClasses() {
     const colorScheme = readCssVar(document.body, "theme-style").asString();
     document.body.classList.toggle("light-theme", colorScheme === "light");
     document.body.classList.toggle("dark-theme", colorScheme === "dark");
+    document.body.classList.toggle("dark-background", hasDarkBackground());
     syncDarkReaderLock();
+}
+
+/**
+ * Whether the background of the notes is dark, as it is painted: a custom theme can be dark without
+ * a `--theme-style` that says so.
+ */
+function hasDarkBackground() {
+    const probe = document.createElement("div");
+    probe.style.cssText = "display: none; background-color: var(--main-background-color)";
+    document.body.append(probe);
+    const isDark = isDarkColor(getComputedStyle(probe).getPropertyValue("background-color"));
+    probe.remove();
+    return isDark;
 }
 
 /**

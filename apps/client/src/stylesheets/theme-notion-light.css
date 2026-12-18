@@ -1,0 +1,22 @@
+@import url(./theme-notion/base.css);
+
+/* The light colors of the Notion theme, loaded after theme-next-light.css. */
+:root {
+    --theme-style: light;
+
+    --notion-page: #ffffff;
+    --notion-pane: #f4f4f3;
+    --notion-surface: #f7f6f5;
+    --notion-menu: #ffffff;
+    --notion-border: #e3e2e0;
+    --notion-text: #37352f;
+    --notion-pane-text: #5f5e5b;
+    --notion-muted: #787774;
+    --notion-hover: #37352f12;
+    --notion-active: #37352f1f;
+    --notion-scrollbar: #37352f38;
+    --notion-blue: #1a8fc1;
+    --notion-coral: #ee6f5b;
+    --notion-coral-text: #c2452f;
+    --notion-code: #d44c47;
+}

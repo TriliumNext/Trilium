@@ -7,6 +7,8 @@ describe("resolveColorScheme", () => {
         expect(resolveColorScheme("next")).toEqual({ family: "modern", scheme: "system", isCustom: false });
         expect(resolveColorScheme("next-light")).toEqual({ family: "modern", scheme: "light", isCustom: false });
         expect(resolveColorScheme("next-dark")).toEqual({ family: "modern", scheme: "dark", isCustom: false });
+        expect(resolveColorScheme("siyuan-notion")).toEqual({ family: "notion", scheme: "system", isCustom: false });
+        expect(resolveColorScheme("siyuan-notion-dark")).toEqual({ family: "notion", scheme: "dark", isCustom: false });
         expect(resolveColorScheme("auto")).toEqual({ family: "legacy", scheme: "system", isCustom: false });
         expect(resolveColorScheme("light")).toEqual({ family: "legacy", scheme: "light", isCustom: false });
         expect(resolveColorScheme("dark")).toEqual({ family: "legacy", scheme: "dark", isCustom: false });

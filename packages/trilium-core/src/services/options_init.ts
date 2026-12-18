@@ -295,6 +295,7 @@ const defaultOptions: DefaultOption[] = [
             switch (optionsMap.theme) {
                 case "light":
                 case "next-light":
+                case "siyuan-notion-light":
                     return "default:vs-code-light";
                 case "dark":
                 case "next-dark":

@@ -77,7 +77,10 @@ const CALL_TO_ACTIONS: CallToAction[] = [
         id: "next_theme",
         title: t("call_to_action.next_theme_title"),
         message: t("call_to_action.next_theme_message"),
-        enabled: () => ![ "next", "next-light", "next-dark" ].includes(options.get("theme")),
+        enabled: () => ![
+            "next", "next-light", "next-dark",
+            "siyuan-notion", "siyuan-notion-light", "siyuan-notion-dark"
+        ].includes(options.get("theme")),
         buttons: [
             {
                 text: t("call_to_action.next_theme_button"),

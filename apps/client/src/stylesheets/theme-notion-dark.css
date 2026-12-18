@@ -1,0 +1,22 @@
+@import url(./theme-notion/base.css);
+
+/* The dark colors of the Notion theme, loaded after theme-next-dark.css. */
+:root {
+    --theme-style: dark;
+
+    --notion-page: #2f3437;
+    --notion-pane: #202528;
+    --notion-surface: #373c3f;
+    --notion-menu: #373c3f;
+    --notion-border: #454b4f;
+    --notion-text: #ebebeb;
+    --notion-pane-text: #c3c8ca;
+    --notion-muted: #9ba1a5;
+    --notion-hover: #ffffff12;
+    --notion-active: #ffffff1f;
+    --notion-scrollbar: #ffffff38;
+    --notion-blue: #4fb9e3;
+    --notion-coral: #f08671;
+    --notion-coral-text: #ff9f8c;
+    --notion-code: #ff7369;
+}

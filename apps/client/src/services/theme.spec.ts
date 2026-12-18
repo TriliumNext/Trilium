@@ -169,6 +169,18 @@ describe("getConfiguredThemeStylesheets", () => {
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "next-dark")).toEqual([
             { href: `${STYLESHEETS_PATH}/theme-next-dark.css` }
         ]);
+        expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "siyuan-notion")).toEqual([
+            { href: `${STYLESHEETS_PATH}/theme-next-light.css` },
+            { href: `${STYLESHEETS_PATH}/theme-next-dark.css`, media: "(prefers-color-scheme: dark)" },
+            { href: `${STYLESHEETS_PATH}/theme-notion-light.css`, media: "(prefers-color-scheme: light)" },
+            { href: `${STYLESHEETS_PATH}/theme-notion-dark.css`, media: "(prefers-color-scheme: dark)" }
+        ]);
+        for (const scheme of [ "light", "dark" ]) {
+            expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, `siyuan-notion-${scheme}`)).toEqual([
+                { href: `${STYLESHEETS_PATH}/theme-next-${scheme}.css` },
+                { href: `${STYLESHEETS_PATH}/theme-notion-${scheme}.css` }
+            ]);
+        }
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "eink")).toEqual([
             { href: `${STYLESHEETS_PATH}/theme-next-light.css` },
             { href: `${STYLESHEETS_PATH}/theme-eink.css` }
