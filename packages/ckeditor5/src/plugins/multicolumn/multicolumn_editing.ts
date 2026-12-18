@@ -10,21 +10,23 @@ import {
     toWidget,
     toWidgetEditable,
     type ViewEditableElement,
+    type ViewElement,
     Widget
 } from "ckeditor5";
 
 import NestedLimitSelection from "../nested_limit_selection.js";
 import { markFocusedContainers } from "../widget_utils.js";
 import {
-    COLUMN_CLASS, COLUMN_RATIOS, ELEMENTS, FOCUSED_LAYOUT_CLASS, getColumnCount, getDefaultRatios,
-    LAYOUT_CLASS, LAYOUT_WIDGET_PROPERTY, MAX_COLUMNS, MIN_COLUMNS, RATIOS_ATTRIBUTE,
-    RATIOS_DATA_ATTRIBUTE
+    COLUMN_CLASS, ELEMENTS, FOCUSED_LAYOUT_CLASS, getColumnCount, getCustomColumnTracks,
+    getDefaultRatios, isValidRatios, LAYOUT_CLASS, LAYOUT_WIDGET_PROPERTY, MAX_COLUMNS,
+    MIN_COLUMNS, RATIOS_ATTRIBUTE, RATIOS_DATA_ATTRIBUTE, RESIZE_HANDLE_CLASS
 } from "./constants.js";
 import {
     ColumnLayoutCommand, InsertLayoutColumnCommand, InsertMulticolumnLayoutCommand,
     MoveLayoutColumnCommand, MoveToLayoutColumnCommand, RemoveMulticolumnLayoutCommand,
     setColumnCount
 } from "./multicolumn_commands.js";
+import { createResizeHandle } from "./multicolumn_resize.js";
 
 /**
  * Schema, conversion and commands for multicolumn layouts: blocks of two to four columns of block
@@ -89,6 +91,28 @@ export default class MulticolumnEditing extends Plugin {
             model: { name: ELEMENTS.layout, key: RATIOS_ATTRIBUTE },
             view: RATIOS_DATA_ATTRIBUTE
         });
+        // The widths of a resized layout, which no rule of `multicolumn.css` has. They follow from
+        // the attribute above, so nothing reads them back.
+        conversion.for("downcast").add(dispatcher => dispatcher.on(
+            `attribute:${RATIOS_ATTRIBUTE}:${ELEMENTS.layout}`,
+            (_evt, data, { mapper, writer }) => {
+                const layout = mapper.toViewElement(data.item) as ViewElement;
+                const ratios = data.attributeNewValue as string | null;
+                const tracks = ratios && getCustomColumnTracks(ratios);
+                if (tracks) {
+                    writer.setStyle("grid-template-columns", tracks, layout);
+                } else {
+                    writer.removeStyle("grid-template-columns", layout);
+                }
+
+                const handles = [...layout.getChildren()].filter((child): child is ViewElement =>
+                    child.is("uiElement") && child.hasClass(RESIZE_HANDLE_CLASS));
+                for (const [index, handle] of handles.entries()) {
+                    const hasColumn = !!ratios && index + 1 < getColumnCount(ratios);
+                    writer.setStyle("display", hasColumn ? "flex" : "none", handle);
+                }
+            }
+        ));
 
         conversion.for("dataDowncast").elementToElement({
             model: ELEMENTS.layout,
@@ -106,6 +130,12 @@ export default class MulticolumnEditing extends Plugin {
             view: (_model, { writer }) => {
                 const layout = writer.createContainerElement("div", { class: LAYOUT_CLASS });
                 writer.setCustomProperty(LAYOUT_WIDGET_PROPERTY, true, layout);
+                for (let index = 1; index < MAX_COLUMNS; index++) {
+                    writer.insert(
+                        writer.createPositionAt(layout, "end"),
+                        createResizeHandle(editor, writer, index)
+                    );
+                }
                 return toWidget(layout, writer, {
                     label: t("Multicolumn layout"),
                     hasSelectionHandle: true
@@ -224,10 +254,4 @@ function fixLayout(writer: ModelWriter, layout: ModelElement): boolean {
         changed = true;
     }
     return changed;
-}
-
-function isValidRatios(ratios: unknown, count: number) {
-    return typeof ratios === "string"
-        && COLUMN_RATIOS.includes(ratios)
-        && getColumnCount(ratios) === count;
 }

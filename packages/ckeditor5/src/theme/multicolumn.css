@@ -7,6 +7,8 @@
     --multicolumn-layout-border-color: var(--main-border-color, var(--ck-color-base-border));
     --multicolumn-layout-border-radius: 8px;
     --multicolumn-layout-border-width: 2px;
+    --multicolumn-resize-handle-color: var(--main-border-color, var(--ck-color-base-border));
+    --multicolumn-drop-line-color: var(--link-color, var(--ck-color-focus-border));
 }
 
 .ck-content .trilium-multicolumn-layout {
@@ -39,6 +41,8 @@
     }
 
     & > .trilium-multicolumn-column {
+        /* The `fr` widths of a resized layout would otherwise grow with wide content. */
+        min-width: 0;
         padding-block: .75rem;
 
         & > :first-child {
@@ -69,6 +73,37 @@
             box-shadow: none;
         }
 
+        /* In the gap before the column it is placed in, as high as the layout. */
+        & > .trilium-multicolumn-resize-handle {
+            position: absolute;
+            inset-block: 0;
+            inset-inline-start: -12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 12px;
+            cursor: col-resize;
+            touch-action: none;
+
+            &::before {
+                content: "";
+                width: 4px;
+                height: min(32px, 60%);
+                border-radius: 2px;
+                background: var(--multicolumn-resize-handle-color);
+                transition: height 150ms, background-color 150ms;
+            }
+
+            &:is(:hover, .trilium-multicolumn-resize-handle--active)::before {
+                height: 100%;
+                background: var(--multicolumn-drop-line-color);
+            }
+
+            .ck-read-only & {
+                visibility: hidden;
+            }
+        }
+
         body.mobile & {
             border: var(--multicolumn-layout-border-width) solid
                     var(--multicolumn-layout-border-color);
@@ -80,7 +115,21 @@
     }
 }
 
+/* Where a block dragged to the side of another one lands. */
+.trilium-multicolumn-drop-line {
+    position: fixed;
+    z-index: 1000;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--multicolumn-drop-line-color);
+    pointer-events: none;
+}
+
 @container multicolumn-layout (max-width: 500px) {
+    .ck-content .trilium-multicolumn-layout.ck-widget > .trilium-multicolumn-resize-handle {
+        visibility: hidden;
+    }
+
     .ck-content .trilium-multicolumn-layout > .trilium-multicolumn-column {
         grid-column: 1 / -1;
     }
