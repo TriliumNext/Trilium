@@ -169,12 +169,7 @@ const MARK_KINDS: Record<string, string> = {
 };
 const ADJACENT_MARKS = /<\/(?:em|i|strong|b|s|del|strike|code)\s*><(?:em|i|strong|b|s|del|strike|code)\s*>/i;
 
-/**
- * Joins two touching inline elements of the same kind, such as `<em>a</em><em>b</em>`, into one.
- * Written apart, their delimiters run together (`_a__b_`, `**a****b**`, `` `a``b` ``,
- * `~~a~~~~b~~`), and a Markdown reader takes the inner pair as text and only the outer pair as
- * the delimiters. Elements with attributes are left as they are.
- */
+/** Merge adjacent same-kind inline marks so their delimiters don't collide in Markdown output. */
 function mergeAdjacentMarks(content: string): string {
     if (!ADJACENT_MARKS.test(content)) {
         return content;
