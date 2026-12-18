@@ -9,9 +9,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import {
-    formatTime, getTimeLimitsOfDay, isDateValue, isTimeValue, limitTime
-} from "../../utils/date_text";
+import { isDateValue, isTimeValue, limitTime } from "../../utils/date_text";
 import { formatDateText, formatTimeText } from "../../utils/formatters";
 import Calendar, {
     type CalendarMode, type CalendarPart, type CalendarView, findDay, focusShownView,
@@ -42,14 +40,15 @@ export interface DatePickerProps {
     /**
      * The time shown, as `HH:mm`, or `undefined` for none. Without it, the columns show the first
      * time that the limits allow on the day until a column moves, and a click on a day moves that
-     * time without a report.
+     * time without a report. With `isTimeRequired` off, they show "--".
      */
     time?: string;
-    /** Receives the time picked, or `undefined` when the time is removed. */
+    /** Receives the time picked, or `undefined` when the time is cleared. */
     onTimeChange?(time: string | undefined): void;
     /**
-     * With `hasTime`, whether the columns always show. On by default. When off, the buttons have
-     * Add time, or with a time the columns and Remove time.
+     * With `hasTime`, whether every value has a time. On by default. Off: the hours and the
+     * minutes have a "--" entry for no time, the time is picked once both have a value, and a
+     * button after the columns clears it.
      */
     isTimeRequired?: boolean;
     /**
@@ -124,8 +123,6 @@ export default function DatePicker(props: DatePickerProps) {
     const limits = getDateLimits(valueLimits);
     const pickedTime = getPickedTime(props);
     const isTimeSeparate = !!hasTime && !!props.isTimeSeparate;
-    const isTimeShown = !!hasTime
-        && (isTimeRequired || pickedTime !== undefined || isTimeSeparate);
     /** The part shown when the calendar and the time columns are apart. */
     const [ part, setPart ] = useState<CalendarPart>("date");
 
@@ -186,14 +183,6 @@ export default function DatePicker(props: DatePickerProps) {
         if (onClear) {
             rowButtons.push({ key: "clear", text: t("date_picker.clear"), onClick: onClear });
         }
-        if (hasTime && !isTimeRequired) {
-            rowButtons.push(pickedTime === undefined
-                ? { key: "add-time", text: t("calendar.dates.add_time"), onClick: addTime }
-                : {
-                    key: "remove-time", text: t("calendar.dates.remove_time"),
-                    onClick: () => onTimeChange?.(undefined)
-                });
-        }
         if (onCancel) {
             rowButtons.push({ key: "cancel", text: t("common.cancel"), onClick: onCancel });
         }
@@ -220,7 +209,7 @@ export default function DatePicker(props: DatePickerProps) {
         const day = date.format(DATE_FORMAT);
         onChange(day);
         moveOnToTime();
-        if (!isTimeShown || pickedTime === undefined) return;
+        if (!hasTime || pickedTime === undefined) return;
         const limited = limitTime(day, pickedTime, valueLimits);
         if (limited !== pickedTime) onTimeChange?.(limited);
     }
@@ -234,14 +223,6 @@ export default function DatePicker(props: DatePickerProps) {
     function focusPart() {
         if (isTimeSeparate && part === "time") focusTimeColumns(rootRef.current);
         else focusShownView(rootRef.current);
-    }
-
-    /** Adds the first time that the limits allow on the day, midnight without limits. */
-    function addTime() {
-        const first = activeDate
-            ? getTimeLimitsOfDay(activeDate.format(DATE_FORMAT), valueLimits)?.min
-            : undefined;
-        onTimeChange?.(formatTime(first ?? 0));
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -324,7 +305,7 @@ export default function DatePicker(props: DatePickerProps) {
         <div
             ref={rootRef}
             className={clsx("calendar-dropdown-widget date-picker",
-                isTimeShown && !isTimeSeparate && "calendar-has-time")}
+                hasTime && !isTimeSeparate && "calendar-has-time")}
             onFocus={onFocus}
             onClick={hasTime ? keepPickInside : undefined}
         >
@@ -357,7 +338,8 @@ export default function DatePicker(props: DatePickerProps) {
                 endDate={endDate}
                 startTime={props.startTime}
                 endTime={props.endTime}
-                hasTime={isTimeShown}
+                hasTime={hasTime}
+                isTimeRequired={isTimeRequired}
                 shownPart={isTimeSeparate ? part : undefined}
                 time={time}
                 onTimeChanged={onTimeChange}

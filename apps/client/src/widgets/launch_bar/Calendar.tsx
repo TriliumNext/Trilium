@@ -154,7 +154,7 @@ export interface CalendarArgs {
     /**
      * The time picked in the columns in the `single` mode, as `HH:mm`. Without it, the columns
      * show the first time that the limits allow on the active day until a column moves, and a
-     * click on a day moves that time without a report.
+     * click on a day moves that time without a report. With `isTimeRequired` off, they show "--".
      */
     time?: string;
     /** The time of the start of the range, which the `rangeStart` mode picks, as `HH:mm`. */
@@ -162,11 +162,17 @@ export interface CalendarArgs {
     /** The time of the end of the range, which the `rangeEnd` mode picks, as `HH:mm`. */
     endTime?: string;
     /**
-     * Receives the time that a column moved to, as `HH:mm`. The columns do not pick a time
-     * outside the limits, and a click on the day of a limit or of the other end of a range moves
-     * the time picked into them.
+     * Receives the time that a column moved to, as `HH:mm`, or `undefined` when the time is
+     * cleared. The columns do not pick a time outside the limits, and a click on the day of a
+     * limit or of the other end of a range moves the time picked into them.
      */
-    onTimeChanged?(time: string): void;
+    onTimeChanged?(time: string | undefined): void;
+    /**
+     * With `hasTime`, whether the columns always show a time. On by default. Off: the hours and
+     * the minutes have a "--" entry for no time, which a missing time shows, the time is picked
+     * once both have a value, and a button after the columns clears it.
+     */
+    isTimeRequired?: boolean;
     /**
      * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
      * formatting locale.
@@ -355,8 +361,11 @@ export default function Calendar(args: CalendarArgs) {
 
     const timeColumns = (
         <CalendarTime
-            time={time.minutes ?? timeLimits.min} onChange={time.update} limits={timeLimits}
-            is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
+            // A new mode remounts the columns, which drops a time half-picked for the other end.
+            key={args.isTimeRequired === false ? args.mode : undefined}
+            time={time.minutes} onChange={time.update} limits={timeLimits}
+            isRequired={args.isTimeRequired} is24HourClock={args.is24HourClock}
+            enableScrollWheel={args.enableScrollWheel}
         />
     );
     if (args.shownPart) {
@@ -586,7 +595,7 @@ function useShownView(
 /**
  * The time of the time columns, in minutes from midnight: the time picked, or the time that
  * `update()` moved to, until the time picked or `mode` changes. `minutes` is `undefined` for a
- * missing time until a column moves. Each move calls `onTimeChanged`.
+ * missing time. Each move calls `onTimeChanged`.
  */
 function useShownTime(args: CalendarArgs) {
     const time = getPickedTime(args);
@@ -598,10 +607,10 @@ function useShownTime(args: CalendarArgs) {
         shownRef.current = given;
     }
 
-    function update(minutes: number) {
+    function update(minutes: number | undefined) {
         shownRef.current = { ...shownRef.current, minutes };
         redraw((count) => count + 1);
-        onTimeChanged?.(formatTime(minutes));
+        onTimeChanged?.(minutes === undefined ? undefined : formatTime(minutes));
     }
 
     return { minutes: shownRef.current.minutes, update };

@@ -309,7 +309,8 @@
         }
     }
 
-    .calendar-time-separator {
+    .calendar-time-separator,
+    .calendar-time-clear {
         align-self: center;
     }
 }

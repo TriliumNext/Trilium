@@ -9,10 +9,22 @@ import CalendarTime, { focusTimeColumns } from "../launch_bar/CalendarTime";
 import PickerButtons, { type PickerButton } from "./PickerButtons";
 
 export interface TimePickerProps {
-    /** The time shown, as `HH:mm`. Without it, the columns show `minTime`, or else midnight. */
+    /**
+     * The time shown, as `HH:mm`. Without it, the columns show `minTime`, or else midnight, and
+     * with `isTimeRequired` off "--".
+     */
     time: string | undefined;
-    /** Receives the time that a column moved to, as `HH:mm`, within the limits. */
-    onTimeChange(time: string): void;
+    /**
+     * Receives the time that a column moved to, as `HH:mm`, within the limits, or `undefined` when
+     * the time is cleared.
+     */
+    onTimeChange(time: string | undefined): void;
+    /**
+     * Whether the columns always show a time. On by default. Off: the hours and the minutes have a
+     * "--" entry for no time, the time is picked once both have a value, and a button after the
+     * columns clears it.
+     */
+    isTimeRequired?: boolean;
     /** Adds a Clear button, which calls this. */
     onClear?(): void;
     /** Adds a Cancel button, which calls this. */
@@ -35,7 +47,8 @@ export interface TimePickerProps {
  * clock, above the buttons of the picker. Up on a button moves the focus to the hours.
  */
 export default function TimePicker({
-    time, onTimeChange, onClear, onCancel, onDone, minTime, maxTime, enableScrollWheel
+    time, onTimeChange, isTimeRequired, onClear, onCancel, onDone, minTime, maxTime,
+    enableScrollWheel
 }: TimePickerProps) {
     const rootRef = useRef<HTMLDivElement>(null);
     const limits = getTimeValueLimits(minTime, maxTime);
@@ -51,9 +64,12 @@ export default function TimePicker({
     return (
         <div ref={rootRef} className="calendar-dropdown-widget time-picker">
             <CalendarTime
-                time={time && isTimeValue(time) ? parseTime(time) : limits.min}
-                onChange={(minutes) => onTimeChange(formatTime(minutes))}
+                time={time && isTimeValue(time) ? parseTime(time) : undefined}
+                onChange={(minutes) => {
+                    onTimeChange(minutes === undefined ? undefined : formatTime(minutes));
+                }}
                 limits={limits}
+                isRequired={isTimeRequired}
                 enableScrollWheel={enableScrollWheel}
             />
             {buttons.length > 0 && (

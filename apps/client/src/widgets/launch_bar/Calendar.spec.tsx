@@ -1223,6 +1223,12 @@ describe("time", () => {
         renderCalendar({ ...props, time: "09:30" });
         expect(timeColumns().map(([ , value ]) => value)).toEqual([ "9", "30", "AM" ]);
         expect(onTimeChanged).toHaveBeenCalledTimes(5);
+
+        // Home and End go to 1 and to 12, as the column reads the hours from 1 to 12.
+        act(() => host.querySelector<HTMLElement>(".calendar-time-hours")?.focus());
+        press("Home");
+        press("End");
+        expect(onTimeChanged.mock.calls.slice(5)).toEqual([ [ "01:30" ], [ "00:30" ] ]);
     });
 
     it("runs the hours from 00 to 23 on a 24-hour clock, by default the locale's clock", () => {
@@ -1680,6 +1686,132 @@ describe("a missing time", () => {
     });
 });
 
+describe("an optional time", () => {
+    const NOT_SET = "calendar.time_picker.not_set";
+    const OPTIONAL: Partial<HeaderCalendarProps> = {
+        hasTime: true, is24HourClock: true, isTimeRequired: false,
+        activeDate: dayjs.utc("2026-10-14")
+    };
+
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("shows -- without a time, and reports a time once both columns have a value", () => {
+        const { onTimeChanged } = renderWithHeader(OPTIONAL);
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect([ emptyTimeRow("hours")?.textContent, emptyTimeRow("minutes")?.textContent ])
+            .toEqual([ "--", "--" ]);
+        expect(clearButton()?.disabled).toBe(true);
+
+        act(() => timeRow("hours", 9)?.click());
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        expect(clearButton()?.disabled).toBe(false);
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("minutes", 30)?.click());
+        expect(onTimeChanged).toHaveBeenLastCalledWith("09:30");
+
+        // Either column back on "--" leaves no time.
+        act(() => emptyTimeRow("hours")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
+        act(() => timeRow("hours", 10)?.click());
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:30" ], [ undefined ], [ "10:30" ] ]);
+
+        // A required time has neither.
+        renderWithHeader({ ...OPTIONAL, isTimeRequired: true });
+        expect(host.querySelectorAll(".calendar-time [data-picker-empty]")).toHaveLength(0);
+        expect(clearButton()).toBeNull();
+    });
+
+    it("clears the time with the button after the last column, and keeps the focus", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, time: "14:05" });
+        expect(timeValues()).toEqual([ "14", "05" ]);
+        const clear = clearButton();
+        expect(clear?.previousElementSibling?.classList.contains("calendar-time-minutes"))
+            .toBe(true);
+        expect([ clear?.classList.contains("bx-x"), clear?.type ]).toEqual([ true, "button" ]);
+
+        act(() => clear?.focus());
+        act(() => clear?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect(clear?.disabled).toBe(true);
+        expect(document.activeElement).toBe(host.querySelector(".calendar-time-hours"));
+
+        // A click that leaves the focus elsewhere leaves it there.
+        act(() => timeRow("hours", 8)?.click());
+        act(() => timeRow("minutes", 0)?.click());
+        const outside = document.createElement("button");
+        document.body.append(outside);
+        onTestFinished(() => outside.remove());
+        outside.focus();
+        act(() => clear?.click());
+        expect(document.activeElement).toBe(outside);
+    });
+
+    it("keeps AM or PM on a 12-hour clock, for the hour picked", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, is24HourClock: false });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+        // The hours read from 1 to 12, with "--" between 12 and 1.
+        expect(timeRow("hours", 0)?.nextElementSibling).toBe(emptyTimeRow("hours"));
+        expect(timeRow("hours", 1)?.previousElementSibling).toBe(emptyTimeRow("hours"));
+        act(() => timeRow("period", 1)?.click());
+        act(() => timeRow("hours", 2)?.click());
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("minutes", 15)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:15");
+        expect(timeValues()).toEqual([ "2", "15", "PM" ]);
+        // The last column is AM or PM, and the button clears back to AM.
+        expect(clearButton()?.previousElementSibling?.classList.contains("calendar-time-period"))
+            .toBe(true);
+        act(() => clearButton()?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+    });
+
+    it("puts -- right before the first time of a limit, and moves a time into it", () => {
+        const { onTimeChanged } = renderWithHeader({ ...OPTIONAL, minDate: "2026-10-14T14:30" });
+        expect(timeLimits()).toEqual([ [ "14", "23" ], [ "0", "59" ] ]);
+        expect(timeRow("hours", 14)?.previousElementSibling).toBe(emptyTimeRow("hours"));
+        expect(isTimeDisabled("hours", 13)).toBe(true);
+
+        // Without an hour, a minute of any hour within the limits can be picked.
+        act(() => timeRow("minutes", 15)?.click());
+        expect(onTimeChanged).not.toHaveBeenCalled();
+        act(() => timeRow("hours", 14)?.click());
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:30");
+        expect(timeValues()).toEqual([ "14", "30" ]);
+        expect(timeLimits()[1]).toEqual([ "30", "59" ]);
+        expect(timeRow("minutes", 30)?.previousElementSibling).toBe(emptyTimeRow("minutes"));
+
+        // Within one hour, the minutes without an hour are those of that hour.
+        act(() => render(null, host));
+        renderWithHeader({
+            ...OPTIONAL, minDate: "2026-10-14T14:30", maxDate: "2026-10-14T14:50"
+        });
+        expect(timeLimits()).toEqual([ [ "14", "14" ], [ "30", "50" ] ]);
+
+        // On a limit's day, AM or PM starts as that of the limit's first time.
+        act(() => render(null, host));
+        renderWithHeader({ ...OPTIONAL, is24HourClock: false, minDate: "2026-10-14T14:30" });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "PM" ]);
+    });
+
+    it("drops the half-picked time of one end of a range at the other end", () => {
+        const range = {
+            ...OPTIONAL, startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-20")
+        };
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        act(() => timeRow("hours", 9)?.click());
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+    });
+});
+
 describe("names", () => {
     it("name each day by its full date, and mark the picked day, today and the month", () => {
         renderCalendar({ month: "2026-10", activeDate: "2026-10-14", markDayNotes: false });
@@ -2069,4 +2201,14 @@ function timeLabels(column: TimeColumn) {
 function timeRow(column: TimeColumn, value: number) {
     return host.querySelector<HTMLElement>(
         `.calendar-time-${column} [data-picker-offset="${value}"]`);
+}
+
+/** The "--" of a time column for an optional time, where a click moves it to the center. */
+function emptyTimeRow(column: TimeColumn) {
+    return host.querySelector<HTMLElement>(`.calendar-time-${column} [data-picker-empty="0"]`);
+}
+
+/** The button after the time columns that clears an optional time. */
+function clearButton() {
+    return host.querySelector<HTMLButtonElement>(".calendar-time > .calendar-time-clear");
 }

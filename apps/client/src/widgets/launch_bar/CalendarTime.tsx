@@ -1,26 +1,45 @@
-import { useMemo } from "preact/hooks";
+import type { TargetedMouseEvent } from "preact";
+import { useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { clampTime, type TimeLimits } from "../../utils/date_text";
 import { getDayPeriodNames, isTwelveHourClock } from "../../utils/formatters";
+import ActionButton from "../react/ActionButton";
 import PickerColumn from "../react/PickerColumn";
 
 /** The hours of a 24-hour clock. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
-/** The hours of a 12-hour clock, from 12 to 11. */
+/**
+ * The hours of a 12-hour clock, from 12 to 11 as AM and PM run, so that limits are a range of
+ * indexes. The column reads them from 1 to 12 (`loopStart`).
+ */
 const TWELVE_HOURS = Array.from({ length: 12 }, (_, hour) => String(hour || 12));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute));
 const MINUTES_PER_HOUR = 60;
 /** The minutes of AM or PM. */
 const MINUTES_PER_PERIOD = 12 * MINUTES_PER_HOUR;
+/** The entry of the hours and the minutes for no value. */
+const EMPTY_LABEL = "--";
 
 export interface CalendarTimeProps {
-    /** The time shown, in minutes from midnight. */
-    time: number;
-    /** Receives the time that a column moved to, or the nearest time within `limits`. */
-    onChange(time: number): void;
+    /**
+     * The time shown, in minutes from midnight. Without it, the columns show the first time within
+     * `limits`, or with `isRequired` off "--" in the hours and the minutes.
+     */
+    time: number | undefined;
+    /**
+     * Receives the time that a column moved to, or the nearest time within `limits`. With
+     * `isRequired` off, it receives `undefined` when the hours or the minutes move to "--".
+     */
+    onChange(time: number | undefined): void;
     /** The times that can be picked. A value of a column with none of them is disabled. */
     limits: TimeLimits;
+    /**
+     * Whether the columns always show a time. On by default. Off: the hours and the minutes have a
+     * "--" entry for no value, the time is reported once both have a value, and a button after the
+     * last column clears the time.
+     */
+    isRequired?: boolean;
     /** Whether the hours run from 00 to 23. By default, the clock of the formatting locale. */
     is24HourClock?: boolean;
     /** Whether a notch of the wheel moves a column. */
@@ -29,37 +48,79 @@ export interface CalendarTimeProps {
 
 /** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
 export default function CalendarTime({
-    time, onChange, limits, is24HourClock, enableScrollWheel
+    time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel
 }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
-    const shown = splitTime(time);
-    /** The time that a column changes: the time shown, or the nearest time within `limits`. */
-    const limited = splitTime(clampTime(time, limits));
+    const rootRef = useRef<HTMLDivElement>(null);
+    const shown = useShownParts(isRequired ? time ?? limits.min : time, limits);
+    const { parts } = shown;
+    const base = getBaseParts(parts, limits);
     const hours = isTwelveHour ? TWELVE_HOURS : HOURS;
     /** The hour of the value at `index` in the column of the hours. */
-    const toHour = (index: number) => isTwelveHour ? index + 12 * limited.period : index;
-    const hourLimits = getColumnLimits(hours.length, MINUTES_PER_HOUR,
-        (index) => toHour(index) * MINUTES_PER_HOUR, limits);
-    const minuteLimits = getColumnLimits(MINUTES.length, 1,
-        (index) => limited.hour * MINUTES_PER_HOUR + index, limits);
-    const periodLimits = getColumnLimits(dayPeriods.length, MINUTES_PER_PERIOD,
-        (index) => index * MINUTES_PER_PERIOD, limits);
-    const change = (next: number) => onChange(clampTime(next, limits));
+    const toHour = (index: number) => isTwelveHour ? index + 12 * base.period : index;
+    const hourLimits = getColumnLimits(hours.length, (index) =>
+        hasTimeWithin(toHour(index) * MINUTES_PER_HOUR, MINUTES_PER_HOUR, limits));
+    const minuteLimits = getColumnLimits(MINUTES.length, (index) => (base.hour === undefined
+        ? HOURS.some((_, hour) => hasTimeWithin(hour * MINUTES_PER_HOUR + index, 1, limits))
+        : hasTimeWithin(base.hour * MINUTES_PER_HOUR + index, 1, limits)));
+    const periodLimits = getColumnLimits(dayPeriods.length, (index) =>
+        hasTimeWithin(index * MINUTES_PER_PERIOD, MINUTES_PER_PERIOD, limits));
+    const emptyLabel = isRequired ? undefined : EMPTY_LABEL;
+    const emptyValueText = isRequired ? undefined : t("calendar.time_picker.not_set");
+
+    /**
+     * Shows `next`, or once it has a time the nearest time within `limits`, and reports that time
+     * when it changed.
+     */
+    function change(next: TimeParts) {
+        const nextTime = getPartsTime(next);
+        const limited = nextTime === undefined ? undefined : clampTime(nextTime, limits);
+        const isChanged = limited !== shown.time;
+        shown.show(limited === undefined ? next : toParts(limited, limits), limited);
+        if (isChanged) onChange(limited);
+    }
+
+    function moveHour(index: number | undefined) {
+        const hour = index === undefined ? undefined : toHour(index);
+        change({ ...base, hour, period: hour === undefined ? base.period : getPeriod(hour) });
+    }
+
+    function movePeriod(period: number) {
+        const hour = base.hour === undefined ? undefined : (base.hour % 12) + 12 * period;
+        change({ ...base, hour, period });
+    }
+
+    function clear(e: TargetedMouseEvent<HTMLButtonElement>) {
+        // Keeps a menu around the columns open.
+        e.stopPropagation();
+        const hadFocus = e.currentTarget === document.activeElement;
+        change(toParts(undefined, limits));
+        // The cleared time disables the button, so the focus moves on to the hours.
+        if (hadFocus) focusTimeColumns(rootRef.current);
+    }
 
     return (
-        <div className="calendar-time" role="group" aria-label={t("calendar.dates.time")}>
+        <div
+            ref={rootRef}
+            className="calendar-time"
+            role="group"
+            aria-label={t("calendar.dates.time")}
+        >
             <PickerColumn
                 key={isTwelveHour ? "12" : "24"}
                 className="calendar-time-hours"
                 label={t("calendar.time_picker.hour")}
                 isLooping
                 values={hours}
-                value={isTwelveHour ? shown.hour % 12 : shown.hour}
+                value={parts.hour !== undefined && isTwelveHour ? parts.hour % 12 : parts.hour}
+                emptyLabel={emptyLabel}
+                emptyValueText={emptyValueText}
+                loopStart={isTwelveHour ? 1 : 0}
                 min={hourLimits.min}
                 max={hourLimits.max}
                 enableScrollWheel={enableScrollWheel}
-                onChange={(index) => change(toHour(index) * MINUTES_PER_HOUR + limited.minute)}
+                onChange={moveHour}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
             <PickerColumn
@@ -67,11 +128,13 @@ export default function CalendarTime({
                 label={t("calendar.time_picker.minute")}
                 isLooping
                 values={MINUTES}
-                value={shown.minute}
+                value={parts.minute}
+                emptyLabel={emptyLabel}
+                emptyValueText={emptyValueText}
                 min={minuteLimits.min}
                 max={minuteLimits.max}
                 enableScrollWheel={enableScrollWheel}
-                onChange={(index) => change(limited.hour * MINUTES_PER_HOUR + index)}
+                onChange={(index) => change({ ...base, minute: index })}
             />
             {isTwelveHour && (
                 <PickerColumn
@@ -79,11 +142,20 @@ export default function CalendarTime({
                     label={t("calendar.time_picker.period")}
                     hasArrows={false}
                     values={dayPeriods}
-                    value={shown.period}
+                    value={parts.period}
                     min={periodLimits.min}
                     max={periodLimits.max}
                     enableScrollWheel={enableScrollWheel}
-                    onChange={(index) => change(index * MINUTES_PER_PERIOD + limited.inPeriod)}
+                    onChange={(index) => movePeriod(index ?? base.period)}
+                />
+            )}
+            {!isRequired && (
+                <ActionButton
+                    className="calendar-time-clear"
+                    icon="bx bx-x"
+                    text={t("calendar.time_picker.clear")}
+                    disabled={parts.hour === undefined && parts.minute === undefined}
+                    onClick={clear}
                 />
             )}
         </div>
@@ -95,29 +167,79 @@ export function focusTimeColumns(root: HTMLElement | null, options?: FocusOption
     root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
 }
 
-/** The hour, the minute, AM or PM, and the minutes since the start of AM or PM of `time`. */
-function splitTime(time: number) {
-    return {
-        hour: Math.floor(time / MINUTES_PER_HOUR),
-        minute: time % MINUTES_PER_HOUR,
-        period: Math.floor(time / MINUTES_PER_PERIOD),
-        inPeriod: time % MINUTES_PER_PERIOD
-    };
+/** The values of the columns: `undefined` for a column that shows "--". */
+interface TimeParts {
+    hour: number | undefined;
+    minute: number | undefined;
+    /** AM (0) or PM (1): the period of `hour`, or the one shown while `hour` has no value. */
+    period: number;
 }
 
 /**
- * The first and the last index of a column whose values have a time within `limits`. The value at
- * an index covers `length` minutes from `getStart(index)`.
+ * The parts of `given`, or the parts that `show()` set since, until `given` changes to a time other
+ * than that of those parts. The returned `time` is the time of the parts shown, `undefined` for
+ * parts without one.
  */
-function getColumnLimits(
-    count: number, length: number, getStart: (index: number) => number, limits: TimeLimits
-) {
-    const indexes: number[] = [];
-    for (let index = 0; index < count; index++) {
-        const start = getStart(index);
-        if (start <= limits.max && start + length > limits.min) indexes.push(index);
+function useShownParts(given: number | undefined, limits: TimeLimits) {
+    const shownRef = useRef({ given, time: given, parts: toParts(given, limits) });
+    const [ , redraw ] = useState(0);
+    const current = shownRef.current;
+    if (current.given !== given) {
+        shownRef.current = given === current.time
+            ? { ...current, given }
+            : { given, time: given, parts: toParts(given, limits) };
     }
+
+    function show(parts: TimeParts, time: number | undefined) {
+        shownRef.current = { ...shownRef.current, time, parts };
+        redraw((count) => count + 1);
+    }
+
+    return { time: shownRef.current.time, parts: shownRef.current.parts, show };
+}
+
+/**
+ * The parts of `time`. Without a time, the hours and the minutes have no value, and the period is
+ * that of the first time within `limits`.
+ */
+function toParts(time: number | undefined, limits: TimeLimits): TimeParts {
+    if (time === undefined) {
+        const period = Math.floor(limits.min / MINUTES_PER_PERIOD);
+        return { hour: undefined, minute: undefined, period };
+    }
+    const hour = Math.floor(time / MINUTES_PER_HOUR);
+    return { hour, minute: time % MINUTES_PER_HOUR, period: getPeriod(hour) };
+}
+
+/** The time of `parts` in minutes from midnight, or `undefined` while a column shows "--". */
+function getPartsTime({ hour, minute }: TimeParts) {
+    if (hour === undefined || minute === undefined) return undefined;
+    return hour * MINUTES_PER_HOUR + minute;
+}
+
+/**
+ * The parts that a column move starts from: `parts`, or for parts with a time those of the nearest
+ * time within `limits`.
+ */
+function getBaseParts(parts: TimeParts, limits: TimeLimits) {
+    const time = getPartsTime(parts);
+    return time === undefined ? parts : toParts(clampTime(time, limits), limits);
+}
+
+/** AM (0) or PM (1) of `hour`. */
+function getPeriod(hour: number) {
+    return Math.floor(hour / 12);
+}
+
+/** The first and the last index of a column of `count` values whose value `isAllowed`. */
+function getColumnLimits(count: number, isAllowed: (index: number) => boolean) {
+    const indexes = Array.from({ length: count }, (_, index) => index).filter(isAllowed);
     return { min: indexes[0], max: indexes.at(-1) };
+}
+
+/** Whether `length` minutes from `start` have a time within `limits`. */
+function hasTimeWithin(start: number, length: number, limits: TimeLimits) {
+    return start <= limits.max && start + length > limits.min;
 }
 
 function pad(value: number) {

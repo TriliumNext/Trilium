@@ -14,6 +14,9 @@ vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 const host = document.createElement("div");
 document.body.append(host);
 
+/** What a time column for an optional time reads out without a value. */
+const NOT_SET = "calendar.time_picker.not_set";
+
 beforeEach(() => {
     // A Wednesday.
     vi.useFakeTimers({ toFake: [ "Date" ] });
@@ -292,29 +295,27 @@ describe("DatePicker", () => {
             expect(timeValues()).toEqual([ "9", "30", "AM" ]);
         });
 
-        it("adds and removes an optional time, from the first time the limits allow", () => {
+        it("shows -- for a missing optional time, and clears a time with the button", () => {
             const onTimeChange = vi.fn();
             const props: Partial<DatePickerProps> = {
                 value: "2026-10-14", hasTime: true, isTimeRequired: false,
                 minDate: "2026-10-14T09:30", onTimeChange
             };
             renderPicker(props);
-            expect(host.querySelector(".calendar-time")).toBeNull();
-            expect(host.querySelector(".date-picker.calendar-has-time")).toBeNull();
-            act(() => preset("calendar.dates.add_time")?.click());
-            expect(onTimeChange).toHaveBeenLastCalledWith("09:30");
-
-            renderPicker({ ...props, time: "09:30" });
-            expect(host.querySelector(".calendar-time")).not.toBeNull();
             expect(host.querySelector(".date-picker.calendar-has-time")).not.toBeNull();
-            expect(preset("calendar.dates.add_time")).toBeUndefined();
-            act(() => preset("calendar.dates.remove_time")?.click());
-            expect(onTimeChange).toHaveBeenLastCalledWith(undefined);
+            expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
+            expect(buttonNames()).toEqual([
+                "date_picker.today", "date_picker.tomorrow", "date_picker.next-week"
+            ]);
+            act(() => timeRow("hours", 10)?.click());
+            expect(onTimeChange).not.toHaveBeenCalled();
+            act(() => timeRow("minutes", 15)?.click());
+            expect(onTimeChange).toHaveBeenCalledExactlyOnceWith("10:15");
 
-            // Without a day, Add time starts at midnight.
-            renderPicker({ ...props, value: undefined, time: undefined });
-            act(() => preset("calendar.dates.add_time")?.click());
-            expect(onTimeChange).toHaveBeenLastCalledWith("00:00");
+            renderPicker({ ...props, time: "10:15" });
+            act(() => clearButton()?.click());
+            expect(onTimeChange).toHaveBeenLastCalledWith(undefined);
+            expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
         });
 
         it("moves a time outside the limits of a preset's day into them", () => {
@@ -376,15 +377,14 @@ describe("DatePicker", () => {
             act(() => preset("date_picker.tomorrow")?.click());
             expect(shownPart()).toBe("time");
 
-            // An optional time waits on the calendar, and the columns preview it.
+            // An optional time waits on the calendar, and the columns show no time.
             act(() => render(null, host));
             renderPicker({
                 value: "2026-10-14", hasTime: true, isTimeRequired: false, isTimeSeparate: true
             });
             act(() => day("2026-10-20")?.click());
             expect(shownPart()).toBe("date");
-            expect(timeValues()).toEqual([ "12", "00", "AM" ]);
-            expect(preset("calendar.dates.add_time")).toBeDefined();
+            expect(timeValues()).toEqual([ NOT_SET, NOT_SET, "AM" ]);
         });
 
         it("moves Up from the buttons into the part shown", () => {
@@ -408,7 +408,7 @@ describe("DatePicker", () => {
             onCancel
         });
         const names = [ "date_picker.today", "date_picker.tomorrow", "date_picker.next-week",
-            "date_picker.clear", "calendar.dates.add_time", "common.cancel", "date_picker.done" ];
+            "date_picker.clear", "common.cancel", "date_picker.done" ];
         expect(buttonNames()).toEqual(names);
         expect(preset("date_picker.done")?.classList.contains("btn-primary")).toBe(true);
 
@@ -578,7 +578,7 @@ describe("DatePicker", () => {
             act(() => day("2026-11-03")?.click());
             act(() => preset("date_picker.today")?.click());
             act(() => timeRow("minutes", 30)?.click());
-            act(() => preset("calendar.dates.remove_time")?.click());
+            act(() => clearButton()?.click());
             expect(onChange.mock.calls).toEqual([ [ "2026-11-03" ], [ "2026-10-21" ] ]);
             expect(onTimeChange.mock.calls).toEqual([ [ "14:30" ], [ undefined ] ]);
             expect(onClose).not.toHaveBeenCalled();
@@ -671,6 +671,11 @@ function timeColumn(column: "hours" | "minutes" | "period") {
 function timeRow(column: "hours" | "minutes" | "period", value: number) {
     return document.querySelector<HTMLElement>(
         `.calendar-time-${column} [data-picker-offset="${value}"]`);
+}
+
+/** The button after the time columns that clears an optional time. */
+function clearButton() {
+    return document.querySelector<HTMLButtonElement>(".calendar-time-clear");
 }
 
 function day(date: string) {

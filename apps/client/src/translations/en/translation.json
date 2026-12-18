@@ -1260,7 +1260,9 @@
     "time_picker": {
       "hour": "Hour",
       "minute": "Minute",
-      "period": "AM or PM"
+      "period": "AM or PM",
+      "clear": "Clear time",
+      "not_set": "Not set"
     }
   },
   "close_pane_button": {

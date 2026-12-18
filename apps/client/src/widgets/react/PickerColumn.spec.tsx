@@ -512,6 +512,190 @@ describe("PickerColumn", () => {
         });
     });
 
+    describe("with `emptyLabel`", () => {
+        it("adds an entry for no value before the first value that can be picked", () => {
+            renderColumn({
+                value: undefined, emptyLabel: "--", emptyValueText: "None", isLooping: false
+            });
+            expect(rowLabels(track())).toEqual([ "--", ...LETTERS ]);
+            expect(rowLabels(bandTrack())).toEqual(rowLabels(track()));
+            expect(position()).toBe(0);
+            expect([
+                column().getAttribute("aria-valuenow"), column().getAttribute("aria-valuetext"),
+                column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
+            ]).toEqual([ null, "None", "0", "9" ]);
+            expect(arrows()).toEqual([ "disabled", "enabled" ]);
+
+            // Limits put it right before their first value, and never disable it.
+            act(() => render(null, host));
+            renderColumn({ value: 5, emptyLabel: "--", isLooping: false, min: 3, max: 6 });
+            expect(rowLabels(track())).toEqual([ "A", "B", "C", "--", ...LETTERS.slice(3) ]);
+            expect(enabledLabels(track())).toEqual([ "--", "D", "E", "F", "G" ]);
+            expect(position()).toBe(6);
+            expect(isHoverOn()).toBe(true);
+            expect([
+                column().getAttribute("aria-valuenow"), column().getAttribute("aria-valuetext"),
+                column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
+            ]).toEqual([ "5", "F", "3", "6" ]);
+
+            // Without a text of its own, assistive technology reads its label.
+            renderColumn({ value: undefined, emptyLabel: "--", isLooping: false });
+            expect(column().getAttribute("aria-valuetext")).toBe("--");
+        });
+
+        it("picks the entry with a click or a key, and reports `undefined` for it", () => {
+            const onChange = renderColumn({ value: 5, emptyLabel: "--", isLooping: false, min: 3 });
+            click(row(1));
+            expect(onChange).not.toHaveBeenCalled();
+            click(empty(0));
+            expect(onChange).toHaveBeenLastCalledWith(undefined);
+            settle();
+            expect(position()).toBe(3);
+            expect(arrows()).toEqual([ "disabled", "enabled" ]);
+
+            column().focus();
+            press("ArrowDown");
+            expect(arrows()).toEqual([ "enabled", "enabled" ]);
+            press("ArrowUp");
+            press("End");
+            press("Home");
+            expect(onChange.mock.calls).toEqual([ [ undefined ], [ 3 ], [ undefined ], [ 9 ],
+                [ undefined ] ]);
+
+            // A value after the entry is one row lower than its offset.
+            click(row(4));
+            expect(onChange).toHaveBeenLastCalledWith(4);
+            settle();
+            expect(position()).toBe(5);
+            expect(column().getAttribute("aria-valuetext")).toBe("E");
+        });
+
+        it("turns through the entry in a looping column, whose copies repeat it", () => {
+            const onChange = renderColumn({ value: 9, emptyLabel: "--" });
+            expect(rowLabels(track())).toEqual([ "--", ...LETTERS, "--", ...LETTERS, "--",
+                ...LETTERS ]);
+            column().focus();
+            press("ArrowDown");
+            expect(onChange).toHaveBeenLastCalledWith(undefined);
+            expect(settle().every((value) => value >= 10 || value === 0)).toBe(true);
+            press("ArrowDown");
+            expect(onChange).toHaveBeenLastCalledWith(0);
+            press("ArrowUp");
+            press("ArrowUp");
+            expect(onChange).toHaveBeenLastCalledWith(9);
+            settle();
+            expect(position()).toBe(10);
+
+            // The rows of the copy below J take a click too, and come up from there.
+            click(row(10));
+            expect(onChange).toHaveBeenLastCalledWith(0);
+            expect(settle().every((value) => value >= 10 || value <= 1)).toBe(true);
+            expect(position()).toBe(1);
+            press("ArrowUp");
+            press("ArrowUp");
+            settle();
+            click(empty(1));
+            expect(onChange).toHaveBeenLastCalledWith(undefined);
+            expect(settle().every((value) => value >= 10 || value === 0)).toBe(true);
+            expect(position()).toBe(0);
+        });
+
+        it("moves to the entry for a new `value` of `undefined`, the short way round", () => {
+            const onChange = vi.fn();
+            renderColumn({ value: 9, emptyLabel: "--", onChange });
+            renderColumn({ value: undefined, emptyLabel: "--", onChange });
+            expect(column().getAttribute("aria-valuetext")).toBe("--");
+            expect(settle().every((value) => value >= 10 || value === 0)).toBe(true);
+            expect(position()).toBe(0);
+
+            // A value is a row lower than its index, past the entry.
+            renderColumn({ value: 4, emptyLabel: "--", onChange });
+            settle();
+            expect(position()).toBe(5);
+            expect(onChange).not.toHaveBeenCalled();
+        });
+
+        it("follows new limits without moving the values or giving a tick", () => {
+            const vibrate = stubVibration();
+            const onChange = vi.fn();
+            const props = { emptyLabel: "--", isLooping: false, onChange };
+            renderColumn({ ...props, value: 5, min: 3 });
+            click(empty(0));
+            settle();
+            expect(position()).toBe(3);
+            renderColumn({ ...props, value: undefined, min: 0 });
+            expect([ position(), frames.isPending ]).toEqual([ 0, false ]);
+            // The keys go on from there too.
+            column().focus();
+            press("ArrowDown");
+            expect(onChange.mock.calls).toEqual([ [ undefined ], [ 0 ] ]);
+
+            // A value at or after both limits keeps its row; one before the new limit moves up a
+            // row with the entry.
+            click(row(5));
+            settle();
+            expect(position()).toBe(6);
+            const ticks = vibrate.mock.calls.length;
+            movePointer(2);
+            renderColumn({ ...props, value: 5, min: 2 });
+            expect([ position(), frames.isPending ]).toEqual([ 6, false ]);
+            renderColumn({ ...props, value: 5, min: 7 });
+            expect([ position(), frames.isPending ]).toEqual([ 5, false ]);
+            expect(column().getAttribute("aria-valuetext")).toBe("F");
+            expect(vibrate).toHaveBeenCalledTimes(ticks);
+            expect(isHoverOn()).toBe(true);
+            expect(onChange.mock.calls).toEqual([ [ undefined ], [ 0 ], [ 5 ] ]);
+
+            // A finger goes on dragging from where the values are.
+            act(() => render(null, host));
+            renderColumn({ ...props, value: undefined, min: 3 });
+            send("pointerdown", 200, 0);
+            send("pointermove", 170, 16);
+            expect(position()).toBeCloseTo(4);
+            renderColumn({ ...props, value: undefined, min: 0 });
+            expect(position()).toBeCloseTo(1);
+            send("pointermove", 140, 32);
+            expect(position()).toBeCloseTo(2);
+        });
+    });
+
+    describe("with `loopStart`", () => {
+        it("reads from it: the entry comes before it, Home goes there and End before it", () => {
+            const onChange = renderColumn({ value: 4, emptyLabel: "--", loopStart: 1 });
+            const copy = [ "A", "--", ...LETTERS.slice(1) ];
+            expect(rowLabels(track())).toEqual([ ...copy, ...copy, ...copy ]);
+            column().focus();
+            press("Home");
+            expect(onChange).toHaveBeenLastCalledWith(undefined);
+            settle();
+            expect(position()).toBe(1);
+            press("End");
+            expect(onChange).toHaveBeenLastCalledWith(0);
+            expect(settle().every((value) => value >= 0 && value <= 1)).toBe(true);
+            press("ArrowDown");
+            expect(onChange).toHaveBeenLastCalledWith(undefined);
+
+            // Without an entry, Home goes to the value itself.
+            act(() => render(null, host));
+            const onPlainChange = renderColumn({ value: 4, loopStart: 1 });
+            column().focus();
+            press("Home");
+            press("End");
+            expect(onPlainChange.mock.calls).toEqual([ [ 1 ], [ 0 ] ]);
+        });
+
+        it("puts the entry before the first value left when limits cut the start", () => {
+            const props = { value: 4, emptyLabel: "--", loopStart: 1, isLooping: false };
+            renderColumn({ ...props, max: 1 });
+            expect(rowLabels(track())).toEqual([ "A", "--", ...LETTERS.slice(1) ]);
+            renderColumn({ ...props, min: 2 });
+            expect(rowLabels(track())).toEqual([ "A", "B", "--", ...LETTERS.slice(2) ]);
+            renderColumn({ ...props, max: 0 });
+            expect(rowLabels(track())).toEqual([ "--", ...LETTERS ]);
+            expect(enabledLabels(track())).toEqual([ "--", "A" ]);
+        });
+    });
+
     it("moves to a new `value` unreported, and shows its own value until `value` changes", () => {
         const onChange = vi.fn();
         renderColumn({ value: 4, onChange });
@@ -686,7 +870,7 @@ describe("PickerColumn", () => {
  * Returns the spy of its changes.
  */
 function renderColumn(props: Partial<PickerColumnProps> = {}) {
-    const onChange = vi.fn<(value: number) => void>();
+    const onChange = vi.fn<(value: number | undefined) => void>();
     act(() => render(
         <PickerColumn
             values={LETTERS} value={0} label="Letter" isLooping onChange={onChange} {...props}
@@ -735,13 +919,24 @@ function row(offset: number) {
     return track().querySelector<HTMLElement>(`[data-picker-offset="${offset}"]`);
 }
 
-/** The value in the center of `element`, the main track or the band's, read from its transform. */
+/**
+ * The row in the center of `element`, the main track or the band's, read from its transform, as an
+ * offset from the first row of the middle copy. Without an empty entry, a row is its value.
+ */
 function position(element = track()) {
     const shift = parseFloat(element.style.transform.slice("translateY(".length));
     const rows = element.children.length;
-    const firstOffset = Number(track().firstElementChild?.getAttribute("data-picker-offset"));
+    // The first row of the middle copy: its empty entry or its first value, whichever is higher.
+    const middle = [ ...track().children ].findIndex((row) =>
+        row.getAttribute("data-picker-empty") === "0"
+        || row.getAttribute("data-picker-offset") === "0");
     // The track is moved up by its rows above the center row, three below the top one.
-    return Math.round((-shift / 100 * rows + firstOffset + 3) * 1e6) / 1e6 || 0;
+    return Math.round((-shift / 100 * rows - middle + 3) * 1e6) / 1e6 || 0;
+}
+
+/** The empty entry of the copy `copy` of the main track, 0 for the middle copy. */
+function empty(copy: number) {
+    return track().querySelector<HTMLElement>(`[data-picker-empty="${copy}"]`);
 }
 
 /** `value` in the range of the ten letters. */
