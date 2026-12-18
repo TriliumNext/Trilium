@@ -21,7 +21,7 @@ import { focusTimeColumns } from "../launch_bar/CalendarTime";
 import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
-import PickerButtons, { focusPickerButtons, type PickerButton } from "./PickerButtons";
+import PickerButtons, { type PickerButton } from "./PickerButtons";
 import SegmentedChoice, { type SegmentedChoiceOption } from "./SegmentedChoice";
 
 export interface DatePickerProps {
@@ -97,10 +97,10 @@ const DATE_FORMAT = "YYYY-MM-DD";
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
- * the week, Enter or Space picks the day, Backspace goes up to the months, and Down from the last
- * row returns to the buttons. The focus starts on the picked day, or else on the first day. The
- * arrows keep the month shown while the focus stays in its six weeks, and do not move onto a
- * disabled day. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
+ * the week, Enter or Space picks the day, and Backspace goes up to the months. The focus starts on
+ * the picked day, or else on the first day. The arrows keep the month shown while the focus stays
+ * in its six weeks, show the month of a day past them, and do not move onto a disabled day.
+ * Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
  * `data-menu-keys`, and a click on a button or a day closes the menu, as a click on a custom
  * row's control does. With `hasTime`, a pick waits for _Done_, so only _Done_ and _Cancel_ close
  * the menu. A swipe sideways on a touch screen, and a turn of the wheel with
@@ -296,15 +296,11 @@ export default function DatePicker(props: DatePickerProps) {
     function onGridKeyDown(e: KeyboardEvent) {
         const rtl = isRightToLeft();
         const weekStart = getWeekStartDate(focusDate, isoWeekday(firstDayOfWeek));
-        const dayBelow = focusDate.add(7, "day");
         switch (e.key) {
             case "ArrowLeft": focusDay(focusDate.add(rtl ? 1 : -1, "day")); break;
             case "ArrowRight": focusDay(focusDate.add(rtl ? -1 : 1, "day")); break;
             case "ArrowUp": focusDay(focusDate.subtract(7, "day")); break;
-            case "ArrowDown":
-                if (isInGrid(dayBelow, month, isoWeekday(firstDayOfWeek))) focusDay(dayBelow);
-                else focusPickerButtons(rootRef.current);
-                break;
+            case "ArrowDown": focusDay(focusDate.add(7, "day")); break;
             case "PageUp":
             case "PageDown":
                 if (showMonth(month.add(e.key === "PageUp" ? -1 : 1, "month"))) {

@@ -81,8 +81,3 @@ export default function PickerButtons({ buttons, onUp, className, children }: Pi
         </div>
     );
 }
-
-/** Focuses the tab stop of the row of buttons in `root`. */
-export function focusPickerButtons(root: HTMLElement | null) {
-    root?.querySelector<HTMLElement>(".picker-buttons [tabindex='0']")?.focus();
-}
