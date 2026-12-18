@@ -475,7 +475,7 @@
     "sort_direction": "<code>#sorted</code> 对子笔记排序的方向：<code>desc</code> 为降序，其他任意值均为升序。若某一级条件自带 <code>asc</code> ， <code>desc</code>， <code>first</code> 或<code>last</code> 则忽略此项。仅在设置了 <code>#sorted</code> 时生效。",
     "sort_folders_first": "文件夹（有子笔记的笔记）应排在顶部。当<code>#sorted</code>自身指定了<code>folders</code>的位置时（例如<code>folders last</code>），此项会被忽略。",
     "top": "将指定笔记置顶于父级内（仅适用于已排序的父级）。",
-    "hide_promoted_attributes": "隐藏此笔记上的升级属性。",
+    "hide_promoted_attributes": "隐藏此笔记上的提升属性。",
     "read_only": "编辑器处于只读模式。仅适用于文本和代码笔记。",
     "auto_read_only_disabled": "文本/代码笔记可以在太大时自动设置为只读模式。你可以通过向笔记添加此标签来对单个笔记单独设置禁用只读。",
     "app_css": "标记加载到 Trilium 应用程序中的 CSS 笔记，因此可以用于修改 Trilium 的外观。",
@@ -1237,7 +1237,7 @@
     "search": "搜索"
   },
   "promoted_attributes": {
-    "promoted_attributes": "升级属性",
+    "promoted_attributes": "提升属性",
     "unset-field-placeholder": "未设置",
     "url_placeholder": "http://www...",
     "open_external_link": "打开外部链接",
@@ -1543,12 +1543,12 @@
     "size_relative_to_general": "大小相对于一般字体大小",
     "apply_changes": "重新加载以应用更改",
     "monospace_ligatures": "代码连字（ligatures）",
-    "monospace_ligatures_description": "如果等宽字体支持，将 != 和 -> 等字符对渲染为单个符号（≠、→）。文本本身不会改变。",
+    "monospace_ligatures_description": "如果等宽字体支持，将 != 和 -> 等字符对渲染为单个符号（≠、→）。这些只是显示效果，文本本身不会改变。",
     "custom_fonts_description": "替换主题的字体。上传到 Trilium 的字体可以从其自身的笔记中添加。",
     "user-fonts": "自定义字体",
     "main_font_short": "界面字体",
     "note_tree_font_short": "笔记树字体",
-    "note_detail_font_short": "文档",
+    "note_detail_font_short": "文档字体",
     "monospace_font_short": "等宽字体",
     "search_placeholder": "搜索字体",
     "no_fonts_found": "没有符合你搜索条件的字体。",
@@ -1632,8 +1632,8 @@
     "trilium_search_query": "Trilium 搜索查询"
   },
   "vim_key_bindings": {
-    "use_vim_keybindings_in_code_notes": "Vim 快捷键",
-    "enable_vim_keybindings": "在代码笔记中启用 Vim 快捷键（不包含 ex 模式）"
+    "use_vim_keybindings_in_code_notes": "Vim 键位绑定",
+    "enable_vim_keybindings": "在代码笔记中启用 Vim 键位绑定（不支持 Ex 模式）"
   },
   "wrap_lines": {
     "wrap_lines_in_code_notes": "代码笔记自动换行",
@@ -2219,7 +2219,7 @@
     "note_type_switcher_templates": "模板",
     "note_type_switcher_collection": "集合",
     "edited_notes": "今天编辑过的笔记",
-    "promoted_attributes": "升级属性",
+    "promoted_attributes": "提升属性",
     "note_type_switcher_all": "所有类型"
   },
   "search_result": {
@@ -2426,7 +2426,7 @@
     "delete": "删除块",
     "edit": "编辑…",
     "include_size_default": "默认",
-    "tab_width": "制表符宽度"
+    "tab_width": "Tab 宽度"
   },
   "electron_integration": {
     "desktop-application": "桌面应用程序",
@@ -2600,7 +2600,7 @@
   },
   "code-editor-options": {
     "title": "编辑器",
-    "tab_width": "制表符宽度",
+    "tab_width": "Tab 宽度",
     "tab_width_unit": "空格",
     "line_numbers": "行号"
   },
@@ -3113,18 +3113,18 @@
     "backlinks_other": "{{count}} 个反链",
     "attachments_other": "{{count}} 个附件",
     "note_paths_other": "{{count}} 条路径",
-    "tab_width": "制表符宽度：{{width}}",
-    "tab_width_title": "调整制表符宽度",
+    "tab_width": "Tab 宽度：{{width}}",
+    "tab_width_title": "调整 Tab 宽度",
     "tab_width_spaces_other": "{{count}} 个空格",
     "tab_width_spaces_short": "空格数：{{width}}",
-    "tab_width_tabs": "制表符：{{width}}",
+    "tab_width_tabs": "Tabs: {{width}}",
     "tab_width_use_default": "使用默认值（{{width}}）",
     "tab_width_use_default_style": "使用默认值（{{style}}）",
     "tab_width_display_header": "显示宽度",
     "tab_width_reindent_header": "将内容重新缩进为",
     "tab_width_style_header": "缩进方式",
-    "tab_width_style_spaces": "空格",
-    "tab_width_style_tabs": "制表符",
+    "tab_width_style_spaces": "空格缩进",
+    "tab_width_style_tabs": "Tab 缩进",
     "cursor_line": "行: <Value />",
     "cursor_column": "列: <Value />",
     "cursor_selection": "已选: <Value />",
@@ -5364,7 +5364,7 @@
   },
   "resources_options": {
     "list_title": "资源",
-    "list_description": "功能在首次需要时下载的大文件，例如语音识别模型。它们保存在本设备上，不会同步，因此每个设备都会各自下载一份。",
+    "list_description": "由功能在首次需要时下载的大文件，例如语音识别模型。它们保存在本设备上，不会同步，因此每台设备都会各自下载一份。",
     "installed": "已安装",
     "partially_downloaded": "已下载 {{downloaded}} / {{size}}",
     "space_used": "已用空间",
@@ -5448,7 +5448,9 @@
     "today": "今天",
     "tomorrow": "明天",
     "next-week": "下周",
-    "clear": "清除"
+    "clear": "清除",
+    "done": "确认",
+    "no_date_available": "没有可用的日期。"
   },
   "canvas": {
     "thin_stroke": "细笔触",
@@ -5726,7 +5728,7 @@
     "attempt_wrong_recovery_code_one": "With a wrong recovery code: once, last at {{time}}",
     "attempt_wrong_recovery_code_other": "恢复码错误：{{count}} 次，最近一次在 {{time}}",
     "repairs": "启动时修复的设置",
-    "repairs_description": "本设备上被同步对端改过、并在启动时还原的设置。升级后，也请检查对端此前可能改过的设置：登录方式和二次验证、备份及其文件夹、同步服务器和代理。",
+    "repairs_description": "本设备有些设置曾被另一台同步设备改过，启动时已经恢复。升级后，还请检查那台设备之前可能改过的地方：例如登录方式和两步验证、备份和备份文件夹、同步服务器以及代理设置。",
     "none": "无"
   },
   "credentials": {
@@ -5807,9 +5809,9 @@
     "reminder_time_zone_missing": "在设置时区之前不会显示任何提醒。",
     "reminder_time_zone_unknown": "该时区未知，因此不会显示任何提醒。请选择其他时区。",
     "reminder_all_day_time": "全天提醒",
-    "reminder_all_day_time_description": "没有时间的提醒在几点显示。",
+    "reminder_all_day_time_description": "未设置具体时间的提醒，将在此时间显示。",
     "reminder_default_snooze": "默认稍后提醒时长",
-    "reminder_default_snooze_description": "提醒未自行设置时，「稍后提醒」提供的延后时长，例如 10m 或 1h 30m。",
+    "reminder_default_snooze_description": "当提醒未单独指定时长时，「稍后提醒」提供的默认延后时长，例如 10m 或 1h 30m。",
     "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。",
     "system_notifications": "系统通知",
     "system_notifications_description": "将提醒显示为系统通知，即使 Trilium 处于托盘状态时也是如此。关于受保护笔记的通知仅显示其公开文本。",
@@ -6042,7 +6044,7 @@
     "email_password_again": "更换邮件服务器、账户或收件人时需要重新提供密码。",
     "email_password_advice": "为了更安全，建议为该邮箱生成应用专用密码，而不是使用它的主密码；或者创建一个专门用于发送 Trilium 通知的邮箱。",
     "email_key_unprotected": "密钥环由密钥文件解锁，因此任何能读取数据文件夹的人都能拿到该密码。",
-    "email_backend_scripts": "本设备的后端脚本可以读取该密码，包括通过同步传入的脚本。",
+    "email_backend_scripts": "本设备上的后端脚本可以读取密码，随同步传过来的脚本也不例外。",
     "email_message": "邮件内容",
     "email_from_address": "发件人地址",
     "email_from_name": "发件人名称",
@@ -6088,7 +6090,7 @@
     "email_oauth_secret_again": "更换邮件服务器、账户或收件人时需重新提供客户端密钥，并重新登录。",
     "email_oauth_google_advice": "Google 登录与应用专用密码一样，都能访问整个邮箱。为了更安全，建议使用专门发送 Trilium 通知的邮箱。",
     "email_oauth_key_unprotected": "密钥环由密钥文件解锁，因此任何能读取数据文件夹的人都能拿到该登录凭据。",
-    "email_oauth_backend_scripts": "本设备的后端脚本可以读取该登录凭据，包括通过同步传入的脚本。",
+    "email_oauth_backend_scripts": "本设备上的后端脚本可以读取登录凭据，同步过来的脚本也不例外。",
     "email_sign_in_save_first": "请先保存设置再登录。",
     "email_signed_in": "已于 {{time}} 登录。",
     "email_sign_in_refused": "提供商拒绝了登录。请重新登录。",
@@ -6335,5 +6337,30 @@
     "unsupported_rule": "提醒仅支持「重复」中字段所能设置的规则。",
     "too_long": "此提醒过长，请缩短其描述。",
     "date_range": "{{start}} → {{end}}"
+  },
+  "date_input": {
+    "open_calendar": "打开日历",
+    "choose_date": "选择日期",
+    "invalid": "不是有效的日期。例如：{{example}}",
+    "time_required": "请补充时间。例如：{{example}}",
+    "four_digit_year": "年份请使用四位数字。例如：{{example}}",
+    "date_required": "请输入日期。",
+    "before_min": "请使用 {{date}} 或之后的日期。",
+    "after_max": "请使用 {{date}} 或之前的日期。",
+    "format_description": "格式：{{format}}。例如：{{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
+  },
+  "time_input": {
+    "open_picker": "打开时间选择器",
+    "choose_time": "选择时间",
+    "invalid": "不是有效的时间。例如：{{example}}",
+    "time_required": "请输入时间。",
+    "before_min": "请使用 {{time}} 或之后的时间。",
+    "after_max": "请使用 {{time}} 或之前的时间。"
   }
 }
