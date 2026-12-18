@@ -24,6 +24,7 @@ import { getHtml } from "../../react/RawHtml";
 import { QUOTE_MARK_PRESETS } from "../text/quotes";
 import { type CustomReplacement, parseCustomReplacements } from "../text/replacements";
 import { showVimModeNotice } from "../text/vim_mode";
+import { DefaultNoteLanguage } from "./components/DefaultNoteLanguage";
 import OptionsPageHeader from "./components/OptionsPageHeader";
 import RadioWithIllustration from "./components/RadioWithIllustration";
 import RelatedSettings from "./components/RelatedSettings";
@@ -169,6 +170,7 @@ function EditorFeatures() {
 
     return (
         <Card heading={t("editorfeatures.title")}>
+            <DefaultNoteLanguage />
             <VimModeOption />
 
             <OptionCardSection
