@@ -77,6 +77,10 @@ export default function NoteTitleWidget({ className, placement }: {
     }, []);
     useTriliumEvents([ "beforeNoteSwitch", "beforeNoteContextRemove" ], () => spacedUpdate.updateNowIfNecessary());
 
+    const shownTitle = (isLocked
+        ? t("protected_session.locked_note_title")
+        : (!isReadOnly ? title : navigationTitle)) ?? "";
+
     // Manage focus.
     const textBoxRef = useRef<HTMLInputElement>(null);
     const isNewNote = useRef<boolean | undefined>(undefined);
@@ -85,12 +89,14 @@ export default function NoteTitleWidget({ className, placement }: {
     // Re-apply selection when title changes if we have a pending select.
     // This handles the case where the server sends back entity changes after we've
     // already called select(), which causes the controlled input to re-render and lose selection.
+    // In a tab just opened, select() can also come before the title is in the text box.
     useEffect(() => {
-        if (pendingSelect.current && textBoxRef.current && document.activeElement === textBoxRef.current) {
+        if (pendingSelect.current && shownTitle && textBoxRef.current
+            && document.activeElement === textBoxRef.current) {
             textBoxRef.current.select();
             pendingSelect.current = false;
         }
-    }, [title]);
+    }, [ shownTitle ]);
 
     const pendingFocus = useRef<FocusRequest | null>(null);
     const [ titleStyle ] = useTriliumOption("noteTitleStyle");
@@ -161,9 +167,7 @@ export default function NoteTitleWidget({ className, placement }: {
             {note && <FormTextBox
                 inputRef={textBoxRef}
                 autocomplete="off"
-                currentValue={isLocked
-                    ? t("protected_session.locked_note_title")
-                    : (!isReadOnly ? title : navigationTitle) ?? ""}
+                currentValue={shownTitle}
                 placeholder={t("note_title.placeholder")}
                 className={clsx(
                     "note-title",
