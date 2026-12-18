@@ -29,21 +29,21 @@
       "message": "发生了严重错误，导致客户端应用程序无法启动：\n\n{{message}}\n\n这很可能是由于脚本以意外的方式失败引起的。请尝试以安全模式启动应用程序并解决问题。"
     },
     "widget-error": {
-      "title": "小部件初始化失败",
-      "message-custom": "来自 ID 为 \"{{id}}\"、标题为 \"{{title}}\" 的笔记的自定义小部件因以下原因无法初始化：\n\n{{message}}",
-      "message-unknown": "未知小部件因以下原因无法初始化：\n\n{{message}}"
+      "title": "小组件初始化失败",
+      "message-custom": "来自 ID 为 \"{{id}}\"、标题为 \"{{title}}\" 的笔记的自定义小组件因以下原因无法初始化：\n\n{{message}}",
+      "message-unknown": "未知小组件因以下原因无法初始化：\n\n{{message}}"
     },
     "bundle-error": {
       "title": "加载自定义脚本失败",
       "message": "脚本因以下原因无法执行：\n\n{{message}}"
     },
     "widget-list-error": {
-      "title": "无法从服务器取得小部件清单"
+      "title": "无法从服务器取得小组件清单"
     },
     "widget-render-error": {
-      "title": "渲染自定义 React 小部件失败"
+      "title": "渲染自定义 React 小组件失败"
     },
-    "widget-missing-parent": "自定义小部件未定义强制性的 \"{{property}}\" 属性。\n\n如果此脚本需要在没有 UI 元素的情况下运行，请改用“#run=frontendStartup”。",
+    "widget-missing-parent": "自定义小组件未定义强制性的 \"{{property}}\" 属性。\n\n如果此脚本需要在没有 UI 元素的情况下运行，请改用“#run=frontendStartup”。",
     "open-script-note": "打开脚本笔记",
     "scripting-error": "脚本笔记运行失败",
     "unhandled-error": {
@@ -208,7 +208,7 @@
     "launchbar_note_launcher": "<p>您可以定义以下属性：</p><ol><li><code>target</code> - 激活启动器时应打开的笔记</li><li><code>hoistedNote</code> - 可选，将在打开目标笔记之前更改提升的笔记</li><li><code>keyboardShortcut</code> - 可选，按下键盘快捷键将打开笔记</li></ol><p>启动栏显示启动器的标题/图标，这不一定与目标笔记的标题/图标相同。</p>",
     "launchbar_script_launcher": "<p>脚本启动器可以执行通过 <code>~script</code> 关系连接的脚本（代码笔记）。</p><ol><li><code>script</code> - 与激活启动器时应执行的脚本笔记的关系</li><li><code>keyboardShortcut</code> - 可选，按下键盘快捷键将激活启动器</li></ol><h4>示例脚本</h4><pre>{{sample}}</pre>",
     "launchbar_spacer": "<p>间隔器允许您在视觉上将启动器分组。您可以在提升的属性中进行配置：</p><ul><li><code>baseSize</code> - 定义以像素为单位的大小（如果有足够的空间）</li><li><code>growthFactor</code> - 如果您希望间隔器保持恒定的 <code>baseSize</code>，则设置为 0；如果设置为正值，它将增长。</li></ul>",
-    "launchbar_widget_launcher": "<p>请在提升的属性中定义目标小部件笔记。该小部件将用于渲染启动栏图标。</p><h4>示例启动栏小部件</h4><pre>{{sample}}</pre>",
+    "launchbar_widget_launcher": "<p>请在提升的属性中定义目标小组件笔记。该小组件将用于渲染启动栏图标。</p><h4>示例启动栏小组件</h4><pre>{{sample}}</pre>",
     "share": "<p>在这里您可以找到所有分享的笔记。</p>",
     "user_hidden": "<p>此笔记作为保留子树，用于存放用户脚本产生的数据，这些数据不应在隐藏子树中自由创建。</p>",
     "launchbar_quick_search": "<p>此<a href=\"#root/_help_Ms1nauBra7gq\" target=\"_blank\">快速搜索栏</a>仅在水平布局中显示，因为在垂直布局中它本来就默认可见。</p><p>更多信息请参阅 <a href=\"#root/_help_x0JgW8UqGXvq\" target=\"_blank\">垂直与水平布局</a>。</p>",
@@ -486,7 +486,7 @@
     "page_size": "笔记列表中每页的项目数。",
     "custom_request_handler": "通过 HTTP 在 <code>/custom/</code> 后接此值来提供此后端脚本服务，该值作为正则表达式与请求路径进行匹配。脚本从 <code>api.req</code> 读取请求，将响应写入 <code>api.res</code>，表达式捕获的内容则置于 <code>api.pathParams</code> 中。",
     "custom_resource_provider": "通过 HTTP 在 <code>/custom/</code> 后接此值来提供此笔记的内容，该值作为正则表达式与请求路径进行匹配。不运行脚本——笔记按原样发送，字体或图片等文件即以此方式获得稳定 URL。",
-    "widget": "将此笔记标记为自定义小部件，该小部件将被添加到 Trilium 组件树中。",
+    "widget": "将此笔记标记为自定义小组件，该小组件将被添加到 Trilium 组件树中。",
     "workspace": "将此笔记标记为工作区，从而支持便捷聚焦。",
     "workspace_icon_class": "定义框图标 CSS 类，当聚焦至该笔记时，此类将用于标签页。",
     "workspace_tab_background_color": "聚焦至该笔记时，用于笔记标签页的 CSS 颜色。",
@@ -533,7 +533,7 @@
     "relation_template": "即使没有父子关系，笔记的属性也将继承。如果空，则笔记的内容和子树将添加到实例笔记中。有关详细信息，请参见文档。",
     "inherit": "即使没有父子关系，笔记的属性也将继承。有关类似概念的模板关系，请参见模板关系。请参阅文档中的属性继承。",
     "render_note": "“渲染 HTML 笔记”类型的笔记将使用代码笔记（HTML 或脚本）进行渲染，因此需要利用此关系指向应被渲染的笔记。",
-    "widget_relation": "此关系的目标将被执行并作为小部件渲染在侧边栏中。",
+    "widget_relation": "此关系的目标将被执行并作为小组件渲染在侧边栏中。",
     "share_css": "将注入分享页面的 CSS 笔记。CSS 笔记也必须位于分享子树中。可以考虑一并使用 'share_hidden_from_tree' 和 'share_omit_default_css'。",
     "share_js": "将注入分享页面的 JavaScript 笔记。JS 笔记也必须位于分享子树中。可以考虑一并使用 'share_hidden_from_tree'。",
     "share_template": "用作显示分享笔记的模板的嵌入式 JavaScript 笔记。如果没有，将回退到默认模板。可以考虑一并使用 'share_hidden_from_tree'。",
@@ -1472,7 +1472,7 @@
     "full_anonymization_description": "创建数据库副本，移除所有笔记内容，仅保留数据库结构和非敏感元数据。在调试问题时，可安全地在线共享。",
     "save_fully_anonymized_database": "创建副本",
     "light_anonymization": "轻度匿名化",
-    "light_anonymization_description": "创建一个副本，其中移除笔记内容，但保留标题、属性和自定义脚本/小部件。这有助于提供更多调试信息。",
+    "light_anonymization_description": "创建一个副本，其中移除笔记内容，但保留标题、属性和自定义脚本/小组件。这有助于提供更多调试信息。",
     "choose_anonymization": "你可以自行决定是提供完全匿名化还是轻度匿名化的数据库。即使是完全匿名化的数据库也非常有用，但在某些情况下，轻度匿名化的数据库可以加快错误识别和修复的过程。",
     "save_lightly_anonymized_database": "创建副本",
     "existing_anonymized_databases": "现有的匿名化数据库",
@@ -2105,7 +2105,7 @@
     "image": "图片",
     "launcher": "启动器",
     "doc": "文档",
-    "widget": "小部件",
+    "widget": "小组件",
     "confirm-change": "当笔记内容不为空时，不建议更改笔记类型。你仍然要继续吗？",
     "geo-map": "地理地图",
     "beta-feature": "Beta",
@@ -2340,7 +2340,7 @@
     "reset_launcher_confirm": "你确定要重置 \"{{title}}\" 吗？此笔记（及其子项）中的所有数据/设置将丢失，且启动器将恢复到其原始位置。",
     "add-note-launcher": "添加笔记启动器",
     "add-script-launcher": "添加脚本启动器",
-    "add-custom-widget": "添加自定义小部件",
+    "add-custom-widget": "添加自定义小组件",
     "add-spacer": "添加间隔",
     "delete": "删除... <kbd data-command=\"deleteNotes\"></kbd>",
     "reset": "重置...",
@@ -3215,7 +3215,7 @@
     "type_icon_pack": "图标包",
     "type_backend_script": "后端脚本",
     "type_frontend_script": "前端脚本",
-    "type_widget": "小部件",
+    "type_widget": "小组件",
     "type_app_css": "自定义 CSS",
     "type_render_note": "渲染笔记",
     "type_web_view": "网页视图",
@@ -3231,7 +3231,7 @@
     "menu_run_daily": "每日",
     "menu_run_frontend_startup": "当桌面前端启动时",
     "menu_run_mobile_startup": "当移动前端启动时",
-    "menu_change_to_widget": "更改为小部件",
+    "menu_change_to_widget": "更改为小组件",
     "menu_change_to_frontend_script": "更改为前端脚本",
     "menu_theme_base": "主题基底",
     "type_custom_request_handler": "自定义请求处理器"
@@ -3344,7 +3344,7 @@
     "searching_web": "在网上搜索…",
     "web_search": "联网搜索",
     "sources": "来源",
-    "extended_thinking": "延伸思考",
+    "extended_thinking": "深度思考",
     "thinking": "正在思考...",
     "thought_process": "思考过程",
     "tool_calls": "{{count}} 次工具调用",
@@ -3352,12 +3352,12 @@
     "result": "结果",
     "error": "错误",
     "tool_error": "失败",
-    "total_tokens": "{{total}} 个词元",
+    "total_tokens": "{{total}} tok",
     "tokens_detail": "{{prompt}} 提示词 + {{completion}} 补全",
-    "tokens_used": "{{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元",
-    "tokens_used_with_cost": "{{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元（约 ${{cost}}）",
-    "tokens_used_with_model": "{{model}}: {{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元",
-    "tokens_used_with_model_and_cost": "{{model}}: {{prompt}} 提示词 + {{completion}} 补全 = {{total}} 个词元（约 ${{cost}}）",
+    "tokens_used": "输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok",
+    "tokens_used_with_cost": "输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok（约 ${{cost}}）",
+    "tokens_used_with_model": "{{model}}：输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok",
+    "tokens_used_with_model_and_cost": "{{model}}：输入 {{prompt}} + 输出 {{completion}} = 总计 {{total}} tok（约 ${{cost}}）",
     "tokens": "词元",
     "note_context_enabled": "点击即可禁用笔记上下文：{{title}}",
     "note_context_disabled": "点击把当前笔记加入上下文：{{title}}",
@@ -4664,7 +4664,7 @@
   "dashboard_view": {
     "refresh-widget": "刷新",
     "remove-widget": "从仪表板中移除...",
-    "empty-hint": "任何子笔记都会成为一个小部件。从笔记树中拖拽一个笔记到这里，或创建一个新笔记。"
+    "empty-hint": "任何子笔记都会成为一个小组件。从笔记树中拖拽一个笔记到这里，或创建一个新笔记。"
   },
   "split_editor": {
     "render_error": "无法渲染预览",
