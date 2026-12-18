@@ -5975,6 +5975,21 @@
     "reminder_time_zone_missing": "Напоминания не отображаются, пока не установлен часовой пояс.",
     "reminder_time_zone_unknown": "Этот часовой пояс неизвестен, поэтому напоминание не отображается. Выберите другой.",
     "reminder_all_day_time": "Напоминания на весь день",
-    "reminder_all_day_time_description": "Время, когда отображается напоминание без указания времени."
+    "reminder_all_day_time_description": "Время, когда отображается напоминание без указания времени.",
+    "reminder_default_snooze": "Отложение по умолчанию",
+    "reminder_default_snooze_description": "Время отложения, если оно не задано для напоминания, например 10m или 1h 30m.",
+    "reminder_default_snooze_invalid": "Введите задержку, например, 10m, 1h 30m или 1d.",
+    "system_notifications": "Системные уведомления",
+    "system_notifications_description": "Отображает системные уведомления, в том числе когда Trilium находится в трее. Уведомления о защищенных заметках содержат только их общедоступный текст.",
+    "test_system_notification": "Показать тестовое уведомление",
+    "system_notifications_unavailable_platform": "Системные уведомления недоступны в macOS.",
+    "system_notifications_unavailable_portable": "Портативная версия не может отображать системные уведомления.",
+    "system_notifications_unavailable_not-installed": "Системные уведомления могут отображаться только в установленной версии Trilium.",
+    "system_notifications_unavailable_flatpak": "В версии Flatpak не отображаются системные уведомления.",
+    "system_notifications_unavailable_unsupported": "Эта система не может отображать уведомления.",
+    "system_notifications_failure_refused": "Система отклонила последнее уведомление, поэтому оповещения некоторое время отображаются в Trilium. Убедитесь, что уведомления для Trilium включены в настройках системы.",
+    "system_notifications_failure_no-answer": "Система не ответила на последнее уведомление, поэтому оповещения некоторое время отображаются в Trilium.",
+    "system_notifications_failure_error": "Последнее уведомление не удалось отобразить, поэтому оповещения некоторое время отображаются в Trilium.",
+    "software_updates_description": "Проверяет GitHub на наличие новой версии Trilium каждые несколько часов."
   }
 }
