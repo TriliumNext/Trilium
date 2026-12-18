@@ -3853,6 +3853,11 @@
     "custom_add": "Add replacement",
     "custom_remove": "Remove replacement"
   },
+  "new_note_settings": {
+    "title": "New notes",
+    "open_in_new_tab": "Open new notes in a new tab",
+    "open_in_new_tab_description": "A note you create or duplicate opens in a tab next to the current one, instead of replacing the note you are in."
+  },
   "editorfeatures": {
     "align_images_left": "Align new images to the left",
     "align_images_left_description": "Images and drawings you add go to the left instead of the center. You can still move each one from its toolbar, and images already in your notes stay where they are.",

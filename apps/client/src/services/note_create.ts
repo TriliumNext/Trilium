@@ -10,6 +10,7 @@ import branchService from "./branches.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import { notePresetOptions } from "./note_presets.js";
+import optionService from "./options.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 import server from "./server.js";
 import toastService from "./toast.js";
@@ -107,9 +108,9 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
 
     await ws.waitForMaxKnownEntityChangeId();
 
-    const activeNoteContext = options.noteContext ?? appContext.tabManager.getActiveContext();
-    if (activeNoteContext && options.activate) {
-        await activeNoteContext.setNote(`${parentNotePath}/${note.noteId}`, {
+    const targetNoteContext = options.noteContext ?? appContext.tabManager.getActiveContext();
+    if (targetNoteContext && options.activate) {
+        const activeNoteContext = await showCreatedNote(targetNoteContext, `${parentNotePath}/${note.noteId}`, {
             keepActiveDialog: !!options.noteContext
         });
 
@@ -127,6 +128,21 @@ async function createNote(parentNotePath: string | undefined, options: CreateNot
         note: noteEntity,
         branch: branchEntity
     };
+}
+
+/**
+ * Shows the note just created at `notePath` in `noteContext`, or in a tab next to it when the user
+ * asked for that, and returns the context that shows it. An empty tab is used rather than left
+ * behind, and the context of a popup, which is none of the tabs, shows the note itself.
+ */
+async function showCreatedNote(noteContext: NoteContext, notePath: string, opts: { keepActiveDialog?: boolean } = {}) {
+    const { tabManager } = appContext;
+    if (optionService.is("openCreatedNotesInNewTab") && !noteContext.isEmpty()
+        && tabManager.getNoteContexts().includes(noteContext)) {
+        return await tabManager.openTabWithNoteWithHoisting(notePath, { activate: true, placement: "afterCurrent" });
+    }
+    await noteContext.setNote(notePath, opts);
+    return noteContext;
 }
 
 /**
@@ -240,7 +256,8 @@ async function duplicateSubtree(noteId: string, parentNotePath: string, { withCh
 
     await ws.waitForMaxKnownEntityChangeId();
 
-    appContext.tabManager.getActiveContext()?.setNote(`${parentNotePath}/${note.noteId}`);
+    const activeNoteContext = appContext.tabManager.getActiveContext();
+    if (activeNoteContext) void showCreatedNote(activeNoteContext, `${parentNotePath}/${note.noteId}`);
 
     const origNote = await froca.getNote(noteId);
     toastService.showMessage(t("note_create.duplicated", { title: origNote?.title }));

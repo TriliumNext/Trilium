@@ -370,6 +370,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     textNoteStickyTableHeadersEnabled: boolean;
     /** Whether images added to text notes go to the left rather than to the center. Synced. */
     textNoteAlignImagesLeft: boolean;
+    /** Whether a note just created opens in a tab of its own rather than in the current one. Synced. */
+    openCreatedNotesInNewTab: boolean;
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.

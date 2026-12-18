@@ -23,6 +23,7 @@ export default function OtherSettings() {
     return (
         <>
             <OptionsPageHeader />
+            <NewNoteSettings />
             <CanvasSettings />
             <SearchSettings />
             <SearchEngineSettings />
@@ -32,6 +33,22 @@ export default function OtherSettings() {
             <HtmlImportTags />
             <ShareSettings />
         </>
+    );
+}
+
+function NewNoteSettings() {
+    const [ opensInNewTab, setOpensInNewTab ] = useTriliumOptionBool("openCreatedNotesInNewTab");
+
+    return (
+        <Card heading={t("new_note_settings.title")}>
+            <OptionCardSection
+                name="open-created-notes-in-new-tab"
+                label={t("new_note_settings.open_in_new_tab")}
+                description={t("new_note_settings.open_in_new_tab_description")}
+            >
+                <FormToggle currentValue={opensInNewTab} onChange={setOpensInNewTab} />
+            </OptionCardSection>
+        </Card>
     );
 }
 
