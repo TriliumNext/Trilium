@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca";
 import froca from "./froca";
 import noteAttributeCache from "./note_attribute_cache.js";
+import options from "./options.js";
 import server from "./server.js";
 import ws from "./ws.js";
 
@@ -124,6 +125,37 @@ describe("createNote", () => {
         expect(popupSetNote).toHaveBeenCalledWith(`root/${NOTE_ID}`, { keepActiveDialog: true });
         expect(activeSetNote).not.toHaveBeenCalled();
         expect(triggerEvent).toHaveBeenCalledWith("focusAndSelectTitle", { isNewNote: true, ntxId: "ntx-popup" });
+    });
+
+    describe("with new notes in a tab of their own", () => {
+        const newTab = { ntxId: "ntx-2" };
+        const openTabWithNoteWithHoisting = vi.fn(async () => newTab);
+
+        beforeEach(() => {
+            options.load({ openCreatedNotesInNewTab: "true" } as never);
+            openTabWithNoteWithHoisting.mockClear();
+        });
+
+        afterEach(() => options.load({} as never));
+
+        it.each([
+            { shows: "a note", isEmpty: false, isTab: true, opensTab: true },
+            { shows: "nothing", isEmpty: true, isTab: true, opensTab: false },
+            { shows: "a note in a popup", isEmpty: false, isTab: false, opensTab: false }
+        ])("opens a new tab: $opensTab, from a context that shows $shows", async ({ isEmpty, isTab, opensTab }) => {
+            const setNote = vi.fn();
+            const noteContext = { ntxId: "ntx-1", setNote, isEmpty: () => isEmpty };
+            Object.assign(tabManager, {
+                openTabWithNoteWithHoisting, getNoteContexts: () => (isTab ? [ noteContext ] : [])
+            });
+
+            await noteCreateService.createNote("root", { noteContext: noteContext as never });
+
+            expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(opensTab ? 1 : 0);
+            expect(setNote).toHaveBeenCalledTimes(opensTab ? 0 : 1);
+            expect(triggerEvent).toHaveBeenLastCalledWith(
+                "focusAndSelectTitle", { isNewNote: true, ntxId: opensTab ? "ntx-2" : "ntx-1" });
+        });
     });
 
     it("focuses content when focus=content", async () => {
@@ -500,7 +532,7 @@ describe("duplicateSubtree", () => {
         await noteCreateService.duplicateSubtree(NOTE_ID, "root");
 
         expect(server.post).toHaveBeenCalledWith(`notes/${NOTE_ID}/duplicate/root`, { withChildren: true });
-        expect(setNote).toHaveBeenCalledWith(`root/${NOTE_ID}`);
+        expect(setNote).toHaveBeenCalledWith(`root/${NOTE_ID}`, {});
         expect(showMessage).toHaveBeenCalledWith(expect.stringContaining("note_create.duplicated"));
     });
 
