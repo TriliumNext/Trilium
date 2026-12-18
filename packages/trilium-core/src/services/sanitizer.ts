@@ -114,7 +114,9 @@ export function sanitizeHtml(dirtyHtml: string) {
             // The editor's page break.
             div: {
                 "page-break-after": [ /^\s*always\s*$/ ],
-                "page-break-before": [ /^\s*always\s*$/ ]
+                "page-break-before": [ /^\s*always\s*$/ ],
+                // The column widths of a resized multicolumn layout.
+                "grid-template-columns": [ /^\s*\d{2,3}fr(\s+\d{2,3}fr){1,3}\s*$/ ]
             },
             // The width of a resized aside.
             aside: {

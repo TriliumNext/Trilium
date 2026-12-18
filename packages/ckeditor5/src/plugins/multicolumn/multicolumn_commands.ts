@@ -5,7 +5,7 @@ import {
     type SiblingTarget
 } from "../containers/container_content.js";
 import {
-    COLUMN_RATIOS, ELEMENTS, getColumnCount, getDefaultRatios, MAX_COLUMNS, MIN_COLUMNS,
+    ELEMENTS, getColumnCount, getDefaultRatios, isValidRatios, MAX_COLUMNS, MIN_COLUMNS,
     RATIOS_ATTRIBUTE
 } from "./constants.js";
 
@@ -24,7 +24,7 @@ export class InsertMulticolumnLayoutCommand extends Command {
     public override execute(
         { value = getDefaultRatios(MIN_COLUMNS) }: { value?: string } = {}
     ): void {
-        if (!COLUMN_RATIOS.includes(value)) {
+        if (!isValidRatios(value)) {
             return;
         }
 
@@ -63,7 +63,7 @@ export class ColumnLayoutCommand extends Command {
 
     public override execute({ value }: { value: string }): void {
         const layout = getSelectedLayout(this.editor);
-        if (!layout || !COLUMN_RATIOS.includes(value)) {
+        if (!layout || !isValidRatios(value)) {
             return;
         }
 
@@ -157,7 +157,7 @@ export class MoveLayoutColumnCommand extends Command {
             const weights = String(layout.getAttribute(RATIOS_ATTRIBUTE)).split("-");
             weights.splice(to, 0, ...weights.splice(from, 1));
             const ratios = weights.join("-");
-            if (COLUMN_RATIOS.includes(ratios)) {
+            if (isValidRatios(ratios)) {
                 writer.setAttribute(RATIOS_ATTRIBUTE, ratios, layout);
             }
         });
