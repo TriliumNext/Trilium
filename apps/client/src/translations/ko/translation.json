@@ -1221,7 +1221,9 @@
     "time_picker": {
       "hour": "시",
       "minute": "분",
-      "period": "오전 또는 오후"
+      "period": "오전 또는 오후",
+      "clear": "시간 지우기",
+      "not_set": "설정 안 함"
     }
   },
   "close_pane_button": {
