@@ -29,7 +29,7 @@ afterEach(() => {
 });
 
 function renderFooter(usage: StoredMessage["usage"]) {
-    host = document.body.appendChild(document.createElement("div"));
+    host ??= document.body.appendChild(document.createElement("div"));
     const target = host;
     const message: StoredMessage = { id: "m1", role: "assistant", content: "hello", createdAt: "2026-01-01T00:00:00.000Z", usage };
     act(() => render(<ChatMessage message={message} />, target));
