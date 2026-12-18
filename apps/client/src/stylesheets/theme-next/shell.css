@@ -394,6 +394,9 @@ body .calendar-dropdown-widget .calendar-time {
     --picker-column-selected-color: var(--calendar-day-selected-color);
     --picker-column-selected-background: var(--calendar-day-selected-background);
     --picker-column-border-radius: 6px;
+}
+
+body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
     font-size: 108%;
 }
 

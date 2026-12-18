@@ -237,7 +237,7 @@ export default function Calendar(args: CalendarArgs) {
         else focusTimeColumns(timePartRef.current);
     });
     const withTimeRef = useRef<HTMLDivElement>(null);
-    useZoomToTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart);
+    useFitTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart);
     const stepUnit = view === "days" ? "month" : "year";
     const canStep = (direction: 1 | -1) =>
         view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
@@ -670,26 +670,27 @@ function usePartFocus(
 }
 
 /**
- * Zooms the date part in `rowRef`, the calendar beside its time columns, to the height of the
- * columns. The zoom scales everything in it, so it keeps its proportions. It zooms again when
- * either part changes size, as when a font loads or the theme changes.
+ * Fits the time columns in `rowRef` to the height of the calendar beside them through their font
+ * size: the sizes of a column are in `em`, so all of it scales. It fits them again when the
+ * calendar changes size, as when a font loads or the theme changes.
  */
-function useZoomToTimeColumns(rowRef: RefObject<HTMLElement | null>, isBeside: boolean) {
+function useFitTimeColumns(rowRef: RefObject<HTMLElement | null>, isBeside: boolean) {
     useLayoutEffect(() => {
         const datePart = rowRef.current?.querySelector<HTMLElement>(".calendar-date-part");
         const time = rowRef.current?.querySelector<HTMLElement>(".calendar-time");
         if (!datePart || !time) return;
 
-        const zoom = () => {
-            datePart.style.zoom = "";
+        const fit = () => {
             const height = datePart.getBoundingClientRect().height;
             const timeHeight = time.getBoundingClientRect().height;
-            if (height && timeHeight) datePart.style.zoom = String(timeHeight / height);
+            if (!height || !timeHeight) return;
+            const fontSize = parseFloat(getComputedStyle(time).fontSize);
+            time.style.fontSize = `${fontSize * height / timeHeight}px`;
         };
-        zoom();
-        const observer = new ResizeObserver(zoom);
+        fit();
+        // The calendar alone, as each fit changes the size of the columns.
+        const observer = new ResizeObserver(fit);
         observer.observe(datePart);
-        observer.observe(time);
         return () => observer.disconnect();
     }, [ isBeside ]);
 }
