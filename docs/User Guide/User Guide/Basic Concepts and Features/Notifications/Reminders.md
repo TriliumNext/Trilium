@@ -37,13 +37,15 @@ To change a reminder, press its <span class="tn-icon bx bx-edit"></span> button,
 
 The form of a reminder has these fields:
 
-*   _Start_: the date and the time when the reminder starts. Without a time, the reminder lasts whole days.
+*   _Start date_: the date and the time when the reminder starts. Without a time, the reminder lasts whole days.
 *   _Repeats_: how the reminder repeats, with the same fields as for a calendar event. A new reminder supports only the rules that these fields can set.
-*   _Notify_: when the notification about the start comes. It can be _Off_.
-*   _End_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
-*   _Notify_, under _End_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
+*   _Notify at start_: when the notification about the start comes. It can be _Off_.
+*   _End date_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
+*   _Notify at end_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
 *   The description, which becomes the text of the notification. The description is optional.
 *   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+
+On desktop, the _Start date_ and _End date_ fields are side by side. The calendar under them changes the date and the time of the selected field. While _Start date_ is selected, _Repeats_ and _Notify at start_ are shown under the calendar. While _End date_ is selected, _Notify at end_ is shown instead.
 
 _Create_ saves a new reminder, _Save_ saves the changes to an existing one, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
 

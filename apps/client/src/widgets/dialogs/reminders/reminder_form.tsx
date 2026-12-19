@@ -2,8 +2,11 @@ import "./reminder_form.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
+import clsx from "clsx";
+import { useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
+import { isMobile } from "../../../services/utils";
 import { splitDateValue } from "../../../utils/date_text";
 import { RecurrenceDropdown } from "../../collections/calendar/RecurrenceEditor";
 import { getEdgeHint } from "../../collections/calendar/ReminderEditor";
@@ -15,7 +18,7 @@ import {
 } from "../../collections/reminder_model";
 import Admonition from "../../react/Admonition";
 import { Card, ExpandableCardSection, OptionCardSection } from "../../react/Card";
-import DateInput from "../../react/DateInput";
+import DateInput, { type DateInputProps } from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
 import FormToggle from "../../react/FormToggle";
 import {
@@ -23,6 +26,7 @@ import {
     useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
+import ReminderDates from "./reminder_dates";
 import {
     type DraftFault,
     fitDraftEnd,
@@ -45,87 +49,99 @@ interface ReminderFormProps {
 }
 
 /**
- * The fields of a reminder: a card with its start, its rule and the notification about the start,
- * a card with its end and the notification about the end, then the description, in no card, and
- * last the priority and the two flags under _More options_, in a card of their own. For a
- * longhand, a notice first explains that a new date moves the event.
+ * The fields of a reminder. On mobile, one card has the start, its rule and its notification, and
+ * another card has the end and its notification. On desktop, the start and the end are fields side
+ * by side above a calendar, and the card of the active field is under them. The description
+ * follows, in no card, and then the priority and the two flags under _More options_. For a
+ * longhand, a notice first says that a new date moves the event.
  */
 export default function ReminderForm({
     item, draft, fault, onChange, onFieldCheck
 }: ReminderFormProps) {
+    // The field that the calendar of the desktop layout edits.
+    const [ activeEdge, setActiveEdge ] = useState<ReminderEdge>("start");
     const change = (changes: Partial<ReminderFormDraft>) =>
         onChange(fitDraftEnd({ ...draft, ...changes }, item));
     const endLeadLimit = getEndLeadLimit(toEventDates(draft));
     const isWithEnd = endLeadLimit !== null;
-    const start = getDraftStart(draft);
-    const end = getDraftEnd(draft);
+    const fields = getDateFields(draft, change, onFieldCheck);
+    const isMobileLayout = isMobile();
+
+    const repeats = (
+        <OptionCardSection
+            label={t("calendar.recurrence.repeats")}
+            error={fault === "unsupported-rule"
+                ? t("reminder_dialog.unsupported_rule")
+                : undefined}
+        >
+            <RecurrenceDropdown
+                value={draft.recurrence}
+                onChange={(recurrence) => change({ recurrence })}
+            />
+        </OptionCardSection>
+    );
+    const startNotice = (
+        <NoticeField
+            edge="start"
+            draft={draft.start}
+            reminder={item?.edges?.start ?? null}
+            limit={getLeadTimeLimit("start", endLeadLimit)}
+            hint={getNoticeHint(item, "start", draft.start, isWithEnd)}
+            onChange={(start) => change({ start })}
+        />
+    );
+    const endNotice = (
+        <NoticeField
+            edge="end"
+            // Without an end, the end notifies nothing.
+            draft={isWithEnd ? draft.end : { ...draft.end, isOn: false }}
+            reminder={item?.edges?.end ?? null}
+            limit={getLeadTimeLimit("end", endLeadLimit)}
+            isDisabled={!isWithEnd}
+            hint={getNoticeHint(item, "end", draft.end, isWithEnd)}
+            onChange={(end) => change({ end })}
+        />
+    );
 
     return (
-        <div className="reminder-form">
+        <div className={clsx("reminder-form", !isMobileLayout && "reminder-form-desktop")}>
             {item?.isLonghand && (
                 <Admonition type="note">{t("reminder_dialog.longhand_notice")}</Admonition>
             )}
-            <Card>
-                <OptionCardSection name="reminder-form-start" label={t("reminder_dialog.start")}>
-                    <DateInput
-                        value={start}
-                        hasTime
-                        isTimeRequired={false}
-                        isRequired
-                        startDate={draft.startDate}
-                        endDate={splitDateValue(end).date}
-                        onChange={(value) => value && change(moveDraftStart(draft, value))}
-                        onCheck={({ isValid }) => onFieldCheck("start", isValid)}
+            {isMobileLayout ? (
+                <>
+                    <Card>
+                        <OptionCardSection
+                            name="reminder-form-start"
+                            label={t("calendar.dates.start_date")}
+                        >
+                            <DateInput {...fields.start} />
+                        </OptionCardSection>
+                        {repeats}
+                        {startNotice}
+                    </Card>
+                    <Card>
+                        <OptionCardSection
+                            name="reminder-form-end"
+                            label={t("calendar.dates.end_date")}
+                        >
+                            <DateInput {...fields.end} />
+                        </OptionCardSection>
+                        {endNotice}
+                    </Card>
+                </>
+            ) : (
+                <>
+                    <ReminderDates
+                        fields={fields}
+                        activeEdge={activeEdge}
+                        onActivate={setActiveEdge}
                     />
-                </OptionCardSection>
-                <OptionCardSection
-                    label={t("calendar.recurrence.repeats")}
-                    error={fault === "unsupported-rule"
-                        ? t("reminder_dialog.unsupported_rule")
-                        : undefined}
-                >
-                    <RecurrenceDropdown
-                        value={draft.recurrence}
-                        onChange={(recurrence) => change({ recurrence })}
-                    />
-                </OptionCardSection>
-                <NoticeField
-                    edge="start"
-                    draft={draft.start}
-                    reminder={item?.edges?.start ?? null}
-                    limit={getLeadTimeLimit("start", endLeadLimit)}
-                    hint={getNoticeHint(item, "start", draft.start, isWithEnd)}
-                    onChange={(start) => change({ start })}
-                />
-            </Card>
-            <Card>
-                <OptionCardSection name="reminder-form-end" label={t("reminder_dialog.end")}>
-                    <DateInput
-                        value={end}
-                        // A reminder without a start time lasts whole days.
-                        hasTime={!!draft.startTime}
-                        isTimeRequired={false}
-                        mode="rangeEnd"
-                        startDate={draft.startDate}
-                        minDate={start}
-                        onChange={(value) => {
-                            const { date, time } = splitDateValue(value);
-                            change({ endDate: date ?? "", endTime: time ?? "" });
-                        }}
-                        onCheck={({ isValid }) => onFieldCheck("end", isValid)}
-                    />
-                </OptionCardSection>
-                <NoticeField
-                    edge="end"
-                    // Without an end, the end notifies nothing.
-                    draft={isWithEnd ? draft.end : { ...draft.end, isOn: false }}
-                    reminder={item?.edges?.end ?? null}
-                    limit={getLeadTimeLimit("end", endLeadLimit)}
-                    isDisabled={!isWithEnd}
-                    hint={getNoticeHint(item, "end", draft.end, isWithEnd)}
-                    onChange={(end) => change({ end })}
-                />
-            </Card>
+                    {activeEdge === "start"
+                        ? <Card key="start">{repeats}{startNotice}</Card>
+                        : <Card key="end">{endNotice}</Card>}
+                </>
+            )}
             <div className="reminder-form-description">
                 <FormTextArea
                     rows={2}
@@ -175,6 +191,42 @@ export default function ReminderForm({
     );
 }
 
+/** The props of the date fields of the start and the end, the same in both layouts. */
+function getDateFields(
+    draft: ReminderFormDraft,
+    change: (changes: Partial<ReminderFormDraft>) => void,
+    onFieldCheck: (edge: ReminderEdge, isValid: boolean) => void
+): Record<ReminderEdge, DateInputProps> {
+    const start = getDraftStart(draft);
+    const end = getDraftEnd(draft);
+    return {
+        start: {
+            value: start,
+            hasTime: true,
+            isTimeRequired: false,
+            isRequired: true,
+            startDate: draft.startDate,
+            endDate: splitDateValue(end).date,
+            onChange: (value) => value && change(moveDraftStart(draft, value)),
+            onCheck: ({ isValid }) => onFieldCheck("start", isValid)
+        },
+        end: {
+            value: end,
+            // A reminder without a start time lasts whole days.
+            hasTime: !!draft.startTime,
+            isTimeRequired: false,
+            mode: "rangeEnd",
+            startDate: draft.startDate,
+            minDate: start,
+            onChange: (value) => {
+                const { date, time } = splitDateValue(value);
+                change({ endDate: date ?? "", endTime: time ?? "" });
+            },
+            onCheck: ({ isValid }) => onFieldCheck("end", isValid)
+        }
+    };
+}
+
 interface NoticeFieldProps {
     edge: ReminderEdge;
     draft: EdgeDraft;
@@ -189,9 +241,9 @@ interface NoticeFieldProps {
 }
 
 /**
- * The _Notify_ row of the start or the end: _Off_, a preset or a custom time, with the number and
- * the unit of a custom time in a row nested under it. A locked custom time shows its number and
- * unit disabled.
+ * The _Notify at start_ or _Notify at end_ row: _Off_, a preset or a custom time, with the number
+ * and the unit of a custom time in a row nested under it. A locked custom time shows its number
+ * and unit disabled.
  */
 function NoticeField({
     edge, draft, reminder, limit, isDisabled, hint, onChange
@@ -203,7 +255,9 @@ function NoticeField({
 
     return (
         <OptionCardSection
-            label={t("reminder_dialog.notify")}
+            label={edge === "start"
+                ? t("reminder_dialog.notify")
+                : t("reminder_dialog.notify_at_end")}
             title={hint}
             subSectionsVisible={draft.isOn && isCustom && lock !== "several"}
             subSections={

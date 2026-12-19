@@ -6426,7 +6426,7 @@
     "create": "Create",
     "save": "Save",
     "description": "Reminder description (optional)",
-    "notify": "Notify",
+    "notify": "Notify at start",
     "more_options": "More options",
     "next": "Next: {{time}}",
     "expired": "Expired",
@@ -6441,8 +6441,7 @@
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
     "too_long": "This reminder is too long. Shorten its description.",
     "date_range": "{{start}} → {{end}}",
-    "start": "Start",
-    "end": "End"
+    "notify_at_end": "Notify at end"
   },
   "time_input": {
     "open_picker": "Open time picker",
