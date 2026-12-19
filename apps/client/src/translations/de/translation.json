@@ -180,15 +180,20 @@
     "choose_export_type": "Bitte wählen Sie zuerst den Exporttyp aus",
     "export_finished_successfully": "Der Export wurde erfolgreich abgeschlossen.",
     "format_pdf": "PDF – für Ausdrucke oder Teilen.",
-    "format_html_name": "HTML",
-    "format_markdown_name": "Markdown",
+    "format_html_name": "Text als HTML",
+    "format_markdown_name": "Text als Markdown",
     "format_opml_name": "OPML",
     "format_share_name": "Statische Webseite",
     "preparing_export": "Export wird vorbereitet …",
     "export_in_progress_with_total": "{{progressCount}} von {{totalCount}} Notizen exportiert",
     "format_docx_name": "Word Dokument",
     "subtree_html_tooltip": "Textnotizen werden als HTML mit ihrer gesamten Formatierung gespeichert. Code, Bilder und andere Dateien behalten ihr ursprüngliches Format.",
-    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver."
+    "share_tooltip": "Eine Website, die wie eine geteilte Notiz aussieht, bereit zum Hochladen auf jeden beliebigen Webserver.",
+    "format_pdf_name": "PDF…",
+    "export_as_pdf": "Als PDF exportieren…",
+    "format_original_name": "Originalformat",
+    "format_xlsx_name": "Excel",
+    "docx_tooltip": "Wird in Word, Google Docs und LibreOffice geöffnet; behält Farben Tabellen, Listen und Bilder. Diagramme und eingebettete Notizen werden ausgelassen."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
