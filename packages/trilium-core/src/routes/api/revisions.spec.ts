@@ -1,5 +1,5 @@
-import type {
-    NoteBlocksResponse, SaveDraftRequest, SaveDraftResponse
+import {
+    HANDWRITING_DRAWING_TITLE, type NoteBlocksResponse, type SaveDraftRequest, type SaveDraftResponse
 } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -540,6 +540,37 @@ describe("Revisions API (core)", () => {
             expect(restoredId).not.toBe(attachmentId);
             const blob = await api.get<{ content: string }>(`/api/notes/${noteId}/blob`);
             expect(blob.body.content).toBe(link(restoredId));
+        });
+
+        it("points a handwriting drawing at the copies of its files in the revision and after a restore", async () => {
+            const { noteId } = await createTextNote(api, { title: "Has a drawing" });
+            const attach = async (title: string, mime: string, content: string) => {
+                await api.post(`/api/notes/${noteId}/attachments`, { body: { role: "image", mime, title, content } });
+                return getSql().getValue<string>("SELECT attachmentId FROM attachments "
+                    + "WHERE ownerId = ? AND title = ? AND isDeleted = 0", [ noteId, title ]);
+            };
+            const photoId = await attach("photo.png", "image/png", "png-bytes");
+            const svg = (id: string) => `<svg><image href="api/attachments/${id}/image/photo.png"/></svg>`;
+            const drawingId = await attach(HANDWRITING_DRAWING_TITLE, "image/svg+xml", svg(photoId));
+            await api.put(`/api/notes/${noteId}/data`, {
+                body: { content: `<img src="api/attachments/${drawingId}/image/${HANDWRITING_DRAWING_TITLE}">` }
+            });
+            const contentOf = (ownerId: string, title: string) => decodeUtf8(unwrapStringOrBuffer(getSql().getValue(
+                "SELECT blobs.content FROM attachments JOIN blobs USING (blobId) "
+                + "WHERE ownerId = ? AND title = ? AND attachments.isDeleted = 0", [ ownerId, title ])));
+            const idOf = (ownerId: string, title: string) => getSql().getValue<string>(
+                "SELECT attachmentId FROM attachments WHERE ownerId = ? AND title = ? AND isDeleted = 0",
+                [ ownerId, title ]);
+
+            const snapshot = await api.post<{ revisionId: string }>(`/api/notes/${noteId}/revision`, { body: {} });
+            const revisionId = snapshot.body.revisionId;
+            expect(contentOf(revisionId, HANDWRITING_DRAWING_TITLE)).toBe(svg(idOf(revisionId, "photo.png")));
+
+            await api.put(`/api/notes/${noteId}/data`, { body: { content: "<p>changed</p>" } });
+            expect((await api.post(`/api/revisions/${revisionId}/restore`)).status).toBe(204);
+            const restoredPhotoId = idOf(noteId, "photo.png");
+            expect(restoredPhotoId).not.toBe(photoId);
+            expect(contentOf(noteId, HANDWRITING_DRAWING_TITLE)).toBe(svg(restoredPhotoId));
         });
 
         it("restores a binary revision together with its attachments", async () => {

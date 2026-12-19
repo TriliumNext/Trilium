@@ -1411,6 +1411,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
      */
     private copyAttachments(ownerId: string, edits: SavedAttachmentRow[]) {
         const attachmentIds = new Map<string, string>();
+        const copies: BAttachment[] = [];
         const usedEdits = new Set<SavedAttachmentRow>();
         for (const noteAttachment of this.getPortableAttachments()) {
             const edit = edits.find((row) => row.attachmentId
@@ -1426,6 +1427,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
             }
             // Both are saved, so both have an ID.
             attachmentIds.set(noteAttachment.attachmentId as string, copy.attachmentId as string);
+            copies.push(copy);
         }
 
         // An attachment of a draft that the note does not have: a new one, or one deleted since.
@@ -1438,8 +1440,10 @@ class BNote extends AbstractBeccaEntity<BNote> {
                 if (edit.attachmentId) {
                     attachmentIds.set(edit.attachmentId, copy.attachmentId as string);
                 }
+                copies.push(copy);
             }
         }
+        noteService.remapHandwritingFiles(copies, attachmentIds);
         return attachmentIds;
     }
 
