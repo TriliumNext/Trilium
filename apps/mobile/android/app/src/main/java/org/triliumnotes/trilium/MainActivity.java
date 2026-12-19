@@ -2,11 +2,13 @@ package org.triliumnotes.trilium;
 
 import android.content.res.Configuration;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.webkit.WebView;
 
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.graphics.Insets;
@@ -14,8 +16,14 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
+import androidx.webkit.ScriptHandler;
+import androidx.webkit.WebSettingsCompat;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
 
 import com.getcapacitor.BridgeActivity;
+
+import java.util.Collections;
 
 import org.triliumnotes.trilium.boox.BooxInkPlugin;
 import org.triliumnotes.trilium.boox.OnyxDevice;
@@ -34,10 +42,17 @@ public class MainActivity extends BridgeActivity {
         getBridge().setWebViewClient(new TriliumWebViewClient(getBridge(), requestBridge));
         // Binary write channel for downloads and backups (see TriliumFileSink).
         TriliumFileSink.install(getBridge());
+        keepWebViewColors();
         enableEdgeToEdge();
         forwardInsetsToWebView();
         applySystemBarsAppearance();
         handleBackInPage();
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        passSystemColorScheme();
     }
 
     /** On a Boox tablet, the page-turn buttons turn pages instead of changing the volume. */
@@ -50,6 +65,49 @@ public class MainActivity extends BridgeActivity {
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         applySystemBarsAppearance();
+        passSystemColorScheme();
+        passSystemColorScheme();
+    }
+
+    /**
+     * Leaves the colors of the page to Trilium, which has dark themes of its own and picks one from
+     * `prefers-color-scheme`, which the WebView takes from the app's day/night theme. Without this,
+     * the system can darken the light page by inverting it, so the page draws in light colors
+     * that show dark: a handwriting drawing then exports with the ink of a light theme.
+     */
+    private void keepWebViewColors() {
+        WebView webView = getBridge().getWebView();
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            webView.setForceDarkAllowed(false);
+        }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+            WebSettingsCompat.setAlgorithmicDarkeningAllowed(webView.getSettings(), false);
+        }
+    }
+
+    /**
+     * Tells the page whether the system is dark, which `services/theme.ts` follows for an auto
+     * theme: the WebView can report `prefers-color-scheme: light` in a dark system. Before the
+     * page's scripts run, for the loads after this one, and to the page that is loaded.
+     */
+    private void passSystemColorScheme() {
+        String scheme = isNightMode() ? "dark" : "light";
+        WebView webView = getBridge().getWebView();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            if (colorSchemeScript != null) colorSchemeScript.remove();
+            colorSchemeScript = WebViewCompat.addDocumentStartJavaScript(webView,
+                    "window.__triliumSystemColorScheme = '" + scheme + "';", Collections.singleton("*"));
+        }
+        webView.evaluateJavascript("window.__triliumSetSystemColorScheme"
+                + " ? window.__triliumSetSystemColorScheme('" + scheme + "')"
+                + " : (window.__triliumSystemColorScheme = '" + scheme + "')", null);
+    }
+
+    private ScriptHandler colorSchemeScript;
+
+    private boolean isNightMode() {
+        return (getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
     }
 
     /**
@@ -136,8 +194,7 @@ public class MainActivity extends BridgeActivity {
         WindowInsetsControllerCompat controller =
                 WindowCompat.getInsetsController(window, window.getDecorView());
 
-        boolean isNightMode = (getResources().getConfiguration().uiMode
-                & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        boolean isNightMode = isNightMode();
 
         controller.setAppearanceLightStatusBars(!isNightMode);
         controller.setAppearanceLightNavigationBars(!isNightMode);

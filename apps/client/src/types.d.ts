@@ -69,6 +69,14 @@ declare global {
          */
         __triliumHandleBack?: () => boolean;
 
+        /** The color scheme of the system, which the Android app sets before the page's scripts run. */
+        __triliumSystemColorScheme?: "light" | "dark";
+        /**
+         * Called by the Android app's `MainActivity` when the system switches between light and dark;
+         * `undefined` goes back to `prefers-color-scheme`.
+         */
+        __triliumSetSystemColorScheme?: (scheme: "light" | "dark" | undefined) => void;
+
         electronApi?: ElectronApi;
         /** Present only in the standalone build, where the stack runs in this browser. */
         standaloneApi?: StandaloneApi;

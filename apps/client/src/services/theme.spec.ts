@@ -157,11 +157,11 @@ describe("getConfiguredThemeStylesheets", () => {
             { href: `${STYLESHEETS_PATH}/theme-dark.css` }
         ]);
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "auto")).toEqual([
-            { href: `${STYLESHEETS_PATH}/theme-dark.css`, media: "(prefers-color-scheme: dark)" }
+            { href: `${STYLESHEETS_PATH}/theme-dark.css`, media: "(prefers-color-scheme: dark)", isSystemDark: true }
         ]);
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "next")).toEqual([
             { href: `${STYLESHEETS_PATH}/theme-next-light.css` },
-            { href: `${STYLESHEETS_PATH}/theme-next-dark.css`, media: "(prefers-color-scheme: dark)" }
+            { href: `${STYLESHEETS_PATH}/theme-next-dark.css`, media: "(prefers-color-scheme: dark)", isSystemDark: true }
         ]);
         expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "next-light")).toEqual([
             { href: `${STYLESHEETS_PATH}/theme-next-light.css` }
@@ -173,6 +173,21 @@ describe("getConfiguredThemeStylesheets", () => {
             { href: `${STYLESHEETS_PATH}/theme-next-light.css` },
             { href: `${STYLESHEETS_PATH}/theme-eink.css` }
         ]);
+    });
+
+    it("follows the color scheme that the Android app passes on, over the media query", () => {
+        const link = createStylesheetLink(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "next")[1], { theme: true });
+        document.head.append(link);
+        try {
+            window.__triliumSetSystemColorScheme?.("dark");
+            expect(link.media).toBe("all");
+            expect(getConfiguredThemeStylesheets(STYLESHEETS_PATH, "auto")[0].media).toBe("all");
+            window.__triliumSetSystemColorScheme?.("light");
+            expect(link.media).toBe("not all");
+        } finally {
+            window.__triliumSetSystemColorScheme?.(undefined);
+            link.remove();
+        }
     });
 
     it("uses the custom CSS URL for non-built-in themes, but never for the light baseline", () => {

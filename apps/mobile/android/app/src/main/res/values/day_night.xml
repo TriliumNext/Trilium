@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Whether the app's themes are light, which the WebView passes to the page as `prefers-color-scheme`. -->
+    <bool name="is_light_theme">true</bool>
+</resources>
