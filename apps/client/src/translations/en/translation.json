@@ -3124,6 +3124,13 @@
     "print_report_collection_details_button": "See details",
     "print_report_collection_details_ignored_notes": "Ignored notes"
   },
+  "note_tags": {
+    "add": "Add tag",
+    "placeholder": "Tag or group/tag",
+    "remove": "Remove the tag {{tag}}",
+    "search_tag": "Notes tagged {{tag}}",
+    "search_group": "Notes with a tag in {{group}}"
+  },
   "note_title": {
     "placeholder": "type note's title here...",
     "created_on": "Created on <Value />",

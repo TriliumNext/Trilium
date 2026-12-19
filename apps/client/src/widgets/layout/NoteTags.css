@@ -1,0 +1,77 @@
+.note-tags {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: .85rem;
+
+    .note-tag-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 4px;
+        padding: 2px;
+        border-radius: 14px;
+
+        &:has(> .note-tag-group-name) {
+            border: 1px solid var(--main-border-color);
+            padding-inline-start: 4px;
+        }
+    }
+
+    .note-tag-group-name {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 6px;
+        border: 0;
+        border-radius: 10px;
+        background: transparent;
+        color: var(--muted-text-color);
+        font-weight: 600;
+        cursor: pointer;
+
+        &:hover {
+            color: var(--main-text-color);
+            background: var(--hover-item-background-color);
+        }
+    }
+
+    .note-tag {
+        --badge-radius: 12px;
+
+        > span[role="button"] {
+            display: flex;
+            align-items: center;
+            gap: 2px;
+            cursor: pointer;
+
+            > .bx {
+                opacity: .6;
+            }
+        }
+    }
+
+    .note-tag-add {
+        --icon-button-size: 24px;
+        opacity: .5;
+    }
+
+    &.empty .note-tag-add {
+        opacity: 0;
+        transition: opacity 150ms ease;
+    }
+
+    .note-tag-input {
+        width: 16ch;
+        padding: 1px 8px;
+        border-radius: 12px;
+        font-size: inherit;
+    }
+}
+
+.inline-title:hover .note-tags.empty .note-tag-add,
+.note-tags.empty .note-tag-add:focus-visible {
+    opacity: .5;
+}

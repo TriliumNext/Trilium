@@ -19,6 +19,7 @@ import { useNoteContext } from "../react/hooks/note_context";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import { joinElements } from "../react/react_utils";
 import { useNoteMetadata } from "./note_metadata";
+import NoteTags from "./NoteTags";
 
 export default function InlineTitle() {
     const { note, parentComponent, viewScope } = useNoteContext();
@@ -74,6 +75,7 @@ export default function InlineTitle() {
                 <div class="note-title-caption">
                     <NoteTitleWidget placement="inline" />
                     <NoteTitleDetails />
+                    <NoteTags />
                 </div>
             </div>
         </div>
