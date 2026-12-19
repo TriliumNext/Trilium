@@ -1,7 +1,6 @@
 import type { UserTheme } from "@triliumnext/commons";
 
-import { readCssVar } from "../utils/css-var.js";
-import { isDarkColor } from "../utils/dark_color.js";
+import { isDarkColor, readCssVar } from "../utils/css-var.js";
 
 export function getThemeStyle(): "auto" | "light" | "dark" {
     const configuredTheme = window.glob?.theme;

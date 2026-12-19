@@ -1,8 +1,4 @@
-/*
- * The shapes of the Notion theme, which looks like the Notion theme of SiYuan ("Savor"): flat panes,
- * hairlines instead of shadows, small corners, and an accent of coral beside the blue. Loaded over
- * a Next theme. `theme-notion-light.css` and `theme-notion-dark.css` set the `--notion-*` colors.
- */
+/* Loaded over a Next theme. `theme-notion-light.css` and `theme-notion-dark.css` set the `--notion-*` colors. */
 :root {
     --allow-background-effects: false;
 
@@ -141,7 +137,6 @@
     --admonition-warning-accent-color: #f3a92f;
 }
 
-/* A hairline between the panes, which have no shadow to set them apart. */
 body.desktop #left-pane {
     border-inline-end: 1px solid var(--notion-border);
 }
@@ -155,13 +150,12 @@ body.desktop #left-pane {
     letter-spacing: -.01em;
 }
 
-/* Inline code is red on grey. `style.css` gives all code the text color with `!important`. */
+/* `style.css` gives all code the text color with `!important`. */
 :root .ck-content code:not(pre code) {
     border-radius: 3px;
     color: var(--notion-code) !important;
 }
 
-/* A quote is a bar beside the text. */
 .ck-content blockquote {
     padding: .2em 1em;
     border: 0 !important;
@@ -175,7 +169,6 @@ body.desktop #left-pane {
     }
 }
 
-/* A callout is a tinted box without an outline. */
 .ck-content .admonition {
     border-color: transparent;
     border-radius: 4px;
