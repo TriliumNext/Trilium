@@ -6,11 +6,12 @@ import appContext from "../../../components/app_context";
 import type FNote from "../../../entities/fnote";
 import {
     buildLocationTree,
-    CONTENT_CATEGORIES,
     type ContentCategory,
+    type ContentPageId,
     type ContentSortOrder,
     findCategoryNotes,
     getDisplayedBranchId,
+    getPageCategories,
     isCategoryEnabled,
     type LocationNode,
     resolveProperties,
@@ -32,8 +33,10 @@ import { useTriliumEvent } from "../../react/hooks/events";
 import { useTriliumOption } from "../../react/hooks/options";
 import NoItems from "../../react/NoItems";
 import SegmentedChoice from "../../react/SegmentedChoice";
+import TabStrip from "../../react/TabStrip";
 import type { TypeWidgetProps } from "../type_widget";
 import OptionsPageHeader from "./components/OptionsPageHeader";
+import { type ExtensionFilter, ExtensionList, InstallExtensionButton } from "./extensions";
 
 const NOOP = () => {};
 
@@ -266,12 +269,54 @@ const LIST_OPTIONS: ListViewOptions = {
     pageSize: 50
 };
 
-export default function ActiveContent({ note }: TypeWidgetProps) {
+/** The Content Manager page itself: the installed plugins and themes, and the button to install more. */
+export default function ContentManager() {
+    const [ tab, setTab ] = useState<"plugins" | "themes">("plugins");
+
+    return (
+        <>
+            <OptionsPageHeader actions={<InstallExtensionButton />} below={
+                <TabStrip
+                    className="content-manager-tabs"
+                    tabs={[
+                        { id: "plugins", title: t("extensions.tab_plugins"), icon: "bx bx-extension" },
+                        { id: "themes", title: t("extensions.tab_themes"), icon: "bx bx-palette" }
+                    ]}
+                    activeTabId={tab}
+                    onSelect={setTab}
+                    labelled withIcons
+                />
+            } />
+            <ExtensionList
+                key={tab}
+                filter={tab}
+                emptyText={tab === "plugins" ? t("extensions.no_plugins") : t("extensions.no_themes")}
+            />
+        </>
+    );
+}
+
+/** The extensions that each page lists above its notes. Templates come from no extension. */
+const PAGE_EXTENSIONS: Record<ContentPageId, ExtensionFilter | undefined> = {
+    templates: undefined,
+    themes: "themes",
+    frontend: "frontend",
+    backend: "backend"
+};
+
+export const TemplatesPage = (props: TypeWidgetProps) => <ContentPage {...props} page="templates" />;
+export const CustomThemesPage = (props: TypeWidgetProps) => <ContentPage {...props} page="themes" />;
+export const FrontendScriptsPage = (props: TypeWidgetProps) => <ContentPage {...props} page="frontend" />;
+export const BackendScriptsPage = (props: TypeWidgetProps) => <ContentPage {...props} page="backend" />;
+
+function ContentPage({ note, page }: TypeWidgetProps & { page: ContentPageId }) {
     const [ sortOrder, setSortOrder ] = useTriliumOption("contentManagerSortOrder");
     const [ viewMode, setViewMode ] = useTriliumOption("contentManagerViewMode");
     const [ typedFilter, setTypedFilter ] = useState("");
     const [ appliedFilter, setAppliedFilter ] = useState("");
-    const categories = useCategoryNotes(sortOrder as ContentSortOrder, appliedFilter);
+    const pageCategories = useMemo(() => getPageCategories(page), [ page ]);
+    const categories = useCategoryNotes(pageCategories, sortOrder as ContentSortOrder, appliedFilter);
+    const extensionFilter = PAGE_EXTENSIONS[page];
 
     const filterRef = useRef<HTMLInputElement>(null);
 
@@ -298,7 +343,7 @@ export default function ActiveContent({ note }: TypeWidgetProps) {
         <>
             {/* In the header's own row rather than the page body, so the controls stay put as the
                 list scrolls beneath them. */}
-            <OptionsPageHeader below={
+            <OptionsPageHeader actions={extensionFilter && <InstallExtensionButton />} below={
                 <div className="active-content-toolbar">
                     <div className="input-group active-content-filter">
                         <FormTextBox
@@ -332,6 +377,9 @@ export default function ActiveContent({ note }: TypeWidgetProps) {
             } />
 
             <div className="active-content-list">
+                {extensionFilter && !appliedFilter && (
+                    <ExtensionList filter={extensionFilter} heading={t("extensions.installed_heading")} />
+                )}
                 <ContentList
                     pageNote={note}
                     categories={categories}
@@ -569,7 +617,7 @@ interface CategoryNotes {
  * each category's definition self-contained and the counts stay far too small for the difference to
  * be noticeable.
  */
-function useCategoryNotes(sortOrder: ContentSortOrder, titleFilter: string) {
+function useCategoryNotes(pageCategories: ContentCategory[], sortOrder: ContentSortOrder, titleFilter: string) {
     // `null` until the first search resolves, so the page can tell "still loading" apart from
     // "genuinely nothing to show" instead of flashing the empty state on every open.
     const [ categories, setCategories ] = useState<CategoryNotes[] | null>(null);
@@ -577,7 +625,7 @@ function useCategoryNotes(sortOrder: ContentSortOrder, titleFilter: string) {
 
     const refresh = useCallback(async () => {
         const requestId = ++latestRequest.current;
-        const refreshed = await Promise.all(CONTENT_CATEGORIES.map(async (category) => ({
+        const refreshed = await Promise.all(pageCategories.map(async (category) => ({
             category,
             notes: await findCategoryNotes(category, sortOrder, titleFilter)
         })));
@@ -587,7 +635,7 @@ function useCategoryNotes(sortOrder: ContentSortOrder, titleFilter: string) {
         if (requestId === latestRequest.current) {
             setCategories(refreshed);
         }
-    }, [ sortOrder, titleFilter ]);
+    }, [ pageCategories, sortOrder, titleFilter ]);
 
     useEffect(() => { void refresh(); }, [ refresh ]);
 

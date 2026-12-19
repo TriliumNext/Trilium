@@ -1,0 +1,110 @@
+.extension-list {
+    margin-bottom: 1.5em;
+
+    .tn-card-section.extension-item {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.9em;
+    }
+
+    .extension-list-reload {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1em;
+    }
+}
+
+.extension-item-icon {
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    object-fit: contain;
+}
+
+span.extension-item-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.6em;
+    color: var(--muted-text-color);
+    background: var(--accented-background-color);
+}
+
+.extension-item-body {
+    flex-grow: 1;
+    min-width: 0;
+}
+
+.extension-item-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.5em;
+}
+
+.extension-item-name {
+    font-weight: 600;
+}
+
+.extension-item-author,
+.extension-item-version,
+.extension-item-meta {
+    font-size: 0.85em;
+    color: var(--muted-text-color);
+}
+
+.extension-item-description {
+    margin-top: 0.2em;
+}
+
+.extension-item-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.2em;
+    margin-top: 0.4em;
+
+    .bx {
+        margin-inline-end: 0.3em;
+        vertical-align: -0.1em;
+    }
+}
+
+.extension-item-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    flex-shrink: 0;
+}
+
+.extension-item-in-use {
+    font-size: 0.85em;
+    color: var(--muted-text-color);
+}
+
+/* The item menu is portaled to <body>; raised above the settings dialog like the Content Manager's. */
+.extension-item-menu .dropdown-menu,
+.install-extension-button .dropdown-menu {
+    z-index: 32767;
+}
+
+.install-extension-file {
+    display: none;
+}
+
+.modal.extension-settings-modal {
+    .extension-setting + .extension-setting {
+        margin-top: 1em;
+    }
+
+    .extension-setting-label {
+        font-weight: 600;
+    }
+
+    .extension-setting-description {
+        font-size: 0.85em;
+        color: var(--muted-text-color);
+        margin-bottom: 0.35em;
+    }
+}

@@ -4,6 +4,7 @@ import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
 import attributeService from "../../services/attributes.js";
+import { getExtensionNotesWithLabel } from "../../services/extensions.js";
 import { getLog } from "../../services/log.js";
 import { getPlatform } from "../../services/platform.js";
 import scriptService, { type Bundle, describeScriptFailure } from "../../services/script.js";
@@ -69,7 +70,7 @@ function run(req: Request<{ noteId: string }>) {
 }
 
 function getBundlesWithLabel(label: string, value?: string) {
-    const notes = attributeService.getNotesWithLabel(label, value);
+    const notes = [ ...attributeService.getNotesWithLabel(label, value), ...getExtensionNotesWithLabel(label, value) ];
 
     const bundles: Bundle[] = [];
 

@@ -170,6 +170,13 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                 icon: "bx-extension"
             },
             {
+                // The plugins and themes installed from the Content Manager, out of the note tree.
+                id: "_extensions",
+                title: t("hidden-subtree.extensions-title"),
+                type: "book",
+                icon: "bx-package"
+            },
+            {
                 // place for user scripts hidden stuff (scripts should not create notes directly under hidden root)
                 id: "_userHidden",
                 title: t("hidden-subtree.user-hidden-title"),
@@ -345,7 +352,16 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsHandwriting", title: t("hidden-subtree.handwriting-title"), type: "contentWidget", icon: "bx-pen" },
                     { id: "_optionsImages", title: "Images", type: "contentWidget", enforceDeleted: true },
                     { id: "_optionsMedia", title: t("hidden-subtree.images-title"), type: "contentWidget", icon: "bx-image" },
-                    { id: "_optionsContentManager", title: t("hidden-subtree.content-manager-title"), type: "contentWidget", icon: "bx-package" },
+                    {
+                        id: "_optionsContentManager", title: t("hidden-subtree.content-manager-title"),
+                        type: "contentWidget", icon: "bx-package",
+                        children: [
+                            { id: "_optionsContentTemplates", title: t("hidden-subtree.content-templates-title"), type: "contentWidget", icon: "bx-copy-alt" },
+                            { id: "_optionsContentThemes", title: t("hidden-subtree.content-themes-title"), type: "contentWidget", icon: "bx-palette" },
+                            { id: "_optionsContentFrontend", title: t("hidden-subtree.content-frontend-title"), type: "contentWidget", icon: "bx-window-alt" },
+                            { id: "_optionsContentBackend", title: t("hidden-subtree.content-backend-title"), type: "contentWidget", icon: "bx-server" }
+                        ]
+                    },
                     { id: "_optionsSpellcheck", title: t("hidden-subtree.spellcheck-title"), type: "contentWidget", icon: "bx-check-double", attributes: [{ type: "label", name: "electronOnly" }] },
                     { id: "_optionsTranscription", title: t("hidden-subtree.transcription-title"), type: "contentWidget", icon: "bx-microphone", attributes: [{ type: "label", name: "electronOnly" }, { type: "label", name: "beta" }] },
                     

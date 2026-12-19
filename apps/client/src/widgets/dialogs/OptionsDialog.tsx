@@ -182,8 +182,9 @@ function ActivePageTitle() {
     return <>{note?.title}</>;
 }
 
-/** The settings page that has pages of its own, listed under it. */
-const PARENT_PAGE = "_optionsSlashCommands";
+/** The settings pages that have pages of their own, listed under them. */
+const SLASH_COMMANDS_PAGE = "_optionsSlashCommands";
+const CONTENT_MANAGER_PAGE = "_optionsContentManager";
 
 /**
  * The children of `_options` to list in the settings modal, each followed by the pages under it, filtered to
@@ -193,9 +194,12 @@ const PARENT_PAGE = "_optionsSlashCommands";
  */
 export function useOptionPages() {
     const pages = useChildNotes("_options");
-    const subPages = useChildNotes(PARENT_PAGE);
+    const subPages = {
+        [SLASH_COMMANDS_PAGE]: useChildNotes(SLASH_COMMANDS_PAGE),
+        [CONTENT_MANAGER_PAGE]: useChildNotes(CONTENT_MANAGER_PAGE)
+    } as Record<string, FNote[]>;
     return pages
-        .flatMap((page) => (page.noteId === PARENT_PAGE ? [ page, ...subPages ] : [ page ]))
+        .flatMap((page) => [ page, ...(subPages[page.noteId] ?? []) ])
         .filter(isOptionPageVisibleOnPlatform);
 }
 

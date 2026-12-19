@@ -183,6 +183,8 @@ export interface Api {
 
     addTextToActiveContextEditor(text: string): void;
 
+    getExtensionSettings(): Promise<Record<string, string | number | boolean>>;
+
     getActiveContextNote(): FNote;
 
     getActiveContext(): NoteContext;
@@ -450,6 +452,8 @@ function FrontendScriptApi(
     this.createNoteLink = linkService.createLink;
 
     this.addTextToActiveContextEditor = (text) => appContext.triggerCommand("addTextToActiveEditor", { text });
+
+    this.getExtensionSettings = () => server.get(`extensions/settings-of-script/${startNote.noteId}`);
 
     this.getActiveContextNote = (): FNote => {
         const note = appContext.tabManager.getActiveContextNote();

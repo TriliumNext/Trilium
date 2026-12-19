@@ -9,6 +9,7 @@ import { generateTaskStateCss } from "./task_states";
 import optionService from "./options";
 import { getCurrentLocale } from "./i18n";
 import attributes from "./attributes";
+import { getExtensionNotesWithLabel } from "./extensions";
 import BNote from "../becca/entities/bnote";
 import { getPlatform } from "./platform";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
@@ -151,7 +152,7 @@ export function isNextBasedTheme(theme: string) {
 }
 
 function getAppCssNoteIds() {
-    return attributes.getNotesWithLabel("appCss").map((note) => note.noteId);
+    return [ ...attributes.getNotesWithLabel("appCss"), ...getExtensionNotesWithLabel("appCss") ].map((note) => note.noteId);
 }
 
 function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | null) {

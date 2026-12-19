@@ -40,6 +40,7 @@ import { getBackup } from "./backup.js";
 import cloningService from "./cloning.js";
 import config from "./config.js";
 import dateNoteService from "./date_notes.js";
+import { getExtensionSettingsOfScript } from "./extensions.js";
 import {
     createScriptSecretsApi, type ScriptSecretRun, type ScriptSecretsApi, type SecretBinding,
     type SecretRequest, type SecretResponse
@@ -230,6 +231,8 @@ export interface Api {
     sql: any;
 
     getAppInfo(): typeof appInfo;
+
+    getExtensionSettings(): Record<string, string | number | boolean>;
 
     createOrUpdateLauncher(opts: {
         /** id of the launcher, only alphanumeric at least 6 characters long */
@@ -487,6 +490,7 @@ function BackendScriptApi(
     this.unescapeHtml = unescapeHtml;
     this.sql = sql;
     this.getAppInfo = () => appInfo;
+    this.getExtensionSettings = () => (this.startNote ? getExtensionSettingsOfScript(this.startNote.noteId) : {});
 
     this.createOrUpdateLauncher = (opts) => {
         if (!opts.id) {

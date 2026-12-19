@@ -1624,6 +1624,12 @@ export interface FrontendApi {
      */
     addTextToActiveContextEditor(text: string): void;
     /**
+     * The settings of the extension that this script belongs to, as its settings in the Content
+     * Manager hold them, with the defaults of its `extension.json` for those never changed. A script
+     * that is not part of an extension gets an empty object.
+     */
+    getExtensionSettings(): Promise<Record<string, string | number | boolean>>;
+    /**
      * @returns active note (loaded into center pane)
      */
     getActiveContextNote(): ScriptFNote;
@@ -3706,6 +3712,12 @@ export interface BackendApi {
     sql: ScriptSql;
     /** Application info (version, build date, etc.). */
     getAppInfo(): ScriptAppInfo;
+    /**
+     * The settings of the extension that this script belongs to, as its settings in the Content
+     * Manager hold them, with the defaults of its `extension.json` for those never changed. A script
+     * that is not part of an extension gets an empty object.
+     */
+    getExtensionSettings(): Record<string, string | number | boolean>;
 
     /**
      * Creates a new launcher to the launchbar. If the launcher (id) already exists, it will be updated.

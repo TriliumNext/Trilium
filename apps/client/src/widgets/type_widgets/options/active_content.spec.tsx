@@ -23,7 +23,7 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
  * shown for a given answer.
  */
 vi.mock("../../../services/active_content", () => ({
-    CONTENT_CATEGORIES: [
+    getPageCategories: () => [
         { id: "templates", titleKey: "content_manager.category_templates", filter: "#template" },
         { id: "scripts", titleKey: "content_manager.category_scripts", filter: "#run" }
     ],
@@ -99,7 +99,10 @@ vi.mock("../../react/hooks/options", async (importOriginal) => ({
     ]
 }));
 
-import ActiveContent from "./active_content";
+// The Templates page lists no extensions, so the extension list and its install button stay out.
+vi.mock("./extensions", () => ({ ExtensionList: () => null, InstallExtensionButton: () => null }));
+
+import { TemplatesPage as ActiveContent } from "./active_content";
 
 /** Only the fields the page itself reads; the rest of a type widget's props are the host's business. */
 const PAGE_PROPS = { note: { noteId: "_optionsContentManager" } } as unknown as ComponentProps<typeof ActiveContent>;

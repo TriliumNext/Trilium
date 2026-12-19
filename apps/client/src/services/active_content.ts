@@ -227,6 +227,21 @@ export const CONTENT_CATEGORIES: ContentCategory[] = [
     }
 ];
 
+/** A page of the Content Manager and the categories it lists. */
+export type ContentPageId = "templates" | "themes" | "frontend" | "backend";
+
+export const CONTENT_PAGES: Record<ContentPageId, string[]> = {
+    templates: [ "templates", "snippets" ],
+    themes: [ "themes", "iconPacks", "customCss" ],
+    frontend: [ "frontendScripts", "widgets", "launcherWidgets", "renderNotes", "sharing" ],
+    backend: [ "backendScripts", "eventHandlers", "endpoints", "notificationChannels" ]
+};
+
+/** The categories of a page of the Content Manager, in the order of {@link CONTENT_CATEGORIES}. */
+export function getPageCategories(page: ContentPageId) {
+    return CONTENT_CATEGORIES.filter(({ id }) => CONTENT_PAGES[page].includes(id));
+}
+
 /** Runs one category's query and returns the user-made notes it matches, already sorted. */
 export async function findCategoryNotes(category: ContentCategory, sortOrder: ContentSortOrder, titleFilter = "") {
     const notes = await search.searchForNotes(buildCategoryQuery(category.filter, sortOrder, titleFilter));
