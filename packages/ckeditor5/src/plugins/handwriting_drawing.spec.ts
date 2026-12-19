@@ -35,7 +35,7 @@ describe("HandwritingDrawing", () => {
         expect(getData()).toBe("<paragraph>a</paragraph><paragraph></paragraph><paragraph>b</paragraph>");
     });
 
-    it("keeps the place in a line of text, though the selection moves while the drawing is open", async () => {
+    it("puts the drawing as a block by its line of text, though the selection moves while it is open", async () => {
         setModelData(editor.model, "<paragraph>ab[]cd</paragraph><paragraph>e</paragraph>");
         edit.mockImplementationOnce(async () => {
             editor.model.change((writer) => {
@@ -48,7 +48,7 @@ describe("HandwritingDrawing", () => {
         await editor.execute("insertHandwriting");
 
         expect(getData()).toBe(
-            `<paragraph>ab<imageInline src="${NEW}"></imageInline>cd</paragraph><paragraph>e</paragraph>`);
+            `<imageBlock src="${NEW}"></imageBlock><paragraph>abcd</paragraph><paragraph>e</paragraph>`);
     });
 
     it.each([ null, undefined ])("inserts nothing for a drawing that answers %s", async (answer) => {

@@ -124,7 +124,7 @@ export class InsertHandwritingCommand extends Command {
                     if (position.root.rootName !== "$graveyard") {
                         writer.setSelection(position.toPosition());
                     }
-                    editor.plugins.get(ImageUtils).insertImage({ src });
+                    editor.plugins.get(ImageUtils).insertImage({ src }, null, "imageBlock");
                 });
             }
             editor.editing.view.focus();
