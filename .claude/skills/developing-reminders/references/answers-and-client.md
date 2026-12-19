@@ -9,7 +9,7 @@ the body, name the source and map the outcome. Types in commons `reminders/api.t
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCardPrompt()`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate`, the current `start` as `YYYY-MM-DD [HH:mm]` and the `end` as the shorthand writes it after its arrow (`formatReminderEnd()`), each left out without one; the defaults for an ID without a card that the view shows |
+| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCardPrompt()`: `snooze` (the reminder's own delay, else `10m`), `asksForReschedule`, `isEntryDate`, the current `start` as `YYYY-MM-DD [HH:mm]` and the `end` as the shorthand writes it after its arrow (`formatReminderEnd()`), each left out without one; the defaults for an ID without a card that the view shows |
 | `POST /api/reminders/snooze` | `{ id, raisedAt, duration }` | 204 |
 | `POST /api/reminders/dismiss` | `{ id, raisedAt, start?, end? }`, `end` only with `start` | 204 |
 | `POST /api/reminders/summary` | | 204, always, also where no service runs |
@@ -187,8 +187,8 @@ too, so that they count as the commit counts:
   user's press keeps the order of answers: its later `at` wins.
 - **Snooze** (`snoozeCard()`): the state `snoozed`, with `answered` the card's `raisedAt`, `at`
   now, and `until` from `getSnoozeEnd()` in the reminder zone (UTC while the zone is not known,
-  where nothing is raised anyway). Without `duration`: the reminder's `snooze`, else the option,
-  else 10 minutes. The value is parsed back before it is written.
+  where nothing is raised anyway). Without `duration`: the reminder's `snooze`, else 10 minutes.
+  The value is parsed back before it is written.
 - **Dismiss** (`dismissCard()`): the state `dismissed`. With `start`: `no-reschedule` unless
   `asksForReschedule()` holds, a plain Dismiss for the reminder's own dates, `date-passed`, then
   the plan, and the move in the transaction of the state and the entry. An `end`
@@ -337,7 +337,7 @@ too, so that they count as the commit counts:
   the items of `getSnoozeChoices()`: 5, 10, 15 and 30 minutes, 1, 2 and 4 hours, _Tomorrow_ and
   _Next week_, each keyed by the duration that `POST` snooze sends (`1d` and `7d` end at the same time
   of day, since `getSnoozeEnd()` adds days on the wall clock), then _Custom_. A preset sends no
-  `GET`, so neither the reminder's `snooze` nor the option counts for it. _Custom_ is the snooze
+  `GET`, so the reminder's `snooze` does not count for it. _Custom_ is the snooze
   dialog (`snooze_dialog.tsx`, `showSnoozeReminderDialog`, `SnoozeDialogOptions`): `GET` the
   prompt info, then the dialog, which starts from the offered delay and reports a duration or
   `null`; then `POST` snooze. The dialog holds a number and a unit (`PickedDuration` of
@@ -435,8 +435,7 @@ too, so that they count as the commit counts:
   `CustomDuration`.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
-  time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help
-  button to the _Reminders_ page.
+  time, checked as `HH:mm`; a help button to the _Reminders_ page.
 - **The summary**: after the first load of the store and after the reload of each reconnect, the
   client posts `reminders/summary`; the backend counts the waiting cards that are not `low`
   (`findUnannounced()` of `summary.ts`), offers the summary to its own core channels, and sends

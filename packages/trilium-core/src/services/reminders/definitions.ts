@@ -291,8 +291,9 @@ export function readDefinitionSettings(): DefinitionSettings {
 }
 
 /** An option as stored, or an empty text where this database has none. */
-export function readStoredOption(name: "reminderTimeZone" | "reminderAllDayTime"
-    | "reminderDefaultSnooze" | "formattingLocale" | "locale") {
+export function readStoredOption(
+    name: "reminderTimeZone" | "reminderAllDayTime" | "formattingLocale" | "locale"
+) {
     return optionService.getOptionOrNull(name) ?? "";
 }
 

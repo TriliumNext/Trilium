@@ -15,7 +15,7 @@ export type ReminderEdge = "start" | "end";
 
 /** `GET /api/reminders/notification/:id`: what the prompts of a card need. */
 export interface ReminderPromptInfo {
-    /** The delay that the Snooze prompt offers: the reminder's own, else the option's. */
+    /** The delay that _Custom_ of the Snooze picker starts from: the reminder's own, else 10m. */
     snooze: string;
     /** Whether Dismiss asks for a new date: the reminder asks for one and does not repeat. */
     asksForReschedule: boolean;
@@ -77,7 +77,7 @@ export interface ReminderCardInfo {
     until?: string;
     /** Whether this instance holds the card from alerts and channel sends. */
     isHeld: boolean;
-    /** The duration of a Snooze without one: the reminder's own, else the option's. */
+    /** The duration of a Snooze without one: the reminder's own, else 10 minutes. */
     snooze: string;
     /** Whether a Dismiss takes a new date. */
     asksForReschedule: boolean;

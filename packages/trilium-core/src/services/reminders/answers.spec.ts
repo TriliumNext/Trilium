@@ -37,7 +37,6 @@ import {
     applyPlannedWrites,
     clearProgramAnswers,
     dismissCard,
-    getDefaultSnooze,
     getSnoozeEnd,
     listPendingSnoozes,
     readCard,
@@ -94,8 +93,7 @@ beforeEach(() => {
         deleteReminderNotes();
         clearTables(TABLES);
         setOptions({ reminderTimeZone: ZONE, reminderAllDayTime: "09:00",
-            reminderDefaultSnooze: "10m", notificationDisabledCategories: "[]",
-            formattingLocale: "" });
+            notificationDisabledCategories: "[]", formattingLocale: "" });
     }));
     becca.notifications = {};
     becca.notificationMarks = {};
@@ -214,7 +212,7 @@ describe("Snooze", () => {
         expect(cardsOf(note)).toEqual([ card ]);
     });
 
-    it("lasts the reminder's own snooze without a duration, else the option's, else 10m", () => {
+    it("lasts the reminder's own snooze without a duration, else 10m", () => {
         const until = (outcome: { outcome: string; result?: { until?: string } }) =>
             outcome.result?.until;
         const own = createNote("2026-12-14 09:00 snooze=5m | Own");
@@ -222,20 +220,13 @@ describe("Snooze", () => {
         expect(until(answer(() => snoozeCard(refOf(ownCard), {}, program(NOW)))))
             .toBe(formatUtcDateTime(NOW + 5 * MINUTE));
 
-        getContext().init(() => setOptions({ reminderDefaultSnooze: "20m" }));
-        const option = createNote("2026-12-14 09:00 | Option");
-        const [ optionCard ] = raise(option);
-        expect(until(answer(() => snoozeCard(refOf(optionCard), {}, program(NOW)))))
-            .toBe(formatUtcDateTime(NOW + 20 * MINUTE));
-        // The option's, where this instance lacks the reminder.
-        const foreign = raiseForeignCard(createNote("off"), DUE);
-        expect(until(answer(() => snoozeCard(refOf(foreign), {}, program(NOW)))))
-            .toBe(formatUtcDateTime(NOW + 20 * MINUTE));
-
-        getContext().init(() => setOptions({ reminderDefaultSnooze: "soon" }));
         const fallback = createNote("2026-12-14 09:00 | Fallback");
         const [ fallbackCard ] = raise(fallback);
         expect(until(answer(() => snoozeCard(refOf(fallbackCard), {}, user(NOW)))))
+            .toBe(formatUtcDateTime(NOW + 10 * MINUTE));
+        // Also where this instance lacks the reminder.
+        const foreign = raiseForeignCard(createNote("off"), DUE);
+        expect(until(answer(() => snoozeCard(refOf(foreign), {}, program(NOW)))))
             .toBe(formatUtcDateTime(NOW + 10 * MINUTE));
     });
 
@@ -917,17 +908,10 @@ describe("readCard", () => {
         expect(readCard(raise(entry)[0].id, { nowMs: NOW }))
             .toMatchObject({ isEntryDate: true, start: "2026-12-14 08:30", snooze: "10m" });
 
-        getContext().init(() => setOptions({ reminderDefaultSnooze: "1h 30m" }));
         const foreign = readCard(raiseForeignCard(createNote("off"), DUE).id, { nowMs: NOW });
-        expect(foreign).toMatchObject({ snooze: "90m", asksForReschedule: false,
+        expect(foreign).toMatchObject({ snooze: "10m", asksForReschedule: false,
             isEntryDate: false });
         expect(foreign?.start).toBeUndefined();
-        expect(getDefaultSnooze()).toBe("90m");
-        getContext().init(() => setOptions({ reminderDefaultSnooze: "soon" }));
-        expect(getDefaultSnooze()).toBe("10m");
-        vi.spyOn(optionService, "getOptionOrNull").mockReturnValue(null);
-        expect(getDefaultSnooze()).toBe("10m");
-        vi.restoreAllMocks();
 
         expect(readCard(`${REMINDER_PRODUCER_NAME}:x`, { nowMs: NOW })).toBeNull();
         expect(readCard(UNKNOWN_ID, { nowMs: NOW })).toBeNull();

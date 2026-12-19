@@ -283,11 +283,6 @@ export function readCardPrompt(
     };
 }
 
-/** The duration of a Snooze without one where this instance lacks the reminder. */
-export function getDefaultSnooze() {
-    return formatReminderDuration(readSnooze(null));
-}
-
 /**
  * Snoozes a card: the state `snoozed`, until now plus the duration or, without one, plus the
  * reminder's own snooze, and the entry in the card's place.
@@ -1075,11 +1070,9 @@ function describePrompts(found: FoundReminder | null) {
     };
 }
 
-/** The duration of a Snooze without one: the reminder's own, else the option's, else 10 minutes. */
+/** The duration of a Snooze without one: the reminder's own, else 10 minutes. */
 function readSnooze(found: FoundReminder | null): ReminderDuration {
-    return found?.definition.snooze
-        ?? parseReminderDuration(readStoredOption("reminderDefaultSnooze"), "snooze")
-        ?? TEN_MINUTES;
+    return found?.definition.snooze ?? TEN_MINUTES;
 }
 
 /** The reminder zone; UTC while it is empty or not known, in which nothing is raised. */

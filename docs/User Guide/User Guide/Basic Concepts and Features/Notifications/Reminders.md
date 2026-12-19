@@ -72,7 +72,7 @@ Only the date is required. Every other part can be left out.
 | `notifyBeforeStart` | `notifyBeforeStart=1d` | Shows the notification about the start earlier, by the given duration. With `off`, the start has no notification. |
 | `notifyBeforeEnd` | `notifyBeforeEnd=on` | Adds a notification about the end of the event: at the end with `on`, or earlier, by the given duration. |
 | `priority` | `priority=high` | How much attention the notification asks for: `low`, `medium` or `high`. See _Priority_ below. |
-| `snooze` | `snooze=30m` | The duration that the _Snooze_ button suggests. Without it, the _Default snooze_ from the settings is suggested. |
+| `snooze` | `snooze=30m` | The duration that _Custom_ starts from, in the list that _Snooze_ opens. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule` | `askForReschedule` | Asks for a new date after you press _Dismiss_. See _Moving a reminder to a new date_ below. |
 | `RRULE:` | `RRULE:FREQ=WEEKLY` | Repeats the reminder. See _Repeating reminders_ below. |
 
@@ -271,7 +271,7 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 When a reminder is due, its notification shows the title of the note and the description of the reminder. To answer it, use one of its buttons:
 
-*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or the _Default snooze_ from the settings if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day.
+*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or from 10 minutes if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day.
 *   When you are done, press _Dismiss_.
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
@@ -422,7 +422,6 @@ To change the settings of reminders, go to <a class="reference-link" href="../UI
 
 *   _Time zone_: the time zone of the dates and times of all reminders. Trilium sets it automatically, from the time zone of the first device on which you open it. All your devices use this time zone, even when they are in another one. While no time zone is set, no reminder is shown.
 *   _All-day reminders_: the time at which a reminder without a time is shown. The default is 09:00.
-*   _Default snooze_: the duration that the _Snooze_ button suggests, when the reminder doesn't set its own. The default is 10 minutes.
 
 To disable all reminders, disable _Reminders_ in the _Notification categories_ card. When you enable it again, the reminders that came due meanwhile appear in the notification panel.
 

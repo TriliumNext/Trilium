@@ -99,11 +99,12 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   30 minutes, 1, 2 and 4 hours, _Tomorrow_ (`1d`) and _Next week_ (`7d`), then _Custom_, which
   opens the snooze dialog: a number of minutes (1 to 60), hours (to 23), days (to 31) or months
   (to 12). Months go to the route as the days to the same day of the month on the calendar of the
-  reminder zone, since durations have no month. For now the presets ignore the reminder's
-  `snooze` and the _Default snooze_. The picker is a dropdown with an arrow below the button of a
-  card in the notification panel on a desktop layout, and the dialog for a toast, a system
-  notification, the mobile layout, or a panel that closed before the picker opened. The button
-  has no dropdown arrow.
+  reminder zone, since durations have no month. The presets ignore the reminder's `snooze`: it
+  sets where _Custom_ starts, 10 minutes without it. The _Default snooze_ option was retired for
+  the picker. The picker is a dropdown with an arrow below the button of a card in the
+  notification panel on a desktop layout, and the dialog for a toast, a system notification, the
+  mobile layout, or a panel that closed before the picker opened. The button has no dropdown
+  arrow.
 - **Opening a card marks it read and answers nothing.** Only the buttons answer.
 - **Two snoozes of one card that both came back before a sync**: the later return stays.
 - **Holds.** Every card is held unless the running service vouches for it, from before the

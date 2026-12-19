@@ -28,7 +28,7 @@ The schedule and the walk are contracts too: see
 | Category | `reminder` |
 | Notice of a label that defines no reminder | ID `trilium:reminders:fault:` and `hashedBlobId(noteId)`; `raisedAt` is the date of the newest owned label at fault saved within the last ten minutes, so every instance raises one generation |
 | Notice at the cap | ID `trilium:reminders:more` (`CAP_NOTICE_ID`) |
-| Synced options | `reminderTimeZone` (empty), `reminderAllDayTime` (`09:00`), `reminderDefaultSnooze` (`10m`) |
+| Synced options | `reminderTimeZone` (empty), `reminderAllDayTime` (`09:00`) |
 | Device records | `reminderHeldSince`, `reminderPullHolds`, `reminderServerHolds`, `reminderPushHolds`, `reminderAnnounced` |
 | Event of a converged sync run | `SYNC_CONVERGED` in `events.ts` |
 | Completion request, field of a pull | `POST /api/sync/converged` with `{ instanceId, lastSyncedPush }`; `reminderHolds` |
