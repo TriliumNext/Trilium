@@ -18,6 +18,9 @@ export const VIEWPORT_WIDTH_PROPERTY = "--table-viewport-width";
 const OVERFLOWING_CLASS = "ck-table-overflowing";
 const OVERFLOWING_SELECTOR = `figure.table.${OVERFLOWING_CLASS}`;
 
+/** The passes of `updateContentOverflow()` in one render. */
+const MAX_CONTENT_OVERFLOW_PASSES = 5;
+
 /**
  * CKEditor's `TableScrollEditing`, which lets a table wider than the editable scroll sideways,
  * extended in two ways:
@@ -41,6 +44,12 @@ export default class TriliumTableScroll extends TableScrollEditing {
 
     /** The edge fades of the scrolling tables, by view `table`. */
     private readonly fades = new Map<ViewElement, TableFade>();
+
+    /** Whether `updateContentOverflow()` runs, so a render that its own changes cause queues a pass. */
+    private isUpdatingContentOverflow = false;
+
+    /** Whether a render during `updateContentOverflow()` asks for another pass. */
+    private needsContentOverflowCheck = false;
 
     private readonly onContentLoad = () => this.updateContentOverflow();
 
@@ -121,9 +130,31 @@ export default class TriliumTableScroll extends TableScrollEditing {
 
     /**
      * Lets each scrollable table whose saved width fits the editable scroll while its content is
-     * wider, and stop once the content fits again.
+     * wider, and stop once the content fits again. The renders that its changes cause check again
+     * in further passes, up to `MAX_CONTENT_OVERFLOW_PASSES`, so a measurement that keeps
+     * disagreeing with the upstream state cannot recurse until the stack overflows.
      */
     private updateContentOverflow() {
+        if (this.isUpdatingContentOverflow) {
+            this.needsContentOverflowCheck = true;
+            return;
+        }
+
+        this.isUpdatingContentOverflow = true;
+        try {
+            for (let pass = 0; pass < MAX_CONTENT_OVERFLOW_PASSES; pass++) {
+                this.needsContentOverflowCheck = false;
+                this.checkContentOverflow();
+                if (!this.needsContentOverflowCheck) {
+                    break;
+                }
+            }
+        } finally {
+            this.isUpdatingContentOverflow = false;
+        }
+    }
+
+    private checkContentOverflow() {
         const { editing } = this.editor;
         const changes: ContentOverflowChange[] = [];
         const tables = [...editing.model.document.getRoots()]
@@ -154,8 +185,8 @@ export default class TriliumTableScroll extends TableScrollEditing {
         }
 
         editing.view.change((writer) => {
-            for (const { viewFigure, isOverflowing } of changes) {
-                setContentOverflow(writer, viewFigure, isOverflowing);
+            for (const { table, viewFigure, isOverflowing } of changes) {
+                setContentOverflow(writer, viewFigure, isOverflowing, getIntrinsicWidth(table));
                 if (isOverflowing) {
                     this.contentOverflowing.add(viewFigure);
                 } else {
@@ -264,6 +295,11 @@ function getViewTable(view: EditingView, figure: HTMLElement) {
         return undefined;
     }
 
+    return findViewTable(viewFigure);
+}
+
+/** The view `table` inside the view figure of a table widget. */
+function findViewTable(viewFigure: ViewElement) {
     for (const child of viewFigure.getChildren()) {
         if (child.is("element", "table")) {
             return child;
@@ -274,25 +310,46 @@ function getViewTable(view: EditingView, figure: HTMLElement) {
 
 /**
  * Puts `viewFigure` into the scrolling state, or takes it out of it. In the scrolling state the
- * table keeps the width its content needs, and the figure has no width.
+ * table keeps the width its content needs, or `intrinsicWidth`, and the figure has no width.
  */
 function setContentOverflow(
     writer: ViewDowncastWriter,
     viewFigure: ViewElement,
-    isOverflowing: boolean
+    isOverflowing: boolean,
+    intrinsicWidth: string | null = null
 ) {
+    const viewTable = findViewTable(viewFigure);
+    /* v8 ignore next 3 -- defensive: the figure of a table widget always holds its table */
+    if (!viewTable) {
+        return;
+    }
+
     if (isOverflowing) {
         writer.addClass(OVERFLOWING_CLASS, viewFigure);
         writer.removeStyle("width", viewFigure);
+        if (intrinsicWidth) {
+            writer.setStyle("width", intrinsicWidth, viewTable);
+        }
     } else {
         writer.removeClass(OVERFLOWING_CLASS, viewFigure);
         writer.removeStyle("--ck-table-scroll-offset", viewFigure);
+        writer.removeStyle("width", viewTable);
     }
 }
 
 function getSavedWidth(table: ModelElement) {
     const width = table.getAttribute("tableWidth");
     return typeof width === "string" ? width : null;
+}
+
+/**
+ * The saved width of `table` when it depends on the table's content, such as the `max-content`
+ * of a table pasted from a GitHub-rendered page. `TableScrollEditing` measures a saved width on an
+ * empty element, where these widths are 0px, so it never lets such a table scroll.
+ */
+function getIntrinsicWidth(table: ModelElement) {
+    const width = getSavedWidth(table);
+    return width && /^(?:min-content|max-content|fit-content)\b/.test(width.trim()) ? width : null;
 }
 
 /** The left and right edges of the content box of `element`, in viewport coordinates. */
