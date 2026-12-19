@@ -1800,6 +1800,42 @@ describe("ink surface input", () => {
                 expect(moved.map(({ points }) => points[1])).toEqual([ 50, 200 ]);
                 expect(Math.min(...moved.map(({ bounds }) => bounds.minX))).toBeCloseTo(left.bounds.maxX);
             });
+
+            it("shows where the insert space tool would start space on both axes under a hovering pointer", () => {
+                drawStroke(1, 50, 300);
+                surface.tool = "insertSpace";
+                const cross = () => container.querySelector<HTMLElement>(".handwriting-space-cross");
+                const at = () => [ cross()?.style.getPropertyValue("--x"), cross()?.style.getPropertyValue("--y") ];
+
+                // A hovering mouse or pen shows the cross where it is, and a finger does not.
+                press("pointermove", "mouse", 4, 120, 200);
+                expect(cross()?.hidden).toBe(false);
+                expect(at()).toEqual([ "120px", "200px" ]);
+                press("pointermove", "pen", 5, 130, 210);
+                expect(at()).toEqual([ "130px", "210px" ]);
+                press("pointermove", "touch", 6, 140, 220);
+                expect(cross()?.hidden).toBe(true);
+
+                // A press keeps it where the press was until the drag picks its axis, and the band takes its place.
+                press("pointermove", "pen", 5, 120, 200);
+                press("pointerdown", "pen", 5, 120, 200);
+                press("pointermove", "pen", 5, 122, 202);
+                expect(cross()?.hidden).toBe(false);
+                expect(at()).toEqual([ "120px", "200px" ]);
+                press("pointermove", "pen", 5, 120, 260);
+                expect(cross()?.hidden).toBe(true);
+                press("pointerup", "pen", 5, 120, 260);
+
+                // Leaving the note or picking another tool hides it.
+                press("pointermove", "mouse", 4, 120, 200);
+                container.dispatchEvent(new PointerEvent("pointerleave", { pointerId: 4, pointerType: "mouse" }));
+                expect(cross()?.hidden).toBe(true);
+                press("pointermove", "mouse", 4, 120, 200);
+                surface.tool = "pen";
+                expect(cross()?.hidden).toBe(true);
+                press("pointermove", "mouse", 4, 120, 200);
+                expect(cross()?.hidden).toBe(true);
+            });
         });
 
         it("keeps a new image inside the page in view, and shows a page after the last image", () => {

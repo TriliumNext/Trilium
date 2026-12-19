@@ -242,6 +242,8 @@ export default class InkSurface {
     private eraserRing: HTMLElement;
     /** The band between where a drag of the insert space tool began and where it is now. */
     private spaceBand: HTMLElement;
+    /** The two lines where the insert space tool would start space, down from one and right from the other. */
+    private spaceCross: HTMLElement;
     private resizeObserver: ResizeObserver;
     private abort = new AbortController();
 
@@ -351,6 +353,11 @@ export default class InkSurface {
         x: number, y: number, clientX: number, clientY: number,
         axis?: "x" | "y", at: number, min: number, to: number, moving: boolean
     } | undefined;
+    /**
+     * Where the cross of the insert space tool is, in world units: under a hovering mouse or pen,
+     * or at a press until its drag picks an axis.
+     */
+    private spaceCrossAt: { x: number, y: number } | undefined;
     /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
     private lastImageTap: { image: InkImage, at: number } | undefined;
     private lastX = 0;
@@ -390,6 +397,10 @@ export default class InkSurface {
         this.spaceBand.className = "handwriting-space-band";
         this.spaceBand.hidden = true;
         container.append(this.spaceBand);
+        this.spaceCross = document.createElement("div");
+        this.spaceCross.className = "handwriting-space-cross";
+        this.spaceCross.hidden = true;
+        container.append(this.spaceCross);
         this.images = new ImageLayer({
             loadImage: async (url) => this.options.loadImage?.(url),
             redrawBounds: (bounds) => this.redrawBounds(bounds)
@@ -458,7 +469,10 @@ export default class InkSurface {
         container.addEventListener("pointermove", onPaper((e) => this.onPointerMove(e)), listener);
         container.addEventListener("pointerup", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointercancel", onPaper((e) => this.onPointerEnd(e)), listener);
-        container.addEventListener("pointerleave", () => this.setPenErasing(false), listener);
+        container.addEventListener("pointerleave", () => {
+            this.setPenErasing(false);
+            this.moveSpaceCross(undefined);
+        }, listener);
         container.addEventListener("wheel", onPaper((e) => this.wheel(e)), { ...listener, passive: false });
         // The barrel button of a pen also opens the context menu.
         container.addEventListener("contextmenu", (e) => e.preventDefault(), listener);
@@ -485,6 +499,7 @@ export default class InkSurface {
         this.boxHost.remove();
         this.eraserRing.remove();
         this.spaceBand.remove();
+        this.spaceCross.remove();
         this.crop?.layer.destroy();
         this.selection.destroy();
         this.pdf.destroy();
@@ -497,6 +512,7 @@ export default class InkSurface {
     /** Picks the tool. Only the select tool keeps a selection, and another tool keeps a crop being edited. */
     set tool(tool: SurfaceTool) {
         this.currentTool = tool;
+        if (tool !== "insertSpace") this.moveSpaceCross(undefined);
         if (tool !== "select") {
             this.finishCrop();
             this.selection.clear();
@@ -783,13 +799,14 @@ export default class InkSurface {
     }
 
     /**
-     * Places the box of the selection, the crop being edited and the band of the insert space
-     * tool in the current view.
+     * Places the box of the selection, the crop being edited and the band and the cross of the
+     * insert space tool in the current view.
      */
     private placeOverlays() {
         this.selection.updateBox();
         this.crop?.layer.place();
         this.placeSpaceBand();
+        this.moveSpaceCross(this.spaceCrossAt);
     }
 
     /** Selects every object of the note. */
@@ -1281,6 +1298,7 @@ export default class InkSurface {
         this.imagePress = undefined;
         this.selection.clear();
         this.spaceDrag = { x, y, clientX: e.clientX, clientY: e.clientY, at: 0, min: 0, to: 0, moving: false };
+        this.moveSpaceCross({ x, y });
         return "transform";
     }
 
@@ -1297,6 +1315,7 @@ export default class InkSurface {
             const dy = e.clientY - drag.clientY;
             if (Math.hypot(dx, dy) <= TAP_SLOP) return;
             drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+            this.moveSpaceCross(undefined);
             this.beginSpaceDrag(e, drag);
         }
         if (!drag.moving) return;
@@ -1344,6 +1363,7 @@ export default class InkSurface {
         if (!this.spaceDrag) return;
         this.spaceDrag = undefined;
         this.placeSpaceBand();
+        this.moveSpaceCross(undefined);
         this.selection.clear();
     }
 
@@ -1360,6 +1380,16 @@ export default class InkSurface {
         Object.assign(this.spaceBand.style, horizontal
             ? { left: start, width: size, top: "", height: "" }
             : { top: start, height: size, left: "", width: "" });
+    }
+
+    /** Shows the cross of the insert space tool at `at`, in world units, or hides it for `undefined`. */
+    private moveSpaceCross(at: { x: number, y: number } | undefined) {
+        this.spaceCrossAt = at;
+        this.spaceCross.hidden = !at;
+        if (!at) return;
+        const { zoom, x, y } = this.getView();
+        this.spaceCross.style.setProperty("--x", `${at.x * zoom + x}px`);
+        this.spaceCross.style.setProperty("--y", `${at.y * zoom + y}px`);
     }
 
     /**
@@ -1498,6 +1528,10 @@ export default class InkSurface {
             return;
         }
 
+        if (this.activePointerId === undefined) {
+            const hovers = this.insertsSpace() && e.pointerType !== "touch";
+            this.moveSpaceCross(hovers ? this.toWorld(e.clientX, e.clientY) : undefined);
+        }
         if (e.pointerId !== this.activePointerId) return;
 
         if (this.mode === "draw") {

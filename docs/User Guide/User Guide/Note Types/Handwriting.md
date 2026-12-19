@@ -114,6 +114,7 @@ A box with handles at its corners, a handle below it and a bar above it surround
 
 The <span class="tn-icon bx bx-expand-vertical"></span> _Insert space_ tool makes room between lines already written, or closes a gap, without selecting anything first.
 
+*   While a mouse or a pen hovers over the note, two dashed lines cross under it: space added downwards would start at the line across, and space added to the right at the line going down.
 *   To add space, pick the <span class="tn-icon bx bx-expand-vertical"></span> _Insert space_ tool and drag from where the space should begin. The first movement of the pen decides the direction: dragging down moves everything whose top lies below that point (ink, images, text boxes and boxes showing another note) down with the pen, and dragging right moves everything whose left side lies right of that point to the right. A band shows the space being added.
 *   To remove space, drag back instead: up after starting downwards, left after starting to the right. What moves follows the pen, but stops where it meets what lies before it, so writing never ends up on top of other writing.
 *   Ink that crosses the point where the drag begins, such as the tail of a letter, stays in place, and a drag only moves things along its direction.
