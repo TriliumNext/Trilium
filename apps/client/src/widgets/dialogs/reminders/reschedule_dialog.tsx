@@ -3,7 +3,7 @@ import type {
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import type { EventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { parseReminderDates } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
 import Button from "../../react/Button";
@@ -56,18 +56,23 @@ export default function RescheduleReminderDialog() {
     const [ fieldChecks, setFieldChecks ] =
         useState<Record<ReminderEdge, boolean>>({ start: true, end: true });
     const areFieldsValid = fieldChecks.start && fieldChecks.end;
+    /** The options of the reschedule that the dialog shows, which a request checks when it ends. */
+    const shownOptions = useRef<RescheduleDialogOptions | null>(null);
 
     useTriliumEvent("showRescheduleReminderDialog", (options) => {
         state?.options.onClosed();
         const offered = parseReminderDates(options.start, options.end ?? null);
         if (!offered) {
+            shownOptions.current = null;
             setState(null);
             setShown(false);
             options.onClosed();
             return;
         }
         closeOpenPopups();
+        shownOptions.current = options;
         setState({ options, offered, draft: createRescheduleDraft(offered) });
+        setIsBusy(false);
         setShown(true);
     });
 
@@ -81,13 +86,17 @@ export default function RescheduleReminderDialog() {
             setShown(false);
             return;
         }
+        const { options } = state;
         setIsBusy(true);
         try {
-            if (await state.options.onReschedule(dates)) {
+            const isDone = await options.onReschedule(dates);
+            if (isDone && shownOptions.current === options) {
                 setShown(false);
             }
         } finally {
-            setIsBusy(false);
+            if (shownOptions.current === options) {
+                setIsBusy(false);
+            }
         }
     }
 
@@ -98,6 +107,7 @@ export default function RescheduleReminderDialog() {
             title={t("reminders.reschedule_title")}
             show={shown}
             onHidden={() => {
+                shownOptions.current = null;
                 setShown(false);
                 state?.options.onClosed();
                 setState(null);

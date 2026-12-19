@@ -802,6 +802,30 @@ describe("RescheduleReminderDialog", () => {
             expect(unreadable.onClosed).toHaveBeenCalledOnce();
             expect(container.querySelector(".reminder-form")).toBeNull();
         });
+
+    it("leaves the next reschedule open and ready when the request of a closed one ends",
+        async () => {
+            const { container, offer } = renderReschedule();
+            let finish: (isDone: boolean) => void = () => {};
+            const onReschedule = vi.fn(() => new Promise<boolean>((resolve) => {
+                finish = resolve;
+            }));
+            await offer({ onReschedule });
+            await click(calendarDay(container, "2027-03-22"));
+            await click(buttonWithText(container, "reminder_dialog.reschedule"));
+            expect(onReschedule).toHaveBeenCalledOnce();
+            await hide(container);
+
+            await offer({ start: "2027-04-01 09:00" });
+            expect(buttonWithText(container, "reminder_dialog.reschedule")?.disabled).toBe(false);
+            await click(calendarDay(container, "2027-04-02"));
+            await act(async () => {
+                finish(true);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            expect(buttonWithText(container, "reminder_dialog.reschedule")?.disabled).toBe(false);
+            expect(textOf(dateField(container, START))).toBe("04/02/2027, 9:00 AM");
+        });
 });
 
 async function open(note: FNote) {

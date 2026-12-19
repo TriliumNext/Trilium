@@ -548,6 +548,23 @@ describe("DateInput, contract", () => {
         expect(field.onChange).not.toHaveBeenCalled();
     });
 
+    it("builds a pick on a commit of the same event, as a day pick that moves the time", () => {
+        // A calendar reports the day, then the time that it moved into the limits of that day.
+        const field = renderField({
+            value: "2026-12-19T09:00", hasTime: true, minDate: "2026-12-17T10:00"
+        });
+        let result: DateInputCommit | undefined;
+        act(() => {
+            field.handle.pickDate("2026-12-17");
+            field.handle.commit();
+            field.handle.pickTime("10:00");
+            result = field.handle.commit();
+        });
+        expect(result).toEqual({ isValid: true, value: "2026-12-17T10:00" });
+        expect(field.onChange.mock.calls).toEqual([ [ "2026-12-17T10:00" ] ]);
+        expect(field.text()).toBe("12/17/2026, 10:00 AM");
+    });
+
     it("clears the field, which commits as no date", () => {
         const field = renderField({ value: "2026-12-17" });
         act(() => field.handle.clear());
