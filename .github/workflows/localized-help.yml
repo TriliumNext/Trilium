@@ -1,0 +1,64 @@
+name: Localized help bundles
+
+on:
+  pull_request:
+    paths:
+      - 'docs/User Guide/**'
+      - 'apps/edit-docs/**'
+      - 'apps/server/internal.openapi.yaml'
+      - 'apps/server/src/assets/etapi.openapi.yaml'
+      - 'apps/server/src/assets/help/**'
+      - 'apps/server/src/assets/translations/**/server.json'
+      - 'packages/commons/**'
+      - 'packages/trilium-core/src/services/import/**'
+      - 'packages/trilium-core/src/services/export/**'
+      - 'apps/server/src/services/export/**'
+      - 'edit-docs-config.yaml'
+      - '.nvmrc'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'pnpm-workspace.yaml'
+      - 'patches/**'
+      - '.github/workflows/localized-help.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Regenerate and check localized help artifacts
+        run: |
+          pnpm edit-docs:sync-docs
+          changes="$(git status --porcelain --untracked-files=all -- \
+            ':(glob)apps/server/src/assets/help/help_meta.*.json' \
+            ':(glob)apps/server/src/assets/help/help_content.*.json' \
+            apps/server/src/assets/help/help_locales.json \
+            'docs/User Guide/ru')"
+          if [ -n "$changes" ]; then
+            printf '%s\n' "$changes"
+            echo 'Run pnpm edit-docs:sync-docs locally and commit the regenerated localized help artifacts.'
+            exit 1
+          fi

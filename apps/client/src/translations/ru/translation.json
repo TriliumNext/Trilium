@@ -5815,6 +5815,7 @@
     "choose_file": "Файлы Samsung Notes (.sdocx)",
     "import": "Импорт"
   },
+  "help_outdated_return": "Вернуться к переводу",
   "handwriting_settings": {
     "writing": "Написание",
     "pressure_sensitivity_description": "Насколько сильнее нажатие делает линию толще.\nНа примере показан переход от легкого нажатия к сильному.",

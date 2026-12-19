@@ -1,0 +1,22 @@
+# Кто сколько должен после поездки
+costs = {
+    "Авиабилеты": 640.00,
+    "Прокат машины": 310.50,
+    "Отель": 482.00,
+    "Музей": 54.00,
+    "Ужин": 96.40,
+}
+people = ["Ана", "Бен", "Ева"]
+
+
+def split(cost, n):
+    """Доля каждого участника."""
+    return round(cost / n, 2)
+
+
+total = sum(costs.values())
+count = len(people)
+share = split(total, count)
+
+for name in people:
+    print(f"{name}: {share}")

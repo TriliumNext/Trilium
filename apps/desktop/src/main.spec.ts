@@ -141,7 +141,6 @@ vi.mock("child_process", async (importOriginal) => ({
     spawn: (...a: unknown[]) => h.spawn(...a)
 }));
 
-vi.mock("fs", () => ({ default: { readFileSync: vi.fn(() => Buffer.from("zip")) } }));
 vi.mock("i18next", () => ({ t: (key: string) => key }));
 
 vi.mock("@triliumnext/core", async (importOriginal) => {
@@ -223,7 +222,10 @@ vi.mock("./services/os_keyring", () => ({
     osKeyProtector: h.osKeyProtector
 }));
 vi.mock("@triliumnext/server/src/services/port.js", () => ({ default: 37740 }));
-vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({ RESOURCE_DIR: "/res" }));
+vi.mock("@triliumnext/server/src/services/resource_dir.js", () => ({
+    RESOURCE_DIR: "/res",
+    readDemoArchive: vi.fn((_dir: string, locale?: string) => Buffer.from(locale ?? "en"))
+}));
 vi.mock("@triliumnext/server/src/services/config.js", () => ({
     default: { Security: {}, General: { readOnly: false } }
 }));
@@ -921,7 +923,7 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
             onTransactionCommit: () => Promise<void>;
             onTransactionRollback: () => Promise<void>;
         };
-        const getDemoArchive = config.getDemoArchive as () => Promise<Buffer>;
+        const getDemoArchive = config.getDemoArchive as (locale?: string) => Promise<Buffer>;
 
         await dbConfig.onTransactionCommit();
         expect(h.sendTransactionEntityChangesToAllClients).toHaveBeenCalled();
@@ -931,9 +933,9 @@ describe("initializeCore dbConfig callbacks + getDemoArchive", () => {
         expect(h.recoverFromRollback).toHaveBeenCalledOnce();
         expect(h.recoverFromRollback).toHaveBeenCalledWith();
 
-        // getDemoArchive reads the demo zip.
-        const archive = await getDemoArchive();
-        expect(archive).toBeInstanceOf(Buffer);
+        // The archive reader receives the language chosen in the setup wizard.
+        expect(await getDemoArchive()).toEqual(Buffer.from("en"));
+        expect(await getDemoArchive("ru")).toEqual(Buffer.from("ru"));
     });
 
     it("gives core the keyring of the desktop app, protected by the operating system", async () => {
