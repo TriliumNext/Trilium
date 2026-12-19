@@ -476,6 +476,53 @@ describe("QuickSearch", () => {
         });
         expect(menu()).not.toBeNull();
     });
+
+    it("keeps the menu open on ctrl/cmd+left, shift+left, middle, and right clicks, and closes on left and ctrl/cmd+right clicks", async () => {
+        vi.spyOn(server, "get").mockResolvedValue(response(2, []));
+        const platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
+        const { editor } = await mount();
+
+        typeQuery(editor, "hello");
+        pressEnter(editor);
+        const [ first ] = await waitForResults(2);
+
+        const dispatchClick = (target: HTMLElement, type: "click" | "auxclick", init: MouseEventInit) => {
+            act(() => {
+                target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+            });
+        };
+
+        dispatchClick(first, "click", { button: 0, ctrlKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "click", { button: 0, shiftKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 1 });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 2 });
+        expect(menu()).not.toBeNull();
+
+        platform.mockReturnValue("MacIntel");
+        dispatchClick(first, "click", { button: 0, metaKey: true });
+        expect(menu()).not.toBeNull();
+
+        dispatchClick(first, "auxclick", { button: 2, metaKey: true });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+
+        platform.mockReturnValue("Linux x86_64");
+        pressEnter(editor);
+        const [ reopenedFirst ] = await waitForResults(2);
+        dispatchClick(reopenedFirst, "auxclick", { button: 2, ctrlKey: true });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+
+        // Reopen and verify plain left-click closes the menu.
+        pressEnter(editor);
+        const [ plainFirst ] = await waitForResults(2);
+        dispatchClick(plainFirst, "click", { button: 0 });
+        await vi.waitFor(() => expect(menu()).toBeNull());
+    });
 });
 
 /** Renders the component and waits for the CodeMirror modules it imports on demand. */
