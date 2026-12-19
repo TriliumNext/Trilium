@@ -115,7 +115,7 @@
     "execute_bulk_actions_one": "Auf {{count}} Notiz anwenden",
     "execute_bulk_actions_other": "Auf {{count}} Notizen anwenden",
     "bulk_actions_executed": "Massenaktionen wurden erfolgreich ausgeführt.",
-    "none_yet": "Noch keine ... Fügen Sie eine Aktion hinzu, indem Sie oben auf eine der verfügbaren Aktionen klicken.",
+    "none_yet": "Noch keine Aktion vorhanden. Nutze \"Aktion hinzufügen\" um deine erste zu erstellen.",
     "labels": "Labels",
     "relations": "Relationen",
     "notes": "Notizen",
@@ -174,7 +174,7 @@
   },
   "export": {
     "close": "Schließen",
-    "export_type_subtree": "Diese Notiz und alle Unternotizen",
+    "export_type_subtree": "Diese Notiz & Unternotizen",
     "export_type_single": "Nur diese Notiz",
     "export": "Export",
     "choose_export_type": "Bitte wählen Sie zuerst den Exporttyp aus",
@@ -193,7 +193,16 @@
     "export_as_pdf": "Als PDF exportieren…",
     "format_original_name": "Originalformat",
     "format_xlsx_name": "Excel",
-    "docx_tooltip": "Wird in Word, Google Docs und LibreOffice geöffnet; behält Farben Tabellen, Listen und Bilder. Diagramme und eingebettete Notizen werden ausgelassen."
+    "docx_tooltip": "Wird in Word, Google Docs und LibreOffice geöffnet und behält dabei seine Farben, Tabellen, Listen und Bilder. Diagramme und eingebettete Notizen werden ausgelassen.",
+    "opml_tooltip": "Eine Datei mit den Überschriften und Inhalten deiner Notizen. Sie enthält keine Bilder, Codes oder Anhänge.",
+    "single_html_tooltip": "Eine HTML-Datei, in welcher die Bilder und Anhänge einer Notiz eingebettet sind.",
+    "pdf_tooltip": "Öffnet die Druckvorschau und aktiviert automatisch \"Als PDF speichern\".",
+    "svg_tooltip": "Eine Vektor-Grafik - grandiose Bildschärfe bei jeder Größe",
+    "png_tooltip": "Ein Bild, welches auf dem Bildschirm doppelt so groß dargestellt wird.",
+    "format_image_options_name": "Bild…",
+    "image_options_tooltip": "Öffnet den Exportdialog, in welchem du unter anderem den Hintergrund oder die Größe verändern kannst.",
+    "format_csv_name": "CSV",
+    "csv_tooltip": "Jedes Blatt dieser Arbeitsmappe wird in eine CSV-Datei verwandelt und dann gemeinsam als ein ZIP-Archiv heruntergeladen."
   },
   "help": {
     "noteNavigation": "Notiznavigation",
