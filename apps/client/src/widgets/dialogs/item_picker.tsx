@@ -42,6 +42,8 @@ export interface ItemPickerDialogOptions {
     items: PickerItem[] | PickerItemGroup[];
     /** Placeholder for the search field. */
     placeholder?: string;
+    /** Whether the search field is shown. True by default. */
+    isSearchable?: boolean;
     /** Called with the item picked, or with null when the dialog was dismissed. */
     callback?: (item: PickerItem | null) => void;
 }
@@ -64,7 +66,7 @@ const ITEM_TOOLTIP: Partial<Tooltip.Options> = {
 };
 
 /**
- * Picks one item out of many, grouped and searchable, and closes on the pick.
+ * Picks one item out of many, grouped and optionally searchable, and closes on the pick.
  *
  * {@link FilterProvider} narrows the list, as it does in the settings search. Each item collapses
  * instead of unmounting, which keeps the change animatable. Opened through
@@ -75,6 +77,7 @@ export default function ItemPickerDialog() {
     /** The item picked, reported in `onHidden` rather than while the dialog is closing. */
     const picked = useRef<PickerItem | null>(null);
     const searchRef = useRef<HTMLInputElement>(null);
+    const resultsRef = useRef<HTMLDivElement>(null);
     const [ shown, setShown ] = useState(false);
     const [ query, setQuery ] = useState("");
 
@@ -87,6 +90,7 @@ export default function ItemPickerDialog() {
 
     const groups = useMemo(() => asGroups(opts.current?.items ?? []), [ opts.current?.items ]);
     const settled = useDebouncedValue(query.trim(), DEBOUNCE_MS);
+    const isSearchable = opts.current?.isSearchable ?? true;
 
     function pick(item: PickerItem) {
         picked.current = item;
@@ -95,7 +99,7 @@ export default function ItemPickerDialog() {
 
     return (
         <Modal
-            className="item-picker-dialog"
+            className={clsx("item-picker-dialog", { "item-picker-searchable": isSearchable })}
             title={opts.current?.title ?? t("item_picker.title")}
             size="sm"
             scrollable
@@ -103,7 +107,13 @@ export default function ItemPickerDialog() {
             zIndex={2000}
             show={shown}
             stackable
-            onShown={() => searchRef.current?.focus()}
+            onShown={() => {
+                if (isSearchable) {
+                    searchRef.current?.focus();
+                } else {
+                    resultsRef.current?.querySelector<HTMLElement>(".item-picker-item")?.focus();
+                }
+            }}
             onHidden={() => {
                 setShown(false);
                 opts.current?.callback?.(picked.current);
@@ -111,16 +121,18 @@ export default function ItemPickerDialog() {
             }}
         >
             {/* The same search field the settings pages use over their own lists. */}
-            <SettingsSearch
-                inputRef={searchRef}
-                query={query}
-                onChange={setQuery}
-                placeholder={opts.current?.placeholder ?? t("item_picker.search")}
-            />
+            {isSearchable && (
+                <SettingsSearch
+                    inputRef={searchRef}
+                    query={query}
+                    onChange={setQuery}
+                    placeholder={opts.current?.placeholder ?? t("item_picker.search")}
+                />
+            )}
 
             <FilterProvider query={settled}>
                 {/* The empty state is laid over this, so it holds still as the list collapses. */}
-                <div className="item-picker-results">
+                <div className="item-picker-results" ref={resultsRef}>
                     <PickerGroups groups={groups} onPick={pick} />
 
                     <NoItems

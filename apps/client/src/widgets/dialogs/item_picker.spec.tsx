@@ -191,6 +191,8 @@ describe("ItemPickerDialog", () => {
         it("is searched through the app's own search field", async () => {
             await open({ items: GROUPS });
 
+            await shown();
+            expect(document.activeElement).toBe(searchField());
             expect(dialog()?.querySelector(".settings-search-icon")).not.toBeNull();
             expect(dialog()?.querySelector(".settings-search-clear")).toBeNull();
 
@@ -220,6 +222,26 @@ describe("ItemPickerDialog", () => {
         });
     });
 
+    /** The class keeps a searchable picker at one height while its list folds. */
+    it("leaves the search field out when it is not searchable, and focuses the first item instead, "
+        + "until a searchable picker opens again", async () => {
+        await open({ items: GROUPS, isSearchable: false });
+
+        expect(searchField()).toBeNull();
+        expect(captions()).toEqual([ "Apple", "Apricot", "Hammer", "Plane" ]);
+        expect(dialog()?.classList.contains("item-picker-searchable")).toBe(false);
+        await shown();
+        expect(document.activeElement).toBe(item("Apple"));
+
+        await act(async () => { item("Plane")?.click(); });
+        await close();
+        expect(picked).toEqual([ GROUPS[1].items[1] ]);
+
+        await open({ items: GROUPS });
+        expect(searchField()).not.toBeNull();
+        expect(dialog()?.classList.contains("item-picker-searchable")).toBe(true);
+    });
+
     // #region The dialog, and what the test does to it
 
     async function open(options: Omit<ItemPickerDialogOptions, "callback">) {
@@ -228,6 +250,14 @@ describe("ItemPickerDialog", () => {
                 ...options,
                 callback: (item: PickerItem | null) => picked.push(item)
             } as never);
+            await Promise.resolve();
+        });
+    }
+
+    /** Bootstrap fires this once the dialog has opened; the test sends it instead. */
+    async function shown() {
+        await act(async () => {
+            dialog()?.dispatchEvent(new Event("shown.bs.modal", { bubbles: true }));
             await Promise.resolve();
         });
     }
@@ -241,7 +271,7 @@ describe("ItemPickerDialog", () => {
     }
 
     async function type(query: string) {
-        const field = dialog()?.querySelector<HTMLInputElement>(".settings-search-input");
+        const field = searchField();
         await act(async () => {
             if (field) {
                 field.value = query;
@@ -256,6 +286,10 @@ describe("ItemPickerDialog", () => {
 
     function dialog() {
         return document.querySelector<HTMLElement>(".modal.item-picker-dialog");
+    }
+
+    function searchField() {
+        return dialog()?.querySelector<HTMLInputElement>(".settings-search-input") ?? null;
     }
 
     function items() {

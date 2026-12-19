@@ -6362,6 +6362,8 @@
   "reminders": {
     "snooze_title": "Snooze reminder",
     "snooze_message": "Snooze for how long? For example 10m, 1h 30m or 1d.",
+    "snooze_tomorrow": "Tomorrow",
+    "snooze_next_week": "Next week",
     "reschedule_title": "Reschedule reminder",
     "date_passed": "This date has passed. Enter a later one.",
     "changed_elsewhere": "This reminder was changed on another device, so its date was not changed.",

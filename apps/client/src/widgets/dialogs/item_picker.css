@@ -150,7 +150,7 @@
     gap: 0;
 }
 
-/* One height whatever it holds, the list scrolling inside it.
+/* A searchable picker keeps one height whatever the filter leaves, the list scrolling inside it.
 
    The height goes on `.modal-content`: a scrollable modal only caps that box, which is otherwise
    sized by its contents and shrinks as the filter narrows the list. `.modal-dialog` then fills
@@ -163,7 +163,7 @@ body:not(.mobile) .modal.item-picker-dialog {
         margin-block: 0;
     }
 
-    .modal-content {
+    &.item-picker-searchable .modal-content {
         height: 60vh;
         max-height: 100%;
     }

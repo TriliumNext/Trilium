@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * The actions of reminder cards (design 6.4). Snooze asks for a delay, and Dismiss opens the
- * reschedule dialog when the reminder wants new dates. Each answer goes to a reminder route, and
- * the backend demotes the card. `app_startup.ts` loads this module at the first press.
+ * The actions of reminder cards (design 6.4). Snooze offers delays in the item picker, and Dismiss
+ * opens the reschedule dialog when the reminder wants new dates. Each answer goes to a reminder
+ * route, and the backend demotes the card. `app_startup.ts` loads this module at the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
@@ -14,6 +14,7 @@ import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/du
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import appContext from "../components/app_context.js";
+import type { PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { RescheduleDates } from "../widgets/dialogs/reminders/reschedule_dialog.js";
 import dialog from "./dialog.js";
 import { t } from "./i18n.js";
@@ -33,6 +34,9 @@ const REFUSAL_MESSAGES: Record<ReminderErrorCode, string> = {
     budget: "reminders.answer_failed",
     internal: "reminders.answer_failed"
 };
+
+/** The key of the snooze picker's item that asks for a delay of the user's own. */
+const CUSTOM_KEY = "custom";
 
 /** A refusal of a reminder route, and whether the server client showed it already. */
 class ReminderRequestError extends Error {
@@ -70,9 +74,26 @@ export async function handleReminderAction({ action, notification }: Notificatio
     }
 }
 
-/** Asks for a delay, the reminder's own first, and snoozes the card for it. */
+/** Asks for a delay in the item picker, and snoozes the card for it. */
 async function snooze(card: ReminderCardRef) {
-    let duration = (await getPromptInfo(card.id)).snooze;
+    const choice = await dialog.pickSingleItem({
+        title: t("reminders.snooze_title"),
+        items: getSnoozeChoices(),
+        isSearchable: false
+    });
+    if (!choice) {
+        return;
+    }
+
+    const duration = choice.key === CUSTOM_KEY ? await askForDelay(card.id) : choice.key;
+    if (duration !== null) {
+        await post("reminders/snooze", { ...card, duration });
+    }
+}
+
+/** Asks for any delay, the reminder's own first. Returns `null` when the prompt is closed. */
+async function askForDelay(id: string) {
+    let duration = (await getPromptInfo(id)).snooze;
     for (;;) {
         const answer = await dialog.prompt({
             title: t("reminders.snooze_title"),
@@ -80,15 +101,33 @@ async function snooze(card: ReminderCardRef) {
             defaultValue: duration
         });
         if (answer === null) {
-            return;
+            return null;
         }
         if (parseReminderDuration(answer, "snooze")) {
-            await post("reminders/snooze", { ...card, duration: answer.trim() });
-            return;
+            return answer.trim();
         }
         toast.showError(t("notification_settings.reminder_default_snooze_invalid"));
         duration = answer;
     }
+}
+
+/** The delays of the snooze picker, each keyed by the duration that it sends, then Custom. */
+function getSnoozeChoices(): PickerItem[] {
+    const clock = "bx bx-time";
+    const calendar = "bx bx-calendar";
+    return [
+        { key: "5m", caption: t("time_interval.minutes", { count: 5 }), icon: clock },
+        { key: "10m", caption: t("time_interval.minutes", { count: 10 }), icon: clock },
+        { key: "15m", caption: t("time_interval.minutes", { count: 15 }), icon: clock },
+        { key: "30m", caption: t("time_interval.minutes", { count: 30 }), icon: clock },
+        { key: "1h", caption: t("time_interval.hours", { count: 1 }), icon: clock },
+        { key: "2h", caption: t("time_interval.hours", { count: 2 }), icon: clock },
+        { key: "4h", caption: t("time_interval.hours", { count: 4 }), icon: clock },
+        // `getSnoozeEnd()` adds days on the wall clock, so these end at the same time of day.
+        { key: "1d", caption: t("reminders.snooze_tomorrow"), icon: calendar },
+        { key: "7d", caption: t("reminders.snooze_next_week"), icon: calendar },
+        { key: CUSTOM_KEY, caption: t("reminders.custom"), icon: "bx bx-customize" }
+    ];
 }
 
 /**

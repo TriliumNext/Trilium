@@ -93,7 +93,11 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   raises the "not supported" notice.
 - **Due times only grow.** Where a zone skips a date so that two occurrences are due at one
   instant, the later one counts and the earlier one is dropped.
-- **A snooze is an instant.** `snooze` in a definition is the delay that the prompt offers first.
+- **A snooze is an instant.** `snooze` in a definition is the delay that the prompt of _Custom_
+  offers first.
+- **The snooze picker.** _Snooze_ opens the item picker without its search field: 5, 10, 15 and
+  30 minutes, 1, 2 and 4 hours, _Tomorrow_ (`1d`) and _Next week_ (`7d`), then _Custom_, which
+  opens the prompt. For now the presets ignore the reminder's `snooze` and the _Default snooze_.
 - **Opening a card marks it read and answers nothing.** Only the buttons answer.
 - **Two snoozes of one card that both came back before a sync**: the later return stays.
 - **Holds.** Every card is held unless the running service vouches for it, from before the
@@ -250,7 +254,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/etapi/notifications.ts` | The ETAPI answers: `getReminder()`, `snoozeReminder()`, `dismissReminder()`, `REMINDER_REFUSALS` |
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
-| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the Snooze prompt and the reschedule dialog |
+| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the snooze picker, its _Custom_ prompt and the reschedule dialog |
 | `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `readReminderStatus()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
 | `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
