@@ -431,13 +431,40 @@ describe("RemindersDialog", () => {
             ]);
         });
 
+    it("keeps Save disabled while a date field refuses its text", async () => {
+        const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Talk" });
+        const container = await open(note);
+        await click(editButton(container));
+        const start = dateField(container, "reminder_dialog.start");
+        const end = dateField(container, "reminder_dialog.end");
+        const save = buttonWithText(container, "reminder_dialog.save");
+
+        await commit(start, "soon");
+        expect(save?.disabled).toBe(true);
+        await commit(start, "");
+        expect(save?.disabled).toBe(true);
+        await commit(start, "1/1/2099 9:00 AM");
+        await commit(end, "1/1/2099 8:00 AM");
+        expect(messageOf(end)).toBe("date_input.before_min");
+        expect(save?.disabled).toBe(true);
+
+        await commit(end, "1/1/2099 10:00 AM");
+        expect(save?.disabled).toBe(false);
+        await click(save);
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2099-01-01 09:00 -> 10:00 | Talk" }
+        ]);
+    });
+
     it("marks the days from the start to the end in the calendars of both fields", async () => {
         const draft = {
             ...createNewDraft(0), startDate: "2099-01-03", startTime: "21:00",
             endDate: "2099-01-04", endTime: "00:00"
         };
         const container = renderInto(
-            <ReminderForm item={null} draft={draft} fault={null} onChange={() => {}} />
+            <ReminderForm
+                item={null} draft={draft} fault={null} onChange={() => {}} onFieldCheck={() => {}}
+            />
         );
         for (const label of [ "reminder_dialog.start", "reminder_dialog.end" ]) {
             const field = dateField(container, label);

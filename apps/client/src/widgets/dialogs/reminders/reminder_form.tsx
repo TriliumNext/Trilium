@@ -40,6 +40,8 @@ interface ReminderFormProps {
     draft: ReminderFormDraft;
     fault: DraftFault | null;
     onChange(draft: ReminderFormDraft): void;
+    /** Receives whether the text of the start or the end field passes its check. */
+    onFieldCheck(edge: ReminderEdge, isValid: boolean): void;
 }
 
 /**
@@ -48,7 +50,9 @@ interface ReminderFormProps {
  * last the priority and the two flags under _More options_, in a card of their own. For a
  * longhand, a notice first explains that a new date moves the event.
  */
-export default function ReminderForm({ item, draft, fault, onChange }: ReminderFormProps) {
+export default function ReminderForm({
+    item, draft, fault, onChange, onFieldCheck
+}: ReminderFormProps) {
     const change = (changes: Partial<ReminderFormDraft>) =>
         onChange(fitDraftEnd({ ...draft, ...changes }, item));
     const endLeadLimit = getEndLeadLimit(toEventDates(draft));
@@ -71,6 +75,7 @@ export default function ReminderForm({ item, draft, fault, onChange }: ReminderF
                         startDate={draft.startDate}
                         endDate={splitDateValue(end).date}
                         onChange={(value) => value && change(moveDraftStart(draft, value))}
+                        onCheck={({ isValid }) => onFieldCheck("start", isValid)}
                     />
                 </OptionCardSection>
                 <OptionCardSection
@@ -107,6 +112,7 @@ export default function ReminderForm({ item, draft, fault, onChange }: ReminderF
                             const { date, time } = splitDateValue(value);
                             change({ endDate: date ?? "", endTime: time ?? "" });
                         }}
+                        onCheck={({ isValid }) => onFieldCheck("end", isValid)}
                     />
                 </OptionCardSection>
                 <NoticeField

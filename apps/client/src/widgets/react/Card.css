@@ -406,7 +406,6 @@ body[dir=rtl] .tn-card-option::after {
         }
     }
 
-    /* On mobile, a date or time field is a button that opens its picker, styled as a combo. */
     .tn-card .tn-card-option > .picker-input-mobile {
         flex-shrink: 1;
         min-width: 0;
