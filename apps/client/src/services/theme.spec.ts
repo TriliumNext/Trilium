@@ -90,6 +90,16 @@ describe("getThemeStyle", () => {
         expect(computed).not.toHaveBeenCalled();
     });
 
+    it("takes the color scheme of a custom theme from its Next base before its stylesheet loads", () => {
+        stubComputedStyle({ "--theme-style": "", "--theme-style-auto": "" });
+        win.glob = { ...win.glob, theme: "my-dark-theme", themeBase: "next-dark" };
+        expect(getThemeStyle()).toBe("dark");
+        win.glob = { ...win.glob, themeBase: "next-light" };
+        expect(getThemeStyle()).toBe("light");
+        win.glob = { ...win.glob, themeBase: "next" };
+        expect(getThemeStyle()).toBe("auto");
+    });
+
     it("falls back to the --theme-style CSS variable when auto is not enforced", () => {
         setTheme(undefined);
 

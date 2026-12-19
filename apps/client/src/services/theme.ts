@@ -20,6 +20,13 @@ export function getThemeStyle(): "auto" | "light" | "dark" {
         return "dark";
     }
 
+    // A custom theme drawn over a Next theme has the color scheme of that theme. It is known before
+    // the stylesheet of the theme loads, which the canvas and the code editors read from at once.
+    const themeBase = window.glob?.themeBase;
+    if (themeBase === "next-light" || themeBase === "next-dark") {
+        return themeBase === "next-dark" ? "dark" : "light";
+    }
+
     const style = window.getComputedStyle(document.body);
     const themeStyle = style.getPropertyValue("--theme-style");
     if (style.getPropertyValue("--theme-style-auto") !== "true" && (themeStyle === "light" || themeStyle === "dark")) {
