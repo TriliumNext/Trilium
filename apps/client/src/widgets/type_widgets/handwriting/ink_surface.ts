@@ -341,10 +341,16 @@ export default class InkSurface {
      */
     private imagePress: { image: InkImage, x: number, y: number, moved: boolean } | undefined;
     /**
-     * The drag of the insert space tool in progress, in world units: where it began, the lowest
-     * `y` that the pointer can move the objects up to, and where the pointer moved them.
+     * The drag of the insert space tool in progress: where it began, in world units and on the
+     * screen, and once the pointer has moved past `TAP_SLOP`, the axis it moves the objects along
+     * ("y" down and up, "x" right and left). Along that axis, in world units: where the press was,
+     * the lowest point that the pointer can move the objects back to, and where it moved them.
+     * `moving` is false when no object lies beyond the press along the axis.
      */
-    private spaceDrag: { x: number, y: number, minY: number, toY: number } | undefined;
+    private spaceDrag: {
+        x: number, y: number, clientX: number, clientY: number,
+        axis?: "x" | "y", at: number, min: number, to: number, moving: boolean
+    } | undefined;
     /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
     private lastImageTap: { image: InkImage, at: number } | undefined;
     private lastX = 0;
@@ -1248,7 +1254,7 @@ export default class InkSurface {
         return this.tool === "select" && !this.pans();
     }
 
-    /** Whether a pen, a mouse or a finger moves what lies below it up or down. */
+    /** Whether a pen, a mouse or a finger moves what lies below it up or down, or right of it sideways. */
     private insertsSpace() {
         return this.tool === "insertSpace" && !this.pans();
     }
@@ -1263,48 +1269,74 @@ export default class InkSurface {
     }
 
     /**
-     * Starts the gesture of the insert space tool for the pointer of `e`: a drag that moves every
-     * object whose top lies below the pointer up or down with it, as a selection. Moving them up
-     * stops where their top meets the bottom of the objects above them. Below the last object it
-     * starts nothing, and a finger pans unless fingers draw.
+     * Starts the gesture of the insert space tool for the pointer of `e`: a drag whose first
+     * movement picks its axis. Down or up, it moves every object whose top lies below the press
+     * with the pointer, as a selection; right or left, every object whose left side lies right of
+     * the press. Moving them back stops where they meet the objects before them. A finger pans
+     * unless fingers draw.
      */
-    private spaceMode(e: PointerEvent): Mode | undefined {
+    private spaceMode(e: PointerEvent): Mode {
         if (e.pointerType === "touch" && !this.fingerDrawing) return "pan";
         const { x, y } = this.toWorld(e.clientX, e.clientY);
-        const below: SelectableObject[] = [];
-        const aboveBottoms: number[] = [];
-        let top = Infinity;
-        for (const object of [ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]) {
-            const bounds = isTextBox(object) || isNoteBox(object) ? this.getBoxBounds(object) : object.bounds;
-            if (bounds.minY >= y) {
-                below.push(object);
-                top = Math.min(top, bounds.minY);
-            } else {
-                aboveBottoms.push(bounds.maxY);
-            }
-        }
-        if (!below.length) return undefined;
-
-        // An object above that reaches past `top` lies beside the moved ones and does not stop them.
-        let floor = -Infinity;
-        for (const bottom of aboveBottoms) {
-            if (bottom <= top) floor = Math.max(floor, bottom);
-        }
         this.imagePress = undefined;
-        this.selection.set(below);
-        this.selection.beginDrag(e, x, y, true);
-        this.spaceDrag = { x, y, minY: y - (top - floor), toY: y };
-        this.placeSpaceBand();
+        this.selection.clear();
+        this.spaceDrag = { x, y, clientX: e.clientX, clientY: e.clientY, at: 0, min: 0, to: 0, moving: false };
         return "transform";
     }
 
-    /** Moves the objects of the drag of the insert space tool to the pointer at `y`, in world units. */
-    private moveSpaceDrag(y: number) {
+    /**
+     * Moves the objects of the drag of the insert space tool to the pointer of `e`, at `x, y` in
+     * world units, along its axis only. The first movement past `TAP_SLOP` picks the axis, and with
+     * it the objects that the drag moves.
+     */
+    private moveSpaceDrag(e: PointerEvent, x: number, y: number) {
         const drag = this.spaceDrag;
         if (!drag) return;
-        drag.toY = Math.max(y, drag.minY);
-        this.selection.moveDrag(drag.x, drag.toY);
+        if (!drag.axis) {
+            const dx = e.clientX - drag.clientX;
+            const dy = e.clientY - drag.clientY;
+            if (Math.hypot(dx, dy) <= TAP_SLOP) return;
+            drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+            this.beginSpaceDrag(e, drag);
+        }
+        if (!drag.moving) return;
+        const horizontal = drag.axis === "x";
+        drag.to = Math.max(horizontal ? x : y, drag.min);
+        this.selection.moveDrag(horizontal ? drag.to : drag.x, horizontal ? drag.y : drag.to);
         this.placeSpaceBand();
+    }
+
+    /**
+     * Selects the objects that lie beyond the press of `drag` along its axis and starts to drag
+     * them, with the limit where they meet the objects before them. Beyond the last object it
+     * starts nothing.
+     */
+    private beginSpaceDrag(e: PointerEvent, drag: NonNullable<typeof this.spaceDrag>) {
+        const horizontal = drag.axis === "x";
+        const at = horizontal ? drag.x : drag.y;
+        const beyond: SelectableObject[] = [];
+        const beforeEnds: number[] = [];
+        let start = Infinity;
+        for (const object of [ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]) {
+            const bounds = isTextBox(object) || isNoteBox(object) ? this.getBoxBounds(object) : object.bounds;
+            const [ low, high ] = horizontal ? [ bounds.minX, bounds.maxX ] : [ bounds.minY, bounds.maxY ];
+            if (low >= at) {
+                beyond.push(object);
+                start = Math.min(start, low);
+            } else {
+                beforeEnds.push(high);
+            }
+        }
+        if (!beyond.length) return;
+
+        // An object before that reaches past `start` lies beside the moved ones and does not stop them.
+        let floor = -Infinity;
+        for (const end of beforeEnds) {
+            if (end <= start) floor = Math.max(floor, end);
+        }
+        this.selection.set(beyond);
+        this.selection.beginDrag(e, drag.x, drag.y, true);
+        Object.assign(drag, { at, min: at - (start - floor), to: at, moving: true });
     }
 
     /** Ends the drag of the insert space tool, letting go of the objects it moved. */
@@ -1318,11 +1350,16 @@ export default class InkSurface {
     /** Places the band between where the drag of the insert space tool began and the pointer. */
     private placeSpaceBand() {
         const drag = this.spaceDrag;
-        this.spaceBand.hidden = !drag;
-        if (!drag) return;
-        const { zoom, y } = this.getView();
-        this.spaceBand.style.top = `${Math.min(drag.y, drag.toY) * zoom + y}px`;
-        this.spaceBand.style.height = `${Math.abs(drag.toY - drag.y) * zoom}px`;
+        this.spaceBand.hidden = !drag?.moving;
+        if (!drag?.moving) return;
+        const horizontal = drag.axis === "x";
+        const view = this.getView();
+        const start = `${Math.min(drag.at, drag.to) * view.zoom + (horizontal ? view.x : view.y)}px`;
+        const size = `${Math.abs(drag.to - drag.at) * view.zoom}px`;
+        this.spaceBand.dataset.axis = drag.axis;
+        Object.assign(this.spaceBand.style, horizontal
+            ? { left: start, width: size, top: "", height: "" }
+            : { top: start, height: size, left: "", width: "" });
     }
 
     /**
@@ -1476,7 +1513,7 @@ export default class InkSurface {
             if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
-            else if (this.spaceDrag) this.moveSpaceDrag(y);
+            else if (this.spaceDrag) this.moveSpaceDrag(e, x, y);
             else this.selection.moveDrag(x, y, e.shiftKey);
         } else if (this.mode === "pan" && (!touch || touch.moved) && this.isPastPanSlop(e)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);

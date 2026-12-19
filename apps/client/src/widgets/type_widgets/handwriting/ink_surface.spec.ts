@@ -1767,6 +1767,39 @@ describe("ink surface input", () => {
                 expect(starts()).toEqual(before);
                 expect(onChange).not.toHaveBeenCalled();
             });
+
+            it("inserts and removes space right of a press of the insert space tool when the drag starts sideways", async () => {
+                drawStroke(1, 100, 50);
+                drawStroke(2, 300, 50);
+                drawStroke(3, 280, 200);
+                surface.tool = "insertSpace";
+                const band = () => container.querySelector<HTMLElement>(".handwriting-space-band");
+                onChange.mockClear();
+
+                // Dragging right moves what lies right of the press as far right, and never up or down.
+                press("pointerdown", "pen", 4, 200, 120);
+                press("pointermove", "pen", 4, 260, 160);
+                await nextFrame();
+                expect(band()?.hidden).toBe(false);
+                expect(band()?.dataset.axis).toBe("x");
+                expect(band()?.style).toMatchObject({ left: "200px", width: "60px" });
+                press("pointerup", "pen", 4, 260, 160);
+                expect(starts()).toEqual([ [ 100, 50 ], [ 360, 50 ], [ 340, 200 ] ]);
+                expect(onChange).toHaveBeenCalledOnce();
+                expect(hasSelection()).toBe(false);
+                expect(band()?.hidden).toBe(true);
+                surface.undo();
+                expect(starts()).toEqual([ [ 100, 50 ], [ 300, 50 ], [ 280, 200 ] ]);
+
+                // Dragging left removes the space up to the right side of the ink on the left, and no further.
+                press("pointerdown", "mouse", 5, 200, 120);
+                press("pointermove", "mouse", 5, 0, 120);
+                press("pointerup", "mouse", 5, 0, 120);
+                const [ left, ...moved ] = strokes();
+                expect(left.points.slice(0, 2)).toEqual([ 100, 50 ]);
+                expect(moved.map(({ points }) => points[1])).toEqual([ 50, 200 ]);
+                expect(Math.min(...moved.map(({ bounds }) => bounds.minX))).toBeCloseTo(left.bounds.maxX);
+            });
         });
 
         it("keeps a new image inside the page in view, and shows a page after the last image", () => {

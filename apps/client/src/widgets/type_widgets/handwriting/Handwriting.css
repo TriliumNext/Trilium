@@ -51,7 +51,7 @@
         }
 
         &[data-tool="insertSpace"] {
-            cursor: row-resize;
+            cursor: move;
 
             .handwriting-selection-box {
                 display: none;
@@ -60,14 +60,24 @@
 
         .handwriting-space-band {
             position: absolute;
-            right: 0;
-            left: 0;
             z-index: 1;
             box-sizing: content-box;
-            margin-top: -1px;
-            border-block: 1px dashed var(--main-link-color, #4d99e6);
             background-color: color-mix(in srgb, var(--main-link-color, #4d99e6) 12%, transparent);
             pointer-events: none;
+
+            &[data-axis="y"] {
+                right: 0;
+                left: 0;
+                margin-top: -1px;
+                border-block: 1px dashed var(--main-link-color, #4d99e6);
+            }
+
+            &[data-axis="x"] {
+                top: 0;
+                bottom: 0;
+                margin-left: -1px;
+                border-inline: 1px dashed var(--main-link-color, #4d99e6);
+            }
 
             &[hidden] {
                 display: none;
