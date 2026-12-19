@@ -512,7 +512,10 @@ export default class InkSurface {
     /** Picks the tool. Only the select tool keeps a selection, and another tool keeps a crop being edited. */
     set tool(tool: SurfaceTool) {
         this.currentTool = tool;
-        if (tool !== "insertSpace") this.moveSpaceCross(undefined);
+        if (tool !== "insertSpace") {
+            if (this.spaceDrag) this.cancelGesture();
+            this.moveSpaceCross(undefined);
+        }
         if (tool !== "select") {
             this.finishCrop();
             this.selection.clear();

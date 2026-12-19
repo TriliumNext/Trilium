@@ -1801,6 +1801,31 @@ describe("ink surface input", () => {
                 expect(Math.min(...moved.map(({ bounds }) => bounds.minX))).toBeCloseTo(left.bounds.maxX);
             });
 
+            it("cancels a drag of the insert space tool when another tool is picked", async () => {
+                drawStroke(1, 50, 300);
+                surface.tool = "insertSpace";
+                onChange.mockClear();
+
+                // Before the drag picks its axis, and after.
+                press("pointerdown", "mouse", 4, 120, 200);
+                surface.tool = "pen";
+                press("pointermove", "mouse", 4, 120, 260);
+                press("pointerup", "mouse", 4, 120, 260);
+                await nextFrame();
+                surface.tool = "insertSpace";
+                press("pointerdown", "mouse", 5, 120, 200);
+                press("pointermove", "mouse", 5, 120, 260);
+                await nextFrame();
+                surface.tool = "pen";
+                press("pointermove", "mouse", 5, 120, 300);
+                press("pointerup", "mouse", 5, 120, 300);
+                await nextFrame();
+
+                expect(starts()).toEqual([ [ 50, 300 ] ]);
+                expect(onChange).not.toHaveBeenCalled();
+                expect(container.querySelector<HTMLElement>(".handwriting-space-band")?.hidden).toBe(true);
+            });
+
             it("shows where the insert space tool would start space on both axes under a hovering pointer", () => {
                 drawStroke(1, 50, 300);
                 surface.tool = "insertSpace";
