@@ -44,16 +44,21 @@ export interface CalendarTimeProps {
     is24HourClock?: boolean;
     /** Whether a notch of the wheel moves a column. */
     enableScrollWheel?: boolean;
+    /**
+     * The time that the columns edit, such as one end of a range. A new key drops an hour or a
+     * minute picked without the other, and the columns move to `time`.
+     */
+    timeKey?: string;
 }
 
 /** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
 export default function CalendarTime({
-    time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel
+    time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel, timeKey
 }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
     const rootRef = useRef<HTMLDivElement>(null);
-    const shown = useShownParts(isRequired ? time ?? limits.min : time, limits);
+    const shown = useShownParts(isRequired ? time ?? limits.min : time, limits, timeKey);
     const { parts } = shown;
     const base = getBaseParts(parts, limits);
     const hours = isTwelveHour ? TWELVE_HOURS : HOURS;
@@ -177,17 +182,18 @@ interface TimeParts {
 
 /**
  * The parts of `given`, or the parts that `show()` set since, until `given` changes to a time other
- * than that of those parts. Parts without a time have their hour and period kept within `limits`.
- * The returned `time` is the time of the parts shown, `undefined` for parts without one.
+ * than that of those parts, or `key` changes. Parts without a time have their hour and period kept
+ * within `limits`. The returned `time` is the time of the parts shown, `undefined` for parts
+ * without one.
  */
-function useShownParts(given: number | undefined, limits: TimeLimits) {
-    const shownRef = useRef({ given, time: given, parts: toParts(given) });
+function useShownParts(given: number | undefined, limits: TimeLimits, key: string | undefined) {
+    const shownRef = useRef({ given, key, time: given, parts: toParts(given) });
     const [ , redraw ] = useState(0);
     const current = shownRef.current;
-    if (current.given !== given) {
-        shownRef.current = given === current.time
+    if (current.given !== given || current.key !== key) {
+        shownRef.current = given === current.time && key === current.key
             ? { ...current, given }
-            : { given, time: given, parts: toParts(given) };
+            : { given, key, time: given, parts: toParts(given) };
     }
     const limitedParts = limitPartialParts(shownRef.current.parts, limits);
     if (limitedParts !== shownRef.current.parts) {

@@ -10,7 +10,6 @@
 import type {
     ReminderApiErrorBody,
     ReminderApiErrorCode,
-    ReminderDismissResponse,
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
@@ -33,13 +32,11 @@ import {
 import {
     type CardRef,
     dismissCard,
-    getDefaultSnooze,
     isReminderCardId,
-    readCard,
+    readCardPrompt,
     readNoteAnswers,
     readReminderStatuses,
     ReminderAnswerError,
-    rescheduleReminder,
     snoozeCard,
     toCardRef
 } from "../../services/reminders/answers.js";
@@ -71,12 +68,7 @@ function getPrompt(req: Request<{ id: string }>) {
         if (!isReminderCardId(req.params.id)) {
             throw new ReminderAnswerError("invalid-input");
         }
-        const card = readCard(req.params.id);
-        return {
-            snooze: card?.snooze ?? getDefaultSnooze(),
-            asksForReschedule: card?.asksForReschedule ?? false,
-            isEntryDate: card?.isEntryDate ?? false
-        };
+        return readCardPrompt(req.params.id);
     });
 }
 
@@ -93,25 +85,22 @@ function snooze(req: Request) {
     });
 }
 
-/** `{ id, raisedAt }`. */
+/**
+ * `{ id, raisedAt, start?, end? }`. With `start`, a card that no longer waits is `stale`: its
+ * reminder keeps its dates.
+ */
 function dismiss(req: Request) {
-    return answer((): ReminderDismissResponse => {
-        const { reschedule } = dismissCard(readCardRef(req.body), {}, { source: "user" });
-        return reschedule ? { reschedule } : {};
-    });
-}
-
-/** `{ reference, start }`, the reference as the Dismiss offered it. */
-function reschedule(req: Request) {
     return answer(() => {
-        const { reference, start } = (req.body ?? {}) as { reference?: unknown; start?: unknown };
-        const ref = readCardRef(reference);
-        const { noteId, revision } = reference as { noteId?: unknown; revision?: unknown };
-        if (typeof noteId !== "string" || typeof revision !== "string"
-            || typeof start !== "string") {
+        const ref = readCardRef(req.body);
+        const { start, end } = req.body as { start?: unknown; end?: unknown };
+        if (!(start === undefined || typeof start === "string")
+            || !(end === undefined || typeof end === "string")) {
             throw new ReminderAnswerError("invalid-input");
         }
-        rescheduleReminder({ ...ref, noteId, revision }, start, { source: "user" });
+        const { outcome } = dismissCard(ref, { start, end }, { source: "user" });
+        if (start !== undefined && outcome !== "answered") {
+            throw new ReminderAnswerError("stale");
+        }
         return undefined;
     });
 }
@@ -240,7 +229,6 @@ export default {
     getPrompt,
     snooze,
     dismiss,
-    reschedule,
     summary,
     create,
     search,

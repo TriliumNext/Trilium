@@ -1,21 +1,23 @@
 /**
  * @module
  *
- * The actions of reminder cards (design 6.4). Snooze asks for a delay, and Dismiss asks for a new
- * date when the reminder wants one. Each answer goes to a reminder route, and the backend demotes
- * the card. `app_startup.ts` loads this module at the first press.
+ * The actions of reminder cards (design 6.4). Snooze offers delays in an item picker, beside the
+ * button of a card in the notification panel or else in the dialog, and any other in the snooze
+ * dialog. Dismiss of a reminder that wants new dates opens the reschedule dialog, whose Save sends
+ * the Dismiss. Each answer goes to a reminder route, and the backend demotes the card.
+ * `app_startup.ts` loads this module at the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
-    ReminderCardRef, ReminderDismissResponse, ReminderErrorCode, ReminderPromptInfo,
-    ReminderReference
+    ReminderCardRef, ReminderErrorCode, ReminderPromptInfo
 } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
-import dialog from "./dialog.js";
+import appContext from "../components/app_context.js";
+import type { PickerItem } from "../widgets/dialogs/item_picker.js";
+import type { RescheduleDates } from "../widgets/dialogs/reminders/reminder_items.js";
 import { t } from "./i18n.js";
+import { pickItemForAction } from "./notification_presses.js";
 import { SILENT_REFUSALS } from "./notifications.js";
 import server from "./server.js";
 import toast from "./toast.js";
@@ -33,6 +35,9 @@ const REFUSAL_MESSAGES: Record<ReminderErrorCode, string> = {
     internal: "reminders.answer_failed"
 };
 
+/** The key of the snooze picker's item that asks for a delay of the user's own. */
+const CUSTOM_KEY = "custom";
+
 /** A refusal of a reminder route, and whether the server client showed it already. */
 class ReminderRequestError extends Error {
 
@@ -47,7 +52,9 @@ class ReminderRequestError extends Error {
  * Runs a press on an action of a reminder card. `runPress()` opens the note of a click on the card
  * itself, which answers nothing (R22).
  */
-export async function handleReminderAction({ action, notification }: NotificationActionContext) {
+export async function handleReminderAction({
+    action, notification, actionButton
+}: NotificationActionContext) {
     if (action === null || notification.type === "transient") {
         return;
     }
@@ -55,7 +62,7 @@ export async function handleReminderAction({ action, notification }: Notificatio
     const card = { id: notification.id, raisedAt: notification.raisedAt };
     try {
         if (action.id === "snooze") {
-            await snooze(card);
+            await snooze(card, actionButton);
         } else if (action.id === "dismiss") {
             await dismiss(card);
         }
@@ -69,74 +76,85 @@ export async function handleReminderAction({ action, notification }: Notificatio
     }
 }
 
-/** Asks for a delay, the reminder's own first, and snoozes the card for it. */
-async function snooze(card: ReminderCardRef) {
-    let duration = (await getPromptInfo(card.id)).snooze;
-    for (;;) {
-        const answer = await dialog.prompt({
-            title: t("reminders.snooze_title"),
-            message: t("reminders.snooze_message"),
-            defaultValue: duration
-        });
-        if (answer === null) {
-            return;
-        }
-        if (parseReminderDuration(answer, "snooze")) {
-            await post("reminders/snooze", { ...card, duration: answer.trim() });
-            return;
-        }
-        toast.showError(t("notification_settings.reminder_default_snooze_invalid"));
-        duration = answer;
-    }
-}
-
-/**
- * Dismisses the card, then asks for a new date when the reminder wants one. Closing the prompt
- * leaves the reminder dismissed.
- */
-async function dismiss(card: ReminderCardRef) {
-    const response = await post<ReminderDismissResponse | undefined>("reminders/dismiss", card);
-    const reschedule = response?.reschedule;
-    if (!reschedule) {
+/** Asks for a delay in an item picker for the pressed button, and snoozes the card for it. */
+async function snooze(card: ReminderCardRef, actionButton: HTMLElement | undefined) {
+    const choice = await pickItemForAction(actionButton, {
+        title: t("reminders.snooze_title"),
+        items: getSnoozeChoices(),
+        isSearchable: false
+    });
+    if (!choice) {
         return;
     }
 
-    let start = reschedule.start;
-    for (;;) {
-        const answer = await dialog.prompt({
-            title: t("reminders.reschedule_title"),
-            message: t(reschedule.isEntryDate
-                ? "reminders.reschedule_entry_message"
-                : "reminders.reschedule_message"),
-            defaultValue: start
-        });
-        if (answer === null) {
-            return;
-        }
-        if (!parseReminderStart(answer)) {
-            toast.showError(t("reminders.start_invalid"));
-        } else if (await sendStart(reschedule.reference, answer.trim())) {
-            return;
-        }
-        start = answer;
+    const duration = choice.key === CUSTOM_KEY ? await askForDelay(card.id) : choice.key;
+    if (duration !== null) {
+        await post("reminders/snooze", { ...card, duration });
     }
 }
 
 /**
- * Sends a new start. Returns `false` for a start that has passed or that the reminder cannot take,
- * after saying so.
+ * Asks for any delay in the snooze dialog, which starts from the reminder's own. Returns `null`
+ * when the dialog is closed.
  */
-async function sendStart(reference: ReminderReference, start: string) {
+async function askForDelay(id: string) {
+    const { snooze } = await getPromptInfo(id);
+    return new Promise<string | null>((resolve) => appContext.triggerCommand(
+        "showSnoozeReminderDialog", { duration: snooze, callback: resolve }));
+}
+
+/** The delays of the snooze picker, each keyed by the duration that it sends, then Custom. */
+function getSnoozeChoices(): PickerItem[] {
+    const clock = "bx bx-time";
+    const calendar = "bx bx-calendar";
+    return [
+        { key: "5m", caption: t("time_interval.minutes", { count: 5 }), icon: clock },
+        { key: "10m", caption: t("time_interval.minutes", { count: 10 }), icon: clock },
+        { key: "15m", caption: t("time_interval.minutes", { count: 15 }), icon: clock },
+        { key: "30m", caption: t("time_interval.minutes", { count: 30 }), icon: clock },
+        { key: "1h", caption: t("time_interval.hours", { count: 1 }), icon: clock },
+        { key: "2h", caption: t("time_interval.hours", { count: 2 }), icon: clock },
+        { key: "4h", caption: t("time_interval.hours", { count: 4 }), icon: clock },
+        // `getSnoozeEnd()` adds days on the wall clock, so these end at the same time of day.
+        { key: "1d", caption: t("reminders.snooze_tomorrow"), icon: calendar },
+        { key: "7d", caption: t("reminders.snooze_next_week"), icon: calendar },
+        { key: CUSTOM_KEY, caption: t("reminders.custom"), icon: "bx bx-customize" }
+    ];
+}
+
+/**
+ * Dismisses the card. For a reminder that wants new dates, the reschedule dialog sends the Dismiss
+ * at Save, and closing the dialog leaves the card unanswered.
+ */
+async function dismiss(card: ReminderCardRef) {
+    const { asksForReschedule, start, end, isEntryDate } = await getPromptInfo(card.id);
+    if (!asksForReschedule || start === undefined) {
+        await post("reminders/dismiss", card);
+        return;
+    }
+
+    await new Promise<void>((resolve) => appContext.triggerCommand("showRescheduleReminderDialog", {
+        start,
+        end,
+        isEntryDate,
+        onSave: (dates) => sendDismiss(card, dates),
+        onClosed: resolve
+    }));
+}
+
+/**
+ * Dismisses the card, with new dates for its reminder unless they are `null`, and returns whether
+ * the dialog can close: not after dates that have passed or that the reminder cannot take. Shows a
+ * toast for a refusal.
+ */
+async function sendDismiss(card: ReminderCardRef, dates: RescheduleDates | null) {
     try {
-        await post("reminders/reschedule", { reference, start });
+        await server.postWithSilentErrors("reminders/dismiss", { ...card, ...dates });
         return true;
     } catch (e) {
-        if (!(e instanceof ReminderRequestError
-            && (e.code === "date-passed" || e.code === "date-unwritable"))) {
-            throw e;
-        }
-        toast.showError(t(REFUSAL_MESSAGES[e.code]));
-        return false;
+        const code = getErrorCode(e);
+        toast.showError(t(REFUSAL_MESSAGES[code]));
+        return code !== "date-passed" && code !== "date-unwritable";
     }
 }
 

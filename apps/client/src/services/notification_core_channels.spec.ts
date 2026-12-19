@@ -506,8 +506,8 @@ describe("the ports of a window", () => {
         expect(port.getFeed().limits.isFull).toBe(false);
     });
 
-    it("press by the scope of the channel, and refuse a generation replaced or dismissed",
-        async () => {
+    it("press by the scope of the channel with the pressed button, and refuse a generation "
+        + "replaced or dismissed", async () => {
             const actions = [
                 { id: "apply", caption: "Apply all" }, { id: "apply", caption: "Apply one" }
             ];
@@ -519,15 +519,18 @@ describe("the ports of a window", () => {
             store.registerActionHandler("spec:handler", handler);
             const panel = connect(host, { id: "spec:panel" });
             const device = connect(host, { id: "spec:device", text: "public" });
+            const button = document.createElement("button");
 
-            expect(await panel.port.invoke(shown, { index: 1, id: "apply" }))
-                .toEqual({ outcome: "handled", result: undefined });
-            expect(handler).toHaveBeenLastCalledWith({ action: actions[1], notification: shown });
+            expect(await panel.port.invoke(shown, { index: 1, id: "apply" },
+                { actionButton: button })).toEqual({ outcome: "handled", result: undefined });
+            expect(handler).toHaveBeenLastCalledWith(
+                { action: actions[1], notification: shown, actionButton: button });
             // A program's ref, in the public scope, gives the handler the public copy.
             const ref = { id: shown.id, raisedAt: shown.raisedAt };
             expect(await device.port.invoke(ref, { index: 0, id: "apply", revision: "r1" }))
                 .toEqual({ outcome: "handled", result: undefined });
             expect(handler.mock.lastCall?.[0].notification).not.toHaveProperty("protectedTitle");
+            expect(handler.mock.lastCall?.[0].actionButton).toBeUndefined();
             expect(await device.port.invoke(ref, { index: 0, id: "apply" }))
                 .toEqual({ outcome: "stale" });
 

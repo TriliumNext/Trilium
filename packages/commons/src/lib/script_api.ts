@@ -2181,8 +2181,8 @@ export interface ScriptReminderInput {
      */
     priority?: "low" | "medium" | "high";
     /**
-     * How many minutes the _Snooze_ button suggests, from 1 to 527,040. Without it, the button
-     * suggests the _Default snooze_ setting.
+     * How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040.
+     * Without it, _Custom_ starts from 10 minutes.
      */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. It has no effect on a repeating reminder. */

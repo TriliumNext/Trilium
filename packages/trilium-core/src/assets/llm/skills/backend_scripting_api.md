@@ -733,7 +733,7 @@ interface ReminderInput {
     notifyBeforeEndMinutes?: number | false;
     /** How much attention the notifications ask for: `low` shows no toast, `medium`, the default, shows one for a few seconds, and `high` shows one until it is closed. */
     priority?: "low" | "medium" | "high";
-    /** How many minutes the _Snooze_ button suggests, from 1 to 527,040. */
+    /** How many minutes _Custom_ starts from, in the list that _Snooze_ opens, from 1 to 527,040. */
     snoozeMinutes?: number;
     /** Whether _Dismiss_ asks for a new date. */
     askForReschedule?: boolean;

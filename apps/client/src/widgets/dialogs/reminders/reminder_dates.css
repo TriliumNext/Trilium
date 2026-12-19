@@ -1,0 +1,50 @@
+:where(:root) {
+    --reminder-dates-arrow-color: var(--muted-text-color);
+    /* The font size of a dropdown menu in the Next theme, where a date field opens its calendar. */
+    --reminder-dates-calendar-font-size: 0.9rem;
+}
+
+.reminder-dates {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+
+    .reminder-dates-fields {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+        grid-template-areas:
+            "start-label . end-label"
+            "start arrow end";
+        align-items: baseline;
+        gap: 4px 8px;
+    }
+
+    .reminder-dates-start-label {
+        grid-area: start-label;
+    }
+
+    .reminder-dates-end-label {
+        grid-area: end-label;
+    }
+
+    .reminder-dates-start {
+        grid-area: start;
+    }
+
+    .reminder-dates-end {
+        grid-area: end;
+    }
+
+    .reminder-dates-arrow {
+        grid-area: arrow;
+        color: var(--reminder-dates-arrow-color);
+
+        body[dir=rtl] & {
+            transform: scaleX(-1);
+        }
+    }
+
+    .date-picker {
+        font-size: var(--reminder-dates-calendar-font-size);
+    }
+}

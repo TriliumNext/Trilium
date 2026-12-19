@@ -15,7 +15,7 @@ import clsx from "clsx";
 import { t } from "../../../services/i18n";
 import options from "../../../services/options";
 import { formatDateTime } from "../../../utils/formatters";
-import { describeRecurrence } from "../../collections/calendar/RecurrenceEditor";
+import { describeRecurrence } from "../../collections/calendar/RecurrenceFields";
 import ActionButton from "../../react/ActionButton";
 import AlarmClockIcon from "../../react/AlarmClockIcon";
 import { Badge } from "../../react/Badge";
@@ -82,9 +82,10 @@ interface ReminderRowProps {
 }
 
 /**
- * A reminder: its icon, then its dates with the badges, its repetition and its description, each on
- * a line, and its Edit and Delete buttons. The icon stands in the grid of the lines, so that it is
- * centered on the first. A label that does not read shows its value in place of the dates.
+ * A reminder: its icon, then its dates, its repetition, its description and the badges of its
+ * state, each on a line, and its Edit and Delete buttons. The icon stands in the grid of the lines,
+ * so that it is centered on the first. A label that does not read shows its value in place of the
+ * dates.
  */
 function ReminderRow({ item, answer, now, isBusy, onEdit, onDelete }: ReminderRowProps) {
     const { draft } = item;
@@ -92,6 +93,8 @@ function ReminderRow({ item, answer, now, isBusy, onEdit, onDelete }: ReminderRo
     const facts = draft ? readOccurrenceFacts(draft, item.exceptions, now) : null;
     const { dates, repetition } = describeWhen(item, facts?.next ?? null);
     const description = draft?.description.trim();
+    const isExpired = !!facts?.isExpired;
+    const hasBadges = !draft || isExpired || !!answer;
 
     return (
         <CardSection className={clsx("reminder-list-item", isOff && "is-off")}>
@@ -105,27 +108,29 @@ function ReminderRow({ item, answer, now, isBusy, onEdit, onDelete }: ReminderRo
                         title={isOff ? t("reminder_dialog.notifications_off") : undefined}
                     />
                 )}
-                <div className="reminder-list-when">
-                    <span className="reminder-list-dates">{dates}</span>
-                    {!draft && (
-                        <Badge
-                            outline
-                            className="reminder-badge-invalid"
-                            text={t("reminder_dialog.invalid")}
-                            tooltip={t("reminder_dialog.invalid_hint")}
-                        />
-                    )}
-                    {facts?.isExpired && (
-                        <Badge
-                            outline
-                            className="reminder-badge-expired"
-                            text={t("reminder_dialog.expired")}
-                        />
-                    )}
-                    {answer && <AnswerBadge answer={answer} />}
-                </div>
+                <div className="reminder-list-dates">{dates}</div>
                 {repetition && <div className="reminder-list-repeats">{repetition}</div>}
                 {description && <div className="reminder-list-description">{description}</div>}
+                {hasBadges && (
+                    <div className="reminder-list-badges">
+                        {!draft && (
+                            <Badge
+                                outline
+                                className="reminder-badge-invalid"
+                                text={t("reminder_dialog.invalid")}
+                                tooltip={t("reminder_dialog.invalid_hint")}
+                            />
+                        )}
+                        {isExpired && (
+                            <Badge
+                                outline
+                                className="reminder-badge-expired"
+                                text={t("reminder_dialog.expired")}
+                            />
+                        )}
+                        {answer && <AnswerBadge answer={answer} />}
+                    </div>
+                )}
             </div>
             <div className="reminder-list-actions">
                 <ActionButton

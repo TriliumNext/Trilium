@@ -235,6 +235,8 @@ export interface NotificationActionContext {
     /** The pressed action, or `null` for the default action: a click on the card or the toast. */
     action: NotificationAction | null;
     notification: TriliumNotification | TransientNotification;
+    /** The pressed button, when a card of the notification panel ran the action. */
+    actionButton?: HTMLElement;
 }
 
 /** Runs in the frontend when an action of a notification that names it is pressed. */

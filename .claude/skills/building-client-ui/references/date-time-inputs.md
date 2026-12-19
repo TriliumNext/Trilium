@@ -22,6 +22,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `value` | `string \| null \| undefined` | required. Empty for none. |
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
+| `placeholderValue` | `string` | a value in the forms of `value` that an empty field shows, written as the field writes its value: the placeholder of the text field in place of the format, and on mobile the text of the button, dimmed (`picker-input-placeholder`). For example, the end that a reschedule keeps while its end field is empty. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
 | `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
 | `className` | `string` | on the root, beside `picker-input` and `date-input` (with `has-time` for `hasTime`) or `time-input`. |
@@ -170,7 +171,7 @@ In a menu row, a move of a column leaves the menu open, and a button closes it. 
 
 ## A new kind of field
 
-A field for another kind of value (a month, a duration) reuses `PickerInput.tsx`; it never copies the field.
+A field for another kind of value written as one text (a month) reuses `PickerInput.tsx`; it never copies the field. A duration is a number and a unit, so it has a field of its own, `DurationInput`, which reports each change at once.
 
 1. Write a `FieldKind`, a constant: `noDraft`, `getRequiredMessage()`, `getValueText()`, `getValueDraft()`, `getPickText()`, `getTypedDraft()`, `checkText()`, `checkValue()` and `createPicks()`, which returns the pick actions (`setPick()` on the `FieldEditor` it receives). Its functions never see empty text; the field handles that.
 2. Call `usePickerField(props, KIND, rootRef)`, then `usePickerDropdown(field, rootRef, { load, focus })`, where `load()` imports the picker module once and `focus()` focuses it for Down.

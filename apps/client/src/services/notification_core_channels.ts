@@ -47,7 +47,7 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     invoke(
         target: ShownNotification | NotificationRef,
         action: ActionRef | null,
-        options?: InvokeOptions
+        options?: FrontendInvokeOptions
     ): Promise<ActionOutcome>;
     /**
      * Resolves once a load finished, and starts one if none has. After a failed load the feed is
@@ -64,6 +64,12 @@ export interface FrontendNotificationPort extends CoreNotificationPort {
     setSilent(isSilent: boolean): Promise<void>;
     /** The names of the handlers that this window has registered. */
     getHandlerNames(): string[];
+}
+
+/** What a surface of this window adds to a press. */
+export interface FrontendInvokeOptions extends InvokeOptions {
+    /** The pressed button, which the handler receives as `actionButton`. */
+    actionButton?: HTMLElement;
 }
 
 export type FrontendNotificationChannel = CoreNotificationChannel<FrontendNotificationPort>;
@@ -228,7 +234,8 @@ export class CoreChannelHost {
             markMatching: (filter, state, reach) => store.markSelection(filter, state, reach),
             dismissMatching: (filter, reach) => store.dismissSelection(filter, reach),
             getActions: (notification) => this.getActions(notification),
-            invoke: (target, action) => this.invoke(scope, target, action),
+            invoke: (target, action, options) =>
+                this.invoke(scope, target, action, options?.actionButton),
             whenComplete: () => store.whenLoaded(),
             describe: (notification) => this.describe(scope, notification),
             hasDefaultAction: (notification) => this.hasDefaultAction(notification),
@@ -377,7 +384,8 @@ export class CoreChannelHost {
     private async invoke(
         scope: CoreChannelTextScope,
         target: ShownNotification | NotificationRef,
-        action: ActionRef | null
+        action: ActionRef | null,
+        actionButton: HTMLElement | undefined
     ): Promise<ActionOutcome> {
         if (!isShownNotification(target)) {
             await this.store.whenLoaded();
@@ -387,7 +395,7 @@ export class CoreChannelHost {
         const current = isShownNotification(target) && target.type === "transient"
             ? feed.transients.find(({ id }) => id === target.id)
             : feed.notifications.find(({ id }) => id === target.id);
-        return runPress(this.store, current, target, action);
+        return runPress(this.store, current, target, action, actionButton);
     }
 
     private async describe(scope: CoreChannelTextScope, notification: ShownNotification) {
