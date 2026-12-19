@@ -920,7 +920,7 @@
     "notification_channel": "이 JavaScript 노트를 중요한 알림을 Trilium 외부로 전달하는 알림 채널로 지정합니다. <i>채널</i> 카드(<i>알림</i> 옵션)에서 활성화해야 스크립트가 실행됩니다.",
     "secret": "이 백엔드 스크립트가 <code>api.secrets</code> 호출에 사용할 비밀 정보의 이름을 지정합니다. <i>스크립트 비밀 정보</i> 카드에서 값을 설정하세요. 이 카드는 <i>고급</i> 옵션에 있습니다.",
     "reminder": "지정된 날짜에 알려 줍니다. 비워 두면 노트의 <code>#startDate</code> 및 <code>#startTime</code> 값을 사용하며, 캘린더에서 상속 가능하게 설정하면 모든 항목에 적용됩니다. <code>off</code> 값은 노트가 상속받은 미리 알림을 끕니다. 다른 값을 지정하면 별도의 미리 알림이 설정됩니다. 예: <code>2026-12-16 09:00 | Call the dentist</code>.",
-    "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
+    "reminder_snooze": "미리 알림을 <i>사용자 지정</i> 시간만큼 미룰 때 처음 표시되는 대기 시간입니다(예: <code>10m</code>). 지정하지 않으면 10분입니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
     "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",
     "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다.",
@@ -6283,7 +6283,10 @@
     "track_progress": "진행 상황 추적",
     "request_reschedule": "일정 재조정 요청",
     "priority": "우선순위",
-    "off": "끄기"
+    "off": "끄기",
+    "snooze_tomorrow": "내일",
+    "snooze_next_week": "다음 주",
+    "snooze": "미루기"
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6312,7 +6315,7 @@
     "edit": "편집",
     "delete": "삭제",
     "description": "미리 알림 설명(선택 사항)",
-    "notify": "알림 보내기",
+    "notify": "시작 시 알림",
     "more_options": "옵션 더 보기",
     "next": "다음: {{time}}",
     "expired": "만료됨",
@@ -6328,7 +6331,9 @@
     "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
     "date_range": "{{start}} → {{end}}",
     "create": "만들기",
-    "save": "저장"
+    "save": "저장",
+    "notify_at_end": "종료 시 알림",
+    "renew_schedule": "이 미리 알림의 일정 다시 설정"
   },
   "date_input": {
     "open_calendar": "달력 열기",
@@ -6354,5 +6359,20 @@
     "time_required": "시간을 입력하세요.",
     "before_min": "{{time}} 또는 그 이후 시간을 입력하세요.",
     "after_max": "{{time}} 또는 그 이전 시간을 입력하세요."
+  },
+  "duration_picker": {
+    "duration": "시간 간격",
+    "amount": "수량",
+    "unit": "단위",
+    "minutes_one": "minute",
+    "minutes_other": "분",
+    "hours_one": "hour",
+    "hours_other": "시간",
+    "days_one": "day",
+    "days_other": "일",
+    "months_one": "month",
+    "months_other": "개월",
+    "open_picker": "시간 간격 선택기 열기",
+    "choose_duration": "시간 간격 선택"
   }
 }
