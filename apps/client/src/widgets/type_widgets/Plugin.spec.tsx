@@ -753,6 +753,26 @@ describe("Plugin type widget", () => {
         }
     });
 
+    it("lets only a plugin with the network permission reach the internet from its frame", async () => {
+        loadPluginScript.mockResolvedValue("SCRIPT");
+
+        for (const permissions of [ undefined, [ "network" ] ]) {
+            const plugin = { manifest: { id: "boxed", name: "Boxed", permissions }, entryAttachmentId: "e1" };
+            getPluginOfMime.mockReturnValue(plugin);
+            getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const policy = frame.getAttribute("srcdoc") ?? "";
+            if (permissions) {
+                expect(policy).toContain("connect-src https:;");
+            } else {
+                expect(policy).toContain("connect-src 'none';");
+                expect(policy).not.toContain("https:");
+            }
+            await act(async () => render(null, container));
+        }
+    });
+
     it("prints a document that the frame hands over for the note it displays, or says why it did not", async () => {
         vi.spyOn(console, "error").mockImplementation(() => {});
         loadPluginScript.mockResolvedValue("SCRIPT");

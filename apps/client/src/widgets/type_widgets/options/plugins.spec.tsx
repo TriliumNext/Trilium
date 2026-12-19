@@ -155,6 +155,8 @@ describe("the plugin settings", () => {
         expect(dialog()?.querySelector(".plugin-install-notice-warning")).toBeNull();
         expect(dialog()?.querySelector(".plugin-install-item .bx-download")).not.toBeNull();
         expect(dialog()?.querySelector(".plugin-install-notice-note")).not.toBeNull();
+        expect(text).toContain("install_dialog.offline");
+        expect(text).not.toContain("install_dialog.online");
         expect(confirmButton()?.textContent).toContain("install_dialog.install");
         expect(mocks.upload).not.toHaveBeenCalled();
 
@@ -172,10 +174,17 @@ describe("the plugin settings", () => {
         } satisfies PluginManagementResponse;
         await open();
 
-        await chooseFile(pluginPackage(MUSIC_SHEET));
+        await chooseFile(pluginPackage({ ...MUSIC_SHEET, permissions: [ "network" ] }));
         await vi.waitFor(() => expect(dialog()).not.toBeNull());
 
-        const warning = dialog()?.querySelector(".plugin-install-notice-warning")?.textContent;
+        // Internet access has an entry of its own, so the list of permissions leaves it out.
+        const notices = [ ...(dialog()?.querySelectorAll(".plugin-install-notice") ?? []) ].map((notice) => notice.textContent);
+        expect(notices).toContain("plugin_settings.install_dialog.online");
+        expect(notices).toContain("plugin_settings.install_dialog.no_other_permissions");
+        expect(dialog()?.querySelector(".plugin-install-item .bx-download")).toBeNull();
+
+        const warning = [ ...(dialog()?.querySelectorAll(".plugin-install-notice-warning") ?? []) ]
+            .find((notice) => notice.textContent?.includes("install_dialog.replace_version"))?.textContent;
         expect(warning).toContain("install_dialog.replace_version");
         expect(warning).toContain("\"installedVersion\":\"1.0.0\"");
         expect(warning).toContain("install_dialog.stays_disabled");

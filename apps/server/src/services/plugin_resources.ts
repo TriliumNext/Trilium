@@ -1,5 +1,5 @@
 import {
-    getPluginResourceId, isBundledResource, PLUGIN_RESOURCE_ARCHIVE, type PluginDownloadedResourceManifest,
+    getPluginResourceId, hasPluginPermission, isBundledResource, PLUGIN_RESOURCE_ARCHIVE, type PluginDownloadedResourceManifest,
     type PluginManifest, type PluginResourceManifest
 } from "@triliumnext/commons";
 import { getInstalledPlugins, getLog, getPluginFile, getPluginNotesVersion } from "@triliumnext/core";
@@ -51,6 +51,12 @@ export function syncPluginResources(manager: ResourceManager = resources) {
             getLog().error(`Plugins: the resource ${id} cannot be offered: ${(e as Error).message}`);
         }
     }
+}
+
+/** Whether an installed plugin has the `network` permission, which reaches its resources too. */
+export function isPluginOnline(pluginId: string) {
+    const plugin = getInstalledPlugins().find(({ manifest }) => manifest.id === pluginId);
+    return !!plugin && hasPluginPermission(plugin.manifest, "network");
 }
 
 const states = new WeakMap<ResourceManager, { version: string | undefined, signatures: Map<string, string> }>();

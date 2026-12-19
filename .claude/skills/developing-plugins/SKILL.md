@@ -146,13 +146,21 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
   schema rejects them, so the editor is stricter than the server.
-- **Permissions.** `"permissions": [ "downloads" ]` lists what a plugin may do beyond displaying its
-  notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
-  frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
-  newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
-  A permission is granted by installing the plugin: the install dialog lists each one with an icon
-  and a title in the form "Can save files" (`PERMISSIONS` in `plugin_install_dialog.tsx`, which a
-  new permission needs an entry in), and there is no consent per permission.
+- **Permissions.** `"permissions": [ "downloads", "network" ]` lists what a plugin may do beyond
+  displaying its notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never
+  the frame: a frame can claim anything. An unknown permission fails the manifest, so a plugin
+  written for a newer Trilium is refused rather than run without what it relies on.
+  - `downloads`: the page saves the files the frame hands over (`downloadPluginFile()`).
+  - `network`: online instead of offline. `buildFrameDocument(…, { network })` adds `https:` to
+    `connect-src`, `img-src`, `media-src`, `frame-src` and `font-src` of the note frame, and
+    `getPluginResourcePolicy(…, { network })` (server, from `isPluginOnline()`) the same to the
+    resource pages. `script-src` never names a remote source, so the code that runs is always the
+    package's. The highlighter and print frames stay offline whatever the manifest says: they are
+    handed note content. Any HTTPS host, not a list: a list of hosts would be the next step.
+  A permission is granted by installing the plugin, with no consent per permission. The install
+  dialog shows `network` as an entry of its own ("Needs internet access" or "Works offline",
+  `InternetAccess`) and lists the others with an icon and a title in the form "Can save files"
+  (`PERMISSIONS` in `plugin_install_dialog.tsx`, which a new permission needs an entry in).
 - **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
   schema, and the sync assertions in `plugin_manifest.spec.ts`.
 
@@ -399,8 +407,8 @@ type that draws the whole note, and the music sheet for a split editor.
 - **The policy** is `default-src 'none'`, inline and `blob:` scripts, inline styles, `blob:` and
   `data:` images, and `frame-src`, `connect-src` and `media-src` limited to the resource URLs of
   the plugin, so its own files are all that it can frame, read or play. A request to those URLs
-  reaches only the server of Trilium, which serves a file or a 404. A manifest entry for network
-  hosts would be enforced here; none exists yet.
+  reaches only the server of Trilium, which serves a file or a 404. The `network` permission adds
+  `https:` to those directives, to `img-src` and as `font-src` (see "Permissions").
 - **The plugin bundle reads its runtime from a global.** The frame sets `__triliumPluginRuntime`
   to its implementation, then imports the script from a `blob:` URL made of the text that the
   page sent (`loadPluginScript()`). Nothing in the page imports a script of a plugin, and
@@ -460,7 +468,8 @@ type that draws the whole note, and the music sheet for a split editor.
     `soundFontUrl` of abcjs, and the play button is disabled where the resource is not
     `installed` (standalone, mobile). A tune that names another instrument stays silent.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
-  sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
+  sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source
+  (plus `https:` for all but scripts and styles, for a plugin with `network`),
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without
   an origin is cross-origin. The route checks no session, which such a frame does not send:
   `key` is an HMAC of the session secret over the plugin, the resource, its SHA-256 and the
@@ -838,8 +847,8 @@ the plugin system against a real instance.
 - **Enabling plugins by default.** Every plugin is sandboxed, but `pluginsEnabled` is still
   `false`: the sandbox is checked in Chromium only, and a plugin that arrives by sync runs
   without approval.
-- **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
-  policy of the frame.
+- **More permissions.** `downloads` and `network` exist. `network` opens every HTTPS host;
+  limiting it to the hosts a manifest names would be the next step, applied the same way.
 - **Enabling plugins in standalone and mobile.** The flag is hard-coded to `false` there, and the
   Security settings offer no switch for it.
 - **Approval of a plugin that arrives by sync.** The install dialog shows the manifest only to the

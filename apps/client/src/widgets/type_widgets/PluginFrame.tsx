@@ -3,7 +3,7 @@ import "./PluginFrame.css";
 import type CodeMirror from "@triliumnext/codemirror";
 import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
-import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { hasPluginPermission, isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
 import type { PluginOptions, PluginResource, ThemeColors, ThemeFont } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
@@ -297,7 +297,9 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         setFrameDocument(undefined);
         setFailure(undefined);
         Promise.all([ import("virtual:plugin-frame"), loadPluginScript(plugin) ]).then(([ runtime, script ]) => {
-            if (!stale) setFrameDocument({ html: buildFrameDocument(runtime.default, getResourceRoots(plugin)), script });
+            if (!stale) setFrameDocument({ html: buildFrameDocument(runtime.default, getResourceRoots(plugin), {
+                network: hasPluginPermission(manifest, "network")
+            }), script });
         }).catch((e) => {
             if (!stale) setFailure({ message: e instanceof Error ? e.message : String(e) });
         });

@@ -3,7 +3,7 @@ import "./plugin_install_dialog.css";
 import type {
     ManagedPlugin, PluginManifest, PluginNoteTypeManifest, PluginPermission, PluginResourceManifest
 } from "@triliumnext/commons";
-import { isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { hasPluginPermission, isBundledResource } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import type { ComponentChildren } from "preact";
 
 import { t } from "../../../services/i18n";
@@ -30,6 +30,7 @@ interface PluginInstallDialogProps {
 /** Shows what the manifest of a plugin package declares, before the package is uploaded. */
 export default function PluginInstallDialog({ pending, installed, onConfirm, onHidden }: PluginInstallDialogProps) {
     const manifest = pending?.manifest;
+    const otherPermissions = manifest?.permissions?.filter(isListedPermission) ?? [];
     return (
         <Modal
             className="plugin-install-dialog"
@@ -58,6 +59,7 @@ export default function PluginInstallDialog({ pending, installed, onConfirm, onH
                         label={manifest.name}
                         description={`${t("plugin_settings.version", { version: manifest.version })} · ${manifest.id}`}
                     />
+                    <InternetAccess manifest={manifest} />
                     {installed && <ReplacementNotice manifest={manifest} installed={installed} />}
                     <Notice kind="note" icon="bx bx-shield-quarter">{t("plugin_settings.install_dialog.trust")}</Notice>
                 </Card>
@@ -69,9 +71,13 @@ export default function PluginInstallDialog({ pending, installed, onConfirm, onH
                 </Card>
 
                 <Card heading={t("plugin_settings.install_dialog.permissions")}>
-                    {manifest.permissions?.length
-                        ? manifest.permissions.map((permission) => <PermissionSection key={permission} permission={permission} />)
-                        : <Notice kind="muted" icon="bx bx-check-shield">{t("plugin_settings.install_dialog.no_permissions")}</Notice>}
+                    {otherPermissions.length
+                        ? otherPermissions.map((permission) => <PermissionSection key={permission} permission={permission} />)
+                        : <Notice kind="muted" icon="bx bx-check-shield">
+                            {hasPluginPermission(manifest, "network")
+                                ? t("plugin_settings.install_dialog.no_other_permissions")
+                                : t("plugin_settings.install_dialog.no_permissions")}
+                        </Notice>}
                 </Card>
 
                 {!!manifest.resources?.length && (
@@ -92,6 +98,13 @@ function Notice({ kind, icon, children }: { kind: "warning" | "note" | "muted"; 
             <span>{children}</span>
         </CardSection>
     );
+}
+
+/** Whether the plugin can reach the internet, shown apart from the other permissions. */
+function InternetAccess({ manifest }: { manifest: PluginManifest }) {
+    return hasPluginPermission(manifest, "network")
+        ? <Notice kind="warning" icon="bx bx-globe">{t("plugin_settings.install_dialog.online")}</Notice>
+        : <Notice kind="note" icon="bx bx-wifi-off">{t("plugin_settings.install_dialog.offline")}</Notice>;
 }
 
 function ReplacementNotice({ manifest, installed }: { manifest: PluginManifest; installed: ManagedPlugin }) {
@@ -129,7 +142,14 @@ function NoteTypeSection({ noteType }: { noteType: PluginNoteTypeManifest }) {
     );
 }
 
-const PERMISSIONS: Record<PluginPermission, { icon: string; title: () => string; description: () => string }> = {
+/** The permissions listed one by one. `network` has an entry of its own, {@link InternetAccess}. */
+type ListedPermission = Exclude<PluginPermission, "network">;
+
+function isListedPermission(permission: PluginPermission): permission is ListedPermission {
+    return permission !== "network";
+}
+
+const PERMISSIONS: Record<ListedPermission, { icon: string; title: () => string; description: () => string }> = {
     downloads: {
         icon: "bx bx-download",
         title: () => t("plugin_settings.install_dialog.permission_downloads_title"),
@@ -137,7 +157,7 @@ const PERMISSIONS: Record<PluginPermission, { icon: string; title: () => string;
     }
 };
 
-function PermissionSection({ permission }: { permission: PluginPermission }) {
+function PermissionSection({ permission }: { permission: ListedPermission }) {
     const { icon, title, description } = PERMISSIONS[permission];
     return (
         <OptionCardSection

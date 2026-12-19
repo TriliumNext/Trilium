@@ -15,6 +15,7 @@ const pluginResources = vi.hoisted(() => ({
     closePluginResourceArchives: vi.fn(),
     findPluginResourceFile: vi.fn(),
     getPluginResourceAccess: vi.fn(),
+    isPluginOnline: vi.fn(() => false),
     isPluginResourceRoot: vi.fn((root: unknown) => typeof root === "string" && root.startsWith("https://notes.example.com/")),
     syncPluginResources: vi.fn()
 }));
@@ -139,12 +140,24 @@ describe("resources API", () => {
         expect(getPluginResourcePolicy("https://notes.example.com/trilium/api/plugins/drawio/resources/editor/")).toBe(policy);
         expect(policy).not.toContain("'self'");
 
+        // A plugin with the network permission reaches HTTPS from its resources, but scripts stay
+        // the archive's: `script-src` falls back to `default-src`, which names no remote source.
+        pluginResources.isPluginOnline.mockReturnValueOnce(true);
+        pluginResources.findPluginResourceFile.mockResolvedValueOnce({ size: 6, open: async () => Readable.from([ "run();" ]) });
+        const online = response();
+        await resourcesRoute.getPluginResourceFile(request, online.res);
+        expect(pluginResources.isPluginOnline).toHaveBeenLastCalledWith("drawio");
+        const onlinePolicy = String(online.headers["content-security-policy"]);
+        expect(onlinePolicy.startsWith(`${policy}; `)).toBe(true);
+        expect(onlinePolicy).toContain("connect-src https://notes.example.com/trilium/api/plugins/drawio/resources/editor/ data: blob: https:");
+        expect(onlinePolicy).not.toMatch(/script-src|style-src/);
+
         // An address that is none is not looked up, as it would be written into the policy.
         const forged = response();
         await resourcesRoute.getPluginResourceFile(
             { params: { ...params, root: encode("https://evil.example.com/; script-src *") } } as unknown as Request<Params>, forged.res);
         expect(forged.status).toEqual([ 404 ]);
-        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledTimes(3);
+        expect(pluginResources.findPluginResourceFile).toHaveBeenCalledTimes(4);
     });
 });
 

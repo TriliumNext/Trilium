@@ -36,7 +36,7 @@ Installed plugins are stored in the database and are synchronized with it. A plu
 
 Plugins are managed from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Plugins_, which lists the installed plugins with their version and note types. The page is not available in the version of Trilium that runs entirely in the browser.
 
-*   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Before anything is installed, Trilium shows what the plugin declares: its note types (with the file extensions they import and export), the permissions it asks for and the additional files it uses. Press _Install_ to confirm. If the plugin is already installed, Trilium warns that the installed version is replaced and the button reads _Replace_.
+*   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Before anything is installed, Trilium shows what the plugin declares: whether it needs internet access or works offline, its note types (with the file extensions they import and export), the other permissions it asks for and the additional files it uses. Press _Install_ to confirm. If the plugin is already installed, Trilium warns that the installed version is replaced and the button reads _Replace_.
 *   To disable a plugin without removing it, turn off its switch. Nothing of a disabled plugin runs, and its notes show that they cannot be displayed until it is enabled again. A disabled plugin stays disabled when it is updated.
 *   To remove a plugin, press its <span class="tn-icon bx bx-trash"></span> button. Its notes are kept, and can be displayed again once the plugin is installed again.
 
@@ -60,14 +60,17 @@ Every plugin runs in a sandbox: an isolated frame that is separate from the rest
 *   keep settings of its own;
 *   play sound once you have clicked somewhere in Trilium;
 *   save a file to your device (such as an export of a diagram), but only if it declares the `downloads` permission. Trilium saves the file in its place, as a plugin cannot start a download itself.
+*   reach servers on the internet, but only if it declares the `network` permission. Such a plugin can send the content of the notes it displays to those servers. Its code still comes only from the plugin file, never from the internet.
 *   print pages that it laid out itself (such as the sheets that the print dialog of the draw.io editor makes), through the print dialog of Trilium. Trilium removes from them anything that could run or that would be loaded from a server before printing them.
 
-It cannot read any other note, use the session of the logged-in user or reach any server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way.
+It cannot read any other note or use the session of the logged-in user, and without the `network` permission it works offline: it reaches no server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way and share its internet access.
 
 Two parts of a plugin receive even less:
 
 *   The part that colors the source of a note in the code editor receives the text to color and nothing else: it does not know which note the text belongs to.
 *   The part that prepares a note for printing receives the content of the note and returns a page, from which Trilium removes anything that could run or that would be loaded from a server before printing it.
+
+Neither of them can reach the internet, even for a plugin with the `network` permission.
 
 A plugin that does not provide a note type has nothing to run.
 

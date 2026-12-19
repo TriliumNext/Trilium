@@ -30,7 +30,8 @@ vi.mock("./data_dir.js", () => ({ default: { RESOURCES_DIR: path.join(os.tmpdir(
 
 import NodejsZipProvider from "../zip_provider.js";
 import {
-    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, getPluginResourceKey, isPluginResourceRoot,
+    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, getPluginResourceKey, isPluginOnline,
+    isPluginResourceRoot,
     syncPluginResources
 } from "./plugin_resources.js";
 import { ResourceManager } from "./resources.js";
@@ -113,6 +114,14 @@ describe("plugin resources", () => {
         syncPluginResources(manager);
         expect(register).toHaveBeenCalledTimes(1);
         expect((await manager.getStatus()).resources).toHaveLength(1);
+    });
+
+    it("tells an installed plugin with the network permission from one without it", () => {
+        expect(isPluginOnline("my_plugin")).toBe(false);
+        const [ plugin ] = core.plugins;
+        core.plugins = [ { ...plugin, manifest: { ...plugin.manifest, permissions: [ "network" ] } } ];
+        expect(isPluginOnline("my_plugin")).toBe(true);
+        expect(isPluginOnline("other_plugin")).toBe(false);
     });
 
     it("reports an installed archive that cannot be read, on every request for a file of it", async () => {
