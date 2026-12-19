@@ -192,7 +192,7 @@ describe("etapi/create-entities", () => {
         });
 
         it("refuses a blank attribute name, and the note can still be deleted", async () => {
-            const { createdNoteId: noteId } = await createNote();
+            const noteId = await createNoteWithServerId();
 
             for (const name of [ "", "   " ]) {
                 const response = await supertest(app)
@@ -212,7 +212,7 @@ describe("etapi/create-entities", () => {
         });
 
         it("leaves no attribute behind when its save fails, so the note deletes", async () => {
-            const { createdNoteId: noteId } = await createNote();
+            const noteId = await createNoteWithServerId();
 
             vi.spyOn(BAttribute.prototype, "validate").mockImplementation(() => {
                 throw new Error("boom");
@@ -289,6 +289,15 @@ async function createNote() {
         createdNoteId: response.body.note.noteId,
         createdBranchId: response.body.branch.branchId
     };
+}
+
+async function createNoteWithServerId() {
+    const response = await supertest(app)
+        .post("/etapi/create-note")
+        .auth(USER, token, { type: "basic" })
+        .send({ parentNoteId: "root", title: "Hello", type: "text", content: "x" })
+        .expect(201);
+    return response.body.note.noteId as string;
 }
 
 async function createClone() {
