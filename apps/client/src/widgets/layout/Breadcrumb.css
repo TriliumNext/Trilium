@@ -56,11 +56,13 @@
     }
 
     .icon-action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         font-size: .9rem !important;
+        line-height: 1;
 
         &.breadcrumb-separator {
-            transform: translateY(8%);
-
             &::before {
                 opacity: .75;
             }
@@ -100,6 +102,7 @@
     a.breadcrumb-last-item:visited {
         text-decoration: none;
         font-weight: 600;
+        line-height: 1.2;
     }
 
     input {
