@@ -1,4 +1,4 @@
-import { BBranch, becca, note_service as noteService } from "@triliumnext/core";
+import { BAttribute, BBranch, becca, note_service as noteService } from "@triliumnext/core";
 import { Application } from "express";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import supertest from "supertest";
@@ -189,6 +189,49 @@ describe("etapi/create-entities", () => {
                 .send({ noteId: createdNoteId, type: "relation", name: "myrelation", value: "root" })
                 .expect(201);
             expect(response.body.type).toStrictEqual("relation");
+        });
+
+        it("refuses a blank attribute name, and the note can still be deleted", async () => {
+            const { createdNoteId: noteId } = await createNote();
+
+            for (const name of [ "", "   " ]) {
+                const response = await supertest(app)
+                    .post("/etapi/attributes")
+                    .auth(USER, token, { type: "basic" })
+                    .send({ noteId, type: "label", name, value: "x" })
+                    .expect(400);
+                expect(response.body.code).toStrictEqual("PROPERTY_VALIDATION_ERROR");
+            }
+
+            expect(becca.getNoteOrThrow(noteId).getOwnedAttributes()).toStrictEqual([]);
+            await supertest(app)
+                .delete(`/etapi/notes/${noteId}`)
+                .auth(USER, token, { type: "basic" })
+                .expect(204);
+            expect(becca.getNote(noteId)).toBeNull();
+        });
+
+        it("leaves no attribute behind when its save fails, so the note deletes", async () => {
+            const { createdNoteId: noteId } = await createNote();
+
+            vi.spyOn(BAttribute.prototype, "validate").mockImplementation(() => {
+                throw new Error("boom");
+            });
+            const response = await supertest(app)
+                .post("/etapi/attributes")
+                .auth(USER, token, { type: "basic" })
+                .send({ noteId, type: "label", name: "failing", value: "x" })
+                .expect(500);
+            expect(response.body.message).toStrictEqual("boom");
+            vi.restoreAllMocks();
+
+            expect(becca.getNoteOrThrow(noteId).getOwnedAttributes()).toStrictEqual([]);
+            expect(becca.findAttributes("label", "failing")).toStrictEqual([]);
+            await supertest(app)
+                .delete(`/etapi/notes/${noteId}`)
+                .auth(USER, token, { type: "basic" })
+                .expect(204);
+            expect(becca.getNote(noteId)).toBeNull();
         });
 
         it("reports a 400 when branch creation throws", async () => {
