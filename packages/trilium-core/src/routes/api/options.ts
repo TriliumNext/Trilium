@@ -6,6 +6,7 @@ import {
 import type { Request } from "../../http_interface";
 
 import attributeService from "../../services/attributes.js";
+import { getThemeNoteCssUrl } from "../../services/bootstrap_utils.js";
 import config from "../../services/config.js";
 import { changeLanguage } from "../../services/i18n.js";
 import { getLog } from "../../services/log.js";
@@ -338,6 +339,7 @@ function getUserThemes() {
             val: value,
             title,
             noteId: note.noteId,
+            cssUrl: getThemeNoteCssUrl(note),
             icon: note.getIcon(),
             appThemeBase: (note.getLabelValue("appThemeBase") ?? undefined) as "next" | "next-light" | "next-dark" | undefined
         });

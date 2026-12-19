@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import becca from "../becca/becca.js";
 import attributes from "./attributes.js";
 import getSharedBootstrapItems, { getIconConfig, isNextBasedTheme } from "./bootstrap_utils.js";
 import * as cls from "./context.js";
@@ -171,8 +172,9 @@ describe("bootstrap_utils (real DB)", () => {
         });
 
         const items = fullPayload("myCustomTheme");
-        expect(items.themeCssUrl).toBe(`api/notes/download/${noteId}`);
-        expect(items.customThemeCssUrl).toBe(`api/notes/download/${noteId}`);
+        const blobId = becca.getNoteOrThrow(noteId).blobId;
+        expect(items.themeCssUrl).toBe(`api/notes/download/${noteId}?v=${blobId}`);
+        expect(items.customThemeCssUrl).toBe(`api/notes/download/${noteId}?v=${blobId}`);
         expect(items.themeBase).toBe("next-dark");
     });
 

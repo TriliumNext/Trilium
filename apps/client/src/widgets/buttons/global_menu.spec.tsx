@@ -152,7 +152,10 @@ describe("GlobalMenu", () => {
 
         ctrl.theme = "next";
         ctrl.setTheme.mockReset();
-        userThemes = [ { val: "solarized", title: "Solarized", noteId: "solarizedNote", icon: "bx bx-paint" } ];
+        userThemes = [ {
+            val: "solarized", title: "Solarized", noteId: "solarizedNote",
+            cssUrl: "api/notes/download/solarizedNote?v=b", icon: "bx bx-paint"
+        } ];
         const get = server.get.bind(server);
         vi.spyOn(server, "get").mockImplementation((async (url: string) => (url === "options/user-themes"
             ? userThemes

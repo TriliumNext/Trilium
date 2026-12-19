@@ -1208,6 +1208,8 @@ export interface UserTheme {
     val: string;
     title: string;
     noteId: string;
+    /** The address of the stylesheet, which changes with its content so no stale copy is shown. */
+    cssUrl: string;
     /** The icon class of the note. */
     icon: string;
     /** The built-in theme loaded under the custom one, from `#appThemeBase`. */

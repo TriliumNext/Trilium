@@ -250,7 +250,7 @@ export async function applyThemeFromOptions() {
     const match = userThemes.find((userTheme) => userTheme.val === theme);
     applyTheme(
         theme,
-        match ? `api/notes/download/${match.noteId}` : undefined,
+        match?.cssUrl,
         match?.appThemeBase
     );
 }
