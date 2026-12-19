@@ -61,9 +61,9 @@ describe("DurationInput", () => {
         field.pickUnit("hours");
         field.pickUnit("days");
         expect(field.onChange.mock.calls).toEqual([
-            [ { amount: 23, unit: "hours" } ], [ { amount: 23, unit: "days" } ]
+            [ { amount: 24, unit: "hours" } ], [ { amount: 24, unit: "days" } ]
         ]);
-        expect(field.box.value).toBe("23");
+        expect(field.box.value).toBe("24");
         // The amounts follow the range of the new unit.
         field.type("40");
         expect(field.onChange).toHaveBeenLastCalledWith({ amount: 31, unit: "days" });
@@ -137,9 +137,9 @@ describe("DurationInput", () => {
         expect(field.box.value).toBe("30");
         act(() => popupColumn("unit")?.querySelector<HTMLElement>("[data-picker-offset='1']")
             ?.click());
-        expect(field.onChange).toHaveBeenLastCalledWith({ amount: 23, unit: "hours" });
-        expect(field.box.value).toBe("23");
-        expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("23");
+        expect(field.onChange).toHaveBeenLastCalledWith({ amount: 24, unit: "hours" });
+        expect(field.box.value).toBe("24");
+        expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("24");
     });
 
     it("opens and closes the picker with F4, Alt+Down and Alt+Up from the box", async () => {
@@ -158,6 +158,49 @@ describe("DurationInput", () => {
         expect(picker()).toBeNull();
         expect(field.press("ArrowDown").defaultPrevented).toBe(false);
         expect(picker()).toBeNull();
+    });
+
+    it("picks the next and the previous unit with Page Down and Page Up in the box, going round",
+        () => {
+            const field = renderField({ amount: 45, unit: "minutes" });
+            expect(field.press("PageDown").defaultPrevented).toBe(true);
+            field.press("PageDown");
+            field.press("PageDown");
+            field.press("PageDown");
+            expect(field.press("PageUp").defaultPrevented).toBe(true);
+            expect(field.onChange.mock.calls).toEqual([
+                [ { amount: 24, unit: "hours" } ], [ { amount: 24, unit: "days" } ],
+                [ { amount: 12, unit: "months" } ], [ { amount: 12, unit: "minutes" } ],
+                [ { amount: 12, unit: "months" } ]
+            ]);
+            expect([ field.box.value, field.unit.value ]).toEqual([ "12", "months" ]);
+
+            // Page Up and Page Down with a modifier keep their default action.
+            for (const modifier of [ "shiftKey", "ctrlKey", "altKey", "metaKey" ] as const) {
+                expect(field.press("PageUp", { [modifier]: true }).defaultPrevented, modifier)
+                    .toBe(false);
+            }
+            expect(field.onChange).toHaveBeenCalledTimes(5);
+        });
+
+    it("skips the units without an amount to pick with Page Down and Page Up", () => {
+        const field = renderField({ amount: 45, unit: "minutes" }, {
+            units: LEAD_TIME_UNITS, maxAmounts: { minutes: 90, hours: 2, days: 0 }
+        });
+        field.press("PageDown");
+        field.press("PageDown");
+        field.press("PageUp");
+        expect(field.onChange.mock.calls).toEqual([
+            [ { amount: 2, unit: "hours" } ], [ { amount: 2, unit: "minutes" } ],
+            [ { amount: 2, unit: "hours" } ]
+        ]);
+
+        // Without another unit to pick, the unit stays.
+        const single = renderField({ amount: 10, unit: "minutes" }, {
+            units: LEAD_TIME_UNITS, maxAmounts: { hours: 0, days: 0 }
+        });
+        expect(single.press("PageDown").defaultPrevented).toBe(true);
+        expect(single.onChange).not.toHaveBeenCalled();
     });
 
     it("gives the focus back to the box after Escape and after Tab at the end of the picker",

@@ -20,7 +20,7 @@ export type MaxAmounts = Partial<Record<DurationUnit, number>>;
 /** The units, in the order of their column. */
 export const DURATION_UNITS: readonly DurationUnit[] = [ "minutes", "hours", "days", "months" ];
 
-const MAX_AMOUNTS: Record<DurationUnit, number> = { minutes: 60, hours: 23, days: 31, months: 12 };
+const MAX_AMOUNTS: Record<DurationUnit, number> = { minutes: 60, hours: 24, days: 31, months: 12 };
 
 export interface DurationPickerProps {
     value: PickedDuration;
@@ -42,7 +42,7 @@ export interface DurationPickerProps {
 
 /**
  * Picks a duration in two columns: the amount, and its unit. The amounts run from 1 to 60 minutes,
- * 23 hours, 31 days or 12 months. A new unit keeps the amount, or sets the largest amount of the
+ * 24 hours, 31 days or 12 months. A new unit keeps the amount, or sets the largest amount of the
  * unit when the amount is larger.
  */
 export default function DurationPicker({

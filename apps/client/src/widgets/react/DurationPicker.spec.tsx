@@ -26,7 +26,7 @@ describe("DurationPicker", () => {
     it("offers the amounts of the unit from 1, and reports the amount picked", () => {
         const onChange = vi.fn();
         const cases: [ PickedDuration["unit"], number ][] = [
-            [ "minutes", 60 ], [ "hours", 23 ], [ "days", 31 ], [ "months", 12 ]
+            [ "minutes", 60 ], [ "hours", 24 ], [ "days", 31 ], [ "months", 12 ]
         ];
         for (const [ unit, max ] of cases) {
             renderPicker({ value: { amount: 1, unit }, onChange });
@@ -50,7 +50,7 @@ describe("DurationPicker", () => {
         renderPicker({ value: { amount: 5, unit: "hours" }, onChange });
         act(() => row("unit", 3)?.click());
         expect(onChange.mock.calls).toEqual([
-            [ { amount: 23, unit: "hours" } ], [ { amount: 5, unit: "months" } ]
+            [ { amount: 24, unit: "hours" } ], [ { amount: 5, unit: "months" } ]
         ]);
     });
 
@@ -62,8 +62,8 @@ describe("DurationPicker", () => {
         ]);
         const sizer = [ ...host.querySelectorAll(".duration-picker-sizer > span") ]
             .map((name) => name.textContent);
-        // 60 names of minutes, 23 of hours, 31 of days and 12 of months.
-        expect(sizer.length).toBe(126);
+        // 60 names of minutes, 24 of hours, 31 of days and 12 of months.
+        expect(sizer.length).toBe(127);
         expect(sizer).toEqual(expect.arrayContaining([
             "duration_picker.minutes:1", "duration_picker.minutes:60", "duration_picker.months:12"
         ]));
@@ -84,7 +84,7 @@ describe("DurationPicker", () => {
 
     it("shows an amount outside the range of its unit within it", () => {
         renderPicker({ value: { amount: 99, unit: "hours" }, onChange: vi.fn() });
-        expect(column("amount")?.getAttribute("aria-valuetext")).toBe("23");
+        expect(column("amount")?.getAttribute("aria-valuetext")).toBe("24");
         renderPicker({ value: { amount: 0, unit: "hours" }, onChange: vi.fn() });
         expect(column("amount")?.getAttribute("aria-valuetext")).toBe("1");
     });
@@ -103,9 +103,9 @@ describe("DurationPicker", () => {
             ]);
             expect(disabledRows("unit")).toEqual([ 2 ]);
             // The hours keep the rows of their range, and only the first two can be picked.
-            expect(rowLabels("amount").length).toBe(23);
+            expect(rowLabels("amount").length).toBe(24);
             expect(disabledRows("amount"))
-                .toEqual(Array.from({ length: 21 }, (_, index) => index + 2));
+                .toEqual(Array.from({ length: 22 }, (_, index) => index + 2));
             // A unit whose range is shorter than the limit has no amount disabled.
             renderPicker({ ...props, value: { amount: 45, unit: "minutes" } });
             expect(disabledRows("amount")).toEqual([]);
@@ -113,8 +113,8 @@ describe("DurationPicker", () => {
             // A new unit keeps the amount within the amounts that can be picked.
             act(() => row("unit", 1)?.click());
             expect(onChange).toHaveBeenCalledExactlyOnceWith({ amount: 2, unit: "hours" });
-            // 60 names of minutes, 23 of hours and 31 of days.
-            expect(host.querySelectorAll(".duration-picker-sizer > span").length).toBe(114);
+            // 60 names of minutes, 24 of hours and 31 of days.
+            expect(host.querySelectorAll(".duration-picker-sizer > span").length).toBe(115);
             // An amount above the limit shows the largest that can be picked.
             renderPicker({ ...props, value: { amount: 5, unit: "hours" } });
             expect(column("amount")?.getAttribute("aria-valuetext")).toBe("2");

@@ -52,9 +52,10 @@ const FOCUS_OUTLINE_WIDTH = 3;
 /**
  * A duration in a number box and a list of units, with a button that opens `DurationPicker` in a
  * dropdown. A typed amount outside the range of the unit is set to the nearest amount of the range.
- * In the number box, F4 opens or closes the dropdown, Alt+Down opens it and focuses the picker, and
- * Alt+Up closes it. On mobile, the box and the list only show the value, and a tap on the field
- * opens the picker, as a bottom sheet on a phone.
+ * In the number box, F4 opens or closes the dropdown, Alt+Down opens it and focuses the picker,
+ * Alt+Up closes it, and Page Down and Page Up pick the next and the previous unit, going round past
+ * either end. On mobile, the box and the list only show the value, and a tap on the field opens the
+ * picker, as a bottom sheet on a phone.
  */
 export default function DurationInput({
     value, onChange, units = DURATION_UNITS, maxAmounts, disabled, label, id, inputRef
@@ -102,6 +103,21 @@ export default function DurationInput({
         }
     }
 
+    /**
+     * Reports the next unit that has an amount to pick, or the previous one for a `step` of -1,
+     * going round past either end.
+     */
+    function cycleUnit(step: 1 | -1) {
+        const from = units.indexOf(value.unit);
+        for (let distance = 1; distance < units.length; distance++) {
+            const unit = units[(from + step * distance + units.length) % units.length];
+            if (getLargestAmount(unit, maxAmounts) >= 1) {
+                onChange(withUnit(value, unit, maxAmounts));
+                return;
+            }
+        }
+    }
+
     function onKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>) {
         const isPlain = !e.ctrlKey && !e.metaKey && !e.shiftKey;
         if (e.key === "F4" && isPlain && !e.altKey) {
@@ -115,6 +131,8 @@ export default function DurationInput({
             }
         } else if (e.key === "ArrowUp" && isPlain && e.altKey) {
             dropdownRef.current?.hide();
+        } else if ((e.key === "PageDown" || e.key === "PageUp") && isPlain && !e.altKey) {
+            cycleUnit(e.key === "PageDown" ? 1 : -1);
         } else {
             return;
         }

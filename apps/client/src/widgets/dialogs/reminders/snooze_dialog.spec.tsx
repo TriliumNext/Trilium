@@ -56,7 +56,7 @@ describe("toPickedDuration", () => {
         const cases: [ string, PickedDuration ][] = [
             [ "61m", { amount: 1, unit: "hours" } ],
             [ "90m", { amount: 2, unit: "hours" } ],
-            [ "23h 30m", { amount: 1, unit: "days" } ],
+            [ "23h 30m", { amount: 24, unit: "hours" } ],
             [ "1d 2h", { amount: 1, unit: "days" } ],
             [ "1d 12h", { amount: 2, unit: "days" } ],
             [ "32d", { amount: 1, unit: "months" } ],
