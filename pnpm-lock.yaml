@@ -430,32 +430,32 @@ importers:
         version: 2.0.4
     devDependencies:
       '@electron-forge/cli':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-deb':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-dmg':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-flatpak':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-rpm':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-squirrel':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/maker-zip':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/plugin-auto-unpack-natives':
-        specifier: 8.0.1
-        version: 8.0.1(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(supports-color@7.2.0)
       '@electron-forge/plugin-fuses':
-        specifier: 8.0.1
-        version: 8.0.1(@electron/fuses@2.1.3)(supports-color@7.2.0)
+        specifier: 8.1.1
+        version: 8.1.1(@electron/fuses@2.1.3)(supports-color@7.2.0)
       '@electron/fuses':
         specifier: 2.1.3
         version: 2.1.3
@@ -835,7 +835,7 @@ importers:
     dependencies:
       '@excalidraw/excalidraw':
         specifier: 0.18.1
-        version: 0.18.1(patch_hash=ab1f9211ffc9c7f65505b0f4f17f9a7879f35a67c4a87efcd98c54e41743618a)(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
+        version: 0.18.1(patch_hash=ab1f9211ffc9c7f65505b0f4f17f9a7879f35a67c4a87efcd98c54e41743618a)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@floating-ui/dom':
         specifier: 1.8.0
         version: 1.8.0
@@ -2255,75 +2255,75 @@ packages:
     engines: {node: '>= 22.12'}
     hasBin: true
 
-  '@electron-forge/cli@8.0.1':
-    resolution: {integrity: sha512-zbkmgt7vtL8OBY7YDwVizhCfAHJLpmQtA35iOKGWPpLWRZbGADVyIUZz3QZrbc2V81/BkrBerURIBXdd/fnyhQ==}
+  '@electron-forge/cli@8.1.1':
+    resolution: {integrity: sha512-IG74R9oQo7UYJUo7ie37k+ghv7dDYQGTIgsTFhyI8QaRA+afe2uatyivnET7+QDbUzvAFjVQZkH/luelxJQwcA==}
     engines: {node: '>= 22.13.0'}
     hasBin: true
 
-  '@electron-forge/core-utils@8.0.1':
-    resolution: {integrity: sha512-lSPxwPt4Yum64NFzCLmE3E4TKtYWp63y5NguMYmm3VDOxIiGfw7kbcBcEvzHly3avbZDACeZfvpjF8SuKoUcMQ==}
+  '@electron-forge/core-utils@8.1.1':
+    resolution: {integrity: sha512-JM+lIrEtiihtUfG5tLYOsxdBGmIublyhDYFibMHGzRMVtNuUZTt29hqO+rWtmpddIbRPjlhFF77zYuxvwYhQ9g==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/core@8.0.1':
-    resolution: {integrity: sha512-8K46Qf6bd+VCUv5XZlKT/ippvSzHWRgEDTGc9SNXbf92N1mZ1kNk/qHscImOxpNR06KTXSNVzV4dJtUCbv4bRQ==}
+  '@electron-forge/core@8.1.1':
+    resolution: {integrity: sha512-wq94/a34T0IKCEKa7m7OhXEppSOMjYvcVUjaMOe6a2plMCW9A3x9awJ1GZRGJ7YytQi1VEEJ1mVwfrRT1kRbJg==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-base@8.0.1':
-    resolution: {integrity: sha512-DNuGxgICA8RisFlq1zfu1jUAPGsB/8DDM0pJd/iWlpMYtgDvJS4jc/QZVfnMDQopWIVlFaiYwsLzPApqkA9j1g==}
+  '@electron-forge/maker-base@8.1.1':
+    resolution: {integrity: sha512-ZrHtg+KHq7PxZgEkB32vO4yATN2QogOYS8Ii3SrRAmW97b+WNoOWCJINF7FrmF+64F4W2HDYrjg7ezEzcGyC8g==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-deb@8.0.1':
-    resolution: {integrity: sha512-KuHftOJKbP4Xoq51pxDrBRCpbcO99hA38KrYyr0Kpd3my+eZeg7fmo8D43TmWzQov8enXBgZi5vtLYt91KuqMQ==}
+  '@electron-forge/maker-deb@8.1.1':
+    resolution: {integrity: sha512-V4rBCcnUjgve7QB3ly7MRxuIgpJeAFeqPGQeXztHlxwSpuVSjC7UgknfGusOAwEjmWwzPYMy8zEj/rHEs5+5Qg==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-dmg@8.0.1':
-    resolution: {integrity: sha512-/FtNihspOpY+SKzyUClCsSgc+W4BJdHttA+eZh7mMs6DFNjJzO8xgJwOjLuHi1oVahrpRsw8UVRejs1wrk7YBw==}
+  '@electron-forge/maker-dmg@8.1.1':
+    resolution: {integrity: sha512-hURMzR5gQR30xUKvU/yvMx8t/OFTfjY1vzlyaRph5mGAJfPf3ntiSqcnUXUGOpilFDiBh3CtkDi77M8svHxDfw==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-flatpak@8.0.1':
-    resolution: {integrity: sha512-Uuiq11A42XnXEKpy9kxcurhXo6gkwqR/WXcCui1Nu1eU48E/qdIPTUMQ+R3oSR/dLPVIqlXiUm0BnMZPiDWarg==}
+  '@electron-forge/maker-flatpak@8.1.1':
+    resolution: {integrity: sha512-pGplJw8rWtoa0pRVYmoKV3pALK3IoMGPKDqZG+Pm8qUCK0pvtSrKHivj5KeJt2TW5C7+vEk/oo1IL+png0qqDw==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-rpm@8.0.1':
-    resolution: {integrity: sha512-FAOUQeE3nzHfE0tE7vs2sWBDN1mspkpzoFQSJWk1qB3Qv9HF3iREYjzpV+AuGWe/zy0y5IK6mIx4GADdIlBaEg==}
+  '@electron-forge/maker-rpm@8.1.1':
+    resolution: {integrity: sha512-PpQvUkt9yIdgZc3rZzYZ2mHBRVKStferGOgWu2TYOOoupheDpwLdzIX9+VivRB5hnRe0u17PEmd56ePtKq7vHA==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-squirrel@8.0.1':
-    resolution: {integrity: sha512-V6QrJvvmX2xbITXP1+/bXYe2hkMM7BYnQ8vzVHDOca2P6pn68MZsCSewqm8wiBIBSEeYuRhrztvV8aMlJ5n5Mg==}
+  '@electron-forge/maker-squirrel@8.1.1':
+    resolution: {integrity: sha512-iJ0JUoo5MKm6ixZoPLPInSBTJIMKKW1ww4Rptz1IVU6DcL12jIKpNfdbzJI1uBoqJOaxqOjVuJmYM8CwcRMBwQ==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/maker-zip@8.0.1':
-    resolution: {integrity: sha512-EyMyAMFRZTPKbe6K1HEAgnpAMC7OvR8tQ2iG/5Vd++iG2AVdFJ9usChfW72n172jk9CTfFc7L88IF8lXMYYvIQ==}
+  '@electron-forge/maker-zip@8.1.1':
+    resolution: {integrity: sha512-/j1NfZSXObkH69uziyHq/nyM3IF0aPS5ltTmZCYr7Dar2yek1XFrVwetWuINvtO7rpqOcJ3f/MvmKUHY4gaR7w==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/multi-logger@8.0.1':
-    resolution: {integrity: sha512-cgYcETMtlkcYiMC8YcaaW8jFDmVZ6mbNBL0Yi0ekjoOjcBecJS/uy7+9GvM9DWq3Ie5YCfe4+AWuVR3HF56/sQ==}
+  '@electron-forge/multi-logger@8.1.1':
+    resolution: {integrity: sha512-KYIOc1ttXBKVuK0xDk4dkFOseGs/VFyXvocBtxYhiXrDTMWlSgsmIR7+zcLNczp5GTqKNu/AJqgxC3lTYHUk7A==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/plugin-auto-unpack-natives@8.0.1':
-    resolution: {integrity: sha512-ZdODnSqdwkkk8anu/lMDxuIJwCvKA+OaRuOesFbCTdgdRObMv1NsYZ4BpfTZLIGzs4kaG2hb/fnK3p1xYVbETg==}
+  '@electron-forge/plugin-auto-unpack-natives@8.1.1':
+    resolution: {integrity: sha512-DPWRlTXoo82r7omnj89oLh5HBAEAmv7FAQfFhGU+Fn+nqdU5IhTZensoNQYfd4UX3XtmX9aeE8RElPek0VsErQ==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/plugin-base@8.0.1':
-    resolution: {integrity: sha512-lN0ZQyRmMNC/m/XV+Pc7mb/YnLlmSGzWb46McZrk5/vwDyS6t4ZqyA9LDpKs21chjEoQS7q7PLNDRuyh4Lb6KQ==}
+  '@electron-forge/plugin-base@8.1.1':
+    resolution: {integrity: sha512-Nap42DzI4XrlcJY+W84yxi1Gp0/nn3Rh6iDn2nvejnn3/KVMLixxDCOcDaoOoV+Lm6ZwPB6mWYYnCTqgVEkTEg==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/plugin-fuses@8.0.1':
-    resolution: {integrity: sha512-H1mbQgRfyWkudz4nsDWVOXK15DodVYIKNXGmR+OZJhSBQTirLWlPYqG+JR3OnnDtdSklb/nsllogh2SGt151VA==}
+  '@electron-forge/plugin-fuses@8.1.1':
+    resolution: {integrity: sha512-cOsNmSOJlWzmO1hXlYNKs3LQ/3/ytJ/fBSOCvPInwXNr9XOwssQbkB0idqjIxyWGuxyT/xTkX9X+orcj0T+9rw==}
     engines: {node: '>= 22.13.0'}
     peerDependencies:
       '@electron/fuses': ^2.1.3
 
-  '@electron-forge/publisher-base@8.0.1':
-    resolution: {integrity: sha512-b+Rm5/RAyVRYRWzFgtsh2LDjuqYDZAUVnm/3LjvwNOmt2lM/ET0nUENdlGPsvjEf55SwRAlgRiKXxYKApeaT8Q==}
+  '@electron-forge/publisher-base@8.1.1':
+    resolution: {integrity: sha512-Cr+JCjXJ5p9K54II8YWXfbR1v+p2LxANi31yjFCLvr28+qgZDVUhS8fHG3XHb0G2JwWKMDpbcjE71LM1I0qjKg==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/shared-types@8.0.1':
-    resolution: {integrity: sha512-ErJ5an0HQnJhT3YkwbuogH+9YVi8icM7j2Lg1lkVaLjGa2JzKHCspMQ8rr2dUtPl6MSxhAWo6pAvRR9+b3nbbg==}
+  '@electron-forge/shared-types@8.1.1':
+    resolution: {integrity: sha512-hvE1fERMASPZMXxKLrlcMFj+QVYqWsHkN6lPgZ1ZPv998wFIoMstzFmMVxR6NYQ1kJVoNWbdkD6Y+0pRiPEQwg==}
     engines: {node: '>= 22.13.0'}
 
-  '@electron-forge/tracer@8.0.1':
-    resolution: {integrity: sha512-vaUAFyD0QHlD90QdzW4hZh3oKCiTiPGmlWxvr3yBEgFFQr2iNw9t8l/dt0UrfbRMHnW9sGaoe6GzPGEpHbvImQ==}
+  '@electron-forge/tracer@8.1.1':
+    resolution: {integrity: sha512-uebeCms1p6XcO+fDybJv1TVZTZuxfPTQTQjc6BiMPLlfZSysU7hGJ+XZJ3GDnii11nKi9NhsPUp/ceDEE4uF+Q==}
     engines: {node: '>= 22.13.0'}
 
   '@electron-internal/extract-zip@1.0.5':
@@ -12794,16 +12794,16 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@electron-forge/cli@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/cli@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/core': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/core-utils': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/core': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/core-utils': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
       '@electron/get': 5.1.0(supports-color@7.2.0)
       commander: 11.1.0
       debug: 4.4.3(supports-color@7.2.0)
       listr2: 11.1.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@types/react'
       - bufferutil
@@ -12811,33 +12811,37 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@electron-forge/core-utils@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/core-utils@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
       '@electron/rebuild': 4.2.0(supports-color@7.2.0)
       '@malept/cross-spawn-promise': 2.0.0
       debug: 4.4.3(supports-color@7.2.0)
       graceful-fs: 4.2.11
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/core@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/core@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/core-utils': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/multi-logger': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/plugin-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/publisher-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/tracer': 8.0.1
+      '@electron-forge/core-utils': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/multi-logger': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/plugin-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/publisher-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/tracer': 8.1.1
       '@electron/get': 5.1.0(supports-color@7.2.0)
       '@electron/packager': 20.3.0(supports-color@7.2.0)
       debug: 4.4.3(supports-color@7.2.0)
       graceful-fs: 4.2.11
       jiti: 2.7.0
       listr2: 11.1.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@types/react'
       - bufferutil
@@ -12845,69 +12849,97 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@electron-forge/maker-base@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-base@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
       which: 6.0.1
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-deb@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-deb@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     optionalDependencies:
       electron-installer-debian: 4.0.0(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-dmg@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-dmg@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     optionalDependencies:
       electron-installer-dmg: 5.0.1(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-flatpak@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-flatpak@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     optionalDependencies:
       '@malept/electron-installer-flatpak': 0.11.4(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-rpm@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-rpm@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     optionalDependencies:
       electron-installer-redhat: 4.0.0(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-squirrel@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-squirrel@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/core-utils': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/core-utils': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     optionalDependencies:
       electron-winstaller: 5.4.4(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/maker-zip@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/maker-zip@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/core-utils': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/maker-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/core-utils': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/maker-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
       cross-zip: 4.0.1
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/multi-logger@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/multi-logger@8.1.1(supports-color@7.2.0)':
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
       ink: 7.1.1(react@19.3.0)
@@ -12921,43 +12953,64 @@ snapshots:
       - supports-color
       - utf-8-validate
 
-  '@electron-forge/plugin-auto-unpack-natives@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/plugin-auto-unpack-natives@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/plugin-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/plugin-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/plugin-base@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/plugin-base@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/plugin-fuses@8.0.1(@electron/fuses@2.1.3)(supports-color@7.2.0)':
+  '@electron-forge/plugin-fuses@8.1.1(@electron/fuses@2.1.3)(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/plugin-base': 8.0.1(supports-color@7.2.0)
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/plugin-base': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
       '@electron/fuses': 2.1.3
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/publisher-base@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/publisher-base@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/shared-types': 8.0.1(supports-color@7.2.0)
+      '@electron-forge/shared-types': 8.1.1(supports-color@7.2.0)
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/shared-types@8.0.1(supports-color@7.2.0)':
+  '@electron-forge/shared-types@8.1.1(supports-color@7.2.0)':
     dependencies:
-      '@electron-forge/tracer': 8.0.1
+      '@electron-forge/multi-logger': 8.1.1(supports-color@7.2.0)
+      '@electron-forge/tracer': 8.1.1
       '@electron/packager': 20.3.0(supports-color@7.2.0)
       '@electron/rebuild': 4.2.0(supports-color@7.2.0)
       listr2: 11.1.1
     transitivePeerDependencies:
+      - '@types/react'
+      - bufferutil
+      - react-devtools-core
       - supports-color
+      - utf-8-validate
 
-  '@electron-forge/tracer@8.0.1':
+  '@electron-forge/tracer@8.1.1':
     dependencies:
       chrome-trace-event: 1.0.4
 
@@ -12983,7 +13036,7 @@ snapshots:
       env-paths: 3.0.0
       graceful-fs: 4.2.11
       progress: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       sumchecker: 3.0.1(supports-color@7.2.0)
     optionalDependencies:
       undici: 7.29.1
@@ -13002,7 +13055,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       isbinaryfile: 4.0.10
       plist: 3.1.1
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - supports-color
 
@@ -13023,7 +13076,7 @@ snapshots:
       junk: 4.0.1
       plist: 3.1.1
       resedit: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
       yargs-parser: 22.0.0
     transitivePeerDependencies:
       - supports-color
@@ -13267,46 +13320,6 @@ snapshots:
       - '@types/react-dom'
       - immer
 
-  '@excalidraw/excalidraw@0.18.1(patch_hash=ab1f9211ffc9c7f65505b0f4f17f9a7879f35a67c4a87efcd98c54e41743618a)(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@braintree/sanitize-url': 6.0.2
-      '@excalidraw/laser-pointer': 1.3.1
-      '@excalidraw/mermaid-to-excalidraw': 2.2.2
-      '@excalidraw/random-username': 1.1.0
-      '@radix-ui/react-popover': 1.1.6(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-tabs': 1.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      browser-fs-access: 0.29.1
-      canvas-roundrect-polyfill: 0.0.1
-      clsx: 1.1.1
-      cross-env: 7.0.3
-      es6-promise-pool: 2.5.0
-      fractional-indexing: 3.2.0
-      fuzzy: 0.1.3
-      image-blob-reduce: 3.0.1
-      jotai: 2.11.0(react@19.3.0)
-      jotai-scope: 0.7.2(jotai@2.11.0(react@19.3.0))(react@19.3.0)
-      lodash.debounce: 4.0.8
-      lodash.throttle: 4.1.1
-      nanoid: 6.0.1
-      open-color: 1.9.1
-      pako: 2.0.3
-      perfect-freehand: 1.2.0
-      pica: 7.1.1
-      png-chunk-text: 1.0.0
-      png-chunks-encode: 1.0.0
-      png-chunks-extract: 1.0.0
-      points-on-curve: 1.0.1
-      pwacompat: 2.0.17
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-      roughjs: 4.6.6
-      sass: 1.51.0
-      tunnel-rat: 0.1.2(react@19.3.0)
-    transitivePeerDependencies:
-      - '@types/react'
-      - '@types/react-dom'
-      - immer
-
   '@excalidraw/laser-pointer@1.3.1': {}
 
   '@excalidraw/markdown-to-text@0.1.2': {}
@@ -13367,12 +13380,6 @@ snapshots:
     dependencies:
       '@floating-ui/dom': 1.8.0
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@floating-ui/react-dom@2.1.9(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@floating-ui/dom': 1.8.0
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@floating-ui/utils@0.2.12': {}
@@ -14317,7 +14324,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       electron-installer-common: 0.10.4(supports-color@7.2.0)
       lodash: 4.18.1
-      semver: 7.8.5
+      semver: 7.8.6
       yargs: 16.2.2
     transitivePeerDependencies:
       - supports-color
@@ -14688,12 +14695,6 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-arrow@1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-collection@1.0.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@babel/runtime': 7.29.7
@@ -14702,16 +14703,6 @@ snapshots:
       '@radix-ui/react-primitive': 1.0.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-slot': 1.0.1(react@18.3.1)
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-collection@1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-compose-refs': 1.0.0(react@19.3.0)
-      '@radix-ui/react-context': 1.0.0(react@19.3.0)
-      '@radix-ui/react-primitive': 1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-slot': 1.0.1(react@19.3.0)
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-collection@1.1.15(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -14728,18 +14719,9 @@ snapshots:
       '@babel/runtime': 7.29.7
       react: 18.3.1
 
-  '@radix-ui/react-compose-refs@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      react: 19.3.0
-
   '@radix-ui/react-compose-refs@1.1.1(react@18.3.1)':
     dependencies:
       react: 18.3.1
-
-  '@radix-ui/react-compose-refs@1.1.1(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@radix-ui/react-compose-refs@1.1.5(react@18.3.1)':
     dependencies:
@@ -14750,18 +14732,9 @@ snapshots:
       '@babel/runtime': 7.29.7
       react: 18.3.1
 
-  '@radix-ui/react-context@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      react: 19.3.0
-
   '@radix-ui/react-context@1.1.1(react@18.3.1)':
     dependencies:
       react: 18.3.1
-
-  '@radix-ui/react-context@1.1.1(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@radix-ui/react-context@1.2.2(react@18.3.1)':
     dependencies:
@@ -14792,11 +14765,6 @@ snapshots:
       '@babel/runtime': 7.29.7
       react: 18.3.1
 
-  '@radix-ui/react-direction@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      react: 19.3.0
-
   '@radix-ui/react-direction@1.1.4(react@18.3.1)':
     dependencies:
       react: 18.3.1
@@ -14821,16 +14789,6 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-dismissable-layer@1.1.5(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/primitive': 1.1.1
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.1.0(react@19.3.0)
-      '@radix-ui/react-use-escape-keydown': 1.1.0(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-dropdown-menu@2.1.24(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@radix-ui/primitive': 1.1.7
@@ -14846,10 +14804,6 @@ snapshots:
   '@radix-ui/react-focus-guards@1.1.1(react@18.3.1)':
     dependencies:
       react: 18.3.1
-
-  '@radix-ui/react-focus-guards@1.1.1(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@radix-ui/react-focus-guards@1.1.6(react@18.3.1)':
     dependencies:
@@ -14869,14 +14823,6 @@ snapshots:
       '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       '@radix-ui/react-use-callback-ref': 1.1.0(react@18.3.1)
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-focus-scope@1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.1.0(react@19.3.0)
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-hover-card@1.1.23(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -14899,21 +14845,10 @@ snapshots:
       '@radix-ui/react-use-layout-effect': 1.0.0(react@18.3.1)
       react: 18.3.1
 
-  '@radix-ui/react-id@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-use-layout-effect': 1.0.0(react@19.3.0)
-      react: 19.3.0
-
   '@radix-ui/react-id@1.1.0(react@18.3.1)':
     dependencies:
       '@radix-ui/react-use-layout-effect': 1.1.0(react@18.3.1)
       react: 18.3.1
-
-  '@radix-ui/react-id@1.1.0(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-use-layout-effect': 1.1.0(react@19.3.0)
-      react: 19.3.0
 
   '@radix-ui/react-id@1.1.4(react@18.3.1)':
     dependencies:
@@ -14983,26 +14918,6 @@ snapshots:
       react-dom: 18.3.1(react@18.3.1)
       react-remove-scroll: 2.7.2(react@18.3.1)
 
-  '@radix-ui/react-popover@1.1.6(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/primitive': 1.1.1
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      '@radix-ui/react-context': 1.1.1(react@19.3.0)
-      '@radix-ui/react-dismissable-layer': 1.1.5(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-focus-guards': 1.1.1(react@19.3.0)
-      '@radix-ui/react-focus-scope': 1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-id': 1.1.0(react@19.3.0)
-      '@radix-ui/react-popper': 1.2.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-portal': 1.1.4(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-presence': 1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-slot': 1.1.2(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.1.0(react@19.3.0)
-      aria-hidden: 1.2.6
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-      react-remove-scroll: 2.7.2(react@19.3.0)
-
   '@radix-ui/react-popper@1.2.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@floating-ui/react-dom': 2.1.9(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -15016,21 +14931,6 @@ snapshots:
       '@radix-ui/react-use-size': 1.1.0(react@18.3.1)
       '@radix-ui/rect': 1.1.0
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-popper@1.2.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@floating-ui/react-dom': 2.1.9(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-arrow': 1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      '@radix-ui/react-context': 1.1.1(react@19.3.0)
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.1.0(react@19.3.0)
-      '@radix-ui/react-use-layout-effect': 1.1.0(react@19.3.0)
-      '@radix-ui/react-use-rect': 1.1.0(react@19.3.0)
-      '@radix-ui/react-use-size': 1.1.0(react@19.3.0)
-      '@radix-ui/rect': 1.1.0
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-popper@1.3.7(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -15062,27 +14962,12 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-portal@1.1.4(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-primitive': 2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-layout-effect': 1.1.0(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-presence@1.0.0(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@babel/runtime': 7.29.7
       '@radix-ui/react-compose-refs': 1.0.0(react@18.3.1)
       '@radix-ui/react-use-layout-effect': 1.0.0(react@18.3.1)
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-presence@1.0.0(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-compose-refs': 1.0.0(react@19.3.0)
-      '@radix-ui/react-use-layout-effect': 1.0.0(react@19.3.0)
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-presence@1.1.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -15098,13 +14983,6 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-presence@1.1.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      '@radix-ui/react-use-layout-effect': 1.1.0(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-primitive@1.0.1(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@babel/runtime': 7.29.7
@@ -15112,23 +14990,10 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-primitive@1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-slot': 1.0.1(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-primitive@2.0.2(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
     dependencies:
       '@radix-ui/react-slot': 1.1.2(react@18.3.1)
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-primitive@2.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-slot': 1.1.2(react@19.3.0)
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-primitive@2.1.10(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -15150,21 +15015,6 @@ snapshots:
       '@radix-ui/react-use-callback-ref': 1.0.0(react@18.3.1)
       '@radix-ui/react-use-controllable-state': 1.0.0(react@18.3.1)
       react: 18.3.1
-      react-dom: 18.3.1(react@18.3.1)
-
-  '@radix-ui/react-roving-focus@1.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/primitive': 1.0.0
-      '@radix-ui/react-collection': 1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-compose-refs': 1.0.0(react@19.3.0)
-      '@radix-ui/react-context': 1.0.0(react@19.3.0)
-      '@radix-ui/react-direction': 1.0.0(react@19.3.0)
-      '@radix-ui/react-id': 1.0.0(react@19.3.0)
-      '@radix-ui/react-primitive': 1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-callback-ref': 1.0.0(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.0.0(react@19.3.0)
-      react: 19.3.0
       react-dom: 18.3.1(react@18.3.1)
 
   '@radix-ui/react-roving-focus@1.1.19(react-dom@18.3.1(react@18.3.1))(react@18.3.1)':
@@ -15195,21 +15045,10 @@ snapshots:
       '@radix-ui/react-compose-refs': 1.0.0(react@18.3.1)
       react: 18.3.1
 
-  '@radix-ui/react-slot@1.0.1(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-compose-refs': 1.0.0(react@19.3.0)
-      react: 19.3.0
-
   '@radix-ui/react-slot@1.1.2(react@18.3.1)':
     dependencies:
       '@radix-ui/react-compose-refs': 1.1.1(react@18.3.1)
       react: 18.3.1
-
-  '@radix-ui/react-slot@1.1.2(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-compose-refs': 1.1.1(react@19.3.0)
-      react: 19.3.0
 
   '@radix-ui/react-slot@1.3.3(react@18.3.1)':
     dependencies:
@@ -15230,37 +15069,14 @@ snapshots:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
 
-  '@radix-ui/react-tabs@1.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/primitive': 1.0.0
-      '@radix-ui/react-context': 1.0.0(react@19.3.0)
-      '@radix-ui/react-direction': 1.0.0(react@19.3.0)
-      '@radix-ui/react-id': 1.0.0(react@19.3.0)
-      '@radix-ui/react-presence': 1.0.0(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-primitive': 1.0.1(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-roving-focus': 1.0.2(react-dom@18.3.1(react@18.3.1))(react@19.3.0)
-      '@radix-ui/react-use-controllable-state': 1.0.0(react@19.3.0)
-      react: 19.3.0
-      react-dom: 18.3.1(react@18.3.1)
-
   '@radix-ui/react-use-callback-ref@1.0.0(react@18.3.1)':
     dependencies:
       '@babel/runtime': 7.29.7
       react: 18.3.1
 
-  '@radix-ui/react-use-callback-ref@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      react: 19.3.0
-
   '@radix-ui/react-use-callback-ref@1.1.0(react@18.3.1)':
     dependencies:
       react: 18.3.1
-
-  '@radix-ui/react-use-callback-ref@1.1.0(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@radix-ui/react-use-callback-ref@1.1.4(react@18.3.1)':
     dependencies:
@@ -15272,21 +15088,10 @@ snapshots:
       '@radix-ui/react-use-callback-ref': 1.0.0(react@18.3.1)
       react: 18.3.1
 
-  '@radix-ui/react-use-controllable-state@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      '@radix-ui/react-use-callback-ref': 1.0.0(react@19.3.0)
-      react: 19.3.0
-
   '@radix-ui/react-use-controllable-state@1.1.0(react@18.3.1)':
     dependencies:
       '@radix-ui/react-use-callback-ref': 1.1.0(react@18.3.1)
       react: 18.3.1
-
-  '@radix-ui/react-use-controllable-state@1.1.0(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-use-callback-ref': 1.1.0(react@19.3.0)
-      react: 19.3.0
 
   '@radix-ui/react-use-controllable-state@1.2.6(react@18.3.1)':
     dependencies:
@@ -15305,11 +15110,6 @@ snapshots:
       '@radix-ui/react-use-callback-ref': 1.1.0(react@18.3.1)
       react: 18.3.1
 
-  '@radix-ui/react-use-escape-keydown@1.1.0(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-use-callback-ref': 1.1.0(react@19.3.0)
-      react: 19.3.0
-
   '@radix-ui/react-use-is-hydrated@0.1.3(react@18.3.1)':
     dependencies:
       react: 18.3.1
@@ -15319,18 +15119,9 @@ snapshots:
       '@babel/runtime': 7.29.7
       react: 18.3.1
 
-  '@radix-ui/react-use-layout-effect@1.0.0(react@19.3.0)':
-    dependencies:
-      '@babel/runtime': 7.29.7
-      react: 19.3.0
-
   '@radix-ui/react-use-layout-effect@1.1.0(react@18.3.1)':
     dependencies:
       react: 18.3.1
-
-  '@radix-ui/react-use-layout-effect@1.1.0(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@radix-ui/react-use-layout-effect@1.1.4(react@18.3.1)':
     dependencies:
@@ -15341,11 +15132,6 @@ snapshots:
       '@radix-ui/rect': 1.1.0
       react: 18.3.1
 
-  '@radix-ui/react-use-rect@1.1.0(react@19.3.0)':
-    dependencies:
-      '@radix-ui/rect': 1.1.0
-      react: 19.3.0
-
   '@radix-ui/react-use-rect@1.1.4(react@18.3.1)':
     dependencies:
       '@radix-ui/rect': 1.1.3
@@ -15355,11 +15141,6 @@ snapshots:
     dependencies:
       '@radix-ui/react-use-layout-effect': 1.1.0(react@18.3.1)
       react: 18.3.1
-
-  '@radix-ui/react-use-size@1.1.0(react@19.3.0)':
-    dependencies:
-      '@radix-ui/react-use-layout-effect': 1.1.0(react@19.3.0)
-      react: 19.3.0
 
   '@radix-ui/react-use-size@1.1.4(react@18.3.1)':
     dependencies:
@@ -15547,7 +15328,7 @@ snapshots:
 
   '@types/appdmg@0.5.5':
     dependencies:
-      '@types/node': 24.19.5
+      '@types/node': 26.6.10
     optional: true
 
   '@types/better-sqlite3@9.6.0':
@@ -15749,7 +15530,7 @@ snapshots:
 
   '@types/fs-extra@9.0.13':
     dependencies:
-      '@types/node': 24.19.5
+      '@types/node': 26.6.10
     optional: true
 
   '@types/geojson@7946.0.16': {}
@@ -18419,7 +18200,7 @@ snapshots:
       glob: 7.2.3
       lodash: 4.18.1
       parse-author: 2.0.0
-      semver: 7.8.5
+      semver: 7.8.6
       tmp-promise: 3.0.3
     optionalDependencies:
       '@types/fs-extra': 9.0.13
@@ -18472,7 +18253,7 @@ snapshots:
       debug: 4.4.3(supports-color@7.2.0)
       fs-extra: 7.0.1
       lodash: 4.18.1
-      semver: 7.8.5
+      semver: 7.8.6
       temp: 0.9.4
     optionalDependencies:
       '@electron/windows-sign': 1.2.2(supports-color@7.2.0)
@@ -20122,18 +19903,9 @@ snapshots:
       jotai: 2.11.0(react@18.3.1)
       react: 18.3.1
 
-  jotai-scope@0.7.2(jotai@2.11.0(react@19.3.0))(react@19.3.0):
-    dependencies:
-      jotai: 2.11.0(react@19.3.0)
-      react: 19.3.0
-
   jotai@2.11.0(react@18.3.1):
     optionalDependencies:
       react: 18.3.1
-
-  jotai@2.11.0(react@19.3.0):
-    optionalDependencies:
-      react: 19.3.0
 
   jquery.fancytree@2.38.5(jquery@4.1.0):
     dependencies:
@@ -21130,13 +20902,13 @@ snapshots:
 
   node-abi@4.40.0:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   node-addon-api@8.9.2: {}
 
   node-api-version@0.2.1:
     dependencies:
-      semver: 7.8.5
+      semver: 7.8.6
 
   node-exports-info@1.6.2:
     dependencies:
@@ -21175,7 +20947,7 @@ snapshots:
       graceful-fs: 4.2.11
       nopt: 9.0.0
       proc-log: 6.1.0
-      semver: 7.8.5
+      semver: 7.8.6
       tar: 7.5.24
       tinyglobby: 0.2.17
       undici: 6.28.1
@@ -21852,12 +21624,6 @@ snapshots:
       react-style-singleton: 2.2.3(react@18.3.1)
       tslib: 2.9.1
 
-  react-remove-scroll-bar@2.3.8(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-style-singleton: 2.2.3(react@19.3.0)
-      tslib: 2.9.1
-
   react-remove-scroll@2.7.2(react@18.3.1):
     dependencies:
       react: 18.3.1
@@ -21866,15 +21632,6 @@ snapshots:
       tslib: 2.9.1
       use-callback-ref: 1.3.3(react@18.3.1)
       use-sidecar: 1.1.3(react@18.3.1)
-
-  react-remove-scroll@2.7.2(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      react-remove-scroll-bar: 2.3.8(react@19.3.0)
-      react-style-singleton: 2.2.3(react@19.3.0)
-      tslib: 2.9.1
-      use-callback-ref: 1.3.3(react@19.3.0)
-      use-sidecar: 1.1.3(react@19.3.0)
 
   react-router-dom@4.3.1(react@16.14.0):
     dependencies:
@@ -21901,12 +21658,6 @@ snapshots:
     dependencies:
       get-nonce: 1.0.1
       react: 18.3.1
-      tslib: 2.9.1
-
-  react-style-singleton@2.2.3(react@19.3.0):
-    dependencies:
-      get-nonce: 1.0.1
-      react: 19.3.0
       tslib: 2.9.1
 
   react-window@2.5.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
@@ -23024,14 +22775,6 @@ snapshots:
       - immer
       - react
 
-  tunnel-rat@0.1.2(react@19.3.0):
-    dependencies:
-      zustand: 4.5.7(react@19.3.0)
-    transitivePeerDependencies:
-      - '@types/react'
-      - immer
-      - react
-
   tunnel@0.0.6: {}
 
   turndown@7.2.5:
@@ -23369,30 +23112,15 @@ snapshots:
       react: 18.3.1
       tslib: 2.9.1
 
-  use-callback-ref@1.3.3(react@19.3.0):
-    dependencies:
-      react: 19.3.0
-      tslib: 2.9.1
-
   use-sidecar@1.1.3(react@18.3.1):
     dependencies:
       detect-node-es: 1.1.0
       react: 18.3.1
       tslib: 2.9.1
 
-  use-sidecar@1.1.3(react@19.3.0):
-    dependencies:
-      detect-node-es: 1.1.0
-      react: 19.3.0
-      tslib: 2.9.1
-
   use-sync-external-store@1.7.0(react@18.3.1):
     dependencies:
       react: 18.3.1
-
-  use-sync-external-store@1.7.0(react@19.3.0):
-    dependencies:
-      react: 19.3.0
 
   user-agent-data-types@0.4.3: {}
 
@@ -23878,12 +23606,6 @@ snapshots:
       use-sync-external-store: 1.7.0(react@18.3.1)
     optionalDependencies:
       react: 18.3.1
-
-  zustand@4.5.7(react@19.3.0):
-    dependencies:
-      use-sync-external-store: 1.7.0(react@19.3.0)
-    optionalDependencies:
-      react: 19.3.0
 
   zustand@5.1.0(react@18.3.1)(use-sync-external-store@1.7.0(react@18.3.1)):
     optionalDependencies:
