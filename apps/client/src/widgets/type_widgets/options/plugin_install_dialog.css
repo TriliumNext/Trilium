@@ -1,0 +1,38 @@
+.modal.plugin-install-dialog {
+    .tn-card + .tn-card {
+        margin-top: 1em;
+    }
+
+    .plugin-install-item .tn-card-option-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+
+        > .tn-icon {
+            font-size: 1.2em;
+        }
+    }
+
+    .plugin-install-notice {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+
+        > .tn-icon {
+            flex-shrink: 0;
+            font-size: 1.2em;
+        }
+    }
+
+    .plugin-install-notice-warning > .tn-icon {
+        color: var(--admonition-warning-accent-color);
+    }
+
+    .plugin-install-notice-note > .tn-icon {
+        color: var(--admonition-note-accent-color);
+    }
+
+    .plugin-install-notice-muted {
+        color: var(--muted-text-color);
+    }
+}

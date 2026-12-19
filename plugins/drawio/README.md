@@ -12,7 +12,22 @@ The note holds the diagram as draw.io XML (`application/vnd.jgraph.mxfile`), so 
 - **Follows Trilium.** The editor takes the colors and the interface font of Trilium (your own font too) and switches between light and dark with Trilium, without reloading, and starts in the language of Trilium until a language is picked in its own *Language* menu.
 - **Settings that follow you.** What the editor keeps in its settings (such as the theme picked in *Extras > Theme* and the language) is saved as a synced option of the plugin, so it is the same on each device.
 - **Exports from the editor.** *File > Export as* saves PNG, SVG and the other formats of draw.io to the device. The plugin hands each file to Trilium, which saves it, so the manifest asks for the `downloads` permission.
+- **Printing and PDF**, from the menu of the note or from the print dialog of the editor (see [Printing](#printing)).
 - **Read-only notes stay read-only.** The editor opens in view mode, and a change made anyway is undone and never saved.
+
+## Printing
+
+A diagram prints in two ways. Both end in the print preview of Trilium in the desktop app, where the diagram can also be saved as a PDF, and in the print dialog of the browser elsewhere:
+
+| | *Print* in the menu of the note (and *Export as PDF* in the desktop app) | *File > Print...* in the editor |
+| --- | --- | --- |
+| What prints | The picture that the note saved with its last change: the page of the diagram that was shown then | The pages picked in the dialog of draw.io: the current one, a range or all of them |
+| Layout | One picture, on the paper and with the margins picked when printing | One sheet per page, on the paper picked in the dialog of draw.io, with its options: *Page View*, *Crop*, *Fit to* a number of sheets, the border, the zoom, the grid and the shadows |
+| Needs the editor | No: it also prints on a device that does not have the editor | Yes: the diagram must be open in it |
+
+Use the menu of the note for a quick print of what the diagram looks like, and the print dialog of the editor for a diagram of several pages, or one to print on more than one sheet.
+
+*Preview* in the dialog of draw.io prints as *Print* does, as the print dialog it ends in shows a preview of its own. Printed from the editor, fonts that a diagram loads from the web come out in a fallback font.
 
 ## Installing
 

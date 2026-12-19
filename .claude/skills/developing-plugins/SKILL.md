@@ -11,10 +11,12 @@ description: >-
   example plugins, or a plugin kept in a repository of its own (such as
   `../trilium-plugin-music-sheet`), or the UI runtime that plugins import as
   `@triliumnext/plugin-sdk/ui` (`plugin_ui.ts` in commons, `frame/plugin_frame.tsx` in the client:
-  Preact, `useNote()`, `SvgSplitEditor`). Covers the decisions already taken (plugins run only in
-  sandboxed frames, never in the page, storage as notes, routing by MIME type, Trilium
+  Preact, `useNote()`, `SvgSplitEditor`), the plugin settings (_Options → Plugins_: install after
+  a confirmation of the manifest, disable, remove), enabling plugins (`config.ini`, the desktop's
+  Security switch), or the permissions of a plugin. Covers the decisions already taken (plugins
+  run only in sandboxed frames, never in the page, storage as notes, routing by MIME type, Trilium
   provides Preact), the traps already hit, how to test each layer, and what is not built yet (more
-  host components, permissions, uninstall, an install screen, publishing the SDK).
+  host components and permissions, approval of a plugin that arrives by sync, publishing the SDK).
   Also load it before exposing a hook or component to plugins or adding a field to the manifest.
 ---
 
@@ -36,14 +38,17 @@ one of the pieces below over adding a new one.
   and the loader warn about. The API is still unstable: prefer hooks and props that are data,
   and do not add a member that only works in the host's realm. Do not build a sandbox inside the page's own
   realm: Figma and Grafana each withdrew theirs.
-- **Plugins are inert unless the config enables them.** `[Security] pluginsEnabled` in
+- **Plugins are inert unless the instance enables them.** `[Security] pluginsEnabled` in
   `config.ini` (or `TRILIUM_SECURITY_PLUGINS_ENABLED`) is `false` by default. Without it
   `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
   a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
   nothing. Every reader of the plugin notes goes through one of those three; a new one must too.
   The flag is `CoreConfig.Security.pluginsEnabled`; standalone and mobile have no `config.ini`
-  and hard-code it to `false` in `toCoreConfig()`. The dev and test instance of the SDK sets
-  the environment variable.
+  and hard-code it to `false` in `toCoreConfig()`. The desktop also takes it from
+  `security.json` (_Options → Security_, `electronApi.security.setPluginsEnabled()` behind an OS
+  confirmation, applied by `main.ts` at launch), as backend scripting and the SQL console are:
+  never from an option, which a script could write. The client reads it as the read-only option
+  `pluginsEnabled`. The dev and test instance of the SDK sets the environment variable.
 - **A note type is a component, and there is one way to write one.** Do not add a second kind of
   note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
   A plugin that needs more gets a new hook or component in the UI runtime.
@@ -59,6 +64,11 @@ one of the pieces below over adding a new one.
   bundle and the app supplies it, so a plugin carries no framework and a Preact upgrade is handled
   in one place. Grafana and the WordPress block editor do the same for their plugins.
 - **Safe mode loads no plugin.** `getInstalledPlugins()` returns nothing under `TRILIUM_SAFE_MODE`.
+  `listPlugins()` still lists them, so the settings can disable or remove the plugin at fault.
+- **A disabled plugin is a `#disabled` label on its note** (`PLUGIN_DISABLED_LABEL`): it syncs and
+  survives a reinstall. `getInstalledPlugins()` and the note type cache skip it, so nothing of it
+  runs. A cache of what plugins declare keys on `getPluginNotesVersion()`, which includes the label.
+  Removal deletes the plugin note; plugin options stay, for a reinstall.
 
 ## The pieces
 
@@ -70,12 +80,13 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `printDocument()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
-| Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
-| Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
+| Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()`; for the settings `listPlugins()`, `setPluginDisabled()`, `removePlugin()` |
+| Routes | `packages/trilium-core/src/routes/index.ts`, `routes/api/plugins.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (the loader), `GET /api/plugins/management`, `POST /api/plugins` (upload), `PATCH`/`DELETE /api/plugins/:pluginId` (core, all runtimes); `POST /etapi/plugins` (server only) |
+| Settings page | `apps/client/src/widgets/type_widgets/options/plugins.tsx` | _Options → Plugins_ (`_optionsPlugins`, `#notInStandalone`): list, install, disable, remove, then offers a reload. `plugin_install_dialog.tsx` shows all of the manifest of the chosen package for confirmation before uploading it; a field added to the manifest belongs there too. `readPluginPackageManifest()` (`plugins/plugin_package.ts`) reads only the zip's central directory and `manifest.json`, with `DecompressionStream("deflate-raw")` and no zip library, then `parsePluginManifest()` |
 | Client loader | `apps/client/src/plugins/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `canDisplayPluginNote(mime)` answers the routing, `loadPluginScript()` reads the text of a script for a frame, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders `PluginFrame` inside `PluginNoteContext`; `Unsupported` is the placeholder |
 | Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
@@ -135,10 +146,21 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   ID. `hello-world` is invalid, `hello_world` is valid.
 - `parsePluginManifest()` drops unknown keys, which also keeps `$schema` out of the package. The
   schema rejects them, so the editor is stricter than the server.
-- **Permissions.** `"permissions": [ "downloads" ]` lists what a plugin may do beyond displaying its
-  notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
-  frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
-  newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
+- **Permissions.** `"permissions": [ "downloads", "network" ]` lists what a plugin may do beyond
+  displaying its notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never
+  the frame: a frame can claim anything. An unknown permission fails the manifest, so a plugin
+  written for a newer Trilium is refused rather than run without what it relies on.
+  - `downloads`: the page saves the files the frame hands over (`downloadPluginFile()`).
+  - `network`: online instead of offline. `buildFrameDocument(…, { network })` adds `https:` to
+    `connect-src`, `img-src`, `media-src`, `frame-src` and `font-src` of the note frame, and
+    `getPluginResourcePolicy(…, { network })` (server, from `isPluginOnline()`) the same to the
+    resource pages. `script-src` never names a remote source, so the code that runs is always the
+    package's. The highlighter and print frames stay offline whatever the manifest says: they are
+    handed note content. Any HTTPS host, not a list: a list of hosts would be the next step.
+  A permission is granted by installing the plugin, with no consent per permission. The install
+  dialog shows `network` as an entry of its own ("Needs internet access" or "Works offline",
+  `InternetAccess`) and lists the others with an icon and a title in the form "Can save files"
+  (`PERMISSIONS` in `plugin_install_dialog.tsx`, which a new permission needs an entry in).
 - **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
   schema, and the sync assertions in `plugin_manifest.spec.ts`.
 
@@ -312,6 +334,24 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   itself: Firefox turned the `blob:null` link into a navigation of the editor frame, which the
   `frame-src` of the plugin frame refused. `probeSandbox()` reports a download that a frame
   starts itself as `download`.
+- `printDocument({ pages, pageSize })` prints pages that the plugin laid out itself, for an editor
+  that has a print dialog of its own (draw.io). Neither frame can print (`allow-modals` is in no
+  sandbox), so the frame sends `printDocument` and the page answers `documentPrinted`.
+  `printPluginDocument()` (`plugins/plugin_document_print.ts`, imported on demand) checks the
+  document (1 to `MAX_PRINTED_PAGES` pages of HTML, each edge from 1 px to 5 m), sanitizes each
+  page with `sanitizePrintedHtml()` and mounts them in a `.plugin-printed-document` of the app
+  window, hidden on screen, one box of `pageSize` per page, with an `@page` rule that Trilium
+  writes from the numbers. No CSS of the plugin reaches the page: a sheet's layout must be in
+  `style` attributes. It is printed as a live print (`services/live_print.ts`): the print preview
+  with `documentPageSize` on Electron (pages of that size as a PDF, fitted to the paper on a
+  printer), `printLiveInBrowser()` elsewhere. The element carries `LIVE_PRINT_TEMPORARY_ATTR`,
+  so `endLivePrint()` removes it, and the preview dialog drops one that arrives while it is open.
+  It needs no permission. The draw.io sample patches `mxPrintPreview` in `PreConfig.js`
+  (`PRINT` in `vendor/build.ts`): `window.open()` during `open()` returns a stand-in window
+  around a document without a browsing context, as a frame made by a sandboxed page has an
+  opaque origin of its own and cannot be written to, and the stand-in sends one page per sheet
+  with the stylesheet's border and shadow rule written into the sheet. Preview and Print both
+  print. The fixture's `printedPages` and `printedPageSizes()` check it.
 - `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
   not one of the plugin. `NoteFrame` publishes `typeWidgetLoading: { noteId, isLoading }` on the
   note context, which `NoteDetailLoadingOverlay` reads next to `contentLoad` (its delay, stall
@@ -367,8 +407,8 @@ type that draws the whole note, and the music sheet for a split editor.
 - **The policy** is `default-src 'none'`, inline and `blob:` scripts, inline styles, `blob:` and
   `data:` images, and `frame-src`, `connect-src` and `media-src` limited to the resource URLs of
   the plugin, so its own files are all that it can frame, read or play. A request to those URLs
-  reaches only the server of Trilium, which serves a file or a 404. A manifest entry for network
-  hosts would be enforced here; none exists yet.
+  reaches only the server of Trilium, which serves a file or a 404. The `network` permission adds
+  `https:` to those directives, to `img-src` and as `font-src` (see "Permissions").
 - **The plugin bundle reads its runtime from a global.** The frame sets `__triliumPluginRuntime`
   to its implementation, then imports the script from a `blob:` URL made of the text that the
   page sent (`loadPluginScript()`). Nothing in the page imports a script of a plugin, and
@@ -428,7 +468,8 @@ type that draws the whole note, and the music sheet for a split editor.
     `soundFontUrl` of abcjs, and the play button is disabled where the resource is not
     `installed` (standalone, mobile). A tune that names another instrument stays silent.
 - **A resource is served as a sandboxed page too.** `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`
-  sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source,
+  sends `Content-Security-Policy: sandbox …` with the files of the resource as the only source
+  (plus `https:` for all but scripts and styles, for a plugin with `network`),
   drops `X-Frame-Options`, and allows cross-origin use, since every request of a page without
   an origin is cross-origin. The route checks no session, which such a frame does not send:
   `key` is an HMAC of the session secret over the plugin, the resource, its SHA-256 and the
@@ -536,6 +577,9 @@ it and a script of its own implements it (see "Scripts of a note type"):
   `data:` raster image, and drops any other attribute whose value could name an address in CSS
   (`url()` of anything but `#id`, `image-set()`, an escape). A relative address is refused
   too: it would be a request to Trilium with the session. DOMPurify also removes `<use>`.
+  `<foreignObject>` stays, with `foreignobject` as an HTML integration point (DOMPurify's
+  `HTML_INTEGRATION_POINTS`), so the HTML labels of draw.io print; what is inside it is
+  sanitized as the rest.
   Loosen none of it without a case in `plugin_print.spec.ts`, which runs under jsdom, as
   DOMPurify does not work under happy-dom.
 - What stays: text, tables, `class`, `data-*`, `style` attributes (so `break-inside: avoid`)
@@ -775,7 +819,10 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 | Layer | Spec | Run |
 |---|---|---|
 | Manifest and schema | `packages/commons/src/lib/plugin_manifest.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_manifest --run` |
-| Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
+| Install, list, disable, remove | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
+| Settings page and install dialog | `apps/client/src/widgets/type_widgets/options/plugins.spec.tsx` | `pnpm --filter client test options/plugins.spec` |
+| Reading the manifest of a package | `apps/client/src/plugins/plugin_package.spec.ts` | `pnpm --filter client test plugins/plugin_package.spec` |
+| Enabling plugins on the desktop | `apps/desktop/src/services/security_settings.spec.ts`, `options/security.spec.tsx` | `pnpm --filter desktop test security_settings`, `pnpm --filter client test options/security.spec` |
 | ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
 | Loader and mappings | `apps/client/src/plugins/plugins.spec.ts` | `pnpm --filter client test plugins/plugins.spec` |
 | Host hooks, sandbox, printing | `apps/client/src/plugins/*.spec.ts(x)` | `pnpm --filter client test src/plugins/` |
@@ -793,22 +840,26 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `printDocument()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.
 - **Enabling plugins by default.** Every plugin is sandboxed, but `pluginsEnabled` is still
   `false`: the sandbox is checked in Chromium only, and a plugin that arrives by sync runs
   without approval.
-- **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
-  policy of the frame. Nothing shows the user what a plugin asks for yet, as there is no install
-  screen.
-- **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
-  flag is read from `config.ini` and the environment only.
-- **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.
+- **More permissions.** `downloads` and `network` exist. `network` opens every HTTPS host;
+  limiting it to the hosts a manifest names would be the next step, applied the same way.
+- **Enabling plugins in standalone and mobile.** The flag is hard-coded to `false` there, and the
+  Security settings offer no switch for it.
+- **Approval of a plugin that arrives by sync.** The install dialog shows the manifest only to the
+  user who installs; on every other synchronized device the plugin runs with its permissions
+  without being shown. Approval belongs to the device (a local record of the approved ID and
+  version), not to a label on the plugin note, which would sync. It is also what enabling plugins
+  by default waits for.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or
   URL for the schema.
-- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins, what they
-  can reach and the planned sandbox, and must follow any change to those. Writing a plugin is
+- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins (`config.ini`
+  and the desktop's switch), managing them from _Options → Plugins_ and what the sandbox lets them
+  reach, and must follow any change to those. Writing a plugin is
   not documented for users, and there is no changelog entry yet.

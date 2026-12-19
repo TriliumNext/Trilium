@@ -55,7 +55,7 @@ describe("plugin sandbox", () => {
 
     it("writes a frame document that the script of the frame cannot break out of", () => {
         const html = buildFrameDocument("a</script>\"&<!--", []);
-        expect(html).toContain("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; frame-src 'none'; form-action 'none'; base-uri 'none'");
+        expect(html).toContain("default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; img-src blob: data:; frame-src 'none'; connect-src 'none'; media-src 'none'; form-action 'none'; base-uri 'none'");
         const outer = new DOMParser().parseFromString(html, "text/html");
         // The outer document runs nothing: it holds the policy and the frame of the plugin.
         expect(outer.querySelectorAll("script")).toHaveLength(0);
@@ -68,8 +68,19 @@ describe("plugin sandbox", () => {
         const withResources = buildFrameDocument("", roots);
         for (const directive of [ "frame-src", "connect-src", "media-src" ]) {
             expect(withResources).toContain(`${directive} ${roots.join(" ")};`);
-            expect(html).not.toContain(directive === "frame-src" ? "frame-src http" : directive);
+            expect(html).toContain(`${directive} 'none';`);
         }
+        expect(withResources).not.toContain("https:");
+
+        // The network permission opens HTTPS to everything but scripts, which stay the package's.
+        const online = buildFrameDocument("", roots, { network: true });
+        for (const directive of [ "frame-src", "connect-src", "media-src" ]) {
+            expect(online).toContain(`${directive} ${roots.join(" ")} https:;`);
+        }
+        expect(online).toContain("img-src blob: data: https:;");
+        expect(online).toContain("font-src https:;");
+        expect(online).toContain("script-src 'unsafe-inline' blob:;");
+        expect(buildFrameDocument("", [], { network: true })).toContain("connect-src https:;");
         // A click in the page lets the frame start a sound, as the buttons of a plugin are in the page.
         expect(new DOMParser().parseFromString(withResources, "text/html").querySelector("iframe")?.getAttribute("allow")).toBe("autoplay");
     });

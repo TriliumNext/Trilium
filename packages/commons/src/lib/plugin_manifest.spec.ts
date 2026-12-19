@@ -153,10 +153,13 @@ describe("parsePluginManifest", () => {
         expect(hasPluginPermission(manifest, "downloads")).toBe(true);
         expect(hasPluginPermission(parsePluginManifest(valid), "downloads")).toBe(false);
         expect(hasPluginPermission(parsePluginManifest({ ...valid, permissions: [] }), "downloads")).toBe(false);
+        const online = parsePluginManifest({ ...valid, permissions: [ "network" ] });
+        expect(hasPluginPermission(online, "network")).toBe(true);
+        expect(hasPluginPermission(online, "downloads")).toBe(false);
 
         const parse = (permissions: unknown) => () => parsePluginManifest({ ...valid, permissions });
         expect(parse("downloads")).toThrow("'permissions'");
-        expect(parse([ "network" ])).toThrow("'network', which this version of Trilium does not know");
+        expect(parse([ "camera" ])).toThrow("'camera', which this version of Trilium does not know");
         expect(parse([ 1 ])).toThrow("'1'");
         expect(parse([ "downloads", "downloads" ])).toThrow("more than once");
     });

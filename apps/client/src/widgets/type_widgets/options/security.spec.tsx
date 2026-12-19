@@ -45,7 +45,8 @@ beforeEach(() => {
         security: {
             setBackendScriptingEnabled: vi.fn(async () => mocks.confirms),
             setSqlConsoleEnabled: vi.fn(async () => mocks.confirms),
-            setLanAccessEnabled: vi.fn(async () => mocks.confirms)
+            setLanAccessEnabled: vi.fn(async () => mocks.confirms),
+            setPluginsEnabled: vi.fn(async () => mocks.confirms)
         }
     };
     host = document.body.appendChild(document.createElement("div"));
@@ -105,8 +106,8 @@ describe("the security settings", () => {
     it("offers one switch per setting, with nothing to restart for until something changes", () => {
         open();
 
-        // Backend scripting, SQL console and LAN access — the last of which is desktop-only.
-        expect(switches()).toHaveLength(3);
+        // Backend scripting, SQL console, LAN access (desktop-only) and plugins.
+        expect(switches()).toHaveLength(4);
         expect(restartOffered()).toBe(false);
     });
 
@@ -132,6 +133,9 @@ describe("the security settings", () => {
 
         await flip(2);
         expect(api.security.setLanAccessEnabled).toHaveBeenCalledWith(true);
+
+        await flip(3);
+        expect(api.security.setPluginsEnabled).toHaveBeenCalledWith(true);
         // One restart covers however many were changed.
         expect(restartOffered()).toBe(true);
     });
@@ -158,11 +162,11 @@ describe("the security settings", () => {
         open();
 
         // LAN access is not offered at all: a server is already bound to its configured interface.
-        expect(switches()).toHaveLength(2);
+        expect(switches()).toHaveLength(3);
         expect(switches().every((toggle) => toggle.disabled)).toBe(true);
 
         // The config-file and environment-variable instructions, which the desktop build has no use for.
-        expect(host.querySelectorAll(".collapsible")).toHaveLength(2);
+        expect(host.querySelectorAll(".collapsible")).toHaveLength(3);
         expect(restartOffered()).toBe(false);
     });
 });
@@ -172,7 +176,7 @@ describe("the security settings in a browser", () => {
         asStandalone(true);
         open();
 
-        // LAN access is a desktop setting: there is no listener here to open.
+        // LAN access is a desktop setting, and plugins cannot run in a browser yet.
         expect(switches()).toHaveLength(2);
         expect(switches().every((toggle) => toggle.disabled)).toBe(false);
 

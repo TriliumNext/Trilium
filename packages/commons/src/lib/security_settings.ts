@@ -13,8 +13,11 @@
 /** What a build with no `config.ini` can offer a toggle for, since it can write the file itself. */
 export type SecurityToggleName = "backendScriptingEnabled" | "sqlConsoleEnabled";
 
-/** Everything the file can carry. LAN access is the desktop's, which is where the listener is. */
-export type SecuritySettingName = SecurityToggleName | "allowLanAccess";
+/**
+ * Everything the file can carry. LAN access and plugins are the desktop's: the listener is there,
+ * and plugins cannot be enabled in the browser build.
+ */
+export type SecuritySettingName = SecurityToggleName | "allowLanAccess" | "pluginsEnabled";
 
 /**
  * What the file says.
@@ -28,7 +31,8 @@ export type SecuritySettings = Partial<Record<SecuritySettingName, boolean>>;
 const SECURITY_SETTING_NAMES: readonly SecuritySettingName[] = [
     "backendScriptingEnabled",
     "sqlConsoleEnabled",
-    "allowLanAccess"
+    "allowLanAccess",
+    "pluginsEnabled"
 ];
 
 /**

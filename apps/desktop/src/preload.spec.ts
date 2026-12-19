@@ -611,6 +611,11 @@ describe("preload script", () => {
             await security().setLanAccessEnabled(true);
             expect(ipcRendererInvoked).toContainEqual({ channel: "security-set-lan-access", args: [true] });
         });
+
+        it("setPluginsEnabled invokes the corresponding IPC channel", async () => {
+            await security().setPluginsEnabled(true);
+            expect(ipcRendererInvoked).toContainEqual({ channel: "security-set-plugins", args: [true] });
+        });
     });
 
     describe("backupPassphrase", () => {

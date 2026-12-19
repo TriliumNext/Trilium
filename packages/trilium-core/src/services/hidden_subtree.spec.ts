@@ -151,6 +151,24 @@ describe("hidden_subtree (real DB)", () => {
             expect(passwordPage.isLabelTruthy("notInStandalone")).toBe(false);
             expect(passwordPage.getOwnedLabelValue("iconClass")).toBe("bx bx-lock");
         });
+
+        it("gives the ETAPI and plugin pages their current icons over the ones earlier versions wrote", () => {
+            const pages = { _optionsEtapi: "bx bx-extension", _optionsPlugins: "bx bx-plug" };
+            getContext().init(() => {
+                for (const [ noteId, icon ] of Object.entries(pages)) {
+                    const label = becca.getAttributeOrThrow(`${noteId}_liconClass`);
+                    label.value = icon;
+                    label.save();
+                }
+            });
+            expect(becca.getNoteOrThrow("_optionsEtapi").getOwnedLabelValue("iconClass")).toBe("bx bx-extension");
+
+            checkHiddenSubtree();
+
+            expect(becca.getNoteOrThrow("_optionsEtapi").getOwnedLabelValue("iconClass")).toBe("bx bx-plug");
+            expect(becca.getNoteOrThrow("_optionsEtapi").isLabelTruthy("notInStandalone")).toBe(true);
+            expect(becca.getNoteOrThrow("_optionsPlugins").getOwnedLabelValue("iconClass")).toBe("bx bx-extension");
+        });
     });
 
     describe("enforceAttributes", () => {

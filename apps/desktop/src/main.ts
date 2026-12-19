@@ -224,6 +224,9 @@ export async function main() {
     if (securitySettings.allowLanAccess !== undefined) {
         config.Security.allowLanAccess = securitySettings.allowLanAccess;
     }
+    if (securitySettings.pluginsEnabled !== undefined) {
+        config.Security.pluginsEnabled = securitySettings.pluginsEnabled;
+    }
 
     // Before the database is opened: undoes a restore that was interrupted partway through
     // exchanging the files, so the app starts on a whole database rather than on neither.

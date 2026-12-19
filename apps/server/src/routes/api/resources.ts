@@ -6,7 +6,8 @@ import { extname } from "node:path";
 import { pipeline } from "node:stream/promises";
 
 import {
-    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, isPluginResourceRoot, syncPluginResources
+    closePluginResourceArchives, findPluginResourceFile, getPluginResourceAccess, isPluginOnline, isPluginResourceRoot,
+    syncPluginResources
 } from "../../services/plugin_resources.js";
 import resources from "../../services/resources.js";
 
@@ -82,7 +83,8 @@ async function getPluginResourceFile(
     res.setHeader("Content-Type", mimeTypes.contentType(extname(filePath)) || "application/octet-stream");
     res.setHeader("Content-Length", file.size);
     res.setHeader("Cache-Control", "private, max-age=31536000, immutable");
-    res.setHeader("Content-Security-Policy", getPluginResourcePolicy(`${root}api/plugins/${pluginId}/resources/${resourceId}/`));
+    res.setHeader("Content-Security-Policy", getPluginResourcePolicy(
+        `${root}api/plugins/${pluginId}/resources/${resourceId}/`, { network: isPluginOnline(pluginId) }));
     // The frame of a sandboxed plugin has no origin, so it is not the same origin as the server.
     res.removeHeader("X-Frame-Options");
     // A sandboxed document has no origin, so each of its requests for another file is cross-origin.
@@ -93,10 +95,16 @@ async function getPluginResourceFile(
 
 /**
  * The policy of a file of a plugin resource: a sandbox, and no source but the files under
- * `resourceRoot`, which is where the client finds the archives of the resource.
+ * `resourceRoot`, which is where the client finds the archives of the resource. With `network`,
+ * for a plugin with that permission, requests, images, media, fonts and frames can also go to any
+ * HTTPS address; scripts and styles still come only from the archive.
  */
-export function getPluginResourcePolicy(resourceRoot: string) {
-    return `sandbox allow-scripts; default-src ${resourceRoot} 'unsafe-inline' 'unsafe-eval' data: blob:`;
+export function getPluginResourcePolicy(resourceRoot: string, { network = false } = {}) {
+    const policy = `sandbox allow-scripts; default-src ${resourceRoot} 'unsafe-inline' 'unsafe-eval' data: blob:`;
+    if (!network) return policy;
+    const remote = [ "connect-src", "img-src", "media-src", "font-src", "frame-src" ]
+        .map((directive) => `${directive} ${resourceRoot} data: blob: https:`);
+    return [ policy, ...remote ].join("; ");
 }
 
 function parseIds(ids: unknown) {

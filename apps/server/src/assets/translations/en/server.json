@@ -345,6 +345,7 @@
     "transcription-title": "Transcription",
     "resources-title": "Downloaded resources",
     "notifications-title": "Notifications",
+    "plugins-title": "Plugins",
     "resources-folder-title": "Resources",
     "notification-sound-title": "Notification Sound"
   },
@@ -606,7 +607,9 @@
     "sql-console": "SQL console",
     "sql-console-warning": "The SQL console allows executing arbitrary SQL queries against the database.",
     "lan-access": "network access",
-    "lan-access-warning": "The app and your shared notes will be served over the network — reachable from a browser on this computer and from other devices on your local network."
+    "lan-access-warning": "The app and your shared notes will be served over the network — reachable from a browser on this computer and from other devices on your local network.",
+    "plugins": "plugins",
+    "plugins-warning": "Plugins are code written by third parties. They run isolated from the rest of the application, but a plugin installed on any synchronized device also runs on this one."
   },
   "setup-window": {
     "getting-started": "Getting Started - Trilium Notes",

@@ -46,10 +46,13 @@ export interface PluginManifest {
  *
  * - `downloads`: hand files to Trilium, which saves them to the device of the user, such as an
  *   export of a diagram. The frame of a plugin can never start a download itself.
+ * - `network`: reach servers on the internet over HTTPS from the frame that displays its notes and
+ *   from its resources, for requests, images, media, fonts and frames. Scripts still come only from
+ *   the package. Without it a plugin works offline: it can only access its own package.
  *
  * Must match the `permissions` items in `packages/plugin-sdk/manifest.schema.json`.
  */
-export const PLUGIN_PERMISSIONS = [ "downloads" ] as const;
+export const PLUGIN_PERMISSIONS = [ "downloads", "network" ] as const;
 
 export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
 
@@ -193,6 +196,20 @@ export interface InstalledPlugin {
      * package ({@link getPluginScriptFile}).
      */
     scriptAttachmentIds?: Record<string, string>;
+}
+
+/** An installed plugin as the plugin settings list it, disabled or not. */
+export interface ManagedPlugin {
+    manifest: PluginManifest;
+    /** Whether the user turned the plugin off, in which case nothing of it runs. */
+    disabled: boolean;
+}
+
+/** The answer of `GET /api/plugins/management`. */
+export interface PluginManagementResponse {
+    /** Whether `[Security] pluginsEnabled` lets the instance run plugins. Without it, `plugins` is empty. */
+    pluginsEnabled: boolean;
+    plugins: ManagedPlugin[];
 }
 
 /** Must match the `id` pattern in `packages/plugin-sdk/manifest.schema.json`. */

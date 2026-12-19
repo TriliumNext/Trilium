@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "preact/hooks"
 import FNote from "../../entities/fnote";
 import { getBuiltinLabelSelectOptions } from "../../services/attributes";
 import { t } from "../../services/i18n";
-import { endLivePrint, startLivePrint } from "../../services/live_print";
+import { endLivePrint, LIVE_PRINT_TEMPORARY_ATTR, startLivePrint } from "../../services/live_print";
 import toast from "../../services/toast";
 import { PRINTED_PAGE_SIZE } from "../collections/presentation/fit";
 import Button, { ButtonGroup } from "../react/Button";
@@ -90,6 +90,8 @@ export interface PrintPreviewData {
     liveTarget?: HTMLElement;
     /** Selects "Save as PDF" instead of the default printer. */
     destination?: "pdf";
+    /** The size in CSS pixels of every page of a document laid out on pages, in place of the note's own. */
+    documentPageSize?: DocumentPageSize;
 }
 
 interface PreviewOpts {
@@ -122,7 +124,8 @@ export default function PrintPreviewDialog() {
     const scale = parseFloat(scaleStr) || 1;
     const [marginsStr, setMarginsStr] = useNoteLabelWithDefault(note, "printMargins", "default");
     const { preset: marginPreset, custom: customMargins } = useMemo(() => parseMarginValue(marginsStr), [marginsStr]);
-    const documentPageSize = note && getDocumentPageSize(note);
+    const [ givenPageSize, setGivenPageSize ] = useState<DocumentPageSize>();
+    const documentPageSize = givenPageSize ?? (note && getDocumentPageSize(note));
     // The paper options do not apply to a note printed on pages of its own size: a handwriting
     // note prints each of its sheets, or its canvas, on a page of that size.
     const hasOwnPageSize = !!documentPageSize || (!!note && isHandwritingNote(note.type, note.mime));
@@ -163,7 +166,10 @@ export default function PrintPreviewDialog() {
     }, []);
 
     useTriliumEvent("showPrintPreview", async (data: PrintPreviewData) => {
-        if (shown) return;
+        if (shown) {
+            if (data.liveTarget?.hasAttribute(LIVE_PRINT_TEMPORARY_ATTR)) data.liveTarget.remove();
+            return;
+        }
 
         isLivePrintSentRef.current = false;
         liveJobIdRef.current = data.liveTarget ? await startLivePrint(data.note, data.liveTarget) : undefined;
@@ -171,6 +177,7 @@ export default function PrintPreviewDialog() {
         isPdfRequestedRef.current = data.destination === "pdf";
         if (isPdfRequestedRef.current) setDestination(DESTINATION_PDF);
 
+        setGivenPageSize(data.documentPageSize);
         setNote(data.note);
         notePathRef.current = data.notePath;
         setLoading(true);

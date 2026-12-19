@@ -2,7 +2,7 @@ import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
-import { endLivePrint } from "../../services/live_print";
+import { endLivePrint, LIVE_PRINT_TEMPORARY_ATTR } from "../../services/live_print";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
 import { ParentComponent } from "../react/react_utils";
@@ -136,6 +136,39 @@ describe("PrintPreviewDialog", () => {
         const { liveJobId } = printing.printFromPreview.mock.calls[0]?.[0] as { liveJobId: number };
         endLivePrint(liveJobId);
         expect(printed.classList.contains("print-live-target")).toBe(false);
+    });
+
+    it("prints a document laid out on pages at the page size it brings, and drops one that comes while it is open", async () => {
+        const note = buildNote({ id: "print-document", title: "Diagram", type: "plugin" });
+        const host = new Component();
+        renderInto(
+            <ParentComponent.Provider value={host}>
+                <PrintPreviewDialog />
+            </ParentComponent.Provider>
+        );
+        const documentPageSize = { width: 816, height: 1056 };
+        const show = async () => {
+            const liveTarget = document.createElement("div");
+            liveTarget.setAttribute(LIVE_PRINT_TEMPORARY_ATTR, "true");
+            document.body.appendChild(liveTarget);
+            await act(async () => {
+                await host.handleEvent("showPrintPreview", { note, notePath: "root/print-document", liveTarget, documentPageSize });
+            });
+            return liveTarget;
+        };
+
+        const shown = await show();
+        await vi.waitFor(() => expect(printing.exportAsPdfPreview).toHaveBeenCalledWith(expect.objectContaining({ documentPageSize })));
+        expect(document.querySelector("select[name='pageSize']")).toBeNull();
+
+        const dropped = await show();
+        expect(dropped.isConnected).toBe(false);
+        expect(shown.isConnected).toBe(true);
+
+        const closeButton = document.querySelector<HTMLButtonElement>(".print-preview-dialog .btn-close");
+        expect(closeButton).toBeTruthy();
+        act(() => closeButton?.click());
+        await vi.waitFor(() => expect(shown.isConnected).toBe(false));
     });
 
     it("prints a presentation one slide per page, offering only the paper size of a printer", async () => {

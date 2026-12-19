@@ -28,15 +28,25 @@ const MAX_HIGHLIGHTED_LENGTH = 200_000;
  * `runtime`. The policy allows no request but for the files under `resourceRoots`, which the
  * plugin can frame, read and play, and the inner frame inherits it. As the policy of its parent, it also stops the inner frame from loading
  * another page in its own place, which no policy of the inner frame itself could.
+ *
+ * With `network`, the plugin can also request, show, play and frame anything over HTTPS, for a
+ * plugin with the `network` permission. Its scripts still come only from `runtime` and blobs.
  */
-export function buildFrameDocument(runtime: string, resourceRoots: string[]) {
+export function buildFrameDocument(runtime: string, resourceRoots: string[], { network = false } = {}) {
+    const remote = network ? [ "https:" ] : [];
+    const sources = (...base: string[]) => {
+        const all = [ ...base, ...resourceRoots, ...remote ];
+        return all.length ? all.join(" ") : "'none'";
+    };
     const policy = [
         "default-src 'none'",
         "script-src 'unsafe-inline' blob:",
         "style-src 'unsafe-inline'",
-        "img-src blob: data:",
-        `frame-src ${resourceRoots.length ? resourceRoots.join(" ") : "'none'"}`,
-        ...(resourceRoots.length ? [ `connect-src ${resourceRoots.join(" ")}`, `media-src ${resourceRoots.join(" ")}` ] : []),
+        `img-src ${[ "blob:", "data:", ...remote ].join(" ")}`,
+        `frame-src ${sources()}`,
+        `connect-src ${sources()}`,
+        `media-src ${sources()}`,
+        ...(network ? [ "font-src https:" ] : []),
         "form-action 'none'",
         "base-uri 'none'"
     ].join("; ");

@@ -1,0 +1,25 @@
+.plugin-printed-document {
+    display: none;
+}
+
+@media print {
+    body.print-live .plugin-printed-document.print-live-target {
+        display: block;
+        color-scheme: light;
+        print-color-adjust: exact;
+    }
+
+    .plugin-printed-document .plugin-printed-page {
+        position: relative;
+        box-sizing: border-box;
+        width: var(--printed-page-width);
+        height: var(--printed-page-height);
+        overflow: hidden;
+        break-after: page;
+        break-inside: avoid;
+
+        &:last-child {
+            break-after: auto;
+        }
+    }
+}

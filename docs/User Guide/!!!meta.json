@@ -10039,7 +10039,7 @@
                                 {
                                     "type": "label",
                                     "name": "iconClass",
-                                    "value": "bx bx-extension",
+                                    "value": "bx bx-plug",
                                     "isInheritable": false,
                                     "position": 30
                                 }
@@ -10913,7 +10913,7 @@
                                 {
                                     "type": "label",
                                     "name": "iconClass",
-                                    "value": "bx bx-plug",
+                                    "value": "bx bx-extension",
                                     "isInheritable": false,
                                     "position": 20
                                 }

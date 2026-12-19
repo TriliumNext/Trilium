@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
     getPluginManifestOfMime, getPluginOfMime, loadPluginScript, requireResources, splitEditorProps,
-    spacedUpdates, readOnly, language, displayMode, usePluginHighlighting
+    spacedUpdates, readOnly, language, displayMode, usePluginHighlighting, printPluginDocument
 } = vi.hoisted(() => ({
     usePluginHighlighting: vi.fn(),
+    printPluginDocument: vi.fn(),
     displayMode: { value: null as string | null },
     getPluginOfMime: vi.fn(),
     loadPluginScript: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock("../../plugins/plugin_sandbox", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../plugins/plugin_sandbox")>(), usePluginHighlighting
 }));
 vi.mock("virtual:plugin-frame", () => ({ default: "RUNTIME" }));
+vi.mock("../../plugins/plugin_document_print", () => ({ printPluginDocument }));
 vi.mock("../../services/dialog", () => ({ requireResources }));
 vi.mock("../../services/i18n", () => ({
     t: (key: string, params: object) => `${key} ${JSON.stringify(params)}`,
@@ -749,6 +751,49 @@ describe("Plugin type widget", () => {
             port.close();
             await act(async () => render(null, container));
         }
+    });
+
+    it("lets only a plugin with the network permission reach the internet from its frame", async () => {
+        loadPluginScript.mockResolvedValue("SCRIPT");
+
+        for (const permissions of [ undefined, [ "network" ] ]) {
+            const plugin = { manifest: { id: "boxed", name: "Boxed", permissions }, entryAttachmentId: "e1" };
+            getPluginOfMime.mockReturnValue(plugin);
+            getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+            await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+            const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+            const policy = frame.getAttribute("srcdoc") ?? "";
+            if (permissions) {
+                expect(policy).toContain("connect-src https:;");
+            } else {
+                expect(policy).toContain("connect-src 'none';");
+                expect(policy).not.toContain("https:");
+            }
+            await act(async () => render(null, container));
+        }
+    });
+
+    it("prints a document that the frame hands over for the note it displays, or says why it did not", async () => {
+        vi.spyOn(console, "error").mockImplementation(() => {});
+        loadPluginScript.mockResolvedValue("SCRIPT");
+        const plugin = { manifest: { id: "boxed", name: "Boxed" }, entryAttachmentId: "e1" };
+        getPluginOfMime.mockReturnValue(plugin);
+        getPluginManifestOfMime.mockReturnValue(plugin.manifest);
+        printPluginDocument.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error("No page"));
+        const document = { pages: [ "<p>1</p>" ], pageSize: { width: 816, height: 1056 } };
+
+        await showPlugin({ noteId: "n1", mime: "application/x-boxed" });
+        const frame = await vi.waitFor(() => container.querySelector("iframe") ?? expect.unreachable());
+        const { port, received, sendFromFrame } = await connectFrame(frame);
+        await sendFromFrame({ type: "printDocument", id: 5, document });
+        await sendFromFrame({ type: "printDocument", id: 6, document: { ...document, pages: [] } });
+        const answers = await vi.waitFor(() => {
+            const found = received.filter((message) => message.type === "documentPrinted");
+            return found.length === 2 ? found : expect.unreachable();
+        });
+        expect(answers).toEqual([ { type: "documentPrinted", id: 5 }, { type: "documentPrinted", id: 6, error: "No page" } ]);
+        expect(printPluginDocument).toHaveBeenCalledWith(expect.objectContaining({ noteId: "n1" }), undefined, document);
+        port.close();
     });
 
     it("sends the frame the saved picture, and the content that loaded before it connected", async () => {

@@ -376,6 +376,9 @@ importers:
       '@types/tabulator-tables':
         specifier: 6.3.6
         version: 6.3.6
+      fflate:
+        specifier: 0.8.4
+        version: 0.8.4
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
@@ -7372,7 +7375,7 @@ packages:
     resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
-      debug: '*'
+      debug: '>=3.2.7'
     peerDependenciesMeta:
       debug:
         optional: true

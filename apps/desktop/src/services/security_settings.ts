@@ -123,4 +123,10 @@ export function registerSecurityIpcHandlers(): void {
         "security-dialog.lan-access",
         "security-dialog.lan-access-warning"
     );
+    registerToggleHandler(
+        "security-set-plugins",
+        "pluginsEnabled",
+        "security-dialog.plugins",
+        "security-dialog.plugins-warning"
+    );
 }

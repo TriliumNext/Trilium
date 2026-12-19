@@ -19,15 +19,18 @@ export default function SecuritySettings() {
     const [pendingBackendScripting, setPendingBackendScripting] = useState<boolean | null>(null);
     const [pendingSqlConsole, setPendingSqlConsole] = useState<boolean | null>(null);
     const [pendingLanAccess, setPendingLanAccess] = useState<boolean | null>(null);
+    const [pendingPlugins, setPendingPlugins] = useState<boolean | null>(null);
 
     const [liveBackendScripting] = useTriliumOptionBool("backendScriptingEnabled");
     const [liveSqlConsole] = useTriliumOptionBool("sqlConsoleEnabled");
     const [liveLanAccess] = useTriliumOptionBool("allowLanAccess");
+    const [livePlugins] = useTriliumOptionBool("pluginsEnabled");
 
     const hasPendingChanges =
         (pendingBackendScripting !== null && pendingBackendScripting !== liveBackendScripting) ||
         (pendingSqlConsole !== null && pendingSqlConsole !== liveSqlConsole) ||
-        (pendingLanAccess !== null && pendingLanAccess !== liveLanAccess);
+        (pendingLanAccess !== null && pendingLanAccess !== liveLanAccess) ||
+        (pendingPlugins !== null && pendingPlugins !== livePlugins);
 
     return (
         <>
@@ -47,6 +50,13 @@ export default function SecuritySettings() {
                     liveValue={liveLanAccess}
                     pendingValue={pendingLanAccess}
                     setPendingValue={setPendingLanAccess}
+                />
+            )}
+            {!isStandalone && (
+                <PluginsSettings
+                    liveValue={livePlugins}
+                    pendingValue={pendingPlugins}
+                    setPendingValue={setPendingPlugins}
                 />
             )}
             {hasPendingChanges && canToggle() && (
@@ -238,6 +248,44 @@ function LanAccessSettings({ liveValue, pendingValue, setPendingValue }: ToggleS
             >
                 <FormToggle currentValue={displayValue} onChange={handleToggle} />
             </OptionCardSection>
+        </Card>
+    );
+}
+
+/**
+ * Shown on the server too, where `config.ini` decides, but not in standalone, which cannot run
+ * plugins yet. Only the desktop toggles it from here.
+ */
+function PluginsSettings({ liveValue, pendingValue, setPendingValue }: ToggleSectionProps) {
+    const displayValue = pendingValue ?? liveValue;
+    const hasPendingChange = pendingValue !== null && pendingValue !== liveValue;
+
+    async function handleToggle(enabled: boolean) {
+        if (await window.electronApi?.security.setPluginsEnabled(enabled)) {
+            setPendingValue(enabled === liveValue ? null : enabled);
+        }
+    }
+
+    return (
+        <Card
+            heading={t("security.plugins_title")}
+            description={t("security.plugins_section_description")}
+            actions={<HelpButton helpPage="L62QA7B2XPUT" />}
+        >
+            <OptionCardSection
+                name="plugins-enabled"
+                label={t("security.plugins_label")}
+                description={hasPendingChange
+                    ? t("security.restart_required")
+                    : t("security.plugins_description")}
+            >
+                <FormToggle currentValue={displayValue} onChange={handleToggle} disabled={!isElectron()} />
+            </OptionCardSection>
+
+            <WhereToEnableHint
+                configKey="pluginsEnabled"
+                envVar="TRILIUM_SECURITY_PLUGINS_ENABLED"
+            />
         </Card>
     );
 }

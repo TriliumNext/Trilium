@@ -88,11 +88,11 @@
             }
         },
         "permissions": {
-            "description": "What the plugin may do beyond displaying its notes. A plugin that leaves one out is refused it. 'downloads' lets the plugin hand files to Trilium, which saves them to the device of the user.",
+            "description": "What the plugin may do beyond displaying its notes. A plugin that leaves one out is refused it. 'downloads' lets the plugin hand files to Trilium, which saves them to the device of the user. 'network' lets it reach servers on the internet over HTTPS; without it the plugin works offline.",
             "type": "array",
             "uniqueItems": true,
             "items": {
-                "enum": [ "downloads" ]
+                "enum": [ "downloads", "network" ]
             }
         },
         "resources": {

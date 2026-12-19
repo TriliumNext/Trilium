@@ -56,6 +56,8 @@ export type HostMessage =
     | { type: "downloaded", id: number, installed: boolean }
     /** Answers {@link FrameMessage} `downloadFile`, with why the file was not saved. */
     | { type: "fileDownloaded", id: number, error?: string }
+    /** Answers {@link FrameMessage} `printDocument`, with why the document was not printed. */
+    | { type: "documentPrinted", id: number, error?: string }
     /** Answers {@link FrameMessage} `setOption`, with why the option could not be written. */
     | { type: "optionSet", id: number, error?: string }
     /** Asks the split editor of the plugin to draw the content of the note, which {@link FrameMessage} `drawn` answers. */
@@ -82,6 +84,8 @@ export type FrameMessage =
     | { type: "download", id: number, resourceId: string }
     /** Asks the page to save a file to the device, which the frame cannot do itself. */
     | { type: "downloadFile", id: number, file: ui.DownloadedFile }
+    /** Asks the page to print a document laid out on pages, which the frame cannot print itself. */
+    | { type: "printDocument", id: number, document: ui.PrintedDocument }
     /** Asks the page to read the options of the plugin in a scope, and to keep them up to date. */
     | { type: "watchOptions", scope: ui.PluginOptionScope }
     | { type: "setOption", id: number, scope: ui.PluginOptionScope, key: string, value: string }
@@ -117,6 +121,7 @@ let nextRequestId = 0;
 const downloads = new Map<number, (installed: boolean) => void>();
 const fileDownloads = new Map<number, { resolve(): void, reject(error: Error): void }>();
 const optionWrites = new Map<number, { resolve(): void, reject(error: Error): void }>();
+const documentPrints = new Map<number, { resolve(): void, reject(error: Error): void }>();
 
 const themeStyle = document.createElement("style");
 /** The faces of {@link FrameState.themeFont} registered in the document of the frame. */
@@ -170,6 +175,13 @@ async function receive(message: HostMessage) {
             fileDownloads.delete(message.id);
             if (message.error === undefined) fileDownload?.resolve();
             else fileDownload?.reject(new Error(message.error));
+            break;
+        }
+        case "documentPrinted": {
+            const documentPrint = documentPrints.get(message.id);
+            documentPrints.delete(message.id);
+            if (message.error === undefined) documentPrint?.resolve();
+            else documentPrint?.reject(new Error(message.error));
             break;
         }
         case "downloaded":
@@ -370,6 +382,14 @@ function downloadFile({ name, mime, data }: ui.DownloadedFile) {
     });
 }
 
+function printDocument({ pages, pageSize }: ui.PrintedDocument) {
+    const id = nextRequestId++;
+    return new Promise<void>((resolve, reject) => {
+        documentPrints.set(id, { resolve, reject });
+        send({ type: "printDocument", id, document: { pages, pageSize } });
+    });
+}
+
 function Button({ text, onClick, primary, disabled }: ui.ButtonProps) {
     return (
         <button type="button" className={primary ? "tn-button tn-button-primary" : "tn-button"} disabled={disabled} onClick={() => onClick()}>
@@ -443,7 +463,7 @@ function usePluginOptions(scope: ui.PluginOptionScope): ui.PluginOptions {
 /** The module that a sandboxed plugin imports as `@triliumnext/plugin-sdk/ui`. Its type keeps it complete. */
 const frameUi: typeof ui = {
     ...ui, useNote, useNoteContent, useNotePreview, ImageViewer, useColorScheme, useLanguage, useThemeColors, useThemeFont, useResource,
-    usePluginOptions, useLoadingSpinner, downloadFile, SvgSplitEditor, Button
+    usePluginOptions, useLoadingSpinner, downloadFile, printDocument, SvgSplitEditor, Button
 };
 
 const BASE_STYLES = `

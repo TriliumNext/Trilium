@@ -128,6 +128,15 @@ describe("security_settings", () => {
             expect(result).toBe(true);
             expect(JSON.parse(h.fileStore.get(SETTINGS_PATH) ?? "{}")).toEqual({ allowLanAccess: true });
         });
+
+        it("registers and persists the plugins toggle", async () => {
+            h.showMessageBox.mockResolvedValue({ response: 1, checkboxChecked: false });
+
+            const result = await invoke("security-set-plugins", true);
+
+            expect(result).toBe(true);
+            expect(JSON.parse(h.fileStore.get(SETTINGS_PATH) ?? "{}")).toEqual({ pluginsEnabled: true });
+        });
     });
 
     describe("registerSecurityIpcHandlers — disabling", () => {

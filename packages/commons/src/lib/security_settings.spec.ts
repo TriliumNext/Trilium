@@ -7,11 +7,13 @@ describe("what the security file says", () => {
         expect(parseSecuritySettings(JSON.stringify({
             backendScriptingEnabled: true,
             sqlConsoleEnabled: false,
-            allowLanAccess: true
+            allowLanAccess: true,
+            pluginsEnabled: true
         }))).toEqual({
             backendScriptingEnabled: true,
             sqlConsoleEnabled: false,
-            allowLanAccess: true
+            allowLanAccess: true,
+            pluginsEnabled: true
         });
     });
 

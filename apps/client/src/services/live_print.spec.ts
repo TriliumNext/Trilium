@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca";
-import { endLivePrint, getLivePrintTarget, printLiveInBrowser, startLivePrint } from "./live_print";
+import { endLivePrint, getLivePrintTarget, LIVE_PRINT_TEMPORARY_ATTR, printLiveInBrowser, startLivePrint } from "./live_print";
 
 /** The job of the last live print a test started, ended after each test. */
 let lastJobId: number | undefined;
@@ -152,6 +152,17 @@ describe("live print", () => {
 
         window.dispatchEvent(new Event("afterprint"));
         expect(target.classList.contains("print-live-target")).toBe(false);
+    });
+
+    it("removes a target that exists only for its print once the print ends", async () => {
+        const note = buildNote({ id: "live-temporary", title: "Temporary", type: "plugin" });
+        const target = document.createElement("div");
+        target.setAttribute(LIVE_PRINT_TEMPORARY_ATTR, "true");
+        document.body.appendChild(target);
+
+        endLivePrint(await start(note, target));
+        expect(target.isConnected).toBe(false);
+        expect(document.body.classList.contains("print-live")).toBe(false);
     });
 });
 

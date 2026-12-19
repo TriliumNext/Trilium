@@ -3,7 +3,7 @@ import "./PluginFrame.css";
 import type CodeMirror from "@triliumnext/codemirror";
 import type { InstalledPlugin, PluginOptionScope } from "@triliumnext/commons";
 import { NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons/src/lib/notes.js";
-import { isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
+import { hasPluginPermission, isBundledResource, PLUGIN_ICON_PATTERN } from "@triliumnext/commons/src/lib/plugin_manifest.js";
 import { isPluginOptionScope } from "@triliumnext/commons/src/lib/plugin_options.js";
 import type { PluginOptions, PluginResource, ThemeColors, ThemeFont } from "@triliumnext/commons/src/lib/plugin_ui.js";
 import type { ComponentChildren } from "preact";
@@ -281,7 +281,7 @@ interface Frame {
  * @param onMessage receives each message of the frame. It must not change between renders.
  */
 function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (message: FrameMessage) => void): Frame {
-    const { note } = usePluginNote();
+    const { note, noteContext } = usePluginNote();
     const { manifest } = plugin;
 
     const portRef = useRef<MessagePort | undefined>(undefined);
@@ -297,7 +297,9 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
         setFrameDocument(undefined);
         setFailure(undefined);
         Promise.all([ import("virtual:plugin-frame"), loadPluginScript(plugin) ]).then(([ runtime, script ]) => {
-            if (!stale) setFrameDocument({ html: buildFrameDocument(runtime.default, getResourceRoots(plugin)), script });
+            if (!stale) setFrameDocument({ html: buildFrameDocument(runtime.default, getResourceRoots(plugin), {
+                network: hasPluginPermission(manifest, "network")
+            }), script });
         }).catch((e) => {
             if (!stale) setFailure({ message: e instanceof Error ? e.message : String(e) });
         });
@@ -386,6 +388,16 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
                     post({ type: "fileDownloaded", id: message.id, error: e instanceof Error ? e.message : String(e) });
                 }
                 break;
+            case "printDocument":
+                try {
+                    const { printPluginDocument } = await import("../../plugins/plugin_document_print");
+                    await printPluginDocument(note, noteContext, message.document);
+                    post({ type: "documentPrinted", id: message.id });
+                } catch (e) {
+                    console.error(`The sandboxed plugin '${manifest.id}' could not print a document`, e);
+                    post({ type: "documentPrinted", id: message.id, error: e instanceof Error ? e.message : String(e) });
+                }
+                break;
             case "download": {
                 const installed = await resourceHandles.current.get(message.resourceId)?.download() ?? false;
                 post({ type: "downloaded", id: message.id, installed });
@@ -394,7 +406,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             default:
                 onMessage(message);
         }
-    }, [ manifest, post, onMessage ]);
+    }, [ manifest, note, noteContext, post, onMessage ]);
 
     const onLoad = useCallback((event: Event) => {
         // The document of the frame loads once. A second load means that it went elsewhere.
