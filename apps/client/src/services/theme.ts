@@ -1,6 +1,6 @@
 import type { UserTheme } from "@triliumnext/commons";
 
-import { readCssVar } from "../utils/css-var.js";
+import { isDarkColor, readCssVar } from "../utils/css-var.js";
 
 export function getThemeStyle(): "auto" | "light" | "dark" {
     const configuredTheme = window.glob?.theme;
@@ -153,12 +153,29 @@ export function createStylesheetLink(ref: StylesheetRef, opts?: { base?: boolean
     return linkEl;
 }
 
-/** Toggles the `light-theme`/`dark-theme` body classes to match the active theme's `--theme-style`. */
+/**
+ * Toggles the `light-theme`/`dark-theme` body classes to match the active theme's `--theme-style`, and
+ * `dark-background` to match the background it paints.
+ */
 export function updateColorSchemeClasses() {
     const colorScheme = readCssVar(document.body, "theme-style").asString();
     document.body.classList.toggle("light-theme", colorScheme === "light");
     document.body.classList.toggle("dark-theme", colorScheme === "dark");
+    document.body.classList.toggle("dark-background", hasDarkBackground());
     syncDarkReaderLock();
+}
+
+/**
+ * Whether the background of the notes is dark, as it is painted: a custom theme can be dark without
+ * a `--theme-style` that says so.
+ */
+function hasDarkBackground() {
+    const probe = document.createElement("div");
+    probe.style.cssText = "display: none; background-color: var(--main-background-color)";
+    document.body.append(probe);
+    const isDark = isDarkColor(getComputedStyle(probe).getPropertyValue("background-color"));
+    probe.remove();
+    return isDark;
 }
 
 /**
