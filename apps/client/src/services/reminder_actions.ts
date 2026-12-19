@@ -149,14 +149,12 @@ async function dismiss(card: ReminderCardRef) {
  */
 async function sendDismiss(card: ReminderCardRef, dates: RescheduleDates | null) {
     try {
-        await post("reminders/dismiss", { ...card, ...dates });
+        await server.postWithSilentErrors("reminders/dismiss", { ...card, ...dates });
         return true;
     } catch (e) {
-        if (!(e instanceof ReminderRequestError)) {
-            throw e;
-        }
-        toast.showError(t(REFUSAL_MESSAGES[e.code]));
-        return e.code !== "date-passed" && e.code !== "date-unwritable";
+        const code = getErrorCode(e);
+        toast.showError(t(REFUSAL_MESSAGES[code]));
+        return code !== "date-passed" && code !== "date-unwritable";
     }
 }
 
