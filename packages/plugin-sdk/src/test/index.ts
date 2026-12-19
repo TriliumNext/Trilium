@@ -73,6 +73,8 @@ export class Trilium {
     readonly previewControls: Locator;
     /** What a `print` export drew, on the print page. */
     readonly printout: Locator;
+    /** The pages of a document that the plugin printed with `printDocument()`, while Trilium prints them. */
+    readonly printedPages: Locator;
 
     private noteCount = 0;
 
@@ -83,6 +85,7 @@ export class Trilium {
         this.preview = this.note.locator(".svg-preview-root .render-container img");
         this.previewControls = this.note.locator(".svg-preview-controls");
         this.printout = page.locator("body > div > main");
+        this.printedPages = page.locator("body.print-live > .plugin-printed-document.print-live-target > .plugin-printed-page");
     }
 
     /** Creates a note under the root note, of the first note type of the plugin unless `mime` names another. */
@@ -427,6 +430,16 @@ export class Trilium {
         }
         const lastBottom = Math.max(0, ...boxes.map(({ bottom }) => bottom));
         return Math.max(1, Math.ceil((lastBottom + shift) / pageHeight));
+    }
+
+    /**
+     * Prints the page to PDF on the paper that its `@page` rules ask for, as a document that names
+     * its own page size is printed, and returns the size of each page in points.
+     */
+    async printedPageSizes() {
+        const pdf = (await this.page.pdf({ preferCSSPageSize: true, printBackground: true })).toString("latin1");
+        return [ ...pdf.matchAll(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)\s*\]/g) ]
+            .map(([ , width, height ]) => ({ width: Number(width), height: Number(height) }));
     }
 
     /** Prints the open print page to PDF and returns the number of pages. */

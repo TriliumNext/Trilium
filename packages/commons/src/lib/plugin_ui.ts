@@ -268,6 +268,29 @@ export interface DownloadedFile {
  */
 export declare function downloadFile(file: DownloadedFile): Promise<void>;
 
+/** A document that {@link printDocument} prints, laid out on pages by the plugin. */
+export interface PrintedDocument {
+    /**
+     * The HTML of each page, in order. Trilium prints it once it has removed from it all that
+     * could run or load something, as for a {@link PluginNotePrinter}: `<style>` elements go,
+     * `style` attributes and inline SVG stay.
+     */
+    pages: string[];
+    /** The size of every page, in CSS pixels (96 to the inch). */
+    pageSize: { width: number, height: number };
+}
+
+/**
+ * Prints a document that the plugin laid out on pages, such as the print dialog of an editor
+ * that it embeds lays out, through the print dialog of Trilium, which also exports it as PDF.
+ * Each page fills a sheet of `pageSize` without margins; a printer whose paper differs gets each
+ * page scaled to fit its paper.
+ *
+ * @returns once Trilium shows its print dialog.
+ * @throws when the document has no page, or a page size that is not a positive number of pixels.
+ */
+export declare function printDocument(document: PrintedDocument): Promise<void>;
+
 /** The picture that the note saved of itself, as {@link NoteContentToSave.preview} or `SvgSplitEditor` saves it. */
 export interface NotePreview {
     /**

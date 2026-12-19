@@ -281,7 +281,7 @@ interface Frame {
  * @param onMessage receives each message of the frame. It must not change between renders.
  */
 function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (message: FrameMessage) => void): Frame {
-    const { note } = usePluginNote();
+    const { note, noteContext } = usePluginNote();
     const { manifest } = plugin;
 
     const portRef = useRef<MessagePort | undefined>(undefined);
@@ -386,6 +386,16 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
                     post({ type: "fileDownloaded", id: message.id, error: e instanceof Error ? e.message : String(e) });
                 }
                 break;
+            case "printDocument":
+                try {
+                    const { printPluginDocument } = await import("../../plugins/plugin_document_print");
+                    await printPluginDocument(note, noteContext, message.document);
+                    post({ type: "documentPrinted", id: message.id });
+                } catch (e) {
+                    console.error(`The sandboxed plugin '${manifest.id}' could not print a document`, e);
+                    post({ type: "documentPrinted", id: message.id, error: e instanceof Error ? e.message : String(e) });
+                }
+                break;
             case "download": {
                 const installed = await resourceHandles.current.get(message.resourceId)?.download() ?? false;
                 post({ type: "downloaded", id: message.id, installed });
@@ -394,7 +404,7 @@ function useFrame(plugin: InstalledPlugin, readOnly: boolean, onMessage: (messag
             default:
                 onMessage(message);
         }
-    }, [ manifest, post, onMessage ]);
+    }, [ manifest, note, noteContext, post, onMessage ]);
 
     const onLoad = useCallback((event: Event) => {
         // The document of the frame loads once. A second load means that it went elsewhere.

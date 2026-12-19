@@ -15,6 +15,8 @@ const ORIGINAL_MEDIA_ATTR = "data-live-print-media";
 const PRINT_CSS_ATTR = "data-live-print-css";
 /** Marks a scroll container that prints at its full height, without a scrollbar. */
 const UNSCROLL_CLASS = "print-live-unscroll";
+/** Marks a target that exists only for its print, which {@link endLivePrint} removes. */
+export const LIVE_PRINT_TEMPORARY_ATTR = "data-print-live-temporary";
 
 let activeTarget: HTMLElement | undefined;
 /** Identifies the live print {@link activeTarget} belongs to; each {@link startLivePrint} gets a new one. */
@@ -70,6 +72,7 @@ export function endLivePrint(jobId: number) {
     for (const el of activeTarget.querySelectorAll(`.${UNSCROLL_CLASS}`)) {
         el.classList.remove(UNSCROLL_CLASS);
     }
+    if (activeTarget.hasAttribute(LIVE_PRINT_TEMPORARY_ATTR)) activeTarget.remove();
     activeTarget = undefined;
     document.body.classList.remove(ACTIVE_CLASS);
 

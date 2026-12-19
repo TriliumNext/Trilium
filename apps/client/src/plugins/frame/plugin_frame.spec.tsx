@@ -327,6 +327,17 @@ describe("plugin frame", () => {
         send({ type: "fileDownloaded", id: files[1].id, error: "No permission" });
         await expect(saved).resolves.toBeUndefined();
         await expect(refusedFile).rejects.toThrow("No permission");
+
+        // So does a document to print.
+        const pageSize = { width: 816, height: 1056 };
+        const printed = ui().printDocument({ pages: [ "<p>1</p>", "<p>2</p>" ], pageSize });
+        const refusedPrint = ui().printDocument({ pages: [], pageSize });
+        const prints = await vi.waitFor(() => ofType("printDocument").length === 2 ? ofType("printDocument") : expect.unreachable());
+        expect(prints.map(({ document }) => document)).toEqual([ { pages: [ "<p>1</p>", "<p>2</p>" ], pageSize }, { pages: [], pageSize } ]);
+        send({ type: "documentPrinted", id: prints[0].id });
+        send({ type: "documentPrinted", id: prints[1].id, error: "No page" });
+        await expect(printed).resolves.toBeUndefined();
+        await expect(refusedPrint).rejects.toThrow("No page");
     });
 
     it("draws the latest content for the split editor of the page, one draw at a time", async () => {

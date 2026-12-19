@@ -70,7 +70,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | Piece | File | Role |
 |---|---|---|
 | Manifest and API types | `packages/commons/src/lib/plugin_manifest.ts` | `PluginManifest`, `parsePluginManifest()`, `PLUGIN_RUNTIME_GLOBAL`, the ID, MIME and icon patterns. Must stay free of imports: the CLI runs it directly in Node |
-| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
+| UI runtime, declared | `packages/commons/src/lib/plugin_ui.ts` | What `@triliumnext/plugin-sdk/ui` exports, as plugins see it: a chosen part of Preact and the hooks (real), `useNote()`, `useNoteContent()`, `useNotePreview()`, `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `printDocument()`, `ImageViewer` and `SvgSplitEditor` (`declare` only), `PluginModule`, `PluginNoteType`. Not in the commons index, which the backend loads |
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
@@ -312,6 +312,24 @@ bundle and the app supplies it, as Grafana and the WordPress block editor do for
   itself: Firefox turned the `blob:null` link into a navigation of the editor frame, which the
   `frame-src` of the plugin frame refused. `probeSandbox()` reports a download that a frame
   starts itself as `download`.
+- `printDocument({ pages, pageSize })` prints pages that the plugin laid out itself, for an editor
+  that has a print dialog of its own (draw.io). Neither frame can print (`allow-modals` is in no
+  sandbox), so the frame sends `printDocument` and the page answers `documentPrinted`.
+  `printPluginDocument()` (`plugins/plugin_document_print.ts`, imported on demand) checks the
+  document (1 to `MAX_PRINTED_PAGES` pages of HTML, each edge from 1 px to 5 m), sanitizes each
+  page with `sanitizePrintedHtml()` and mounts them in a `.plugin-printed-document` of the app
+  window, hidden on screen, one box of `pageSize` per page, with an `@page` rule that Trilium
+  writes from the numbers. No CSS of the plugin reaches the page: a sheet's layout must be in
+  `style` attributes. It is printed as a live print (`services/live_print.ts`): the print preview
+  with `documentPageSize` on Electron (pages of that size as a PDF, fitted to the paper on a
+  printer), `printLiveInBrowser()` elsewhere. The element carries `LIVE_PRINT_TEMPORARY_ATTR`,
+  so `endLivePrint()` removes it, and the preview dialog drops one that arrives while it is open.
+  It needs no permission. The draw.io sample patches `mxPrintPreview` in `PreConfig.js`
+  (`PRINT` in `vendor/build.ts`): `window.open()` during `open()` returns a stand-in window
+  around a document without a browsing context, as a frame made by a sandboxed page has an
+  opaque origin of its own and cannot be written to, and the stand-in sends one page per sheet
+  with the stylesheet's border and shadow rule written into the sheet. Preview and Print both
+  print. The fixture's `printedPages` and `printedPageSizes()` check it.
 - `useLoadingSpinner(isLoading)` shows the note as loading with the spinner of every note type,
   not one of the plugin. `NoteFrame` publishes `typeWidgetLoading: { noteId, isLoading }` on the
   note context, which `NoteDetailLoadingOverlay` reads next to `contentLoad` (its delay, stall
@@ -536,6 +554,9 @@ it and a script of its own implements it (see "Scripts of a note type"):
   `data:` raster image, and drops any other attribute whose value could name an address in CSS
   (`url()` of anything but `#id`, `image-set()`, an escape). A relative address is refused
   too: it would be a request to Trilium with the session. DOMPurify also removes `<use>`.
+  `<foreignObject>` stays, with `foreignobject` as an HTML integration point (DOMPurify's
+  `HTML_INTEGRATION_POINTS`), so the HTML labels of draw.io print; what is inside it is
+  sanitized as the rest.
   Loosen none of it without a case in `plugin_print.spec.ts`, which runs under jsdom, as
   DOMPurify does not work under happy-dom.
 - What stays: text, tables, `class`, `data-*`, `style` attributes (so `break-inside: avoid`)
@@ -793,7 +814,7 @@ the plugin system against a real instance.
 ## Not built yet
 
 - **More of the host.** The UI runtime has `useNote()`, `useNoteContent()`, `useNotePreview()`,
-  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `ImageViewer` and `SvgSplitEditor` only. Form
+  `useColorScheme()`, `useLanguage()`, `useThemeColors()`, `useThemeFont()`, `useResource()`, `useLoadingSpinner()`, `downloadFile()`, `printDocument()`, `ImageViewer` and `SvgSplitEditor` only. Form
   controls, dialogs and the other hooks of the script API are added as plugins need them.
 - **Styles.** No convention for a plugin stylesheet. Add one (`style.css` in the package) when a
   plugin first needs it.

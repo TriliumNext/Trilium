@@ -52,6 +52,7 @@ Every plugin runs in a sandbox: an isolated frame that is separate from the rest
 *   keep settings of its own;
 *   play sound once you have clicked somewhere in Trilium;
 *   save a file to your device (such as an export of a diagram), but only if it declares the `downloads` permission. Trilium saves the file in its place, as a plugin cannot start a download itself.
+*   print pages that it laid out itself (such as the sheets that the print dialog of the draw.io editor makes), through the print dialog of Trilium. Trilium removes from them anything that could run or that would be loaded from a server before printing them.
 
 It cannot read any other note, use the session of the logged-in user or reach any server on the internet. The files that a plugin downloads, such as an editor that it embeds, are isolated in the same way.
 
