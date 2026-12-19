@@ -8,7 +8,7 @@ import { useState } from "preact/hooks";
 import { t } from "../../../services/i18n";
 import { isMobile } from "../../../services/utils";
 import { splitDateValue } from "../../../utils/date_text";
-import { RecurrenceDropdown } from "../../collections/calendar/RecurrenceEditor";
+import RecurrenceCardSection from "../../collections/calendar/RecurrenceCardSection";
 import { getEdgeHint } from "../../collections/calendar/ReminderEditor";
 import {
     type EdgeDraft,
@@ -74,17 +74,13 @@ export default function ReminderForm({
     const isMobileLayout = isMobile();
 
     const repeats = (
-        <OptionCardSection
-            label={t("calendar.recurrence.repeats")}
+        <RecurrenceCardSection
+            value={draft.recurrence}
             error={fault === "unsupported-rule"
                 ? t("reminder_dialog.unsupported_rule")
                 : undefined}
-        >
-            <RecurrenceDropdown
-                value={draft.recurrence}
-                onChange={(recurrence) => change({ recurrence })}
-            />
-        </OptionCardSection>
+            onChange={(recurrence) => change({ recurrence })}
+        />
     );
     const startNotice = (
         <NoticeField

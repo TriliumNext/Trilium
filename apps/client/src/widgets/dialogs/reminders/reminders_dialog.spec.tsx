@@ -671,6 +671,30 @@ describe("RemindersDialog", () => {
             expect(calendarDay(container, "2099-02-20")).toBeDefined();
         });
 
+    it("nests the fields of the rule under Repeats, and saves the rule in the shorthand",
+        async () => {
+            const note = buildNote({
+                title: "Errands", "#reminder": "2099-01-01 09:00 RRULE:FREQ=DAILY | Walk"
+            });
+            const container = await open(note);
+            await click(editButton(container));
+            expect(formParts(container)[1]).toEqual([
+                "calendar.recurrence.repeats", "calendar.recurrence.repeat_every",
+                "calendar.recurrence.ends", "reminder_dialog.notify"
+            ]);
+            const repeats = rowTitled(container, "calendar.recurrence.repeats")
+                .querySelector("select");
+            if (!repeats) throw new Error("No list of the frequencies.");
+            await choose(repeats, "WEEKLY");
+            const days = rowTitled(container, "calendar.recurrence.on_days");
+            expect(days.classList.contains("tn-card-section-nested")).toBe(true);
+            await click(days.querySelector("button"));
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { name: "reminder", value: "2099-01-01 09:00 RRULE:FREQ=WEEKLY;BYDAY=MO | Walk" }
+            ]);
+        });
+
     it("tells under Repeats that reminders can't follow the rule", () => {
         const container = renderInto(
             <ReminderForm
@@ -1073,14 +1097,34 @@ function edgeCard(container: HTMLElement) {
     return container.querySelector(".reminder-form > .tn-card");
 }
 
-/** The list of the time of the notification in the card of the start or of the end. */
-function noticeSelect(container: HTMLElement) {
-    return edgeCard(container)?.querySelector<HTMLSelectElement>(".tn-card-option > select");
+/** The row of the form titled `title`. */
+function rowTitled(container: HTMLElement, title: string) {
+    const rows = [ ...container.querySelectorAll(".reminder-form .tn-card-option") ];
+    const row = rows.find((candidate) =>
+        candidate.querySelector(".tn-card-option-title")?.textContent === title);
+    if (!row) throw new Error(`No row is titled ${title}.`);
+    return row;
 }
 
-/** The row of the number and the unit of a custom time in the card of the start or the end. */
+/** The titles of the rows of the notifications. */
+const NOTICE_TITLES = [ "reminder_dialog.notify", "reminder_dialog.notify_at_end" ];
+
+/** The row of the notification in the card of the start or of the end. */
+function noticeRow(container: HTMLElement) {
+    return [ ...edgeCard(container)?.querySelectorAll(".tn-card-option") ?? [] ]
+        .find((row) => NOTICE_TITLES.includes(
+            row.querySelector(".tn-card-option-title")?.textContent ?? ""));
+}
+
+/** The list of the time of the notification in the card of the start or of the end. */
+function noticeSelect(container: HTMLElement) {
+    return noticeRow(container)?.querySelector<HTMLSelectElement>("select");
+}
+
+/** The row of the number and the unit of a custom time, nested under the notification's row. */
 function customRow(container: HTMLElement) {
-    return edgeCard(container)?.querySelector(".tn-card-section-nested.tn-card-option");
+    const next = noticeRow(container)?.nextElementSibling;
+    return next?.matches(".tn-card-section-nested") ? next : null;
 }
 
 function buttonWithText(container: HTMLElement, text: string) {

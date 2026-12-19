@@ -15,7 +15,7 @@ import clsx from "clsx";
 import { t } from "../../../services/i18n";
 import options from "../../../services/options";
 import { formatDateTime } from "../../../utils/formatters";
-import { describeRecurrence } from "../../collections/calendar/RecurrenceEditor";
+import { describeRecurrence } from "../../collections/calendar/RecurrenceFields";
 import ActionButton from "../../react/ActionButton";
 import AlarmClockIcon from "../../react/AlarmClockIcon";
 import { Badge } from "../../react/Badge";
