@@ -23,6 +23,11 @@ export interface PickerFieldProps {
     onChange(value: string | null): void;
     /** Whether the field must have a value. Empty text is then not valid. */
     isRequired?: boolean;
+    /**
+     * A value that an empty field shows in place of its format, in the forms of `value`: on mobile,
+     * dimmed on the button.
+     */
+    placeholderValue?: string;
     /** Also turns off the button, the keys of the dropdown and the picks. */
     disabled?: boolean;
     /** Also turns off the button, the keys of the dropdown and the picks. */
@@ -99,6 +104,8 @@ export interface PickerField {
     inputRef: RefObject<HTMLInputElement | null>;
     /** The text that the field shows. */
     text: string;
+    /** The text of `placeholderValue`, or an empty string. */
+    placeholderText: string;
     isEditing: boolean;
     isValid: boolean;
     /** Why the field fails, or an empty string. */
@@ -177,7 +184,10 @@ export default function PickerInput({
     const isMobileForm = isMobile();
     const isLocked = field.isReadOnly || field.isDisabled;
     const describedBy = field.isMarkShown ? `${descriptionId} ${messageId}` : descriptionId;
-    const buttonText = field.text || chooseLabel;
+    const isPlaceholderShown = !field.text && !!field.placeholderText;
+    const buttonText = field.text || field.placeholderText || chooseLabel;
+    const buttonClassName = clsx("picker-input-button",
+        isPlaceholderShown && "picker-input-placeholder");
     const buttonTitle = `${openLabel} (${joinShortcut(formatShortcut("F4"))})`;
     const buttonAttributes = getButtonAttributes(inputProps);
 
@@ -237,7 +247,7 @@ export default function PickerInput({
                     ready={dropdown.isLoaded}
                     text={buttonText}
                     hideToggleArrow
-                    buttonClassName="picker-input-button"
+                    buttonClassName={buttonClassName}
                     buttonProps={{
                         ...buttonAttributes,
                         "aria-describedby": describedBy,
@@ -258,7 +268,7 @@ export default function PickerInput({
                     type="button"
                     {...buttonAttributes}
                     id={id}
-                    className="btn select-button picker-input-button"
+                    className={clsx("btn select-button", buttonClassName)}
                     disabled={field.isDisabled}
                     aria-describedby={describedBy}
                     onClick={() => onActivate?.()}
@@ -273,7 +283,7 @@ export default function PickerInput({
                         id={id}
                         inputRef={inputRef}
                         currentValue={field.text}
-                        placeholder={placeholder}
+                        placeholder={field.placeholderText || placeholder}
                         autocomplete="off"
                         spellcheck={false}
                         autocapitalize="off"
@@ -406,6 +416,9 @@ export function usePickerField<P extends PickerFieldProps, Draft, Picks extends 
         ...actions,
         inputRef: props.inputRef ?? ownInputRef,
         text: actions.getText(),
+        placeholderText: props.placeholderValue
+            ? kind.getValueText(props.placeholderValue, props)
+            : "",
         draft: actions.getDraft(),
         result,
         isEditing,

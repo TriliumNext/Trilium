@@ -101,17 +101,18 @@ function dismiss(req: Request) {
     });
 }
 
-/** `{ reference, start }`, the reference as the Dismiss offered it. */
+/** `{ reference, start, end? }`, the reference as the Dismiss offered it. */
 function reschedule(req: Request) {
     return answer(() => {
-        const { reference, start } = (req.body ?? {}) as { reference?: unknown; start?: unknown };
+        const { reference, start, end } = (req.body ?? {}) as
+            { reference?: unknown; start?: unknown; end?: unknown };
         const ref = readCardRef(reference);
         const { noteId, revision } = reference as { noteId?: unknown; revision?: unknown };
         if (typeof noteId !== "string" || typeof revision !== "string"
-            || typeof start !== "string") {
+            || typeof start !== "string" || !(end === undefined || typeof end === "string")) {
             throw new ReminderAnswerError("invalid-input");
         }
-        rescheduleReminder({ ...ref, noteId, revision }, start, { source: "user" });
+        rescheduleReminder({ ...ref, noteId, revision }, { start, end }, { source: "user" });
         return undefined;
     });
 }

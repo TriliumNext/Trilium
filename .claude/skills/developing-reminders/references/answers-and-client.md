@@ -11,8 +11,8 @@ the body, name the source and map the outcome. Types in commons `reminders/api.t
 | --- | --- | --- |
 | `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCard()`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate`; the same defaults for an ID without a card that the view shows |
 | `POST /api/reminders/snooze` | `{ id, raisedAt, duration }` | 204 |
-| `POST /api/reminders/dismiss` | `{ id, raisedAt }` | `ReminderDismissResponse`: `{ reschedule? }` with the `reference` (`id`, `raisedAt`, `noteId`, `revision`), the current `start` as `YYYY-MM-DD [HH:mm]`, and `isEntryDate` |
-| `POST /api/reminders/reschedule` | `{ reference, start }` | 204 |
+| `POST /api/reminders/dismiss` | `{ id, raisedAt }` | `ReminderDismissResponse`: `{ reschedule? }` with the `reference` (`id`, `raisedAt`, `noteId`, `revision`), the current `start` as `YYYY-MM-DD [HH:mm]`, the `end` as the shorthand writes it after its arrow (`formatReminderEnd()`, left out without an end), and `isEntryDate` |
+| `POST /api/reminders/reschedule` | `{ reference, start, end? }` | 204 |
 | `POST /api/reminders/summary` | | 204, always, also where no service runs |
 | `GET /etapi/notifications/:id/reminder` | | `ReminderCardInfo` from `readCard()` |
 | `POST /etapi/notifications/:id/snooze` | `{ raisedAt, duration? }` | `ReminderAnswerResult`: `{ answer, occurrence, until }` |
@@ -191,9 +191,9 @@ too, so that they count as the commit counts:
   where nothing is raised anyway). Without `duration`: the reminder's `snooze`, else the option,
   else 10 minutes. The value is parsed back before it is written.
 - **Dismiss** (`dismissCard()`): the state `dismissed`. Without `start`, the outcome offers a new
-  date (`reschedule`) where `asksForReschedule()` holds, for the client's prompt. With `start`:
-  `no-reschedule` unless it holds, a plain Dismiss for the reminder's own start, `date-passed`,
-  then the plan, and the move in the transaction of the state and the entry.
+  date (`reschedule`) where `asksForReschedule()` holds, for the client's reschedule dialog. With
+  `start`: `no-reschedule` unless it holds, a plain Dismiss for the reminder's own start,
+  `date-passed`, then the plan, and the move in the transaction of the state and the entry.
 - **The answers of programs** (`checkProgram()`): before any write, `AnswerBudget` of
   `limits.ts`, 10 answers a minute for all programs together, kept in the module
   (`clearProgramAnswers()` empties it for a spec), and `checkBudget()` of the notification service
@@ -213,7 +213,14 @@ too, so that they count as the commit counts:
   offer, which names the note. Refused as `stale` unless the note still gives the ID, its
   definition has the `revision` that the offer named (a hash of the defining rows with their
   dates), it still takes a new date, and the state still holds the dismissal of that generation.
-  Then the steps of a Dismiss with `start`.
+  Then the steps of a Dismiss with `start`. An `end` (`parseReminderDates()`: as the shorthand
+  writes it after its arrow) replaces the end; without one, the end moves as far as the start
+  (`moveDates()`). Only this route takes an end: ETAPI, the AI tools and a press send a start.
+- **The checks of new dates** (`planStart()`): the reminder's own dates, the end compared by
+  `isSameTimes()`, are a plain Dismiss. Otherwise `date-passed` unless the anchor of the edge that
+  moves is after now, as `getAnchorOffset()` of the schedule places it: the start (at the all-day
+  time for a date alone), or the end when the request keeps the start, at the all-day time of the
+  last day for whole days. So the end of an event that has started can move later.
 - **A press** (`answerPress()`): the backend handler of `trilium:reminders`, which
   `initReminders()` registers with `registerActionHandler()`. A backend core channel that presses
   _Snooze_ or _Dismiss_ (`invokeBackendAction()`) reaches it, with `input.duration` or
@@ -226,8 +233,9 @@ too, so that they count as the commit counts:
   - for a calendar entry, no write of `planEventDateWrites()` (with `skipsUnchanged`) names a grant
     label or a service label; a shorthand writes only its own label, the one of
     `shorthandAttributeId`, with `replaceShorthandDates()`;
-  - the planned labels give back the dates that `moveEventDates()` moved, as `checkEventDates()`
-    reads them;
+  - the planned labels give back the dates of `moveDates()` (the end given, else the one that
+    `moveEventDates()` moved), as `checkEventDates()` reads them; `replaceShorthandDates()` adds
+    an arrow for an end that a shorthand lacked;
   - the note's reminders, read again over the planned labels (`applyPlannedWrites()`, then
     `readRemindersFrom()` of `definitions.ts`), have no fault that the note lacks now, and
     `keepsReminders()` holds: every definition of the moved source has one after the move with
@@ -300,14 +308,14 @@ too, so that they count as the commit counts:
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
 | `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getReminderStatus(noteId)`: the status of `POST /api/reminders/status` with its times in milliseconds (`NoteReminderStatus`), one request for the notes asked in one task, `null` for a note left out; rejects when the request fails |
 | `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a status, with the class of its status (`reminder-scheduled` green, `reminder-due` red, `reminder-snoozed` yellow, `reminder-dismissed` gray: the `--tree-reminder-*-color` variables of `tree.css`, over the admonition accents). `addReminderIndicator()` adds the icon in the render of the row, never after it, since a later insertion into the tree costs a restyle of its own; until its read answers, the icon shows the last status read for the note (the widget's `reminderStatuses`), or stays hidden (`reminder-pending`). A due icon is a gray glyph under a red copy (`::after`, in the same grid cell) whose `opacity` pulses (`tree-reminder-due-pulse`), so that the compositor runs the pulse: a pulse of `color` restyles every due icon on every frame, out of view too. It stays red under `motion-disabled` (the motion option and e-ink mode) and `prefers-reduced-motion`. The tooltip is "Reminder set to <time>.", with " Snoozed until <time>." or " Dismissed." (`describeReminderStatus()`). No timer reads a status again: the reminder service sends `reminder-status-changed` with the notes whose reminder came due (its due time or the end of its snooze, raised or not) or whose cards a read wrote, one message per slice, and `ws.ts` triggers the app event `reminderStatusChanged` with them, and with `noteIds: null` after a reconnect, which loses the messages sent meanwhile; `reminderStatusChangedEvent()` reads the status of their icons again in place (`readReminderStatus()`), or of every note with a `#reminder` for `null`, and renders a title again only where it has no icon. An answer changes the status through its `#reminder:state` label, and the read after it sends nothing. A failed read leaves the icon as it is, and a read without a status removes it. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` reads the reminder icons again. The mobile navigator shows no icon |
-| `services/reminder_actions.ts` | `handleReminderAction()`: the prompts and the requests |
+| `services/reminder_actions.ts` | `handleReminderAction()`: the Snooze prompt, the reschedule dialog and the requests |
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
 | `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
 | `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
-| `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell |
+| `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell; and `reschedule_dialog.tsx`, the reschedule dialog of a Dismiss |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -324,10 +332,16 @@ too, so that they count as the commit counts:
 - **Snooze**: `GET` the prompt info, then the prompt with the offered delay; an answer that
   `parseReminderDuration(answer, "snooze")` refuses shows a toast and opens the prompt again with
   the typed text; then `POST` snooze. The route checks again.
-- **Dismiss**: `POST` dismiss; with a `reschedule` offer, the prompt with the current start,
-  checked with `parseReminderStart()`; `date-passed` and `date-unwritable` show a toast and ask
-  again with the typed text. Closing a prompt, or keeping the start that it shows, leaves the
-  reminder dismissed.
+- **Dismiss**: `POST` dismiss; with a `reschedule` offer, the reschedule dialog
+  (`showRescheduleReminderDialog`, `RescheduleDialogOptions`), and the handler waits until it
+  closes (`onClosed`). The dialog is the form of the reminders dialog with `isDatesOnly` and the
+  modal props of that dialog (`REMINDER_MODAL_PROPS`); it closes the open popups
+  (`closeOpenPopups()`), since the bell's panel lies above its z-index. The end field starts empty,
+  its placeholder the end moved with the start (`getMovedEnd()`, the server's `moveEventDates()`),
+  and `toRescheduleDates()` sends an `end` only for an end that the field has. `onReschedule`
+  answers whether the dialog closes: `date-passed` and `date-unwritable` show a toast and keep it
+  open, any other refusal shows its toast and closes it. Closing the dialog, or the offered dates
+  sent unchanged, leave the reminder dismissed. A second offer closes the first one.
 - **Refusals**: the requests are silent (`postWithSilentErrors()`, silent `GET`), and the handler
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
 - **The reminder row of the event popup** edits the longhand of a calendar entry: _Remind_ and

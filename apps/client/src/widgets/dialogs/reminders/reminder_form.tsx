@@ -39,10 +39,16 @@ import {
 } from "./reminder_items";
 
 interface ReminderFormProps {
-    /** The reminder that the form edits, `null` for a new shorthand. */
+    /** The reminder that the form edits, `null` for a new shorthand or a reschedule. */
     item: ReminderItem | null;
     draft: ReminderFormDraft;
     fault: DraftFault | null;
+    /** Whether the form shows the start and the end alone, as a reschedule edits them. */
+    isDatesOnly?: boolean;
+    /** Whether the dates are a calendar entry's. By default, whether `item` is the longhand. */
+    isEntryDate?: boolean;
+    /** What an empty end field shows, as a `DateInput` value. */
+    endPlaceholder?: string;
     onChange(draft: ReminderFormDraft): void;
     /** Receives whether the text of the start or the end field passes its check. */
     onFieldCheck(edge: ReminderEdge, isValid: boolean): void;
@@ -53,10 +59,10 @@ interface ReminderFormProps {
  * another card has the end and its notification. On desktop, the start and the end are fields side
  * by side above a calendar, and the card of the active field is under them. The description
  * follows, in no card, and then the priority and the two flags under _More options_. For a
- * longhand, a notice first says that a new date moves the event.
+ * calendar entry, a notice first says that a new date moves the event.
  */
 export default function ReminderForm({
-    item, draft, fault, onChange, onFieldCheck
+    item, draft, fault, isDatesOnly, isEntryDate, endPlaceholder, onChange, onFieldCheck
 }: ReminderFormProps) {
     // The field that the calendar of the desktop layout edits.
     const [ activeEdge, setActiveEdge ] = useState<ReminderEdge>("start");
@@ -64,7 +70,7 @@ export default function ReminderForm({
         onChange(fitDraftEnd({ ...draft, ...changes }, item));
     const endLeadLimit = getEndLeadLimit(toEventDates(draft));
     const isWithEnd = endLeadLimit !== null;
-    const fields = getDateFields(draft, change, onFieldCheck);
+    const fields = getDateFields(draft, change, onFieldCheck, endPlaceholder);
     const isMobileLayout = isMobile();
 
     const repeats = (
@@ -105,7 +111,7 @@ export default function ReminderForm({
 
     return (
         <div className={clsx("reminder-form", !isMobileLayout && "reminder-form-desktop")}>
-            {item?.isLonghand && (
+            {(isEntryDate ?? item?.isLonghand) && (
                 <Admonition type="note">{t("reminder_dialog.longhand_notice")}</Admonition>
             )}
             {isMobileLayout ? (
@@ -117,8 +123,7 @@ export default function ReminderForm({
                         >
                             <DateInput {...fields.start} />
                         </OptionCardSection>
-                        {repeats}
-                        {startNotice}
+                        {!isDatesOnly && <>{repeats}{startNotice}</>}
                     </Card>
                     <Card>
                         <OptionCardSection
@@ -127,7 +132,7 @@ export default function ReminderForm({
                         >
                             <DateInput {...fields.end} />
                         </OptionCardSection>
-                        {endNotice}
+                        {!isDatesOnly && endNotice}
                     </Card>
                 </>
             ) : (
@@ -137,11 +142,24 @@ export default function ReminderForm({
                         activeEdge={activeEdge}
                         onActivate={setActiveEdge}
                     />
-                    {activeEdge === "start"
+                    {!isDatesOnly && (activeEdge === "start"
                         ? <Card key="start">{repeats}{startNotice}</Card>
-                        : <Card key="end">{endNotice}</Card>}
+                        : <Card key="end">{endNotice}</Card>)}
                 </>
             )}
+            {!isDatesOnly && <DescriptionAndOptions draft={draft} fault={fault} change={change} />}
+        </div>
+    );
+}
+
+/** The description, in no card, and the priority and the two flags under _More options_. */
+function DescriptionAndOptions({ draft, fault, change }: {
+    draft: ReminderFormDraft;
+    fault: DraftFault | null;
+    change(changes: Partial<ReminderFormDraft>): void;
+}) {
+    return (
+        <>
             <div className="reminder-form-description">
                 <FormTextArea
                     rows={2}
@@ -187,7 +205,7 @@ export default function ReminderForm({
                     </OptionCardSection>
                 </ExpandableCardSection>
             </Card>
-        </div>
+        </>
     );
 }
 
@@ -195,7 +213,8 @@ export default function ReminderForm({
 function getDateFields(
     draft: ReminderFormDraft,
     change: (changes: Partial<ReminderFormDraft>) => void,
-    onFieldCheck: (edge: ReminderEdge, isValid: boolean) => void
+    onFieldCheck: (edge: ReminderEdge, isValid: boolean) => void,
+    endPlaceholder: string | undefined
 ): Record<ReminderEdge, DateInputProps> {
     const start = getDraftStart(draft);
     const end = getDraftEnd(draft);
@@ -212,6 +231,7 @@ function getDateFields(
         },
         end: {
             value: end,
+            placeholderValue: endPlaceholder,
             // A reminder without a start time lasts whole days.
             hasTime: !!draft.startTime,
             isTimeRequired: false,

@@ -84,6 +84,17 @@ describe("the reminder routes", () => {
         expect(note.getOwnedLabelValue("reminder"))
             .toBe("2026-12-20 10:00 askForReschedule snooze=5m");
 
+        // A reminder with an end offers it, and takes a new one.
+        const meeting = createNote("2026-12-14 09:00 -> 10:00 askForReschedule");
+        const offer = (await api.post<ReminderDismissResponse>("/api/reminders/dismiss",
+            { body: refOf(raise(meeting)) })).body.reschedule;
+        expect(offer).toMatchObject({ start: "2026-12-14 09:00", end: "10:00" });
+        expect((await api.post("/api/reminders/reschedule", { body: {
+            reference: offer?.reference, start: "2026-12-20 09:00", end: "12:00" } })).status)
+            .toBe(204);
+        expect(meeting.getOwnedLabelValue("reminder"))
+            .toBe("2026-12-20 09:00 -> 12:00 askForReschedule");
+
         const other = createNote("2026-12-14 09:00");
         const otherCard = raise(other);
         expect((await api.post("/api/reminders/snooze",
@@ -124,7 +135,10 @@ describe("the reminder routes", () => {
         for (const body of [ undefined, { reference: null, start: "2027-01-01" },
             { reference: { ...reference, revision: 5 }, start: "2027-01-01" },
             { reference: { ...reference, noteId: undefined }, start: "2027-01-01" },
-            { reference, start: 5 }, { reference, start: "tomorrow" } ]) {
+            { reference, start: 5 }, { reference, start: "tomorrow" },
+            { reference, start: "2027-01-01", end: 5 },
+            { reference, start: "2027-01-01", end: null },
+            { reference, start: "2027-01-01", end: "soon" } ]) {
             expect(await api.post("/api/reminders/reschedule", { body }), JSON.stringify(body))
                 .toMatchObject({ status: 400, body: { code: "invalid-input" } });
         }

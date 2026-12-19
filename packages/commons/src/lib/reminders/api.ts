@@ -54,8 +54,13 @@ export interface ReminderDismissResponse {
     /** Present when the reminder asks for a new date and does not repeat. */
     reschedule?: {
         reference: ReminderReference;
-        /** The start of the reminder as the prompt shows it: `YYYY-MM-DD [HH:mm]`. */
+        /** The start of the reminder: `YYYY-MM-DD [HH:mm]`. */
         start: string;
+        /**
+         * The end of the reminder as a shorthand writes it after its arrow: `YYYY-MM-DD`, `HH:mm`
+         * or both. Left out for a reminder without an end.
+         */
+        end?: string;
         isEntryDate: boolean;
     };
 }
@@ -65,6 +70,11 @@ export interface ReminderRescheduleRequest {
     reference: ReminderReference;
     /** The new start, in the form of the start of a shorthand: `YYYY-MM-DD [HH:mm]`. */
     start: string;
+    /**
+     * The new end, in the form of `end` in the offer. Without it, the end moves as far as the
+     * start.
+     */
+    end?: string;
 }
 
 /**

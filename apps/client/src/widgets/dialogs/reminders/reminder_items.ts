@@ -5,10 +5,13 @@
  * labels, the draft that the form edits, and the label writes that save or delete a reminder.
  */
 
-import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type {
+    ReminderNoteAnswer, ReminderRescheduleRequest
+} from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     checkEventDates,
     type EventDates,
+    moveEventDates,
     readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
@@ -26,6 +29,7 @@ import {
     withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
+    formatReminderEnd,
     formatReminderShorthand,
     getReminderMode,
     parseReminderShorthand,
@@ -189,6 +193,47 @@ export function getDraftEnd({ startDate, startTime, endDate, endTime }: Reminder
         return end;
     }
     return formatLocalDateTime(endAt + MINUTES_PER_DAY, true);
+}
+
+/**
+ * The draft of a reschedule: the start of `offered` and an empty end, so that the reminder keeps
+ * its length. The fields that the form does not show have the values of a new reminder.
+ */
+export function createRescheduleDraft(offered: EventDates): ReminderFormDraft {
+    return {
+        ...createNewDraft(0),
+        startDate: offered.startDate,
+        startTime: offered.startTime ?? ""
+    };
+}
+
+/**
+ * The end of a reschedule with an empty end field, as a `DateInput` value: the end of `offered`
+ * moved as far as the start of `draft`, as the server moves it. Empty without an end.
+ */
+export function getMovedEnd(offered: EventDates, draft: ReminderFormDraft) {
+    const startTime = draft.startTime || null;
+    const moved = moveEventDates(offered, { startDate: draft.startDate, startTime });
+    if (!moved) {
+        return "";
+    }
+    return getDraftEnd({ ...draft, endDate: moved.endDate ?? "", endTime: moved.endTime ?? "" });
+}
+
+/**
+ * The dates that a reschedule sends for `draft`: the start, and the end that the end field has.
+ * Without one, the end moves as far as the start.
+ */
+export function toRescheduleDates(
+    draft: ReminderFormDraft
+): Pick<ReminderRescheduleRequest, "start" | "end"> {
+    const dates = toEventDates(draft);
+    const start = [ dates.startDate, dates.startTime ].filter((part) => part).join(" ");
+    if (!draft.endDate && !draft.endTime) {
+        return { start };
+    }
+    // `toEventDates()` writes an end on the date of a whole-day start as no end: one day.
+    return { start, end: formatReminderEnd(dates) || draft.endDate };
 }
 
 /** `draft` with the start of `value`, a `DateInput` value, and its end moved as far. */

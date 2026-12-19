@@ -89,6 +89,9 @@ interface Span {
 }
 
 const ARROWS = new Set([ "->", "→" ]);
+const DATE_TOKENS = new Set<ShorthandTokenKind>([
+    "start-date", "start-time", "arrow", "end-date", "end-time"
+]);
 const RULE_NAMES = new Set([ "RRULE", "EXDATE", "RDATE", "EXRULE" ]);
 const PROPERTIES = new Set([
     "notifybeforestart", "notifyinadvance", "notifybeforeend", "priority", "snooze", "anchorid"
@@ -198,7 +201,7 @@ export function formatReminderShorthand(fields: ShorthandFields): string {
     if (dates.startTime) {
         parts.push(dates.startTime);
     }
-    const end = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
+    const end = formatReminderEnd(dates);
     if (end) {
         parts.push("->", end);
     }
@@ -239,8 +242,8 @@ export function parseReminderPriority(text: string): ReminderPriority | null {
 }
 
 /**
- * Reads a start alone, as the prompt of a reschedule takes it: a date, with a time after a space
- * or a `T`. Returns `null` for any other text. The hour of the time is written with two digits.
+ * Reads a start alone, as a new date of a reminder takes it: a date, with a time after a space or
+ * a `T`. Returns `null` for any other text. The hour of the time is written with two digits.
  */
 export function parseReminderStart(
     text: string
@@ -253,35 +256,63 @@ export function parseReminderStart(
     if (tokens.some(({ kind }) => kind !== "start-date" && kind !== "start-time")) {
         return null;
     }
-    return { startDate: dates.startDate, startTime: dates.startTime?.padStart(5, "0") ?? null };
+    return { startDate: dates.startDate, startTime: padHour(dates.startTime) };
+}
+
+/**
+ * Reads new dates of a reminder: a start as `parseReminderStart()` reads it, and an end as a
+ * shorthand writes it after its arrow, or `null` for no end. Returns `null` for any other text,
+ * and for an end before the start. The hour of each time is written with two digits.
+ */
+export function parseReminderDates(start: string, end: string | null): EventDates | null {
+    const parsedStart = parseReminderStart(start);
+    if (!parsedStart || end === null) {
+        return parsedStart && { ...parsedStart, endDate: null, endTime: null };
+    }
+    const result = end.includes("|")
+        ? null
+        : parseReminderShorthand(`${start.trim()} -> ${end.trim()}`);
+    if (!result || "fault" in result
+        || result.reminder.tokens.some(({ kind }) => !DATE_TOKENS.has(kind))) {
+        return null;
+    }
+    const { endDate, endTime } = result.reminder.dates;
+    return { ...parsedStart, endDate, endTime: padHour(endTime) };
+}
+
+/** The end of `dates` as a shorthand writes it after its arrow; empty without an end. */
+export function formatReminderEnd({ endDate, endTime }: Pick<EventDates, "endDate" | "endTime">) {
+    return [ endDate, endTime ].filter((part) => part).join(" ");
 }
 
 /**
  * Writes new dates into a shorthand value: its start tokens get the start of `dates`, and its end
- * tokens, where the value has an end, get the end. Every other character stays as it was. A start
- * joined by a `T` stays joined. An end that `dates` lacks goes with its arrow.
+ * tokens get the end, after a new arrow where the value has no end. Every other character stays
+ * as it was. A start joined by a `T` stays joined. An end that `dates` lacks goes with its arrow.
  */
 export function replaceShorthandDates(
     value: string, reminder: ShorthandReminder, dates: EventDates
 ): string {
     const [ start, second ] = reminder.tokens;
-    const startTime = second?.kind === "start-time" ? second : null;
+    const startTo = (second?.kind === "start-time" ? second : start).to;
     const separator = value.substring(start.from, start.to).includes("T") ? "T" : " ";
     const startText = dates.startTime
         ? `${dates.startDate}${separator}${dates.startTime}`
         : dates.startDate;
     const end = reminder.tokens.filter((token) =>
         token.kind === "end-date" || token.kind === "end-time");
+    const endText = formatReminderEnd(dates);
 
     let result = value;
     if (end.length > 0) {
-        const endText = [ dates.endDate, dates.endTime ].filter((part) => part).join(" ");
         const endTo = end[end.length - 1].to;
         result = endText
             ? replaceRange(result, end[0].from, endTo, endText)
-            : replaceRange(result, (startTime ?? start).to, endTo, "");
+            : replaceRange(result, startTo, endTo, "");
+    } else if (endText) {
+        result = replaceRange(result, startTo, startTo, ` -> ${endText}`);
     }
-    return replaceRange(result, start.from, (startTime ?? start).to, startText);
+    return replaceRange(result, start.from, startTo, startText);
 }
 
 /** Reads the end that starts at `index`. Returns the index after it, or the fault. */
@@ -442,6 +473,11 @@ function fault(code: ShorthandFault, position: number): ShorthandFaultResult {
 
 function replaceRange(text: string, from: number, to: number, replacement: string) {
     return text.substring(0, from) + replacement + text.substring(to);
+}
+
+/** A time with the hour in two digits, or `null`. */
+function padHour(time: string | null) {
+    return time?.padStart(5, "0") ?? null;
 }
 
 function isZero({ days, minutes }: ReminderDuration) {

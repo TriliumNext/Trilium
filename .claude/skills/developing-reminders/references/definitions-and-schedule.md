@@ -156,7 +156,9 @@ priority = "low" | "medium" | "high"   ; any case, trimmed
 - **A rule needs its `RRULE:` prefix.** In a shorthand, `FREQ=DAILY` alone is an unknown item,
   ignored, and the reminder fires once without any notice. In the longhand, a `#recurrence`
   without the prefix is `unsupported`, and the note has no longhand reminder.
-- `parseReminderStart()` reads a start alone, as the reschedule prompt takes it.
+- `parseReminderStart()` reads a start alone, as a new date of a Dismiss takes it;
+  `parseReminderDates()` reads a start with an end as the shorthand writes it after its arrow, as
+  the reschedule takes them, and `formatReminderEnd()` writes such an end.
   `replaceShorthandDates()` writes new dates into the tokens of a value and leaves every other
   character as it was.
 - An unknown item is kept, so a value that a later version understands still defines a reminder

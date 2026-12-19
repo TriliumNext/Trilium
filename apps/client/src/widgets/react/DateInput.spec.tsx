@@ -46,6 +46,16 @@ describe("DateInput, text", () => {
         }
     });
 
+    it("shows a placeholder value in the format of the locale, in place of the format", () => {
+        const format = renderField({ value: null, hasTime: true }).input.placeholder;
+        const field = renderField({
+            value: null, hasTime: true, placeholderValue: "2026-12-20T14:30"
+        });
+        expect(field.input.placeholder.replace(/\s/g, " ")).toBe("12/20/2026, 2:30 PM");
+        expect(format).not.toBe(field.input.placeholder);
+        expect(field.text()).toBe("");
+    });
+
     it("has no popup attributes without a dropdown", () => {
         const field = renderField({ value: "2026-12-17" });
         for (const name of [ "role", "aria-haspopup", "aria-expanded", "aria-autocomplete" ]) {
@@ -976,6 +986,21 @@ describe("DateInput, mobile", () => {
         expect(empty.root().querySelector("button")?.textContent).toBe("date_input.choose_date");
         const external = renderField({ value: null, id: "end" });
         expect(external.root().querySelector("button")?.id).toBe("end");
+    });
+
+    it("shows a placeholder value dimmed on the button of an empty field", () => {
+        for (const hasDropdown of [ true, false ]) {
+            const empty = renderField({ value: null, hasDropdown, placeholderValue: "2026-12-20" });
+            const button = empty.root().querySelector("button");
+            expect(button?.textContent, String(hasDropdown)).toBe("12/20/2026");
+            expect(button?.classList.contains("picker-input-placeholder")).toBe(true);
+            const set = renderField({
+                value: "2026-12-17", hasDropdown, placeholderValue: "2026-12-20"
+            });
+            const setButton = set.root().querySelector("button");
+            expect(setButton?.textContent).toBe("12/17/2026");
+            expect(setButton?.classList.contains("picker-input-placeholder")).toBe(false);
+        }
     });
 
     it("commits and closes at a pick without a time", async () => {

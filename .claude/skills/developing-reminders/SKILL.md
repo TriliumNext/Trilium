@@ -215,7 +215,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | --- | --- |
 | `packages/commons/src/lib/reminders/local_time.ts` | Dates as day numbers, local times as minutes since 1970 on the wall clock; parsing and formatting |
 | `packages/commons/src/lib/reminders/durations.ts` | `parseReminderDuration()` for a lead time or a snooze, `parseReminderNotice()` for `on`, `off` or a lead time, `formatReminderDuration()`, the limits |
-| `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `parseReminderPriority()`, `replaceShorthandDates()`, the alias `notifyInAdvance` |
+| `packages/commons/src/lib/reminders/shorthand.ts` | `getReminderMode()`, `parseReminderShorthand()`, `parseReminderStart()`, `parseReminderDates()`, `formatReminderEnd()`, `parseReminderPriority()`, `replaceShorthandDates()`, the alias `notifyInAdvance` |
 | `packages/commons/src/lib/reminders/recurrence_rules.ts` | `parseSimpleRule()`, the occurrence functions, `getLastOccurrence()`, `isSurelyWithinCount()`, the bounds |
 | `packages/commons/src/lib/reminders/event_dates.ts` | `EVENT_LABELS`, `readEventLabels()`, `normalizeEventDates()`, `checkEventDates()`, `planEventDateWrites()`, `moveEventDates()` |
 | `packages/commons/src/lib/reminders/label_order.ts` | `walkAttributes()`, `createWalkPass()`, `createLabelReader()`, the group limits |
@@ -250,13 +250,13 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/etapi/notifications.ts` | The ETAPI answers: `getReminder()`, `snoozeReminder()`, `dismissReminder()`, `REMINDER_REFUSALS` |
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
-| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the prompts |
+| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the Snooze prompt and the reschedule dialog |
 | `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `readReminderStatus()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
 | `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
 | `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` |
-| `apps/client/src/widgets/dialogs/reminders/` | The reminders dialog that _Set reminder..._ opens: the list with its badges, the form of a reminder, `reminder_items.ts` |
+| `apps/client/src/widgets/dialogs/reminders/` | The reminders dialog that _Set reminder..._ opens: the list with its badges, the form of a reminder, `reminder_items.ts`; the reschedule dialog that a Dismiss opens, `reschedule_dialog.tsx` |
 | `apps/client/src/widgets/collections/reminder_model.ts`, `widgets/react/ReminderFields.tsx`, `ReminderDefaultOptions.tsx` | The longhand model that the popup and the _Reminder defaults_ card of a collection share, with the queued writes of the defaults; the shared time and priority fields; the card, which the calendar's properties dialog shows after _General_, and whose model also plans the _Remind for_ switches of the calendar's settings |
 
 ## Reading the comments

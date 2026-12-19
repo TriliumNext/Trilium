@@ -1,4 +1,5 @@
 import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { Modal as BootstrapModal } from "bootstrap";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -12,11 +13,15 @@ import { handleSystemBack } from "../../../services/system_back";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { registerOpenPopup } from "../../react/open_popups";
 import { ParentComponent } from "../../react/react_utils";
 import ReminderForm from "./reminder_form";
 import { createNewDraft, type ReminderFormDraft } from "./reminder_items";
 import ReminderList from "./reminder_list";
 import RemindersDialog from "./reminders_dialog";
+import RescheduleReminderDialog, {
+    type RescheduleDates, type RescheduleDialogOptions
+} from "./reschedule_dialog";
 
 vi.mock("../../../services/i18n", () => ({
     t: (key: string) => key
@@ -689,6 +694,116 @@ describe("RemindersDialog", () => {
     });
 });
 
+describe("RescheduleReminderDialog", () => {
+    beforeEach(() => {
+        // The specs dispatch `hidden.bs.modal` themselves: Bootstrap ends its transitions on timers.
+        vi.spyOn(BootstrapModal.prototype, "show").mockImplementation(() => {});
+        vi.spyOn(BootstrapModal.prototype, "hide").mockImplementation(() => {});
+    });
+
+    it("asks for the dates alone, with an empty end that keeps the length, and sends the start",
+        async () => {
+            const { container, offer } = renderReschedule();
+            // An open popup, such as the panel of the bell where Dismiss was pressed.
+            const closePopup = vi.fn();
+            const unregister = registerOpenPopup(closePopup);
+            const options = await offer();
+            unregister();
+            expect(closePopup).toHaveBeenCalledOnce();
+            expect(container.querySelector(".modal-title")?.textContent)
+                .toBe("reminders.reschedule_title");
+            expect(formParts(container)).toEqual([ "reminder-dates" ]);
+            expect(container.querySelector(".admonition")).toBeNull();
+            expect([ ...container.querySelectorAll(".modal-footer button") ]
+                .map((button) => button.textContent?.trim()))
+                .toEqual([ "reminder_dialog.reschedule" ]);
+            const start = dateField(container, START);
+            const end = dateField(container, END);
+            expect([ textOf(start), textOf(end), placeholderOf(end) ])
+                .toEqual([ "03/20/2027, 9:00 AM", "", "03/20/2027, 12:00 PM" ]);
+
+            // The placeholder follows the start, and the end stays empty.
+            await click(calendarDay(container, "2027-03-22"));
+            await click(container.querySelector(
+                ".reminder-dates .calendar-time-hours [data-picker-offset='10']"));
+            expect([ textOf(start), textOf(end), placeholderOf(end) ])
+                .toEqual([ "03/22/2027, 10:00 AM", "", "03/22/2027, 1:00 PM" ]);
+            await click(buttonWithText(container, "reminder_dialog.reschedule"));
+            expect(options.onReschedule)
+                .toHaveBeenCalledExactlyOnceWith({ start: "2027-03-22 10:00" });
+            expect(container.querySelector(".reminder-form")).toBeNull();
+            expect(options.onClosed).not.toHaveBeenCalled();
+            await hide(container);
+            expect(options.onClosed).toHaveBeenCalledOnce();
+        });
+
+    it("sends an end that is set, and stays open while the dates are refused", async () => {
+        const { container, offer } = renderReschedule();
+        const onReschedule = vi.fn(async (_dates: RescheduleDates) => false);
+        await offer({ onReschedule });
+        await commit(dateField(container, END), "3/20/2027 1:00 PM");
+        const reschedule = buttonWithText(container, "reminder_dialog.reschedule");
+        await click(reschedule);
+        expect(onReschedule).toHaveBeenLastCalledWith({ start: "2027-03-20 09:00", end: "13:00" });
+        expect(container.querySelector(".reminder-form")).not.toBeNull();
+        expect(reschedule?.disabled).toBe(false);
+
+        onReschedule.mockResolvedValueOnce(true);
+        await click(reschedule);
+        expect(onReschedule).toHaveBeenCalledTimes(2);
+        expect(container.querySelector(".reminder-form")).toBeNull();
+    });
+
+    it("tells that a calendar entry moves, and sends nothing for the dates that it offered",
+        async () => {
+            const { container, offer } = renderReschedule();
+            const options = await offer({ isEntryDate: true });
+            expect(container.querySelector(".admonition")?.textContent)
+                .toBe("reminder_dialog.longhand_notice");
+            // A start picked and picked back, and an end set and cleared.
+            await click(calendarDay(container, "2027-03-22"));
+            await click(calendarDay(container, "2027-03-20"));
+            const end = dateField(container, END);
+            await activate(end);
+            await commit(end, "3/21/2027 1:00 PM");
+            await click(clearButton(container));
+            expect([ textOf(end), placeholderOf(end) ]).toEqual([ "", "03/20/2027, 12:00 PM" ]);
+
+            await click(buttonWithText(container, "reminder_dialog.reschedule"));
+            expect(options.onReschedule).not.toHaveBeenCalled();
+            expect(container.querySelector(".reminder-form")).toBeNull();
+            await hide(container);
+            expect(options.onClosed).toHaveBeenCalledOnce();
+        });
+
+    it("keeps a card for each date on mobile, with the placeholder of the end dimmed", async () => {
+        window.glob.device = "mobile";
+        const { container, offer } = renderReschedule();
+        await offer();
+        expect(formParts(container)).toEqual([ [ START ], [ END ] ]);
+        const buttons = [ ...container.querySelectorAll(".picker-input-button") ];
+        expect(buttons.map((button) => button.textContent?.replace(/\s/g, " ")))
+            .toEqual([ "03/20/2027, 9:00 AM", "03/20/2027, 12:00 PM" ]);
+        expect(buttons.map((button) => button.classList.contains("picker-input-placeholder")))
+            .toEqual([ false, true ]);
+    });
+
+    it("closes the open reschedule for a new one, and opens nothing for dates that do not read",
+        async () => {
+            const { container, offer } = renderReschedule();
+            const first = await offer();
+            const second = await offer({ start: "2027-04-01", end: "2027-04-03" });
+            expect(first.onClosed).toHaveBeenCalledOnce();
+            expect(textOf(dateField(container, START))).toBe("04/01/2027");
+            expect(placeholderOf(dateField(container, END))).toBe("04/03/2027");
+
+            const unreadable = await offer({ start: "soon" });
+            expect(second.onClosed).toHaveBeenCalledOnce();
+            expect(unreadable.onClosed).toHaveBeenCalledOnce();
+            expect(container.querySelector(".reminder-form")).toBeNull();
+        });
+});
+
 async function open(note: FNote) {
     const host = new Component();
     const container = renderInto(
@@ -722,6 +837,38 @@ async function renderForm(draft: ReminderFormDraft) {
     });
     if (!container) throw new Error("The form was not rendered.");
     return container;
+}
+
+/** Renders the reschedule dialog, with a function that opens it for an offer. */
+function renderReschedule() {
+    const host = new Component();
+    const container = renderInto(
+        <ParentComponent.Provider value={host}>
+            <RescheduleReminderDialog />
+        </ParentComponent.Provider>
+    );
+    async function offer(options: Partial<RescheduleDialogOptions> = {}) {
+        const opened: RescheduleDialogOptions = {
+            start: "2027-03-20 09:00",
+            end: "12:00",
+            isEntryDate: false,
+            onReschedule: vi.fn(async () => true),
+            onClosed: vi.fn(),
+            ...options
+        };
+        await act(async () => {
+            await host.handleEventInChildren("showRescheduleReminderDialog", opened);
+        });
+        return opened;
+    }
+    return { container, offer };
+}
+
+/** Ends the hiding of the dialog, as Bootstrap does after its transition. */
+async function hide(container: HTMLElement) {
+    await act(async () => {
+        container.querySelector(".modal")?.dispatchEvent(new Event("hidden.bs.modal"));
+    });
 }
 
 function titleOf(container: HTMLElement) {
@@ -767,6 +914,11 @@ function isActive(field: HTMLInputElement) {
 /** The text of a date field, with the narrow no-break space of US English as a space. */
 function textOf(field: HTMLInputElement) {
     return field.value.replace(/\s/g, " ");
+}
+
+/** The placeholder of a date field, as `textOf()` gives its text. */
+function placeholderOf(field: HTMLInputElement) {
+    return field.placeholder.replace(/\s/g, " ");
 }
 
 function messageOf(field: HTMLInputElement) {

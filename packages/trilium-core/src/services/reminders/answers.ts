@@ -48,6 +48,8 @@ import {
     parseLocalDateTime
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
+    formatReminderEnd,
+    parseReminderDates,
     parseReminderShorthand,
     parseReminderStart,
     replaceShorthandDates
@@ -93,7 +95,7 @@ import { createLabelWalkPass } from "./label_walk.js";
 import { AnswerBudget } from "./limits.js";
 import { removeStateAndMarks } from "./marks.js";
 import { buildLiveCard, describeAnswer, REMINDER_PRODUCER, toLiveCard } from "./payload.js";
-import { getDueTime, getReminderSchedule } from "./schedule.js";
+import { getAnchorOffset, getDueTime, getReminderSchedule } from "./schedule.js";
 import {
     formatReminderState,
     isCardCovered,
@@ -137,7 +139,7 @@ export type AnswerOutcome =
     | { outcome: "not-found" }
     | { outcome: "not-waiting" };
 
-/** What a Dismiss did, with the new date that it offers the prompt of the client. */
+/** What a Dismiss did, with the new date that it offers the reschedule dialog of the client. */
 export type DismissOutcome = AnswerOutcome & {
     reschedule?: ReminderDismissResponse["reschedule"];
 };
@@ -197,11 +199,12 @@ interface FoundReminder {
     list: ReminderRow[];
 }
 
-/** A new start in the form of the start of a shorthand, with its local time in minutes. */
+/** A new start in the form of the start of a shorthand. */
 interface NewStart {
     startDate: string;
     startTime: string | null;
-    localMinutes: number;
+    /** The new end that the request names; without one, the end moves as far as the start. */
+    end?: Pick<EventDates, "endDate" | "endTime">;
 }
 
 /** A new start that passed every check, ready to be written. */
@@ -363,6 +366,7 @@ export function dismissCard(
         return { outcome: "answered", result };
     }
     const { definition } = found;
+    const end = formatReminderEnd(definition.dates);
     return {
         outcome: "answered",
         result,
@@ -374,6 +378,7 @@ export function dismissCard(
                 revision: definition.revision
             },
             start: toAnswerStart(definition.start),
+            ...(end ? { end } : {}),
             isEntryDate: definition.shorthandAttributeId === null
         }
     };
@@ -407,15 +412,16 @@ export function answerPress(request: BackendActionRequest): ReturnType<BackendAc
 
 /**
  * Moves the reminder that a Dismiss offered to move (design 6.4), as `dismissCard()` with `start`
- * does. Refused as `stale` once the stored state is no longer that dismissal, or the reminder
- * changed or no longer takes a new date. The reminder's own start leaves it dismissed and writes
- * nothing.
+ * does, to `end` too where it is given. Refused as `stale` once the stored state is no longer that
+ * dismissal, or the reminder changed or no longer takes a new date. The reminder's own dates leave
+ * it dismissed and write nothing.
  */
 export function rescheduleReminder(
-    reference: RescheduleReference, start: string, context: AnswerContext
+    reference: RescheduleReference, { start, end }: { start: string; end?: string },
+    context: AnswerContext
 ) {
     const nowMs = context.nowMs ?? Date.now();
-    const newStart = readNewStart(start);
+    const newStart = readNewStart(start, end);
     const found = findReminder(reference.noteId, reference.id);
     const state = found ? readState(reference.noteId, found.definition.key) : null;
     if (!found || found.definition.revision !== reference.revision || !asksForReschedule(found)
@@ -722,17 +728,27 @@ function writeAnswer(
 }
 
 /**
- * The checks of a new start before anything is written. `null` for the reminder's own start, which
- * moves nothing; `date-passed` for a start that is not after now.
+ * The checks of a new start before anything is written. `null` for the reminder's own dates, which
+ * move nothing; `date-passed` when the anchor of the edge that moves, the start or else the end,
+ * is not after now.
  */
 function planStart(found: FoundReminder, newStart: NewStart, nowMs: number) {
-    if (toDefinitionStart(newStart) === found.definition.start) {
+    const { definition } = found;
+    const dates = toNewDates(newStart);
+    const isStartMoved = toDefinitionStart(newStart) !== definition.start;
+    if (!isStartMoved && (!newStart.end || isSameTimes(dates, definition.dates))) {
         return null;
     }
-    const allDayTime = newStart.startTime
-        ? 0
-        : readAllDayTime(readStoredOption("reminderAllDayTime"));
-    if (readZone().toInstant(newStart.localMinutes + allDayTime) <= nowMs) {
+    const checked = checkEventDates(dates);
+    /* v8 ignore next 3 -- `readNewStart()` read the dates */
+    if ("fault" in checked) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const { times } = checked;
+    const allDayTime = readAllDayTime(readStoredOption("reminderAllDayTime"));
+    const edge = isStartMoved ? "start" : "end";
+    const anchor = times.start + getAnchorOffset({ ...times, edge }, allDayTime);
+    if (readZone().toInstant(anchor) <= nowMs) {
         throw new ReminderAnswerError("date-passed");
     }
     return planNewStart(found, newStart);
@@ -746,10 +762,9 @@ function planStart(found: FoundReminder, newStart: NewStart, nowMs: number) {
  */
 function planNewStart(found: FoundReminder, newStart: NewStart): PlannedStart {
     const { definition, note, list } = found;
-    const start = { startDate: newStart.startDate, startTime: newStart.startTime };
     const writes = definition.shorthandAttributeId === null
-        ? planEntryWrites(found, start)
-        : planShorthandWrite(definition.shorthandAttributeId, start);
+        ? planEntryWrites(found, newStart)
+        : planShorthandWrite(definition.shorthandAttributeId, newStart);
     const after = writes
         ? readRemindersFrom(definition.noteId, applyPlannedWrites(definition.noteId, list, writes),
             readDefinitionSettings())
@@ -768,12 +783,12 @@ function planNewStart(found: FoundReminder, newStart: NewStart): PlannedStart {
 }
 
 /**
- * The writes of a calendar entry's dates under the names that `#calendar:` gives them, the end
- * moved with the start. `null` for a write into a label of reminders, or for labels that do not
- * give back the moved dates.
+ * The writes of a calendar entry's dates under the names that `#calendar:` gives them, at the new
+ * start and end. `null` for a write into a label of reminders, or for labels that do not give back
+ * the moved dates.
  */
 function planEntryWrites(
-    { definition, list }: FoundReminder, start: Pick<EventDates, "startDate" | "startTime">
+    { definition, list }: FoundReminder, newStart: NewStart
 ): StartWrites | null {
     const attributes = list.map(({ attribute }) => attribute);
     const read = createLabelReader(attributes);
@@ -782,7 +797,7 @@ function planEntryWrites(
     if (startDate === null) {
         return null;
     }
-    const moved = moveEventDates({ startDate, startTime, endDate, endTime }, start);
+    const moved = moveDates({ startDate, startTime, endDate, endTime }, newStart);
     /* v8 ignore next 3 -- the dates of a definition read, and so does a checked start */
     if (!moved) {
         return null;
@@ -805,16 +820,14 @@ function planEntryWrites(
 }
 
 /** The new value of a shorthand's own label; `null` for one that does not give the moved dates. */
-function planShorthandWrite(
-    attributeId: string, start: Pick<EventDates, "startDate" | "startTime">
-): StartWrites | null {
+function planShorthandWrite(attributeId: string, newStart: NewStart): StartWrites | null {
     const label = becca.getAttributeOrThrow(attributeId);
     const parsed = parseReminderShorthand(label.value);
     /* v8 ignore next 3 -- the definition was read from this label just now */
     if ("fault" in parsed) {
         return null;
     }
-    const moved = moveEventDates(parsed.reminder.dates, start);
+    const moved = moveDates(parsed.reminder.dates, newStart);
     /* v8 ignore next 3 -- the dates of a shorthand read, and so does a checked start */
     if (!moved) {
         return null;
@@ -1046,14 +1059,34 @@ function hasSharedDates(noteId: string, list: ReminderRow[]) {
         note.getOwnedLabels(name).some(({ isInheritable }) => isInheritable));
 }
 
-/** A new start in the form of the start of a shorthand; `invalid-input` for other text. */
-function readNewStart(text: string): NewStart {
+/**
+ * A new start in the form of the start of a shorthand, with a new end as a shorthand writes it;
+ * `invalid-input` for other text, and for an end before the start.
+ */
+function readNewStart(text: string, endText?: string): NewStart {
     const start = parseReminderStart(text);
-    const localMinutes = start ? parseLocalDateTime(toDefinitionStart(start)) : null;
-    if (!start || localMinutes === null) {
+    if (!start) {
         throw new ReminderAnswerError("invalid-input");
     }
-    return { ...start, localMinutes };
+    if (endText === undefined) {
+        return start;
+    }
+    const dates = parseReminderDates(text, endText);
+    if (!dates) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    return { ...start, end: { endDate: dates.endDate, endTime: dates.endTime } };
+}
+
+/** The dates of a new start, with the end that it names, else none. */
+function toNewDates({ startDate, startTime, end }: NewStart): EventDates {
+    return { startDate, startTime, endDate: end?.endDate ?? null, endTime: end?.endTime ?? null };
+}
+
+/** `dates` at a new start, with the end that it names, else with the end moved as far. */
+function moveDates(dates: EventDates, newStart: NewStart) {
+    const { startDate, startTime } = newStart;
+    return newStart.end ? toNewDates(newStart) : moveEventDates(dates, { startDate, startTime });
 }
 
 /** A start in the form of a definition: `YYYY-MM-DD` or `YYYY-MM-DDTHH:mm`. */
@@ -1061,7 +1094,7 @@ function toDefinitionStart({ startDate, startTime }: Pick<EventDates, "startDate
     return startTime ? `${startDate}T${startTime}` : startDate;
 }
 
-/** A start of a definition in the form of an answer and a prompt: `YYYY-MM-DD [HH:mm]`. */
+/** A start of a definition in the form of an answer and an offer: `YYYY-MM-DD [HH:mm]`. */
 function toAnswerStart(start: string) {
     return start.replace("T", " ");
 }

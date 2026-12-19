@@ -22,6 +22,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `value` | `string \| null \| undefined` | required. Empty for none. |
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
+| `placeholderValue` | `string` | a value in the forms of `value` that an empty field shows, written as the field writes its value: the placeholder of the text field in place of the format, and on mobile the text of the button, dimmed (`picker-input-placeholder`). For example, the end that a reschedule keeps while its end field is empty. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
 | `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
 | `className` | `string` | on the root, beside `picker-input` and `date-input` (with `has-time` for `hasTime`) or `time-input`. |

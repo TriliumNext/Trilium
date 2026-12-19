@@ -1,9 +1,9 @@
 /**
  * @module
  *
- * The actions of reminder cards (design 6.4). Snooze asks for a delay, and Dismiss asks for a new
- * date when the reminder wants one. Each answer goes to a reminder route, and the backend demotes
- * the card. `app_startup.ts` loads this module at the first press.
+ * The actions of reminder cards (design 6.4). Snooze asks for a delay, and Dismiss opens the
+ * reschedule dialog when the reminder wants new dates. Each answer goes to a reminder route, and
+ * the backend demotes the card. `app_startup.ts` loads this module at the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
@@ -11,9 +11,10 @@ import type {
     ReminderReference
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import { parseReminderStart } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
+import appContext from "../components/app_context.js";
+import type { RescheduleDates } from "../widgets/dialogs/reminders/reschedule_dialog.js";
 import dialog from "./dialog.js";
 import { t } from "./i18n.js";
 import { SILENT_REFUSALS } from "./notifications.js";
@@ -91,52 +92,39 @@ async function snooze(card: ReminderCardRef) {
 }
 
 /**
- * Dismisses the card, then asks for a new date when the reminder wants one. Closing the prompt
- * leaves the reminder dismissed.
+ * Dismisses the card, then opens the reschedule dialog when the reminder wants new dates. Closing
+ * the dialog leaves the reminder dismissed.
  */
 async function dismiss(card: ReminderCardRef) {
     const response = await post<ReminderDismissResponse | undefined>("reminders/dismiss", card);
-    const reschedule = response?.reschedule;
-    if (!reschedule) {
+    const offer = response?.reschedule;
+    if (!offer) {
         return;
     }
 
-    let start = reschedule.start;
-    for (;;) {
-        const answer = await dialog.prompt({
-            title: t("reminders.reschedule_title"),
-            message: t(reschedule.isEntryDate
-                ? "reminders.reschedule_entry_message"
-                : "reminders.reschedule_message"),
-            defaultValue: start
-        });
-        if (answer === null) {
-            return;
-        }
-        if (!parseReminderStart(answer)) {
-            toast.showError(t("reminders.start_invalid"));
-        } else if (await sendStart(reschedule.reference, answer.trim())) {
-            return;
-        }
-        start = answer;
-    }
+    await new Promise<void>((resolve) => appContext.triggerCommand("showRescheduleReminderDialog", {
+        start: offer.start,
+        end: offer.end,
+        isEntryDate: offer.isEntryDate,
+        onReschedule: (dates) => sendDates(offer.reference, dates),
+        onClosed: resolve
+    }));
 }
 
 /**
- * Sends a new start. Returns `false` for a start that has passed or that the reminder cannot take,
- * after saying so.
+ * Sends new dates, and returns whether the dialog can close: not after dates that have passed or
+ * that the reminder cannot take. Shows a toast for a refusal.
  */
-async function sendStart(reference: ReminderReference, start: string) {
+async function sendDates(reference: ReminderReference, dates: RescheduleDates) {
     try {
-        await post("reminders/reschedule", { reference, start });
+        await post("reminders/reschedule", { reference, ...dates });
         return true;
     } catch (e) {
-        if (!(e instanceof ReminderRequestError
-            && (e.code === "date-passed" || e.code === "date-unwritable"))) {
+        if (!(e instanceof ReminderRequestError)) {
             throw e;
         }
         toast.showError(t(REFUSAL_MESSAGES[e.code]));
-        return false;
+        return e.code !== "date-passed" && e.code !== "date-unwritable";
     }
 }
 
