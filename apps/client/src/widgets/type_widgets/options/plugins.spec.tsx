@@ -19,7 +19,9 @@ const mocks = vi.hoisted(() => {
         confirm: vi.fn(async () => true),
         showMessage: vi.fn(),
         showError: vi.fn(),
-        reloadFrontendApp: vi.fn()
+        reloadFrontendApp: vi.fn(),
+        triggerCommand: vi.fn(),
+        electron: false
     };
 });
 
@@ -30,8 +32,10 @@ vi.mock("../../../services/dialog", () => ({ default: { confirm: mocks.confirm }
 vi.mock("../../../services/toast", () => ({ default: { showMessage: mocks.showMessage, showError: mocks.showError } }));
 vi.mock("../../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<object>()),
-    reloadFrontendApp: mocks.reloadFrontendApp
+    reloadFrontendApp: mocks.reloadFrontendApp,
+    isElectron: () => mocks.electron
 }));
+vi.mock("../../../components/app_context", () => ({ default: { triggerCommand: mocks.triggerCommand } }));
 vi.mock("../../../services/i18n", () => ({
     t: (key: string, options?: Record<string, unknown>) => options ? `${key} ${JSON.stringify(options)}` : key
 }));
@@ -45,6 +49,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
     mocks.response.current = { pluginsEnabled: true, plugins: [] };
+    mocks.electron = false;
     host = document.body.appendChild(document.createElement("div"));
 });
 
@@ -81,6 +86,19 @@ describe("the plugin settings", () => {
         expect(host.querySelector(".no-items")?.textContent).toBe("plugin_settings.disabled_in_config");
         expect(host.querySelector("button[name='install-plugin-button']")).toBeNull();
         expect(host.querySelector(".tn-card")).toBeNull();
+    });
+
+    it("points to the security settings on the desktop, where plugins are enabled with a switch", async () => {
+        mocks.response.current = { pluginsEnabled: false, plugins: [] } satisfies PluginManagementResponse;
+        mocks.electron = true;
+        await open();
+
+        const placeholder = host.querySelector(".no-items");
+        expect(placeholder?.textContent).toContain("plugin_settings.disabled_on_desktop");
+        const button = placeholder?.querySelector("button");
+        expect(button?.textContent).toContain("plugin_settings.open_security_settings");
+        await act(async () => button?.click());
+        expect(mocks.triggerCommand).toHaveBeenCalledWith("showOptions", { section: "_optionsSecurity" });
     });
 
     it("says that no plugin is installed, and installs one from a chosen file", async () => {

@@ -216,6 +216,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     backendScriptingEnabled: boolean;
     sqlConsoleEnabled: boolean;
     allowLanAccess: boolean;
+    /** Read-only: whether `[Security] pluginsEnabled` (or the desktop's `security.json`) lets plugins run. */
+    pluginsEnabled: boolean;
     /**
      * Sync address actually in use, with any `user:password@` removed, or empty when sync is off.
      * Read-only: derived from config.ini / environment variables and the stored `syncServerHost`.

@@ -3,12 +3,13 @@ import "./plugins.css";
 import type { ManagedPlugin, PluginManagementResponse, PluginManifest } from "@triliumnext/commons";
 import { useCallback, useEffect, useState } from "preact/hooks";
 
+import appContext from "../../../components/app_context";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import type LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
-import { escapeHtml, reloadFrontendApp } from "../../../services/utils";
+import { escapeHtml, isElectron, reloadFrontendApp } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
@@ -64,7 +65,17 @@ export default function PluginSettings() {
         return (
             <>
                 <OptionsPageHeader helpUrl={PLUGIN_HELP_PAGE} />
-                <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_in_config")} />
+                {isElectron() ? (
+                    <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_on_desktop")}>
+                        <Button
+                            text={t("plugin_settings.open_security_settings")}
+                            icon="bx-shield"
+                            onClick={() => appContext.triggerCommand("showOptions", { section: "_optionsSecurity" })}
+                        />
+                    </NoItems>
+                ) : (
+                    <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_in_config")} />
+                )}
             </>
         );
     }

@@ -376,6 +376,9 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         setLanAccessEnabled(enabled: boolean): Promise<boolean> {
             return ipcRenderer.invoke("security-set-lan-access", enabled);
+        },
+        setPluginsEnabled(enabled: boolean): Promise<boolean> {
+            return ipcRenderer.invoke("security-set-plugins", enabled);
         }
     },
 

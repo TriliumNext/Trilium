@@ -243,6 +243,7 @@ function getOptions() {
     resultMap["sqlConsoleEnabled"] = config.Security.sqlConsoleEnabled ? "true" : "false";
     // Desktop LAN-access override (read-only; toggled via the Electron security bridge)
     resultMap["allowLanAccess"] = config.Security.allowLanAccess ? "true" : "false";
+    resultMap["pluginsEnabled"] = config.Security.pluginsEnabled ? "true" : "false";
     // Expose the sync address actually in use (read-only), which config.ini / env vars can override
     // so that a development copy of a live document does not push to the live sync server.
     const syncServerHost = syncOptions.isSyncSetup() ? syncOptions.getSyncServerHost() : null;

@@ -99,7 +99,8 @@ describe("Options API (core)", () => {
                 ...original.Security,
                 backendScriptingEnabled: true,
                 sqlConsoleEnabled: true,
-                allowLanAccess: true
+                allowLanAccess: true,
+                pluginsEnabled: true
             }
         });
         try {
@@ -107,6 +108,7 @@ describe("Options API (core)", () => {
             expect(res.body.backendScriptingEnabled).toBe("true");
             expect(res.body.sqlConsoleEnabled).toBe("true");
             expect(res.body.allowLanAccess).toBe("true");
+            expect(res.body.pluginsEnabled).toBe("true");
         } finally {
             initConfig(original);
         }

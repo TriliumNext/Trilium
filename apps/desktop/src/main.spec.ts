@@ -16,6 +16,7 @@ interface SecuritySettings {
     backendScriptingEnabled?: boolean;
     sqlConsoleEnabled?: boolean;
     allowLanAccess?: boolean;
+    pluginsEnabled?: boolean;
 }
 
 // A tiny real deferred so the core/server init promises behave like the real thing.
@@ -886,6 +887,16 @@ describe("security settings override", () => {
             Security: { allowLanAccess?: boolean };
         };
         expect(config.Security.allowLanAccess).toBe(true);
+    });
+
+    it("applies the pluginsEnabled override", async () => {
+        h.securitySettings = { pluginsEnabled: true };
+        const { main } = await importMain();
+        await main();
+        const config = (await import("@triliumnext/server/src/services/config.js")).default as {
+            Security: { pluginsEnabled?: boolean };
+        };
+        expect(config.Security.pluginsEnabled).toBe(true);
     });
 
     it("uses an IPC-only messaging provider (no WebSocket endpoint) when LAN access is off", async () => {

@@ -42,8 +42,11 @@ one of the pieces below over adding a new one.
   a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
   nothing. Every reader of the plugin notes goes through one of those three; a new one must too.
   The flag is `CoreConfig.Security.pluginsEnabled`; standalone and mobile have no `config.ini`
-  and hard-code it to `false` in `toCoreConfig()`. The dev and test instance of the SDK sets
-  the environment variable.
+  and hard-code it to `false` in `toCoreConfig()`. The desktop also takes it from
+  `security.json` (_Options → Security_, `electronApi.security.setPluginsEnabled()` behind an OS
+  confirmation, applied by `main.ts` at launch), as backend scripting and the SQL console are:
+  never from an option, which a script could write. The client reads it as the read-only option
+  `pluginsEnabled`. The dev and test instance of the SDK sets the environment variable.
 - **A note type is a component, and there is one way to write one.** Do not add a second kind of
   note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
   A plugin that needs more gets a new hook or component in the UI runtime.
@@ -830,8 +833,8 @@ the plugin system against a real instance.
 - **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
   policy of the frame. Nothing shows the user what a plugin asks for yet, as there is no install
   screen.
-- **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
-  flag is read from `config.ini` and the environment only.
+- **Enabling plugins in standalone and mobile.** The flag is hard-coded to `false` there, and the
+  Security settings offer no switch for it.
 - **Approval and a view of permissions on install.** _Options → Plugins_ installs without showing what a plugin asks for.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or

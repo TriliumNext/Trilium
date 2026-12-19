@@ -9,7 +9,9 @@ A plugin is a package of code written by a third party that extends Trilium. At 
 
 ## Enabling plugins
 
-Plugins are enabled through the configuration of the instance, not from the application:
+In the desktop application, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Security_, turn on _Plugins_, confirm the dialog and restart Trilium. The setting is stored outside the database, in the <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>, so that a script or a note cannot enable plugins by itself.
+
+On a server, plugins are enabled through the configuration of the instance:
 
 1.  Open the `config.ini` file in the <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>.
 2.  In the `[Security]` section, set `pluginsEnabled=true`. Add the section if the file does not have it.
@@ -17,7 +19,7 @@ Plugins are enabled through the configuration of the instance, not from the appl
 
 Alternatively, set the `TRILIUM_SECURITY_PLUGINS_ENABLED` environment variable to `true`. See <a class="reference-link" href="Configuration%20(config.ini%20or%20environment%20variables).md">Configuration (config.ini or environment variables)</a> for how the two interact.
 
-The setting applies to the server and to the desktop application. Plugins cannot be enabled in the mobile application or in the version of Trilium that runs entirely in the browser.
+The desktop application reads `config.ini` too, but once the switch in the security settings has been used, the switch takes precedence. Plugins cannot be enabled in the mobile application or in the version of Trilium that runs entirely in the browser.
 
 ### What a disabled instance does
 
