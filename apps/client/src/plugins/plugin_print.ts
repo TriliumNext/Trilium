@@ -68,6 +68,9 @@ export async function printPluginNote(mime: string, content: string, width: numb
 export function sanitizePrintedHtml(html: string) {
     return getPurifier().sanitize(html, {
         USE_PROFILES: { html: true, svg: true, svgFilters: true },
+        // The HTML that SVG text is often drawn in (draw.io's labels), which is sanitized as the rest is.
+        ADD_TAGS: [ "foreignObject" ],
+        HTML_INTEGRATION_POINTS: { "annotation-xml": true, foreignobject: true },
         FORBID_TAGS: [ ...FORBIDDEN_TAGS ],
         FORBID_ATTR: [ ...FORBIDDEN_ATTRIBUTES ]
     });

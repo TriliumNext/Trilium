@@ -121,13 +121,25 @@ describe("sanitizePrintedHtml", () => {
         expect(body.querySelector("img")?.getAttribute("src")).toBe("data:image/png;base64,AAAA");
     });
 
+    it("keeps the HTML that SVG text is drawn in, as draw.io draws its labels", () => {
+        const body = parse(`<svg viewBox="0 0 100 50"><switch><foreignObject x="0" y="0" width="100" height="50" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility">`
+            + `<div xmlns="http://www.w3.org/1999/xhtml" style="display: flex; width: 98px"><div style="font-size: 12px; color: light-dark(#000000, #ffffff)">First <b>bold</b></div></div>`
+            + `</foreignObject><text x="50" y="25">First bold</text></switch></svg>`);
+        const label = body.querySelector("svg switch foreignObject div div");
+        expect(label?.getAttribute("style")).toBe("font-size: 12px; color: light-dark(#000000, #ffffff)");
+        expect(label?.querySelector("b")?.textContent).toBe("bold");
+        // A `<switch>` shows the first child that it can, the label, and not the text after it.
+        expect(body.querySelector("svg switch foreignObject")?.hasAttribute("requiredFeatures")).toBe(false);
+        expect(body.querySelector("svg switch text")?.textContent).toBe("First bold");
+    });
+
     it("removes all that runs", () => {
         const body = parse(`<p onclick="a()" id="kept">Text</p><script>b()</script><img src="data:image/png;base64,AA" onerror="c()">`
-            + `<svg onload="d()"><script>e()</script><a href="javascript:f()"><text>t</text></a><foreignObject><iframe srcdoc="x"></iframe></foreignObject></svg>`
+            + `<svg onload="d()"><script>e()</script><a href="javascript:f()"><text>t</text></a><foreignObject><iframe srcdoc="x"></iframe><div onmouseover="i()"><script>j()</script></div></foreignObject></svg>`
             + `<iframe src="about:blank"></iframe><object data="x"></object><embed src="x"><form action="/api/x"><input name="a"><button>Go</button></form>`
             + `<a href="javascript:g()">link</a><math><mtext><script>h()</script></mtext></math>`);
         expect(body.querySelector("#kept")?.textContent).toBe("Text");
-        expect(body.querySelectorAll("script, iframe, object, embed, form, input, button, foreignObject")).toHaveLength(0);
+        expect(body.querySelectorAll("script, iframe, object, embed, form, input, button")).toHaveLength(0);
         for (const element of body.querySelectorAll("*")) {
             for (const { name, value } of element.attributes) {
                 expect(name.startsWith("on"), `${element.tagName} ${name}`).toBe(false);
