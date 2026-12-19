@@ -304,7 +304,9 @@
     "time_picker": {
       "hour": "時",
       "minute": "分",
-      "period": "午前 / 午後"
+      "period": "午前 / 午後",
+      "clear": "時刻をクリア",
+      "not_set": "未設定"
     }
   },
   "note_icon": {
@@ -1484,7 +1486,8 @@
   "modal": {
     "close": "閉じる",
     "help_title": "この画面に関する詳細情報を表示",
-    "cancel": "キャンセル"
+    "cancel": "キャンセル",
+    "back": "戻る"
   },
   "bookmark_switch": {
     "bookmark": "ブックマーク"
@@ -6327,10 +6330,14 @@
     "invalid_hint": "このリマインダーを読み取れません。ノートの属性にある #reminder ラベルを変更するか、削除してください。",
     "notifications_off": "両方の通知がオフになっています。",
     "longhand_notice": "日時を変更すると、カレンダーの予定も新しい日時に移動します。",
-    "no_end_hint": "先に終了日または終了時刻を設定してください。",
+    "no_end_hint": "先に終了時刻を設定してください。",
     "unsupported_rule": "リマインダーは繰り返しの項目で設定できるルールのみに対応しています。",
     "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "作成",
+    "save": "保存",
+    "start": "開始",
+    "end": "終了"
   },
   "date_input": {
     "open_calendar": "カレンダーを開く",
