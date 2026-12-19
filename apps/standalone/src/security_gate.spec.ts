@@ -77,12 +77,15 @@ describe("a change the user agrees to", () => {
 
         await api.setBackendScriptingEnabled(true);
         await api.setSqlConsoleEnabled(true);
+        await api.setPluginsEnabled(true);
 
         expect(dialogs[0]).toContain("security.standalone.confirm_enable");
         expect(dialogs[0]).toContain("security.backend_scripting_title");
         expect(dialogs[0]).toContain("security.standalone.confirm_backend_scripting_warning");
         expect(dialogs[1]).toContain("security.sql_console_title");
         expect(dialogs[1]).toContain("security.standalone.confirm_sql_console_warning");
+        expect(dialogs[2]).toContain("security.plugins_title");
+        expect(dialogs[2]).toContain("security.standalone.confirm_plugins_warning");
     });
 
     it("asks before taking one back, without the warning that belongs to granting", async () => {

@@ -11,6 +11,8 @@ A plugin is a package of code written by a third party that extends Trilium. At 
 
 In the desktop application, go to <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Security_, turn on _Plugins_, confirm the dialog and restart Trilium. The setting is stored outside the database, in the <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>, so that a script or a note cannot enable plugins by itself.
 
+In the version of Trilium that runs entirely in the browser, and in the mobile application, the same switch is in Options → _Security_, from the tab that owns the database (usually the first Trilium tab you opened). Confirm the browser's dialog and reload the page. Plugins that come with files of their own, such as the editor of the draw.io plugin, cannot use them there yet.
+
 On a server, plugins are enabled through the configuration of the instance:
 
 1.  Open the `config.ini` file in the <a class="reference-link" href="../Installation%20%26%20Setup/Data%20directory.md">Data directory</a>.
@@ -19,7 +21,7 @@ On a server, plugins are enabled through the configuration of the instance:
 
 Alternatively, set the `TRILIUM_SECURITY_PLUGINS_ENABLED` environment variable to `true`. See <a class="reference-link" href="Configuration%20(config.ini%20or%20environment%20variables).md">Configuration (config.ini or environment variables)</a> for how the two interact.
 
-The desktop application reads `config.ini` too, but once the switch in the security settings has been used, the switch takes precedence. Plugins cannot be enabled in the mobile application or in the version of Trilium that runs entirely in the browser.
+The desktop application reads `config.ini` too, but once the switch in the security settings has been used, the switch takes precedence.
 
 ### What a disabled instance does
 
@@ -34,7 +36,7 @@ Installed plugins are stored in the database and are synchronized with it. A plu
 
 ## Managing plugins
 
-Plugins are managed from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Plugins_, which lists the installed plugins with their version and note types. The page is not available in the version of Trilium that runs entirely in the browser.
+Plugins are managed from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Plugins_, which lists the installed plugins with their version and note types.
 
 *   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Before anything is installed, Trilium shows what the plugin declares: whether it needs internet access or works offline, its note types (with the file extensions they import and export), the other permissions it asks for and the additional files it uses. Press _Install_ to confirm. If the plugin is already installed, Trilium warns that the installed version is replaced and the button reads _Replace_.
 *   To disable a plugin without removing it, turn off its switch. Nothing of a disabled plugin runs, and its notes show that they cannot be displayed until it is enabled again. A disabled plugin stays disabled when it is updated.

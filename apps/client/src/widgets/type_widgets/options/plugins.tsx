@@ -10,7 +10,7 @@ import { t } from "../../../services/i18n";
 import type LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
-import { escapeHtml, getErrorMessage, isElectron, reloadFrontendApp } from "../../../services/utils";
+import { escapeHtml, getErrorMessage, isElectron, isStandalone, reloadFrontendApp } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
@@ -76,8 +76,8 @@ export default function PluginSettings() {
         return (
             <>
                 <OptionsPageHeader helpUrl={PLUGIN_HELP_PAGE} />
-                {isElectron() ? (
-                    <NoItems icon="bx bx-extension" text={t("plugin_settings.disabled_on_desktop")}>
+                {isElectron() || isStandalone ? (
+                    <NoItems icon="bx bx-extension" text={t("plugin_settings.disabled_in_settings")}>
                         <Button
                             text={t("plugin_settings.open_security_settings")}
                             icon="bx-shield"

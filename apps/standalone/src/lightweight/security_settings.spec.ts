@@ -125,12 +125,13 @@ describe("what a start runs with", () => {
         const store = await acquireSecuritySettings({ getRoot });
 
         expect(store.setSetting("backendScriptingEnabled", true)).toBe(true);
-        expect(store.read()).toEqual({ backendScriptingEnabled: true, sqlConsoleEnabled: false });
+        expect(store.read()).toEqual({ backendScriptingEnabled: true, sqlConsoleEnabled: false, pluginsEnabled: false });
 
         // What the next start reads, rather than what this one remembers.
         expect(JSON.parse(fileContents())).toEqual({
             backendScriptingEnabled: true,
-            sqlConsoleEnabled: false
+            sqlConsoleEnabled: false,
+            pluginsEnabled: false
         });
     });
 
@@ -138,8 +139,10 @@ describe("what a start runs with", () => {
         const store = await acquireSecuritySettings({ getRoot });
 
         store.setSetting("sqlConsoleEnabled", true);
+        expect(store.read()).toEqual({ backendScriptingEnabled: false, sqlConsoleEnabled: true, pluginsEnabled: false });
 
-        expect(store.read()).toEqual({ backendScriptingEnabled: false, sqlConsoleEnabled: true });
+        store.setSetting("pluginsEnabled", true);
+        expect(store.read()).toEqual({ backendScriptingEnabled: false, sqlConsoleEnabled: true, pluginsEnabled: true });
     });
 
     it("can be taken back", async () => {
@@ -152,15 +155,15 @@ describe("what a start runs with", () => {
     });
 
     it("becomes the config core is started with, and overrides nothing else", () => {
-        expect(toCoreConfig({ backendScriptingEnabled: true, sqlConsoleEnabled: false })).toEqual({
+        expect(toCoreConfig({ backendScriptingEnabled: true, sqlConsoleEnabled: false, pluginsEnabled: true })).toEqual({
             General: { instanceName: "", readOnly: false },
             Sync: { syncServerHost: "", syncServerTimeout: "", syncProxy: "" },
             Security: {
                 backendScriptingEnabled: true,
                 sqlConsoleEnabled: false,
-                // The file holds the two scripting flags; LAN access stays where core defaults it.
+                // LAN access is not in the file: there is no listener here to open.
                 allowLanAccess: false,
-                pluginsEnabled: false
+                pluginsEnabled: true
             }
         });
     });
@@ -195,14 +198,14 @@ describe("a file that says something other than yes or no", () => {
     it("grants only the settings it names, whatever else it carries", () => {
         const settings = resolveSecuritySettings(JSON.stringify({
             backendScriptingEnabled: true,
-            // A file that names something else is not a way to reach it: only these two are read,
-            // and only these two are written back.
+            // A file that names something else is not a way to reach it: only these settings are
+            // read, and only these are written back.
             allowLanAccess: true,
             readOnly: true,
             instanceName: "elsewhere"
         }));
 
-        expect(settings).toEqual({ backendScriptingEnabled: true, sqlConsoleEnabled: false });
+        expect(settings).toEqual({ backendScriptingEnabled: true, sqlConsoleEnabled: false, pluginsEnabled: false });
     });
 
     it("drops what it did not put there, rather than carrying it forward", async () => {
@@ -213,7 +216,8 @@ describe("a file that says something other than yes or no", () => {
 
         expect(JSON.parse(fileContents())).toEqual({
             backendScriptingEnabled: true,
-            sqlConsoleEnabled: true
+            sqlConsoleEnabled: true,
+            pluginsEnabled: false
         });
     });
 });
@@ -262,6 +266,7 @@ describe("a change that is not one of the two", () => {
     it("knows which names are settings", () => {
         expect(isWritableSettingName("backendScriptingEnabled")).toBe(true);
         expect(isWritableSettingName("sqlConsoleEnabled")).toBe(true);
+        expect(isWritableSettingName("pluginsEnabled")).toBe(true);
         expect(isWritableSettingName("allowLanAccess")).toBe(false);
         expect(isWritableSettingName("__proto__")).toBe(false);
     });

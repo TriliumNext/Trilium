@@ -52,13 +52,11 @@ export default function SecuritySettings() {
                     setPendingValue={setPendingLanAccess}
                 />
             )}
-            {!isStandalone && (
-                <PluginsSettings
-                    liveValue={livePlugins}
-                    pendingValue={pendingPlugins}
-                    setPendingValue={setPendingPlugins}
-                />
-            )}
+            <PluginsSettings
+                liveValue={livePlugins}
+                pendingValue={pendingPlugins}
+                setPendingValue={setPendingPlugins}
+            />
             {hasPendingChanges && canToggle() && (
                 <RestartAction
                     text={isElectron()
@@ -93,11 +91,14 @@ async function requestSecurityChange(
 ): Promise<boolean> {
     const api = window.electronApi?.security ?? window.standaloneApi?.security;
 
-    if (setting === "backendScriptingEnabled") {
-        return await api?.setBackendScriptingEnabled(enabled) === true;
+    switch (setting) {
+        case "backendScriptingEnabled":
+            return await api?.setBackendScriptingEnabled(enabled) === true;
+        case "sqlConsoleEnabled":
+            return await api?.setSqlConsoleEnabled(enabled) === true;
+        case "pluginsEnabled":
+            return await api?.setPluginsEnabled(enabled) === true;
     }
-
-    return await api?.setSqlConsoleEnabled(enabled) === true;
 }
 
 /**
@@ -252,16 +253,12 @@ function LanAccessSettings({ liveValue, pendingValue, setPendingValue }: ToggleS
     );
 }
 
-/**
- * Shown on the server too, where `config.ini` decides, but not in standalone, which cannot run
- * plugins yet. Only the desktop toggles it from here.
- */
 function PluginsSettings({ liveValue, pendingValue, setPendingValue }: ToggleSectionProps) {
     const displayValue = pendingValue ?? liveValue;
     const hasPendingChange = pendingValue !== null && pendingValue !== liveValue;
 
     async function handleToggle(enabled: boolean) {
-        if (await window.electronApi?.security.setPluginsEnabled(enabled)) {
+        if (await requestSecurityChange("pluginsEnabled", enabled)) {
             setPendingValue(enabled === liveValue ? null : enabled);
         }
     }
@@ -276,10 +273,10 @@ function PluginsSettings({ liveValue, pendingValue, setPendingValue }: ToggleSec
                 name="plugins-enabled"
                 label={t("security.plugins_label")}
                 description={hasPendingChange
-                    ? t("security.restart_required")
+                    ? restartRequiredText()
                     : t("security.plugins_description")}
             >
-                <FormToggle currentValue={displayValue} onChange={handleToggle} disabled={!isElectron()} />
+                <FormToggle currentValue={displayValue} onChange={handleToggle} disabled={!canToggle()} />
             </OptionCardSection>
 
             <WhereToEnableHint

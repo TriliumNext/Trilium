@@ -45,7 +45,8 @@ let asking = false;
 export function createSecurityApi(): StandaloneSecurityApi {
     return {
         setBackendScriptingEnabled: (enabled) => requestChange("backendScriptingEnabled", enabled),
-        setSqlConsoleEnabled: (enabled) => requestChange("sqlConsoleEnabled", enabled)
+        setSqlConsoleEnabled: (enabled) => requestChange("sqlConsoleEnabled", enabled),
+        setPluginsEnabled: (enabled) => requestChange("pluginsEnabled", enabled)
     };
 }
 
@@ -99,17 +100,24 @@ async function promptFor(
     setting: SecurityToggleName, enabled: boolean
 ): Promise<string> {
     const { t } = await import("../../client/src/services/i18n.js");
-    const settingLabel = setting === "backendScriptingEnabled"
-        ? t("security.backend_scripting_title")
-        : t("security.sql_console_title");
+    const { label, warning } = {
+        backendScriptingEnabled: {
+            label: t("security.backend_scripting_title"),
+            warning: t("security.standalone.confirm_backend_scripting_warning")
+        },
+        sqlConsoleEnabled: {
+            label: t("security.sql_console_title"),
+            warning: t("security.standalone.confirm_sql_console_warning")
+        },
+        pluginsEnabled: {
+            label: t("security.plugins_title"),
+            warning: t("security.standalone.confirm_plugins_warning")
+        }
+    }[setting];
 
     if (!enabled) {
-        return t("security.standalone.confirm_disable", { setting: settingLabel });
+        return t("security.standalone.confirm_disable", { setting: label });
     }
 
-    const warning = setting === "backendScriptingEnabled"
-        ? t("security.standalone.confirm_backend_scripting_warning")
-        : t("security.standalone.confirm_sql_console_warning");
-
-    return t("security.standalone.confirm_enable", { setting: settingLabel, warning });
+    return t("security.standalone.confirm_enable", { setting: label, warning });
 }

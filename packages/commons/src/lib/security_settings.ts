@@ -1,7 +1,7 @@
 /**
  * The settings every build keeps outside its database, and the one reader of them.
  *
- * Backend scripting, the SQL console and the desktop's LAN access are deliberately not options: a
+ * Backend scripting, the SQL console, plugins and the desktop's LAN access are deliberately not options: a
  * script that reaches the SQL console can `UPDATE` any table, so a flag stored in the database
  * would let one of them grant another. Each build keeps them somewhere its own scripts cannot
  * write instead — `config.ini` on a server, `security.json` in the desktop's data directory, a
@@ -11,13 +11,10 @@
  */
 
 /** What a build with no `config.ini` can offer a toggle for, since it can write the file itself. */
-export type SecurityToggleName = "backendScriptingEnabled" | "sqlConsoleEnabled";
+export type SecurityToggleName = "backendScriptingEnabled" | "sqlConsoleEnabled" | "pluginsEnabled";
 
-/**
- * Everything the file can carry. LAN access and plugins are the desktop's: the listener is there,
- * and plugins cannot be enabled in the browser build.
- */
-export type SecuritySettingName = SecurityToggleName | "allowLanAccess" | "pluginsEnabled";
+/** Everything the file can carry. LAN access is the desktop's, which is where the listener is. */
+export type SecuritySettingName = SecurityToggleName | "allowLanAccess";
 
 /**
  * What the file says.
@@ -88,4 +85,10 @@ export interface SecurityToggleApi {
      * @param enabled `true` to enable the SQL console, `false` to disable it.
      */
     setSqlConsoleEnabled(enabled: boolean): Promise<boolean>;
+
+    /**
+     * Requests plugins be turned on or off.
+     * @param enabled `true` to run installed plugins and allow installing them, `false` to run none.
+     */
+    setPluginsEnabled(enabled: boolean): Promise<boolean>;
 }

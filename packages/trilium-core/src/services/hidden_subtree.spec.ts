@@ -152,7 +152,7 @@ describe("hidden_subtree (real DB)", () => {
             expect(passwordPage.getOwnedLabelValue("iconClass")).toBe("bx bx-lock");
         });
 
-        it("gives the ETAPI and plugin pages their current icons over the ones earlier versions wrote", () => {
+        it("gives the ETAPI and plugin pages the icons and labels of their current definitions", () => {
             const pages = { _optionsEtapi: "bx bx-extension", _optionsPlugins: "bx bx-plug" };
             getContext().init(() => {
                 for (const [ noteId, icon ] of Object.entries(pages)) {
@@ -160,6 +160,13 @@ describe("hidden_subtree (real DB)", () => {
                     label.value = icon;
                     label.save();
                 }
+                new BAttribute({
+                    attributeId: "_optionsPlugins_lnotInStandalone",
+                    noteId: "_optionsPlugins",
+                    type: "label",
+                    name: "notInStandalone",
+                    value: ""
+                }).save();
             });
             expect(becca.getNoteOrThrow("_optionsEtapi").getOwnedLabelValue("iconClass")).toBe("bx bx-extension");
 
@@ -168,6 +175,8 @@ describe("hidden_subtree (real DB)", () => {
             expect(becca.getNoteOrThrow("_optionsEtapi").getOwnedLabelValue("iconClass")).toBe("bx bx-plug");
             expect(becca.getNoteOrThrow("_optionsEtapi").isLabelTruthy("notInStandalone")).toBe(true);
             expect(becca.getNoteOrThrow("_optionsPlugins").getOwnedLabelValue("iconClass")).toBe("bx bx-extension");
+            // Plugins can be enabled in standalone too, so the page is no longer hidden there.
+            expect(becca.getNoteOrThrow("_optionsPlugins").isLabelTruthy("notInStandalone")).toBe(false);
         });
     });
 

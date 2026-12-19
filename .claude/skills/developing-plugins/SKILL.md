@@ -43,11 +43,13 @@ one of the pieces below over adding a new one.
   `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
   a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
   nothing. Every reader of the plugin notes goes through one of those three; a new one must too.
-  The flag is `CoreConfig.Security.pluginsEnabled`; standalone and mobile have no `config.ini`
-  and hard-code it to `false` in `toCoreConfig()`. The desktop also takes it from
-  `security.json` (_Options → Security_, `electronApi.security.setPluginsEnabled()` behind an OS
-  confirmation, applied by `main.ts` at launch), as backend scripting and the SQL console are:
-  never from an option, which a script could write. The client reads it as the read-only option
+  The flag is `CoreConfig.Security.pluginsEnabled`. A server reads it from `config.ini`; the
+  desktop and standalone (with mobile) also from their `security.json`, as backend scripting and
+  the SQL console are, never from an option, which a script could write. It is a
+  `SecurityToggleName`, changed from _Options → Security_ through `setPluginsEnabled()` of the
+  shared `SecurityToggleApi`: on the desktop behind an OS confirmation, applied by `main.ts` at
+  launch; in standalone behind the browser's `confirm()` of `security_gate.ts`, written by the
+  worker that holds the OPFS file and read by `toCoreConfig()` on the next load. The client reads it as the read-only option
   `pluginsEnabled`. The dev and test instance of the SDK sets the environment variable.
 - **A note type is a component, and there is one way to write one.** Do not add a second kind of
   note type (a `mount()` callback and a `renderSvg()` callback both existed and were removed).
@@ -86,7 +88,7 @@ which must import nothing from outside that folder but commons and Preact. The t
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
 | Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()`; for the settings `listPlugins()`, `setPluginDisabled()`, `removePlugin()` |
 | Routes | `packages/trilium-core/src/routes/index.ts`, `routes/api/plugins.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (the loader), `GET /api/plugins/management`, `POST /api/plugins` (upload), `PATCH`/`DELETE /api/plugins/:pluginId` (core, all runtimes); `POST /etapi/plugins` (server only) |
-| Settings page | `apps/client/src/widgets/type_widgets/options/plugins.tsx` | _Options → Plugins_ (`_optionsPlugins`, `#notInStandalone`): list, install, disable, remove, then offers a reload. `plugin_install_dialog.tsx` shows all of the manifest of the chosen package for confirmation before uploading it; a field added to the manifest belongs there too. `readPluginPackageManifest()` (`plugins/plugin_package.ts`) reads only the zip's central directory and `manifest.json`, with `DecompressionStream("deflate-raw")` and no zip library, then `parsePluginManifest()` |
+| Settings page | `apps/client/src/widgets/type_widgets/options/plugins.tsx` | _Options → Plugins_ (`_optionsPlugins`): list, install, disable, remove, then offers a reload. `plugin_install_dialog.tsx` shows all of the manifest of the chosen package for confirmation before uploading it; a field added to the manifest belongs there too. `readPluginPackageManifest()` (`plugins/plugin_package.ts`) reads only the zip's central directory and `manifest.json`, with `DecompressionStream("deflate-raw")` and no zip library, then `parsePluginManifest()` |
 | Client loader | `apps/client/src/plugins/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `canDisplayPluginNote(mime)` answers the routing, `loadPluginScript()` reads the text of a script for a frame, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders `PluginFrame` inside `PluginNoteContext`; `Unsupported` is the placeholder |
 | Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
@@ -849,8 +851,10 @@ the plugin system against a real instance.
   without approval.
 - **More permissions.** `downloads` and `network` exist. `network` opens every HTTPS host;
   limiting it to the hosts a manifest names would be the next step, applied the same way.
-- **Enabling plugins in standalone and mobile.** The flag is hard-coded to `false` there, and the
-  Security settings offer no switch for it.
+- **Resources in standalone and mobile.** Plugins can be enabled there, but the route that serves
+  resource files is in `apps/server`, so `useResource()` reports `unsupported`: the draw.io
+  editor cannot load and the music sheet has no sounds. Serving bundled archives from core (or the
+  service worker) needs a key that core can make.
 - **Approval of a plugin that arrives by sync.** The install dialog shows the manifest only to the
   user who installs; on every other synchronized device the plugin runs with its permissions
   without being shown. Approval belongs to the device (a local record of the approved ID and

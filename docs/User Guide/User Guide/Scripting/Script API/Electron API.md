@@ -453,16 +453,16 @@ Security settings that live outside the database (in `data_dir/security.json`) t
             <td><pre><code class="language-application-typescript">setLanAccessEnabled(enabled: boolean): Promise&lt;boolean&gt;</code></pre><p>Requests enabling/disabling LAN access. When enabled, the desktop binds its TCP listener to all interfaces (instead of loopback) so other devices can reach it — e.g. to sync from another device. Same confirmation + restart flow as above.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>boolean</code><br><code>true</code> to listen on all interfaces, <code>false</code> to listen on loopback only.</td></tr></tbody></table></figure><p><strong>Returns</strong> <code>Promise&lt;boolean&gt;</code>: <code>true</code> once the user agreed and the change was written.</p></td>
         </tr>
         <tr>
-            <td><code>setPluginsEnabled</code></td>
-            <td><pre><code class="language-application-typescript">setPluginsEnabled(enabled: boolean): Promise&lt;boolean&gt;</code></pre><p>Requests plugins be turned on or off. Same confirmation and restart flow as above.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>boolean</code><br><code>true</code> to run installed plugins and allow installing them, <code>false</code> to run none.</td></tr></tbody></table></figure><p><strong>Returns</strong> <code>Promise&lt;boolean&gt;</code>: <code>true</code> once the user agreed and the change was written.</p></td>
-        </tr>
-        <tr>
             <td><code>setBackendScriptingEnabled</code></td>
             <td><pre><code class="language-application-typescript">setBackendScriptingEnabled(enabled: boolean): Promise&lt;boolean&gt;</code></pre><p>Requests backend script execution be turned on or off.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>boolean</code><br><code>true</code> to allow backend scripts to run, <code>false</code> to block them.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>setSqlConsoleEnabled</code></td>
             <td><pre><code class="language-application-typescript">setSqlConsoleEnabled(enabled: boolean): Promise&lt;boolean&gt;</code></pre><p>Requests the SQL console be turned on or off.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>boolean</code><br><code>true</code> to enable the SQL console, <code>false</code> to disable it.</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
+            <td><code>setPluginsEnabled</code></td>
+            <td><pre><code class="language-application-typescript">setPluginsEnabled(enabled: boolean): Promise&lt;boolean&gt;</code></pre><p>Requests plugins be turned on or off.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>enabled</code></td><td><code>boolean</code><br><code>true</code> to run installed plugins and allow installing them, <code>false</code> to run none.</td></tr></tbody></table></figure></td>
         </tr>
     </tbody>
 </table>

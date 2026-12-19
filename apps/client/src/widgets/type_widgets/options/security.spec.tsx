@@ -74,7 +74,8 @@ function asStandalone(ownsDatabase: boolean) {
         security: ownsDatabase
             ? {
                 setBackendScriptingEnabled: vi.fn(async () => mocks.confirms),
-                setSqlConsoleEnabled: vi.fn(async () => mocks.confirms)
+                setSqlConsoleEnabled: vi.fn(async () => mocks.confirms),
+                setPluginsEnabled: vi.fn(async () => mocks.confirms)
             }
             : undefined
     };
@@ -176,10 +177,12 @@ describe("the security settings in a browser", () => {
         asStandalone(true);
         open();
 
-        // LAN access is a desktop setting, and plugins cannot run in a browser yet.
-        expect(switches()).toHaveLength(2);
+        // Backend scripting, SQL console and plugins: LAN access is a desktop setting.
+        expect(switches()).toHaveLength(3);
         expect(switches().every((toggle) => toggle.disabled)).toBe(false);
 
+        await flip(2);
+        expect(standaloneSecurityApi().setPluginsEnabled).toHaveBeenCalledWith(true);
         await flip(0);
         expect(standaloneSecurityApi().setBackendScriptingEnabled).toHaveBeenCalledWith(true);
 

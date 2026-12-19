@@ -581,13 +581,6 @@ export interface ElectronSecurityApi extends SecurityToggleApi {
      * @returns `true` once the user agreed and the change was written.
      */
     setLanAccessEnabled(enabled: boolean): Promise<boolean>;
-
-    /**
-     * Requests plugins be turned on or off. Same confirmation and restart flow as above.
-     * @param enabled `true` to run installed plugins and allow installing them, `false` to run none.
-     * @returns `true` once the user agreed and the change was written.
-     */
-    setPluginsEnabled(enabled: boolean): Promise<boolean>;
 }
 
 /** What the Options UI needs to know about the stored backup passphrase. */

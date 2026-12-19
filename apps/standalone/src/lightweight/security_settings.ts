@@ -23,6 +23,7 @@ import type { CoreConfig } from "@triliumnext/core";
 export interface StandaloneSecuritySettings {
     backendScriptingEnabled: boolean;
     sqlConsoleEnabled: boolean;
+    pluginsEnabled: boolean;
 }
 
 /**
@@ -31,13 +32,15 @@ export interface StandaloneSecuritySettings {
  */
 export const WRITABLE_SETTING_NAMES: readonly SecurityToggleName[] = [
     "backendScriptingEnabled",
-    "sqlConsoleEnabled"
+    "sqlConsoleEnabled",
+    "pluginsEnabled"
 ];
 
 /** What an instance never told otherwise runs with, and what every failure falls back to. */
 export const DEFAULT_SECURITY_SETTINGS: StandaloneSecuritySettings = {
     backendScriptingEnabled: false,
-    sqlConsoleEnabled: false
+    sqlConsoleEnabled: false,
+    pluginsEnabled: false
 };
 
 const SECURITY_FILE_NAME = "security.json";
@@ -85,7 +88,7 @@ export async function acquireSecuritySettings({
             if (!isHeld || Date.now() >= deadline) {
                 console.warn(
                     "[SecuritySettings] The settings file could not be locked, so this "
-                    + "instance runs with backend scripting and the SQL console off:", e
+                    + "instance runs with backend scripting, the SQL console and plugins off:", e
                 );
                 return new SecuritySettingsStore(null);
             }
@@ -170,7 +173,8 @@ export function resolveSecuritySettings(raw: string): StandaloneSecuritySettings
 
     return {
         backendScriptingEnabled: settings.backendScriptingEnabled === true,
-        sqlConsoleEnabled: settings.sqlConsoleEnabled === true
+        sqlConsoleEnabled: settings.sqlConsoleEnabled === true,
+        pluginsEnabled: settings.pluginsEnabled === true
     };
 }
 
@@ -178,7 +182,7 @@ export function resolveSecuritySettings(raw: string): StandaloneSecuritySettings
  * The config core is started with, which is where these settings become the guard's answer.
  *
  * Core treats an empty string and `false` as "no override" and falls back to the stored option, so
- * this carries the two flags the file holds and lets core answer the rest for itself.
+ * this carries the flags the file holds and lets core answer the rest for itself.
  */
 export function toCoreConfig(settings: StandaloneSecuritySettings): CoreConfig {
     return {
@@ -188,7 +192,7 @@ export function toCoreConfig(settings: StandaloneSecuritySettings): CoreConfig {
             backendScriptingEnabled: settings.backendScriptingEnabled,
             sqlConsoleEnabled: settings.sqlConsoleEnabled,
             allowLanAccess: false,
-            pluginsEnabled: false
+            pluginsEnabled: settings.pluginsEnabled
         }
     };
 }

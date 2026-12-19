@@ -346,8 +346,7 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot" },
                     {
                         id: "_optionsPlugins", title: t("hidden-subtree.plugins-title"), type: "contentWidget",
-                        icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }],
-                        enforceAttributes: true
+                        icon: "bx-extension", enforceAttributes: true
                     },
                     {
                         id: "_optionsNotifications", title: t("hidden-subtree.notifications-title"),
