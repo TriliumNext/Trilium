@@ -951,6 +951,29 @@
       "off_elsewhere_hint": "Este recordatorio está desactivado por una etiqueta que el evento hereda, por ejemplo, de su calendario.",
       "inherited_hint": "Este aviso lo establece una etiqueta que el evento hereda, por ejemplo, de su calendario.",
       "several_hint": "Este evento tiene varios recordatorios configurados. Para cambiarlos, edite los atributos de la nota."
+    },
+    "select_month": "Seleccione un mes",
+    "select_year": "Seleccione un año",
+    "years_previous": "Años anteriores",
+    "years_next": "Años posteriores",
+    "months_short": {
+      "january": "Ene",
+      "february": "Feb",
+      "march": "Mar",
+      "april": "Abr",
+      "may": "May",
+      "june": "Jun",
+      "july": "Jul",
+      "august": "Ago",
+      "september": "Sep",
+      "october": "Oct",
+      "november": "Nov",
+      "december": "Dic"
+    },
+    "time_picker": {
+      "hour": "Hora",
+      "minute": "Minuto",
+      "period": "AM o PM"
     }
   },
   "close_pane_button": {
@@ -5610,7 +5633,9 @@
     "today": "Hoy",
     "tomorrow": "Mañana",
     "next-week": "La próxima semana",
-    "clear": "Borrar"
+    "clear": "Borrar",
+    "done": "Hecho",
+    "no_date_available": "No hay ninguna fecha disponible."
   },
   "canvas": {
     "thin_stroke": "Trazo fino del lápiz",
@@ -6379,7 +6404,6 @@
     "reminder_time_zone_unknown": "Esta zona horaria es desconocida, por lo que no se muestra ningún recordatorio. Elija otra.",
     "reminder_all_day_time": "Recordatorios de todo el día",
     "reminder_all_day_time_description": "La hora a la que se muestra un recordatorio que no tiene hora.",
-    "reminder_all_day_time_invalid": "Introduzca una hora.",
     "reminder_default_snooze": "Aplazamiento predeterminado",
     "reminder_default_snooze_description": "El tiempo que ofrece «Posponer» cuando un recordatorio no indica ninguno, como 10m o 1h 30m.",
     "reminder_default_snooze_invalid": "Introduzca un tiempo como 10m, 1h 30m o 1d.",
@@ -6491,10 +6515,8 @@
     "add_another": "Añadir otro recordatorio",
     "edit": "Editar",
     "delete": "Eliminar",
-    "ok": "Aceptar",
     "description": "Descripción del recordatorio (opcional)",
     "notify": "Notificar",
-    "notify_at_end": "Notificar al final",
     "more_options": "Más opciones",
     "next": "Próximo: {{time}}",
     "expired": "Caducado",
@@ -6506,12 +6528,33 @@
     "notifications_off": "Las dos notificaciones están desactivadas.",
     "longhand_notice": "Al cambiar la fecha y la hora, el evento del calendario también se moverá a la nueva fecha.",
     "no_end_hint": "Establezca antes una fecha o una hora de finalización.",
-    "no_start_time_hint": "Establezca antes una hora de comienzo.",
-    "invalid_date": "Introduzca una fecha válida.",
-    "invalid_time": "Introduzca una hora válida.",
-    "end_before_start": "El final es anterior al comienzo.",
     "unsupported_rule": "Los recordatorios solo admiten las reglas que pueden establecer los campos de «Se repite».",
     "too_long": "Este recordatorio es demasiado largo. Acorte su descripción.",
     "date_range": "{{start}} → {{end}}"
+  },
+  "date_input": {
+    "open_calendar": "Abrir el calendario",
+    "choose_date": "Elija una fecha",
+    "invalid": "La fecha no es válida. Ejemplo: {{example}}",
+    "time_required": "Añada una hora. Ejemplo: {{example}}",
+    "four_digit_year": "Escriba el año con cuatro cifras. Ejemplo: {{example}}",
+    "date_required": "Introduzca una fecha.",
+    "before_min": "Indique una fecha igual o posterior a {{date}}.",
+    "after_max": "Indique una fecha igual o anterior a {{date}}.",
+    "format_description": "Formato: {{format}}. Ejemplo: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "AAAA",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "AM/PM"
+  },
+  "time_input": {
+    "open_picker": "Abrir el selector de hora",
+    "choose_time": "Elija una hora",
+    "invalid": "La hora no es válida. Ejemplo: {{example}}",
+    "time_required": "Introduzca una hora.",
+    "before_min": "Indique una hora igual o posterior a {{time}}.",
+    "after_max": "Indique una hora igual o anterior a {{time}}."
   }
 }
