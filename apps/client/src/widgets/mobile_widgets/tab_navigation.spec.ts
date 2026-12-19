@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { buildNotes } from "../../test/easy-froca";
 import {
-    enterHoistedNote, forgetTabs, getParentStack, getSpotlightedNoteId, getTabNavigation, getTreeStack,
-    isSameStack, leaveHoistedNote, opensColumnNoteOnBack, setTabScreen, setTabTree
+    enterHoistedNote, forgetTabs, getParentStack, getSpotlightedNoteId, getStackedTreeStack,
+    getTabNavigation, getTreeStack, isSameStack, leaveHoistedNote, opensColumnNoteOnBack,
+    setTabScreen, setTabTree
 } from "./tab_navigation";
 
 describe("tab navigation", () => {
@@ -68,6 +69,20 @@ describe("tab navigation", () => {
         expect(getParentStack("root/folder/inner/leaf", "folder")).toEqual([ "folder", "folder/inner" ]);
         expect(getParentStack("root/folder", "folder")).toEqual([ "folder" ]);
         expect(getParentStack(null, "root")).toEqual([ "root" ]);
+    });
+
+    it("keeps a folder's column when opened from it on a phone, and otherwise falls back to its parent", () => {
+        const folderStack = [ "root", "root/folder" ];
+        setTabTree("folder-open", { notePath: "root/folder", hoistedNoteId: "root", stack: folderStack });
+
+        expect(getStackedTreeStack("folder-open", "root/folder", "root")).toBe(folderStack);
+        expect(getStackedTreeStack("folder-open", "root/folder/inner", "root")).toEqual([ "root", "root/folder" ]);
+        expect(getStackedTreeStack("other", "root/folder", "root")).toEqual([ "root" ]);
+
+        const hoistedStack = [ "folder", "folder/inner" ];
+        setTabTree("hoisted-open", { notePath: "folder/inner", hoistedNoteId: "folder", stack: hoistedStack });
+        expect(getStackedTreeStack("hoisted-open", "root/folder/inner", "folder")).toBe(hoistedStack);
+        expect(getStackedTreeStack("hoisted-open", "root/folder/inner/leaf", "folder")).toEqual([ "folder", "folder/inner" ]);
     });
 
     it("keeps a tab's screen beside its tree and forgets both once the tab closes", () => {
