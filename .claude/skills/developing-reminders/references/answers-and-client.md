@@ -332,8 +332,8 @@ too, so that they count as the commit counts:
   `handleReminderAction()`.
 - **Snooze**: the item picker, `pickItemForAction()` of `notification_presses.ts` with the
   press's `actionButton` and `isSearchable: false`: a dropdown below the button of a card in the
-  notification panel on a desktop layout, else the dialog of `dialog.pickSingleItem()`
-  ([action handlers](../../working-with-notifications/references/action-handlers.md)). It offers
+  notification panel on a desktop layout, else the dialog of `dialog.pickSingleItem()`, which
+  closes the open popups ([action handlers](../../working-with-notifications/references/action-handlers.md)). It offers
   the items of `getSnoozeChoices()`: 5, 10, 15 and 30 minutes, 1, 2 and 4 hours, _Tomorrow_ and
   _Next week_, each keyed by the duration that `POST` snooze sends (`1d` and `7d` end at the same time
   of day, since `getSnoozeEnd()` adds days on the wall clock), then _Custom_. A preset sends no

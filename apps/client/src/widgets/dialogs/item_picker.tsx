@@ -17,6 +17,7 @@ import Icon from "../react/Icon";
 import Modal from "../react/Modal";
 import { suspendModalFocusTraps } from "../react/modal_focustrap";
 import NoItems from "../react/NoItems";
+import { closeOpenPopups } from "../react/open_popups";
 import SettingsSearch from "../type_widgets/options/components/SettingsSearch";
 
 /** One entry the picker offers. */
@@ -96,6 +97,8 @@ export default function ItemPickerDialog() {
     const [ shown, setShown ] = useState(false);
 
     useTriliumEvent("showItemPickerDialog", (options) => {
+        // On a phone, a dropdown such as the notification panel (3000) is above the dialog.
+        closeOpenPopups();
         opts.current = options;
         picked.current = null;
         setShown(true);

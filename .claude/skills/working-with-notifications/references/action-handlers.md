@@ -102,7 +102,8 @@ resolves to the item picked, or `null` when the picker was closed, wherever the 
   when the button is one of a card in the notification panel, on a desktop layout. The button has
   no dropdown arrow, since the handler decides whether a picker opens.
 - **The item picker dialog** (`dialog.pickSingleItem()`) for any other press: a toast, a system
-  notification, the mobile layout.
+  notification, the mobile layout. The dialog closes the open popups (`closeOpenPopups()`), the
+  panel included, since a phone draws every dropdown at z-index 3000, above the dialog's 2000.
 
 The helper decides when it is called. The card registers each action button with
 `hostItemPickers()` while it is mounted, so a call after the panel closed, as after a slow

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import { suspendModalFocusTraps } from "../react/modal_focustrap";
+import { registerOpenPopup } from "../react/open_popups";
 import { ParentComponent } from "../react/react_utils";
 import ItemPickerDialog, {
     type ItemPickerOptions, ItemPickerPopup, type PickerItem
@@ -102,6 +103,17 @@ describe("ItemPickerDialog", () => {
         expect(dialog()?.querySelector(".modal-title")?.textContent).toContain("Pick one");
         // Only some entries carry an icon.
         expect(item("Apple")?.querySelector(".bx-leaf")).not.toBeNull();
+    });
+
+    it("closes the open popups", async () => {
+        // An open popup, such as the panel of the bell where Snooze was pressed on a phone.
+        const closePopup = vi.fn();
+        const unregister = registerOpenPopup(closePopup);
+        await open({ items: GROUPS });
+        unregister();
+
+        expect(closePopup).toHaveBeenCalledOnce();
+        expect(captions()).toEqual([ "Apple", "Apricot", "Hammer", "Plane" ]);
     });
 
     /** A plain list becomes one group with no heading. */
