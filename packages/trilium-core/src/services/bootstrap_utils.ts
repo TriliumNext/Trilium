@@ -171,7 +171,7 @@ function getThemeCssUrl(theme: string, assetPath: string, themeNote: BNote | nul
     } else if (theme === "eink") {
         return `${assetPath}/stylesheets/theme-eink.css`;
     } else if (!getPlatform().getEnv("TRILIUM_SAFE_MODE") && themeNote) {
-        return `api/notes/download/${themeNote.noteId}`;
+        return getThemeNoteCssUrl(themeNote);
     }
     // baseline light theme
     return false;
@@ -183,8 +183,13 @@ function getCustomThemeCssUrl(theme: string, themeNote: BNote | null) {
     }
 
     if (!getPlatform().getEnv("TRILIUM_SAFE_MODE") && themeNote) {
-        return `api/notes/download/${themeNote.noteId}`;
+        return getThemeNoteCssUrl(themeNote);
     }
 
     return undefined;
+}
+
+/** The address of the stylesheet of `themeNote`, which names its content so a cached copy of an older one is not used. */
+export function getThemeNoteCssUrl(themeNote: BNote) {
+    return `api/notes/download/${themeNote.noteId}?v=${themeNote.blobId ?? ""}`;
 }

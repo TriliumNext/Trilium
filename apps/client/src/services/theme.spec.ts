@@ -392,15 +392,15 @@ describe("applyThemeFromOptions", () => {
     it("resolves a custom theme to its note and base", async () => {
         optionsGet.mockReturnValue("mine");
         serverGet.mockResolvedValue([
-            { val: "other", title: "Other", noteId: "n0", icon: "" },
-            { val: "mine", title: "Mine", noteId: "n1", icon: "", appThemeBase: "next" }
+            { val: "other", title: "Other", noteId: "n0", cssUrl: "api/notes/download/n0?v=b0", icon: "" },
+            { val: "mine", title: "Mine", noteId: "n1", cssUrl: "api/notes/download/n1?v=b1", icon: "", appThemeBase: "next" }
         ]);
 
         await applyThemeFromOptions();
 
         expect(serverGet).toHaveBeenCalledWith("options/user-themes");
         expect(win.glob?.theme).toBe("mine");
-        expect(win.glob?.customThemeCssUrl).toBe("api/notes/download/n1");
+        expect(win.glob?.customThemeCssUrl).toBe("api/notes/download/n1?v=b1");
         expect(win.glob?.themeBase).toBe("next");
     });
 
