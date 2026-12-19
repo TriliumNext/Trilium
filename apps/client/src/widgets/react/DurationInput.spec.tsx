@@ -9,9 +9,13 @@ vi.mock("../../services/i18n", async (importOriginal) => ({
         options?.count === undefined ? key : `${key}:${options.count}`
 }));
 
+import { NARROW_LAYOUT } from "../../services/utils";
 import { renderInto } from "../../test/render";
-import DurationInput from "./DurationInput";
+import DurationInput, { type DurationInputProps } from "./DurationInput";
 import type { PickedDuration } from "./DurationPicker";
+
+const initialDevice = window.glob.device;
+const LEAD_TIME_UNITS = [ "minutes", "hours", "days" ] as const;
 
 beforeEach(() => {
     document.body.classList.add("motion-disabled");
@@ -60,14 +64,68 @@ describe("DurationInput", () => {
             [ { amount: 23, unit: "hours" } ], [ { amount: 23, unit: "days" } ]
         ]);
         expect(field.box.value).toBe("23");
-        expect(field.box.max).toBe("31");
+        // The amounts follow the range of the new unit.
+        field.type("40");
+        expect(field.onChange).toHaveBeenLastCalledWith({ amount: 31, unit: "days" });
+    });
+
+    it("offers the units given, and keeps typed amounts and new units within the largest amounts",
+        async () => {
+            const field = renderField({ amount: 45, unit: "minutes" }, {
+                units: LEAD_TIME_UNITS, maxAmounts: { minutes: 90, hours: 2, days: 0 }
+            });
+            expect([ ...field.unit.options ].map((option) => [ option.value, option.disabled ]))
+                .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", true ] ]);
+            field.type("75");
+            field.pickUnit("hours");
+            field.type("5");
+            expect(field.onChange.mock.calls).toEqual([
+                [ { amount: 60, unit: "minutes" } ], [ { amount: 2, unit: "hours" } ]
+            ]);
+            expect(field.box.value).toBe("2");
+
+            // The picker offers the same units and amounts.
+            act(() => field.box.focus());
+            field.press("F4");
+            await field.waitForPicker();
+            const valuesOf = (name: "amount" | "unit", selector = "") =>
+                [ ...popupColumn(name)?.querySelectorAll(`[data-picker-offset]${selector}`) ?? [] ]
+                    .map((value) => value.textContent);
+            expect(valuesOf("unit")).toEqual([
+                "duration_picker.minutes:2", "duration_picker.hours:2", "duration_picker.days:2"
+            ]);
+            expect(valuesOf("unit", ".picker-column-value-disabled"))
+                .toEqual([ "duration_picker.days:2" ]);
+            expect(valuesOf("amount", ":not(.picker-column-value-disabled)")).toEqual([ "1", "2" ]);
+        });
+
+    it("shows an amount outside the range of its unit as it is, until it changes", () => {
+        const field = renderField({ amount: 90, unit: "minutes" });
+        expect(field.box.value).toBe("90");
+        act(() => field.box.focus());
+        act(() => field.box.blur());
+        expect(field.box.value).toBe("90");
+        expect(field.onChange).not.toHaveBeenCalled();
+
+        field.type("91");
+        expect(field.onChange).toHaveBeenCalledExactlyOnceWith({ amount: 60, unit: "minutes" });
+        expect(field.box.value).toBe("60");
+    });
+
+    it("turns off the box, the list and the button while disabled", () => {
+        const field = renderField({ amount: 10, unit: "minutes" }, { disabled: true });
+        expect([ field.box.disabled, field.unit.disabled, field.button()?.disabled ])
+            .toEqual([ true, true, true ]);
     });
 
     it("opens the duration picker from its button, and shows the amount picked there", async () => {
         const field = renderField({ amount: 10, unit: "minutes" });
-        const button = field.root().querySelector<HTMLButtonElement>(".duration-input-button");
+        const button = field.button();
         expect(button?.getAttribute("aria-label")).toBe("duration_picker.open_picker");
         expect(button?.tabIndex).toBe(-1);
+        // Only the button opens it on a desktop.
+        act(() => field.root().click());
+        expect(button?.getAttribute("aria-expanded")).toBe("false");
         field.type("12");
         act(() => button?.click());
         await field.waitForPicker();
@@ -138,15 +196,84 @@ describe("DurationInput", () => {
         expect(picker()).toBeNull();
         outside.remove();
     });
+
+    describe("on mobile", () => {
+        beforeEach(() => {
+            window.glob.device = "mobile";
+            // A phone, whose viewport is narrow.
+            vi.spyOn(window, "matchMedia").mockImplementation((query) => ({
+                matches: query === NARROW_LAYOUT,
+                media: query,
+                addEventListener: vi.fn(),
+                removeEventListener: vi.fn()
+            }) as unknown as MediaQueryList);
+        });
+
+        afterEach(() => {
+            window.glob.device = initialDevice;
+            vi.mocked(window.matchMedia).mockRestore();
+        });
+
+        it("keeps the field, which only shows the value, and opens the picker as a bottom sheet "
+            + "from a tap on it", async () => {
+            const field = renderField({ amount: 10, unit: "minutes" }, {
+                label: "Remind before", id: "lead-time"
+            });
+            expect([ field.box.hasAttribute("inert"), field.unit.hasAttribute("inert") ])
+                .toEqual([ true, true ]);
+            // The button is the control, which a label names.
+            const button = field.button();
+            expect([ button?.id, button?.tabIndex, button?.getAttribute("aria-label") ])
+                .toEqual([ "lead-time", 0, "Remind before" ]);
+            expect(field.box.id).toBe("");
+
+            // The box and the list are inert, so a tap on them lands on the frame.
+            act(() => field.root().click());
+            await field.waitForPicker();
+            expect(document.querySelector(".duration-input-popup")?.classList)
+                .toContain("mobile-bottom-menu");
+            act(() => popupColumn("amount")?.querySelector<HTMLElement>("[data-picker-offset='14']")
+                ?.click());
+            expect(field.onChange).toHaveBeenCalledExactlyOnceWith({ amount: 15, unit: "minutes" });
+            expect(field.box.value).toBe("15");
+            // A tap on the button closes it again.
+            act(() => button?.click());
+            expect(button?.getAttribute("aria-expanded")).toBe("false");
+        });
+
+        it("gives the focus back to the button after Escape and after Tab at the end of the picker",
+            async () => {
+                const field = renderField({ amount: 10, unit: "minutes" });
+                act(() => field.root().click());
+                await field.waitForPicker();
+                act(() => popupColumn("unit")?.focus());
+                expect(pressOn(popupColumn("unit"), "Tab").defaultPrevented).toBe(true);
+                expect(document.activeElement).toBe(field.button());
+
+                act(() => popupColumn("amount")?.focus());
+                pressOn(popupColumn("amount"), "Escape");
+                expect(picker()).toBeNull();
+                expect(document.activeElement).toBe(field.button());
+            });
+
+        it("opens nothing from a tap on a disabled field", () => {
+            const field = renderField({ amount: 10, unit: "minutes" }, { disabled: true });
+            act(() => field.root().click());
+            expect(field.button()?.getAttribute("aria-expanded")).toBe("false");
+        });
+    });
 });
 
-function renderField(initial: PickedDuration) {
+function renderField(
+    initial: PickedDuration, props: Omit<Partial<DurationInputProps>, "value" | "onChange"> = {}
+) {
     const onChange = vi.fn();
 
     function Host() {
         const [ value, setValue ] = useState(initial);
         return (
             <DurationInput
+                {...props}
                 value={value}
                 onChange={(next) => {
                     onChange(next);
@@ -169,6 +296,9 @@ function renderField(initial: PickedDuration) {
         box,
         unit,
         onChange,
+        button() {
+            return root().querySelector<HTMLButtonElement>(".duration-input-button");
+        },
         type(text: string) {
             act(() => {
                 box.value = text;

@@ -14,6 +14,9 @@ export interface PickedDuration {
     unit: DurationUnit;
 }
 
+/** The largest amount of some units, where it is below the unit's own, such as for a limit. */
+export type MaxAmounts = Partial<Record<DurationUnit, number>>;
+
 /** The units, in the order of their column. */
 export const DURATION_UNITS: readonly DurationUnit[] = [ "minutes", "hours", "days", "months" ];
 
@@ -23,6 +26,13 @@ export interface DurationPickerProps {
     value: PickedDuration;
     /** Receives the duration that a column moved to. */
     onChange(value: PickedDuration): void;
+    /** The units to pick from, in the order of `DURATION_UNITS`. All of them by default. */
+    units?: readonly DurationUnit[];
+    /**
+     * Disables the amounts above these, and the units without an amount left, which come last as
+     * for a longest duration.
+     */
+    maxAmounts?: MaxAmounts;
     /**
      * Whether a notch of the wheel moves a column. Off by default, so that the wheel scrolls the
      * page. Turn it on where the picker is shown in a popup.
@@ -36,12 +46,14 @@ export interface DurationPickerProps {
  * unit when the amount is larger.
  */
 export default function DurationPicker({
-    value, onChange, enableScrollWheel
+    value, onChange, units = DURATION_UNITS, maxAmounts, enableScrollWheel
 }: DurationPickerProps) {
-    const { amount, unit } = withUnit(value, value.unit);
+    const { amount, unit } = withUnit(value, value.unit, maxAmounts);
     const maxAmount = getMaxAmount(unit);
     const amounts = useMemo(() => getAmounts(maxAmount), [ maxAmount ]);
-    const sizerNames = useMemo(getAllUnitNames, []);
+    const sizerNames = useMemo(() => getAllUnitNames(units), [ units ]);
+    const lastUnit = units.findLastIndex(
+        (candidate) => getLargestAmount(candidate, maxAmounts) >= 1);
 
     return (
         <div className="duration-picker" role="group" aria-label={t("duration_picker.duration")}>
@@ -52,6 +64,7 @@ export default function DurationPicker({
                 label={t("duration_picker.amount")}
                 values={amounts}
                 value={amount - 1}
+                max={Math.max(getLargestAmount(unit, maxAmounts), 1) - 1}
                 enableScrollWheel={enableScrollWheel}
                 onChange={(index) => {
                     if (index !== undefined) {
@@ -63,12 +76,14 @@ export default function DurationPicker({
                 <PickerColumn
                     className="duration-picker-unit"
                     label={t("duration_picker.unit")}
-                    values={DURATION_UNITS.map((candidate) => getUnitName(candidate, amount))}
-                    value={DURATION_UNITS.indexOf(unit)}
+                    values={units.map((candidate) => getUnitName(candidate, amount))}
+                    value={units.indexOf(unit)}
+                    max={Math.max(lastUnit, 0)}
                     enableScrollWheel={enableScrollWheel}
                     onChange={(index) => {
-                        if (index !== undefined) {
-                            onChange(withUnit({ amount, unit }, DURATION_UNITS[index]));
+                        const picked = index === undefined ? undefined : units[index];
+                        if (picked) {
+                            onChange(withUnit({ amount, unit }, picked, maxAmounts));
                         }
                     }}
                 />
@@ -81,14 +96,22 @@ export default function DurationPicker({
     );
 }
 
-/** `duration` in `unit`: the same amount, within the amounts of `unit`. */
-export function withUnit({ amount }: PickedDuration, unit: DurationUnit): PickedDuration {
-    return { amount: Math.min(Math.max(amount, 1), getMaxAmount(unit)), unit };
+/** `duration` in `unit`: the same amount, within the amounts of `unit` that can be picked. */
+export function withUnit(
+    { amount }: PickedDuration, unit: DurationUnit, maxAmounts?: MaxAmounts
+): PickedDuration {
+    const largest = Math.max(getLargestAmount(unit, maxAmounts), 1);
+    return { amount: Math.min(Math.max(amount, 1), largest), unit };
 }
 
-/** The largest amount of `unit`. */
+/** The largest amount of `unit` in the picker. */
 export function getMaxAmount(unit: DurationUnit) {
     return MAX_AMOUNTS[unit];
+}
+
+/** The largest amount of `unit` that can be picked: its own, or a lower one of `maxAmounts`. */
+export function getLargestAmount(unit: DurationUnit, maxAmounts?: MaxAmounts) {
+    return Math.min(getMaxAmount(unit), maxAmounts?.[unit] ?? Infinity);
 }
 
 /** The name of `unit` after `amount`, such as "minutes" after 10. */
@@ -101,10 +124,10 @@ function getAmounts(maxAmount: number) {
     return Array.from({ length: maxAmount }, (_, index) => String(index + 1));
 }
 
-/** The names of the units after each of their amounts, once each. */
-function getAllUnitNames() {
+/** The names of `units` after each of their amounts, once each. */
+function getAllUnitNames(units: readonly DurationUnit[]) {
     const names = new Set<string>();
-    for (const unit of DURATION_UNITS) {
+    for (const unit of units) {
         for (let amount = 1; amount <= getMaxAmount(unit); amount++) {
             names.add(getUnitName(unit, amount));
         }

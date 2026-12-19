@@ -515,8 +515,7 @@ describe("RemindersDialog", () => {
         await commit(end, "3/20/2027 10:20 AM");
         for (const label of [ START, END ]) {
             await activate(dateField(container, label));
-            // The number and the unit of a custom time are a row nested under Notify, beside
-            // their label.
+            // The duration field of a custom time is a row nested under Notify, beside its label.
             const row = customRow(container);
             expect(row?.querySelector(".tn-card-option-title")?.textContent, label)
                 .toBe("reminders.remind_before");
@@ -526,10 +525,11 @@ describe("RemindersDialog", () => {
             expect([ notify?.getAttribute("title"), row?.getAttribute("title") ], label).toEqual([
                 "calendar.reminders.inherited_hint", "calendar.reminders.inherited_hint"
             ]);
-            const amount = row?.querySelector<HTMLInputElement>(".reminder-duration-amount");
+            const amount = amountOf(row);
             expect(amount?.value, label).toBe("45");
             expect(amount?.disabled, label).toBe(true);
             expect(row?.querySelector("select")?.disabled, label).toBe(true);
+            expect(row?.querySelector("button")?.disabled, label).toBe(true);
         }
     });
 
@@ -551,15 +551,46 @@ describe("RemindersDialog", () => {
         const end = noticeSelect(container);
         if (!end) throw new Error("No list of the end's time.");
         await choose(end, "custom");
-        const amount = customRow(container)
-            ?.querySelector<HTMLInputElement>(".reminder-duration-amount");
-        if (!amount) throw new Error("No number of the custom time.");
-        await choose(amount, "45");
+        await type(amountOf(customRow(container)), "45");
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
             { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=45m | Talk" }
         ]);
     });
+
+    it("edits a custom time in minutes, hours or days, and shows one it can't pick as it is",
+        async () => {
+            const note = buildNote({
+                title: "Errands",
+                "#reminder": "2099-01-01 09:00 -> 09:45 notifyBeforeStart=90m notifyBeforeEnd=20m"
+            });
+            const container = await open(note);
+            await click(editButton(container));
+            // A lead time has no month, and the field's minutes go up to 60.
+            expect(unitsOf(customRow(container)))
+                .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", false ] ]);
+            expect(amountOf(customRow(container))?.value).toBe("90");
+            expect(amountOf(customRow(container))?.getAttribute("aria-label"))
+                .toBe("reminders.remind_before");
+            // 60 minutes stay in minutes, rather than turning into an hour.
+            await type(amountOf(customRow(container)), "60");
+            expect(amountOf(customRow(container))?.value).toBe("60");
+            const unit = customRow(container)?.querySelector("select");
+            if (!unit) throw new Error("No unit of the custom time.");
+            await choose(unit, "days");
+            expect(amountOf(customRow(container))?.value).toBe("31");
+
+            // The time of the end stays within the 45 minutes of the event.
+            await activate(dateField(container, END));
+            expect(unitsOf(customRow(container)))
+                .toEqual([ [ "minutes", false ], [ "hours", true ], [ "days", true ] ]);
+            await type(amountOf(customRow(container)), "50");
+            expect(amountOf(customRow(container))?.value).toBe("45");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { value: "2099-01-01 09:00 -> 09:45 notifyBeforeStart=31d notifyBeforeEnd=45m" }
+            ]);
+        });
 
     it("shows the time of each notification in the card of its own field", async () => {
         const note = buildNote({
@@ -1121,10 +1152,21 @@ function noticeSelect(container: HTMLElement) {
     return noticeRow(container)?.querySelector<HTMLSelectElement>("select");
 }
 
-/** The row of the number and the unit of a custom time, nested under the notification's row. */
+/** The row of the duration field of a custom time, nested under the notification's row. */
 function customRow(container: HTMLElement) {
     const next = noticeRow(container)?.nextElementSibling;
     return next?.matches(".tn-card-section-nested") ? next : null;
+}
+
+/** The number box of the duration field in `row`. */
+function amountOf(row: Element | null | undefined) {
+    return row?.querySelector<HTMLInputElement>(".duration-input-amount") ?? null;
+}
+
+/** The units of the duration field in `row`, each with whether it is disabled. */
+function unitsOf(row: Element | null | undefined) {
+    return [ ...row?.querySelector("select")?.options ?? [] ]
+        .map((option) => [ option.value, option.disabled ]);
 }
 
 function buttonWithText(container: HTMLElement, text: string) {

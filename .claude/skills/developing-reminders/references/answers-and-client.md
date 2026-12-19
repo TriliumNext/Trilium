@@ -313,7 +313,7 @@ too, so that they count as the commit counts:
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
-| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card; `LeadTimeInput`, the duration field of a custom time in the reminders dialog. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
 | `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
 | `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell; `reschedule_dialog.tsx`, the reschedule dialog of a Dismiss; and `snooze_dialog.tsx`, the snooze dialog of _Custom_ |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
@@ -426,7 +426,13 @@ too, so that they count as the commit counts:
   `SlidePages` (`inFlow`); the last form shown stays in a ref, so that it is drawn while it slides
   out after `setForm(null)`. The priority and the two flags are in a second card, under the
   _More options_ row (`ExpandableCardSection` of `Card.tsx`), which starts collapsed. The
-  description comes last, in no card.
+  description comes last, in no card. A custom time of _Notify at start_ or _Notify at end_ is
+  `LeadTimeInput` of `ReminderFields.tsx`: the duration field (`DurationInput`) in minutes, hours
+  or days, which a lead time has instead of months, with the amounts above the limit of the edge
+  disabled (`maxAmounts`). A lead time that the field can't pick, such as `90m` or `45d` from a
+  label, shows as it is until it changes; the field keeps the unit picked, so 60 minutes stay
+  minutes. The event popup and the _Reminder defaults_ card keep the number and the unit of
+  `CustomDuration`.
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; the default snooze, checked with the shared duration grammar; a help

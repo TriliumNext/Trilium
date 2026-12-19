@@ -1,23 +1,39 @@
 import "./DurationInput.css";
 
-import type { RefObject, TargetedFocusEvent, TargetedKeyboardEvent } from "preact";
+import clsx from "clsx";
+import type {
+    RefObject, TargetedFocusEvent, TargetedKeyboardEvent, TargetedMouseEvent
+} from "preact";
 import { useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
+import { isMobile } from "../../services/utils";
 import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "./Dropdown";
 import DurationPicker, {
-    DURATION_UNITS, getMaxAmount, getUnitName, type PickedDuration, withUnit
+    DURATION_UNITS, type DurationUnit, getLargestAmount, getUnitName, type MaxAmounts,
+    type PickedDuration, withUnit
 } from "./DurationPicker";
 import FormSelect from "./FormSelect";
 import FormTextBox from "./FormTextBox";
 import { getTabStops, isInsideOrOwned } from "./open_popups";
 
 export interface DurationInputProps {
+    /** The duration. An amount outside the range of its unit shows as it is. */
     value: PickedDuration;
     /** Receives each change: a typed amount, a unit, or a pick in the picker. */
     onChange(value: PickedDuration): void;
-    /** The id of the number box, for a `<label for>`. */
+    /**
+     * The units of the list and of the picker, in the order of `DURATION_UNITS`. All of them by
+     * default.
+     */
+    units?: readonly DurationUnit[];
+    /** Disables the amounts above these, and the units without an amount left. */
+    maxAmounts?: MaxAmounts;
+    disabled?: boolean;
+    /** The accessible name of the field, where no `<label>` names it. */
+    label?: string;
+    /** The id of the number box, or on mobile of the button, for a `<label for>`. */
     id?: string;
     inputRef?: RefObject<HTMLInputElement | null>;
 }
@@ -37,9 +53,12 @@ const FOCUS_OUTLINE_WIDTH = 3;
  * A duration in a number box and a list of units, with a button that opens `DurationPicker` in a
  * dropdown. A typed amount outside the range of the unit is set to the nearest amount of the range.
  * In the number box, F4 opens or closes the dropdown, Alt+Down opens it and focuses the picker, and
- * Alt+Up closes it.
+ * Alt+Up closes it. On mobile, the box and the list only show the value, and a tap on the field
+ * opens the picker, as a bottom sheet on a phone.
  */
-export default function DurationInput({ value, onChange, id, inputRef }: DurationInputProps) {
+export default function DurationInput({
+    value, onChange, units = DURATION_UNITS, maxAmounts, disabled, label, id, inputRef
+}: DurationInputProps) {
     const frameRef = useRef<HTMLDivElement>(null);
     const popupRef = useRef<HTMLDivElement>(null);
     const ownInputRef = useRef<HTMLInputElement>(null);
@@ -48,11 +67,39 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
     const isOpenRef = useRef(false);
     const isFocusRequested = useRef(false);
     const [ edit, setEdit ] = useState<AmountEdit | null>(null);
+    const isMobileForm = isMobile();
     const openLabel = t("duration_picker.open_picker");
+    const buttonTitle = isMobileForm
+        ? undefined
+        : `${openLabel} (${joinShortcut(formatShortcut("F4"))})`;
 
     function focusPicker() {
         isFocusRequested.current = false;
         popupRef.current?.querySelector<HTMLElement>("[role='spinbutton']")?.focus();
+    }
+
+    /** Focuses the number box, or on mobile the button. */
+    function focusField() {
+        if (isMobileForm) {
+            frameRef.current?.querySelector<HTMLElement>(".duration-input-button")?.focus();
+        } else {
+            boxRef.current?.focus();
+        }
+    }
+
+    /** Reports a typed amount, set within the amounts of the unit that can be picked. */
+    function typeAmount(text: string) {
+        const typed = parseInt(text, 10);
+        if (!Number.isFinite(typed)) {
+            setEdit({ text, amount: value.amount });
+            return;
+        }
+        const largest = Math.max(getLargestAmount(value.unit, maxAmounts), 1);
+        const amount = Math.min(Math.max(typed, 1), largest);
+        setEdit({ text: amount === typed ? text : String(amount), amount });
+        if (amount !== value.amount) {
+            onChange({ ...value, amount });
+        }
     }
 
     function onKeyDown(e: TargetedKeyboardEvent<HTMLInputElement>) {
@@ -75,6 +122,14 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
         e.stopPropagation();
     }
 
+    /** Opens the picker for a tap on the box or the list of the mobile form. */
+    function onFrameClick(e: TargetedMouseEvent<HTMLDivElement>) {
+        // The box and the list are inert, so a tap on them lands on the frame.
+        if (e.target === e.currentTarget) {
+            dropdownRef.current?.show();
+        }
+    }
+
     /** Closes the dropdown once the focus has left the field and the dropdown. */
     function onFocusOut(e: TargetedFocusEvent<HTMLElement>) {
         const frame = frameRef.current;
@@ -83,13 +138,13 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
         dropdownRef.current?.hide();
     }
 
-    /** Focuses the number box on Tab at the end of the dropdown, or on Shift+Tab at its start. */
+    /** Focuses the field on Tab at the end of the dropdown, or on Shift+Tab at its start. */
     function onPopupKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
         if (e.key !== "Tab" || e.defaultPrevented) return;
         const stops = getTabStops(e.currentTarget);
         if (e.target !== (e.shiftKey ? stops[0] : stops.at(-1))) return;
         e.preventDefault();
-        boxRef.current?.focus();
+        focusField();
     }
 
     function onHidden(reason: DropdownCloseReason) {
@@ -100,46 +155,50 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
     }
 
     return (
-        <div ref={frameRef} className="input-group duration-input" onFocusOut={onFocusOut}>
+        <div
+            ref={frameRef}
+            className={clsx("input-group duration-input", isMobileForm && "duration-input-mobile")}
+            onFocusOut={onFocusOut}
+            onClick={isMobileForm && !disabled ? onFrameClick : undefined}
+        >
             <FormTextBox
-                id={id}
+                id={isMobileForm ? undefined : id}
                 inputRef={boxRef}
                 className="duration-input-amount"
                 type="number"
-                min={1}
-                max={getMaxAmount(value.unit)}
                 step={1}
                 allowEmpty
+                inert={isMobileForm}
+                disabled={disabled}
                 currentValue={edit?.amount === value.amount ? edit.text : String(value.amount)}
-                aria-label={t("duration_picker.amount")}
-                onChange={(text) => {
-                    const amount = parseInt(text, 10);
-                    const isAmount = Number.isFinite(amount);
-                    setEdit({ text, amount: isAmount ? amount : value.amount });
-                    if (isAmount && amount !== value.amount) {
-                        onChange({ ...value, amount });
-                    }
-                }}
+                aria-label={label ?? t("duration_picker.amount")}
+                onChange={typeAmount}
                 onBlur={() => setEdit(null)}
                 onKeyDown={onKeyDown}
             />
             <FormSelect
                 className="duration-input-unit"
-                values={DURATION_UNITS.map((unit) => ({
-                    unit, name: getUnitName(unit, value.amount)
+                values={units.map((unit) => ({
+                    unit,
+                    name: getUnitName(unit, value.amount),
+                    isDisabled: getLargestAmount(unit, maxAmounts) < 1
                 }))}
                 keyProperty="unit"
                 titleProperty="name"
+                disabledProperty="isDisabled"
                 currentValue={value.unit}
+                disabled={disabled}
+                inert={isMobileForm}
                 aria-label={t("duration_picker.unit")}
                 onChange={(picked) => {
-                    const unit = DURATION_UNITS.find((candidate) => candidate === picked);
+                    const unit = units.find((candidate) => candidate === picked);
                     if (unit) {
-                        onChange(withUnit(value, unit));
+                        onChange(withUnit(value, unit, maxAmounts));
                     }
                 }}
             />
             <DropdownPanel
+                id={isMobileForm ? id : undefined}
                 dropdownRef={dropdownRef}
                 anchorRef={frameRef}
                 hasPopup="dialog"
@@ -147,13 +206,15 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
                 hasArrow
                 offset={FOCUS_OUTLINE_WIDTH + ARROW_GAP}
                 autoClose="outside"
+                mobileBottomSheet
+                disabled={disabled}
                 icon="bx-chevron-down"
-                title={`${openLabel} (${joinShortcut(formatShortcut("F4"))})`}
+                title={buttonTitle}
                 bareButton
                 noSelectButtonStyle
                 hideToggleArrow
                 buttonClassName="input-group-text duration-input-button"
-                buttonProps={{
+                buttonProps={isMobileForm ? { "aria-label": label ?? openLabel } : {
                     tabIndex: -1,
                     "aria-label": openLabel,
                     // The focus stays in the number box.
@@ -178,7 +239,10 @@ export default function DurationInput({ value, onChange, id, inputRef }: Duratio
                     onFocusOut={onFocusOut}
                     onKeyDown={onPopupKeyDown}
                 >
-                    <DurationPicker value={value} onChange={onChange} enableScrollWheel />
+                    <DurationPicker
+                        value={value} onChange={onChange} units={units} maxAmounts={maxAmounts}
+                        enableScrollWheel
+                    />
                 </div>
             </DropdownPanel>
         </div>

@@ -22,7 +22,7 @@ import DateInput, { type DateInputProps } from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
 import FormToggle from "../../react/FormToggle";
 import {
-    CUSTOM_KEY, CustomDuration, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    CUSTOM_KEY, isPresetLeadTime, LeadTimeInput, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
     useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
@@ -257,9 +257,8 @@ interface NoticeFieldProps {
 }
 
 /**
- * The _Notify at start_ or _Notify at end_ row: _Off_, a preset or a custom time, with the number
- * and the unit of a custom time in a row nested under it. A locked custom time shows its number
- * and unit disabled.
+ * The _Notify at start_ or _Notify at end_ row: _Off_, a preset or a custom time, with the duration
+ * field of a custom time in a row nested under it. A locked custom time shows its field disabled.
  */
 function NoticeField({
     edge, draft, reminder, limit, isDisabled, hint, onChange
@@ -278,15 +277,13 @@ function NoticeField({
             subSectionsVisible={draft.isOn && isCustom && lock !== "several"}
             subSections={
                 <OptionCardSection label={t("reminders.remind_before")} title={hint} inline>
-                    <div className="reminder-form-custom">
-                        <CustomDuration
-                            duration={draft.leadTime}
-                            isDisabled={!!isDisabled || lock !== null}
-                            limit={limit}
-                            amountLabel={t("reminders.remind_before")}
-                            onChange={(leadTime) => onChange({ ...draft, leadTime })}
-                        />
-                    </div>
+                    <LeadTimeInput
+                        leadTime={draft.leadTime}
+                        limit={limit}
+                        isDisabled={!!isDisabled || lock !== null}
+                        label={t("reminders.remind_before")}
+                        onChange={(leadTime) => onChange({ ...draft, leadTime })}
+                    />
                 </OptionCardSection>
             }
         >

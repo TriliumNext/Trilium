@@ -11,17 +11,4 @@
     &.reminder-form-desktop .tn-card {
         container-type: normal;
     }
-
-    .reminder-form-custom {
-        display: flex;
-        gap: 4px;
-
-        > .reminder-duration-amount {
-            flex: 0 0 5em;
-        }
-
-        > .reminder-duration-unit {
-            width: auto;
-        }
-    }
 }

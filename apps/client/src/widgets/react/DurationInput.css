@@ -18,6 +18,10 @@
     }
 }
 
+:root .duration-input > .duration-input-amount {
+    width: 5em;
+}
+
 :root .duration-input > .duration-input-unit {
     flex: 0 0 auto;
     padding-inline-end: 0.75rem;
@@ -29,4 +33,8 @@
 .dropdown-menu.duration-input-popup {
     --padding: 8px;
     padding: 8px;
+
+    &.mobile-bottom-menu .duration-picker {
+        font-size: 120%;
+    }
 }

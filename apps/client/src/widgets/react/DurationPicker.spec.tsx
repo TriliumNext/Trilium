@@ -88,6 +88,37 @@ describe("DurationPicker", () => {
         renderPicker({ value: { amount: 0, unit: "hours" }, onChange: vi.fn() });
         expect(column("amount")?.getAttribute("aria-valuetext")).toBe("1");
     });
+
+    it("offers the units given, and disables the amounts and the units above the largest amounts",
+        () => {
+            const onChange = vi.fn();
+            const props = {
+                onChange,
+                units: [ "minutes", "hours", "days" ] as const,
+                maxAmounts: { minutes: 90, hours: 2, days: 0 }
+            };
+            renderPicker({ ...props, value: { amount: 1, unit: "hours" } });
+            expect(rowLabels("unit")).toEqual([
+                "duration_picker.minutes:1", "duration_picker.hours:1", "duration_picker.days:1"
+            ]);
+            expect(disabledRows("unit")).toEqual([ 2 ]);
+            // The hours keep the rows of their range, and only the first two can be picked.
+            expect(rowLabels("amount").length).toBe(23);
+            expect(disabledRows("amount"))
+                .toEqual(Array.from({ length: 21 }, (_, index) => index + 2));
+            // A unit whose range is shorter than the limit has no amount disabled.
+            renderPicker({ ...props, value: { amount: 45, unit: "minutes" } });
+            expect(disabledRows("amount")).toEqual([]);
+
+            // A new unit keeps the amount within the amounts that can be picked.
+            act(() => row("unit", 1)?.click());
+            expect(onChange).toHaveBeenCalledExactlyOnceWith({ amount: 2, unit: "hours" });
+            // 60 names of minutes, 23 of hours and 31 of days.
+            expect(host.querySelectorAll(".duration-picker-sizer > span").length).toBe(114);
+            // An amount above the limit shows the largest that can be picked.
+            renderPicker({ ...props, value: { amount: 5, unit: "hours" } });
+            expect(column("amount")?.getAttribute("aria-valuetext")).toBe("2");
+        });
 });
 
 function renderPicker(props: DurationPickerProps) {
@@ -102,6 +133,13 @@ function column(name: "amount" | "unit") {
 function rowLabels(name: "amount" | "unit") {
     return [ ...column(name)?.querySelectorAll("[data-picker-offset]") ?? [] ]
         .map((element) => element.textContent);
+}
+
+/** The indexes of the disabled rows of a column. */
+function disabledRows(name: "amount" | "unit") {
+    const selector = "[data-picker-offset].picker-column-value-disabled";
+    return [ ...column(name)?.querySelectorAll(selector) ?? [] ]
+        .map((element) => Number(element.getAttribute("data-picker-offset")));
 }
 
 /** The row of the value at `index` in a column, where a click moves it to the center. */
