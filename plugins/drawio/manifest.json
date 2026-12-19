@@ -10,6 +10,7 @@
             "title": "Draw.io Diagram",
             "icon": "bx-customize",
             "extensions": [ "drawio", "dio" ],
+            "printable": true,
             "readOnly": true,
             "fullWidth": true
         }

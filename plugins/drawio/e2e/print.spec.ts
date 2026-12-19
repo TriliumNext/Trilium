@@ -52,3 +52,28 @@ test("the print dialog of the editor prints its sheets through Trilium, on the p
     await expect(page.locator("body")).toHaveAttribute("data-printed", "true");
     await page.evaluate(() => window.dispatchEvent(new Event("afterprint")));
 });
+
+test("the menu of the note prints the picture that the note saved, without the editor", async ({ trilium, page }) => {
+    const note = await trilium.createNote({ content: DIAGRAM });
+    await trilium.openNote(note);
+    const canvas = trilium.pluginFrame.locator("iframe").contentFrame().locator(".geDiagramContainer");
+    await expect(canvas).toBeVisible({ timeout: 45_000 });
+    // A change saves the picture, which is of the page shown.
+    await canvas.click({ position: { x: 600, y: 400 } });
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.press("Delete");
+    await page.keyboard.press("ControlOrMeta+Z");
+    await expect.poll(() => trilium.savedPicture(note), { timeout: 15_000 }).toContain("Far away");
+    const picture = await trilium.savedPicture(note);
+    expect(picture).toContain("First");
+    expect(picture).not.toContain("Second page");
+
+    await expect(await trilium.openPrintMenuItem()).toBeEnabled();
+    await page.keyboard.press("Escape");
+
+    await trilium.openPrintPage(note);
+    const image = trilium.printout.locator("img");
+    await expect(image).toHaveCount(1);
+    expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    expect(await trilium.countPrintedPages()).toBe(1);
+});
