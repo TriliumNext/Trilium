@@ -3873,7 +3873,8 @@
   "modal": {
     "close": "닫기",
     "cancel": "취소",
-    "help_title": "이 화면에 대한 더 많은 정보를 표시하기"
+    "help_title": "이 화면에 대한 더 많은 정보를 표시하기",
+    "back": "뒤로"
   },
   "wizard": {
     "back": "뒤로",
@@ -6329,10 +6330,14 @@
     "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 #reminder 라벨을 수정하거나 삭제하세요.",
     "notifications_off": "두 알림 모두 꺼져 있습니다.",
     "longhand_notice": "날짜와 시간을 변경하면 캘린더 일정도 새 날짜로 이동합니다.",
-    "no_end_hint": "먼저 종료 날짜 또는 종료 시간을 설정하세요.",
+    "no_end_hint": "먼저 종료 시점을 설정하세요.",
     "too_long": "미리 알림이 너무 깁니다. 설명을 줄이세요.",
     "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "만들기",
+    "save": "저장",
+    "start": "시작",
+    "end": "종료"
   },
   "date_input": {
     "open_calendar": "달력 열기",
