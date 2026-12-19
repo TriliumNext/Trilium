@@ -1,0 +1,31 @@
+.plugin-settings-header-row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: end;
+    align-items: center;
+    gap: 16px;
+
+    > .btn {
+        flex-shrink: 0;
+        white-space: nowrap;
+    }
+}
+
+.plugin-settings-description {
+    flex: 1 1 auto;
+    margin: 0;
+    color: var(--muted-text-color);
+    font-size: .8rem;
+}
+
+.admonition.plugin-settings-reload {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.tn-card-option.plugin-disabled .tn-card-option-title {
+    color: var(--muted-text-color);
+}

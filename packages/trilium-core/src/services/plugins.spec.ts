@@ -1,4 +1,6 @@
-import { type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE, type NoteType } from "@triliumnext/commons";
+import {
+    type InstalledPlugin, MOBILE_SYNC_MAX_BLOB_CONTENT_SIZE, type NoteType, type PluginManagementResponse
+} from "@triliumnext/commons";
 import { strToU8, zipSync } from "fflate";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -259,6 +261,59 @@ describe("plugins", () => {
         vi.spyOn(becca, "getNote").mockReturnValue(null);
         expect(await listedIds()).toEqual([]);
         expect(getPluginNoteTypeIcon("text/x-with-icon")).toBeUndefined();
+    });
+
+    it("installs, disables and removes a plugin through the plugin settings routes", async () => {
+        const api = CoreApiTester.build();
+        const manifest = {
+            ...MANIFEST, id: "managed_plugin", noteTypes: [ { mime: "text/x-managed", title: "Managed", icon: "bx-cog" } ]
+        };
+        const upload = () => api.post<{ id: string }>("/api/plugins", {
+            file: { originalname: "managed.triliumplugin", mimetype: "application/zip", buffer: buildPackage(manifest, { "index.js": "" }) }
+        });
+        const managed = async () => (await api.get<PluginManagementResponse>("/api/plugins/management")).body;
+        const managedEntry = async () => (await managed()).plugins.find((plugin) => plugin.manifest.id === "managed_plugin");
+        const listedIds = async () => (await api.get<InstalledPlugin[]>("/api/plugins")).body.map((plugin) => plugin.manifest.id);
+
+        expect((await upload()).body).toMatchObject({ id: "managed_plugin" });
+        expect(await managedEntry()).toMatchObject({ disabled: false, manifest: { name: "Spec plugin" } });
+        expect(await listedIds()).toContain("managed_plugin");
+
+        // A disabled plugin stays installed but nothing of it runs, and an update keeps it disabled.
+        expect((await api.patch("/api/plugins/managed_plugin", { body: { disabled: true } })).status).toBe(204);
+        expect(becca.getNoteOrThrow("_plugin_managed_plugin").hasOwnedLabel("disabled")).toBe(true);
+        expect(await listedIds()).not.toContain("managed_plugin");
+        expect(getPluginNoteTypeIcon("text/x-managed")).toBeUndefined();
+        await upload();
+        expect(await managedEntry()).toMatchObject({ disabled: true });
+
+        await api.patch("/api/plugins/managed_plugin", { body: { disabled: false } });
+        expect(await listedIds()).toContain("managed_plugin");
+        expect(getPluginNoteTypeIcon("text/x-managed")).toBe("bx bx-cog");
+        expect((await api.patch("/api/plugins/managed_plugin", { body: { disabled: "yes" } })).status).toBe(400);
+
+        // Safe mode runs no plugin, but still lists them so that a broken one can be removed.
+        vi.spyOn(getPlatform(), "getEnv").mockImplementation((key) => key === "TRILIUM_SAFE_MODE" ? "1" : undefined);
+        expect(await listedIds()).toEqual([]);
+        expect(await managedEntry()).toBeDefined();
+        vi.restoreAllMocks();
+
+        expect((await api.delete("/api/plugins/managed_plugin")).status).toBe(204);
+        expect(becca.getNote("_plugin_managed_plugin")).toBeNull();
+        expect(await managedEntry()).toBeUndefined();
+        expect((await api.delete("/api/plugins/managed_plugin")).status).toBe(404);
+        expect((await api.patch("/api/plugins/managed_plugin", { body: { disabled: true } })).status).toBe(404);
+
+        // A removed plugin installs again under the same note ID.
+        await upload();
+        expect(await managedEntry()).toMatchObject({ disabled: false });
+
+        expect((await api.post("/api/plugins", {})).status).toBe(400);
+        config.Security.pluginsEnabled = false;
+        expect(await managed()).toEqual({ pluginsEnabled: false, plugins: [] });
+        expect((await api.patch("/api/plugins/managed_plugin", { body: { disabled: true } })).status).toBe(403);
+        expect((await api.delete("/api/plugins/managed_plugin")).status).toBe(403);
+        expect((await upload()).status).toBe(403);
     });
 
     it("rejects a package without a valid manifest or entry script", async () => {

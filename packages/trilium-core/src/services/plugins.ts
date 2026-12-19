@@ -1,11 +1,12 @@
 import {
-    getPluginScriptFile, getPluginScriptSources, type InstalledPlugin, parsePluginManifest, PLUGIN_ENTRY_FILE,
-    PLUGIN_MANIFEST_FILE, type PluginManifest, type PluginNoteTypeManifest
+    getPluginScriptFile, getPluginScriptSources, type InstalledPlugin, type ManagedPlugin, parsePluginManifest,
+    PLUGIN_ENTRY_FILE, PLUGIN_MANIFEST_FILE, type PluginManifest, type PluginNoteTypeManifest
 } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
 import type BAttachment from "../becca/entities/battachment.js";
-import { ForbiddenError, ValidationError } from "../errors";
+import type BNote from "../becca/entities/bnote.js";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import blobService from "./blob.js";
 import config from "./config.js";
 import mimeService from "./import/mime.js";
@@ -18,6 +19,12 @@ import { getZipProvider } from "./zip_provider.js";
 
 /** The hidden note whose children are the installed plugins. */
 export const PLUGINS_NOTE_ID = "_plugins";
+
+/**
+ * The label of a plugin note that turns the plugin off while keeping it installed. It is on the
+ * note, so it syncs and stays when the plugin is installed again in a newer version.
+ */
+export const PLUGIN_DISABLED_LABEL = "disabled";
 
 /**
  * The largest attachment that {@link installPlugin} stores. A larger file of the package is stored
@@ -40,12 +47,7 @@ export interface PluginFile {
  * every other file of the package as an attachment.
  */
 export async function installPlugin(zip: Uint8Array): Promise<PluginManifest> {
-    if (!arePluginsEnabled()) {
-        throw new ForbiddenError(
-            "Plugins are disabled. Set [Security] pluginsEnabled=true in config.ini or "
-            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable."
-        );
-    }
+    assertPluginsEnabled();
 
     const files = new Map<string, Uint8Array>();
     await getZipProvider().readZipFile(zip, async (entry, readContent) => {
@@ -146,8 +148,9 @@ export function arePluginsEnabled() {
 }
 
 /**
- * Lists the installed plugins, leaving out a note that is not a loadable plugin. Safe mode lists
- * none, and neither does an instance where {@link arePluginsEnabled} is `false`.
+ * Lists the installed plugins, leaving out a note that is not a loadable plugin and a plugin that
+ * carries {@link PLUGIN_DISABLED_LABEL}. Safe mode lists none, and neither does an instance where
+ * {@link arePluginsEnabled} is `false`.
  */
 export function getInstalledPlugins(): InstalledPlugin[] {
     if (!arePluginsEnabled() || getPlatform().getEnv("TRILIUM_SAFE_MODE")) {
@@ -155,26 +158,57 @@ export function getInstalledPlugins(): InstalledPlugin[] {
     }
 
     const plugins: InstalledPlugin[] = [];
-    for (const note of becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? []) {
+    for (const { note, manifest } of readPluginNotes()) {
         const entry = note.getAttachmentByTitle(PLUGIN_ENTRY_FILE);
-        const content = note.getContent();
-        if (!entry?.attachmentId || typeof content !== "string") {
+        if (!entry?.attachmentId || isPluginNoteDisabled(note)) {
             continue;
         }
 
-        try {
-            const manifest = parsePluginManifest(JSON.parse(content));
-            const scriptAttachmentIds: Record<string, string> = {};
-            for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
-                const attachmentId = note.getAttachmentByTitle(file)?.attachmentId;
-                if (attachmentId) scriptAttachmentIds[file] = attachmentId;
-            }
-            plugins.push({ manifest, entryAttachmentId: entry.attachmentId, scriptAttachmentIds });
-        } catch {
-            // The note does not hold a valid manifest, so it is not a plugin.
+        const scriptAttachmentIds: Record<string, string> = {};
+        for (const file of getPluginScriptSources(manifest).map(getPluginScriptFile)) {
+            const attachmentId = note.getAttachmentByTitle(file)?.attachmentId;
+            if (attachmentId) scriptAttachmentIds[file] = attachmentId;
         }
+        plugins.push({ manifest, entryAttachmentId: entry.attachmentId, scriptAttachmentIds });
     }
     return plugins;
+}
+
+/**
+ * Lists every installed plugin for the plugin settings, disabled ones included. Unlike
+ * {@link getInstalledPlugins} it lists them in safe mode too, so that a plugin that breaks the
+ * app can be disabled or removed from there.
+ */
+export function listPlugins(): ManagedPlugin[] {
+    if (!arePluginsEnabled()) {
+        return [];
+    }
+    return readPluginNotes().map(({ note, manifest }) => ({ manifest, disabled: isPluginNoteDisabled(note) }));
+}
+
+/** Turns an installed plugin off, or on again, without removing it. */
+export function setPluginDisabled(pluginId: string, disabled: boolean) {
+    const note = getPluginNoteOrThrow(pluginId);
+    getSql().transactional(() => note.toggleLabel(disabled, PLUGIN_DISABLED_LABEL));
+}
+
+/**
+ * Removes an installed plugin with its files. Its notes stay and show as unsupported until a
+ * plugin that displays them is installed.
+ */
+export function removePlugin(pluginId: string) {
+    const note = getPluginNoteOrThrow(pluginId);
+    getSql().transactional(() => note.deleteNote());
+}
+
+/**
+ * Changes with the plugin notes: their manifests, files and {@link PLUGIN_DISABLED_LABEL}. A cache
+ * of what the installed plugins declare compares it to know when to read them again.
+ */
+export function getPluginNotesVersion() {
+    return (becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? [])
+        .map((note) => `${note.noteId}:${note.blobId}:${isPluginNoteDisabled(note) ? "off" : "on"}`)
+        .join(",");
 }
 
 /**
@@ -212,21 +246,17 @@ function getPluginNoteTypes() {
         return undefined;
     }
 
-    const pluginNotes = becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? [];
-    const version = pluginNotes.map((note) => `${note.noteId}:${note.blobId}`).join(",");
+    const version = getPluginNotesVersion();
     if (pluginNoteTypes?.version !== version) {
         const byMime = new Map<string, PluginNoteTypeManifest>();
         const byExtension = new Map<string, string>();
-        for (const note of pluginNotes) {
-            try {
-                for (const noteType of parsePluginManifest(JSON.parse(String(note.getContent()))).noteTypes ?? []) {
-                    byMime.set(noteType.mime, noteType);
-                    for (const extension of noteType.extensions ?? []) {
-                        if (!byExtension.has(extension)) byExtension.set(extension, noteType.mime);
-                    }
+        for (const { note, manifest } of readPluginNotes()) {
+            if (isPluginNoteDisabled(note)) continue;
+            for (const noteType of manifest.noteTypes ?? []) {
+                byMime.set(noteType.mime, noteType);
+                for (const extension of noteType.extensions ?? []) {
+                    if (!byExtension.has(extension)) byExtension.set(extension, noteType.mime);
                 }
-            } catch {
-                // The note does not hold a valid manifest, so it is not a plugin.
             }
         }
         pluginNoteTypes = { version, byMime, byExtension };
@@ -242,6 +272,44 @@ let pluginNoteTypes: {
 
 function getPluginNoteId(pluginId: string) {
     return `_plugin_${pluginId}`;
+}
+
+function assertPluginsEnabled() {
+    if (!arePluginsEnabled()) {
+        throw new ForbiddenError(
+            "Plugins are disabled. Set [Security] pluginsEnabled=true in config.ini or "
+            + "TRILIUM_SECURITY_PLUGINS_ENABLED=true to enable."
+        );
+    }
+}
+
+function getPluginNoteOrThrow(pluginId: string) {
+    assertPluginsEnabled();
+    const noteId = getPluginNoteId(pluginId);
+    const note = becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes().find((child) => child.noteId === noteId);
+    if (!note) {
+        throw new NotFoundError(`The plugin '${pluginId}' is not installed.`);
+    }
+    return note;
+}
+
+function isPluginNoteDisabled(note: BNote) {
+    return note.hasOwnedLabel(PLUGIN_DISABLED_LABEL);
+}
+
+/** The children of {@link PLUGINS_NOTE_ID} that hold a valid manifest, each with its manifest. */
+function readPluginNotes() {
+    const plugins: { note: BNote, manifest: PluginManifest }[] = [];
+    for (const note of becca.getNote(PLUGINS_NOTE_ID)?.getChildNotes() ?? []) {
+        const content = note.getContent();
+        if (typeof content !== "string") continue;
+        try {
+            plugins.push({ note, manifest: parsePluginManifest(JSON.parse(content)) });
+        } catch {
+            // The note does not hold a valid manifest, so it is not a plugin.
+        }
+    }
+    return plugins;
 }
 
 function getPartTitle(fileName: string, index: number, count: number) {

@@ -195,6 +195,20 @@ export interface InstalledPlugin {
     scriptAttachmentIds?: Record<string, string>;
 }
 
+/** An installed plugin as the plugin settings list it, disabled or not. */
+export interface ManagedPlugin {
+    manifest: PluginManifest;
+    /** Whether the user turned the plugin off, in which case nothing of it runs. */
+    disabled: boolean;
+}
+
+/** The answer of `GET /api/plugins/management`. */
+export interface PluginManagementResponse {
+    /** Whether `[Security] pluginsEnabled` lets the instance run plugins. Without it, `plugins` is empty. */
+    pluginsEnabled: boolean;
+    plugins: ManagedPlugin[];
+}
+
 /** Must match the `id` pattern in `packages/plugin-sdk/manifest.schema.json`. */
 export const PLUGIN_ID_PATTERN = /^[a-z][a-z0-9_]{2,63}$/;
 

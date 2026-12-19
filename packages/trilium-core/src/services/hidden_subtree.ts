@@ -345,6 +345,10 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsAi", title: "AI Chat", type: "contentWidget", enforceDeleted: true },
                     { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot" },
                     {
+                        id: "_optionsPlugins", title: t("hidden-subtree.plugins-title"), type: "contentWidget",
+                        icon: "bx-plug", attributes: [{ type: "label", name: "notInStandalone" }]
+                    },
+                    {
                         id: "_optionsNotifications", title: t("hidden-subtree.notifications-title"),
                         type: "contentWidget", icon: "bx-bell"
                     },

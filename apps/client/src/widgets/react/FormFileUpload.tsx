@@ -51,8 +51,8 @@ export default function FormFileUpload({
  *
  * @param param the change listener for the file upload and the properties for the button.
  */
-export function FormFileUploadButton({ onChange, accept, ...buttonProps }:
-    Omit<ButtonProps, "onClick"> & Pick<FormFileUploadProps, "onChange" | "accept">) {
+export function FormFileUploadButton({ onChange, accept, clearAfterChange, ...buttonProps }:
+    Omit<ButtonProps, "onClick"> & Pick<FormFileUploadProps, "onChange" | "accept" | "clearAfterChange">) {
     const inputRef = useRef<HTMLInputElement>(null);
 
     return (
@@ -65,6 +65,7 @@ export function FormFileUploadButton({ onChange, accept, ...buttonProps }:
                 inputRef={inputRef}
                 hidden
                 accept={accept}
+                clearAfterChange={clearAfterChange}
                 onChange={onChange}
             />
         </>

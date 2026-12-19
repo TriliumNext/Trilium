@@ -2,7 +2,7 @@ import {
     getPluginResourceId, isBundledResource, PLUGIN_RESOURCE_ARCHIVE, type PluginDownloadedResourceManifest,
     type PluginManifest, type PluginResourceManifest
 } from "@triliumnext/commons";
-import { becca, getInstalledPlugins, getLog, getPluginFile } from "@triliumnext/core";
+import { getInstalledPlugins, getLog, getPluginFile, getPluginNotesVersion } from "@triliumnext/core";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import path from "node:path";
 import type { Readable } from "node:stream";
@@ -20,8 +20,7 @@ import sessionSecret from "./session_secret.js";
  * this first. It does nothing while the plugin notes are unchanged.
  */
 export function syncPluginResources(manager: ResourceManager = resources) {
-    const pluginNotes = becca.getNote("_plugins")?.getChildNotes() ?? [];
-    const version = pluginNotes.map((note) => `${note.noteId}:${note.blobId}`).join(",");
+    const version = getPluginNotesVersion();
     const state = states.get(manager) ?? { version: undefined, signatures: new Map<string, string>() };
     states.set(manager, state);
     if (state.version === version) return;

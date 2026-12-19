@@ -2445,6 +2445,22 @@
     "directory_failed": "Could not open {{- directory}}: {{- reason}}",
     "download_failed": "Could not save the download: {{- reason}}"
   },
+  "plugin_settings": {
+    "description": "Plugins add note types of their own to Trilium. Installing a plugin that is already installed updates it.",
+    "install": "Install plugin...",
+    "installed": "Installed {{name}} {{version}}",
+    "install_failed": "The plugin could not be installed: {{message}}",
+    "no_plugins": "No plugins installed",
+    "disabled_in_config": "Plugins are disabled on this instance. To enable them, set pluginsEnabled=true in the [Security] section of config.ini and restart Trilium.",
+    "reload_required": "Reload the application for the changes to plugins to take effect.",
+    "reload": "Reload application",
+    "version": "Version {{version}}",
+    "note_types": "Note types: {{noteTypes}}",
+    "enable": "Enable plugin",
+    "disable": "Disable plugin",
+    "remove": "Remove plugin",
+    "remove_confirmation": "Remove the plugin {{name}}? Its notes are kept, but cannot be displayed until the plugin is installed again."
+  },
   "etapi": {
     "description": "ETAPI is a REST API used to access Trilium instance programmatically, without UI.",
     "create_token": "Create new ETAPI token",

@@ -21,7 +21,7 @@ const core = vi.hoisted(() => ({
 vi.mock("@triliumnext/core", async (importOriginal) => ({
     ...await importOriginal<typeof import("@triliumnext/core")>(),
     getInstalledPlugins: () => core.plugins,
-    becca: { getNote: () => (core.hasPluginsNote ? { getChildNotes: () => [ { noteId: "_plugin_x", blobId: core.blobId } ] } : null) },
+    getPluginNotesVersion: () => (core.hasPluginsNote ? `_plugin_x:${core.blobId}` : ""),
     getLog: () => ({ info() {}, error: (message: string) => core.errors.push(message) }),
     getPluginFile: (pluginId: string, file: string) => (pluginId === "my_plugin" ? core.files.get(file) ?? null : null)
 }));

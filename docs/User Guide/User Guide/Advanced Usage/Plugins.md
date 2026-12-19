@@ -24,17 +24,23 @@ The setting applies to the server and to the desktop application. Plugins cannot
 While plugins are disabled:
 
 *   No plugin runs, including the ones that are already installed.
-*   No plugin can be installed.
+*   No plugin can be installed, disabled or removed.
 *   The note types of plugins are not offered when creating a note.
 *   A note that belongs to a plugin keeps its content, but Trilium shows a message that it cannot be displayed.
 
 Installed plugins are stored in the database and are synchronized with it. A plugin installed on one device is therefore present on every synchronized device, but it only runs on the devices where plugins are enabled.
 
-## Installing a plugin
+## Managing plugins
 
-A plugin is distributed as a `.triliumplugin` file. There is no screen to install one from yet; a plugin is installed by sending the file to the `POST /etapi/plugins` endpoint of the <a class="reference-link" href="ETAPI%20(REST%20API).md">ETAPI (REST API)</a>. Installing a plugin that is already installed replaces it.
+Plugins are managed from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Plugins_, which lists the installed plugins with their version and note types. The page is not available in the version of Trilium that runs entirely in the browser.
 
-Reload the application afterwards for the plugin to load.
+*   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Installing a plugin that is already installed updates it.
+*   To disable a plugin without removing it, turn off its switch. Nothing of a disabled plugin runs, and its notes show that they cannot be displayed until it is enabled again. A disabled plugin stays disabled when it is updated.
+*   To remove a plugin, press its <span class="tn-icon bx bx-trash"></span> button. Its notes are kept, and can be displayed again once the plugin is installed again.
+
+Changes to plugins take effect once the application is reloaded, which the page offers to do. Installing, disabling and removing a plugin are synchronized to the other devices.
+
+A plugin can also be installed by sending its file to the `POST /etapi/plugins` endpoint of the <a class="reference-link" href="ETAPI%20(REST%20API).md">ETAPI (REST API)</a>.
 
 ## Importing and exporting
 
@@ -66,7 +72,7 @@ A plugin that does not provide a note type has nothing to run.
 > [!WARNING]
 > Because plugins synchronize, enabling plugins on a device runs every plugin that any other synchronized device has installed.
 
-Plugins do not run in <a class="reference-link" href="Safe%20mode.md">Safe mode</a>, which is the way to start Trilium if a plugin prevents the application from working.
+Plugins do not run in <a class="reference-link" href="Safe%20mode.md">Safe mode</a>, which is the way to start Trilium if a plugin prevents the application from working. The plugins are still listed in the _Plugins_ options there, so that the plugin at fault can be disabled or removed.
 
 The sandbox has been tested in Chromium-based browsers only so far, which is one of the reasons plugins remain disabled by default.
 

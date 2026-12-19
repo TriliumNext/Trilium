@@ -59,6 +59,11 @@ one of the pieces below over adding a new one.
   bundle and the app supplies it, so a plugin carries no framework and a Preact upgrade is handled
   in one place. Grafana and the WordPress block editor do the same for their plugins.
 - **Safe mode loads no plugin.** `getInstalledPlugins()` returns nothing under `TRILIUM_SAFE_MODE`.
+  `listPlugins()` still lists them, so the settings can disable or remove the plugin at fault.
+- **A disabled plugin is a `#disabled` label on its note** (`PLUGIN_DISABLED_LABEL`): it syncs and
+  survives a reinstall. `getInstalledPlugins()` and the note type cache skip it, so nothing of it
+  runs. A cache of what plugins declare keys on `getPluginNotesVersion()`, which includes the label.
+  Removal deletes the plugin note; plugin options stay, for a reinstall.
 
 ## The pieces
 
@@ -74,8 +79,9 @@ which must import nothing from outside that folder but commons and Preact. The t
 | UI runtime, implemented | `apps/client/src/plugins/frame/plugin_frame.tsx` | `frameUi`, the object plugins receive in their frame |
 | Host hooks | `apps/client/src/plugins/plugin_host.tsx` | What the page does for a frame: `useNoteContent()`, `useNotePreview()`, `useResource()`, `usePluginOptions()`, `useLanguage()`, and `PluginNoteContext`, through which they reach the note |
 | JSON schema | `packages/plugin-sdk/manifest.schema.json` | Editor validation of `manifest.json`. A spec in commons fails when it and `parsePluginManifest()` disagree |
-| Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()` |
-| Routes | `packages/trilium-core/src/routes/index.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (core, all runtimes), `POST /etapi/plugins` (server only, no caller at present) |
+| Install and list | `packages/trilium-core/src/services/plugins.ts` | `installPlugin(zip)`, `getInstalledPlugins()`; for the settings `listPlugins()`, `setPluginDisabled()`, `removePlugin()` |
+| Routes | `packages/trilium-core/src/routes/index.ts`, `routes/api/plugins.ts`, `apps/server/src/etapi/plugins.ts` | `GET /api/plugins` (the loader), `GET /api/plugins/management`, `POST /api/plugins` (upload), `PATCH`/`DELETE /api/plugins/:pluginId` (core, all runtimes); `POST /etapi/plugins` (server only) |
+| Settings page | `apps/client/src/widgets/type_widgets/options/plugins.tsx` | _Options → Plugins_ (`_optionsPlugins`, `#notInStandalone`): list, install, disable, remove, then offers a reload |
 | Client loader | `apps/client/src/plugins/plugins.ts` | `whenPluginsListed()` reads the plugins and their note types from the manifests, `canDisplayPluginNote(mime)` answers the routing, `loadPluginScript()` reads the text of a script for a frame, `pluginNoteTypeMappings` feeds the menus and `getPluginNoteTypeIcon()` the note icons |
 | Type widgets | `apps/client/src/widgets/type_widgets/Plugin.tsx` | `Plugin` renders `PluginFrame` inside `PluginNoteContext`; `Unsupported` is the placeholder |
 | Sandbox, page side | `apps/client/src/widgets/type_widgets/PluginFrame.tsx` | Creates the frame of a note and bridges the host hooks to it over a message port |
@@ -826,7 +832,7 @@ the plugin system against a real instance.
   screen.
 - **Enabling plugins in standalone and mobile, and from the desktop's Security settings.** The
   flag is read from `config.ini` and the environment only.
-- **Uninstall and an install screen.** A plugin is installed only by `dev`, or by ETAPI.
+- **Approval and a view of permissions on install.** _Options → Plugins_ installs without showing what a plugin asks for.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or
   URL for the schema.

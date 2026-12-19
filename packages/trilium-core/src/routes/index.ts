@@ -3,6 +3,7 @@ import notificationChannelsApiRoute from "./api/notification_channels";
 import notificationsApiRoute from "./api/notifications";
 import remindersApiRoute from "./api/reminders";
 import pluginOptionsApiRoute from "./api/plugin_options";
+import pluginsApiRoute from "./api/plugins";
 import treeApiRoute from "./api/tree";
 import keysApiRoute from "./api/keys";
 import notesApiRoute from "./api/notes";
@@ -503,6 +504,11 @@ export function buildSharedApiRoutes({
     apiRoute(PST, "/api/script/run/:noteId", scriptRoute.run);
     apiRoute(GET, "/api/script/startup", scriptRoute.getStartupBundles);
     apiRoute(GET, "/api/plugins", getInstalledPlugins);
+    apiRoute(GET, "/api/plugins/management", pluginsApiRoute.getPlugins);
+    asyncRoute(PST, "/api/plugins", [checkApiAuthOrElectron, uploadMiddlewareWithErrorHandling, csrfMiddleware],
+        pluginsApiRoute.uploadPlugin, apiResultHandler);
+    apiRoute(PATCH, "/api/plugins/:pluginId", pluginsApiRoute.updatePlugin);
+    apiRoute(DEL, "/api/plugins/:pluginId", pluginsApiRoute.deletePlugin);
     apiRoute(GET, "/api/plugins/:pluginId/options", pluginOptionsApiRoute.getOptions);
     apiRoute(PUT, "/api/plugins/:pluginId/options/:scope/:key", pluginOptionsApiRoute.setOption);
     apiRoute(GET, "/api/script/widgets", scriptRoute.getWidgetBundles);
