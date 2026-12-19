@@ -65,7 +65,7 @@
   },
   "private": true,
   "devDependencies": {
-    "@fast-csv/parse": "5.0.8",
+    "@fast-csv/parse": "5.0.9",
     "@stylistic/eslint-plugin": "6.1.0",
     "@playwright/test": "1.66.0",
     "@triliumnext/server": "workspace:*",
