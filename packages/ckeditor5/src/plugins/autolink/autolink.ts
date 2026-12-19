@@ -79,13 +79,11 @@ export default class AutoLink extends Plugin {
     /** Extends the document selection to every link that intersects `selectedRange`. */
     private selectEntireLinks(writer: ModelWriter, selectedRange: ModelRange) {
         const model = this.editor.model;
-        const selection = model.document.selection;
-        const selStart = selection.getFirstPosition();
-        const selEnd = selection.getLastPosition();
-        if (!selStart || !selEnd) return;
+        const { start: selStart, end: selEnd } = selectedRange;
 
         let updatedSelection = selectedRange.getJoined(
             this.expandLinkRange(model, selStart) ?? selectedRange);
+        /* v8 ignore else -- a link around a position of `selectedRange` always intersects it */
         if (updatedSelection) {
             updatedSelection = updatedSelection.getJoined(
                 this.expandLinkRange(model, selEnd) ?? selectedRange);
@@ -102,6 +100,7 @@ export default class AutoLink extends Plugin {
         const selection = model.document.selection;
         const clipboardPipeline: ClipboardPipeline = editor.plugins.get("ClipboardPipeline");
         const linkCommand = editor.commands.get("link");
+        /* v8 ignore next -- `LinkEditing`, a required plugin, registers the link command */
         if (!linkCommand) return;
 
         clipboardPipeline.on("inputTransformation", (evt, data) => {
@@ -155,12 +154,16 @@ export default class AutoLink extends Plugin {
 
         enterCommand.on("execute", () => {
             const position = model.document.selection.getFirstPosition();
+            /* v8 ignore next -- the enter command always leaves the selection in a block */
             if (!position?.parent) return;
             const previous = position.parent.previousSibling;
-            const rangeToCheck = previous?.is("element")
-                ? model.createRangeIn(previous)
-                : model.createRange(model.createPositionAt(position.parent, 0), position);
-            this.checkAndApplyAutoLinkOnRange(rangeToCheck);
+            /* v8 ignore else -- the enter command puts the selection after the block it split */
+            if (previous?.is("element")) {
+                this.checkAndApplyAutoLinkOnRange(model.createRangeIn(previous));
+            } else {
+                this.checkAndApplyAutoLinkOnRange(
+                    model.createRange(model.createPositionAt(position.parent, 0), position));
+            }
         });
     }
 
@@ -171,6 +174,7 @@ export default class AutoLink extends Plugin {
 
         shiftEnterCommand.on("execute", () => {
             const position = model.document.selection.getFirstPosition();
+            /* v8 ignore next -- the shift+enter command always leaves the selection in a block */
             if (!position?.parent) return;
             const rangeToCheck = model.createRange(
                 model.createPositionAt(position.parent, 0), position.getShiftedBy(-1));
