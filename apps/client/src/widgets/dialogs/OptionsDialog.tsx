@@ -21,8 +21,7 @@ import MasterDetailHeader from "../react/MasterDetailHeader";
 import Modal from "../react/Modal";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { PageHelpSlot } from "../type_widgets/options/components/OptionsPageHeader";
-import { isSubPage } from "../type_widgets/options/components/option_pages";
-import SettingsNavigation from "../type_widgets/options/components/SettingsNavigation";
+import SettingsNavigation, { isSubPage } from "../type_widgets/options/components/SettingsNavigation";
 import SettingsSearch from "../type_widgets/options/components/SettingsSearch";
 import OptionsSearchPage, { hasSearchTerms } from "../type_widgets/options/search_page";
 

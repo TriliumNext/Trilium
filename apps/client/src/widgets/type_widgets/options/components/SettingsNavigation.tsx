@@ -2,10 +2,10 @@ import "./SettingsNavigation.css";
 
 import clsx from "clsx";
 
+import type FNote from "../../../../entities/fnote";
 import { t } from "../../../../services/i18n";
 import { useOptionPages } from "../../../dialogs/OptionsDialog";
 import { Badge } from "../../../react/Badge";
-import { getOptionPageHref, isSubPage } from "./option_pages";
 
 interface SettingsNavigationProps {
     /** Note ID of the settings page currently being displayed (e.g. `_optionsAppearance`). */
@@ -47,4 +47,15 @@ export default function SettingsNavigation({ activeNoteId }: SettingsNavigationP
             })}
         </nav>
     );
+}
+
+/** Whether the settings page `page` stands under another page rather than in the list of `_options` itself. */
+export function isSubPage(page: FNote) {
+    return !page.getParentNoteIds().includes("_options");
+}
+
+/** The address of the settings page `page`, under the page it belongs to. */
+export function getOptionPageHref(page: FNote) {
+    const parents = isSubPage(page) ? `_options/${page.getParentNoteIds()[0]}` : "_options";
+    return `#root/_hidden/${parents}/${page.noteId}`;
 }

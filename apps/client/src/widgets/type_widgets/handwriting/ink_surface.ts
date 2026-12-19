@@ -1,7 +1,7 @@
 import { adaptInkColor, PAGE_GAP, PAGE_HEIGHT, PAGE_WIDTH } from "@triliumnext/commons/src/lib/handwriting.js";
 
 import { isIOS } from "../../../services/utils";
-import { isDarkColor } from "../../../utils/dark_color";
+import { isDarkColor } from "../../../utils/css-var";
 import {
     applyStrokePaint, AUTO_COLOR, type Bounds, boundsIntersect, createImage, createObjectId,
     createStroke, DEFAULT_PRESSURE_SENSITIVITY, getPdfUrls, getStrokePaint, getStrokePath,
