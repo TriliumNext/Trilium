@@ -96,8 +96,8 @@ importers:
   .:
     devDependencies:
       '@fast-csv/parse':
-        specifier: 5.0.8
-        version: 5.0.8
+        specifier: 6.2.1
+        version: 6.2.1
       '@playwright/test':
         specifier: 1.66.0
         version: 1.66.0
@@ -2643,8 +2643,8 @@ packages:
   '@fast-csv/parse@4.3.6':
     resolution: {integrity: sha512-uRsLYksqpbDmWaSmzvJcuApSEe38+6NQZBUsuAyMZKqHxH0g1wcJgsKUvN3WC8tewaqFjBMMGrkHmC+T7k8LvA==}
 
-  '@fast-csv/parse@5.0.8':
-    resolution: {integrity: sha512-i2R1TWa2tgRn9YEsNplzdCv0z8J1O85nUIqPdAQtQOheZ+Pw/3AhekI27Yp095r7qSJK0l8KwphK8WzB3aCtog==}
+  '@fast-csv/parse@6.2.1':
+    resolution: {integrity: sha512-4ZabUeJs1hsxuRPtNqGKAYDOnFZfJqd9BrTxY0syrTefE8JjCqJKBs6lZfeRsaRlG6XWPT7PJ7pz0/2O4R5FlA==}
 
   '@file-type/xml@0.4.4':
     resolution: {integrity: sha512-NhCyXoHlVZ8TqM476hyzwGJ24+D5IPSaZhmrPj7qXnEVb3q6jrFzA3mM9TBpknKSI9EuQeGTKRg2DXGUwvBBoQ==}
@@ -13342,7 +13342,7 @@ snapshots:
       lodash.isundefined: 3.0.1
       lodash.uniq: 4.5.0
 
-  '@fast-csv/parse@5.0.8': {}
+  '@fast-csv/parse@6.2.1': {}
 
   '@file-type/xml@0.4.4':
     dependencies:
