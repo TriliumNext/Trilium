@@ -6,19 +6,35 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 
 import { isModified, useCapturedKeys } from "../launch_bar/CalendarViews";
 import Icon from "./Icon";
+import { pointerMoved } from "./menu_context";
 import { isMotionDisabled, stepSpring, vibrateTick } from "./SwipePages";
 import { useWheelSteps } from "./zoom_pan";
 
 export interface PickerColumnProps {
     /** The labels of the values, from the top down. */
     values: string[];
-    /** The index of the value in the center. */
-    value: number;
+    /** The index of the value in the center, or `undefined` for the entry of `emptyLabel`. */
+    value: number | undefined;
     /**
      * Receives the index of the value that a click, a key, the wheel, an arrow or a swipe moves to
-     * the center, as soon as it is known. The column shows that value until `value` changes.
+     * the center, as soon as it is known, or `undefined` for the entry of `emptyLabel`. The column
+     * shows that value until `value` changes.
      */
-    onChange(value: number): void;
+    onChange(value: number | undefined): void;
+    /**
+     * Adds an entry for no value with this label, such as "--", right before the value at
+     * `loopStart` when that value and the one before it can be picked, or else right before the
+     * first value that can be picked. `min` and `max` never disable it.
+     */
+    emptyLabel?: string;
+    /** The text of the entry of `emptyLabel` for assistive technology, `emptyLabel` by default. */
+    emptyValueText?: string;
+    /**
+     * The index of the value that a looping column reads from, 0 by default. Without disabled
+     * values, Home goes to it, or to the entry of `emptyLabel` before it, and End to the value
+     * before it.
+     */
+    loopStart?: number;
     /** The name of the column for assistive technology, such as "Hour". */
     label: string;
     /** Whether the first value follows the last, so that the column turns without an end. */
@@ -67,24 +83,32 @@ const HOLD_SLOW_TIME = 1000;
 /** How fast the values run while an arrow is held, in values per ms: first slow, then fast. */
 const HOLD_SLOW_SPEED = 0.006;
 const HOLD_FAST_SPEED = 0.02;
+/**
+ * The speed, in values per ms, above which a held arrow or a glide counts as fast: halfway between
+ * the two speeds of a held arrow.
+ */
+const FAST_SPEED = (HOLD_SLOW_SPEED + HOLD_FAST_SPEED) / 2;
 
 /**
  * A column of values that scrolls up and down, with the picked value in the center and three
  * values above and below it, fading toward the ends. A click on a value, a key, the arrows at the
  * ends and, with `enableScrollWheel`, a notch of the wheel move the values on a spring. Holding an
  * arrow runs them, slowly for the first second and then fast. A finger drags them, and after a
- * flick they glide on and stop on a value. On a device that can vibrate, each value that the user
- * moves to the center gives a short pulse.
+ * flick they glide on and stop on a value. While a held arrow or a glide moves them fast, the value
+ * in the center does not slide, so that it can be read. On a device that can vibrate, each value
+ * that the user moves to the center gives a short pulse.
  *
  * On the focused column, Up and Down move by a value, Page Up and Page Down by five values, and
- * Home and End to the first and the last value that can be picked.
+ * Home and End to the first and the last value that can be picked, in the order the column reads.
  */
 export default function PickerColumn({
-    values, value, onChange, label, isLooping = false, min, max, hasArrows = true,
-    enableScrollWheel = false, className
+    values, value, onChange, emptyLabel, emptyValueText, loopStart = 0, label, isLooping = false,
+    min, max, hasArrows = true, enableScrollWheel = false, className
 }: PickerColumnProps) {
-    const count = values.length;
-    const bounds = getBounds(count, isLooping, min, max);
+    const bounds = getBounds(values.length, isLooping, min, max, {
+        hasEmpty: emptyLabel !== undefined, loopStart
+    });
+    const { count, emptyRow } = bounds;
     const boundsRef = useRef(bounds);
     boundsRef.current = bounds;
     const copies = getSideCopies(count, isLooping);
@@ -92,22 +116,43 @@ export default function PickerColumn({
     const viewportRef = useRef<HTMLDivElement>(null);
     const trackRef = useRef<HTMLDivElement>(null);
     const bandTrackRef = useRef<HTMLDivElement>(null);
-    const motionRef = useRef<Motion>({ position: value, velocity: 0 });
+    const motionRef = useRef<Motion>({ position: getRowOf(value, emptyRow), velocity: 0 });
     const frameRef = useRef<number | undefined>(undefined);
     const dragRef = useRef<Drag | undefined>(undefined);
     /** Whether the next click ends a touch that dragged or stopped the values. */
     const isClickDroppedRef = useRef(false);
     /** The value given, or the value reported since. */
     const shownRef = useRef(value);
-    /** The value that was in the center at the last paint. */
-    const centeredRef = useRef(value);
+    /** The position of the values at the last paint. */
+    const paintedRef = useRef(motionRef.current.position);
+    /** The row of the empty entry at the last render. */
+    const emptyRowRef = useRef(emptyRow);
+    /** Whether the band's track is on the nearest whole value, as the values move fast. */
+    const isBandStillRef = useRef(false);
     const [ shown, setShown ] = useState(value);
+    const shownRow = getRowOf(shown, emptyRow);
+    /** Whether the values moved since the pointer last moved, which turns the rows' hover off. */
+    const [ isScrolled, setIsScrolled ] = useState(false);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
-    const rowDeps = [ values, copies, bounds.isTurning, bounds.min, bounds.max ];
-    const valueRows = useMemo(() => renderValues(values, copies, bounds, true), rowDeps);
-    const bandRows = useMemo(() => renderValues(values, copies, bounds, false), rowDeps);
+    const labels = useMemo(() => getRowLabels(values, emptyLabel, emptyRow),
+        [ values, emptyLabel, emptyRow ]);
+    const rowDeps = [ labels, copies, bounds.isTurning, bounds.min, bounds.max ];
+    const valueRows = useMemo(() => renderRows(labels, copies, bounds, true), rowDeps);
+    const bandRows = useMemo(() => renderRows(labels, copies, bounds, false), rowDeps);
     const onWheel = useWheelSteps((direction) => moveTo(getHeading() + direction));
+
+    // Before the paint: when new limits move the empty entry, the motion moves by as many rows, so
+    // that the shown value stays in the center.
+    useLayoutEffect(() => {
+        const shift = getRowOf(shownRef.current, emptyRow)
+            - getRowOf(shownRef.current, emptyRowRef.current);
+        emptyRowRef.current = emptyRow;
+        if (!shift) return;
+        shiftMotion(motionRef.current, shift);
+        paintedRef.current += shift;
+        if (dragRef.current) dragRef.current.startPosition += shift;
+    }, [ emptyRow ]);
 
     useLayoutEffect(() => paint());
 
@@ -119,7 +164,8 @@ export default function PickerColumn({
         motion.glide = undefined;
         motion.hold = undefined;
         motion.isUserMove = false;
-        motion.target = bounds.isTurning ? getNearestTurn(value, getHeading(), count) : value;
+        const row = getRowOf(value, emptyRow);
+        motion.target = bounds.isTurning ? getNearestTurn(row, getHeading(), count) : row;
         run();
     }, [ value ]);
 
@@ -153,20 +199,20 @@ export default function PickerColumn({
         e.stopPropagation();
     });
 
-    /** The value the values move to, or the nearest one while they rest or are dragged. */
+    /** The row the values move to, or the nearest one while they rest or are dragged. */
     function getHeading() {
         const motion = motionRef.current;
         return Math.round(motion.glide?.target ?? motion.target ?? motion.position);
     }
 
-    function show(shownValue: number) {
+    function show(shownValue: number | undefined) {
         shownRef.current = shownValue;
         setShown(shownValue);
     }
 
     /**
-     * Moves the values to `target`, or the nearest value that can be picked, on the spring, and
-     * reports the value there.
+     * Moves the values to the row `target`, or the nearest row that can be picked, on the spring,
+     * and reports the value there.
      */
     function moveTo(target: number) {
         const motion = motionRef.current;
@@ -179,7 +225,7 @@ export default function PickerColumn({
 
     /** Calls `onChange` with the value at `target`, unless that value is shown already. */
     function report(target: number) {
-        const reported = toValue(target, count, isLooping);
+        const reported = getValueAt(toRow(target, count, isLooping), emptyRow);
         if (reported === shownRef.current) return;
         show(reported);
         onChangeRef.current(reported);
@@ -214,17 +260,29 @@ export default function PickerColumn({
 
     /**
      * Moves both tracks so that the position of the values is in the center, and vibrates the
-     * device when the user moved another value there.
+     * device when the user moved another value there. While the values move fast, the band's track
+     * is placed on the nearest whole value instead.
      */
     function paint() {
         const motion = motionRef.current;
-        const transform = getTrackTransform(motion.position, count, copies);
-        for (const track of [ trackRef.current, bandTrackRef.current ]) {
-            if (track) track.style.transform = transform;
+        const { position } = motion;
+        const painted = paintedRef.current;
+        paintedRef.current = position;
+        // The browser keeps `:hover` on a row that moves from under the pointer.
+        if (position !== painted) setIsScrolled(true);
+        // The band's track changes placement only on a whole value, where both placements match.
+        if (Math.floor(position) !== Math.floor(painted) || Number.isInteger(position)) {
+            isBandStillRef.current = isMovingFast(motion);
         }
-        const centered = toValue(motion.position, count, isLooping);
-        if (centered !== centeredRef.current && motion.isUserMove) vibrateTick();
-        centeredRef.current = centered;
+        const bandPosition = isBandStillRef.current ? Math.round(position) : position;
+        if (trackRef.current) {
+            trackRef.current.style.transform = getTrackTransform(position, count, copies);
+        }
+        if (bandTrackRef.current) {
+            bandTrackRef.current.style.transform = getTrackTransform(bandPosition, count, copies);
+        }
+        const centered = toRow(position, count, isLooping);
+        if (centered !== toRow(painted, count, isLooping) && motion.isUserMove) vibrateTick();
     }
 
     function onPointerDown(e: TargetedPointerEvent<HTMLDivElement>) {
@@ -239,6 +297,9 @@ export default function PickerColumn({
         motion.glide = undefined;
         motion.hold = undefined;
         motion.isUserMove = true;
+        // The band's track moves with the finger from the start, also after a fast glide.
+        isBandStillRef.current = false;
+        paint();
         dragRef.current = {
             pointerId: e.pointerId,
             startY: e.clientY,
@@ -319,6 +380,15 @@ export default function PickerColumn({
         moveTo(hold.direction > 0 ? Math.ceil(target) : Math.floor(target));
     }
 
+    /**
+     * Gives the rows their hover back on a real move of a mouse or a pen while the values rest, as
+     * the browser then puts `:hover` on the row under the pointer.
+     */
+    function restoreHover(e: TargetedPointerEvent<HTMLDivElement>) {
+        if (e.pointerType === "touch" || !pointerMoved(e) || frameRef.current !== undefined) return;
+        setIsScrolled(false);
+    }
+
     function onClickCapture(e: TargetedMouseEvent<HTMLDivElement>) {
         // A click from the keyboard or a script has no click count.
         if (!isClickDroppedRef.current || e.detail === 0) return;
@@ -331,10 +401,10 @@ export default function PickerColumn({
         // Keeps a menu around the column open.
         e.stopPropagation();
         const row = e.target instanceof Element
-            ? e.target.closest<HTMLElement>("[data-picker-offset]")
+            ? e.target.closest<HTMLElement>("[data-picker-offset], [data-picker-empty]")
             : null;
-        const offset = row?.dataset.pickerOffset;
-        if (offset !== undefined && !isDisabled(Number(offset), bounds)) moveTo(Number(offset));
+        const target = row ? getClickedRow(row.dataset, values.length, bounds) : undefined;
+        if (target !== undefined && !isDisabled(target, bounds)) moveTo(target);
     }
 
     function renderArrow(direction: 1 | -1, isDisabled: boolean) {
@@ -354,48 +424,54 @@ export default function PickerColumn({
         <div
             ref={columnRef}
             className={clsx("picker-column", !hasArrows && "picker-column-without-arrows",
-                className)}
+                isScrolled && "picker-column-scrolled", className)}
             role="spinbutton"
             tabIndex={0}
             aria-label={label}
             aria-valuemin={bounds.min}
-            aria-valuemax={bounds.max}
+            aria-valuemax={getValueAt(bounds.max, emptyRow)}
             aria-valuenow={shown}
-            aria-valuetext={values[shown]}
+            aria-valuetext={shown === undefined ? emptyValueText ?? emptyLabel : values[shown]}
             data-menu-keys="ArrowUp ArrowDown"
             onWheel={enableScrollWheel ? onWheel : undefined}
             onPointerDown={onPointerDown}
+            onPointerMove={restoreHover}
             onClickCapture={onClickCapture}
             onClick={onClick}
         >
-            {hasArrows && renderArrow(-1, !bounds.isTurning && shown <= bounds.min)}
+            {hasArrows && renderArrow(-1, !bounds.isTurning && shownRow <= bounds.min)}
             <div ref={viewportRef} className="picker-column-viewport" aria-hidden="true">
                 <div ref={trackRef} className="picker-column-track">{valueRows}</div>
                 <div className="picker-column-band">
                     <div ref={bandTrackRef} className="picker-column-track">{bandRows}</div>
                 </div>
             </div>
-            {hasArrows && renderArrow(1, !bounds.isTurning && shown >= bounds.max)}
+            {hasArrows && renderArrow(1, !bounds.isTurning && shownRow >= bounds.max)}
         </div>
     );
 }
 
-/** The values of a column, and the ones it can stop on. */
+/** The rows of a column, and the ones it can stop on. */
 interface Bounds {
+    /** The number of rows: the values, and the empty entry if there is one. */
     count: number;
     isLooping: boolean;
     /** Whether the values turn past the ends: in a looping column with no disabled value. */
     isTurning: boolean;
-    /** The first and the last index that can be picked. */
+    /** The first and the last row that can be picked. */
     min: number;
     max: number;
+    /** The row of the empty entry, or `undefined` for a column without one. */
+    emptyRow?: number;
+    /** The row where the loop of a column that turns starts: Home goes to it. */
+    start: number;
 }
 
 /** Where the values are and how they move. */
 interface Motion {
     /**
-     * The index of the value in the center, fractional while the values move. In a looping
-     * column, it is kept from 0 to the number of values.
+     * The row in the center, fractional while the values move. In a looping column, it is kept
+     * from 0 to the number of rows.
      */
     position: number;
     /** How fast `position` changes, in values per ms. */
@@ -438,17 +514,61 @@ interface Drag {
     wasMoving: boolean;
 }
 
-/** The bounds of a column of `count` values, whose values from `min` to `max` can be picked. */
-function getBounds(count: number, isLooping: boolean, min = 0, max = count - 1): Bounds {
+/**
+ * The bounds of a column of `count` values, whose values from `min` to `max` can be picked. With
+ * `hasEmpty`, the empty entry is the row before the value `loopStart` when that value and the one
+ * before it can be picked, or else the row before the value `min`. The rows from it on are one row
+ * lower than their values.
+ */
+function getBounds(
+    count: number, isLooping: boolean, min = 0, max = count - 1,
+    { hasEmpty = false, loopStart = 0 } = {}
+): Bounds {
     const first = Math.max(min, 0);
     const last = Math.min(max, count - 1);
+    const isEmptyAtStart = first < loopStart && loopStart <= last;
     return {
-        count,
+        count: hasEmpty ? count + 1 : count,
         isLooping,
         isTurning: isLooping && first === 0 && last === count - 1,
         min: first,
-        max: last
+        max: hasEmpty ? last + 1 : last,
+        emptyRow: hasEmpty ? (isEmptyAtStart ? loopStart : first) : undefined,
+        start: loopStart
     };
+}
+
+/** The row of `value` in a column whose empty entry is the row `emptyRow`. */
+function getRowOf(value: number | undefined, emptyRow: number | undefined) {
+    if (value === undefined) return emptyRow ?? 0;
+    return emptyRow !== undefined && value >= emptyRow ? value + 1 : value;
+}
+
+/** The value at `row`, or `undefined` at the empty entry. */
+function getValueAt(row: number, emptyRow: number | undefined) {
+    if (emptyRow === undefined || row < emptyRow) return row;
+    return row === emptyRow ? undefined : row - 1;
+}
+
+/** The labels of the rows: `values`, with `emptyLabel` at `emptyRow`. */
+function getRowLabels(values: string[], emptyLabel: string | undefined, emptyRow?: number) {
+    if (emptyLabel === undefined || emptyRow === undefined) return values;
+    return [ ...values.slice(0, emptyRow), emptyLabel, ...values.slice(emptyRow) ];
+}
+
+/**
+ * The row of a clicked row whose dataset has `pickerOffset`, the offset of its value from the
+ * first value of the middle copy, or `pickerEmpty`, the copy of its empty entry.
+ */
+function getClickedRow(dataset: DOMStringMap, valueCount: number, bounds: Bounds) {
+    const { pickerOffset, pickerEmpty } = dataset;
+    if (pickerEmpty !== undefined) {
+        return Number(pickerEmpty) * bounds.count + (bounds.emptyRow ?? 0);
+    }
+    if (pickerOffset === undefined) return undefined;
+    const offset = Number(pickerOffset);
+    const copy = Math.floor(offset / valueCount);
+    return copy * bounds.count + getRowOf(offset - copy * valueCount, bounds.emptyRow);
 }
 
 /** `target`, or the nearest position within the bounds in a column that does not turn. */
@@ -457,7 +577,7 @@ function constrain(target: number, bounds: Bounds) {
 }
 
 /**
- * Whether the row `offset` from the first value of the middle copy cannot be picked. In a looping
+ * Whether the row `offset` from the first row of the middle copy cannot be picked. In a looping
  * column with disabled values, no row of the copies can.
  */
 function isDisabled(offset: number, { isTurning, min, max }: Bounds) {
@@ -465,20 +585,28 @@ function isDisabled(offset: number, { isTurning, min, max }: Bounds) {
 }
 
 /**
- * The rows of `values`, with `copies` of them above and below for a looping column. A clickable
- * row knows its value as an offset from the first value of the middle copy.
+ * The rows of `labels`, with `copies` of them above and below for a looping column. A clickable
+ * row has the offset of its value from the first value of the middle copy in `data-picker-offset`,
+ * or for an empty entry its copy in `data-picker-empty`.
  */
-function renderValues(values: string[], copies: number, bounds: Bounds, isClickable: boolean) {
+function renderRows(labels: string[], copies: number, bounds: Bounds, isClickable: boolean) {
+    const { emptyRow } = bounds;
+    const valueCount = emptyRow === undefined ? labels.length : labels.length - 1;
     const rows: VNode[] = [];
     for (let copy = -copies; copy <= copies; copy++) {
-        for (const [ index, label ] of values.entries()) {
-            const offset = copy * values.length + index;
+        for (const [ index, label ] of labels.entries()) {
+            const offset = copy * labels.length + index;
+            const value = getValueAt(index, emptyRow);
+            const isEmpty = value === undefined;
             rows.push(
                 <span
                     key={offset}
                     className={clsx("picker-column-value",
                         isDisabled(offset, bounds) && "picker-column-value-disabled")}
-                    data-picker-offset={isClickable ? offset : undefined}
+                    data-picker-offset={isClickable && !isEmpty
+                        ? copy * valueCount + value
+                        : undefined}
+                    data-picker-empty={isClickable && isEmpty ? copy : undefined}
                 >
                     {label}
                 </span>
@@ -493,7 +621,7 @@ function getSideCopies(count: number, isLooping: boolean) {
     return isLooping ? Math.ceil((SIDE_VALUES + 1) / count) : 0;
 }
 
-/** The `transform` of a track that puts the value at `position` in the center of the viewport. */
+/** The `transform` of a track that puts the row at `position` in the center of the viewport. */
 function getTrackTransform(position: number, count: number, copies: number) {
     const rows = (2 * copies + 1) * count;
     const topRow = copies * count + position - SIDE_VALUES;
@@ -508,6 +636,14 @@ function advance(motion: Motion, elapsed: number, bounds: Bounds) {
         : stepToTarget(motion, elapsed);
     if (bounds.isLooping) wrapMotion(motion, bounds.count);
     return isAtRest && !motion.hold;
+}
+
+/**
+ * Whether a held arrow or a glide moves the values faster than {@link FAST_SPEED}. A move to a
+ * value on the spring, such as after a click, does not count.
+ */
+function isMovingFast({ hold, glide, velocity }: Motion) {
+    return (hold !== undefined || glide !== undefined) && Math.abs(velocity) > FAST_SPEED;
 }
 
 /** Moves the target of a held arrow on, once the arrow is held longer than {@link HOLD_DELAY}. */
@@ -587,35 +723,39 @@ function settleAtOnce(motion: Motion, bounds: Bounds) {
 /** Moves `motion` by whole turns of a looping column, so that `position` is from 0 to `count`. */
 function wrapMotion(motion: Motion, count: number) {
     const shift = Math.floor(motion.position / count) * count;
-    if (!shift) return;
-    motion.position -= shift;
-    if (motion.target !== undefined) motion.target -= shift;
-    if (motion.glide) motion.glide.target -= shift;
+    if (shift) shiftMotion(motion, -shift);
+}
+
+/** Moves `motion` and where it heads to by `shift` rows. */
+function shiftMotion(motion: Motion, shift: number) {
+    motion.position += shift;
+    if (motion.target !== undefined) motion.target += shift;
+    if (motion.glide) motion.glide.target += shift;
 }
 
 /**
- * The value that `key` moves to from `from`, which can be past either end of a column that turns,
+ * The row that `key` moves to from `from`, which can be past either end of a column that turns,
  * or `undefined` for other keys.
  */
-function getKeyTarget(key: string, from: number, { count, isTurning, min, max }: Bounds) {
+function getKeyTarget(key: string, from: number, { count, isTurning, min, max, start }: Bounds) {
     switch (key) {
         case "ArrowUp": return from - 1;
         case "ArrowDown": return from + 1;
         case "PageUp": return from - PAGE_STEP;
         case "PageDown": return from + PAGE_STEP;
-        case "Home": return isTurning ? getNearestTurn(0, from, count) : min;
-        case "End": return isTurning ? getNearestTurn(count - 1, from, count) : max;
+        case "Home": return isTurning ? getNearestTurn(start, from, count) : min;
+        case "End": return isTurning ? getNearestTurn(start - 1, from, count) : max;
         default: return undefined;
     }
 }
 
-/** The turn of `value` nearest to `from`, in a looping column of `count` values. */
-function getNearestTurn(value: number, from: number, count: number) {
-    return value + count * Math.round((from - value) / count);
+/** The turn of `row` nearest to `from`, in a looping column of `count` rows. */
+function getNearestTurn(row: number, from: number, count: number) {
+    return row + count * Math.round((from - row) / count);
 }
 
-/** The index of the value at `target`, which can be past either end of a looping column. */
-function toValue(target: number, count: number, isLooping: boolean) {
+/** The row at `target`, which can be past either end of a looping column. */
+function toRow(target: number, count: number, isLooping: boolean) {
     const index = Math.round(target);
     return isLooping ? wrap(index, count) : clamp(index, 0, count - 1);
 }

@@ -5,8 +5,7 @@
  * or the app, so the whole module is unit-testable.
  */
 
-/** What marks a note as a GPX track: the mime its file carries. */
-export const GPX_MIME = "application/gpx+xml";
+export { GPX_MIME } from "@triliumnext/commons/src/lib/notes.js";
 
 export interface GpxElevationSample {
     /** Metres travelled from the start of the track to this point. */

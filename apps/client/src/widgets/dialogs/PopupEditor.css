@@ -12,8 +12,11 @@ body.popup-editor-stacked .ck-clipboard-drop-target-line { z-index: 1101; }
 
 body.popup-editor-open .ck.ck-dialog-overlay.ck-dialog-behind-popup-editor { z-index: 997; }
 
-body.desktop .modal.popup-editor-dialog .modal-dialog {
+:is(body.desktop, body.mobile.tablet) .modal.popup-editor-dialog .modal-dialog {
     max-width: 75vw;
+}
+
+body.desktop .modal.popup-editor-dialog .modal-dialog {
     border-bottom-left-radius: var(--bs-modal-border-radius);
     border-bottom-right-radius: var(--bs-modal-border-radius);
 }
@@ -28,8 +31,8 @@ body.mobile .modal.popup-editor-dialog .modal-dialog {
     height: 100%;
 }
 
-/* Bootstrap caps every `.modal-dialog` at 500px from 576px up; the quick editor is a sheet, so it
-   takes the whole width on phones and leaves the tablet rule (80%) to apply on a tablet. */
+/* Bootstrap caps every `.modal-dialog` at 500px from 576px up; on a phone the quick editor is a
+   sheet, which takes the whole width. */
 @media (max-width: 743px), (max-device-width: 599px), (max-device-height: 599px) {
     body.mobile .modal.popup-editor-dialog .modal-dialog {
         max-width: none;

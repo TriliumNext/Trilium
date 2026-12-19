@@ -37,14 +37,15 @@ To change a reminder, press its <span class="tn-icon bx bx-edit"></span> button,
 
 The form of a reminder has these fields:
 
-*   _Date_: the start date and, for an event that lasts until another day, the end date.
-*   _Time_: the start time and the end time. Without a start time, the reminder lasts whole days and has no end time.
+*   _Start_: the date and the time when the reminder starts. Without a time, the reminder lasts whole days.
 *   _Repeats_: how the reminder repeats, with the same fields as for a calendar event. A new reminder supports only the rules that these fields can set.
-*   _Notify_ and _Notify at the end_: when the notification about the start comes, and when the one about the end comes. Each can be _Off_. The notification about the end needs an end date or an end time, and is _Off_ for a new reminder.
-*   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+*   _Notify_: when the notification about the start comes. It can be _Off_.
+*   _End_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
+*   _Notify_, under _End_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
 *   The description, which becomes the text of the notification. The description is optional.
+*   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
 
-_OK_ saves the reminder, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
+_Create_ saves a new reminder, _Save_ saves the changes to an existing one, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
 
 The dialog also edits the reminder of a calendar event, through the labels of the event. For such a reminder, changing the date or the time also moves the event to the new date. _Delete_ removes the reminder labels of the event, and adds `#reminder=off` when the reminder comes from the calendar.
 

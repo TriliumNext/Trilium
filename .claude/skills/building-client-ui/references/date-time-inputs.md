@@ -33,7 +33,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | Prop | Type | Notes |
 |---|---|---|
 | `hasTime` | `boolean` | off by default. The text can have a time, the picker shows the time columns, and its picks wait for _Done_. Without it, a value with a time shows its date alone, and an edit commits the date alone. |
-| `isTimeRequired` | `boolean` | with `hasTime`, on by default: a date without a time fails. Off: the time is optional, and the picker shows _Add time_ or, with a time, the columns and _Remove time_. |
+| `isTimeRequired` | `boolean` | with `hasTime`, on by default: a date without a time fails. Off: the time is optional, and the picker's hours and minutes show "--" without one, as in `DatePicker`. |
 | `minDate` / `maxDate` | `string` | either form of `value`. The calendar disables what is outside, and a commit outside fails. A limit without a time takes in its whole day; a limit with a time applies only to a value with a time. Without them, 1000-01-01 to 9999-12-31. |
 | `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | the end of a range that the field holds. In a range mode, the field and its calendar accept nothing past the other end, and the draft of the field stands in for its end of `startDate` and `endDate`. |
 | `startDate` / `endDate` | `string` | `YYYY-MM-DD`. The calendar marks the range in every mode. The `single` mode limits nothing by it, for a field whose new value moves the whole range, such as the start of a calendar event. |
@@ -82,9 +82,10 @@ In the text field (desktop):
 Picks:
 
 - `DateInput` without `hasTime`: a click on a day, a preset (_Today_, _Tomorrow_, _Next week_) or _Clear_ commits and closes.
-- `DateInput` with `hasTime`, and `TimeInput`: picks fill the field and wait. _Done_ commits and closes. Before that, it gives a date without its required time the first time that the limits allow, and an empty `TimeInput` the time that the columns show. _Cancel_ takes the picks back. In `TimeInput`, _Clear_ commits and closes.
+- `DateInput` with `hasTime`, and `TimeInput`: picks fill the field and wait. _Done_ commits and closes. Before that, it gives a date without its required time the first time that the limits allow, and an empty required `TimeInput` the time that the columns show. _Cancel_ takes the picks back. In `TimeInput`, _Clear_ commits and closes.
+- An optional time (`DateInput` with `isTimeRequired={false}`, `TimeInput` without `isRequired`): the columns show "--" for no time, and fill the field once the hour and the minute have a value. "--" in either column, or the X after the columns, takes the time out of the field; _Done_ then commits the field without it.
 
-In the mobile layout (`isMobile()`), the field is a button that shows the text, or "Choose a date" / "Choose a time". It opens the picker as a bottom sheet on a phone and as a dropdown over a dimmed page on a tablet. A tap on the dimmed page takes the picks back, where a press outside on desktop commits. There is no typing, no `inputRef` and no custom validity.
+In the mobile layout (`isMobile()`), the field is a button that shows the text, or "Choose a date" / "Choose a time". It opens the picker as a bottom sheet on a phone and as a dropdown over a dimmed page on a tablet. A tap on the dimmed page takes the picks back, where a press outside on desktop commits. There is no typing, no `inputRef` and no custom validity. In an `OptionCardSection` on a narrow card, the button stays beside the label and reads as the value of a combo: muted, at the trailing edge, with a chevron (`.picker-input-mobile` in `SMALL_CONTROLS` of `Card.tsx`, and its rules in `Card.css`). On desktop, the text field takes the line under the label there.
 
 In the bottom sheet, which the mobile layout opens while the screen is as narrow as `NARROW_LAYOUT`, `DateInput` with `hasTime` gives `DatePicker` `isTimeSeparate`: the calendar and the time columns are separate parts, switched by a segmented button at the top, and a pick of a day moves on to the time when it is required. Wider screens, and the desktop layout at any width, keep the time beside the days. The field follows the screen while the sheet is open.
 
@@ -139,10 +140,10 @@ An editor that ends its edit when the focus leaves it, such as the overlay of th
 | `onDone` / `onCancel` | `() => void` | add _Done_ and _Cancel_. |
 | `enableScrollWheel` | `boolean` | the wheel moves the month and the time columns. Turn it on in a popup or a menu. |
 | `hasTime` | `boolean` | adds the time columns beside the days. |
-| `time` | `string \| undefined` | `HH:mm`. Without it, the columns show the first time that the limits allow on the day. |
-| `onTimeChange` | `(time: string \| undefined) => void` | a column moved, or `undefined` from _Remove time_. |
-| `isTimeRequired` | `boolean` | with `hasTime`, on by default: the columns always show. Off: _Add time_ and _Remove time_. |
-| `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a time. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
+| `time` | `string \| undefined` | `HH:mm`. Without it, the columns show the first time that the limits allow on the day, or "--" with `isTimeRequired` off. |
+| `onTimeChange` | `(time: string \| undefined) => void` | a column moved, or `undefined` once the time is cleared. |
+| `isTimeRequired` | `boolean` | with `hasTime`, on by default. Off: the hours and the minutes have a "--" entry for no time, right before their first value within the limits (on a 12-hour clock, between 12 and 1 while both can be picked); a time is reported once both have a value, `undefined` when either goes back to "--", and an X after the last column clears the time. |
+| `isTimeSeparate` | `boolean` | with `hasTime`, shows the calendar and the time columns one at a time, switched by a segmented button above them that reads the date and the time (or _Date_ and _Time_ without them). Both parts keep the height of the taller one and slide sideways on a switch. The time part always has the columns, a preview without a required time and "--" without an optional one. A pick of a day or a preset moves on to the time when it is required, and the focus goes with it. |
 | `minDate` / `maxDate` | `string` | either form of a `DateInput` value. Days, months, years, presets and, on the limit's day, times outside are disabled. |
 | `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | what a click picks. In a range mode, `value` and the time columns are the end that the mode picks. |
 | `startDate` / `endDate` | `string` | the ends of the range, `YYYY-MM-DD`. Every mode marks the range; only a range mode limits a click by it. |
@@ -152,15 +153,20 @@ The presets read the `firstDayOfWeek` option for _Next week_. When no day is wit
 
 In a bottom sheet (`.mobile-bottom-menu`: the mobile form of `DateInput` on a phone, or a context menu on a phone), the picker fills the width of the sheet, with larger days.
 
+In a menu row (`FormListCustomItem`), a click on a day or a preset closes the menu. With `hasTime`, a pick waits for _Done_: the picker keeps every click but those of _Done_ and _Cancel_ from the menu. Tab moves between the days, the time columns and the buttons. The date & time entry of the attribute menu (`DateTimeMenuPicker` in `collections/attribute_menu.ts`) holds the picks in state and writes them on _Done_; its submenu carries `tn-picker-submenu`, which lifts the 300px cap of a desktop submenu so the time stays beside the days.
+
 ## `TimePicker` props
 
 | Prop | Type | Notes |
 |---|---|---|
-| `time` | `string \| undefined` | required. `HH:mm`. Without it, the columns show `minTime`, or else midnight. |
-| `onTimeChange` | `(time: string) => void` | required. A column moved, within the limits. |
+| `time` | `string \| undefined` | required. `HH:mm`. Without it, the columns show `minTime`, or else midnight, and with `isTimeRequired` off "--". |
+| `onTimeChange` | `(time: string \| undefined) => void` | required. A column moved, within the limits, or `undefined` once the time is cleared. |
+| `isTimeRequired` | `boolean` | on by default. Off: "--" entries and an X, as in `DatePicker`. `TimeInput` turns it off unless `isRequired`. |
 | `onClear` / `onCancel` / `onDone` | `() => void` | add _Clear_, _Cancel_ and _Done_. |
 | `minTime` / `maxTime` | `string` | `HH:mm`. The times outside are disabled. |
 | `enableScrollWheel` | `boolean` | a notch of the wheel moves a column. Turn it on in a popup. |
+
+In a menu row, a move of a column leaves the menu open, and a button closes it. The time entry of the attribute menu (`TimeMenuPicker` in `collections/attribute_menu.ts`) holds the picked time in state and writes it on _Done_.
 
 ## A new kind of field
 

@@ -8,7 +8,7 @@
  * child of `.modal-content`. Both forms are listed where it matters.
  */
 
-body.desktop .modal.options-dialog > .modal-dialog {
+:is(body.desktop, body.mobile.tablet) .modal.options-dialog > .modal-dialog {
     max-width: min(1300px, 75vw);
 }
 

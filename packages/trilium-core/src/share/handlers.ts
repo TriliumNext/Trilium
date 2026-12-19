@@ -36,6 +36,11 @@ export interface ShareRequest {
     query: Record<string, string | string[] | undefined>;
     /** Returns the named request header, or `undefined` when the caller did not send it. */
     getHeader(name: string): string | undefined;
+    /**
+     * Called at most once per request when it sends HTTP Basic credentials that a note refuses and
+     * that match no `#shareCredentials` label, so the transport can limit password guessing.
+     */
+    onCredentialGuess?: () => void;
 }
 
 /** What a handler answers with, for the caller's transport to write out. */
@@ -661,17 +666,43 @@ function hasCredentialAccess(note: SNote, req: ShareRequest) {
         return false;
     }
 
-    let authString: string;
+    let given: Uint8Array | null;
 
     try {
-        authString = decodeUtf8(decodeBase64(header.substring("Basic ".length)));
+        given = encodeUtf8(decodeUtf8(decodeBase64(header.substring("Basic ".length))));
     } catch {
-        return false;
+        given = null;
     }
 
-    const given = encodeUtf8(authString);
+    if (given && matchesAny(given, credentials)) {
+        return true;
+    }
 
-    return credentials.some((credentialLabel) => getCrypto().constantTimeCompare(given, encodeUtf8(credentialLabel.value)));
+    reportGuess(req, given);
+    return false;
+}
+
+/** Requests whose refused credentials were already checked against every `#shareCredentials` label. */
+const checkedGuesses = new WeakSet<ShareRequest>();
+
+/**
+ * Calls `req.onCredentialGuess()` unless the credentials match some `#shareCredentials` label,
+ * which a visitor of another share sends without guessing. Only the first refusal of a request is
+ * checked, since a filtered list refuses the same credentials once per note.
+ */
+function reportGuess(req: ShareRequest, given: Uint8Array | null) {
+    if (!req.onCredentialGuess || checkedGuesses.has(req)) {
+        return;
+    }
+    checkedGuesses.add(req);
+
+    if (!given || !matchesAny(given, becca.findAttributes("label", "shareCredentials"))) {
+        req.onCredentialGuess();
+    }
+}
+
+function matchesAny(given: Uint8Array, credentials: { value: string }[]) {
+    return credentials.some((credential) => getCrypto().constantTimeCompare(given, encodeUtf8(credential.value)));
 }
 
 function requestCredentials(): ShareReply {

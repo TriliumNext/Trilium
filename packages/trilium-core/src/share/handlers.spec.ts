@@ -180,6 +180,44 @@ describe("share handlers", () => {
         expect(JSON.parse(String(right.body)).noteId).toBe("lockedNote");
     });
 
+    it("reports a guess once per request, for credentials no shared note accepts", () => {
+        becca.reset();
+        buildNote({
+            id: "root",
+            title: "root",
+            children: [
+                { "id": "lockedNote", "title": "Locked", "#shareCredentials": "root:hunter2" },
+                { "id": "otherShare", "title": "Other", "#shareCredentials": "guest:welcome" }
+            ]
+        });
+        const embed = (noteId: string) => `<section class="include-note" data-note-id="${noteId}">&nbsp;</section>`;
+        buildShareTree([
+            { id: "openNote", content: "<p>open</p>" },
+            { id: "embeddingNote", content: embed("lockedNote") + embed("lockedSibling") },
+            { "id": "lockedNote", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" },
+            { "id": "lockedSibling", "content": "<p>classified</p>", "#shareCredentials": "root:hunter2" }
+        ]);
+        const guesses = (shareId: string, authorization?: string) => {
+            const onCredentialGuess = vi.fn();
+            const { status } = request("/share/:shareId", {
+                params: { shareId },
+                headers: authorization === undefined ? {} : { authorization },
+                onCredentialGuess
+            });
+            return [ status, onCredentialGuess.mock.calls.length ];
+        };
+        const basic = (credentials: string) => `Basic ${encodeBase64(credentials)}`;
+
+        expect(guesses("lockedNote")).toEqual([ 401, 0 ]);
+        expect(guesses("lockedNote", basic("root:nope"))).toEqual([ 401, 1 ]);
+        expect(guesses("lockedNote", "Basic %%%")).toEqual([ 401, 1 ]);
+        // The page answers 200 and leaves out both embedded notes the credentials cannot read.
+        expect(guesses("embeddingNote", basic("root:nope"))).toEqual([ 200, 1 ]);
+        expect(guesses("lockedNote", basic("guest:welcome"))).toEqual([ 401, 0 ]);
+        expect(guesses("lockedNote", basic("root:hunter2"))).toEqual([ 200, 0 ]);
+        expect(guesses("openNote", basic("root:nope"))).toEqual([ 200, 0 ]);
+    });
+
     it("asks for credentials a note inherits from notes outside the share (GHSA-xh3r-3xw2-w23p)", () => {
         becca.reset();
         buildNote({

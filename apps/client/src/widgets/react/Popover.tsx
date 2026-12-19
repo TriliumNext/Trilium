@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { FLOATING_LAYER_SELECTOR, isWithinFloatingLayer } from "./floating_layers";
 import { useBodyClass } from "./hooks/dom";
 import { suspendModalFocusTraps } from "./modal_focustrap";
-import { placeFloating } from "./Popup";
+import { ARROW_DEPTH, ARROW_PADDING, placeFloating } from "./Popup";
 
 export interface PopoverProps {
     /**
@@ -94,14 +94,16 @@ export default function Popover({ getAnchorRect, placement, updateKey, className
         const options = {
             placement: placement ?? "right-start",
             // The arrow's depth, plus a small gap past its tip.
-            offset: 10,
+            offset: ARROW_DEPTH + 4,
             // Keeps the card in the viewport on both axes. With no room on either side of the
             // anchor, as for a calendar chip as wide as the grid, the card is shifted over the
             // anchor instead of off the screen.
             shiftAcross: true,
             // Keeps the arrow off the card's rounded corners. Near a corner of the anchor, the arrow
             // stops at the padding instead of pointing at it squarely.
-            arrow: arrowRef.current ? { element: arrowRef.current, padding: 10 } : undefined
+            arrow: arrowRef.current
+                ? { element: arrowRef.current, padding: ARROW_PADDING }
+                : undefined
         };
         let released = false;
         const release = () => {
@@ -171,9 +173,9 @@ export default function Popover({ getAnchorRect, placement, updateKey, className
 
             <div ref={elRef} className={clsx("tn-popover", maximized && "maximized", overModal && "over-modal", className)}>
                 {/* Points at the anchor from the side the card is on (see the placements in
-                    Popover.css). First in the card, so its static position is the card's corner,
+                    Popup.css). First in the card, so its static position is the card's corner,
                     which `placeFloating()` measures the arrow's offset from. */}
-                <div ref={arrowRef} className="tn-popover-arrow" />
+                <div ref={arrowRef} className="tn-floating-arrow" />
                 {children}
             </div>
         </>,

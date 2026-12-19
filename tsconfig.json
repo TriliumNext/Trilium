@@ -64,9 +64,6 @@
       "path": "./scripts"
     },
     {
-      "path": "./apps/script-deployer"
-    },
-    {
       "path": "./apps/showcase"
     }
   ]

@@ -93,6 +93,7 @@ export default function TimeInput(props: TimeInputProps) {
                         field.rememberPicks();
                         field.pickTime(time);
                     }}
+                    isTimeRequired={!!props.isRequired}
                     onClear={props.isRequired ? undefined : () => {
                         field.clear();
                         dropdown.finish();
@@ -157,14 +158,19 @@ const TIME_FIELD: FieldKind<TimeInputProps, string | undefined, TimePicks> = {
 /** The picks of a time field: a time, and the time that _Done_ confirms. */
 function createTimePicks(editor: FieldEditor<TimeInputProps, string | undefined>) {
     return {
-        /** Sets the time, as a column does. */
-        pickTime(time: string) {
-            if (!editor.isLocked() && isTimeValue(time)) editor.setPick(time);
+        /** Sets the time, or empties the field with `undefined`, as the columns do. */
+        pickTime(time: string | undefined) {
+            if (!editor.isLocked() && (time === undefined || isTimeValue(time))) {
+                editor.setPick(time);
+            }
         },
-        /** Gives an empty field the time that the columns show: the first that the limits allow. */
+        /**
+         * Gives an empty required field the time that the columns show: the first that the limits
+         * allow. The columns of an optional field show no time for it.
+         */
         confirmTime() {
-            if (editor.isLocked() || editor.getText().trim()) return;
-            const { minTime, maxTime } = editor.getProps();
+            const { isRequired, minTime, maxTime } = editor.getProps();
+            if (editor.isLocked() || !isRequired || editor.getText().trim()) return;
             editor.setPick(formatTime(getTimeValueLimits(minTime, maxTime).min));
         }
     };

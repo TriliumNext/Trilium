@@ -4,13 +4,12 @@ import "./DatePicker.css";
 import type { Dayjs } from "@triliumnext/commons";
 import { getWeekStartDate } from "@triliumnext/commons/src/lib/week_utils.js";
 import clsx from "clsx";
+import type { TargetedMouseEvent } from "preact";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import { dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
-import {
-    formatTime, getTimeLimitsOfDay, isDateValue, isTimeValue, limitTime
-} from "../../utils/date_text";
+import { isDateValue, isTimeValue, limitTime } from "../../utils/date_text";
 import { formatDateText, formatTimeText } from "../../utils/formatters";
 import Calendar, {
     type CalendarMode, type CalendarPart, type CalendarView, findDay, focusShownView,
@@ -20,7 +19,7 @@ import { focusTimeColumns } from "../launch_bar/CalendarTime";
 import { type DateLimits, hasNoDay, isOutsideLimits } from "../launch_bar/CalendarViews";
 import { useTriliumOptionInt } from "./hooks/options";
 import { isRightToLeft } from "./menu_context";
-import PickerButtons, { focusPickerButtons, type PickerButton } from "./PickerButtons";
+import PickerButtons, { type PickerButton } from "./PickerButtons";
 import SegmentedChoice, { type SegmentedChoiceOption } from "./SegmentedChoice";
 
 export interface DatePickerProps {
@@ -41,14 +40,15 @@ export interface DatePickerProps {
     /**
      * The time shown, as `HH:mm`, or `undefined` for none. Without it, the columns show the first
      * time that the limits allow on the day until a column moves, and a click on a day moves that
-     * time without a report.
+     * time without a report. With `isTimeRequired` off, they show "--".
      */
     time?: string;
-    /** Receives the time picked, or `undefined` when the time is removed. */
+    /** Receives the time picked, or `undefined` when the time is cleared. */
     onTimeChange?(time: string | undefined): void;
     /**
-     * With `hasTime`, whether the columns always show. On by default. When off, the buttons have
-     * Add time, or with a time the columns and Remove time.
+     * With `hasTime`, whether every value has a time. On by default. Off: the hours and the
+     * minutes have a "--" entry for no time, the time is picked once both have a value, and a
+     * button after the columns clears it.
      */
     isTimeRequired?: boolean;
     /**
@@ -96,12 +96,13 @@ const DATE_FORMAT = "YYYY-MM-DD";
  *
  * From the keyboard, Left and Right move across the buttons and Up enters the grid. In the grid,
  * the arrows move by day and week, Page Up and Page Down by month, Home and End to the ends of
- * the week, Enter or Space picks the day, Backspace goes up to the months, and Down from the last
- * row returns to the buttons. The focus starts on the picked day, or else on the first day. The
- * arrows keep the month shown while the focus stays in its six weeks, and do not move onto a
- * disabled day. Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
+ * the week, Enter or Space picks the day, and Backspace goes up to the months. The focus starts on
+ * the picked day, or else on the first day. The arrows keep the month shown while the focus stays
+ * in its six weeks, show the month of a day past them, and do not move onto a disabled day.
+ * Inside a `Menu`, the grid keeps Up and Down and the buttons keep Up through
  * `data-menu-keys`, and a click on a button or a day closes the menu, as a click on a custom
- * row's control does. A swipe sideways on a touch screen, and a turn of the wheel with
+ * row's control does. With `hasTime`, a pick waits for _Done_, so only _Done_ and _Cancel_ close
+ * the menu. A swipe sideways on a touch screen, and a turn of the wheel with
  * `enableScrollWheel`, move to the month before or after.
  */
 export default function DatePicker(props: DatePickerProps) {
@@ -122,8 +123,6 @@ export default function DatePicker(props: DatePickerProps) {
     const limits = getDateLimits(valueLimits);
     const pickedTime = getPickedTime(props);
     const isTimeSeparate = !!hasTime && !!props.isTimeSeparate;
-    const isTimeShown = !!hasTime
-        && (isTimeRequired || pickedTime !== undefined || isTimeSeparate);
     /** The part shown when the calendar and the time columns are apart. */
     const [ part, setPart ] = useState<CalendarPart>("date");
 
@@ -184,14 +183,6 @@ export default function DatePicker(props: DatePickerProps) {
         if (onClear) {
             rowButtons.push({ key: "clear", text: t("date_picker.clear"), onClick: onClear });
         }
-        if (hasTime && !isTimeRequired) {
-            rowButtons.push(pickedTime === undefined
-                ? { key: "add-time", text: t("calendar.dates.add_time"), onClick: addTime }
-                : {
-                    key: "remove-time", text: t("calendar.dates.remove_time"),
-                    onClick: () => onTimeChange?.(undefined)
-                });
-        }
         if (onCancel) {
             rowButtons.push({ key: "cancel", text: t("common.cancel"), onClick: onCancel });
         }
@@ -218,7 +209,7 @@ export default function DatePicker(props: DatePickerProps) {
         const day = date.format(DATE_FORMAT);
         onChange(day);
         moveOnToTime();
-        if (!isTimeShown || pickedTime === undefined) return;
+        if (!hasTime || pickedTime === undefined) return;
         const limited = limitTime(day, pickedTime, valueLimits);
         if (limited !== pickedTime) onTimeChange?.(limited);
     }
@@ -232,14 +223,6 @@ export default function DatePicker(props: DatePickerProps) {
     function focusPart() {
         if (isTimeSeparate && part === "time") focusTimeColumns(rootRef.current);
         else focusShownView(rootRef.current);
-    }
-
-    /** Adds the first time that the limits allow on the day, midnight without limits. */
-    function addTime() {
-        const first = activeDate
-            ? getTimeLimitsOfDay(activeDate.format(DATE_FORMAT), valueLimits)?.min
-            : undefined;
-        onTimeChange?.(formatTime(first ?? 0));
     }
 
     function onKeyDown(e: KeyboardEvent) {
@@ -294,15 +277,11 @@ export default function DatePicker(props: DatePickerProps) {
     function onGridKeyDown(e: KeyboardEvent) {
         const rtl = isRightToLeft();
         const weekStart = getWeekStartDate(focusDate, isoWeekday(firstDayOfWeek));
-        const dayBelow = focusDate.add(7, "day");
         switch (e.key) {
             case "ArrowLeft": focusDay(focusDate.add(rtl ? 1 : -1, "day")); break;
             case "ArrowRight": focusDay(focusDate.add(rtl ? -1 : 1, "day")); break;
             case "ArrowUp": focusDay(focusDate.subtract(7, "day")); break;
-            case "ArrowDown":
-                if (isInGrid(dayBelow, month, isoWeekday(firstDayOfWeek))) focusDay(dayBelow);
-                else focusPickerButtons(rootRef.current);
-                break;
+            case "ArrowDown": focusDay(focusDate.add(7, "day")); break;
             case "PageUp":
             case "PageDown":
                 if (showMonth(month.add(e.key === "PageUp" ? -1 : 1, "month"))) {
@@ -326,8 +305,9 @@ export default function DatePicker(props: DatePickerProps) {
         <div
             ref={rootRef}
             className={clsx("calendar-dropdown-widget date-picker",
-                isTimeShown && !isTimeSeparate && "calendar-has-time")}
+                hasTime && !isTimeSeparate && "calendar-has-time")}
             onFocus={onFocus}
+            onClick={hasTime ? keepPickInside : undefined}
         >
             {isTimeSeparate && (
                 <SegmentedChoice<CalendarPart>
@@ -358,7 +338,8 @@ export default function DatePicker(props: DatePickerProps) {
                 endDate={endDate}
                 startTime={props.startTime}
                 endTime={props.endTime}
-                hasTime={isTimeShown}
+                hasTime={hasTime}
+                isTimeRequired={isTimeRequired}
                 shownPart={isTimeSeparate ? part : undefined}
                 time={time}
                 onTimeChanged={onTimeChange}
@@ -374,6 +355,19 @@ export default function DatePicker(props: DatePickerProps) {
             </PickerButtons>
         </div>
     );
+}
+
+/** The buttons that end a pick with the time. */
+const CLOSING_BUTTONS = new Set([ "done", "cancel" ]);
+
+/**
+ * Stops a click from reaching a menu around the picker, which closes on it, unless the click is on
+ * _Done_ or _Cancel_.
+ */
+function keepPickInside(e: TargetedMouseEvent<HTMLDivElement>) {
+    const target = e.target instanceof Element ? e.target : null;
+    const key = target?.closest<HTMLElement>("[data-picker-button]")?.dataset.pickerButton;
+    if (!key || !CLOSING_BUTTONS.has(key)) e.stopPropagation();
 }
 
 /** The time of the end that the mode picks, or the time of the `single` mode. */

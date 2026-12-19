@@ -13,7 +13,7 @@ import { isMobile } from "../../services/utils";
 import { DropdownPanel, type DropdownCloseReason, type DropdownHandle } from "./Dropdown";
 import FormTextBox from "./FormTextBox";
 import { useUniqueName } from "./hooks/dom";
-import { isInsideOrOwned } from "./open_popups";
+import { getTabStops, isInsideOrOwned } from "./open_popups";
 
 /** The props that the host of a picker input sets, whatever the kind of the input. */
 export interface PickerFieldProps {
@@ -154,6 +154,11 @@ export interface PickerInputProps {
     children?: ComponentChildren;
 }
 
+/** The gap, in pixels, between the field and the tip of the dropdown's arrow. */
+const ARROW_GAP = 3;
+/** The width of the field's focus outline: `.input-group:focus-within` in theme-next/forms.css. */
+const FOCUS_OUTLINE_WIDTH = 3;
+
 /**
  * A text field with a button that opens a picker in a dropdown: the view of `DateInput` and
  * `TimeInput`. It renders the state of `usePickerField()` and `usePickerDropdown()`. On mobile, a
@@ -224,6 +229,9 @@ export default function PickerInput({
                     id={id}
                     dropdownRef={dropdown.ref}
                     mobileBottomSheet
+                    placement="bottom"
+                    hasArrow
+                    offset={ARROW_GAP}
                     hasPopup="dialog"
                     autoClose="outside"
                     ready={dropdown.isLoaded}
@@ -294,7 +302,9 @@ export default function PickerInput({
                             dropdownRef={dropdown.ref}
                             anchorRef={frameRef}
                             hasPopup="dialog"
-                            placement="bottom-start"
+                            placement="bottom"
+                            hasArrow
+                            offset={FOCUS_OUTLINE_WIDTH + ARROW_GAP}
                             autoClose="outside"
                             ready={dropdown.isLoaded}
                             icon={icon}
@@ -709,12 +719,4 @@ function getButtonAttributes(inputProps: PickerFieldProps["inputProps"]) {
         placeholder: _placeholder, ...attributes
     } = inputProps ?? {};
     return attributes as ButtonHTMLAttributes<HTMLButtonElement>;
-}
-
-/** The elements of `root` that Tab stops on, in order. */
-function getTabStops(root: HTMLElement) {
-    const candidates = root.querySelectorAll<HTMLElement>(
-        "a[href], button, input, select, textarea, [tabindex]");
-    return [ ...candidates ].filter((element) => element.tabIndex >= 0
-        && !element.matches(":disabled") && !element.closest("[inert]"));
 }

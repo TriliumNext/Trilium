@@ -122,6 +122,8 @@ export interface CardSectionProps {
     filterRole?: FilterRole;
     /** Hands back the element the section is drawn as, for a caller that reads what it holds. */
     elementRef?: (element: HTMLElement | null) => void;
+    /** The tooltip of the whole section, such as why its control is disabled. */
+    title?: string;
 }
 
 interface CardSectionContextType {
@@ -146,6 +148,7 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
             ? <a className={clsx(className, "tn-card-section-link", "no-tooltip-preview")}
                  ref={props.elementRef}
                  style={style}
+                 title={props.title}
                  href={props.href}
                  data-no-contained-navigation={props.noContainedNavigation ? "" : undefined}
                  onClick={props.onAction}>
@@ -155,6 +158,7 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
             : <section className={className}
                        ref={props.elementRef}
                        style={style}
+                       title={props.title}
                        onClick={props.onAction}>
                 {props.children}
             </section>}
@@ -266,9 +270,10 @@ export function OptionCardSection(props: OptionCardSectionProps) {
  * A switch moved below its label would cost a whole row and break the line the labels are read
  * down. A bare figure is small enough to stay; one carrying a unit beside it is not. A chevron is
  * no control at all but the mark of a row that leads somewhere, and keeps its place at every width.
+ * On mobile, a date or time field is a button that opens its picker, styled as a combo.
  */
 const SMALL_CONTROLS = ".switch-widget, .icon-action, .tn-card-option-actions, select, .dropdown,"
-    + " .tn-card-section-chevron, input[type=\"number\"]";
+    + " .tn-card-section-chevron, input[type=\"number\"], .picker-input-mobile";
 
 function holdsSmallControl(element: HTMLElement) {
     for (const child of element.children) {

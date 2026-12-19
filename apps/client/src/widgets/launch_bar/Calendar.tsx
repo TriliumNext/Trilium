@@ -154,7 +154,7 @@ export interface CalendarArgs {
     /**
      * The time picked in the columns in the `single` mode, as `HH:mm`. Without it, the columns
      * show the first time that the limits allow on the active day until a column moves, and a
-     * click on a day moves that time without a report.
+     * click on a day moves that time without a report. With `isTimeRequired` off, they show "--".
      */
     time?: string;
     /** The time of the start of the range, which the `rangeStart` mode picks, as `HH:mm`. */
@@ -162,11 +162,17 @@ export interface CalendarArgs {
     /** The time of the end of the range, which the `rangeEnd` mode picks, as `HH:mm`. */
     endTime?: string;
     /**
-     * Receives the time that a column moved to, as `HH:mm`. The columns do not pick a time
-     * outside the limits, and a click on the day of a limit or of the other end of a range moves
-     * the time picked into them.
+     * Receives the time that a column moved to, as `HH:mm`, or `undefined` when the time is
+     * cleared. The columns do not pick a time outside the limits, and a click on the day of a
+     * limit or of the other end of a range moves the time picked into them.
      */
-    onTimeChanged?(time: string): void;
+    onTimeChanged?(time: string | undefined): void;
+    /**
+     * With `hasTime`, whether the columns always show a time. On by default. Off: the hours and
+     * the minutes have a "--" entry for no time, which a missing time shows, the time is picked
+     * once both have a value, and a button after the columns clears it.
+     */
+    isTimeRequired?: boolean;
     /**
      * Whether the hours run from 00 to 23, without AM and PM. By default, the clock of the
      * formatting locale.
@@ -236,6 +242,10 @@ export default function Calendar(args: CalendarArgs) {
         if (part === "date") findTabStop(viewRefs[view].current)?.focus();
         else focusTimeColumns(timePartRef.current);
     });
+    // A new mode remounts the columns, which drops a time half-picked for the other end.
+    const timeKey = args.isTimeRequired === false ? args.mode : undefined;
+    const withTimeRef = useRef<HTMLDivElement>(null);
+    useFitTimeColumns(withTimeRef, !!args.hasTime && !args.shownPart, timeKey);
     const stepUnit = view === "days" ? "month" : "year";
     const canStep = (direction: 1 | -1) =>
         view === "years" || !isOutsideLimits(month.add(direction, stepUnit), stepUnit, limits);
@@ -353,8 +363,10 @@ export default function Calendar(args: CalendarArgs) {
 
     const timeColumns = (
         <CalendarTime
-            time={time.minutes ?? timeLimits.min} onChange={time.update} limits={timeLimits}
-            is24HourClock={args.is24HourClock} enableScrollWheel={args.enableScrollWheel}
+            key={timeKey}
+            time={time.minutes} onChange={time.update} limits={timeLimits}
+            isRequired={args.isTimeRequired} is24HourClock={args.is24HourClock}
+            enableScrollWheel={args.enableScrollWheel}
         />
     );
     if (args.shownPart) {
@@ -368,7 +380,7 @@ export default function Calendar(args: CalendarArgs) {
     }
 
     return (
-        <div className="calendar-with-time">
+        <div ref={withTimeRef} className="calendar-with-time">
             <div className="calendar-date-part">{dateViews}</div>
             {timeColumns}
         </div>
@@ -584,7 +596,7 @@ function useShownView(
 /**
  * The time of the time columns, in minutes from midnight: the time picked, or the time that
  * `update()` moved to, until the time picked or `mode` changes. `minutes` is `undefined` for a
- * missing time until a column moves. Each move calls `onTimeChanged`.
+ * missing time. Each move calls `onTimeChanged`.
  */
 function useShownTime(args: CalendarArgs) {
     const time = getPickedTime(args);
@@ -596,10 +608,10 @@ function useShownTime(args: CalendarArgs) {
         shownRef.current = given;
     }
 
-    function update(minutes: number) {
+    function update(minutes: number | undefined) {
         shownRef.current = { ...shownRef.current, minutes };
         redraw((count) => count + 1);
-        onTimeChanged?.(formatTime(minutes));
+        onTimeChanged?.(minutes === undefined ? undefined : formatTime(minutes));
     }
 
     return { minutes: shownRef.current.minutes, update };
@@ -665,6 +677,35 @@ function usePartFocus(
         if (!part || !lastPart || lastPart === part) return;
         if (partRefs[lastPart].current?.contains(document.activeElement)) focus(part);
     }, [ part ]);
+}
+
+/**
+ * Fits the time columns in `rowRef` to the height of the calendar beside them through their font
+ * size: the sizes of a column are in `em`, so all of it scales. It fits them again when the
+ * calendar changes size, as when a font loads or the theme changes, and when a new `columnsKey`
+ * replaces the columns.
+ */
+function useFitTimeColumns(
+    rowRef: RefObject<HTMLElement | null>, isBeside: boolean, columnsKey: string | undefined
+) {
+    useLayoutEffect(() => {
+        const datePart = rowRef.current?.querySelector<HTMLElement>(".calendar-date-part");
+        const time = rowRef.current?.querySelector<HTMLElement>(".calendar-time");
+        if (!datePart || !time) return;
+
+        const fit = () => {
+            const height = datePart.getBoundingClientRect().height;
+            const timeHeight = time.getBoundingClientRect().height;
+            if (!height || !timeHeight) return;
+            const fontSize = parseFloat(getComputedStyle(time).fontSize);
+            time.style.fontSize = `${fontSize * height / timeHeight}px`;
+        };
+        fit();
+        // The calendar alone, as each fit changes the size of the columns.
+        const observer = new ResizeObserver(fit);
+        observer.observe(datePart);
+        return () => observer.disconnect();
+    }, [ isBeside, columnsKey ]);
 }
 
 interface CalendarHeaderProps {

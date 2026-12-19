@@ -275,10 +275,12 @@
         max-width: 100%;
     }
 
+    /* `useFitTimeColumns()` measures the calendar at its own height. */
     .calendar-with-time {
         display: flex;
         flex-wrap: wrap;
         justify-content: center;
+        align-items: flex-start;
         gap: 1rem 2.5rem;
     }
 
@@ -295,14 +297,35 @@
         height: 100%;
     }
 
+    /* Nine rows of 2em make the columns as tall as the days of `DatePicker` in each theme. */
     .calendar-time {
         --picker-column-border-radius: 0;
+        --calendar-time-column-gap: 0.9em;
         display: flex;
-        gap: 0.25rem;
-        font-size: 120%;
+        font-size: 88.3%;
+
+        .mobile-bottom-menu & {
+            font-size: 120%;
+        }
     }
 
     .calendar-time-separator {
         align-self: center;
+        width: var(--calendar-time-column-gap);
+        text-align: center;
+    }
+
+    .calendar-time-period {
+        margin-inline-start: var(--calendar-time-column-gap);
+    }
+
+    .calendar-time-clear {
+        align-self: center;
+        margin-inline-start: 0.25rem;
+
+        body.mobile & {
+            margin-inline-start: 1.5rem;
+            scale: 1.2;
+        }
     }
 }

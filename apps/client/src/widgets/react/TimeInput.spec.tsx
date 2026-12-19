@@ -13,6 +13,9 @@ import { renderInto } from "../../test/render";
 import type { FieldCommit } from "./PickerInput";
 import TimeInput, { type TimeInputHandle, type TimeInputProps } from "./TimeInput";
 
+/** What a time column of an optional field reads out without a value. */
+const NOT_SET = "calendar.time_picker.not_set";
+
 beforeEach(() => {
     options.set("formattingLocale", "en");
     options.set("locale", "en");
@@ -201,17 +204,47 @@ describe("TimeInput, dropdown", () => {
         expect(field.onChange).not.toHaveBeenCalled();
     });
 
-    it("confirms the time that the columns show for an empty field at Done", async () => {
-        const field = renderField({ value: null, minTime: "09:30" });
+    it("confirms the time that the columns show for an empty required field at Done", async () => {
+        const field = renderField({ value: null, minTime: "09:30", isRequired: true });
         await field.open();
         expect(shownTime()).toBe("9:30 AM");
+        expect(clearButton()).toBeNull();
+        expect(dialog()?.querySelectorAll("[data-picker-empty]")).toHaveLength(0);
         field.clickButton("done");
         expect(field.onChange.mock.calls).toEqual([ [ "09:30" ] ]);
 
-        const midnight = renderField({ value: null });
+        const midnight = renderField({ value: null, isRequired: true });
         await midnight.open();
         midnight.clickButton("done");
         expect(midnight.onChange.mock.calls).toEqual([ [ "00:00" ] ]);
+    });
+
+    it("fills an optional field once the hour and the minute have a value", async () => {
+        const field = renderField({ value: null });
+        await field.open();
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        field.clickTime("hours", 9);
+        expect(field.text()).toBe("");
+        field.clickTime("minutes", 5);
+        expect(field.text()).toBe("9:05 AM");
+
+        // Either column back on "--" empties the field, and Done then confirms no time.
+        field.clickEmpty("minutes");
+        expect(field.text()).toBe("");
+        field.clickButton("done");
+        expect(field.onChange).not.toHaveBeenCalled();
+        expect(dialog()).toBeNull();
+    });
+
+    it("empties an optional field with the button after the columns, until Done", async () => {
+        const field = renderField({ value: "14:30" });
+        await field.open();
+        act(() => clearButton()?.click());
+        expect(field.text()).toBe("");
+        expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
+        expect(field.onChange).not.toHaveBeenCalled();
+        field.clickButton("done");
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
     });
 
     it("clears and commits at Clear, which a required field has not", async () => {
@@ -310,6 +343,11 @@ function column(name: "hours" | "minutes" | "period") {
 
 function button(key: string) {
     return dialog()?.querySelector<HTMLElement>(`[data-picker-button="${key}"]`) ?? null;
+}
+
+/** The button after the time columns of the dialog that clears an optional time. */
+function clearButton() {
+    return dialog()?.querySelector<HTMLButtonElement>(".calendar-time-clear") ?? null;
 }
 
 /** The time that the columns of the dialog show, as `2:30 PM`. */
@@ -412,6 +450,10 @@ function renderField(props: Partial<TimeInputProps>) {
         /** Clicks the value at `index` of a time column of the dialog. */
         clickTime: (name: "hours" | "minutes" | "period", index: number) => act(() => {
             column(name)?.querySelector<HTMLElement>(`[data-picker-offset="${index}"]`)?.click();
+        }),
+        /** Clicks the "--" of the hours or the minutes of the dialog. */
+        clickEmpty: (name: "hours" | "minutes") => act(() => {
+            column(name)?.querySelector<HTMLElement>("[data-picker-empty='0']")?.click();
         }),
         setProps(next: Partial<TimeInputProps>) {
             act(() => setHostProps(next));

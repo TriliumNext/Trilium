@@ -1,3 +1,4 @@
+import { GPX_MIME } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 
 import becca from "../becca/becca.js";
@@ -139,7 +140,8 @@ export function getAttachmentRow(attachment: SAttachment | BAttachment) {
 
 /** The content of a note or an attachment as the blob row `froca.getBlob()` reads. */
 export function getBlobRow(entity: SNote | BNote | SAttachment | BAttachment) {
-    const raw = entity.hasStringContent() ? entity.getContent() : null;
+    // A GPX track is a binary file note, but a geo map on the page draws it from its XML.
+    const raw = entity.hasStringContent() || entity.mime === GPX_MIME ? entity.getContent() : null;
     const content = raw instanceof Uint8Array ? decodeUtf8(raw) : raw ?? null;
     const utcDateModified = ("ownerId" in entity
         ? entity.getPojo().utcDateModified : entity.utcDateModified) ?? "";

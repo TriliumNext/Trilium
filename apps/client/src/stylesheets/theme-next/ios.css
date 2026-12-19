@@ -413,20 +413,21 @@ body.mobile.ios {
                     &:has(> button.icon-action, > .note-panel-header-slot:not([hidden], :empty)) {
                         padding-inline-start: 0;
                     }
+                }
 
-                    button.icon-action {
-                        --icon-button-size: 44px;
-                        --icon-button-icon-ratio: 0.55;
-                        --icon-button-color: var(--main-text-color);
-                        --icon-button-hover-color: var(--main-text-color);
-                        --icon-button-hover-background: var(--glass-background);
-                        flex-shrink: 0;
-                        margin-inline-end: 4px;
-                        border-radius: 50%;
-                        background: var(--glass-background);
-                        backdrop-filter: var(--dropdown-backdrop-filter);
-                        box-shadow: var(--glass-edge);
-                    }
+                .tn-master-detail-header button.icon-action,
+                &.modal-mobile-header > .modal-back-button {
+                    --icon-button-size: 44px;
+                    --icon-button-icon-ratio: 0.55;
+                    --icon-button-color: var(--main-text-color);
+                    --icon-button-hover-color: var(--main-text-color);
+                    --icon-button-hover-background: var(--glass-background);
+                    flex-shrink: 0;
+                    margin-inline-end: 4px;
+                    border-radius: 50%;
+                    background: var(--glass-background);
+                    backdrop-filter: var(--dropdown-backdrop-filter);
+                    box-shadow: var(--glass-edge);
                 }
 
                 :is(.btn-close, .help-button, .custom-title-bar-button) {

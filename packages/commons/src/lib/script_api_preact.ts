@@ -3,8 +3,8 @@
  * `import { … } from "trilium:preact"` (which the server rewrites to `api.preact`
  * at runtime).
  *
- * Single source of truth shared by the in-editor language service and the
- * `script-deployer`, mirroring `script_api.ts`. Following the same philosophy,
+ * Single source of truth for the in-editor language service, mirroring
+ * `script_api.ts`. Following the same philosophy,
  * the genuinely useful props (enums, flags, callbacks) are typed precisely while
  * references into the heavy client widget graph (editor instances, bootstrap
  * options, note view scopes, …) are loosened to `unknown`/`Record`.
