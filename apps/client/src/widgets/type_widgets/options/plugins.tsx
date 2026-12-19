@@ -59,6 +59,16 @@ export default function PluginSettings() {
     }), [ change ]);
 
     const pluginsEnabled = response?.pluginsEnabled ?? true;
+
+    if (!pluginsEnabled) {
+        return (
+            <>
+                <OptionsPageHeader helpUrl={PLUGIN_HELP_PAGE} />
+                <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_in_config")} />
+            </>
+        );
+    }
+
     return (
         <>
             <OptionsPageHeader
@@ -67,27 +77,21 @@ export default function PluginSettings() {
                     <div className="plugin-settings-header-row">
                         <p className="plugin-settings-description">{t("plugin_settings.description")}</p>
 
-                        {pluginsEnabled && (
-                            <FormFileUploadButton
-                                name="install-plugin-button"
-                                size="micro" icon="bx-upload"
-                                text={t("plugin_settings.install")}
-                                accept=".triliumplugin"
-                                clearAfterChange
-                                disabled={isBusy}
-                                onChange={(files) => {
-                                    const file = files?.[0];
-                                    if (file) void install(file);
-                                }}
-                            />
-                        )}
+                        <FormFileUploadButton
+                            name="install-plugin-button"
+                            size="micro" icon="bx-upload"
+                            text={t("plugin_settings.install")}
+                            accept=".triliumplugin"
+                            clearAfterChange
+                            disabled={isBusy}
+                            onChange={(files) => {
+                                const file = files?.[0];
+                                if (file) void install(file);
+                            }}
+                        />
                     </div>
                 }
             />
-
-            {!pluginsEnabled && (
-                <Admonition type="caution">{t("plugin_settings.disabled_in_config")}</Admonition>
-            )}
 
             {isReloadNeeded && (
                 <Admonition type="note" className="plugin-settings-reload">
@@ -100,7 +104,7 @@ export default function PluginSettings() {
                 </Admonition>
             )}
 
-            {response && pluginsEnabled && (
+            {response && (
                 <PluginList plugins={response.plugins} isBusy={isBusy} change={change} />
             )}
         </>

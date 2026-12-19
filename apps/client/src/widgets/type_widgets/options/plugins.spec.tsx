@@ -74,13 +74,13 @@ async function chooseFile(file: File) {
 }
 
 describe("the plugin settings", () => {
-    it("explains how to enable plugins, and offers nothing else, while the config disables them", async () => {
+    it("explains how to enable plugins in a placeholder, and offers nothing else, while the config disables them", async () => {
         mocks.response.current = { pluginsEnabled: false, plugins: [] } satisfies PluginManagementResponse;
         await open();
 
-        expect(host.querySelector(".admonition.caution")?.textContent).toBe("plugin_settings.disabled_in_config");
+        expect(host.querySelector(".no-items")?.textContent).toBe("plugin_settings.disabled_in_config");
         expect(host.querySelector("button[name='install-plugin-button']")).toBeNull();
-        expect(host.querySelector(".no-items")).toBeNull();
+        expect(host.querySelector(".tn-card")).toBeNull();
     });
 
     it("says that no plugin is installed, and installs one from a chosen file", async () => {

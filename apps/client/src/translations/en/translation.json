@@ -2451,7 +2451,7 @@
     "installed": "Installed {{name}} {{version}}",
     "install_failed": "The plugin could not be installed: {{message}}",
     "no_plugins": "No plugins installed",
-    "disabled_in_config": "Plugins are disabled on this instance. To enable them, set pluginsEnabled=true in the [Security] section of config.ini and restart Trilium.",
+    "disabled_in_config": "Plugins are disabled on this instance.\nTo enable them, set pluginsEnabled=true in the [Security] section of config.ini and restart Trilium.",
     "reload_required": "Reload the application for the changes to plugins to take effect.",
     "reload": "Reload application",
     "version": "Version {{version}}",
