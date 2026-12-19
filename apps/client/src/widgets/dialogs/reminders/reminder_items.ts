@@ -6,7 +6,7 @@
  */
 
 import type {
-    ReminderNoteAnswer, ReminderRescheduleRequest
+    ReminderDismissRequest, ReminderNoteAnswer
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     checkEventDates,
@@ -117,6 +117,10 @@ export type ItemAnswer =
     | { kind: "dismissed" }
     | { kind: "snoozed"; untilMs: number };
 
+/** The new dates of a Dismiss: always a start, and an end where it is given. */
+export type RescheduleDates = Required<Pick<ReminderDismissRequest, "start">>
+    & Pick<ReminderDismissRequest, "end">;
+
 const NO_KEPT_PARTS: KeptParts = { snooze: null, anchorId: null };
 const AT_THE_TIME = { days: 0, minutes: 0 };
 
@@ -223,9 +227,7 @@ export function getMovedEnd(offered: EventDates, draft: ReminderFormDraft) {
  * The dates that a reschedule sends for `draft`: the start, and the end that the end field has.
  * Without one, the end moves as far as the start.
  */
-export function toRescheduleDates(
-    draft: ReminderFormDraft
-): Pick<ReminderRescheduleRequest, "start" | "end"> {
+export function toRescheduleDates(draft: ReminderFormDraft): RescheduleDates {
     const dates = toEventDates(draft);
     const start = [ dates.startDate, dates.startTime ].filter((part) => part).join(" ");
     if (!draft.endDate && !draft.endTime) {

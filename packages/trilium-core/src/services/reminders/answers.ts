@@ -2,10 +2,10 @@
  * @module
  *
  * The answers to a card (design 6.4): Snooze and Dismiss, which write the state and demote the card
- * in one transaction, a new start of the reminder with a Dismiss or after it, and the view of a
- * card for an answer. The internal routes, ETAPI and the AI tools call these functions with
- * values, and every check comes before the first write. An answer needs no definition: the tag of
- * the card names the key and the occurrence.
+ * in one transaction, a new start of the reminder with a Dismiss, and the view of a card for an
+ * answer. The internal routes, ETAPI and the AI tools call these functions with values, and every
+ * check comes before the first write. An answer needs no definition: the tag of the card names the
+ * key and the occurrence.
  */
 
 import {
@@ -18,9 +18,9 @@ import {
 import type {
     ReminderAnswerResult,
     ReminderCardInfo,
-    ReminderDismissResponse,
     ReminderErrorCode,
     ReminderNoteAnswer,
+    ReminderPromptInfo,
     ReminderStatus
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
@@ -138,14 +138,6 @@ export type AnswerOutcome =
     | { outcome: "answered"; result: ReminderAnswerResult }
     | { outcome: "not-found" }
     | { outcome: "not-waiting" };
-
-/** What a Dismiss did, with the new date that it offers the reschedule dialog of the client. */
-export type DismissOutcome = AnswerOutcome & {
-    reschedule?: ReminderDismissResponse["reschedule"];
-};
-
-/** What a reschedule continues: a dismissed generation, the note of its reminder, its revision. */
-export type RescheduleReference = CardRef & { noteId: string; revision: string };
 
 /** The label writes of a new start: the dates of a calendar entry, or a shorthand's own label. */
 export interface StartWrites {
@@ -265,13 +257,29 @@ export function readCard(
         isWaiting,
         ...(isWaiting ? {} : describeAnswerOf(state, card)),
         isHeld: isCardHeld(card.row),
-        snooze: formatReminderDuration(readSnooze(found)),
-        asksForReschedule: !!found && asksForReschedule(found),
-        isEntryDate: found?.definition.shorthandAttributeId === null,
+        ...describePrompts(found),
         ...(found ? {
             start: toAnswerStart(found.definition.start), notifyBefore: found.definition.edge
         } : {}),
         zone: readStoredOption("reminderTimeZone")
+    };
+}
+
+/**
+ * What the prompts of the buttons need for the generation of an ID that the view shows at `nowMs`:
+ * the delay of a Snooze, whether a Dismiss takes new dates, and the dates of the reminder. The
+ * defaults where the view shows no card of a reminder.
+ */
+export function readCardPrompt(
+    id: string, { nowMs = Date.now() }: { nowMs?: number } = {}
+): ReminderPromptInfo {
+    const card = findShownCard(id, nowMs);
+    const found = card ? findReminder(card.noteId, id) : null;
+    const end = found ? formatReminderEnd(found.definition.dates) : null;
+    return {
+        ...describePrompts(found),
+        ...(found ? { start: toAnswerStart(found.definition.start) } : {}),
+        ...(end ? { end } : {})
     };
 }
 
@@ -326,14 +334,17 @@ export function snoozeCard(
 
 /**
  * Dismisses a card: the state `dismissed` and the entry in the card's place. With `start`, also
- * moves the reminder to that start in the same transaction. Without it, the outcome offers a new
- * date for a reminder that takes one, which `rescheduleReminder()` continues.
+ * moves the reminder to that start in the same transaction, and to `end` where it is given;
+ * without `end`, the end moves as far as the start.
  */
 export function dismissCard(
-    ref: CardRef, { start }: { start?: string }, context: AnswerContext
-): DismissOutcome {
+    ref: CardRef, { start, end }: { start?: string; end?: string }, context: AnswerContext
+): AnswerOutcome {
     const nowMs = context.nowMs ?? Date.now();
-    const newStart = start === undefined ? null : readNewStart(start);
+    if (start === undefined && end !== undefined) {
+        throw new ReminderAnswerError("invalid-input");
+    }
+    const newStart = start === undefined ? null : readNewStart(start, end);
     const card = findCard(ref, context.source, nowMs);
     if ("outcome" in card) {
         return card;
@@ -362,26 +373,7 @@ export function dismissCard(
     if (planned) {
         result.start = planned.start;
     }
-    if (newStart || !found || !asksForReschedule(found)) {
-        return { outcome: "answered", result };
-    }
-    const { definition } = found;
-    const end = formatReminderEnd(definition.dates);
-    return {
-        outcome: "answered",
-        result,
-        reschedule: {
-            reference: {
-                id: ref.id,
-                raisedAt: formatUtcDateTime(card.raisedAtMs),
-                noteId: card.noteId,
-                revision: definition.revision
-            },
-            start: toAnswerStart(definition.start),
-            ...(end ? { end } : {}),
-            isEntryDate: definition.shorthandAttributeId === null
-        }
-    };
+    return { outcome: "answered", result };
 }
 
 /**
@@ -408,31 +400,6 @@ export function answerPress(request: BackendActionRequest): ReturnType<BackendAc
         return { outcome: "handled", result: outcome.result };
     }
     return outcome.outcome === "not-waiting" ? { outcome: "stale" } : { outcome: "not-found" };
-}
-
-/**
- * Moves the reminder that a Dismiss offered to move (design 6.4), as `dismissCard()` with `start`
- * does, to `end` too where it is given. Refused as `stale` once the stored state is no longer that
- * dismissal, or the reminder changed or no longer takes a new date. The reminder's own dates leave
- * it dismissed and write nothing.
- */
-export function rescheduleReminder(
-    reference: RescheduleReference, { start, end }: { start: string; end?: string },
-    context: AnswerContext
-) {
-    const nowMs = context.nowMs ?? Date.now();
-    const newStart = readNewStart(start, end);
-    const found = findReminder(reference.noteId, reference.id);
-    const state = found ? readState(reference.noteId, found.definition.key) : null;
-    if (!found || found.definition.revision !== reference.revision || !asksForReschedule(found)
-        || state?.kind !== "dismissed" || state.answeredMs !== reference.raisedAtMs) {
-        throw new ReminderAnswerError("stale");
-    }
-
-    const planned = planStart(found, newStart, nowMs);
-    if (planned) {
-        getSql().transactional(() => writeNewStart(planned));
-    }
 }
 
 /**
@@ -1097,6 +1064,15 @@ function toDefinitionStart({ startDate, startTime }: Pick<EventDates, "startDate
 /** A start of a definition in the form of an answer and an offer: `YYYY-MM-DD [HH:mm]`. */
 function toAnswerStart(start: string) {
     return start.replace("T", " ");
+}
+
+/** The fields of the prompts that come from a card's reminder, or their defaults without one. */
+function describePrompts(found: FoundReminder | null) {
+    return {
+        snooze: formatReminderDuration(readSnooze(found)),
+        asksForReschedule: !!found && asksForReschedule(found),
+        isEntryDate: found?.definition.shorthandAttributeId === null
+    };
 }
 
 /** The duration of a Snooze without one: the reminder's own, else the option's, else 10 minutes. */

@@ -21,6 +21,13 @@ export interface ReminderPromptInfo {
     asksForReschedule: boolean;
     /** Whether the date is the calendar entry's, which every longhand reminder of the note uses. */
     isEntryDate: boolean;
+    /** The start of the reminder, `YYYY-MM-DD [HH:mm]`, left out while this instance lacks it. */
+    start?: string;
+    /**
+     * The end of the reminder as a shorthand writes it after its arrow: `YYYY-MM-DD`, `HH:mm` or
+     * both. Left out for a reminder without an end.
+     */
+    end?: string;
 }
 
 /** The generation of a card that an answer is about, as the notification API names it. */
@@ -38,41 +45,15 @@ export interface ReminderSnoozeRequest extends ReminderCardRef {
 }
 
 /** `POST /api/reminders/dismiss`. */
-export type ReminderDismissRequest = ReminderCardRef;
-
-/**
- * What a reschedule continues: the dismissed generation, the note of its reminder and the revision
- * of its definition.
- */
-export interface ReminderReference extends ReminderCardRef {
-    noteId: string;
-    revision: string;
-}
-
-/** The answer of `POST /api/reminders/dismiss`. */
-export interface ReminderDismissResponse {
-    /** Present when the reminder asks for a new date and does not repeat. */
-    reschedule?: {
-        reference: ReminderReference;
-        /** The start of the reminder: `YYYY-MM-DD [HH:mm]`. */
-        start: string;
-        /**
-         * The end of the reminder as a shorthand writes it after its arrow: `YYYY-MM-DD`, `HH:mm`
-         * or both. Left out for a reminder without an end.
-         */
-        end?: string;
-        isEntryDate: boolean;
-    };
-}
-
-/** `POST /api/reminders/reschedule`. */
-export interface ReminderRescheduleRequest {
-    reference: ReminderReference;
-    /** The new start, in the form of the start of a shorthand: `YYYY-MM-DD [HH:mm]`. */
-    start: string;
+export interface ReminderDismissRequest extends ReminderCardRef {
     /**
-     * The new end, in the form of `end` in the offer. Without it, the end moves as far as the
-     * start.
+     * The new start of a reminder that asks for one, in the form of the start of a shorthand:
+     * `YYYY-MM-DD [HH:mm]`.
+     */
+    start?: string;
+    /**
+     * The new end, only with `start`, in the form of `end` in `ReminderPromptInfo`. Without it,
+     * the end moves as far as the start.
      */
     end?: string;
 }
@@ -124,10 +105,11 @@ export interface ReminderAnswerResult {
 /**
  * Why a reminder route refused: a field of the request has the wrong type or form
  * (`invalid-input`), the database has not opened yet (`not-initialized`) or is read-only
- * (`read-only`), another device answered or changed the reminder since it was dismissed
- * (`stale`), the new start has passed (`date-passed`), the reminder cannot take the new start
- * (`date-unwritable`), it takes no new start (`no-reschedule`), the programs answered too often
- * (`budget`), or another error, such as a failed write (`internal`).
+ * (`read-only`), the card of a Dismiss with a new start no longer waits, since another device
+ * answered it or the reminder changed (`stale`), the new start has passed (`date-passed`), the
+ * reminder cannot take the new start (`date-unwritable`), it takes no new start
+ * (`no-reschedule`), the programs answered too often (`budget`), or another error, such as a
+ * failed write (`internal`).
  */
 export type ReminderErrorCode =
     "invalid-input" | "not-initialized" | "read-only" | "stale" | "date-passed"

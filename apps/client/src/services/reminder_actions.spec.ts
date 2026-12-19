@@ -1,9 +1,7 @@
 import type {
     NotificationAction, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
-import type {
-    ReminderDismissResponse, ReminderPromptInfo, ReminderReference
-} from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderPromptInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -32,7 +30,8 @@ const CARD = {
     id: "trilium:reminders:a1B2c3D4e5F6g7H8i9J0",
     raisedAt: "2026-12-14 07:00:00.000Z"
 };
-const REFERENCE: ReminderReference = { ...CARD, noteId: "Kq2PSoZsLnPx", revision: "r3v1s10n" };
+const PROMPT_URL = `reminders/notification/${encodeURIComponent(CARD.id)}`;
+const SILENT = { silentBadRequest: true, silentNotFound: true, silentConflict: true };
 const SNOOZE: NotificationAction = { id: "snooze", caption: "Snooze" };
 const DISMISS: NotificationAction = { id: "dismiss", caption: "Dismiss" };
 
@@ -126,9 +125,7 @@ describe("Snooze", () => {
         const action = handleReminderAction({ action: SNOOZE, notification: card() });
         const snoozeDialog = await openedSnoozeDialog();
 
-        expect(get).toHaveBeenCalledExactlyOnceWith(
-            `reminders/notification/${encodeURIComponent(CARD.id)}`, undefined, undefined,
-            { silentBadRequest: true, silentNotFound: true, silentConflict: true });
+        expect(get).toHaveBeenCalledExactlyOnceWith(PROMPT_URL, undefined, undefined, SILENT);
         expect(snoozeDialog.duration).toBe("15m");
         expect(post).not.toHaveBeenCalled();
         snoozeDialog.callback("3d");
@@ -151,21 +148,22 @@ describe("Snooze", () => {
 
 describe("Dismiss", () => {
     it("dismisses the card without the dialog when the reminder asks for no new date", async () => {
-        for (const response of [ {}, undefined ]) {
-            post.mockResolvedValueOnce(response);
+        get.mockResolvedValueOnce({ ...prompt(false), asksForReschedule: false })
+            .mockResolvedValueOnce({ snooze: "10m", asksForReschedule: true, isEntryDate: false });
+        for (let press = 0; press < 3; press++) {
             await handleReminderAction({ action: DISMISS, notification: card() });
         }
 
-        expect(post.mock.calls).toEqual([
-            [ "reminders/dismiss", CARD ], [ "reminders/dismiss", CARD ]
-        ]);
-        expect(get).not.toHaveBeenCalled();
+        expect(get.mock.calls).toEqual(Array.from({ length: 3 },
+            () => [ PROMPT_URL, undefined, undefined, SILENT ]));
+        expect(post.mock.calls).toEqual(Array.from({ length: 3 },
+            () => [ "reminders/dismiss", CARD ]));
         expect(dialogs).toEqual([]);
     });
 
-    it("opens the reschedule dialog with the offered dates, sends what it takes, and waits for it "
-        + "to close", async () => {
-        post.mockResolvedValueOnce(offer(true, "11:00"));
+    it("opens the reschedule dialog with the dates of the reminder before any answer, dismisses "
+        + "the card with what Save sends, and waits for the dialog to close", async () => {
+        get.mockResolvedValueOnce(prompt(true, "11:00"));
         let isDone = false;
         const action = handleReminderAction({ action: DISMISS, notification: card() })
             .then(() => {
@@ -173,13 +171,15 @@ describe("Dismiss", () => {
             });
         const dialog = await openedDialog();
         expect(dialog).toMatchObject({ start: "2026-12-16 09:00", end: "11:00", isEntryDate: true });
+        expect(post).not.toHaveBeenCalled();
 
-        expect(await dialog.onReschedule({ start: "2026-12-20 10:00" })).toBe(true);
-        expect(await dialog.onReschedule({ start: "2026-12-20 10:00", end: "12:30" })).toBe(true);
-        expect(post.mock.calls.slice(1)).toEqual([
-            [ "reminders/reschedule", { reference: REFERENCE, start: "2026-12-20 10:00" } ],
-            [ "reminders/reschedule",
-                { reference: REFERENCE, start: "2026-12-20 10:00", end: "12:30" } ]
+        expect(await dialog.onSave({ start: "2026-12-20 10:00" })).toBe(true);
+        expect(await dialog.onSave({ start: "2026-12-20 10:00", end: "12:30" })).toBe(true);
+        expect(await dialog.onSave(null)).toBe(true);
+        expect(post.mock.calls).toEqual([
+            [ "reminders/dismiss", { ...CARD, start: "2026-12-20 10:00" } ],
+            [ "reminders/dismiss", { ...CARD, start: "2026-12-20 10:00", end: "12:30" } ],
+            [ "reminders/dismiss", CARD ]
         ]);
         await flush();
         expect(isDone).toBe(false);
@@ -189,19 +189,33 @@ describe("Dismiss", () => {
         expect(mocks.showError).not.toHaveBeenCalled();
     });
 
+    it("answers nothing when the dialog is closed, or when the prompt is refused", async () => {
+        get.mockResolvedValueOnce(prompt(false));
+        const action = handleReminderAction({ action: DISMISS, notification: card() });
+        const dialog = await openedDialog();
+        expect(dialog.end).toBeUndefined();
+        dialog.onClosed();
+        await action;
+
+        get.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
+        await handleReminderAction({ action: DISMISS, notification: card() });
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
+        expect(dialogs).toHaveLength(1);
+        expect(post).not.toHaveBeenCalled();
+    });
+
     it("keeps the dialog open after dates that passed or that the reminder cannot take, and "
         + "closes it after another refusal", async () => {
-        post.mockResolvedValueOnce(offer(false))
-            .mockRejectedValueOnce(JSON.stringify({ code: "date-passed" }))
+        get.mockResolvedValueOnce(prompt(false));
+        post.mockRejectedValueOnce(JSON.stringify({ code: "date-passed" }))
             .mockRejectedValueOnce(JSON.stringify({ code: "date-unwritable" }))
             .mockRejectedValueOnce(JSON.stringify({ code: "stale" }));
         const action = handleReminderAction({ action: DISMISS, notification: card() });
         const dialog = await openedDialog();
-        expect(dialog.end).toBeUndefined();
 
         const isClosing: boolean[] = [];
         for (const start of [ "2020-01-01", "9999-12-31 09:00", "2026-12-20" ]) {
-            isClosing.push(await dialog.onReschedule({ start }));
+            isClosing.push(await dialog.onSave({ start }));
         }
         expect(isClosing).toEqual([ false, false, true ]);
         expect(mocks.showError.mock.calls).toEqual([ [ "reminders.date_passed" ],
@@ -295,12 +309,11 @@ function card(): TriliumNotification {
     };
 }
 
-/** The answer of a Dismiss for a reminder that asks for a new date. */
-function offer(isEntryDate: boolean, end?: string): ReminderDismissResponse {
+/** What the prompts of a card need, for a reminder that asks for a new date. */
+function prompt(isEntryDate: boolean, end?: string): ReminderPromptInfo {
     return {
-        reschedule: {
-            reference: REFERENCE, start: "2026-12-16 09:00", ...(end ? { end } : {}), isEntryDate
-        }
+        snooze: "15m", asksForReschedule: true, isEntryDate, start: "2026-12-16 09:00",
+        ...(end ? { end } : {})
     };
 }
 

@@ -1,0 +1,10 @@
+.modal.reminders-dialog .reschedule-dialog {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+
+    /* Keeps the card out of the narrow layout of `Card.css`, as `.reminder-form-desktop` does. */
+    &.reschedule-dialog-desktop > .tn-card {
+        container-type: normal;
+    }
+}

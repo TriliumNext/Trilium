@@ -3,20 +3,19 @@
  *
  * The actions of reminder cards (design 6.4). Snooze offers delays in an item picker, beside the
  * button of a card in the notification panel or else in the dialog, and any other in the snooze
- * dialog. Dismiss opens the reschedule dialog when the reminder wants new dates. Each answer goes
- * to a reminder route, and the backend demotes the card. `app_startup.ts` loads this module at
- * the first press.
+ * dialog. Dismiss of a reminder that wants new dates opens the reschedule dialog, whose Save sends
+ * the Dismiss. Each answer goes to a reminder route, and the backend demotes the card.
+ * `app_startup.ts` loads this module at the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
-    ReminderCardRef, ReminderDismissResponse, ReminderErrorCode, ReminderPromptInfo,
-    ReminderReference
+    ReminderCardRef, ReminderErrorCode, ReminderPromptInfo
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import appContext from "../components/app_context.js";
 import type { PickerItem } from "../widgets/dialogs/item_picker.js";
-import type { RescheduleDates } from "../widgets/dialogs/reminders/reschedule_dialog.js";
+import type { RescheduleDates } from "../widgets/dialogs/reminders/reminder_items.js";
 import { t } from "./i18n.js";
 import { pickItemForAction } from "./notification_presses.js";
 import { SILENT_REFUSALS } from "./notifications.js";
@@ -124,32 +123,33 @@ function getSnoozeChoices(): PickerItem[] {
 }
 
 /**
- * Dismisses the card, then opens the reschedule dialog when the reminder wants new dates. Closing
- * the dialog leaves the reminder dismissed.
+ * Dismisses the card. For a reminder that wants new dates, the reschedule dialog sends the Dismiss
+ * at Save, and closing the dialog leaves the card unanswered.
  */
 async function dismiss(card: ReminderCardRef) {
-    const response = await post<ReminderDismissResponse | undefined>("reminders/dismiss", card);
-    const offer = response?.reschedule;
-    if (!offer) {
+    const { asksForReschedule, start, end, isEntryDate } = await getPromptInfo(card.id);
+    if (!asksForReschedule || start === undefined) {
+        await post("reminders/dismiss", card);
         return;
     }
 
     await new Promise<void>((resolve) => appContext.triggerCommand("showRescheduleReminderDialog", {
-        start: offer.start,
-        end: offer.end,
-        isEntryDate: offer.isEntryDate,
-        onReschedule: (dates) => sendDates(offer.reference, dates),
+        start,
+        end,
+        isEntryDate,
+        onSave: (dates) => sendDismiss(card, dates),
         onClosed: resolve
     }));
 }
 
 /**
- * Sends new dates, and returns whether the dialog can close: not after dates that have passed or
- * that the reminder cannot take. Shows a toast for a refusal.
+ * Dismisses the card, with new dates for its reminder unless they are `null`, and returns whether
+ * the dialog can close: not after dates that have passed or that the reminder cannot take. Shows a
+ * toast for a refusal.
  */
-async function sendDates(reference: ReminderReference, dates: RescheduleDates) {
+async function sendDismiss(card: ReminderCardRef, dates: RescheduleDates | null) {
     try {
-        await post("reminders/reschedule", { reference, ...dates });
+        await post("reminders/dismiss", { ...card, ...dates });
         return true;
     } catch (e) {
         if (!(e instanceof ReminderRequestError)) {

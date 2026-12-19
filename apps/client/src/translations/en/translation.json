@@ -6441,7 +6441,7 @@
     "too_long": "This reminder is too long. Shorten its description.",
     "date_range": "{{start}} → {{end}}",
     "notify_at_end": "Notify at end",
-    "reschedule": "Reschedule"
+    "renew_schedule": "Renew the schedule for this reminder"
   },
   "time_input": {
     "open_picker": "Open time picker",

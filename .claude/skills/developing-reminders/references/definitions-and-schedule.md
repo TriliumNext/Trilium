@@ -84,8 +84,7 @@ the walk:
 | `#reminder:description`, `#notificationGroup` | the first, when not empty (the group also for shorthands) |
 
 - `#reminder:trackOngoingProgress` (and the shorthand flag `trackOngoingProgress`) is read into
-  the definition, and its label into the revision that a reschedule checks; nothing else uses it
-  yet: it is the place of a later milestone's progress bar.
+  the definition; nothing uses it yet: it is the place of a later milestone's progress bar.
 - The dates go through `checkEventDates()` (below); a fault is `unreadable`. A `#recurrence` that
   `parseSimpleRule()` refuses is `unsupported`. A notice that does not read is a fault of that
   notification alone.
@@ -100,11 +99,10 @@ the walk:
   fault.
 - One reminder per key: two lead times that format alike (`1h30m`, `90m`) are one reminder, and
   a label under the alias and one under the new name with one lead time are one reminder.
-- **The rows of a definition.** The notice label is in `datedRows` and `revisionRows`. A
-  definition of the edge `end` also has, in `datedRows`, the rows of the end that its key reads:
-  the end date, and the end time when the start has a time, so an end written after it has passed
-  raises no card. The first `#reminder:priority` joins the `revisionRows` of every longhand
-  definition. A shorthand keeps `[ label ]` for both lists.
+- **The rows of a definition.** The notice label is in `datedRows`. A definition of the edge
+  `end` also has, in `datedRows`, the rows of the end that its key reads: the end date, and the
+  end time when the start has a time, so an end written after it has passed raises no card. A
+  shorthand keeps `[ label ]`.
 - **One source, one priority**: the notifications about the start and about the end of a source
   share its priority, its description, its snooze and its group. The priority is the
   `attentionLevel` of the live card (the entries and the notices stay `standard` and `low`), and
@@ -158,7 +156,7 @@ priority = "low" | "medium" | "high"   ; any case, trimmed
   without the prefix is `unsupported`, and the note has no longhand reminder.
 - `parseReminderStart()` reads a start alone, as a new date of a Dismiss takes it;
   `parseReminderDates()` reads a start with an end as the shorthand writes it after its arrow, as
-  the reschedule takes them, and `formatReminderEnd()` writes such an end.
+  the internal Dismiss takes them, and `formatReminderEnd()` writes such an end.
   `replaceShorthandDates()` writes new dates into the tokens of a value and leaves every other
   character as it was.
 - An unknown item is kept, so a value that a later version understands still defines a reminder
@@ -285,7 +283,7 @@ all-day time, the answer, `effectiveSince` and now:
    all-day time for a whole day; for the edge `end`, `end - start` for a timed start, and for a
    whole day the all-day time of the last day, `lastDay * MINUTES_PER_DAY - start + allDayTime`.
    `getDueTime(definition, occurrence, { zone, allDayTime })` gives the due time of one
-   occurrence, which the reschedule compares.
+   occurrence, which `isScheduledLast()` of `answers.ts` compares.
 5. The next wake is the earliest due time ahead that can change the current occurrence: the next
    occurrence, or the `until` of a snooze that has not ended.
 6. A reminder with nothing current and nothing ahead is finished.

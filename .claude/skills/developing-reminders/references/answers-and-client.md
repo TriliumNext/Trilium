@@ -9,10 +9,9 @@ the body, name the source and map the outcome. Types in commons `reminders/api.t
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCard()`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate`; the same defaults for an ID without a card that the view shows |
+| `GET /api/reminders/notification/:id` | | `ReminderPromptInfo` from `readCardPrompt()`: `snooze` (the reminder's own delay, else the option's, else `10m`), `asksForReschedule`, `isEntryDate`, the current `start` as `YYYY-MM-DD [HH:mm]` and the `end` as the shorthand writes it after its arrow (`formatReminderEnd()`), each left out without one; the defaults for an ID without a card that the view shows |
 | `POST /api/reminders/snooze` | `{ id, raisedAt, duration }` | 204 |
-| `POST /api/reminders/dismiss` | `{ id, raisedAt }` | `ReminderDismissResponse`: `{ reschedule? }` with the `reference` (`id`, `raisedAt`, `noteId`, `revision`), the current `start` as `YYYY-MM-DD [HH:mm]`, the `end` as the shorthand writes it after its arrow (`formatReminderEnd()`, left out without an end), and `isEntryDate` |
-| `POST /api/reminders/reschedule` | `{ reference, start, end? }` | 204 |
+| `POST /api/reminders/dismiss` | `{ id, raisedAt, start?, end? }`, `end` only with `start` | 204 |
 | `POST /api/reminders/summary` | | 204, always, also where no service runs |
 | `GET /etapi/notifications/:id/reminder` | | `ReminderCardInfo` from `readCard()` |
 | `POST /etapi/notifications/:id/snooze` | `{ raisedAt, duration? }` | `ReminderAnswerResult`: `{ answer, occurrence, until }` |
@@ -25,8 +24,8 @@ the body, name the source and map the outcome. Types in commons `reminders/api.t
 | `date-unwritable` | 400 | the planned move fails a check of `planNewStart()` |
 | `not-initialized` | 409 | the database has not opened |
 | `read-only` | 409 | the server is set read-only: an answer would look done and be lost at the next start. All four answer routes, the `GET` too |
-| `stale` | 409 | the reschedule's reminder changed (another revision) or takes no new date any more, or its state no longer holds that dismissal |
-| `no-reschedule` | 409 | `start` for a reminder that takes no new date; the internal routes never send one |
+| `stale` | 409 | an internal `dismiss` with `start` whose card is `not-found` or `not-waiting`: another answer replaced it, or the reminder changed |
+| `no-reschedule` | 409 | `start` for a reminder that takes no new date, such as one changed since the client read the prompt |
 | `budget` | 429 | an answer of a program over its limits; never for `source: "user"` |
 | `internal` | 500 | any other error, logged by its stack frames through `logRouteFailure()` and thrown again as `Error("internal")` so the route's transaction rolls back |
 
@@ -37,9 +36,9 @@ known `code` as `internal`. ETAPI maps the outcomes and these codes to `REMINDER
 skill.
 
 - **The internal `snooze` and `dismiss` routes drop the outcome.** `not-found` and `not-waiting`
-  answer 204 and `{}` as an answer does, so their caller cannot tell whether its answer counted;
-  `reschedule` refuses with `stale` instead. ETAPI maps the two outcomes to 404
-  `REMINDER_NOT_FOUND` and 409 `REMINDER_NOT_WAITING`.
+  answer 204 as an answer does, so their caller cannot tell whether its answer counted; a
+  `dismiss` with `start` refuses them with `stale` instead, since its dates were not written.
+  ETAPI maps the two outcomes to 404 `REMINDER_NOT_FOUND` and 409 `REMINDER_NOT_WAITING`.
 - **Other programs call the internal routes too**, with a session and a CSRF token. The Developer
   Guide page _Interacting with reminders_ documents the bodies, answers and codes of the answer
   routes and of `POST /api/reminders/search`, and how they differ from ETAPI. A change of them
@@ -190,10 +189,13 @@ too, so that they count as the commit counts:
   now, and `until` from `getSnoozeEnd()` in the reminder zone (UTC while the zone is not known,
   where nothing is raised anyway). Without `duration`: the reminder's `snooze`, else the option,
   else 10 minutes. The value is parsed back before it is written.
-- **Dismiss** (`dismissCard()`): the state `dismissed`. Without `start`, the outcome offers a new
-  date (`reschedule`) where `asksForReschedule()` holds, for the client's reschedule dialog. With
-  `start`: `no-reschedule` unless it holds, a plain Dismiss for the reminder's own start,
-  `date-passed`, then the plan, and the move in the transaction of the state and the entry.
+- **Dismiss** (`dismissCard()`): the state `dismissed`. With `start`: `no-reschedule` unless
+  `asksForReschedule()` holds, a plain Dismiss for the reminder's own dates, `date-passed`, then
+  the plan, and the move in the transaction of the state and the entry. An `end`
+  (`parseReminderDates()`: as the shorthand writes it after its arrow) replaces the end; without
+  one, the end moves as far as the start (`moveDates()`). `end` without `start` is
+  `invalid-input`. Only the internal route takes an end: ETAPI, the AI tools and a press send a
+  start.
 - **The answers of programs** (`checkProgram()`): before any write, `AnswerBudget` of
   `limits.ts`, 10 answers a minute for all programs together, kept in the module
   (`clearProgramAnswers()` empties it for a spec), and `checkBudget()` of the notification service
@@ -209,13 +211,11 @@ too, so that they count as the commit counts:
   service vouches for live cards alone), and from the definition `snooze`,
   `asksForReschedule`, `isEntryDate`, `start` and `notifyBefore`, left out without one. `null` where the view
   shows no card of a reminder.
-- **Reschedule** (`rescheduleReminder()`): the client's second step, with the reference of the
-  offer, which names the note. Refused as `stale` unless the note still gives the ID, its
-  definition has the `revision` that the offer named (a hash of the defining rows with their
-  dates), it still takes a new date, and the state still holds the dismissal of that generation.
-  Then the steps of a Dismiss with `start`. An `end` (`parseReminderDates()`: as the shorthand
-  writes it after its arrow) replaces the end; without one, the end moves as far as the start
-  (`moveDates()`). Only this route takes an end: ETAPI, the AI tools and a press send a start.
+- **The prompt** (`readCardPrompt()`): the generation that the view shows, read for the client
+  before a Snooze of _Custom_ and before every Dismiss: the fields that `describePrompts()` gives
+  `readCard()` too (`snooze`, `asksForReschedule`, `isEntryDate`), then `start` and `end`
+  (`formatReminderEnd()`) of the definition, each left out without one. The defaults where the
+  view shows no card of a reminder.
 - **The checks of new dates** (`planStart()`): the reminder's own dates, the end compared by
   `isSameTimes()`, are a plain Dismiss. Otherwise `date-passed` unless the anchor of the edge that
   moves is after now, as `getAnchorOffset()` of the schedule places it: the start (at the all-day
@@ -252,7 +252,7 @@ too, so that they count as the commit counts:
   offers it on every card. Of a source with both edges, only the definition due last does: the
   definitions of its `shorthandAttributeId` ordered by `getDueTime()` of the occurrence, then
   `end` after `start`, then the key as text. Every other card of such a source has
-  `asksForReschedule` false, offers no `reschedule`, and a Dismiss with `start` is
+  `asksForReschedule` false, and a Dismiss with `start` is
   `no-reschedule`. The rule reads labels, no state, so every instance names the same definition;
   a snooze does not move the prompt. For a calendar entry, only one whose dates are its own
   (`hasSharedDates()`) takes a new date: no `template` or `inherit` relation names the note, and a note with a child owns no inheritable
@@ -348,16 +348,21 @@ too, so that they count as the commit counts:
   clock of the reminder zone (`getWallClockNow()`) to the same day of the month (`addMonths()`,
   both in commons `local_time.ts`), since durations have no month. The modal is at z-index 1100,
   under the popover of the field, and closes the open popups as the reschedule dialog does.
-- **Dismiss**: `POST` dismiss; with a `reschedule` offer, the reschedule dialog
-  (`showRescheduleReminderDialog`, `RescheduleDialogOptions`), and the handler waits until it
-  closes (`onClosed`). The dialog is the form of the reminders dialog with `isDatesOnly` and the
-  modal props of that dialog (`REMINDER_MODAL_PROPS`); it closes the open popups
-  (`closeOpenPopups()`), since the bell's panel lies above its z-index. The end field starts empty,
-  its placeholder the end moved with the start (`getMovedEnd()`, the server's `moveEventDates()`),
-  and `toRescheduleDates()` sends an `end` only for an end that the field has. `onReschedule`
-  answers whether the dialog closes: `date-passed` and `date-unwritable` show a toast and keep it
-  open, any other refusal shows its toast and closes it. Closing the dialog, or the offered dates
-  sent unchanged, leave the reminder dismissed. A second offer closes the first one.
+- **Dismiss**: `GET` the prompt info; without `asksForReschedule` (or a `start`), `POST` dismiss.
+  Otherwise the reschedule dialog opens (`showRescheduleReminderDialog`,
+  `RescheduleDialogOptions`) with nothing answered yet, and the handler waits until it closes
+  (`onClosed`). It has the modal props of the reminders dialog (`REMINDER_MODAL_PROPS`) and closes
+  the open popups (`closeOpenPopups()`), since the bell's panel lies above its z-index. Its first
+  card holds the switch _Renew the schedule for this reminder_ (`isRenewed`, on at each open);
+  under it, while the switch is on, the form of the reminders dialog with `isDatesOnly`, which
+  unmounts while it is off (its date fields report their checks again when it mounts). The end
+  field starts empty, its placeholder the end moved with the start (`getMovedEnd()`, the server's
+  `moveEventDates()`), and `toRescheduleDates()` sends an `end` only for an end that the field
+  has. Save calls `onSave()`, one `POST` dismiss: with the dates while the switch is on, else with
+  `null`, as also for the offered dates sent unchanged (`getNewDates()`). `onSave` answers whether
+  the dialog closes: `date-passed` and `date-unwritable` show a toast and keep it open, any other
+  refusal shows its toast and closes it. Closing the dialog answers nothing, so the card stays
+  live. A second open closes the first one.
 - **Refusals**: the requests are silent (`postWithSilentErrors()`, silent `GET`), and the handler
   shows its own toast from `REFUSAL_MESSAGES` (`reminders.*` of the client catalogue), once.
 - **The reminder row of the event popup** edits the longhand of a calendar entry: _Remind_ and

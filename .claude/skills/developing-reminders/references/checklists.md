@@ -57,8 +57,8 @@ A longhand label, a shorthand item, or both.
       `ShorthandFields`, a fault code when its value can be wrong, and its place in the order of
       `formatReminderShorthand()`, which writes nothing for the default. A value grammar that two
       places read (`parseReminderNotice()`, `parseReminderPriority()`) lives in commons.
-- [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in
-      `revisionRows`, and in `datedRows` when it decides a due time) and the shorthand; a field of
+- [ ] core `definitions.ts`: read it for the longhand (`readLonghand()`, its row in `datedRows`
+      when it decides a due time) and the shorthand; a field of
       `ReminderDefinition`. A value that switches something off needs a class of
       `getBlockingClass()` and a kind of activation record (`activation.ts`, `identity.ts`), or a
       notification is raised late for an event that ended under it.

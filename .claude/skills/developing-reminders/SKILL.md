@@ -137,10 +137,17 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   answered already, and programs give at most 10 answers a minute together, none while the
   producer's budget is used up. A program names the generation by `raisedAt`, and needs both
   notification flags; marks and the `DELETE` of a card stay refused through ETAPI.
-- **A new date is planned and checked whole before any write**, for a Dismiss with `start` and the
-  client's reschedule alike: no date of a calendar entry into a label of reminders, the dates read
-  back, and the note's reminders read again over the planned labels. The reminder's own start is
-  a plain Dismiss. Only the keys that the move replaces lose their states and marks.
+- **A new date is planned and checked whole before any write**, for every Dismiss with `start`:
+  no date of a calendar entry into a label of reminders, the dates read back, and the note's
+  reminders read again over the planned labels. The reminder's own start is a plain Dismiss. Only
+  the keys that the move replaces lose their states and marks. A refused date answers nothing.
+- **The reschedule dialog answers at Save.** A Dismiss of a reminder that asks for new dates
+  reads the prompt (`GET /api/reminders/notification/:id`, with the dates) and opens the dialog
+  without an answer. Its first card holds the switch _Renew the schedule for this reminder_, on
+  at each open, and while it is off the other controls are hidden. Save sends one Dismiss: with
+  `start` (and `end`) while the switch is on and the dates changed, else without dates. Closing
+  the dialog leaves the card unanswered. The switch off removes no label: `askForReschedule`
+  stays.
 - **A new date moves the answered note alone.** A calendar entry whose dates another note can read
   (a `template` or `inherit` relation names it, or it has a child and owns an inheritable label
   under a name that a move writes) takes no new date.
@@ -245,7 +252,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise (`toLiveCard()`) |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours, the message `reminder-status-changed` |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
-| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `snoozeCard()`, `dismissCard()`, `rescheduleReminder()`, `answerPress()` for a press through a backend port, the plan of a new date; `listPendingSnoozes()`, `readRaiseOutlook()` and `readReminderStatuses()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
+| `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `readCardPrompt()`, `snoozeCard()`, `dismissCard()`, `answerPress()` for a press through a backend port, the plan of a new date; `listPendingSnoozes()`, `readRaiseOutlook()` and `readReminderStatuses()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
 | `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError`; for programs, the entry variants `createReminderEntry()` (with `ReminderWriteContext`: the `date-passed` check, `onlyIfNew`, `updates`), `findReminderEntries()` and `listReminderEntries()`, and `createEventReminder()`, the inverse of the removal of the longhand |
 | `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` and the chat's views in `apps/client/src/widgets/type_widgets/llm_chat/ReminderToolViews.tsx` |
 | `apps/client/src/services/frontend_script_api.ts`, `packages/trilium-core/src/services/backend_script_api.ts`, commons `script_api.ts` | `api.createReminder()`, `api.searchForReminders()`, `api.getReminders()` and `api.removeReminder()` over `createReminder()`, `findReminders()`, `listReminders()` and `removeReminder()`; the public declarations |

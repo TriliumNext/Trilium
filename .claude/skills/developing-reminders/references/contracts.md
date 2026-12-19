@@ -191,7 +191,7 @@ until       = when the snooze ends, a whole second, YYYY-MM-DDTHH:mm:ssZ
   answering device. A backend script removes such a row with `markAsDeleted()`, and a state stops
   counting once its reminder has a new key.
 - **Only an answer writes a state, and only a change made here removes one** (`remove-state` of
-  the commit, the reschedule). No instance deletes a state that sync brought.
+  the commit, the new date of a Dismiss). No instance deletes a state that sync brought.
 
 ### The merge in sync
 

@@ -288,13 +288,15 @@ For a protected note, the notification hides the title of the note and the descr
 
 ### Moving a reminder to a new date
 
-With the `askForReschedule` option, pressing _Dismiss_ opens the _Reschedule reminder_ dialog. It has the _Start date_ and _End date_ fields of [the reminders dialog](#the-reminders-dialog), without the other fields. Choose the new start and press _Reschedule_. Trilium writes the new date into the label, and the reminder comes again at that date. To leave the reminder dismissed, close the dialog instead.
+With the `askForReschedule` option, pressing _Dismiss_ opens the _Reschedule reminder_ dialog. At its top, the _Renew the schedule for this reminder_ switch is on. Under it are the _Start date_ and _End date_ fields of [the reminders dialog](#the-reminders-dialog), without the other fields. Choose the new start and press _Save_. Trilium dismisses the notification and writes the new date into the label, and the reminder comes again at that date.
+
+To dismiss the reminder without a new date, turn off _Renew the schedule for this reminder_ and press _Save_. While the switch is off, the date fields are hidden. If you close the dialog instead, the reminder is not dismissed: its notification stays in the list with its buttons, so you can answer it later.
 
 For a reminder with an end, the _End date_ field is empty, and its placeholder shows the new start plus the length of the reminder. If you leave the field empty, the end moves by the same amount as the start, so the length stays the same. To give the reminder another end, set it in the field.
 
 When a reminder notifies about the start and about the end, Trilium asks for the new date only after you dismiss the notification that is scheduled last. This is usually the notification about the end. Snoozing a notification doesn't change which one asks. The other notification doesn't come back if it is snoozed at that time, because the new date makes the reminder a new one.
 
-If the new start has passed, Trilium says so and the dialog stays open, so that you can choose another date. When you change only the end, for example to extend an event that has already started, the new end must not have passed. The dialog also stays open if the reminder can't be moved to the new date. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Pressing _Reschedule_ without changing the dates leaves the reminder dismissed, the same as closing the dialog.
+If the new start has passed, Trilium says so and the dialog stays open, so that you can choose another date. The reminder is not dismissed until a new date is accepted. When you change only the end, for example to extend an event that has already started, the new end must not have passed. The dialog also stays open if the reminder can't be moved to the new date. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Pressing _Save_ without changing the dates dismisses the reminder and keeps its dates, the same as turning off the switch.
 
 This is useful for keeping track of expiration dates, such as those of a domain name or of a document like a passport. When the reminder comes, renew it, and then press _Dismiss_. The dialog asks you for the new expiration date, so you don't have to edit the note yourself.
 
