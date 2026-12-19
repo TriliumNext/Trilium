@@ -15,6 +15,7 @@ import { t } from "i18next";
 import type { Request, Response } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
+import type BAttachment from "../../becca/entities/battachment.js";
 import type BNote from "../../becca/entities/bnote.js";
 import {
     remapAttachmentReferences, toAttachmentReferenceLinks
@@ -24,7 +25,7 @@ import { ValidationError } from "../../errors.js";
 import blobService from "../../services/blob.js";
 import { replaceBlockRangeOnBase } from "../../services/block_ranges.js";
 import eraseService from "../../services/erase.js";
-import { saveLinks } from "../../services/notes.js";
+import { remapHandwritingFiles, saveLinks } from "../../services/notes.js";
 import { getPluginNoteTypeExtension } from "../../services/plugins.js";
 import { NotePojo } from "../../becca/becca-interface.js";
 import becca_service from "../../becca/becca_service.js";
@@ -208,6 +209,7 @@ function restoreRevision(req: Request<{ revisionId: string }>) {
         }
 
         const attachmentIds = new Map<string, string>();
+        const restored: BAttachment[] = [];
         for (const revisionAttachment of revision.getAttachments()) {
             const noteAttachment = revisionAttachment.copy();
             noteAttachment.ownerId = note.noteId;
@@ -216,7 +218,9 @@ function restoreRevision(req: Request<{ revisionId: string }>) {
             attachmentIds.set(
                 revisionAttachment.attachmentId as string, noteAttachment.attachmentId as string
             );
+            restored.push(noteAttachment);
         }
+        remapHandwritingFiles(restored, attachmentIds);
 
         note.title = revision.title;
         note.mime = revision.mime;
