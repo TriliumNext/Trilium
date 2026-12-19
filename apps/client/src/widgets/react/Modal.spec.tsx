@@ -57,6 +57,7 @@ vi.mock("./hooks/dom", async (importOriginal) => ({
     useMediaQuery: () => mocks.isPhone
 }));
 
+import appContext from "../../components/app_context";
 import { handleSystemBack } from "../../services/system_back";
 import Modal, { ScriptModal } from "./Modal";
 
@@ -426,6 +427,14 @@ describe("Modal mobile header", () => {
                 await act(async () => render(null, container));
             }
         });
+
+    it("opens its help page in a popup from the usual header", async () => {
+        await act(async () => render(<PageDialog />, container));
+        await act(async () => container.querySelector<HTMLButtonElement>(".help-button")?.click());
+        expect(appContext.triggerCommand).toHaveBeenCalledWith("openInPopup", {
+            noteIdOrPath: "_help_page_help"
+        });
+    });
 });
 
 /**

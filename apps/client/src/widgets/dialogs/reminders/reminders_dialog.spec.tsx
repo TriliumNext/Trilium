@@ -350,7 +350,16 @@ describe("RemindersDialog", () => {
             expect([ ...start.options ].filter((option) => !option.disabled)
                 .map((option) => option.value)).toEqual([ "off", "15m" ]);
 
+            // The inherited time after Off switches the notification on again, as it was.
             await choose(start, "off");
+            await choose(start, "15m");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts).toEqual([]);
+
+            await click(editButton(container));
+            const reopened = noticeSelect(container, "start");
+            if (!reopened) throw new Error("No list of the start's time.");
+            await choose(reopened, "off");
             await click(buttonWithText(container, "reminder_dialog.save"));
             expect(puts.map(([ , body ]) => body)).toMatchObject([
                 { name: "reminder:notifyBeforeStart", value: "off" }
@@ -395,6 +404,32 @@ describe("RemindersDialog", () => {
         }
     });
 
+    it("sets each notification to a preset or to a custom time", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": "2099-01-01 09:00 -> 12:00 | Talk"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        const start = noticeSelect(container, "start");
+        const end = noticeSelect(container, "end");
+        if (!start || !end) throw new Error("No list of a notification's time.");
+
+        await choose(start, "custom");
+        expect(customRow(container, "start")).not.toBeNull();
+        await choose(start, "15m");
+        expect(customRow(container, "start")).toBeNull();
+        // Custom switches on the end notification, which was off.
+        await choose(end, "custom");
+        const amount = customRow(container, "end")
+            ?.querySelector<HTMLInputElement>(".reminder-duration-amount");
+        if (!amount) throw new Error("No number of the custom time.");
+        await choose(amount, "45");
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=45m | Talk" }
+        ]);
+    });
+
     it("cuts the time of the end notification to an event that a new end shortens", async () => {
         const note = buildNote({
             title: "Errands", "#reminder": "2099-01-01 10:00 -> 12:00 notifyBeforeEnd=1h | Talk"
@@ -430,6 +465,19 @@ describe("RemindersDialog", () => {
                 { value: "2099-01-03 21:00 -> 2099-01-05" }
             ]);
         });
+
+    it("removes the end of a reminder whose end field is emptied", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": "2099-01-01 09:00 -> 2099-01-02 12:00 | Talk"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        await commit(dateField(container, "reminder_dialog.end"), "");
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2099-01-01 09:00 | Talk" }
+        ]);
+    });
 
     it("keeps Save disabled while a date field refuses its text", async () => {
         const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Talk" });
@@ -472,6 +520,17 @@ describe("RemindersDialog", () => {
                 .toEqual({ start: [ "2099-01-03" ], end: [ "2099-01-04" ] });
             await press(field, "F4");
         }
+    });
+
+    it("tells under Repeats that reminders can't follow the rule", () => {
+        const container = renderInto(
+            <ReminderForm
+                item={null} draft={createNewDraft(0)} fault="unsupported-rule"
+                onChange={() => {}} onFieldCheck={() => {}}
+            />
+        );
+        expect(container.querySelector(".form-field-error")?.textContent)
+            .toBe("reminder_dialog.unsupported_rule");
     });
 
     it("saves nothing for a form left as it was", async () => {
@@ -613,10 +672,11 @@ async function click(element: Element | null | undefined) {
     });
 }
 
-async function choose(select: HTMLSelectElement, value: string) {
+/** Sets the value of a list or of a number box, as a pick or a step of its spinner does. */
+async function choose(field: HTMLSelectElement | HTMLInputElement, value: string) {
     await act(async () => {
-        select.value = value;
-        select.dispatchEvent(new Event("change", { bubbles: true }));
+        field.value = value;
+        field.dispatchEvent(new Event("change", { bubbles: true }));
     });
 }
 
