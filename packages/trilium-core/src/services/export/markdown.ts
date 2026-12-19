@@ -78,12 +78,15 @@ const fencedCodeBlockFilter: Rule = {
  * (`1) first` would be imported back as a list; Turnish only escapes the `1. ` form) and the
  * opening `$` of a span the importer reads as a formula (`$x$` or `$$x$$` would be imported back
  * as math). The formula patterns mirror the importer's; prices such as `$15 and $6` are left alone.
+ * A run of two or more tildes is also escaped, one by one, since `~~x~~` would be imported back
+ * as strikethrough; a lone `~` is left alone. A tilde Turnish already escaped stays as it is.
  */
 const EXTRA_TEXT_ESCAPES: [ RegExp, string ][] = [
     [ /&(?=#\d+;|#x[\da-f]+;|[a-z][a-z\d]*;)/gi, "\\&" ],
     [ /^(\d+)\) /g, "$1\\) " ],
     [ /(?<![\\$])\$(?=\$(?!\$)(?:(?!\n{2,})[^$])+?\$\$(?!\$))/g, "\\$$" ],
-    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ]
+    [ /(?<![\\$])\$(?![\s$])(?=[^$\n]*?[^\s$]\$(?![$\d]))/g, "\\$$" ],
+    [ /(?<!\\)~(?=~)|(?<=~)~/g, "\\~" ]
 ];
 
 function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
