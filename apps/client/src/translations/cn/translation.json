@@ -5813,9 +5813,6 @@
     "reminder_time_zone_unknown": "该时区未知，因此不会显示任何提醒。请选择其他时区。",
     "reminder_all_day_time": "全天提醒",
     "reminder_all_day_time_description": "未设置具体时间的提醒，将在此时间显示。",
-    "reminder_default_snooze": "默认稍后提醒时长",
-    "reminder_default_snooze_description": "当提醒未单独指定时长时，「稍后提醒」提供的默认延后时长，例如 10m 或 1h 30m。",
-    "reminder_default_snooze_invalid": "请输入延后时长，例如 10m、1h 30m 或 1d。",
     "system_notifications": "系统通知",
     "system_notifications_description": "将提醒显示为系统通知，即使 Trilium 处于托盘状态时也是如此。关于受保护笔记的通知仅显示其公开文本。",
     "test_system_notification": "显示测试通知",
@@ -6256,11 +6253,7 @@
   },
   "reminders": {
     "snooze_title": "稍后提醒",
-    "snooze_message": "延后多久？例如 10m、1h 30m 或 1d。",
     "reschedule_title": "重新安排提醒",
-    "reschedule_entry_message": "把这个日历条目以及使用其日期的提醒移到：",
-    "reschedule_message": "把这条提醒移到：",
-    "start_invalid": "请输入日期，例如 2030-01-31 或 2030-01-31 09:00。",
     "date_passed": "这个日期已经过去。请输入更晚的日期。",
     "changed_elsewhere": "这条提醒已在另一台设备上被修改，因此其日期未被更改。",
     "read_only": "数据库为只读，因此无法回应提醒。",
@@ -6335,9 +6328,7 @@
     "too_long": "此提醒过长，请缩短其描述。",
     "date_range": "{{start}} → {{end}}",
     "create": "创建",
-    "save": "保存",
-    "start": "开始",
-    "end": "结束"
+    "save": "保存"
   },
   "date_input": {
     "open_calendar": "打开日历",

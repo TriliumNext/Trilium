@@ -5813,9 +5813,6 @@
     "reminder_time_zone_unknown": "알 수 없는 시간대이므로 미리 알림이 표시되지 않습니다. 다른 시간대를 선택하세요.",
     "reminder_all_day_time": "종일 미리 알림",
     "reminder_all_day_time_description": "시각을 지정하지 않은 미리 알림을 표시할 시각입니다.",
-    "reminder_default_snooze": "기본 미루기 시간",
-    "reminder_default_snooze_description": "미리 알림에 지정된 시간이 없을 때 나중에 알림에서 제안할 지연 시간입니다. 예: 10m 또는 1h 30m.",
-    "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요.",
     "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 시스템 알림을 표시합니다. 보호된 노트의 알림에는 공개 텍스트만 표시됩니다.",
     "system_notifications": "시스템 알림",
     "system_notifications_unavailable_platform": "macOS에서는 시스템 알림을 사용할 수 없습니다.",
@@ -6256,11 +6253,7 @@
   },
   "reminders": {
     "snooze_title": "미리 알림 미루기",
-    "snooze_message": "얼마나 미룰까요? 예: 10m, 1h 30m 또는 1d.",
     "reschedule_title": "미리 알림 일정 변경",
-    "reschedule_entry_message": "이 캘린더 항목과 해당 날짜를 사용하는 미리 알림을 다음으로 이동:",
-    "reschedule_message": "이 미리 알림을 다음으로 이동:",
-    "start_invalid": "2030-01-31 또는 2030-01-31 09:00과 같이 날짜를 입력하세요.",
     "date_passed": "이미 지난 날짜입니다. 이후 날짜를 입력하세요.",
     "changed_elsewhere": "다른 기기에서 이 미리 알림이 변경되어 날짜를 바꾸지 않았습니다.",
     "read_only": "데이터베이스가 읽기 전용이므로 미리 알림에 응답할 수 없습니다.",
@@ -6335,9 +6328,7 @@
     "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
     "date_range": "{{start}} → {{end}}",
     "create": "만들기",
-    "save": "저장",
-    "start": "시작",
-    "end": "종료"
+    "save": "저장"
   },
   "date_input": {
     "open_calendar": "달력 열기",

@@ -5813,9 +5813,6 @@
     "reminder_time_zone_unknown": "このタイムゾーンは不明なため、リマインダーは表示されません。別のタイムゾーンを選択してください。",
     "reminder_all_day_time": "終日のリマインダー",
     "reminder_all_day_time_description": "時刻が指定されていないリマインダーが表示される時刻です。",
-    "reminder_default_snooze": "デフォルトのスヌーズ時間",
-    "reminder_default_snooze_description": "リマインダーにスヌーズ時間が設定されていない場合に適用される遅延時間です（例: 10m、1h 30m）。",
-    "reminder_default_snooze_invalid": "10m、1h 30m、1d などの形式で遅延時間を入力してください。",
     "system_notifications": "システム通知",
     "system_notifications_description": "アラートをシステム通知として表示します。Trilium がトレイに格納されている間も同様です。保護されたノートの通知には、公開テキストのみが表示されます。",
     "test_system_notification": "テスト通知を表示",
@@ -6256,11 +6253,7 @@
   },
   "reminders": {
     "snooze_title": "リマインダーをスヌーズ",
-    "snooze_message": "どのくらいスヌーズしますか？（例: 10m、1h 30m、1d）。",
     "reschedule_title": "リマインダーの日時を変更",
-    "reschedule_entry_message": "このカレンダーの予定と、その日付を使用するリマインダーの移動先:",
-    "reschedule_message": "このリマインダーの移動先:",
-    "start_invalid": "2030-01-31 や 2030-01-31 09:00 のように日時を入力してください。",
     "date_passed": "この日時はすでに過ぎています。未来の日時を入力してください。",
     "changed_elsewhere": "このリマインダーは別のデバイスで変更されたため、日時は更新されませんでした。",
     "read_only": "データベースが読み取り専用のため、リマインダーを操作できません。",
@@ -6335,9 +6328,7 @@
     "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
     "date_range": "{{start}} → {{end}}",
     "create": "作成",
-    "save": "保存",
-    "start": "開始",
-    "end": "終了"
+    "save": "保存"
   },
   "date_input": {
     "open_calendar": "カレンダーを開く",
