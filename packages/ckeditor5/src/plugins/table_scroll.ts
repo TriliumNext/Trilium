@@ -45,7 +45,7 @@ export default class TriliumTableScroll extends TableScrollEditing {
     /** The edge fades of the scrolling tables, by view `table`. */
     private readonly fades = new Map<ViewElement, TableFade>();
 
-    /** Whether `updateContentOverflow()` runs, so a render that its own changes cause queues a pass. */
+    /** Whether `updateContentOverflow()` runs, so a render that its changes cause queues a pass. */
     private isUpdatingContentOverflow = false;
 
     /** Whether a render during `updateContentOverflow()` asks for another pass. */
@@ -349,7 +349,12 @@ function getSavedWidth(table: ModelElement) {
  */
 function getIntrinsicWidth(table: ModelElement) {
     const width = getSavedWidth(table);
-    return width && /^(?:min-content|max-content|fit-content)\b/.test(width.trim()) ? width : null;
+    return isIntrinsicWidth(width) ? width : null;
+}
+
+/** Whether the CSS `width` is `min-content`, `max-content` or `fit-content`. */
+export function isIntrinsicWidth(width: string | null | undefined): width is string {
+    return !!width && /^(?:min-content|max-content|fit-content)\b/.test(width.trim());
 }
 
 /** The left and right edges of the content box of `element`, in viewport coordinates. */

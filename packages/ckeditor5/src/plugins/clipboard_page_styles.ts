@@ -1,6 +1,8 @@
 import { ClipboardPipeline, Plugin, UpcastWriter } from "ckeditor5";
 import type { ClipboardInputTransformationEvent, EditingView, ViewDocumentFragment, ViewElement } from "ckeditor5";
 
+import { isIntrinsicWidth } from "./table_scroll.js";
+
 /**
  * Properties that Chromium and WebKit write into every computed-style dump and that nobody sets by
  * hand on inline content. `orphans` and `widows` only affect paged media.
@@ -41,6 +43,9 @@ const KEPT_STYLES: Record<string, (value: string) => boolean> = {
  * the fragment except bold, italic, underline, strikethrough, subscript and superscript. Elements,
  * links and classes are kept. Clipboard HTML that applications build themselves (Word, Google Docs,
  * a copy out of another note) carries no fingerprint and is left alone.
+ *
+ * Whatever the source, a pasted table also loses a width that depends on its content, see
+ * {@link stripIntrinsicTableWidths}.
  */
 export default class ClipboardPageStyles extends Plugin {
 
@@ -60,7 +65,10 @@ export default class ClipboardPageStyles extends Plugin {
         this.listenTo<ClipboardInputTransformationEvent>(
             this.editor.plugins.get(ClipboardPipeline),
             "inputTransformation",
-            (_evt, data) => stripPageStyles(view, data.content),
+            (_evt, data) => {
+                stripIntrinsicTableWidths(view, data.content);
+                stripPageStyles(view, data.content);
+            },
             { priority: "high" }
         );
     }
@@ -101,6 +109,26 @@ export function stripPageStyles(view: EditingView, fragment: ViewDocumentFragmen
     }
 
     return true;
+}
+
+/**
+ * Removes a `min-content`, `max-content` or `fit-content` width from each table and table figure of
+ * `fragment`, such as the `max-content` that GitHub's stylesheet gives every rendered table. The
+ * table properties dialog rejects such a width, and the import sanitizer drops it.
+ */
+export function stripIntrinsicTableWidths(view: EditingView, fragment: ViewDocumentFragment) {
+    const writer = new UpcastWriter(view.document);
+    for (const { item } of view.createRangeIn(fragment)) {
+        if (item.is("element") && isTableElement(item)
+            && isIntrinsicWidth(item.getStyle("width"))) {
+            writer.removeStyle("width", item);
+        }
+    }
+}
+
+function isTableElement(element: ViewElement) {
+    return element.is("element", "table")
+        || (element.is("element", "figure") && element.hasClass("table"));
 }
 
 /** Whether the element's inline style is a browser's computed-style dump. */
