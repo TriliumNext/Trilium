@@ -39,7 +39,7 @@
     "@openrouter/ai-sdk-provider": "3.1.0",
     "ai": "7.1.5",
     "better-sqlite3": "13.2.0",
-    "i18next": "27.2.12",
+    "i18next": "27.2.13",
     "ipaddr.js": "^2.4.0",
     "js-yaml": "5.6.0",
     "nodemailer": "10.6.3",
