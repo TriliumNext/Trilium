@@ -66,7 +66,7 @@ export default function PluginSettings() {
             <>
                 <OptionsPageHeader helpUrl={PLUGIN_HELP_PAGE} />
                 {isElectron() ? (
-                    <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_on_desktop")}>
+                    <NoItems icon="bx bx-extension" text={t("plugin_settings.disabled_on_desktop")}>
                         <Button
                             text={t("plugin_settings.open_security_settings")}
                             icon="bx-shield"
@@ -74,7 +74,7 @@ export default function PluginSettings() {
                         />
                     </NoItems>
                 ) : (
-                    <NoItems icon="bx bx-plug" text={t("plugin_settings.disabled_in_config")} />
+                    <NoItems icon="bx bx-extension" text={t("plugin_settings.disabled_in_config")} />
                 )}
             </>
         );
@@ -128,7 +128,7 @@ function PluginList({ plugins, isBusy, change }: {
     change: (action: () => Promise<void>) => Promise<void>;
 }) {
     if (!plugins.length) {
-        return <NoItems icon="bx bx-plug" text={t("plugin_settings.no_plugins")} />;
+        return <NoItems icon="bx bx-extension" text={t("plugin_settings.no_plugins")} />;
     }
 
     return (

@@ -16,7 +16,7 @@ import boardIcon from "../../assets/boxicons/bx-columns-3.svg?raw";
 import templatesIcon from "../../assets/boxicons/bx-copy.svg?raw";
 import dashboardIcon from "../../assets/boxicons/bx-dashboard.svg?raw";
 import dockerIcon from "../../assets/boxicons/bx-docker.svg?raw";
-import restApiIcon from "../../assets/boxicons/bx-extension.svg?raw";
+import extensionIcon from "../../assets/boxicons/bx-extension.svg?raw";
 import fileIcon from "../../assets/boxicons/bx-file.svg?raw";
 import savedSearchIcon from "../../assets/boxicons/bx-file-search.svg?raw";
 import authIcon from "../../assets/boxicons/bx-fingerprint.svg?raw";
@@ -32,6 +32,7 @@ import mindmapIcon from "../../assets/boxicons/bx-network-chart.svg?raw";
 import textNoteIcon from "../../assets/boxicons/bx-note.svg?raw";
 import webClipperIcon from "../../assets/boxicons/bx-paperclip.svg?raw";
 import handwritingIcon from "../../assets/boxicons/bx-pencil.svg?raw";
+import restApiIcon from "../../assets/boxicons/bx-plug-connect.svg?raw";
 import canvasIcon from "../../assets/boxicons/bx-whiteboard.svg?raw";
 import printerIcon from "../../assets/boxicons/bx-printer.svg?raw";
 import syncIcon from "../../assets/boxicons/bx-refresh-cw.svg?raw";
@@ -367,7 +368,7 @@ function NoteTypesSection() {
                 <Button iconSvg={noteMapIcon} outline text={t("note_types.notemap_title")} href="https://docs.triliumnotes.org/user-guide/note-types/note-map" openExternally />
                 <Button iconSvg={noteMapIcon} outline text={t("note_types.relationmap_title")} href="https://docs.triliumnotes.org/user-guide/note-types/relation-map" openExternally />
                 <Button iconSvg={savedSearchIcon} outline text={t("note_types.savedsearch_title")} href="https://docs.triliumnotes.org/user-guide/note-types/saved-search" openExternally />
-                <Button iconSvg={restApiIcon} outline text={t("note_types.rendernote_title")} href="https://docs.triliumnotes.org/user-guide/note-types/render-note" openExternally />
+                <Button iconSvg={extensionIcon} outline text={t("note_types.rendernote_title")} href="https://docs.triliumnotes.org/user-guide/note-types/render-note" openExternally />
                 <Button iconSvg={webViewIcon} outline text={t("note_types.webview_title")} href="https://docs.triliumnotes.org/user-guide/note-types/webview" openExternally />
             </div>
         </Section>

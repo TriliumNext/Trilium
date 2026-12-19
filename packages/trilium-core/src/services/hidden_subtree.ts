@@ -346,7 +346,8 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot" },
                     {
                         id: "_optionsPlugins", title: t("hidden-subtree.plugins-title"), type: "contentWidget",
-                        icon: "bx-plug", attributes: [{ type: "label", name: "notInStandalone" }]
+                        icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }],
+                        enforceAttributes: true
                     },
                     {
                         id: "_optionsNotifications", title: t("hidden-subtree.notifications-title"),
@@ -357,7 +358,11 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     { id: "_optionsSync", title: t("hidden-subtree.sync-title"), type: "contentWidget", icon: "bx-wifi" },
                     // ETAPI answers a token that another program sends over HTTP, which the
                     // standalone build cannot receive.
-                    { id: "_optionsEtapi", title: t("hidden-subtree.etapi-title"), type: "contentWidget", icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }] },
+                    {
+                        id: "_optionsEtapi", title: t("hidden-subtree.etapi-title"), type: "contentWidget",
+                        icon: "bx-plug", attributes: [{ type: "label", name: "notInStandalone" }],
+                        enforceAttributes: true
+                    },
                     { id: "_optionsBackup", title: t("hidden-subtree.backup-title"), type: "contentWidget", icon: "bx-data" },
                     { id: "_optionsDatabase", title: t("hidden-subtree.database-title"), type: "contentWidget", icon: "bx-hdd" },
                     { id: "_optionsResources", title: t("hidden-subtree.resources-title"), type: "contentWidget", icon: "bx-download", attributes: [{ type: "label", name: "notInStandalone" }] },
