@@ -2,11 +2,10 @@
  * Public type surface for Trilium **user scripts** — the shape of the `api`
  * global available inside frontend/backend script notes.
  *
- * This is the single source of truth for script API types, consumed by:
- *  - the in-editor TypeScript language service (bundled into the script-note vfs),
- *  - the `script-deployer` app (script authoring/typechecking),
- * and kept honest against the real implementations by member-presence drift
- * guards (see `frontend_script_api.ts` / `backend_script_api.ts`).
+ * This is the single source of truth for script API types, consumed by the
+ * in-editor TypeScript language service (bundled into the script-note vfs) and
+ * kept honest against the real implementations by member-presence drift guards
+ * (see `frontend_script_api.ts` / `backend_script_api.ts`).
  *
  * It is intentionally **self-contained** (no imports): the real `Api` interfaces
  * drag in the whole client/server graph (froca, widgets, jQuery, Vite `?raw`

@@ -675,7 +675,7 @@ async function getNoteToChange(noteId: string, name: string) {
 
 // --- Drift guards -----------------------------------------------------------
 // The public script API surface lives in @triliumnext/commons (self-contained so
-// it can feed the in-editor language service and the script-deployer). These
+// it can feed the in-editor language service). These
 // checks fail to compile — naming the offending member — if that public surface
 // claims an `api`/`FNote` member that has since been renamed or removed here.
 type _MissingApiMembers = Exclude<keyof PublicFrontendApi, keyof Api>;
