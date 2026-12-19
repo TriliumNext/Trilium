@@ -105,18 +105,21 @@ describe("the formatting toolbar", () => {
 });
 
 describe("the editor features", () => {
-    it("offers link retrieval and sticky headers after link previews, writing them back", () => {
+    it("offers link retrieval and the YouTube preview preference under Hyperlinks", () => {
+        mocks.stored.textNoteAutoLinkPreviewsEnabled = true;
         open();
+        expect(cardHeadings()).toContain("editorfeatures.hyperlinks");
         const labels = optionLabels();
         const linkPreviews = labels.indexOf("editorfeatures.auto_link_previews_enabled");
         expect(linkPreviews).not.toBe(-1);
         expect(labels.slice(linkPreviews + 1, linkPreviews + 4)).toStrictEqual([
+            "editorfeatures.auto_embed_youtube_links",
             "editorfeatures.link_title_retrieval_enabled",
-            "editorfeatures.link_details_retrieval_enabled",
-            "editorfeatures.sticky_table_headers_enabled"
+            "editorfeatures.link_details_retrieval_enabled"
         ]);
 
         const switches = [
+            "auto-embed-youtube-links",
             "link-title-retrieval-enabled",
             "link-details-retrieval-enabled",
             "sticky-table-headers-enabled"
@@ -126,10 +129,16 @@ describe("the editor features", () => {
             act(() => toggled?.click());
         }
         expect(mocks.saved).toEqual(expect.arrayContaining([
+            [ "textNoteAutoEmbedYouTubeLinks", true ],
             [ "textNoteLinkTitleRetrievalEnabled", true ],
             [ "textNoteLinkDetailsRetrievalEnabled", true ],
             [ "textNoteStickyTableHeadersEnabled", true ]
         ]));
+    });
+
+    it("disables the YouTube preference while automatic link previews are off", () => {
+        open();
+        expect(toggle("auto-embed-youtube-links")?.disabled).toBe(true);
     });
 
     it("offers the highlights on the scrollbar after content hints, writing it back", () => {

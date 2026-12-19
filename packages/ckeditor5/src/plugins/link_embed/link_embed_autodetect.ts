@@ -13,8 +13,9 @@ import {
  * preview widget.
  *
  * The shape follows the gesture (see chooseLinkPreviewKind):
+ *   - a YouTube video becomes an icon & text link unless automatic YouTube embedding is enabled;
  *   - a URL left alone on its own line — sole content of a plain paragraph, then Enter — becomes a
- *     block preview: a player if the URL is embeddable (YouTube), a card otherwise;
+ *     block preview: a player for a direct media file, a card for an ordinary web link;
  *   - anything else — text either side of it, a list/table/quote/heading, or a caret still in the
  *     block because the user is mid-sentence — becomes an icon & text link (`linkMention`).
  *
@@ -75,7 +76,7 @@ export default class AutoLinkToMention extends Plugin {
     }
 
     /**
-     * Whether auto-detection is on (Options → Text Notes → Features). Consulted on every detected
+     * Whether auto-detection is on (Options → Text Notes → Hyperlinks). Consulted on every detected
      * URL rather than once at startup, so the host can supply a getter and have the option apply to
      * already-open editors. A plain boolean is honoured too, and an absent config means enabled.
      *
@@ -85,6 +86,11 @@ export default class AutoLinkToMention extends Plugin {
     private _autoDetectEnabled(): boolean {
         const setting = this.editor.config.get('autoLinkPreviewsEnabled') as boolean | (() => boolean) | undefined;
         return (typeof setting === 'function' ? setting() : setting) !== false;
+    }
+
+    private _autoEmbedYouTubeLinks(): boolean {
+        const setting = this.editor.config.get("autoEmbedYouTubeLinks") as (() => boolean) | undefined;
+        return setting?.() === true;
     }
 
     private _replaceWithPreview(url: string, parentPath: number[]) {
@@ -134,7 +140,7 @@ export default class AutoLinkToMention extends Plugin {
                             urlAloneInBlock: isUrlAloneInBlock(this._blockChildren(parentEl), url),
                             blockIsStandalone: this._isStandaloneBlock(parentEl),
                             caretLeftBlock: this._caretLeftBlock(parentEl)
-                        });
+                        }, this._autoEmbedYouTubeLinks());
 
                         const attributes = getMetadataAttributes(metadata);
 

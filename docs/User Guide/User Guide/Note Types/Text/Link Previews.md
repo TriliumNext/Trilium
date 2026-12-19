@@ -44,11 +44,11 @@ There are four ways to create one:
 A link preview is automatically created:
 
 *   By pasting the URL and pressing <kbd>Space</kbd>. This will create an _Icon & text_ link preview.
-*   When at the start of a new paragraph, pressing <kbd>Enter</kbd> will create a _card_, or an _embed_ for a YouTube video or an audio or video file.
+*   By pasting the URL on its own line and pressing <kbd>Enter</kbd>. This creates a _Card_ for a web page, an _Embed_ for a direct audio or video file, or an _Icon & text_ link for a YouTube video. To show a YouTube player instead, select _Embed_ from the link preview toolbar.
 
 To undo an automatic link preview, press <kbd>Ctrl</kbd>+<kbd>Z</kbd> immediately afterwards which keeps it as a text link instead. Alternatively, once a link preview was created, click on the link and select _Text_ from the link preview toolbar, which makes a link that reads as the title of the page.
 
-This automatic conversion can be disabled by going to <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Text Notes_ and unchecking _Autogenerate link previews_ from the _Features_ section.
+Under <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Text Notes_ → _Hyperlinks_, turn on _Embed standalone YouTube links_ to automatically use a player for a YouTube URL on its own line followed by Enter. Turn off _Autogenerate link previews_ to disable automatic conversion entirely.
 
 If the link is not accessible to the Trilium server (or the network request fails for any other reason), it will not be converted to a link preview. The address of an audio or video file whose name ends in a known extension, such as `.mp4`, `.webm`, `.mp3` or `.flac`, becomes an _embed_ all the same.
 
