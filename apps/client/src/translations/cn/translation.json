@@ -975,7 +975,9 @@
     "time_picker": {
       "hour": "时",
       "minute": "分",
-      "period": "上午或下午"
+      "period": "上午或下午",
+      "clear": "清除时间",
+      "not_set": "未设置"
     }
   },
   "close_pane_button": {
@@ -2930,7 +2932,8 @@
   "modal": {
     "close": "关闭",
     "help_title": "显示关于此画面的更多信息",
-    "cancel": "取消"
+    "cancel": "取消",
+    "back": "返回"
   },
   "call_to_action": {
     "background_effects_title": "背景效果现已推出稳定版本",
@@ -6327,10 +6330,14 @@
     "invalid_hint": "无法读取此提醒。请在笔记的属性中修改其 #reminder 标签，或将其删除。",
     "notifications_off": "两条通知均已关闭。",
     "longhand_notice": "更改日期和时间也会把日历事件移到新日期。",
-    "no_end_hint": "请先设置结束日期或结束时间。",
+    "no_end_hint": "请先设置结束。",
     "unsupported_rule": "提醒仅支持「重复」中字段所能设置的规则。",
     "too_long": "此提醒过长，请缩短其描述。",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "创建",
+    "save": "保存",
+    "start": "开始",
+    "end": "结束"
   },
   "date_input": {
     "open_calendar": "打开日历",
