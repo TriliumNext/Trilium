@@ -611,15 +611,6 @@ importers:
         specifier: 9.2.0
         version: 9.2.0(supports-color@7.2.0)
 
-  apps/script-deployer:
-    devDependencies:
-      '@triliumnext/commons':
-        specifier: workspace:*
-        version: link:../../packages/commons
-      '@triliumnext/core':
-        specifier: workspace:*
-        version: link:../../packages/trilium-core
-
   apps/server:
     dependencies:
       '@agentclientprotocol/codex-acp':

@@ -23,6 +23,8 @@ import TriliumTableScroll, {
 
 const PLUGINS = [Essentials, Paragraph, BlockQuote, Table, TableColumnResize, TriliumTableScroll];
 const LONG_WORD = "x".repeat(400);
+/** Text that wraps to fit a narrow editable and runs wider than it on a single line. */
+const WORDS = "word ".repeat(60).trim();
 
 describe("TriliumTableScroll", () => {
     describe("without a reference width", () => {
@@ -216,6 +218,43 @@ describe("a table with content wider than the editable", () => {
 
         replaceLastCellText(editor, "b");
         expectFitting(editor, "1200px");
+    });
+});
+
+describe("a table whose width depends on its content", () => {
+    useEditorStylesheet();
+
+    let editor: ClassicEditor;
+
+    beforeEach(async () => {
+        editor = await createTestEditor(PLUGINS);
+        setEditableWidth(editor, 400);
+    });
+
+    it("scrolls at the width of its content until the content fits", () => {
+        setModelData(editor.model, modelTable([["a", WORDS]], 'tableWidth="max-content"'));
+        const figure = domFigure(editor);
+        const table = domTable(figure);
+        expect(figure.classList.contains("ck-table-overflowing")).toBe(true);
+        expect(figure.style.width).toBe("");
+        expect(table.style.width).toBe("max-content");
+        expect(table.getBoundingClientRect().width).toBeGreaterThan(figure.clientWidth);
+
+        setEditableWidth(editor, 5000);
+        editor.editing.view.forceRender();
+        expectFitting(editor, "max-content");
+    });
+
+    it("settles when its measurement keeps disagreeing with the upstream state", () => {
+        const plugin = tableScroll(editor) as unknown as { isWiderThanContainer(): boolean };
+        let isWider = false;
+        const measure = vi.spyOn(plugin, "isWiderThanContainer")
+            .mockImplementation(() => (isWider = !isWider));
+
+        setModelData(editor.model, modelTable([["a", "b"]], 'tableWidth="50%"'));
+        editor.editing.view.forceRender();
+        expect(measure.mock.calls.length).toBeGreaterThan(0);
+        expect(measure.mock.calls.length).toBeLessThanOrEqual(10);
     });
 });
 

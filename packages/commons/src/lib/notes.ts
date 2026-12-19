@@ -66,6 +66,9 @@ export function getImageAttachmentTitle(
     return (NOTE_TYPE_IMAGE_ATTACHMENTS as Partial<Record<NoteType, string>>)[type];
 }
 
+/** The media type of a GPX track, a file note that a geo map draws. */
+export const GPX_MIME = "application/gpx+xml";
+
 /** The media type of a canvas drawing saved in an attachment, such as one in a text note. */
 export const CANVAS_ATTACHMENT_MIME = "application/vnd.excalidraw+json";
 

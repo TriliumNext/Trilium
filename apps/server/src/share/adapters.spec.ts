@@ -14,6 +14,7 @@ afterEach(() => {
     vi.doUnmock("../services/sql_init.js");
     vi.doUnmock("../services/utils.js");
     vi.doUnmock("../services/scripting_guard.js");
+    vi.doUnmock("@triliumnext/core");
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
     vi.resetModules();
@@ -168,9 +169,24 @@ describe("share database", () => {
             .toThrow("Share database connection is not yet ready.");
     });
 
-    async function loadSql({ documentExists }: { documentExists: boolean }) {
+    it("logs a document it cannot open, and stays closed", async () => {
+        const { isShareDbReady, log } = await loadSql({
+            documentExists: true,
+            openError: new Error("unable to open database file")
+        });
+
+        expect(log.error).toHaveBeenCalledExactlyOnceWith(
+            "Could not open the database for shared notes: Error: unable to open database file");
+        expect(isShareDbReady()).toBe(false);
+    });
+
+    async function loadSql({ documentExists, openError }: {
+        documentExists: boolean;
+        openError?: Error;
+    }) {
         const databases: { path: string; options: { readonly: boolean }; close: () => void }[] = [];
         const exitHandlers: [ string, () => void ][] = [];
+        const log = { error: vi.fn() };
         vi.spyOn(process, "on").mockImplementation(((event: string, handler: () => void) => {
             exitHandlers.push([ event, handler ]);
             return process;
@@ -180,6 +196,9 @@ describe("share database", () => {
             default: class {
                 close = vi.fn();
                 constructor(path: string, options: { readonly: boolean }) {
+                    if (openError) {
+                        throw openError;
+                    }
                     databases.push({ path, options, close: this.close });
                 }
                 prepare(query: string) {
@@ -199,8 +218,9 @@ describe("share database", () => {
             default: { DOCUMENT_PATH: "/data/document.db" }
         }));
         vi.doMock("../services/sql_init.js", () => ({ default: { dbReady: Promise.resolve() } }));
+        vi.doMock("@triliumnext/core", () => ({ getLog: () => log }));
         const { default: sql, isShareDbReady } = await import("./sql.js");
         await Promise.resolve();
-        return { sql, isShareDbReady, databases, exitHandlers };
+        return { sql, isShareDbReady, databases, exitHandlers, log };
     }
 });

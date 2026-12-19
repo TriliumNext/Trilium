@@ -663,8 +663,7 @@ node packages/plugin-sdk/src/cli.ts <lint|build|dev> <plugin directory>
   the plugin's own `typescript` dependency and fails when that is missing. The in-repo examples
   have no `tsconfig.json`; `pnpm typecheck` covers them through the SDK's.
 - `build` writes `dist/<id>-<version>.triliumplugin`.
-- `dev` starts a Trilium instance of its own, in-process from the server sources, modelled on
-  `apps/script-deployer/src/dev.ts`. It needs no ETAPI token and no login
+- `dev` starts a Trilium instance of its own, in-process from the server sources. It needs no ETAPI token and no login
   (`TRILIUM_GENERAL_NOAUTHENTICATION`). The first run creates an empty database in `.trilium-dev`
   inside the plugin directory. Each rebuild calls `installPlugin()` directly, then
   `ws.reloadFrontend()`. The port is `TRILIUM_PORT`, or else the first free port from 37843,
