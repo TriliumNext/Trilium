@@ -16,7 +16,7 @@ import NoteContentFulltextExp from "../expressions/note_content_fulltext.js";
 import OrderByAndLimitExp from "../expressions/order_by_and_limit.js";
 import buildComparator from "./build_comparator.js";
 import ValueExtractor from "../value_extractor.js";
-import TrueExp from "../expressions/true.js";
+import FalseExp from "../expressions/false.js";
 import type SearchContext from "../search_context.js";
 import type { TokenData, TokenStructure } from "./types.js";
 import type Expression from "../expressions/expression.js";
@@ -439,6 +439,9 @@ function getExpression(
         if (Array.isArray(tokens[i])) {
             const expression = getExpression(
                 tokens[i] as unknown as TokenData[], searchContext, reminders, level + 1);
+            if (expression === undefined) {
+                return;
+            }
             if (expression) {
                 expressions.push(expression);
             }
@@ -453,9 +456,10 @@ function getExpression(
 
         if (token.startsWith("#") || token.startsWith("~")) {
             const attribute = parseAttribute(token);
-            if (attribute) {
-                expressions.push(attribute);
+            if (!attribute) {
+                return;
             }
+            expressions.push(attribute);
         } else if (["orderby", "limit"].includes(token)) {
             if (level !== 0) {
                 searchContext.addError("orderBy can appear only on the top expression level");
@@ -534,10 +538,13 @@ function parse({ fulltextTokens, expressionTokens, searchContext, leadingOperato
         // One state for the whole query, so its comparisons share the clock and the reminders.
         const reminders = new ReminderQueryState();
         expression = getExpression(expressionTokens as TokenData[], searchContext, reminders);
+        if (expression === undefined && searchContext.hasError()) {
+            expression = new FalseExp();
+        }
     } catch (e: any) {
         searchContext.addError(e.message);
 
-        expression = new TrueExp();
+        expression = new FalseExp();
     }
 
     return applySearchContext(searchContext, [

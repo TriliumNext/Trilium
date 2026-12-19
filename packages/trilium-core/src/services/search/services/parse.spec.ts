@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import AndExp from "../../search/expressions/and.js";
 import AttributeExistsExp from "../../search/expressions/attribute_exists.js";
 import type Expression from "../../search/expressions/expression.js";
+import FalseExp from "../../search/expressions/false.js";
 import LabelComparisonExp from "../../search/expressions/label_comparison.js";
 import NotExp from "../../search/expressions/not.js";
 import NoteContentFulltextExp from "../../search/expressions/note_content_fulltext.js";
@@ -449,6 +450,20 @@ describe("Parser on lexed queries", () => {
         const { expression, error } = parseQuery("#a limit 2");
         expect(error).toBeNull();
         expect(expectExpression(expectExpression(expression, AndExp).subExpressions[2], OrderByAndLimitExp).limit).toBe(2);
+    });
+
+    it("yields FalseExp when a clause fails to parse so invalid filters cannot widen results (#11116)", () => {
+        for (const query of [
+            "#tcprop8 AND not(note.ancestor.title = tcbox)",
+            "#tcprop8 note.noteSize > 50",
+            "#tcprop8 OR (note.foo = bar)",
+            "~rel.foo = x"
+        ]) {
+            const { expression, error } = parseQuery(query);
+            expect(error, query).toBeTruthy();
+            const rootExp = expectExpression(expression, AndExp);
+            expect(rootExp.subExpressions.some((sub) => sub instanceof FalseExp), query).toBe(true);
+        }
     });
 });
 
