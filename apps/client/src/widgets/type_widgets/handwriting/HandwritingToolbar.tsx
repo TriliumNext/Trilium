@@ -30,6 +30,10 @@ export const TOOLS: ToolbarTool[] = [
     },
     { tool: "eraser", icon: "bx-eraser", title: () => t("handwriting.eraser"), key: "e" },
     { tool: "select", icon: "bx-pointer", title: () => t("handwriting.select"), key: "v" },
+    {
+        tool: "insertSpace", icon: "bx-expand-vertical", title: () => t("handwriting.insert_space"),
+        key: "s"
+    },
     { tool: "text", icon: "bx-text", title: () => t("handwriting.text"), key: "t" },
     { tool: "pan", icon: "bxs-hand", title: () => t("handwriting.pan"), key: "h" }
 ];

@@ -1719,6 +1719,148 @@ describe("ink surface input", () => {
                 expect(strokes()[0]).toMatchObject({ color: "auto", size: 3 });
                 expect(hasSelection()).toBe(true);
             });
+
+            it("inserts and removes space below a press of the insert space tool, in one step to undo", async () => {
+                drawStroke(1, 50, 100);
+                drawStroke(2, 50, 300);
+                drawStroke(3, 200, 280);
+                surface.tool = "insertSpace";
+                const band = () => container.querySelector<HTMLElement>(".handwriting-space-band");
+                onChange.mockClear();
+
+                // Dragging down moves what lies below the press as far down, and never sideways.
+                press("pointerdown", "pen", 4, 120, 200);
+                press("pointermove", "pen", 4, 160, 260);
+                await nextFrame();
+                expect(band()?.hidden).toBe(false);
+                expect(band()?.style).toMatchObject({ top: "200px", height: "60px" });
+                press("pointerup", "pen", 4, 160, 260);
+                expect(starts()).toEqual([ [ 50, 100 ], [ 50, 360 ], [ 200, 340 ] ]);
+                expect(onChange).toHaveBeenCalledOnce();
+                expect(hasSelection()).toBe(false);
+                expect(band()?.hidden).toBe(true);
+                surface.undo();
+                expect(starts()).toEqual([ [ 50, 100 ], [ 50, 300 ], [ 200, 280 ] ]);
+
+                // Dragging up removes the space down to the bottom of the ink above, and no further.
+                press("pointerdown", "mouse", 5, 120, 200);
+                press("pointermove", "mouse", 5, 120, 0);
+                press("pointerup", "mouse", 5, 120, 0);
+                const [ top, ...moved ] = strokes();
+                expect(top.points.slice(0, 2)).toEqual([ 50, 100 ]);
+                expect(moved.map(({ points }) => points[0])).toEqual([ 50, 200 ]);
+                expect(Math.min(...moved.map(({ bounds }) => bounds.minY))).toBeCloseTo(top.bounds.maxY);
+
+                // A press below the last ink changes nothing, and a finger pans unless fingers draw.
+                const before = starts();
+                onChange.mockClear();
+                press("pointerdown", "pen", 6, 120, 500);
+                press("pointermove", "pen", 6, 120, 560);
+                press("pointerup", "pen", 6, 120, 560);
+                wait(1000);
+                const view = surface.getView();
+                press("pointerdown", "touch", 7, 120, 150);
+                press("pointermove", "touch", 7, 120, 250);
+                press("pointerup", "touch", 7, 120, 250);
+                await nextFrame();
+                expect(surface.getView().y).toBe(view.y + 100);
+                expect(starts()).toEqual(before);
+                expect(onChange).not.toHaveBeenCalled();
+            });
+
+            it("inserts and removes space right of a press of the insert space tool when the drag starts sideways", async () => {
+                drawStroke(1, 100, 50);
+                drawStroke(2, 300, 50);
+                drawStroke(3, 280, 200);
+                surface.tool = "insertSpace";
+                const band = () => container.querySelector<HTMLElement>(".handwriting-space-band");
+                onChange.mockClear();
+
+                // Dragging right moves what lies right of the press as far right, and never up or down.
+                press("pointerdown", "pen", 4, 200, 120);
+                press("pointermove", "pen", 4, 260, 160);
+                await nextFrame();
+                expect(band()?.hidden).toBe(false);
+                expect(band()?.dataset.axis).toBe("x");
+                expect(band()?.style).toMatchObject({ left: "200px", width: "60px" });
+                press("pointerup", "pen", 4, 260, 160);
+                expect(starts()).toEqual([ [ 100, 50 ], [ 360, 50 ], [ 340, 200 ] ]);
+                expect(onChange).toHaveBeenCalledOnce();
+                expect(hasSelection()).toBe(false);
+                expect(band()?.hidden).toBe(true);
+                surface.undo();
+                expect(starts()).toEqual([ [ 100, 50 ], [ 300, 50 ], [ 280, 200 ] ]);
+
+                // Dragging left removes the space up to the right side of the ink on the left, and no further.
+                press("pointerdown", "mouse", 5, 200, 120);
+                press("pointermove", "mouse", 5, 0, 120);
+                press("pointerup", "mouse", 5, 0, 120);
+                const [ left, ...moved ] = strokes();
+                expect(left.points.slice(0, 2)).toEqual([ 100, 50 ]);
+                expect(moved.map(({ points }) => points[1])).toEqual([ 50, 200 ]);
+                expect(Math.min(...moved.map(({ bounds }) => bounds.minX))).toBeCloseTo(left.bounds.maxX);
+            });
+
+            it("cancels a drag of the insert space tool when another tool is picked", async () => {
+                drawStroke(1, 50, 300);
+                surface.tool = "insertSpace";
+                onChange.mockClear();
+
+                // Before the drag picks its axis, and after.
+                press("pointerdown", "mouse", 4, 120, 200);
+                surface.tool = "pen";
+                press("pointermove", "mouse", 4, 120, 260);
+                press("pointerup", "mouse", 4, 120, 260);
+                await nextFrame();
+                surface.tool = "insertSpace";
+                press("pointerdown", "mouse", 5, 120, 200);
+                press("pointermove", "mouse", 5, 120, 260);
+                await nextFrame();
+                surface.tool = "pen";
+                press("pointermove", "mouse", 5, 120, 300);
+                press("pointerup", "mouse", 5, 120, 300);
+                await nextFrame();
+
+                expect(starts()).toEqual([ [ 50, 300 ] ]);
+                expect(onChange).not.toHaveBeenCalled();
+                expect(container.querySelector<HTMLElement>(".handwriting-space-band")?.hidden).toBe(true);
+            });
+
+            it("shows where the insert space tool would start space on both axes under a hovering pointer", () => {
+                drawStroke(1, 50, 300);
+                surface.tool = "insertSpace";
+                const cross = () => container.querySelector<HTMLElement>(".handwriting-space-cross");
+                const at = () => [ cross()?.style.getPropertyValue("--x"), cross()?.style.getPropertyValue("--y") ];
+
+                // A hovering mouse or pen shows the cross where it is, and a finger does not.
+                press("pointermove", "mouse", 4, 120, 200);
+                expect(cross()?.hidden).toBe(false);
+                expect(at()).toEqual([ "120px", "200px" ]);
+                press("pointermove", "pen", 5, 130, 210);
+                expect(at()).toEqual([ "130px", "210px" ]);
+                press("pointermove", "touch", 6, 140, 220);
+                expect(cross()?.hidden).toBe(true);
+
+                // A press keeps it where the press was until the drag picks its axis, and the band takes its place.
+                press("pointermove", "pen", 5, 120, 200);
+                press("pointerdown", "pen", 5, 120, 200);
+                press("pointermove", "pen", 5, 122, 202);
+                expect(cross()?.hidden).toBe(false);
+                expect(at()).toEqual([ "120px", "200px" ]);
+                press("pointermove", "pen", 5, 120, 260);
+                expect(cross()?.hidden).toBe(true);
+                press("pointerup", "pen", 5, 120, 260);
+
+                // Leaving the note or picking another tool hides it.
+                press("pointermove", "mouse", 4, 120, 200);
+                container.dispatchEvent(new PointerEvent("pointerleave", { pointerId: 4, pointerType: "mouse" }));
+                expect(cross()?.hidden).toBe(true);
+                press("pointermove", "mouse", 4, 120, 200);
+                surface.tool = "pen";
+                expect(cross()?.hidden).toBe(true);
+                press("pointermove", "mouse", 4, 120, 200);
+                expect(cross()?.hidden).toBe(true);
+            });
         });
 
         it("keeps a new image inside the page in view, and shows a page after the last image", () => {
