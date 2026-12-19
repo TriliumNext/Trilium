@@ -331,8 +331,8 @@ importers:
         specifier: 18.0.3
         version: 18.0.3(i18next@27.2.12(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
-        specifier: 2.5.5
-        version: 2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 2.5.6
+        version: 2.5.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-zoom-pan-pinch:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=92041c2c4096c02a3541d0c0536ca4d4c54d11c88318d5e1c2fc24f5535060e9)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -939,8 +939,8 @@ importers:
         specifier: 18.0.3
         version: 18.0.3(i18next@27.2.12(typescript@6.0.3))(react@18.3.1)(typescript@6.0.3)
       react-window:
-        specifier: 2.5.5
-        version: 2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+        specifier: 2.5.6
+        version: 2.5.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
       react-zoom-pan-pinch:
         specifier: 4.4.0
         version: 4.4.0(patch_hash=92041c2c4096c02a3541d0c0536ca4d4c54d11c88318d5e1c2fc24f5535060e9)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
@@ -9780,8 +9780,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-window@2.5.5:
-    resolution: {integrity: sha512-kRlQEZGY/Bpgbn5+XanlDffHgBxIWNxEjLGJH6PejDGrr654d8tVTCHVwXb33ipJxfMIgEGoiZOhsMZ6FasPNg==}
+  react-window@2.5.6:
+    resolution: {integrity: sha512-MZTg/fckHCtSU1uo6MoBzzEzhg73dTYA2Y0shFOUvfKatGDg7/0awwX3NoSbMC2Ana/a1GOK+w76evLYLAHgIQ==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -21902,7 +21902,7 @@ snapshots:
       react: 19.3.0
       tslib: 2.9.1
 
-  react-window@2.5.5(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
+  react-window@2.5.6(react-dom@18.3.1(react@18.3.1))(react@18.3.1):
     dependencies:
       react: 18.3.1
       react-dom: 18.3.1(react@18.3.1)
