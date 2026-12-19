@@ -1347,7 +1347,8 @@
     "color_scheme_switcher_light": "Heller Modus",
     "color_scheme_switcher_dark": "Dunkler Modus",
     "color_scheme_switcher_hint": "Klicken Sie, um das Farbschema zu wechseln.",
-    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas."
+    "color_scheme_switcher_unsupported": "Das aktuelle Design unterstützt keinen Wechsel des Farbschemas.",
+    "note_title_style_compact": "Kompakt"
   },
   "zoom_factor": {
     "title": "Zoomfaktor (nur Desktop-Build)",
@@ -3239,6 +3240,14 @@
   "block_handle_menu": {
     "types": {
       "aside": "Randnotiz"
+    }
+  },
+  "password_with_confirmation": {
+    "password": "Passwort"
+  },
+  "zoom_controls": {
+    "hints": {
+      "zoom": "Zoom"
     }
   }
 }
