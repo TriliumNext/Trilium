@@ -6,7 +6,7 @@ import { buildNote } from "../test/becca_easy_mocking.js";
 import { buildShareNote } from "../test/shaca_mocking.js";
 import {
     buildFrocaPayload, buildFrocaRows, buildVisibleRelationMap, buildVisibleScriptBundle,
-    type FrocaRows
+    type FrocaRows, getBlobRow
 } from "./froca_payload.js";
 import shaca from "./shaca/shaca.js";
 
@@ -52,6 +52,19 @@ describe("hosted view data", () => {
         const exported = buildNote({ "id": "exportedCalendar", "~template": "_template_calendar" });
         expect(noteIds(buildFrocaRows([ exported ], () => true, (note) => note.noteId)))
             .toEqual([ "exportedCalendar", "_template_calendar" ]);
+    });
+
+    it("sends the XML of a GPX track in its blob, which a geo map draws, but no other file", () => {
+        const xml = "<gpx><trk><trkseg><trkpt lat=\"1\" lon=\"2\"/></trkseg></trk></gpx>";
+        const track = buildShareNote({
+            type: "file", mime: "application/gpx+xml", content: new TextEncoder().encode(xml)
+        });
+        const archive = buildShareNote({
+            type: "file", mime: "application/zip", content: new Uint8Array([ 1, 2 ])
+        });
+
+        expect(getBlobRow(track)).toMatchObject({ content: xml, contentLength: xml.length });
+        expect(getBlobRow(archive)).toMatchObject({ content: null, contentLength: 0 });
     });
 
     it("lists the branches to the children of each note, so froca loads deeper notes", () => {
