@@ -11,10 +11,12 @@ description: >-
   example plugins, or a plugin kept in a repository of its own (such as
   `../trilium-plugin-music-sheet`), or the UI runtime that plugins import as
   `@triliumnext/plugin-sdk/ui` (`plugin_ui.ts` in commons, `frame/plugin_frame.tsx` in the client:
-  Preact, `useNote()`, `SvgSplitEditor`). Covers the decisions already taken (plugins run only in
-  sandboxed frames, never in the page, storage as notes, routing by MIME type, Trilium
+  Preact, `useNote()`, `SvgSplitEditor`), the plugin settings (_Options → Plugins_: install after
+  a confirmation of the manifest, disable, remove), enabling plugins (`config.ini`, the desktop's
+  Security switch), or the permissions of a plugin. Covers the decisions already taken (plugins
+  run only in sandboxed frames, never in the page, storage as notes, routing by MIME type, Trilium
   provides Preact), the traps already hit, how to test each layer, and what is not built yet (more
-  host components, permissions, uninstall, an install screen, publishing the SDK).
+  host components and permissions, approval of a plugin that arrives by sync, publishing the SDK).
   Also load it before exposing a hook or component to plugins or adding a field to the manifest.
 ---
 
@@ -36,7 +38,7 @@ one of the pieces below over adding a new one.
   and the loader warn about. The API is still unstable: prefer hooks and props that are data,
   and do not add a member that only works in the host's realm. Do not build a sandbox inside the page's own
   realm: Figma and Grafana each withdrew theirs.
-- **Plugins are inert unless the config enables them.** `[Security] pluginsEnabled` in
+- **Plugins are inert unless the instance enables them.** `[Security] pluginsEnabled` in
   `config.ini` (or `TRILIUM_SECURITY_PLUGINS_ENABLED`) is `false` by default. Without it
   `arePluginsEnabled()` is `false`: `getInstalledPlugins()` lists none, `installPlugin()` throws
   a `ForbiddenError` (403 `PLUGINS_DISABLED` over ETAPI) and `getPluginNoteTypeIcon()` returns
@@ -148,6 +150,9 @@ the manifest names beyond it (see "Scripts of a note type") is a bundle of its o
   notes (`PLUGIN_PERMISSIONS`, `hasPluginPermission()`). The page checks it, never the frame: a
   frame can claim anything. An unknown permission fails the manifest, so a plugin written for a
   newer Trilium is refused rather than run without what it relies on. `downloads` is the only one.
+  A permission is granted by installing the plugin: the install dialog lists each one with an icon
+  and a title in the form "Can save files" (`PERMISSIONS` in `plugin_install_dialog.tsx`, which a
+  new permission needs an entry in), and there is no consent per permission.
 - **A new manifest field is three edits**: the type and the check in `plugin_manifest.ts`, the
   schema, and the sync assertions in `plugin_manifest.spec.ts`.
 
@@ -805,7 +810,10 @@ inlines it. The link ties the repository to that relative path until the SDK is 
 | Layer | Spec | Run |
 |---|---|---|
 | Manifest and schema | `packages/commons/src/lib/plugin_manifest.spec.ts` | `pnpm --filter @triliumnext/commons test plugin_manifest --run` |
-| Install and list | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
+| Install, list, disable, remove | `packages/trilium-core/src/services/plugins.spec.ts` | `pnpm --filter server test plugins.spec` and `pnpm --filter standalone test plugins.spec` |
+| Settings page and install dialog | `apps/client/src/widgets/type_widgets/options/plugins.spec.tsx` | `pnpm --filter client test options/plugins.spec` |
+| Reading the manifest of a package | `apps/client/src/plugins/plugin_package.spec.ts` | `pnpm --filter client test plugins/plugin_package.spec` |
+| Enabling plugins on the desktop | `apps/desktop/src/services/security_settings.spec.ts`, `options/security.spec.tsx` | `pnpm --filter desktop test security_settings`, `pnpm --filter client test options/security.spec` |
 | ETAPI install | `apps/server/spec/etapi/install-plugin.spec.ts` | `pnpm --filter server test install-plugin` |
 | Loader and mappings | `apps/client/src/plugins/plugins.spec.ts` | `pnpm --filter client test plugins/plugins.spec` |
 | Host hooks, sandbox, printing | `apps/client/src/plugins/*.spec.ts(x)` | `pnpm --filter client test src/plugins/` |
@@ -831,14 +839,18 @@ the plugin system against a real instance.
   `false`: the sandbox is checked in Chromium only, and a plugin that arrives by sync runs
   without approval.
 - **More permissions.** Only `downloads` exists. Network hosts would be the next, applied as the
-  policy of the frame. Nothing shows the user what a plugin asks for yet, as there is no install
-  screen.
+  policy of the frame.
 - **Enabling plugins in standalone and mobile.** The flag is hard-coded to `false` there, and the
   Security settings offer no switch for it.
-- **Approval and a view of permissions on install.** _Options → Plugins_ installs without showing what a plugin asks for.
+- **Approval of a plugin that arrives by sync.** The install dialog shows the manifest only to the
+  user who installs; on every other synchronized device the plugin runs with its permissions
+  without being shown. Approval belongs to the device (a local record of the approved ID and
+  version), not to a label on the plugin note, which would sync. It is also what enabling plugins
+  by default waits for.
 - **Publishing the SDK.** It is private, runs as TypeScript and depends on the server sources for
   `dev`. A published SDK needs a bundling step, another way to get a server, and a stable path or
   URL for the schema.
-- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins, what they
-  can reach and the planned sandbox, and must follow any change to those. Writing a plugin is
+- **User Guide and changelog.** `Advanced Usage/Plugins.md` covers enabling plugins (`config.ini`
+  and the desktop's switch), managing them from _Options → Plugins_ and what the sandbox lets them
+  reach, and must follow any change to those. Writing a plugin is
   not documented for users, and there is no changelog entry yet.
