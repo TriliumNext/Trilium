@@ -430,6 +430,9 @@ function Board({
      * `sortColumnMap` can put it anywhere among the cards, so the reveal is how the user finds it.
      */
     const [ landedNoteId, setLandedNoteId ] = useState<string>();
+    const handleLandedRevealed = useCallback((noteId: string) => {
+        setLandedNoteId(current => (current === noteId ? undefined : current));
+    }, []);
     /**
      * Where the gap stands, kept out of the board's state so that a step of a drag draws no column
      * the gap is not near.
@@ -1031,6 +1034,7 @@ function Board({
             // The card leaves the flow and the gap opens in its place, which eased would read as
             // the column closing up and sliding back open.
             holdStill();
+            setLandedNoteId(undefined);
             // A card taken hold of from outside the selection travels alone, and what was picked
             // out is given up: those cards stay where they are, and would still read as selected.
             if (!selection.has(card.noteId)) {
@@ -1092,6 +1096,8 @@ function Board({
                         position.index)));
                 if (isSortedTarget) {
                     setLandedNoteId(card.noteId);
+                } else {
+                    setLandedNoteId(undefined);
                 }
                 movesInFlight.current++;
                 // As `holdMove` does for a move made by the keyboard, and for the same reason: the
@@ -1552,6 +1558,7 @@ function Board({
                                     totalCount={allByColumn?.get(column)?.length}
                                     sort={columnSorts.get(column)}
                                     landedNoteId={landedNoteId}
+                                    onLandedRevealed={handleLandedRevealed}
                                     isNew={column === createdColumn}
                                 />
                             </Fragment>

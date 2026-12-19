@@ -57,6 +57,12 @@ type FocusIntent =
  */
 interface PendingFocus {
     intent: FocusIntent;
+    /**
+     * The column where the card was already drawn and focused. If the card later leaves that
+     * column's DOM when the user scrolls a windowed column past it, drop pendingFocus instead of
+     * scrolling back to it.
+     */
+    seenInColumn?: string;
 }
 
 export interface BoardKeyboardOptions {
@@ -146,8 +152,21 @@ export function useBoardKeyboard({
             return;
         }
 
+        const { noteId } = pending.intent;
+        const place = placeOf(byColumn, noteId);
+
         if (element) {
+            if (place) {
+                pending.seenInColumn = place.column;
+            }
             reveal(element);
+            return;
+        }
+
+        // In a windowed column, a card already drawn and focused here leaves the DOM when the user
+        // scrolls past it. Drop pendingFocus instead of scrolling the column back to it.
+        if (place && pending.seenInColumn === place.column) {
+            pendingFocus.current = null;
             return;
         }
 
@@ -156,10 +175,7 @@ export function useBoardKeyboard({
         //
         // Waited for here rather than left to this effect running again: the scroll re-renders the
         // column alone, and the board this effect belongs to is not drawn again by it.
-        const { noteId } = pending.intent;
         if (asked.current === noteId) return;
-
-        const place = placeOf(byColumn, noteId);
         if (!place) return;
 
         asked.current = noteId;
@@ -167,6 +183,7 @@ export function useBoardKeyboard({
         waitForCard(container, noteId, (card) => {
             asked.current = null;
             if (pendingFocus.current === pending && document.activeElement === document.body) {
+                pending.seenInColumn = place.column;
                 reveal(card);
             }
         });
