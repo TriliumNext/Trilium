@@ -78,6 +78,7 @@
     "@types/d3-hierarchy": "3.1.7",
     "@types/jquery": "4.0.1",
     "@types/tabulator-tables": "6.3.6",
+    "fflate": "0.8.4",
     "happy-dom": "21.0.4",
     "jsdom": "31.2.0",
     "lightningcss": "1.33.0",

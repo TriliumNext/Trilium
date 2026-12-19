@@ -36,7 +36,7 @@ Installed plugins are stored in the database and are synchronized with it. A plu
 
 Plugins are managed from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Plugins_, which lists the installed plugins with their version and note types. The page is not available in the version of Trilium that runs entirely in the browser.
 
-*   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Installing a plugin that is already installed updates it.
+*   To install a plugin, press _Install plugin..._ and choose its `.triliumplugin` file. Before anything is installed, Trilium shows what the plugin declares: its note types (with the file extensions they import and export), the permissions it asks for and the additional files it uses. Press _Install_ to confirm. If the plugin is already installed, Trilium warns that the installed version is replaced and the button reads _Replace_.
 *   To disable a plugin without removing it, turn off its switch. Nothing of a disabled plugin runs, and its notes show that they cannot be displayed until it is enabled again. A disabled plugin stays disabled when it is updated.
 *   To remove a plugin, press its <span class="tn-icon bx bx-trash"></span> button. Its notes are kept, and can be displayed again once the plugin is installed again.
 

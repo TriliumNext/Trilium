@@ -4,12 +4,13 @@ import type { ManagedPlugin, PluginManagementResponse, PluginManifest } from "@t
 import { useCallback, useEffect, useState } from "preact/hooks";
 
 import appContext from "../../../components/app_context";
+import { readPluginPackageManifest } from "../../../plugins/plugin_package";
 import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import type LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
-import { escapeHtml, isElectron, reloadFrontendApp } from "../../../services/utils";
+import { escapeHtml, getErrorMessage, isElectron, reloadFrontendApp } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
@@ -19,6 +20,7 @@ import FormToggle from "../../react/FormToggle";
 import { useTriliumEvent } from "../../react/hooks/events";
 import NoItems from "../../react/NoItems";
 import OptionsPageHeader from "./components/OptionsPageHeader";
+import PluginInstallDialog, { type PendingPluginInstall } from "./plugin_install_dialog";
 
 const PLUGIN_HELP_PAGE = "L62QA7B2XPUT";
 
@@ -26,6 +28,7 @@ export default function PluginSettings() {
     const [ response, setResponse ] = useState<PluginManagementResponse>();
     const [ isBusy, setIsBusy ] = useState(false);
     const [ isReloadNeeded, setIsReloadNeeded ] = useState(false);
+    const [ pending, setPending ] = useState<PendingPluginInstall>();
 
     const refresh = useCallback(() => {
         server.get<PluginManagementResponse>("plugins/management").then(setResponse);
@@ -58,6 +61,14 @@ export default function PluginSettings() {
             toast.showError(t("plugin_settings.install_failed", { message: getUploadErrorMessage(e) }));
         }
     }), [ change ]);
+
+    const review = useCallback(async (file: File) => {
+        try {
+            setPending({ file, manifest: await readPluginPackageManifest(file) });
+        } catch (e) {
+            toast.showError(t("plugin_settings.install_failed", { message: getErrorMessage(e) }));
+        }
+    }, []);
 
     const pluginsEnabled = response?.pluginsEnabled ?? true;
 
@@ -97,7 +108,7 @@ export default function PluginSettings() {
                             disabled={isBusy}
                             onChange={(files) => {
                                 const file = files?.[0];
-                                if (file) void install(file);
+                                if (file) void review(file);
                             }}
                         />
                     </div>
@@ -118,6 +129,16 @@ export default function PluginSettings() {
             {response && (
                 <PluginList plugins={response.plugins} isBusy={isBusy} change={change} />
             )}
+
+            <PluginInstallDialog
+                pending={pending}
+                installed={pending && response?.plugins.find(({ manifest }) => manifest.id === pending.manifest.id)}
+                onConfirm={({ file }) => {
+                    setPending(undefined);
+                    void install(file);
+                }}
+                onHidden={() => setPending(undefined)}
+            />
         </>
     );
 }
