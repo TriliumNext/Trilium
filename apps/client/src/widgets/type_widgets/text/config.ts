@@ -328,6 +328,9 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
                 return noteId ? convertImageToDrawing(noteId, src, opts.getComponentId?.()) : null;
             }
         },
+        imageDefaultCaption: {
+            isEnabled: () => options.is("textNoteImageCaptions")
+        },
         cutToNote: {
             cut: bindHostCommand(opts, "cutIntoNote"),
             saveNow: bindHostCommand(opts, "saveNoteDetailNow")

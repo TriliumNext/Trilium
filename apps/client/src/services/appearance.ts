@@ -30,6 +30,7 @@ export function applyAppearance() {
     setBackdropEffects();
     setMonospaceLigatures();
     setStickyTableHeaders();
+    setTextNoteDisplay();
     updateThemeCapabilities();
     setLocaleAndDirection(options.get("locale"));
     // The fonts stylesheet went out with the page; the files the user's own fonts are stored in
@@ -83,6 +84,10 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
     if (loadResults.isOptionReloaded("maxContentWidth") || loadResults.isOptionReloaded("centerContent")) {
         setMaxContentWidth();
     }
+
+    if (([ "textNoteNumberHeadings", "textNoteNumberBlocks", "textNoteTextScale" ] as const).some((name) => loadResults.isOptionReloaded(name))) {
+        setTextNoteDisplay();
+    }
 }
 
 /**
@@ -104,6 +109,14 @@ function setMaxContentWidth() {
     document.body.style.setProperty("--preferred-max-content-width", `${width}px`);
 
     document.body.classList.toggle("prefers-centered-content", options.is("centerContent"));
+}
+
+/** The numbering and the text size of text notes, which `text_numbering.css` reads. */
+function setTextNoteDisplay() {
+    document.body.classList.toggle("text-number-headings", options.is("textNoteNumberHeadings"));
+    document.body.classList.toggle("text-number-blocks", options.is("textNoteNumberBlocks"));
+    const scale = Math.min(Math.max(options.getInt("textNoteTextScale") || 100, 50), 300);
+    document.body.style.setProperty("--text-note-scale", String(scale / 100));
 }
 
 /**

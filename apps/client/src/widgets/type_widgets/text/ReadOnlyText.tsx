@@ -1,4 +1,5 @@
 import "./ReadOnlyText.css";
+import "./text_numbering.css";
 // The editor's own stylesheets rather than the separately built ckeditor-content.css, which
 // conflicts with them when both load (https://github.com/zadam/trilium/issues/1590).
 import "@triliumnext/ckeditor5/src/styles.js";

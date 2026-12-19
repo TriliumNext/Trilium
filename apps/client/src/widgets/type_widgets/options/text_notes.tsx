@@ -19,7 +19,7 @@ import FormSelect, { FormSelectGroup, FormSelectWithGroups } from "../../react/F
 import FormTextArea from "../../react/FormTextArea";
 import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
-import { useColorScheme, useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useColorScheme, useTriliumOption, useTriliumOptionBool, useTriliumOptionInt } from "../../react/hooks/options";
 import { getHtml } from "../../react/RawHtml";
 import { QUOTE_MARK_PRESETS } from "../text/quotes";
 import { type CustomReplacement, parseCustomReplacements } from "../text/replacements";
@@ -165,6 +165,10 @@ function EditorFeatures() {
         useTriliumOptionBool("textNoteLinkDetailsRetrievalEnabled");
     const [stickyTableHeadersEnabled, setStickyTableHeadersEnabled] =
         useTriliumOptionBool("textNoteStickyTableHeadersEnabled");
+    const [imageCaptions, setImageCaptions] = useTriliumOptionBool("textNoteImageCaptions");
+    const [numberHeadings, setNumberHeadings] = useTriliumOptionBool("textNoteNumberHeadings");
+    const [numberBlocks, setNumberBlocks] = useTriliumOptionBool("textNoteNumberBlocks");
+    const [textScale, setTextScale] = useTriliumOptionInt("textNoteTextScale");
     const [htmlSupportEnabled, setHtmlSupportEnabled] = useTriliumOptionBool("textNoteHtmlSupportEnabled");
 
     return (
@@ -225,6 +229,45 @@ function EditorFeatures() {
                 <FormToggle
                     currentValue={stickyTableHeadersEnabled}
                     onChange={setStickyTableHeadersEnabled}
+                />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="image-captions"
+                label={t("editorfeatures.image_captions")}
+                description={t("editorfeatures.image_captions_description")}
+            >
+                <FormToggle currentValue={imageCaptions} onChange={setImageCaptions} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="number-headings"
+                label={t("editorfeatures.number_headings")}
+                description={t("editorfeatures.number_headings_description")}
+            >
+                <FormToggle currentValue={numberHeadings} onChange={setNumberHeadings} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="number-blocks"
+                label={t("editorfeatures.number_blocks")}
+                description={t("editorfeatures.number_blocks_description")}
+            >
+                <FormToggle currentValue={numberBlocks} onChange={setNumberBlocks} />
+            </OptionCardSection>
+
+            <OptionCardSection
+                name="text-scale"
+                label={t("editorfeatures.text_scale")}
+                description={t("editorfeatures.text_scale_description")}
+            >
+                <FormTextBoxWithUnit
+                    type="number" min={50} max={300} step={5} unit={t("units.percentage")}
+                    currentValue={String(textScale)}
+                    onBlur={(value) => {
+                        const scale = Number(value);
+                        if (Number.isFinite(scale)) void setTextScale(Math.min(Math.max(Math.round(scale), 50), 300));
+                    }}
                 />
             </OptionCardSection>
 

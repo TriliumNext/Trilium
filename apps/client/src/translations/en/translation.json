@@ -3856,6 +3856,14 @@
     "custom_remove": "Remove replacement"
   },
   "editorfeatures": {
+    "image_captions": "Add a caption to new images",
+    "image_captions_description": "Images and drawings you add get an empty caption to type into. An image whose caption you leave empty shows none in the note.",
+    "number_headings": "Number headings",
+    "number_headings_description": "Shows the place of each heading in the outline, such as 1.2, in front of it. Not shown with the Markdown heading style.",
+    "number_blocks": "Number figures, tables, code and equations",
+    "number_blocks_description": "Labels images as Figure 1, Figure 2, tables as Table 1, code blocks as Listing 1 and display math as (1), each counted on its own. Math within a line is not numbered.",
+    "text_scale": "Text size",
+    "text_scale_description": "Makes the text of text notes larger or smaller without changing the width of the note.",
     "title": "Features",
     "mathlive_enabled": "MathLive visual editor",
     "mathlive_description": "Math equations can be edited using a visual editor.",
@@ -5020,6 +5028,7 @@
       "some-rows-were-sorted-together-because-merged-cells-tie-them-to-each-other": "Some rows were sorted together because merged cells tie them to each other",
       "more-actions": "More actions",
       "drawing-canvas": "Drawing canvas",
+      "describe-this-code": "Describe this code",
       "editable": "Editable",
       "insert-a-canvas-to-draw-on": "Insert a canvas to draw on.",
       "tabs": "Tabs",

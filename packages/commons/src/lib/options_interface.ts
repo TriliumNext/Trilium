@@ -368,6 +368,14 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * scrolls past.
      */
     textNoteStickyTableHeadersEnabled: boolean;
+    /** Whether an image added to a text note starts with an empty caption. Synced. */
+    textNoteImageCaptions: boolean;
+    /** Whether the headings of text notes show their number, such as `1.2`. Synced. */
+    textNoteNumberHeadings: boolean;
+    /** Whether images, tables, code blocks and display math of text notes are numbered. Synced. */
+    textNoteNumberBlocks: boolean;
+    /** The size of the text of text notes, in percent, which leaves the width of the content alone. */
+    textNoteTextScale: number;
     /**
      * Whether the editor preserves the HTML tags it has no editing feature of its own for — the
      * ones named by `allowedHtmlTags`, carried through CKEditor's General HTML Support.

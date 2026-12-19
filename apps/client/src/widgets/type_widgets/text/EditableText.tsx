@@ -1,4 +1,5 @@
 import "./EditableText.css";
+import "./text_numbering.css";
 import "./LinkEmbed.css";
 
 import {

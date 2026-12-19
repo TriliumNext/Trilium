@@ -77,6 +77,7 @@ import "./plugins/delete_blocks.js";
 import "./plugins/find_in_link_widgets.js";
 import "./plugins/find_reveal.js";
 import "./plugins/hidden_blocks.js";
+import "./plugins/image_default_caption.js";
 import "./plugins/image_to_drawing.js";
 import "./plugins/insert_date_time.js";
 import "./plugins/link_menu.js";

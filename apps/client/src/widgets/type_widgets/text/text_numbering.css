@@ -1,0 +1,191 @@
+/*
+ * The numbering of text notes, in the editor and the read-only view: headings by their outline
+ * (`text-number-headings`), and figures, drawing canvases, tables, code listings and display math
+ * in their own sequences (`text-number-blocks`). `appearance.ts` sets both body classes from the options.
+ */
+:is(.note-detail-editable-text .ck-content, .note-detail-readonly-text-content) {
+    counter-reset: tn-h2 tn-figure tn-table tn-listing tn-equation;
+    font-size: calc(var(--text-note-scale, 1) * 100%);
+    --text-note-number-color: color-mix(in srgb, var(--muted-text-color) 80%, transparent);
+}
+
+.note-detail-editable-text .ck-content pre:has(> code > .tn-code-caption)::before {
+    content: "\200b";
+    display: block;
+    padding: .45em 1em 0;
+    font-size: .75em;
+    line-height: 1.6;
+}
+
+.note-detail-editable-text .ck-content .tn-code-caption {
+    position: absolute;
+    top: .45em;
+    inset-inline: 1em 9em;
+    display: flex;
+    align-items: baseline;
+    gap: .35em;
+    font-family: var(--main-font-family);
+    font-size: .75em;
+    font-weight: 600;
+    line-height: 1.6;
+    color: var(--text-note-number-color);
+    white-space: nowrap;
+
+    input {
+        flex: 1;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--main-text-color);
+        font: inherit;
+        font-weight: 400;
+
+        &::placeholder {
+            color: var(--text-note-number-color);
+            font-style: italic;
+        }
+    }
+}
+
+.note-detail-editable-text .ck-content pre:not(:hover, :focus-within) .tn-code-caption input:placeholder-shown {
+    opacity: 0;
+}
+
+.note-detail-readonly-text-content pre[data-caption]::before {
+    content: attr(data-caption);
+    display: block;
+    padding: .45em 1em 0;
+    font-family: var(--main-font-family);
+    font-size: .75em;
+    color: var(--text-note-number-color);
+}
+
+body.text-number-headings:not(.heading-style-markdown) :is(.note-detail-editable-text .ck-content, .note-detail-readonly-text-content) {
+    h2 { counter-increment: tn-h2; counter-reset: tn-h3; }
+    h3 { counter-increment: tn-h3; counter-reset: tn-h4; }
+    h4:not(.include-note-title) { counter-increment: tn-h4; counter-reset: tn-h5; }
+    h5 { counter-increment: tn-h5; counter-reset: tn-h6; }
+    h6 { counter-increment: tn-h6; }
+
+    h2::before { content: counter(tn-h2) "\2002"; }
+    h3::before { content: counter(tn-h2) "." counter(tn-h3) "\2002"; }
+    h4:not(.include-note-title)::before { content: counter(tn-h2) "." counter(tn-h3) "." counter(tn-h4) "\2002"; }
+    h5::before { content: counter(tn-h2) "." counter(tn-h3) "." counter(tn-h4) "." counter(tn-h5) "\2002"; }
+    h6::before { content: counter(tn-h2) "." counter(tn-h3) "." counter(tn-h4) "." counter(tn-h5) "." counter(tn-h6) "\2002"; }
+
+    :is(h2, h3, h4:not(.include-note-title), h5, h6)::before {
+        color: var(--text-note-number-color);
+        font-weight: 500;
+    }
+}
+
+body.text-number-blocks :is(.note-detail-editable-text .ck-content, .note-detail-readonly-text-content) {
+    --text-note-label-color: var(--text-note-number-color);
+
+    figure.image,
+    figure.include-note:has(> .include-note-content.type-canvas, .include-note-content.type-canvas) {
+        counter-increment: tn-figure;
+    }
+    figure.table { counter-increment: tn-table; }
+    pre { counter-increment: tn-listing; }
+    .ck-math-tex-display,
+    .katex-display:not(.ck-math-tex-display *) { counter-increment: tn-equation; }
+
+    /* The editor shows the placeholder of an empty caption with `::before` too. */
+    figure.image > figcaption::before,
+    figure.image > figcaption.ck-placeholder::before {
+        content: "Figure " counter(tn-figure) ": ";
+        color: var(--text-note-label-color);
+        font-weight: 600;
+    }
+
+    figure.image > figcaption.ck-placeholder::before {
+        content: "Figure " counter(tn-figure) ": " attr(data-placeholder);
+    }
+
+    figure.image:not(:has(> figcaption))::after {
+        content: "Figure " counter(tn-figure);
+        display: block;
+        padding: .4em 0 0;
+        font-size: .85em;
+        font-weight: 600;
+        text-align: center;
+        color: var(--text-note-label-color);
+    }
+
+    figure.include-note:has(.include-note-content.type-canvas) > figcaption::before {
+        content: "Figure " counter(tn-figure) ": ";
+        color: var(--text-note-label-color);
+        font-weight: 600;
+    }
+
+    figure.include-note:has(.include-note-content.type-canvas) > figcaption.ck-placeholder::before {
+        content: "Figure " counter(tn-figure) ": " attr(data-placeholder);
+    }
+
+    figure.include-note:has(.include-note-content.type-canvas):not(:has(> figcaption))::after {
+        content: "Figure " counter(tn-figure);
+        display: block;
+        padding: .4em 0 0;
+        font-size: .85em;
+        font-weight: 600;
+        text-align: center;
+        color: var(--text-note-label-color);
+    }
+
+    figure.table > figcaption::before,
+    figure.table > figcaption.ck-placeholder::before {
+        content: "Table " counter(tn-table) ": ";
+        color: var(--text-note-label-color);
+        font-weight: 600;
+    }
+
+    figure.table > figcaption.ck-placeholder::before {
+        content: "Table " counter(tn-table) ": " attr(data-placeholder);
+    }
+
+    figure.table:not(:has(> figcaption))::before {
+        content: "Table " counter(tn-table);
+        display: block;
+        padding-bottom: .3em;
+        font-size: .85em;
+        font-weight: 600;
+        color: var(--text-note-label-color);
+    }
+
+    pre[data-caption]::before {
+        content: "Listing " counter(tn-listing) ": " attr(data-caption);
+    }
+
+    .tn-code-caption::before {
+        content: "Listing " counter(tn-listing) ":";
+    }
+
+    pre:not([data-caption], :has(> code > .tn-code-caption))::before {
+        content: "Listing " counter(tn-listing);
+        display: block;
+        padding: .45em 1em 0;
+        font-family: var(--main-font-family);
+        font-size: .75em;
+        font-weight: 600;
+        color: var(--text-note-label-color);
+        user-select: none;
+    }
+
+    .ck-math-tex-display,
+    .katex-display:not(.ck-math-tex-display *) {
+        position: relative;
+
+        &::after {
+            content: "(" counter(tn-equation) ")";
+            position: absolute;
+            inset-inline-end: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--text-note-label-color);
+            font-family: var(--main-font-family);
+        }
+    }
+}

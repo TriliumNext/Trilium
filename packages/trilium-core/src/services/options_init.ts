@@ -374,6 +374,10 @@ const defaultOptions: DefaultOption[] = [
     { name: "textNoteLinkTitleRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteLinkDetailsRetrievalEnabled", value: "true", isSynced: true },
     { name: "textNoteStickyTableHeadersEnabled", value: "true", isSynced: false },
+    { name: "textNoteImageCaptions", value: "true", isSynced: true },
+    { name: "textNoteNumberHeadings", value: "true", isSynced: true },
+    { name: "textNoteNumberBlocks", value: "true", isSynced: true },
+    { name: "textNoteTextScale", value: "100", isSynced: false },
     // Off: the tags this carries are the ones the editor has no feature for, and GHS's handling of
     // them is worse than their absence. See `textNoteHtmlSupportEnabled` for what turning it off costs.
     { name: "textNoteHtmlSupportEnabled", value: "false", isSynced: true },
@@ -493,7 +497,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications"
+    "reminderAnnounced", "systemNotifications", "textNoteTextScale"
 ] as const satisfies readonly OptionNames[];
 
 /**
