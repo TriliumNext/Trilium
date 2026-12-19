@@ -7,7 +7,7 @@
     "better-sqlite3": "13.2.0",
     "mime-types": "3.0.2",
     "sanitize-filename": "1.6.5",
-    "tsx": "4.23.15",
+    "tsx": "4.23.16",
     "yargs": "18.2.1"
   },
   "devDependencies": {
