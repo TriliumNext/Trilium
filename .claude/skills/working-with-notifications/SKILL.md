@@ -164,7 +164,7 @@ What the user sees is in the User Guide: `Basic Concepts and Features/Notificati
 | `apps/server/src/etapi/notification_waits.ts` | `NotificationWaits`, the long poll of the ETAPI list |
 | `apps/client/src/services/notifications.ts` | the client store, `NotificationRequestError` |
 | `apps/client/src/services/notification_core_channels.ts` | the host of core channels in a window: feeds, ports, the turns of an alert |
-| `apps/client/src/services/notification_presses.ts` | the run of a press in a window, `runPress()` (lazy) |
+| `apps/client/src/services/notification_presses.ts` | the run of a press in a window, `runPress()`; `pickItemForAction()` and `hostItemPickers()`, the item picker of a handler beside the pressed button (lazy) |
 | `apps/client/src/services/notification_display.ts` | text, icon, captions, `describeNotification()` (lazy) |
 | `apps/client/src/services/notification_alerts.ts` | the toasts and the sound of `trilium:panel` (lazy) |
 | `apps/desktop/src/services/system_notifications/` | `trilium:desktop`, the system notifications of the desktop application, in its main process |

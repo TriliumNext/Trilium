@@ -320,7 +320,8 @@ too, so that they count as the commit counts:
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
   when the tree renders a note that a `#reminder` label reaches (a dynamic import), and
-  `reminder_actions.ts` imports `dialog.ts`, which the desktop's start does not load. The startup
+  `reminder_actions.ts` imports `dialog.ts` through `notification_presses.ts`, which the desktop's
+  start does not load. The startup
   allowlists of `measure-startup-requests` have an optional line for `services/reminders.ts`, and
   the desktop one for `/api/reminders/status`. A new import into either from a module that loads at
   start shows in `pnpm dev:check-startup`.
@@ -329,9 +330,12 @@ too, so that they count as the commit counts:
   registered, which marks the generation read and answers nothing, and returns the outcome
   `opened`, as for a card without a handler. Only Snooze and Dismiss reach
   `handleReminderAction()`.
-- **Snooze**: the item picker, `dialog.pickSingleItem()` with `isSearchable: false`, offers the
-  items of `getSnoozeChoices()`: 5, 10, 15 and 30 minutes, 1, 2 and 4 hours, _Tomorrow_ and _Next
-  week_, each keyed by the duration that `POST` snooze sends (`1d` and `7d` end at the same time
+- **Snooze**: the item picker, `pickItemForAction()` of `notification_presses.ts` with the
+  press's `actionButton` and `isSearchable: false`: a dropdown below the button of a card in the
+  notification panel on a desktop layout, else the dialog of `dialog.pickSingleItem()`
+  ([action handlers](../../working-with-notifications/references/action-handlers.md)). It offers
+  the items of `getSnoozeChoices()`: 5, 10, 15 and 30 minutes, 1, 2 and 4 hours, _Tomorrow_ and
+  _Next week_, each keyed by the duration that `POST` snooze sends (`1d` and `7d` end at the same time
   of day, since `getSnoozeEnd()` adds days on the wall clock), then _Custom_. A preset sends no
   `GET`, so neither the reminder's `snooze` nor the option counts for it. _Custom_ is the snooze
   dialog (`snooze_dialog.tsx`, `showSnoozeReminderDialog`, `SnoozeDialogOptions`): `GET` the

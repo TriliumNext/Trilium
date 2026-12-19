@@ -7,8 +7,9 @@ import type {
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-    pickSingleItem: vi.fn(async (_options: Omit<ItemPickerDialogOptions, "callback">) =>
-        null as PickerItem | null),
+    pickItemForAction: vi.fn(async (
+        _actionButton: HTMLElement | undefined, _options: ItemPickerOptions
+    ) => null as PickerItem | null),
     showError: vi.fn()
 }));
 
@@ -17,13 +18,11 @@ vi.mock("./i18n.js", () => ({
     t: (key: string, options?: { count?: number }) =>
         options?.count === undefined ? key : `${key}:${options.count}`
 }));
-vi.mock("./dialog.js", () => ({
-    default: { pickSingleItem: mocks.pickSingleItem }
-}));
+vi.mock("./notification_presses.js", () => ({ pickItemForAction: mocks.pickItemForAction }));
 vi.mock("./toast.js", () => ({ default: { showError: mocks.showError } }));
 
 import appContext from "../components/app_context.js";
-import type { ItemPickerDialogOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
+import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
 import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import { handleReminderAction } from "./reminder_actions.js";
@@ -63,7 +62,7 @@ beforeEach(() => {
 
 afterEach(() => {
     vi.restoreAllMocks();
-    mocks.pickSingleItem.mockReset();
+    mocks.pickItemForAction.mockReset();
     mocks.showError.mockReset();
 });
 
@@ -77,18 +76,21 @@ describe("a press that is no answer", () => {
 
         expect(get).not.toHaveBeenCalled();
         expect(post).not.toHaveBeenCalled();
-        expect(mocks.pickSingleItem).not.toHaveBeenCalled();
+        expect(mocks.pickItemForAction).not.toHaveBeenCalled();
         expect(snoozeDialogs).toEqual([]);
     });
 });
 
 describe("Snooze", () => {
-    it("offers the delays in the item picker without its search field, and snoozes the card "
-        + "for the one picked without asking for the delay of the reminder", async () => {
+    it("offers the delays in an item picker for the pressed button without its search field, and "
+        + "snoozes the card for the one picked without asking for the delay of the reminder",
+    async () => {
         pick("4h");
-        await handleReminderAction({ action: SNOOZE, notification: card() });
+        const button = document.createElement("button");
+        await handleReminderAction({ action: SNOOZE, notification: card(), actionButton: button });
 
-        const [ options ] = mocks.pickSingleItem.mock.calls[0] ?? [];
+        const [ pressed, options ] = mocks.pickItemForAction.mock.calls[0] ?? [];
+        expect(pressed).toBe(button);
         expect(options).toMatchObject({ title: "reminders.snooze_title", isSearchable: false });
         const items = (options?.items ?? []) as PickerItem[];
         expect(items.map(({ key, caption, icon }) => [ key, caption, icon ])).toEqual([
@@ -112,7 +114,8 @@ describe("Snooze", () => {
     it("writes nothing when the picker is closed", async () => {
         await handleReminderAction({ action: SNOOZE, notification: card() });
 
-        expect(mocks.pickSingleItem).toHaveBeenCalledOnce();
+        expect(mocks.pickItemForAction).toHaveBeenCalledExactlyOnceWith(undefined,
+            expect.objectContaining({ title: "reminders.snooze_title" }));
         expect(get).not.toHaveBeenCalled();
         expect(post).not.toHaveBeenCalled();
     });
@@ -262,16 +265,16 @@ describe("a refusal", () => {
     });
 
     it("is no other failure, which reaches the store as the handler's own", async () => {
-        mocks.pickSingleItem.mockRejectedValueOnce(new Error("The dialog failed"));
+        mocks.pickItemForAction.mockRejectedValueOnce(new Error("The picker failed"));
         await expect(handleReminderAction({ action: SNOOZE, notification: card() }))
-            .rejects.toThrow("The dialog failed");
+            .rejects.toThrow("The picker failed");
         expect(mocks.showError).not.toHaveBeenCalled();
     });
 });
 
 /** Picks the item with `key` in the next snooze picker. */
 function pick(key: string) {
-    mocks.pickSingleItem.mockImplementationOnce(async ({ items }) =>
+    mocks.pickItemForAction.mockImplementationOnce(async (_actionButton, { items }) =>
         (items as PickerItem[]).find((item) => item.key === key) ?? null);
 }
 

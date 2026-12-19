@@ -7,9 +7,7 @@
  * each value of the bell, so that the bell draws again only when its value changes.
  */
 import { computed, signal } from "@preact/signals";
-import type {
-    ActionOutcome, ActionRef, NotificationFeed, NotificationRef, ShownNotification
-} from "@triliumnext/commons";
+import type { ActionOutcome, NotificationFeed } from "@triliumnext/commons";
 
 import { t } from "../../services/i18n";
 import {
@@ -86,15 +84,15 @@ export function getPanelPort(): FrontendNotificationPort {
 }
 
 /**
- * Runs a press of a card or a toast through the port, and shows an error toast when it failed.
+ * Runs a press of a card or a toast through the port, with the arguments of `invoke()`, and shows
+ * an error toast when it failed.
  *
  * @returns the outcome of the press.
  */
 export async function pressNotification(
-    target: ShownNotification | NotificationRef,
-    action: ActionRef | null
+    ...press: Parameters<FrontendNotificationPort["invoke"]>
 ): Promise<ActionOutcome> {
-    const outcome = await getPanelPort().invoke(target, action);
+    const outcome = await getPanelPort().invoke(...press);
     if (outcome.outcome === "failed") {
         toastService.showError(t("notifications.handler-failed"));
     }

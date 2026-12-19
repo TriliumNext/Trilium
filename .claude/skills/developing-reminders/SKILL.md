@@ -100,7 +100,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   opens the snooze dialog: a number of minutes (1 to 60), hours (to 23), days (to 31) or months
   (to 12). Months go to the route as the days to the same day of the month on the calendar of the
   reminder zone, since durations have no month. For now the presets ignore the reminder's
-  `snooze` and the _Default snooze_.
+  `snooze` and the _Default snooze_. The picker is a dropdown with an arrow below the button of a
+  card in the notification panel on a desktop layout, and the dialog for a toast, a system
+  notification, the mobile layout, or a panel that closed before the picker opened. The button
+  has no dropdown arrow.
 - **Opening a card marks it read and answers nothing.** Only the buttons answer.
 - **Two snoozes of one card that both came back before a sync**: the later return stays.
 - **Holds.** Every card is held unless the running service vouches for it, from before the
@@ -259,7 +262,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
 | `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the snooze picker, its _Custom_ dialog and the reschedule dialog |
 | `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `readReminderStatus()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
-| `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
+| `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone, with the pressed button; `pickItemForAction()`, the snooze picker beside that button or in the dialog |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
 | `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` |

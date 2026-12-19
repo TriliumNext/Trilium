@@ -1,10 +1,11 @@
 /**
  * @module
  *
- * The actions of reminder cards (design 6.4). Snooze offers delays in the item picker, and any
- * other in the snooze dialog, and Dismiss opens the reschedule dialog when the reminder wants new
- * dates. Each answer goes to a reminder route, and the backend demotes the card. `app_startup.ts`
- * loads this module at the first press.
+ * The actions of reminder cards (design 6.4). Snooze offers delays in an item picker, beside the
+ * button of a card in the notification panel or else in the dialog, and any other in the snooze
+ * dialog. Dismiss opens the reschedule dialog when the reminder wants new dates. Each answer goes
+ * to a reminder route, and the backend demotes the card. `app_startup.ts` loads this module at
+ * the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
@@ -16,8 +17,8 @@ import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 import appContext from "../components/app_context.js";
 import type { PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { RescheduleDates } from "../widgets/dialogs/reminders/reschedule_dialog.js";
-import dialog from "./dialog.js";
 import { t } from "./i18n.js";
+import { pickItemForAction } from "./notification_presses.js";
 import { SILENT_REFUSALS } from "./notifications.js";
 import server from "./server.js";
 import toast from "./toast.js";
@@ -52,7 +53,9 @@ class ReminderRequestError extends Error {
  * Runs a press on an action of a reminder card. `runPress()` opens the note of a click on the card
  * itself, which answers nothing (R22).
  */
-export async function handleReminderAction({ action, notification }: NotificationActionContext) {
+export async function handleReminderAction({
+    action, notification, actionButton
+}: NotificationActionContext) {
     if (action === null || notification.type === "transient") {
         return;
     }
@@ -60,7 +63,7 @@ export async function handleReminderAction({ action, notification }: Notificatio
     const card = { id: notification.id, raisedAt: notification.raisedAt };
     try {
         if (action.id === "snooze") {
-            await snooze(card);
+            await snooze(card, actionButton);
         } else if (action.id === "dismiss") {
             await dismiss(card);
         }
@@ -74,9 +77,9 @@ export async function handleReminderAction({ action, notification }: Notificatio
     }
 }
 
-/** Asks for a delay in the item picker, and snoozes the card for it. */
-async function snooze(card: ReminderCardRef) {
-    const choice = await dialog.pickSingleItem({
+/** Asks for a delay in an item picker for the pressed button, and snoozes the card for it. */
+async function snooze(card: ReminderCardRef, actionButton: HTMLElement | undefined) {
+    const choice = await pickItemForAction(actionButton, {
         title: t("reminders.snooze_title"),
         items: getSnoozeChoices(),
         isSearchable: false

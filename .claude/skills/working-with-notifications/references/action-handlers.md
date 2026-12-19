@@ -50,12 +50,16 @@ api.notifications.registerActionHandler("tasks:reminder", async ({ action, notif
 
 ## What the handler receives
 
-`{ action, notification }`:
+`{ action, notification, actionButton }`:
 
 - `action` is the pressed `{ id, caption, icon? }`, or `null` for a click on the card or the
   toast, the default action.
 - `notification` is the notification as this window's store has it (`TriliumNotification`), or a
   transient one, whose `type` is `"transient"`.
+- `actionButton` is the pressed button when a card of the notification panel ran the action, and
+  `undefined` for a toast, a system notification, a press by a ref and the default action. The
+  card passes it through `invoke()` of its port (`FrontendInvokeOptions`). Frontend scripts
+  receive it too, but `ScriptNotificationActionContext` of `script_api.ts` does not declare it.
 
 Both are frozen, the notification with its actions: a write throws a `TypeError`, so a handler
 cannot change what the window shows, its `producer` included. To change the notification, return
@@ -86,6 +90,28 @@ marks the notification read.
   a transient notification the patch goes through the handle's setters, so a refusal is only
   logged ([transient-notifications.md](transient-notifications.md)).
 - A result syncs: a press on one device changes the notification on all of them.
+
+## Asking for an item
+
+A handler that needs a choice before it acts, such as the delay of a snooze, calls
+`pickItemForAction(actionButton, options)` of `notification_presses.ts` with the options of the
+item picker (`ItemPickerOptions`: items or groups, `title`, `placeholder`, `isSearchable`). It
+resolves to the item picked, or `null` when the picker was closed, wherever the picker shows:
+
+- **A dropdown below the button**, with an arrow (`ItemPickerPopup` of `dialogs/item_picker.tsx`),
+  when the button is one of a card in the notification panel, on a desktop layout. The button has
+  no dropdown arrow, since the handler decides whether a picker opens.
+- **The item picker dialog** (`dialog.pickSingleItem()`) for any other press: a toast, a system
+  notification, the mobile layout.
+
+The helper decides when it is called. The card registers each action button with
+`hostItemPickers()` while it is mounted, so a call after the panel closed, as after a slow
+request, gets the dialog. The dropdown is a `Popup` drawn inside the panel's popup, so a press in
+it keeps the panel open and Escape closes the dropdown first. A second call for the same button
+while its dropdown is open closes it and answers `null` to both calls, as a second press of a
+dropdown's toggle does. A card that goes, with its panel or its notification, answers `null` too.
+
+The helper is not on the script API.
 
 ## Built-in handlers
 
