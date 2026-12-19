@@ -23,7 +23,7 @@ import SelectionLayer, {
 import InkThumbnail from "./ink_thumbnail";
 import TileLayer from "./ink_tiles";
 
-export type SurfaceTool = InkTool | "eraser" | "select" | "pan";
+export type SurfaceTool = InkTool | "eraser" | "select" | "insertSpace" | "pan";
 
 /** Whether the eraser removes each stroke it touches whole, or only the parts of strokes it covers. */
 export const ERASER_MODES = [ "stroke", "partial" ] as const;
@@ -240,6 +240,8 @@ export default class InkSurface {
      * that touches the screen, and a finger has none.
      */
     private eraserRing: HTMLElement;
+    /** The band between where a drag of the insert space tool began and where it is now. */
+    private spaceBand: HTMLElement;
     private resizeObserver: ResizeObserver;
     private abort = new AbortController();
 
@@ -338,6 +340,11 @@ export default class InkSurface {
      * pixels, and whether it has moved past `TAP_SLOP` since.
      */
     private imagePress: { image: InkImage, x: number, y: number, moved: boolean } | undefined;
+    /**
+     * The drag of the insert space tool in progress, in world units: where it began, the lowest
+     * `y` that the pointer can move the objects up to, and where the pointer moved them.
+     */
+    private spaceDrag: { x: number, y: number, minY: number, toY: number } | undefined;
     /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
     private lastImageTap: { image: InkImage, at: number } | undefined;
     private lastX = 0;
@@ -373,6 +380,10 @@ export default class InkSurface {
         this.eraserRing.className = "handwriting-eraser-ring";
         this.eraserRing.hidden = true;
         container.append(this.eraserRing);
+        this.spaceBand = document.createElement("div");
+        this.spaceBand.className = "handwriting-space-band";
+        this.spaceBand.hidden = true;
+        container.append(this.spaceBand);
         this.images = new ImageLayer({
             loadImage: async (url) => this.options.loadImage?.(url),
             redrawBounds: (bounds) => this.redrawBounds(bounds)
@@ -467,6 +478,7 @@ export default class InkSurface {
         this.tiles.destroy();
         this.boxHost.remove();
         this.eraserRing.remove();
+        this.spaceBand.remove();
         this.crop?.layer.destroy();
         this.selection.destroy();
         this.pdf.destroy();
@@ -764,10 +776,14 @@ export default class InkSurface {
         }
     }
 
-    /** Places the box of the selection and the crop being edited in the current view. */
+    /**
+     * Places the box of the selection, the crop being edited and the band of the insert space
+     * tool in the current view.
+     */
     private placeOverlays() {
         this.selection.updateBox();
         this.crop?.layer.place();
+        this.placeSpaceBand();
     }
 
     /** Selects every object of the note. */
@@ -1192,7 +1208,7 @@ export default class InkSurface {
             return;
         }
         if (this.mode !== "idle") return;
-        if (this.selects()) this.beginTool(e);
+        if (this.selects() || this.insertsSpace()) this.beginTool(e);
         else this.begin(this.fingerDrawing && !this.pans() ? this.inkMode(e) : "pan", e);
     }
 
@@ -1232,10 +1248,81 @@ export default class InkSurface {
         return this.tool === "select" && !this.pans();
     }
 
-    /** Starts the gesture of the tool: drawing, erasing or that of `selectMode()`. */
+    /** Whether a pen, a mouse or a finger moves what lies below it up or down. */
+    private insertsSpace() {
+        return this.tool === "insertSpace" && !this.pans();
+    }
+
+    /** Starts the gesture of the tool: drawing, erasing or that of `selectMode()` or `spaceMode()`. */
     private beginTool(e: PointerEvent) {
-        const mode = this.selects() ? this.selectMode(e) : this.inkMode(e);
+        let mode: Mode | undefined;
+        if (this.selects()) mode = this.selectMode(e);
+        else if (this.insertsSpace()) mode = this.spaceMode(e);
+        else mode = this.inkMode(e);
         if (mode) this.begin(mode, e);
+    }
+
+    /**
+     * Starts the gesture of the insert space tool for the pointer of `e`: a drag that moves every
+     * object whose top lies below the pointer up or down with it, as a selection. Moving them up
+     * stops where their top meets the bottom of the objects above them. Below the last object it
+     * starts nothing, and a finger pans unless fingers draw.
+     */
+    private spaceMode(e: PointerEvent): Mode | undefined {
+        if (e.pointerType === "touch" && !this.fingerDrawing) return "pan";
+        const { x, y } = this.toWorld(e.clientX, e.clientY);
+        const below: SelectableObject[] = [];
+        const aboveBottoms: number[] = [];
+        let top = Infinity;
+        for (const object of [ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]) {
+            const bounds = isTextBox(object) || isNoteBox(object) ? this.getBoxBounds(object) : object.bounds;
+            if (bounds.minY >= y) {
+                below.push(object);
+                top = Math.min(top, bounds.minY);
+            } else {
+                aboveBottoms.push(bounds.maxY);
+            }
+        }
+        if (!below.length) return undefined;
+
+        // An object above that reaches past `top` lies beside the moved ones and does not stop them.
+        let floor = -Infinity;
+        for (const bottom of aboveBottoms) {
+            if (bottom <= top) floor = Math.max(floor, bottom);
+        }
+        this.imagePress = undefined;
+        this.selection.set(below);
+        this.selection.beginDrag(e, x, y, true);
+        this.spaceDrag = { x, y, minY: y - (top - floor), toY: y };
+        this.placeSpaceBand();
+        return "transform";
+    }
+
+    /** Moves the objects of the drag of the insert space tool to the pointer at `y`, in world units. */
+    private moveSpaceDrag(y: number) {
+        const drag = this.spaceDrag;
+        if (!drag) return;
+        drag.toY = Math.max(y, drag.minY);
+        this.selection.moveDrag(drag.x, drag.toY);
+        this.placeSpaceBand();
+    }
+
+    /** Ends the drag of the insert space tool, letting go of the objects it moved. */
+    private endSpaceDrag() {
+        if (!this.spaceDrag) return;
+        this.spaceDrag = undefined;
+        this.placeSpaceBand();
+        this.selection.clear();
+    }
+
+    /** Places the band between where the drag of the insert space tool began and the pointer. */
+    private placeSpaceBand() {
+        const drag = this.spaceDrag;
+        this.spaceBand.hidden = !drag;
+        if (!drag) return;
+        const { zoom, y } = this.getView();
+        this.spaceBand.style.top = `${Math.min(drag.y, drag.toY) * zoom + y}px`;
+        this.spaceBand.style.height = `${Math.abs(drag.toY - drag.y) * zoom}px`;
     }
 
     /**
@@ -1389,6 +1476,7 @@ export default class InkSurface {
             if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
+            else if (this.spaceDrag) this.moveSpaceDrag(y);
             else this.selection.moveDrag(x, y, e.shiftKey);
         } else if (this.mode === "pan" && (!touch || touch.moved) && this.isPastPanSlop(e)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
@@ -1450,6 +1538,7 @@ export default class InkSurface {
                 if (transform) this.transformSelection(transform);
                 else if (this.imagePress && !this.imagePress.moved) this.tapImage(this.imagePress.image);
             }
+            this.endSpaceDrag();
         }
         this.endGesture();
     }
@@ -1491,6 +1580,7 @@ export default class InkSurface {
         this.liveStroke.cancel();
         this.selection.cancelLasso();
         this.selection.cancelDrag();
+        this.endSpaceDrag();
         if (this.erased.length) {
             this.applyHistory({ added: this.erased, removed: [ ...this.erasePieces ] });
             this.erased = [];

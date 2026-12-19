@@ -1719,6 +1719,54 @@ describe("ink surface input", () => {
                 expect(strokes()[0]).toMatchObject({ color: "auto", size: 3 });
                 expect(hasSelection()).toBe(true);
             });
+
+            it("inserts and removes space below a press of the insert space tool, in one step to undo", async () => {
+                drawStroke(1, 50, 100);
+                drawStroke(2, 50, 300);
+                drawStroke(3, 200, 280);
+                surface.tool = "insertSpace";
+                const band = () => container.querySelector<HTMLElement>(".handwriting-space-band");
+                onChange.mockClear();
+
+                // Dragging down moves what lies below the press as far down, and never sideways.
+                press("pointerdown", "pen", 4, 120, 200);
+                press("pointermove", "pen", 4, 160, 260);
+                await nextFrame();
+                expect(band()?.hidden).toBe(false);
+                expect(band()?.style).toMatchObject({ top: "200px", height: "60px" });
+                press("pointerup", "pen", 4, 160, 260);
+                expect(starts()).toEqual([ [ 50, 100 ], [ 50, 360 ], [ 200, 340 ] ]);
+                expect(onChange).toHaveBeenCalledOnce();
+                expect(hasSelection()).toBe(false);
+                expect(band()?.hidden).toBe(true);
+                surface.undo();
+                expect(starts()).toEqual([ [ 50, 100 ], [ 50, 300 ], [ 200, 280 ] ]);
+
+                // Dragging up removes the space down to the bottom of the ink above, and no further.
+                press("pointerdown", "mouse", 5, 120, 200);
+                press("pointermove", "mouse", 5, 120, 0);
+                press("pointerup", "mouse", 5, 120, 0);
+                const [ top, ...moved ] = strokes();
+                expect(top.points.slice(0, 2)).toEqual([ 50, 100 ]);
+                expect(moved.map(({ points }) => points[0])).toEqual([ 50, 200 ]);
+                expect(Math.min(...moved.map(({ bounds }) => bounds.minY))).toBeCloseTo(top.bounds.maxY);
+
+                // A press below the last ink changes nothing, and a finger pans unless fingers draw.
+                const before = starts();
+                onChange.mockClear();
+                press("pointerdown", "pen", 6, 120, 500);
+                press("pointermove", "pen", 6, 120, 560);
+                press("pointerup", "pen", 6, 120, 560);
+                wait(1000);
+                const view = surface.getView();
+                press("pointerdown", "touch", 7, 120, 150);
+                press("pointermove", "touch", 7, 120, 250);
+                press("pointerup", "touch", 7, 120, 250);
+                await nextFrame();
+                expect(surface.getView().y).toBe(view.y + 100);
+                expect(starts()).toEqual(before);
+                expect(onChange).not.toHaveBeenCalled();
+            });
         });
 
         it("keeps a new image inside the page in view, and shows a page after the last image", () => {

@@ -50,6 +50,30 @@
             cursor: text;
         }
 
+        &[data-tool="insertSpace"] {
+            cursor: row-resize;
+
+            .handwriting-selection-box {
+                display: none;
+            }
+        }
+
+        .handwriting-space-band {
+            position: absolute;
+            right: 0;
+            left: 0;
+            z-index: 1;
+            box-sizing: content-box;
+            margin-top: -1px;
+            border-block: 1px dashed var(--main-link-color, #4d99e6);
+            background-color: color-mix(in srgb, var(--main-link-color, #4d99e6) 12%, transparent);
+            pointer-events: none;
+
+            &[hidden] {
+                display: none;
+            }
+        }
+
         /* Above the text boxes of `.handwriting-text-layer`, which the selection can hold. */
         .handwriting-selection-box {
             position: absolute;

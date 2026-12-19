@@ -110,6 +110,16 @@ A box with handles at its corners, a handle below it and a bar above it surround
 *   While strokes are selected, the rail on the side of the note shows their color and thickness. Choosing a color or a thickness there, or pressing <kbd>[</kbd> and <kbd>]</kbd>, changes all the selected strokes. Selected highlighter strokes take the width that the highlighter draws at that thickness.
 *   Moving, resizing, rotating, duplicating, pasting, restyling and deleting a selection are undone and redone like ink, each in a single step.
 
+## Inserting and removing space
+
+The <span class="tn-icon bx bx-expand-vertical"></span> _Insert space_ tool makes room between lines already written, or closes a gap, without selecting anything first.
+
+*   To add space, pick the <span class="tn-icon bx bx-expand-vertical"></span> _Insert space_ tool and drag down from where the space should begin. Everything whose top lies below that point (ink, images, text boxes and boxes showing another note) moves down with the pen, and a band shows the space being added.
+*   To remove space, drag up instead. What lies below moves up with the pen, but stops where it meets the bottom of what lies above it, so writing never ends up on top of other writing.
+*   Ink that crosses the point where the drag begins, such as the tail of a letter, stays in place, and nothing moves sideways.
+*   On a touch screen, a finger moves the page unless _Finger drawing_ is turned on, in which case it inserts space too.
+*   Each drag is undone and redone in a single step.
+
 ## Images
 
 A picture, such as a photo of an exercise or a screenshot of a slide, can be placed on the paper and written over. Images always lie under the ink.
@@ -230,6 +240,7 @@ A handwriting note that was saved by a newer version of Trilium is also shown wi
 | <kbd>Shift</kbd>+<kbd>P</kbd> | Select the highlighter. |
 | <kbd>E</kbd> | Select the eraser. |
 | <kbd>V</kbd> | Select the select tool. |
+| <kbd>S</kbd> | Select the insert space tool. |
 | <kbd>H</kbd> | Select the hand tool, which moves the page. |
 | <kbd>T</kbd> | Select the text tool. |
 | <kbd>[</kbd> and <kbd>]</kbd> | Make the line, or the selected strokes, thinner or thicker. |
