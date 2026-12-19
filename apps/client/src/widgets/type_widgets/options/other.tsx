@@ -8,6 +8,7 @@ import search from "../../../services/search";
 import { NO_SEARCH_ENGINE, SEARCH_ENGINE_PRESETS } from "../../../services/search_engine";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
+import { isMobile } from "../../../services/utils";
 import Button from "../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
 import FormDropdownList from "../../react/FormDropdownList";
@@ -23,6 +24,7 @@ export default function OtherSettings() {
     return (
         <>
             <OptionsPageHeader />
+            {isMobile() && <VirtualKeyboardSettings />}
             <CanvasSettings />
             <SearchSettings />
             <SearchEngineSettings />
@@ -32,6 +34,22 @@ export default function OtherSettings() {
             <HtmlImportTags />
             <ShareSettings />
         </>
+    );
+}
+
+function VirtualKeyboardSettings() {
+    const [ isDisabled, setDisabled ] = useTriliumOptionBool("virtualKeyboardDisabled");
+
+    return (
+        <Card heading={t("virtual_keyboard_settings.title")}>
+            <OptionCardSection
+                name="virtual-keyboard-disabled"
+                label={t("virtual_keyboard_settings.disabled")}
+                description={t("virtual_keyboard_settings.disabled_description")}
+            >
+                <FormToggle currentValue={isDisabled} onChange={setDisabled} />
+            </OptionCardSection>
+        </Card>
     );
 }
 

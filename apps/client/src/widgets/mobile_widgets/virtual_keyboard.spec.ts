@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { trackVirtualKeyboard } from "./virtual_keyboard";
+import { keepVirtualKeyboardClosed, trackVirtualKeyboard } from "./virtual_keyboard";
 
 /**
  * Stands in for `window.visualViewport`, which happy-dom does not implement. Only the parts the
@@ -109,5 +109,52 @@ describe("trackVirtualKeyboard", () => {
 
         resizeTo({ width: 400, height: 800, viewportHeight: 450 });
         expect(isKeyboardOpened()).toBe(false);
+    });
+});
+
+describe("keepVirtualKeyboardClosed", () => {
+    afterEach(() => {
+        document.body.replaceChildren();
+    });
+
+    it("keeps the keyboard of a focused field closed, and gives it back its own input mode after", () => {
+        const plain = document.createElement("input");
+        const numeric = document.createElement("input");
+        numeric.setAttribute("inputmode", "numeric");
+        const button = document.createElement("button");
+        document.body.append(plain, numeric, button);
+
+        const release = keepVirtualKeyboardClosed();
+        plain.focus();
+        numeric.focus();
+        button.focus();
+        expect(plain.getAttribute("inputmode")).toBe("none");
+        expect(numeric.getAttribute("inputmode")).toBe("none");
+        expect(button.hasAttribute("inputmode")).toBe(false);
+
+        release();
+        expect(plain.hasAttribute("inputmode")).toBe(false);
+        expect(numeric.getAttribute("inputmode")).toBe("numeric");
+        plain.focus();
+        expect(plain.hasAttribute("inputmode")).toBe(false);
+    });
+
+    it("sets the input mode of a text note's editor through its view", () => {
+        const editable = document.createElement("div");
+        editable.contentEditable = "true";
+        document.body.append(editable);
+        const root = {};
+        const setAttribute = vi.fn();
+        const removeAttribute = vi.fn();
+        Object.assign(editable, { ckeditorInstance: { editing: { view: {
+            document: { getRoot: () => root },
+            change: (callback: (writer: object) => void) => callback({ setAttribute, removeAttribute })
+        } } } });
+
+        const release = keepVirtualKeyboardClosed();
+        editable.focus();
+        expect(setAttribute).toHaveBeenCalledWith("inputmode", "none", root);
+        release();
+        expect(removeAttribute).toHaveBeenCalledWith("inputmode", root);
     });
 });

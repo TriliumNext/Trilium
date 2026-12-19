@@ -16,9 +16,10 @@ import MobileDetailMenu from "../widgets/mobile_widgets/mobile_detail_menu.js";
 import MobileNotePanel from "../widgets/mobile_widgets/MobileNotePanel.js";
 import MobileSidebar from "../widgets/mobile_widgets/MobileSidebar.js";
 import ToggleSidebarButton from "../widgets/mobile_widgets/toggle_sidebar_button.js";
-import { trackVirtualKeyboard } from "../widgets/mobile_widgets/virtual_keyboard.js";
+import { keepVirtualKeyboardClosed, trackVirtualKeyboard } from "../widgets/mobile_widgets/virtual_keyboard.js";
 import { useCustomWidgets, useLoadCustomWidgets } from "../widgets/react/hooks/custom_widgets.js";
 import { useMediaQuery } from "../widgets/react/hooks/dom.js";
+import { useTriliumOptionBool } from "../widgets/react/hooks/options.js";
 import { useLazyModule } from "../widgets/react/LazyComponent.js";
 import MobileEditorToolbar from "../widgets/type_widgets/text/mobile_editor_toolbar.js";
 import { Modals, NoteSplits, type NoteSplitParts, triggerLegacyCommand, useAppearance } from "./layout_commons.js";
@@ -38,6 +39,8 @@ export default function MobileLayout() {
     const tablet = !isTreeStacked;
     useAppearance();
     useLayoutEffect(() => (rootRef.current ? trackVirtualKeyboard(rootRef.current) : undefined), []);
+    const [ isKeyboardDisabled ] = useTriliumOptionBool("virtualKeyboardDisabled");
+    useLayoutEffect(() => (isKeyboardDisabled ? keepVirtualKeyboardClosed() : undefined), [ isKeyboardDisabled ]);
     // On `body` too, for the dialogs and menus portaled outside the layout.
     useLayoutEffect(() => {
         document.body.classList.toggle("tablet", tablet);

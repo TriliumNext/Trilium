@@ -5683,6 +5683,11 @@
     "title": "Hide keyboard",
     "close_menu": "Close menu"
   },
+  "virtual_keyboard_settings": {
+    "title": "Keyboard",
+    "disabled": "Turn off the on-screen keyboard",
+    "disabled_description": "The on-screen keyboard stays closed on this device when you tap into a note or a text box. The cursor still shows, so you can write with a hardware keyboard or a pen."
+  },
   "sort_selection": {
     "sort_blocks": "Sort blocks",
     "sort_list_items": "Sort list items",

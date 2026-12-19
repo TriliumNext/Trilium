@@ -430,6 +430,7 @@ const defaultOptions: DefaultOption[] = [
     { name: "notificationDisabledCategories", value: "[]", isSynced: true },
     { name: "notificationsSilent", value: "false", isSynced: false },
     { name: "systemNotifications", value: "default", isSynced: false },
+    { name: "virtualKeyboardDisabled", value: "false", isSynced: false },
     { name: "reminderTimeZone", value: "", isSynced: true },
     { name: "reminderAllDayTime", value: "09:00", isSynced: true },
     { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
@@ -493,7 +494,7 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications"
+    "reminderAnnounced", "systemNotifications", "virtualKeyboardDisabled"
 ] as const satisfies readonly OptionNames[];
 
 /**

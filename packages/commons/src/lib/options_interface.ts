@@ -487,6 +487,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
      * by an alert or by a summary.
      */
     reminderAnnounced: string;
+    /** Whether the on-screen keyboard stays closed on this device, for a hardware keyboard or a pen. */
+    virtualKeyboardDisabled: boolean;
 
     // AI / LLM
     /** Whether the AI/LLM features (chat sidebar, LLM chat notes) are enabled. */

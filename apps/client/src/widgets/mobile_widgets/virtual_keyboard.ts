@@ -72,3 +72,67 @@ export function trackVirtualKeyboard(root: HTMLElement) {
         }
     };
 }
+
+/**
+ * Keeps the virtual keyboard closed: each text field that takes the focus gets `inputmode="none"`,
+ * which keeps its caret and its input from a hardware keyboard or a pen. A text note's editor gets
+ * it through its view, whose renderer would drop an attribute set on the element. Returns the
+ * function that lets the keyboard open again.
+ */
+export function keepVirtualKeyboardClosed() {
+    const onFocusIn = (e: FocusEvent) => {
+        if (e.target instanceof HTMLElement) setInputMode(e.target, "none");
+    };
+    document.addEventListener("focusin", onFocusIn, true);
+    if (document.activeElement instanceof HTMLElement) {
+        setInputMode(document.activeElement, "none");
+        const keyboard = window.Capacitor?.Plugins?.Keyboard as { hide?: () => Promise<void> } | undefined;
+        void keyboard?.hide?.();
+    }
+
+    return () => {
+        document.removeEventListener("focusin", onFocusIn, true);
+        for (const element of document.querySelectorAll<HTMLElement>(`[${CLOSED_KEYBOARD_ATTRIBUTE}]`)) {
+            setInputMode(element, element.getAttribute(CLOSED_KEYBOARD_ATTRIBUTE) || null);
+            element.removeAttribute(CLOSED_KEYBOARD_ATTRIBUTE);
+        }
+    };
+}
+
+/** Marks an element whose input mode `keepVirtualKeyboardClosed` set, with the one it had before. */
+const CLOSED_KEYBOARD_ATTRIBUTE = "data-tn-input-mode";
+
+function setInputMode(element: HTMLElement, mode: string | null) {
+    if (!element.isContentEditable && !(element instanceof HTMLInputElement) && !(element instanceof HTMLTextAreaElement)) return;
+    if (mode === "none" && !element.hasAttribute(CLOSED_KEYBOARD_ATTRIBUTE)) {
+        element.setAttribute(CLOSED_KEYBOARD_ATTRIBUTE, element.getAttribute("inputmode") ?? "");
+    }
+
+    const editor = (element as HTMLElement & { ckeditorInstance?: CKEditorLike }).ckeditorInstance;
+    if (editor) {
+        const view = editor.editing.view;
+        view.change((writer) => {
+            const root = view.document.getRoot();
+            if (!root) return;
+            if (mode) writer.setAttribute("inputmode", mode, root);
+            else writer.removeAttribute("inputmode", root);
+        });
+    } else if (mode) {
+        element.setAttribute("inputmode", mode);
+    } else {
+        element.removeAttribute("inputmode");
+    }
+}
+
+/** The part of a CKEditor instance, as it hangs on its editable element, that sets an attribute of it. */
+interface CKEditorLike {
+    editing: {
+        view: {
+            document: { getRoot(): object | null };
+            change(callback: (writer: {
+                setAttribute(key: string, value: string, element: object): void;
+                removeAttribute(key: string, element: object): void;
+            }) => void): void;
+        };
+    };
+}
