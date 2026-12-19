@@ -67,8 +67,7 @@ beforeEach(() => {
         clearTables(TABLES);
     }));
     setOptions({ reminderTimeZone: ZONE, reminderAllDayTime: "09:00",
-        reminderDefaultSnooze: "10m", notificationDisabledCategories: "[]",
-        formattingLocale: "" });
+        notificationDisabledCategories: "[]", formattingLocale: "" });
     becca.notifications = {};
     becca.notificationMarks = {};
     becca.notificationPrivateTexts = {};
@@ -89,7 +88,7 @@ describe("get_reminder_settings", () => {
     it("gives the minute and the weekday in the zone, with the settings", () => {
         expect(call("get_reminder_settings")).toEqual({ date: "2026-12-14", time: "09:20",
             weekday: "Monday", timeZone: ZONE, isTimeZoneSet: true, allDayTime: "09:00",
-            defaultSnoozeMinutes: 10, areRemindersOn: true });
+            areRemindersOn: true });
         // 22:30 UTC is past midnight in the zone.
         vi.setSystemTime(Date.UTC(2026, 11, 14, 22, 30));
         expect(call("get_reminder_settings")).toMatchObject({ date: "2026-12-15",
@@ -97,10 +96,10 @@ describe("get_reminder_settings", () => {
 
         vi.setSystemTime(NOW);
         setOptions({ reminderTimeZone: "", reminderAllDayTime: "08:30",
-            reminderDefaultSnooze: "1d", notificationDisabledCategories: "[\"reminder\"]" });
+            notificationDisabledCategories: "[\"reminder\"]" });
         expect(call("get_reminder_settings")).toEqual({ date: "2026-12-14", time: "07:20",
             weekday: "Monday", timeZone: "UTC", isTimeZoneSet: false, allDayTime: "08:30",
-            defaultSnoozeMinutes: 1440, areRemindersOn: false });
+            areRemindersOn: false });
         setOptions({ reminderTimeZone: "Mars/Olympus" });
         expect(call("get_reminder_settings"))
             .toMatchObject({ timeZone: "UTC", isTimeZoneSet: false });
@@ -108,7 +107,7 @@ describe("get_reminder_settings", () => {
         // A database without the options has their defaults.
         vi.spyOn(optionService, "getOptionOrNull").mockReturnValue(null);
         expect(call("get_reminder_settings")).toMatchObject({ timeZone: "UTC",
-            allDayTime: "09:00", defaultSnoozeMinutes: 10, areRemindersOn: true });
+            allDayTime: "09:00", areRemindersOn: true });
     });
 });
 

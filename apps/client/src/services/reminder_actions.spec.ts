@@ -1,21 +1,28 @@
 import type {
     NotificationAction, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
-import type {
-    ReminderDismissResponse, ReminderPromptInfo, ReminderReference
-} from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderPromptInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-    prompt: vi.fn(async (_options: { title?: string; message?: string; defaultValue?: string }) =>
-        null as string | null),
+    pickItemForAction: vi.fn(async (
+        _actionButton: HTMLElement | undefined, _options: ItemPickerOptions
+    ) => null as PickerItem | null),
     showError: vi.fn()
 }));
 
-vi.mock("./i18n.js", () => ({ t: (key: string) => key }));
-vi.mock("./dialog.js", () => ({ default: { prompt: mocks.prompt } }));
+// Adds the count, so that a caption tells its delay.
+vi.mock("./i18n.js", () => ({
+    t: (key: string, options?: { count?: number }) =>
+        options?.count === undefined ? key : `${key}:${options.count}`
+}));
+vi.mock("./notification_presses.js", () => ({ pickItemForAction: mocks.pickItemForAction }));
 vi.mock("./toast.js", () => ({ default: { showError: mocks.showError } }));
 
+import appContext from "../components/app_context.js";
+import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
+import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
+import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import { handleReminderAction } from "./reminder_actions.js";
 import server from "./server.js";
 
@@ -23,24 +30,38 @@ const CARD = {
     id: "trilium:reminders:a1B2c3D4e5F6g7H8i9J0",
     raisedAt: "2026-12-14 07:00:00.000Z"
 };
-const REFERENCE: ReminderReference = { ...CARD, noteId: "Kq2PSoZsLnPx", revision: "r3v1s10n" };
+const PROMPT_URL = `reminders/notification/${encodeURIComponent(CARD.id)}`;
+const SILENT = { silentBadRequest: true, silentNotFound: true, silentConflict: true };
 const SNOOZE: NotificationAction = { id: "snooze", caption: "Snooze" };
 const DISMISS: NotificationAction = { id: "dismiss", caption: "Dismiss" };
-const SNOOZE_INVALID = "notification_settings.reminder_default_snooze_invalid";
 
 let get: MockInstance<typeof server.get>;
 let post: MockInstance<typeof server.postWithSilentErrors>;
+/** The options of each reschedule dialog that the handler opened. */
+let dialogs: RescheduleDialogOptions[];
+/** The options of each snooze dialog that the handler opened. */
+let snoozeDialogs: SnoozeDialogOptions[];
 
 beforeEach(() => {
     get = vi.spyOn(server, "get").mockResolvedValue({
         snooze: "15m", asksForReschedule: false, isEntryDate: false
     } satisfies ReminderPromptInfo);
     post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue(undefined);
+    dialogs = [];
+    snoozeDialogs = [];
+    vi.spyOn(appContext, "triggerCommand").mockImplementation(((name: string, data: unknown) => {
+        if (name === "showRescheduleReminderDialog") {
+            dialogs.push(data as RescheduleDialogOptions);
+        } else if (name === "showSnoozeReminderDialog") {
+            snoozeDialogs.push(data as SnoozeDialogOptions);
+        }
+        return null;
+    }) as typeof appContext.triggerCommand);
 });
 
 afterEach(() => {
     vi.restoreAllMocks();
-    mocks.prompt.mockReset();
+    mocks.pickItemForAction.mockReset();
     mocks.showError.mockReset();
 });
 
@@ -54,122 +75,154 @@ describe("a press that is no answer", () => {
 
         expect(get).not.toHaveBeenCalled();
         expect(post).not.toHaveBeenCalled();
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(mocks.pickItemForAction).not.toHaveBeenCalled();
+        expect(snoozeDialogs).toEqual([]);
     });
 });
 
 describe("Snooze", () => {
-    it("offers the delay of the reminder, and snoozes the card for the trimmed "
-        + "answer", async () => {
-        mocks.prompt.mockResolvedValueOnce(" 1h 30m ");
+    it("offers the delays in an item picker for the pressed button without its search field, and "
+        + "snoozes the card for the one picked without asking for the delay of the reminder",
+    async () => {
+        pick("4h");
+        const button = document.createElement("button");
+        await handleReminderAction({ action: SNOOZE, notification: card(), actionButton: button });
+
+        const [ pressed, options ] = mocks.pickItemForAction.mock.calls[0] ?? [];
+        expect(pressed).toBe(button);
+        expect(options).toMatchObject({ title: "reminders.snooze_title", isSearchable: false });
+        const items = (options?.items ?? []) as PickerItem[];
+        expect(items.map(({ key, caption, icon }) => [ key, caption, icon ])).toEqual([
+            [ "5m", "time_interval.minutes:5", "bx bx-time" ],
+            [ "10m", "time_interval.minutes:10", "bx bx-time" ],
+            [ "15m", "time_interval.minutes:15", "bx bx-time" ],
+            [ "30m", "time_interval.minutes:30", "bx bx-time" ],
+            [ "1h", "time_interval.hours:1", "bx bx-time" ],
+            [ "2h", "time_interval.hours:2", "bx bx-time" ],
+            [ "4h", "time_interval.hours:4", "bx bx-time" ],
+            [ "1d", "reminders.snooze_tomorrow", "bx bx-calendar" ],
+            [ "7d", "reminders.snooze_next_week", "bx bx-calendar" ],
+            [ "custom", "reminders.custom", "bx bx-customize" ]
+        ]);
+        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
+            { ...CARD, duration: "4h" });
+        expect(get).not.toHaveBeenCalled();
+        expect(snoozeDialogs).toEqual([]);
+    });
+
+    it("writes nothing when the picker is closed", async () => {
         await handleReminderAction({ action: SNOOZE, notification: card() });
 
-        expect(get).toHaveBeenCalledExactlyOnceWith(
-            `reminders/notification/${encodeURIComponent(CARD.id)}`, undefined, undefined,
-            { silentBadRequest: true, silentNotFound: true, silentConflict: true });
-        expect(mocks.prompt).toHaveBeenCalledExactlyOnceWith({
-            title: "reminders.snooze_title",
-            message: "reminders.snooze_message",
-            defaultValue: "15m"
-        });
+        expect(mocks.pickItemForAction).toHaveBeenCalledExactlyOnceWith(undefined,
+            expect.objectContaining({ title: "reminders.snooze_title" }));
+        expect(get).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
+    });
+
+    it("asks for a delay of the user's own in the snooze dialog with Custom, which starts from "
+        + "the reminder's, and snoozes the card for the duration that it reports", async () => {
+        pick("custom");
+        const action = handleReminderAction({ action: SNOOZE, notification: card() });
+        const snoozeDialog = await openedSnoozeDialog();
+
+        expect(get).toHaveBeenCalledExactlyOnceWith(PROMPT_URL, undefined, undefined, SILENT);
+        expect(snoozeDialog.duration).toBe("15m");
+        expect(post).not.toHaveBeenCalled();
+        snoozeDialog.callback("3d");
+        await action;
         expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
-            { ...CARD, duration: "1h 30m" });
+            { ...CARD, duration: "3d" });
         expect(mocks.showError).not.toHaveBeenCalled();
     });
 
-    it("says so for a delay that the grammar refuses and asks again with the typed text, and "
-        + "writes nothing when the prompt is closed", async () => {
-        mocks.prompt.mockResolvedValueOnce("soon").mockResolvedValueOnce("0m")
-            .mockResolvedValueOnce(null);
-        await handleReminderAction({ action: SNOOZE, notification: card() });
+    it("writes nothing when the snooze dialog is closed", async () => {
+        pick("custom");
+        const action = handleReminderAction({ action: SNOOZE, notification: card() });
+        (await openedSnoozeDialog()).callback(null);
+        await action;
 
-        expect(mocks.prompt.mock.calls.map(([ options ]) => options.defaultValue))
-            .toEqual([ "15m", "soon", "0m" ]);
-        expect(mocks.showError.mock.calls).toEqual([ [ SNOOZE_INVALID ], [ SNOOZE_INVALID ] ]);
         expect(post).not.toHaveBeenCalled();
+        expect(mocks.showError).not.toHaveBeenCalled();
     });
 });
 
 describe("Dismiss", () => {
-    it("dismisses the card without a prompt when the reminder asks for no new date", async () => {
-        for (const response of [ {}, undefined ]) {
-            post.mockResolvedValueOnce(response);
+    it("dismisses the card without the dialog when the reminder asks for no new date", async () => {
+        get.mockResolvedValueOnce({ ...prompt(false), asksForReschedule: false })
+            .mockResolvedValueOnce({ snooze: "10m", asksForReschedule: true, isEntryDate: false });
+        for (let press = 0; press < 3; press++) {
             await handleReminderAction({ action: DISMISS, notification: card() });
         }
 
+        expect(get.mock.calls).toEqual(Array.from({ length: 3 },
+            () => [ PROMPT_URL, undefined, undefined, SILENT ]));
+        expect(post.mock.calls).toEqual(Array.from({ length: 3 },
+            () => [ "reminders/dismiss", CARD ]));
+        expect(dialogs).toEqual([]);
+    });
+
+    it("opens the reschedule dialog with the dates of the reminder before any answer, dismisses "
+        + "the card with what Save sends, and waits for the dialog to close", async () => {
+        get.mockResolvedValueOnce(prompt(true, "11:00"));
+        let isDone = false;
+        const action = handleReminderAction({ action: DISMISS, notification: card() })
+            .then(() => {
+                isDone = true;
+            });
+        const dialog = await openedDialog();
+        expect(dialog).toMatchObject({ start: "2026-12-16 09:00", end: "11:00", isEntryDate: true });
+        expect(post).not.toHaveBeenCalled();
+
+        expect(await dialog.onSave({ start: "2026-12-20 10:00" })).toBe(true);
+        expect(await dialog.onSave({ start: "2026-12-20 10:00", end: "12:30" })).toBe(true);
+        expect(await dialog.onSave(null)).toBe(true);
         expect(post.mock.calls).toEqual([
-            [ "reminders/dismiss", CARD ], [ "reminders/dismiss", CARD ]
+            [ "reminders/dismiss", { ...CARD, start: "2026-12-20 10:00" } ],
+            [ "reminders/dismiss", { ...CARD, start: "2026-12-20 10:00", end: "12:30" } ],
+            [ "reminders/dismiss", CARD ]
         ]);
-        expect(get).not.toHaveBeenCalled();
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        await flush();
+        expect(isDone).toBe(false);
+        dialog.onClosed();
+        await action;
+        expect(isDone).toBe(true);
+        expect(mocks.showError).not.toHaveBeenCalled();
     });
 
-    it("asks for a new date, moving the calendar entry or this reminder alone, and sends it",
-        async () => {
-            for (const isEntryDate of [ true, false ]) {
-                post.mockResolvedValueOnce(offer(isEntryDate));
-                mocks.prompt.mockResolvedValueOnce(" 2026-12-20 10:00 ");
-                await handleReminderAction({ action: DISMISS, notification: card() });
-            }
+    it("answers nothing when the dialog is closed, or when the prompt is refused", async () => {
+        get.mockResolvedValueOnce(prompt(false));
+        const action = handleReminderAction({ action: DISMISS, notification: card() });
+        const dialog = await openedDialog();
+        expect(dialog.end).toBeUndefined();
+        dialog.onClosed();
+        await action;
 
-            expect(mocks.prompt.mock.calls.map(([ options ]) => options)).toEqual([
-                {
-                    title: "reminders.reschedule_title",
-                    message: "reminders.reschedule_entry_message",
-                    defaultValue: "2026-12-16 09:00"
-                },
-                {
-                    title: "reminders.reschedule_title",
-                    message: "reminders.reschedule_message",
-                    defaultValue: "2026-12-16 09:00"
-                }
-            ]);
-            expect(post.mock.calls.filter(([ url ]) => url === "reminders/reschedule")).toEqual([
-                [ "reminders/reschedule", { reference: REFERENCE, start: "2026-12-20 10:00" } ],
-                [ "reminders/reschedule", { reference: REFERENCE, start: "2026-12-20 10:00" } ]
-            ]);
-        });
-
-    it("asks again with the typed text for a start that the grammar refuses or that has passed, "
-        + "and leaves the reminder dismissed when the prompt is closed", async () => {
-        post.mockResolvedValueOnce(offer(true))
-            .mockRejectedValueOnce(JSON.stringify({ code: "date-passed" }));
-        mocks.prompt.mockResolvedValueOnce("tomorrow").mockResolvedValueOnce("2020-01-01")
-            .mockResolvedValueOnce(null);
+        get.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
         await handleReminderAction({ action: DISMISS, notification: card() });
-
-        expect(mocks.prompt.mock.calls.map(([ options ]) => options.defaultValue))
-            .toEqual([ "2026-12-16 09:00", "tomorrow", "2020-01-01" ]);
-        expect(mocks.showError.mock.calls)
-            .toEqual([ [ "reminders.start_invalid" ], [ "reminders.date_passed" ] ]);
-        expect(post.mock.calls.map(([ url ]) => url))
-            .toEqual([ "reminders/dismiss", "reminders/reschedule" ]);
+        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
+        expect(dialogs).toHaveLength(1);
+        expect(post).not.toHaveBeenCalled();
     });
 
-    it("asks again with the typed text for a date that the reminder cannot take", async () => {
-        post.mockResolvedValueOnce(offer(true))
+    it("keeps the dialog open after dates that passed or that the reminder cannot take, and "
+        + "closes it after another refusal", async () => {
+        get.mockResolvedValueOnce(prompt(false));
+        post.mockRejectedValueOnce(JSON.stringify({ code: "date-passed" }))
             .mockRejectedValueOnce(JSON.stringify({ code: "date-unwritable" }))
-            .mockResolvedValueOnce(undefined);
-        mocks.prompt.mockResolvedValueOnce("9999-12-31 09:00").mockResolvedValueOnce("2026-12-20");
-        await handleReminderAction({ action: DISMISS, notification: card() });
-
-        expect(mocks.prompt.mock.calls.map(([ options ]) => options.defaultValue))
-            .toEqual([ "2026-12-16 09:00", "9999-12-31 09:00" ]);
-        expect(mocks.showError.mock.calls).toEqual([ [ "reminders.date_unwritable" ] ]);
-        expect(post.mock.calls.filter(([ url ]) => url === "reminders/reschedule")).toEqual([
-            [ "reminders/reschedule", { reference: REFERENCE, start: "9999-12-31 09:00" } ],
-            [ "reminders/reschedule", { reference: REFERENCE, start: "2026-12-20" } ]
-        ]);
-    });
-
-    it("says that the reminder changed elsewhere, and asks no more", async () => {
-        post.mockResolvedValueOnce(offer(true))
             .mockRejectedValueOnce(JSON.stringify({ code: "stale" }));
-        mocks.prompt.mockResolvedValueOnce("2026-12-20");
-        await handleReminderAction({ action: DISMISS, notification: card() });
+        const action = handleReminderAction({ action: DISMISS, notification: card() });
+        const dialog = await openedDialog();
 
-        expect(mocks.prompt).toHaveBeenCalledOnce();
-        expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.changed_elsewhere");
+        const isClosing: boolean[] = [];
+        for (const start of [ "2020-01-01", "9999-12-31 09:00", "2026-12-20" ]) {
+            isClosing.push(await dialog.onSave({ start }));
+        }
+        expect(isClosing).toEqual([ false, false, true ]);
+        expect(mocks.showError.mock.calls).toEqual([ [ "reminders.date_passed" ],
+            [ "reminders.date_unwritable" ], [ "reminders.changed_elsewhere" ] ]);
+        dialog.onClosed();
+        await action;
+        expect(mocks.showError).toHaveBeenCalledTimes(3);
     });
 });
 
@@ -194,39 +247,50 @@ describe("a refusal", () => {
             await handleReminderAction({ action: DISMISS, notification: card() });
             expect(mocks.showError.mock.calls, String(body)).toEqual([ [ message ] ]);
         }
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(dialogs).toEqual([]);
     });
 
-    it("of the prompt's delay stops Snooze before the prompt, told unless the server client "
-        + "told it already", async () => {
+    it("of the reminder's delay stops Custom before the snooze dialog, told unless the server "
+        + "client told it already", async () => {
+        pick("custom");
         get.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
         await handleReminderAction({ action: SNOOZE, notification: card() });
         expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
 
         mocks.showError.mockClear();
+        pick("custom");
         get.mockRejectedValueOnce(JSON.stringify({ message: "Internal error" }));
         await handleReminderAction({ action: SNOOZE, notification: card() });
         expect(mocks.showError).not.toHaveBeenCalled();
 
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(get).toHaveBeenCalledTimes(2);
+        expect(snoozeDialogs).toEqual([]);
         expect(post).not.toHaveBeenCalled();
     });
 
     it("of the snooze itself is told", async () => {
-        mocks.prompt.mockResolvedValueOnce("10m");
+        pick("10m");
         post.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
         await handleReminderAction({ action: SNOOZE, notification: card() });
 
+        expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
+            { ...CARD, duration: "10m" });
         expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
     });
 
     it("is no other failure, which reaches the store as the handler's own", async () => {
-        mocks.prompt.mockRejectedValueOnce(new Error("The dialog failed"));
+        mocks.pickItemForAction.mockRejectedValueOnce(new Error("The picker failed"));
         await expect(handleReminderAction({ action: SNOOZE, notification: card() }))
-            .rejects.toThrow("The dialog failed");
+            .rejects.toThrow("The picker failed");
         expect(mocks.showError).not.toHaveBeenCalled();
     });
 });
+
+/** Picks the item with `key` in the next snooze picker. */
+function pick(key: string) {
+    mocks.pickItemForAction.mockImplementationOnce(async (_actionButton, { items }) =>
+        (items as PickerItem[]).find((item) => item.key === key) ?? null);
+}
 
 /** A live reminder card, as the store gives it to its handler. */
 function card(): TriliumNotification {
@@ -245,7 +309,35 @@ function card(): TriliumNotification {
     };
 }
 
-/** The answer of a Dismiss for a reminder that asks for a new date. */
-function offer(isEntryDate: boolean): ReminderDismissResponse {
-    return { reschedule: { reference: REFERENCE, start: "2026-12-16 09:00", isEntryDate } };
+/** What the prompts of a card need, for a reminder that asks for a new date. */
+function prompt(isEntryDate: boolean, end?: string): ReminderPromptInfo {
+    return {
+        snooze: "15m", asksForReschedule: true, isEntryDate, start: "2026-12-16 09:00",
+        ...(end ? { end } : {})
+    };
+}
+
+/** The options of the reschedule dialog that the handler opened. */
+async function openedDialog() {
+    await flush();
+    const [ dialog ] = dialogs;
+    if (!dialog) {
+        throw new Error("The reschedule dialog was not opened.");
+    }
+    return dialog;
+}
+
+/** The options of the snooze dialog that the handler opened. */
+async function openedSnoozeDialog() {
+    await flush();
+    const [ dialog ] = snoozeDialogs;
+    if (!dialog) {
+        throw new Error("The snooze dialog was not opened.");
+    }
+    return dialog;
+}
+
+/** Waits for the requests and the handlers that are pending. */
+function flush() {
+    return new Promise((resolve) => setTimeout(resolve, 0));
 }

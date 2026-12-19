@@ -262,10 +262,7 @@ describe("Options API (core)", () => {
     });
 
     it("updates the options of reminders", async () => {
-        const values = {
-            reminderTimeZone: "Europe/Bucharest", reminderAllDayTime: "08:30",
-            reminderDefaultSnooze: "1h 30m"
-        };
+        const values = { reminderTimeZone: "Europe/Bucharest", reminderAllDayTime: "08:30" };
         expect((await api.put("/api/options", { body: values })).status).toBe(204);
         expect(Object.keys(values).map((name) => getOptionValue(name)))
             .toEqual(Object.values(values));

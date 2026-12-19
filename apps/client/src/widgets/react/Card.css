@@ -213,7 +213,8 @@ body[dir=rtl] .tn-card-option::after {
         width: 7em;
     }
 
-    > .tn-number-unit-pair {
+    > .tn-number-unit-pair,
+    > .duration-input {
         width: auto;
     }
 }

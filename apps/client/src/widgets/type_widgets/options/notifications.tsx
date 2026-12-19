@@ -5,7 +5,6 @@ import {
     NOTIFICATION_CATEGORIES, NOTIFICATION_SOUND_MAX_BYTES, NOTIFICATION_SOUND_NOTE_ID,
     type NotificationCategory, RESOURCES_NOTE_ID
 } from "@triliumnext/commons/src/lib/notifications.js";
-import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import { t } from "../../../services/i18n";
@@ -21,7 +20,6 @@ import Button from "../../react/Button";
 import { Card, OptionCardSection } from "../../react/Card";
 import { FormFileUploadButton } from "../../react/FormFileUpload";
 import FormSelect from "../../react/FormSelect";
-import FormTextBox from "../../react/FormTextBox";
 import FormToggle from "../../react/FormToggle";
 import HelpButton from "../../react/HelpButton";
 import { useChildNotes, useNoteBlob } from "../../react/hooks/note";
@@ -240,11 +238,10 @@ function CategorySettings() {
     );
 }
 
-/** The settings of reminders: their time zone, the time of all-day ones and the default snooze. */
+/** The settings of reminders: their time zone and the time of all-day ones. */
 export function ReminderSettings() {
     const [ zone, setZone ] = useTriliumOption("reminderTimeZone");
     const [ allDayTime, setAllDayTime ] = useTriliumOption("reminderAllDayTime");
-    const [ defaultSnooze, setDefaultSnooze ] = useTriliumOption("reminderDefaultSnooze");
 
     return (
         <Card
@@ -276,58 +273,7 @@ export function ReminderSettings() {
                     }}
                 />
             </OptionCardSection>
-            <CheckedTextOption
-                name="reminder-default-snooze"
-                label={t("notification_settings.reminder_default_snooze")}
-                description={t("notification_settings.reminder_default_snooze_description")}
-                error={t("notification_settings.reminder_default_snooze_invalid")}
-                value={defaultSnooze}
-                isValid={(text) => parseReminderDuration(text, "snooze") !== null}
-                onSave={setDefaultSnooze}
-            />
         </Card>
-    );
-}
-
-interface CheckedTextOptionProps {
-    name: string;
-    label: string;
-    description: string;
-    /** Shown while the text is refused. */
-    error: string;
-    value: string;
-    isValid(text: string): boolean;
-    onSave(text: string): void;
-}
-
-/**
- * A text box that saves its trimmed text when it loses the focus, if `isValid()` takes it. A
- * refused text stays on screen with `error`.
- */
-function CheckedTextOption(
-    { name, label, description, error, value, isValid, onSave }: CheckedTextOptionProps
-) {
-    const [ refused, setRefused ] = useState<string | null>(null);
-
-    function commit(text: string) {
-        const trimmed = text.trim();
-        if (!isValid(trimmed)) {
-            setRefused(text);
-            return;
-        }
-        setRefused(null);
-        if (trimmed !== value) {
-            onSave(trimmed);
-        }
-    }
-
-    return (
-        <OptionCardSection
-            name={name} label={label} description={description}
-            error={refused === null ? undefined : error}
-        >
-            <FormTextBox currentValue={refused ?? value} onBlur={commit} />
-        </OptionCardSection>
     );
 }
 

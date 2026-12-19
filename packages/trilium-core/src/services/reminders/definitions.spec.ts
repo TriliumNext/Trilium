@@ -447,18 +447,16 @@ describe("the notifications about the start and the end", () => {
             .toEqual([ "2027-03-18 medium" ]);
     });
 
-    it("changes the revision and not the key with the priority", () => {
+    it("keeps the key with another priority", () => {
         makeNote("note");
         makeLabel("note", "startDate", "2027-03-16", T0);
         makeLabel("note", "reminder", "", T0);
         const priority = makeLabel("note", "reminder:priority", "low", T0);
         const [ before ] = read("note").reminders;
-        const { key, revision } = before;
 
         priority.value = "high";
         const [ after ] = read("note").reminders;
-        expect([ after.key, after.priority ]).toEqual([ key, "high" ]);
-        expect(after.revision).not.toBe(revision);
+        expect([ after.key, after.priority ]).toEqual([ before.key, "high" ]);
     });
 });
 
@@ -480,7 +478,6 @@ describe("recurrence exceptions", () => {
         expect(after.schedule.lastOccurrence).toBe(local("2026-12-15T09:00"));
         expect([ after.key, after.effectiveSinceMs ])
             .toEqual([ before.key, before.effectiveSinceMs ]);
-        expect(after.revision).not.toBe(before.revision);
     });
 
     it("do nothing without a rule, nor to a shorthand", () => {
@@ -603,22 +600,7 @@ describe("the trees of the event fixtures", () => {
     });
 });
 
-describe("the revision", () => {
-    it("changes with a value or a date of a row that defines the reminder", () => {
-        makeNote("note");
-        const date = makeLabel("note", "startDate", "2026-12-16", T0);
-        makeLabel("note", "reminder", "", T0);
-        const shorthand = makeLabel("note", "reminder", "2026-12-18", T0);
-        const [ longhand, short ] = read("note").reminders.map(({ revision }) => revision);
-
-        date.utcDateModified = toUtcDate(T1);
-        shorthand.value = "2026-12-18 ";
-        const [ longhandAfter, shortAfter ] = read("note").reminders
-            .map(({ revision }) => revision);
-        expect(longhandAfter).not.toBe(longhand);
-        expect(shortAfter).not.toBe(short);
-    });
-
+describe("the all-day time", () => {
     it("reads the all-day time of the option, or 09:00", () => {
         expect(readAllDayTime("8:30")).toBe(510);
         expect(readAllDayTime("noon")).toBe(540);

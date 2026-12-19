@@ -4,6 +4,7 @@
     --notification-card-unread-dot-color: var(--admonition-note-accent-color, #0d6efd);
     --notification-card-high-icon-color: var(--admonition-caution-accent-color, #ff2e2e);
     --notification-card-progress-color: var(--main-text-color);
+    --notification-card-open-action-background-color: var(--icon-button-hover-background);
 }
 
 @keyframes notification-progress-sweep {
@@ -113,6 +114,10 @@
         flex-wrap: wrap;
         gap: 6px;
         margin-block-start: 6px;
+
+        .is-picker-open {
+            background-color: var(--notification-card-open-action-background-color);
+        }
     }
 
     .notification-card-confirmation {

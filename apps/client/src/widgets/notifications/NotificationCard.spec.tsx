@@ -1,4 +1,5 @@
 import type { TransientNotification, TriliumNotification } from "@triliumnext/commons";
+import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -21,6 +22,8 @@ vi.mock("react-i18next", () => ({
 }));
 
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
+import dialog from "../../services/dialog";
+import { pickItemForAction } from "../../services/notification_presses";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost, fakePort } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
@@ -30,6 +33,8 @@ import NotificationCard, { TransientNotificationCard } from "./NotificationCard"
 const NOW_MS = Date.UTC(2026, 10, 27, 10, 5, 0);
 /** The `raisedAt` of `makeNotification()`. */
 const RAISED_AT = new Date(Date.UTC(2026, 10, 27, 10, 0, 0));
+/** The items of the item pickers that the specs ask for. */
+const DELAYS = [ { key: "5m", caption: "5 minutes" }, { key: "10m", caption: "10 minutes" } ];
 
 function makeNotification(overrides: Partial<TriliumNotification> = {}): TriliumNotification {
     return {
@@ -88,6 +93,25 @@ afterEach(() => {
 
 function buttonsOf(card: HTMLElement) {
     return [ ...card.querySelectorAll<HTMLButtonElement>(".notification-card-actions button") ];
+}
+
+/**
+ * Asks for a pick beside `button`, as a handler does, and waits for the popup to show.
+ *
+ * @returns the answer in an object, so that awaiting this does not wait for the pick.
+ */
+async function openPicker(button: HTMLElement) {
+    const answer = pickItemForAction(button, { items: DELAYS, isSearchable: false });
+    await vi.waitFor(() => expect(shownPopup().style.visibility).toBe("visible"));
+    return { answer };
+}
+
+function shownPopup() {
+    const popup = document.querySelector<HTMLElement>(".tn-popup.item-picker-popup");
+    if (!popup) {
+        throw new Error("The item picker popup is not shown.");
+    }
+    return popup;
 }
 
 /** Opens the card's context menu, and gives the items that it would show. */
@@ -271,7 +295,7 @@ describe("NotificationCard", () => {
         expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBe("button");
         await act(async () => buttons[1].click());
         expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
-            { index: 1, id: "done" });
+            { index: 1, id: "done" }, { actionButton: buttons[1] });
     });
 
     it("names each of two buttons with one ID by its place", async () => {
@@ -286,7 +310,49 @@ describe("NotificationCard", () => {
 
         await act(async () => buttons[1].click());
         expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
-            { index: 1, id: "apply" });
+            { index: 1, id: "apply" }, { actionButton: buttons[1] });
+    });
+
+    it("shows the item picker that its handler asks for beside the pressed button, until a pick, "
+        + "a second press or the card goes", async () => {
+        const dialogPick = vi.spyOn(dialog, "pickSingleItem").mockResolvedValue(null);
+        fakeHost.registerHandler("spec:card");
+        const notification = makeNotification({
+            actions: [ { id: "snooze", caption: "Snooze" } ], handler: "spec:card"
+        });
+        const card = await renderCard(notification);
+        const [ button ] = buttonsOf(card);
+        const isPickerOpen = () => button.classList.contains("is-picker-open")
+            && button.getAttribute("aria-expanded") === "true";
+
+        const picked = await openPicker(button);
+        const popup = shownPopup();
+        expect(popup.querySelector(".item-picker-item")?.textContent).toBe("5 minutes");
+        expect(isPickerOpen()).toBe(true);
+        await act(async () => popup.querySelector<HTMLElement>(".item-picker-item")?.click());
+        expect(await picked.answer).toEqual(DELAYS[0]);
+        expect(document.querySelector(".item-picker-popup")).toBeNull();
+        expect(isPickerOpen()).toBe(false);
+
+        // A second press of the button closes the picker, as it does a dropdown.
+        const first = await openPicker(button);
+        const second = pickItemForAction(button, { items: DELAYS });
+        await act(async () => {});
+        expect([ await first.answer, await second ]).toEqual([ null, null ]);
+        expect(document.querySelector(".item-picker-popup")).toBeNull();
+
+        // The picker goes with the card, and a later ask gets the dialog.
+        const unanswered = await openPicker(button);
+        const container = card.parentElement;
+        if (!container) {
+            throw new Error("The card has no container.");
+        }
+        act(() => render(null, container));
+        expect(await unanswered.answer).toBeNull();
+        expect(document.querySelector(".item-picker-popup")).toBeNull();
+        expect(dialogPick).not.toHaveBeenCalled();
+        await pickItemForAction(button, { items: DELAYS });
+        expect(dialogPick).toHaveBeenCalledExactlyOnceWith({ items: DELAYS });
     });
 
     it("shows no buttons of a built-in handler on a notification not built in", async () => {

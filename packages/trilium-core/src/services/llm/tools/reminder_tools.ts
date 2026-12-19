@@ -33,7 +33,6 @@ import { parseUtcDateTime } from "../../notifications/model.js";
 import {
     type AnswerOutcome,
     dismissCard,
-    getDefaultSnooze,
     isReminderCardId,
     listPendingSnoozes,
     readCard,
@@ -178,15 +177,11 @@ export const reminderTools = defineTools({
             + "reminder: you don't know today's date otherwise, and every date of a reminder is "
             + "a time of this zone. It also says whether reminders show at all.",
         inputSchema: z.object({}),
-        execute: () => runTool("get_reminder_settings", {}, () => {
-            const snooze = parseReminderDuration(getDefaultSnooze(), "snooze");
-            return {
-                ...readReminderClock(Date.now()),
-                allDayTime: formatTime(readAllDayTime(readStoredOption("reminderAllDayTime"))),
-                defaultSnoozeMinutes: snooze && reminderDurationToMinutes(snooze),
-                areRemindersOn: !isReminderCategoryOff()
-            };
-        })
+        execute: () => runTool("get_reminder_settings", {}, () => ({
+            ...readReminderClock(Date.now()),
+            allDayTime: formatTime(readAllDayTime(readStoredOption("reminderAllDayTime"))),
+            areRemindersOn: !isReminderCategoryOff()
+        }))
     },
 
     search_reminders: {

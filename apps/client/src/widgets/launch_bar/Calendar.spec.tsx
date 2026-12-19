@@ -1317,21 +1317,22 @@ describe("time", () => {
         act(() => render(null, host));
         expect(disconnect).toHaveBeenCalledOnce();
 
-        // A new mode replaces the columns of an optional time, which are fitted in turn.
+        // A new mode keeps the columns of an optional time, and their fit.
         const range = {
             hasTime: true, isTimeRequired: false, startDate: dayjs.utc("2026-10-14"),
             endDate: dayjs.utc("2026-10-20")
         };
         datePartHeight = 252;
         renderWithHeader({ ...range, mode: "rangeStart" });
+        const columns = host.querySelector<HTMLElement>(".calendar-with-time > .calendar-time");
+        const columnsFontSize = () => parseFloat(columns?.style.fontSize ?? "");
         renderWithHeader({ ...range, mode: "rangeEnd" });
-        const replaced = host.querySelector<HTMLElement>(".calendar-with-time > .calendar-time");
-        const replacedFontSize = () => parseFloat(replaced?.style.fontSize ?? "");
-        expect(replacedFontSize()).toBeCloseTo(252 / 18, 5);
-        expect(disconnect).toHaveBeenCalledTimes(2);
+        expect(host.querySelector(".calendar-with-time > .calendar-time")).toBe(columns);
+        expect(columnsFontSize()).toBeCloseTo(252 / 18, 5);
+        expect(disconnect).toHaveBeenCalledOnce();
         datePartHeight = 275;
         act(() => notify([], {} as ResizeObserver));
-        expect(replacedFontSize()).toBeCloseTo(275 / 18, 5);
+        expect(columnsFontSize()).toBeCloseTo(275 / 18, 5);
     });
 
     describe("in a range", () => {
@@ -1849,6 +1850,37 @@ describe("an optional time", () => {
         expect(timeValues()).toEqual([ "09", NOT_SET ]);
         renderWithHeader({ ...range, mode: "rangeEnd" });
         expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+    });
+
+    it("slides the columns from the time of one end of a range to that of the other", () => {
+        document.body.classList.remove("motion-disabled");
+        const frames = fakeFrames();
+        const range = {
+            ...OPTIONAL, startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-20"),
+            startTime: "09:15", endTime: "17:30"
+        };
+        const hours = () =>
+            host.querySelector<HTMLElement>(".calendar-time-hours .picker-column-track")
+                ?.style.transform;
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        const atStart = hours();
+
+        // The hours leave the time of the start on the next frame, and pass the hours between.
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        expect(timeValues()).toEqual([ "17", "30" ]);
+        expect(hours()).toBe(atStart);
+        expect(new Set(settle(frames, hours)).size).toBeGreaterThan(3);
+        const atEnd = hours();
+        renderWithHeader({ ...range, mode: "rangeStart" });
+        expect(timeValues()).toEqual([ "09", "15" ]);
+        expect(hours()).toBe(atEnd);
+        expect(new Set(settle(frames, hours)).size).toBeGreaterThan(3);
+        expect(hours()).toBe(atStart);
+
+        // The hours rest where they show the end at once.
+        act(() => render(null, host));
+        renderWithHeader({ ...range, mode: "rangeEnd" });
+        expect(hours()).toBe(atEnd);
     });
 });
 

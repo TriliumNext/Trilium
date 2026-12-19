@@ -336,7 +336,7 @@ In the <span class="tn-icon bx bx-cog"></span> _Calendar properties_ dialog, the
 
 *   _Notification title prefix_: the text before the title of each notification, such as _Birthday_ in _Birthday: John Smith_. It is stored in the `#notificationGroup` label.
 *   _Priority_, _Track ongoing progress_ and _Request reschedule_: the same settings as in the popup.
-*   _Snooze duration_: the duration that the _Snooze_ button suggests. _Default_ uses the _Default snooze_ from <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Notifications_.
+*   _Snooze duration_: the duration that _Custom_ starts from, in the list that _Snooze_ opens. _Default_ is 10 minutes.
 
 These settings are written as inheritable labels of the calendar note. Turning off both switches keeps the other settings and the time of the start, so they still apply to an event that turns on its own reminder in its popup. An event that also has a time of its own is notified at both times.
 

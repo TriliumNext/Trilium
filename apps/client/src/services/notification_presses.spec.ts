@@ -8,7 +8,10 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../components/app_context.js";
-import { openNotification, runPress } from "./notification_presses.js";
+import dialog from "./dialog.js";
+import {
+    hostItemPickers, openNotification, pickItemForAction, runPress
+} from "./notification_presses.js";
 import notificationStore, {
     type ClientTransientHandle, NotificationRequestError, NotificationView
 } from "./notifications.js";
@@ -129,6 +132,18 @@ describe("runPress", () => {
         expect(await runPress(notificationStore, pressed, ref, { ...DONE, revision: "r1" }))
             .toEqual({ outcome: "handled", result: undefined });
         expect(handler).toHaveBeenCalledWith({ action, notification: pressed });
+    });
+
+    it("gives the handler the pressed button", async () => {
+        const handler = registerResults([]);
+        const notification = makeNotification("a", {
+            type: "persistent", handler: "spec:handler", actions: [ action ]
+        });
+        const button = document.createElement("button");
+
+        await runPress(notificationStore, notification, notification, DONE, button);
+        expect(handler).toHaveBeenCalledExactlyOnceWith(
+            { action, notification, actionButton: button });
     });
 
     it("applies each result of a handler to the generation that it was given", async () => {
@@ -402,5 +417,40 @@ describe("runPress", () => {
         expect(handler).toHaveBeenCalledTimes(3);
         expect(notificationStore.getOwnTransient(handle.id)).toBeUndefined();
         expect(put).not.toHaveBeenCalled();
+    });
+});
+
+describe("pickItemForAction", () => {
+    it("shows the picker beside a button that hosts pickers on a desktop layout, and the item "
+        + "picker dialog for any other press", async () => {
+        const options = { items: [ { key: "5m", caption: "5 minutes" } ], isSearchable: false };
+        const [ item ] = options.items;
+        const pickSingleItem = vi.spyOn(dialog, "pickSingleItem").mockResolvedValue(null);
+        const host = vi.fn(async () => item);
+        const button = document.createElement("button");
+        const stopHosting = hostItemPickers(button, host);
+
+        expect(await pickItemForAction(button, options)).toBe(item);
+        expect(host).toHaveBeenCalledExactlyOnceWith(options);
+        expect(pickSingleItem).not.toHaveBeenCalled();
+
+        // A toast or a system notification passes no button.
+        expect(await pickItemForAction(undefined, options)).toBeNull();
+        expect(await pickItemForAction(document.createElement("button"), options)).toBeNull();
+        const device = window.glob.device;
+        try {
+            window.glob.device = "mobile";
+            await pickItemForAction(button, options);
+        } finally {
+            window.glob.device = device;
+        }
+        // As after the panel of the button closed.
+        stopHosting();
+        await pickItemForAction(button, options);
+
+        expect(host).toHaveBeenCalledOnce();
+        expect(pickSingleItem.mock.calls).toEqual([
+            [ options ], [ options ], [ options ], [ options ]
+        ]);
     });
 });

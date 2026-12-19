@@ -37,13 +37,15 @@ To change a reminder, press its <span class="tn-icon bx bx-edit"></span> button,
 
 The form of a reminder has these fields:
 
-*   _Start_: the date and the time when the reminder starts. Without a time, the reminder lasts whole days.
+*   _Start date_: the date and the time when the reminder starts. Without a time, the reminder lasts whole days.
 *   _Repeats_: how the reminder repeats, with the same fields as for a calendar event. A new reminder supports only the rules that these fields can set.
-*   _Notify_: when the notification about the start comes. It can be _Off_.
-*   _End_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
-*   _Notify_, under _End_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
+*   _Notify at start_: when the notification about the start comes. It can be _Off_.
+*   _End date_: the date and the time when the reminder ends. The end is optional, and it can't come before the start. A reminder that lasts whole days ends on a date, without a time. Changing the start moves the end by the same amount, keeping the duration.
+*   _Notify at end_: when the notification about the end comes. It can be _Off_. This notification needs an end, and is _Off_ for a new reminder.
 *   The description, which becomes the text of the notification. The description is optional.
 *   _More options_, a row in a card of its own. Pressing it shows _Priority_, _Track ongoing progress_ and _Request reschedule_, described in [Writing a reminder](#writing-a-reminder).
+
+On desktop, the _Start date_ and _End date_ fields are side by side. The calendar under them changes the date and the time of the selected field. While _Start date_ is selected, _Repeats_ and _Notify at start_ are shown under the calendar. While _End date_ is selected, _Notify at end_ is shown instead.
 
 _Create_ saves a new reminder, _Save_ saves the changes to an existing one, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
 
@@ -70,7 +72,7 @@ Only the date is required. Every other part can be left out.
 | `notifyBeforeStart` | `notifyBeforeStart=1d` | Shows the notification about the start earlier, by the given duration. With `off`, the start has no notification. |
 | `notifyBeforeEnd` | `notifyBeforeEnd=on` | Adds a notification about the end of the event: at the end with `on`, or earlier, by the given duration. |
 | `priority` | `priority=high` | How much attention the notification asks for: `low`, `medium` or `high`. See _Priority_ below. |
-| `snooze` | `snooze=30m` | The duration that the _Snooze_ button suggests. Without it, the _Default snooze_ from the settings is suggested. |
+| `snooze` | `snooze=30m` | The duration that _Custom_ starts from, in the list that _Snooze_ opens. Without it, _Custom_ starts from 10 minutes. |
 | `askForReschedule` | `askForReschedule` | Asks for a new date after you press _Dismiss_. See _Moving a reminder to a new date_ below. |
 | `RRULE:` | `RRULE:FREQ=WEEKLY` | Repeats the reminder. See _Repeating reminders_ below. |
 
@@ -269,7 +271,7 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 When a reminder is due, its notification shows the title of the note and the description of the reminder. To answer it, use one of its buttons:
 
-*   To be reminded again later, press _Snooze_. Keep the suggested duration or enter another one, such as `10m`, `2h` or `1d`. The notification comes back after that time.
+*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or from 10 minutes if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day.
 *   When you are done, press _Dismiss_.
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.
@@ -286,13 +288,17 @@ For a protected note, the notification hides the title of the note and the descr
 
 ### Moving a reminder to a new date
 
-With the `askForReschedule` option, Trilium asks for a new date after you press _Dismiss_. Enter the date as in the label, such as `2028-06-30`, with a time if needed. Trilium writes the new date into the label, and the reminder comes again at that date. To leave the reminder dismissed, close the prompt instead.
+With the `askForReschedule` option, pressing _Dismiss_ opens the _Reschedule reminder_ dialog. At its top, the _Renew the schedule for this reminder_ switch is on. Under it are the _Start date_ and _End date_ fields of [the reminders dialog](#the-reminders-dialog), without the other fields. Choose the new start and press _Save_. Trilium dismisses the notification and writes the new date into the label, and the reminder comes again at that date.
 
-When a reminder notifies about the start and about the end, Trilium asks for the new date only after you dismiss the notification that is scheduled last. This is usually the notification about the end. Snoozing a notification doesn't change which one asks. The new date is the new start of the event, and the end moves by the same amount. The other notification doesn't come back if it is snoozed at that time, because the new date makes the reminder a new one.
+To dismiss the reminder without a new date, turn off _Renew the schedule for this reminder_ and press _Save_. While the switch is off, the date fields are hidden. If you close the dialog instead, the reminder is not dismissed: its notification stays in the list with its buttons, so you can answer it later.
 
-If the reminder can't be moved to that date, Trilium says so and asks for another one. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Keeping the date that the prompt shows leaves the reminder dismissed, the same as closing the prompt.
+For a reminder with an end, the _End date_ field is empty, and its placeholder shows the new start plus the length of the reminder. If you leave the field empty, the end moves by the same amount as the start, so the length stays the same. To give the reminder another end, set it in the field.
 
-This is useful for keeping track of expiration dates, such as those of a domain name or of a document like a passport. When the reminder comes, renew it, and then press _Dismiss_. The prompt asks you for the new expiration date, so you don't have to edit the note yourself.
+When a reminder notifies about the start and about the end, Trilium asks for the new date only after you dismiss the notification that is scheduled last. This is usually the notification about the end. Snoozing a notification doesn't change which one asks. The other notification doesn't come back if it is snoozed at that time, because the new date makes the reminder a new one.
+
+If the new start has passed, Trilium says so and the dialog stays open, so that you can choose another date. The reminder is not dismissed until a new date is accepted. When you change only the end, for example to extend an event that has already started, the new end must not have passed. The dialog also stays open if the reminder can't be moved to the new date. This happens, for example, for a calendar event whose start and end dates are kept in the same label, when the new date would make it end on another day. Pressing _Save_ without changing the dates dismisses the reminder and keeps its dates, the same as turning off the switch.
+
+This is useful for keeping track of expiration dates, such as those of a domain name or of a document like a passport. When the reminder comes, renew it, and then press _Dismiss_. The dialog asks you for the new expiration date, so you don't have to edit the note yourself.
 
 For a calendar event, the new date moves the event too, with the other reminders that use its date. A repeating reminder doesn't ask for a new date, because its next date is already set.
 
@@ -416,7 +422,6 @@ To change the settings of reminders, go to <a class="reference-link" href="../UI
 
 *   _Time zone_: the time zone of the dates and times of all reminders. Trilium sets it automatically, from the time zone of the first device on which you open it. All your devices use this time zone, even when they are in another one. While no time zone is set, no reminder is shown.
 *   _All-day reminders_: the time at which a reminder without a time is shown. The default is 09:00.
-*   _Default snooze_: the duration that the _Snooze_ button suggests, when the reminder doesn't set its own. The default is 10 minutes.
 
 To disable all reminders, disable _Reminders_ in the _Notification categories_ card. When you enable it again, the reminders that came due meanwhile appear in the notification panel.
 

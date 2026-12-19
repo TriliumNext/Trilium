@@ -466,8 +466,6 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     reminderTimeZone: string;
     /** When a reminder whose start has no time is due, as `HH:mm`. */
     reminderAllDayTime: string;
-    /** The delay that the Snooze prompt offers when a reminder names none, such as `10m`. */
-    reminderDefaultSnooze: string;
     /**
      * Device option, JSON: since when each card of a reminder has been held without its reminder,
      * by notification ID, in milliseconds.

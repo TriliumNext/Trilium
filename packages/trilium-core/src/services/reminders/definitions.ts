@@ -46,7 +46,6 @@ import {
 import becca from "../../becca/becca.js";
 import type BAttribute from "../../becca/entities/battribute.js";
 import optionService from "../options.js";
-import { hashedBlobId } from "../utils/index.js";
 import { RECORD_LABEL, readActivationRecord } from "./activation.js";
 import { getReminderKey, getReminderNotificationId } from "./identity.js";
 import {
@@ -147,8 +146,6 @@ export interface ReminderDefinition {
     notices: ReminderNotices;
     /** Since when the reminder has applied to the note, in milliseconds. */
     effectiveSinceMs: number;
-    /** A hash of the rows that define the reminder, with their dates (design 6.4). */
-    revision: string;
 }
 
 /** The notices of the start and of the end, as a reminder object shows them. */
@@ -222,8 +219,6 @@ interface ParsedReminder {
     shorthandValue: string | null;
     /** The rows whose dates `effectiveSince` counts, beside those of every reminder. */
     datedRows: ReminderRow[];
-    /** The rows whose content and dates the revision hashes. */
-    revisionRows: ReminderAttribute[];
 }
 
 /** The reminders of a note and the faults of its labels. */
@@ -296,8 +291,9 @@ export function readDefinitionSettings(): DefinitionSettings {
 }
 
 /** An option as stored, or an empty text where this database has none. */
-export function readStoredOption(name: "reminderTimeZone" | "reminderAllDayTime"
-    | "reminderDefaultSnooze" | "formattingLocale" | "locale") {
+export function readStoredOption(
+    name: "reminderTimeZone" | "reminderAllDayTime" | "formattingLocale" | "locale"
+) {
     return optionService.getOptionOrNull(name) ?? "";
 }
 
@@ -405,14 +401,6 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
     // The key of the end reads the end date, and the end time only for a start with a time.
     const endRows = [ endDate, checked.times.isAllDay ? null : endTime ]
         .flatMap((row) => row?.rows ?? []);
-    const revisionRows = [
-        ...[ startDate, startTime, endDate, endTime, recurrence ].flatMap((row) => row?.rows ?? []),
-        ...flags,
-        ...exceptions,
-        ...[ "reminder:snooze", "reminder:askForReschedule", "reminder:trackOngoingProgress",
-            "reminder:description", "reminder:priority" ]
-            .flatMap((name) => labels.first.get(name) ?? [])
-    ].map(({ attribute }) => attribute);
     const starts = readNoticeLabels(labels, faults, START_NOTICE_LABELS, NO_LEAD);
     const ends = getEndAnchor(checked.times) === null
         ? []
@@ -439,8 +427,7 @@ function readLonghand(labels: NoteLabels, faults: DefinitionFault[]): ParsedRemi
         edge,
         leadTime,
         notices: edge === "start" ? { start: leadTime, end: "off" } : { start: "off", end: leadTime },
-        datedRows: [ ...keyRows, ...extraRows, ...(label ? [ label ] : []), ...flags ],
-        revisionRows: label ? [ ...revisionRows, label.attribute ] : revisionRows
+        datedRows: [ ...keyRows, ...extraRows, ...(label ? [ label ] : []), ...flags ]
     });
     return [
         ...starts.map((notice) => toReminder("start", notice, [])),
@@ -529,8 +516,7 @@ function readShorthands(labels: NoteLabels, faults: DefinitionFault[]): ParsedRe
             anchorId: reminder.anchorId,
             shorthandAttributeId: label.attribute.attributeId,
             shorthandValue: label.attribute.value,
-            datedRows: [ label ],
-            revisionRows: [ label.attribute ]
+            datedRows: [ label ]
         };
         if (notifyBeforeStart !== "off") {
             reminders.push({ ...base, edge: "start", leadTime: notifyBeforeStart });
@@ -605,12 +591,7 @@ function toDefinition(
         priority: reminder.priority,
         hasEndNotification: reminder.hasEndNotification,
         notices: reminder.notices,
-        effectiveSinceMs: getEffectiveSince(labels, reminder),
-        // Hashed when read, since only the answer routes read it.
-        get revision() {
-            return hashedBlobId(JSON.stringify(reminder.revisionRows.map((row) =>
-                [ row.attributeId, row.noteId, row.name, row.value, row.utcDateModified ])));
-        }
+        effectiveSinceMs: getEffectiveSince(labels, reminder)
     };
 }
 

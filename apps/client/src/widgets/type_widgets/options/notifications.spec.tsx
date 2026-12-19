@@ -467,7 +467,6 @@ describe("the reminders card", () => {
     beforeEach(() => {
         options.set("reminderTimeZone", "UTC");
         options.set("reminderAllDayTime", "09:00");
-        options.set("reminderDefaultSnooze", "10m");
         options.set("formattingLocale", "en");
         options.set("locale", "en");
     });
@@ -525,24 +524,6 @@ describe("the reminders card", () => {
         expect(save).toHaveBeenCalledExactlyOnceWith("reminderAllDayTime", "07:30");
         expect(textOf(time)).toBe("7:30 AM");
         expect(messageOf(time)).toBeNull();
-    });
-
-    it("saves a default snooze that the grammar reads, and keeps a refused one shown", async () => {
-        const card = await openReminders();
-        const snooze = controlOf<HTMLInputElement>(card, "reminder-default-snooze");
-        expect(snooze.value).toBe("10m");
-
-        for (const refused of [ "0m", "1.5h", "1h1h", "367d", "soon", "" ]) {
-            await leave(snooze, refused);
-            expect(errorOf(card, "reminder-default-snooze"), refused)
-                .toBe("notification_settings.reminder_default_snooze_invalid");
-            expect(snooze.value, refused).toBe(refused);
-        }
-        expect(save).not.toHaveBeenCalled();
-
-        await leave(snooze, " 1h 30m ");
-        expect(save).toHaveBeenCalledExactlyOnceWith("reminderDefaultSnooze", "1h 30m");
-        expect(errorOf(card, "reminder-default-snooze")).toBeNull();
     });
 
     async function openReminders() {

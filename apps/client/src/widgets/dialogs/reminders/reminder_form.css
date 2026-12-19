@@ -7,16 +7,7 @@
         margin: 0;
     }
 
-    .reminder-form-custom {
-        display: flex;
-        gap: 4px;
-
-        > .reminder-duration-amount {
-            flex: 0 0 5em;
-        }
-
-        > .reminder-duration-unit {
-            width: auto;
-        }
+    &.reminder-form-desktop .tn-card {
+        container-type: normal;
     }
 }

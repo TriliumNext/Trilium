@@ -241,7 +241,9 @@ interface SnoozeOptionProps {
     onChange(snooze: ReminderDuration | null): void;
 }
 
-/** The delay that Snooze offers first: the default, a preset, or a custom one after the list. */
+/**
+ * The delay that the Snooze prompt offers: the default, a preset, or a custom one after the list.
+ */
 function SnoozeOption({ snooze, onChange }: SnoozeOptionProps) {
     const key = snooze ? formatReminderDuration(snooze) : DEFAULT_SNOOZE_KEY;
     const isPreset = key === DEFAULT_SNOOZE_KEY || SNOOZE_PRESET_KEYS.has(key);
