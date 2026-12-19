@@ -152,6 +152,139 @@ const THEME = `// Added by Trilium: the colors and the font of Trilium's theme, 
 const SERVICE_WORKER = `// Added by Trilium: no service worker, which the sandboxed page cannot register.
 delete Navigator.prototype.serviceWorker;
 `;
+/**
+ * Added to `PreConfig.js`. The print dialog of the editor writes its pages into a window that
+ * `mxPrintPreview.prototype.open()` opens with `window.open()`, and prints that window, neither of
+ * which the sandboxed page can do. A frame of the page would not do either: in a sandbox without
+ * `allow-same-origin`, each new frame has an origin of its own. While `open()` runs,
+ * `window.open()` without arguments returns a stand-in window around a document without a
+ * browsing context, which keeps what is written to it until a property of the document is read,
+ * and then parses it. Once the dialog closes that document, or prints the stand-in, the pages go to
+ * the plugin: one per sheet, with what the stylesheets of the document did to them written into
+ * their `style` attributes, as Trilium prints no stylesheet of a plugin. Preview and Print both end
+ * there, as Trilium's print dialog shows its own preview. `mxPrintPreview` comes with the code of
+ * the editor, after this file, so it is wrapped on `load`.
+ */
+const PRINT = `// Added by Trilium: the print dialog hands its pages to the plugin, as the sandboxed page cannot print.
+(function () {
+    var nativeOpen = window.open;
+    var opening = false;
+    function createPrintWindow() {
+        var doc = document.implementation.createHTMLDocument("");
+        var written = [];
+        var pending = [];
+        var parsed = false;
+        var inBody = false;
+        var sent = false;
+        function flush() {
+            if (!pending.length) return;
+            (inBody ? doc.body : doc.head).insertAdjacentHTML("beforeend", pending.join("\\n"));
+            pending = [];
+        }
+        function parse() {
+            if (parsed) {
+                flush();
+                return;
+            }
+            parsed = true;
+            var html = written.join("\\n");
+            inBody = /<body[\\s>]/i.test(html);
+            var parsedDoc = new DOMParser().parseFromString(html, "text/html");
+            doc.replaceChild(doc.importNode(parsedDoc.documentElement, true), doc.documentElement);
+        }
+        function write(text) {
+            text = String(text);
+            if (!parsed) {
+                written.push(text);
+                return;
+            }
+            var body = /<body[^>]*>/i.exec(text);
+            if (body) {
+                flush();
+                inBody = true;
+                text = text.slice(body.index + body[0].length);
+            }
+            text = text.replace(/<\\/?(html|head|body)[^>]*>/gi, "");
+            if (text.trim()) pending.push(text);
+        }
+        var standIn = new Proxy(doc, {
+            get: function (target, key) {
+                if (key === "write" || key === "writeln") return write;
+                if (key === "open") return function () { return standIn; };
+                if (key === "close") return function () {
+                    parse();
+                    // closeDocument() adds the last of the styles after it closes the document.
+                    setTimeout(send, 0);
+                };
+                if (key === "readyState") return "complete";
+                parse();
+                var value = target[key];
+                return typeof value === "function" ? value.bind(target) : value;
+            }
+        });
+        function send() {
+            if (sent) return;
+            sent = true;
+            parse();
+            var css = "";
+            var styles = doc.querySelectorAll("style");
+            for (var i = 0; i < styles.length; i++) css += styles[i].textContent + "\\n";
+            var size = /size:\\s*([\\d.]+)in\\s+([\\d.]+)in/.exec(css);
+            var border = />\\s*svg\\s*\\{\\s*margin:\\s*([\\d.]+)in/.exec(css);
+            var withoutShadows = css.indexOf('g[style*="filter: drop-shadow("]') >= 0;
+            var pageSize = size ? { width: parseFloat(size[1]) * 96, height: parseFloat(size[2]) * 96 } : null;
+            var pages = [];
+            var sheets = doc.body.children;
+            for (var j = 0; j < sheets.length; j++) {
+                var sheet = sheets[j];
+                if (sheet.localName !== "div") continue;
+                // A sheet without a page format of the stylesheet has its size in its own style.
+                if (!pageSize) pageSize = { width: parseFloat(sheet.style.width), height: parseFloat(sheet.style.height) };
+                sheet.removeAttribute("class");
+                sheet.removeAttribute("id");
+                sheet.style.width = "100%";
+                sheet.style.height = "100%";
+                sheet.style.boxSizing = "border-box";
+                sheet.style.breakAfter = "";
+                sheet.style.touchAction = "";
+                var svg = sheet.querySelector(":scope > svg");
+                if (svg && border) svg.style.margin = border[1] + "in";
+                if (withoutShadows) {
+                    var shadows = sheet.querySelectorAll('g[style*="drop-shadow("]');
+                    for (var k = 0; k < shadows.length; k++) shadows[k].style.filter = "";
+                }
+                pages.push(sheet.outerHTML);
+            }
+            parent.postMessage(JSON.stringify({ event: "trilium-print", pages: pages, pageSize: pageSize }), "*");
+        }
+        return {
+            document: standIn,
+            closed: false,
+            focus: function () {},
+            close: function () { this.closed = true; },
+            print: send,
+            addEventListener: function () {},
+            removeEventListener: function () {}
+        };
+    }
+    window.open = function () {
+        if (opening && arguments.length === 0) return createPrintWindow();
+        return nativeOpen.apply(window, arguments);
+    };
+    window.addEventListener("load", function () {
+        if (typeof mxPrintPreview !== "function") return;
+        var open = mxPrintPreview.prototype.open;
+        mxPrintPreview.prototype.open = function () {
+            opening = true;
+            try {
+                return open.apply(this, arguments);
+            } finally {
+                opening = false;
+            }
+        };
+    });
+})();
+`;
 const NOTICE = "TRILIUM-NOTICE.txt";
 const LICENSE = "LICENSE.txt";
 
@@ -180,7 +313,7 @@ if (unmatched.length) {
 }
 
 const files: OutputFile[] = kept.map((entry) => (entry.name === PRE_CONFIG
-    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}\n${THEME}\n${SERVICE_WORKER}`)
+    ? storedFile(entry.name, `${entryText(war, entry)}\n${languageMap(war, entries)}\n${STORAGE}\n${THEME}\n${SERVICE_WORKER}\n${PRINT}`)
     : copiedFile(war, entry)));
 files.push(storedFile(LICENSE, readFileSync(join(vendorDir, "LICENSE.txt"), "utf8")));
 files.push(storedFile(NOTICE, notice()));
@@ -287,7 +420,8 @@ function notice() {
         `- added to ${PRE_CONFIG} the list of those languages, for the Language menu, and a`,
         "  replacement for localStorage, which keeps the settings of the editor in Trilium, and a",
         "  listener that applies the colors and the font of Trilium's theme, which the plugin posts,",
-        "  and removed navigator.serviceWorker, which the sandboxed page cannot use;",
+        "  and removed navigator.serviceWorker, which the sandboxed page cannot use, and had the print",
+        "  dialog hand its pages to the plugin, as the sandboxed page cannot open a window or print;",
         `- added ${LICENSE} and this notice.`,
         ""
     ].join("\n");

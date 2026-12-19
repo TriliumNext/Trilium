@@ -1,6 +1,6 @@
 import type { PluginModule } from "@triliumnext/plugin-sdk";
 import {
-    Button, downloadFile, ImageViewer, type PluginOptions, type PluginResource, type ThemeColors, useColorScheme, useEffect,
+    Button, downloadFile, ImageViewer, printDocument, type PluginOptions, type PluginResource, type ThemeColors, useColorScheme, useEffect,
     useLanguage, useLoadingSpinner, useNote, useNoteContent, useNotePreview, usePluginOptions, useRef, useResource, useState,
     type ThemeFont, useThemeColors, useThemeFont
 } from "@triliumnext/plugin-sdk/ui";
@@ -169,6 +169,18 @@ function Editor({ url, settings }: { url: string, settings: PluginOptions }) {
                     });
                     break;
                 }
+                case "trilium-print": {
+                    // The pages that the print dialog of the editor laid out, which `PreConfig.js` hands over.
+                    const { pages } = message;
+                    const width = message.pageSize?.width;
+                    const height = message.pageSize?.height;
+                    if (!Array.isArray(pages) || typeof width !== "number" || typeof height !== "number") break;
+                    const html = pages.filter((page): page is string => typeof page === "string");
+                    printDocument({ pages: html, pageSize: { width, height } }).catch((e: unknown) => {
+                        console.error("The diagram could not be printed", e);
+                    });
+                    break;
+                }
                 case "export": {
                     const id = message.message?.requestId;
                     if (typeof id === "number") {
@@ -251,6 +263,9 @@ interface EditorMessage {
     message?: { requestId?: unknown };
     /** The name of the file of an export that the user asked for, which carries no request. */
     filename?: unknown;
+    /** The pages that the print dialog laid out, as HTML, which `trilium-print` carries with their size. */
+    pages?: unknown;
+    pageSize?: { width?: unknown, height?: unknown } | null;
 }
 
 let nextRequestId = 0;

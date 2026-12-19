@@ -12,6 +12,7 @@ The note holds the diagram as draw.io XML (`application/vnd.jgraph.mxfile`), so 
 - **Follows Trilium.** The editor takes the colors and the interface font of Trilium (your own font too) and switches between light and dark with Trilium, without reloading, and starts in the language of Trilium until a language is picked in its own *Language* menu.
 - **Settings that follow you.** What the editor keeps in its settings (such as the theme picked in *Extras > Theme* and the language) is saved as a synced option of the plugin, so it is the same on each device.
 - **Exports from the editor.** *File > Export as* saves PNG, SVG and the other formats of draw.io to the device. The plugin hands each file to Trilium, which saves it, so the manifest asks for the `downloads` permission.
+- **Printing from the editor.** *File > Print...* prints through the print dialog of Trilium, which also exports a PDF, on the paper and with the options picked in the dialog of draw.io, one sheet per page. *Preview* goes to the same dialog. Fonts that a diagram loads from the web print in a fallback font.
 - **Read-only notes stay read-only.** The editor opens in view mode, and a change made anyway is undone and never saved.
 
 ## Installing
