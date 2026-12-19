@@ -280,20 +280,20 @@ describe("RemindersDialog", () => {
         expect(titleOf(container)).toBe("reminder_dialog.title");
 
         const rows = [ ...container.querySelectorAll(".reminder-list-item") ];
-        // The dates with the badges first, then the repetition, then the description.
+        // The dates first, then the repetition, then the description, then the badges.
         expect(rows.map(describeRow)).toEqual([
-            "when(reminder-badge-expired,reminder-badge-dismissed) description(Old)",
-            "when(reminder-badge-snoozed) description(Future)",
-            "when() description(Muted)",
-            "when(reminder-badge-invalid)",
-            "when(reminder-badge-expired)",
-            "when() repeats description(Weekly)"
+            "dates description(Old) badges(reminder-badge-expired,reminder-badge-dismissed)",
+            "dates description(Future) badges(reminder-badge-snoozed)",
+            "dates description(Muted)",
+            "dates badges(reminder-badge-invalid)",
+            "dates badges(reminder-badge-expired)",
+            "dates repeats description(Weekly)"
         ]);
         expect(rows[2].classList.contains("is-off")).toBe(true);
         expect(editButton(rows[3])?.disabled).toBe(true);
         // The icon stands in the grid of the lines, on the row of the dates.
         expect(rows[5].querySelector(".reminder-list-text > .reminder-list-icon:first-child"
-            + " + .reminder-list-when")).toBeInstanceOf(HTMLElement);
+            + " + .reminder-list-dates")).toBeInstanceOf(HTMLElement);
         // A label that does not read shows its value in place of the dates.
         expect(rows[3].querySelector(".reminder-list-dates")?.textContent).toBe("tomorrow");
         // A range is written with the range text, and the next date goes with the rule.
@@ -989,17 +989,20 @@ function titleOf(container: HTMLElement) {
     return container.querySelector(".reminders-dialog-title")?.textContent;
 }
 
-/** The lines of a row in their order: the dates with their badges, the rule, the description. */
+/** The lines of a row in their order: the dates, the rule, the description, the badges. */
 function describeRow(row: Element) {
     const lines = [ ...row.querySelectorAll(".reminder-list-text > :not(.reminder-list-icon)") ];
     return lines.map((line) => {
-        if (line.matches(".reminder-list-when")) {
+        if (line.matches(".reminder-list-badges")) {
             const badges = [ ...line.querySelectorAll(".ext-badge") ].map((badge) =>
                 [ ...badge.classList ].find((name) => name.startsWith("reminder-badge-")));
-            return `when(${badges.join(",")})`;
+            return `badges(${badges.join(",")})`;
         }
         if (line.matches(".reminder-list-description")) {
             return `description(${line.textContent})`;
+        }
+        if (line.matches(".reminder-list-dates")) {
+            return "dates";
         }
         return line.matches(".reminder-list-repeats") ? "repeats" : line.className;
     }).join(" ");
