@@ -8,7 +8,7 @@ import {
 } from "@triliumnext/commons/src/lib/markdown_renderer.js";
 import { HIGHLIGHT_BACKGROUND } from "@triliumnext/commons/src/lib/marked_extensions.js";
 import { gfm, serializeStructuralHtml, type TableBlockId } from "@triliumnext/turndown-plugin-gfm";
-import { type HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
+import { HTMLElement as ParsedElement, parse as parseHtml } from "node-html-parser";
 import Turnish, { type Rule } from "turnish";
 
 import { getTaskStates } from "../task_states.js";
@@ -157,7 +157,43 @@ function toMarkdown(content: string, options: ToMarkdownOptions = {}) {
     }
 
     const html = isWritingBlockMarkers ? injectBlockMarkers(content) : content;
-    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(html)));
+    return instance.render(injectIconFallbacks(injectLinkPreviewFallbacks(mergeAdjacentMarks(html))));
+}
+
+/** The inline elements written with a Markdown delimiter, keyed by the delimiter they share. */
+const MARK_KINDS: Record<string, string> = {
+    EM: "em", I: "em",
+    STRONG: "strong", B: "strong",
+    S: "del", DEL: "del", STRIKE: "del",
+    CODE: "code"
+};
+const ADJACENT_MARKS = /<\/(?:em|i|strong|b|s|del|strike|code)\s*><(?:em|i|strong|b|s|del|strike|code)\s*>/i;
+
+/** Merge adjacent same-kind inline marks so their delimiters don't collide in Markdown output. */
+function mergeAdjacentMarks(content: string): string {
+    if (!ADJACENT_MARKS.test(content)) {
+        return content;
+    }
+
+    const root = parseHtml(content);
+    const selector = Object.keys(MARK_KINDS).join(", ").toLowerCase();
+    for (const element of root.querySelectorAll(selector)) {
+        if (!element.parentNode || Object.keys(element.attributes).length) {
+            continue;
+        }
+
+        let next = element.nextSibling;
+        while (next instanceof ParsedElement && MARK_KINDS[next.tagName] === MARK_KINDS[element.tagName]
+            && !Object.keys(next.attributes).length) {
+            for (const child of [ ...next.childNodes ]) {
+                element.appendChild(child);
+            }
+            next.remove();
+            next = element.nextSibling;
+        }
+    }
+
+    return root.toString();
 }
 
 /** The attribute of an element that stands for a block marker while Turnish runs, with the id. */
