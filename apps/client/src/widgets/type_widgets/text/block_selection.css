@@ -1,0 +1,14 @@
+.tn-block-selection-box {
+    position: fixed;
+    z-index: 1000;
+    border: 1px solid var(--selection-background-color);
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--selection-background-color) 40%, transparent);
+    pointer-events: none;
+}
+
+.note-detail-editable-text .ck-content > .tn-block-selected {
+    border-radius: 4px;
+    outline: 2px solid color-mix(in srgb, var(--selection-background-color) 70%, transparent);
+    outline-offset: 2px;
+}

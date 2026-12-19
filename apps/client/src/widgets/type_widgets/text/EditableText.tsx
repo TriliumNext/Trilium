@@ -48,6 +48,7 @@ import { TypeWidgetProps } from "../type_widget";
 import AttachmentSaves, { InlineSourceSaves, useNoteEditor } from "./attachment_saves";
 import CKEditor, { CKEditorApi, NotificationEventData, NotificationEventInfo } from "./CKEditor";
 import type { ContentEmbedHandlers } from "./config";
+import { setupBlockSelection } from "./block_selection";
 import { enterContentEmbed, getContentEmbedTools } from "./content_embed_tools";
 import { useEmbedEditors } from "./editable_embed";
 import EmbedHistories from "./embed_history";
@@ -93,6 +94,7 @@ export default function EditableText({
     const focusedAttachmentIdRef = useRef<string | undefined>(undefined);
     const editorRef = useRef<CKTextEditor>(null);
     const stopWatchingEmbedsRef = useRef<(() => void) | undefined>(undefined);
+    const stopBlockSelectionRef = useRef<(() => void) | undefined>(undefined);
     const stopTodoCheckboxTapsRef = useRef<(() => void) | undefined>(undefined);
     const editorApiRef = useRef<CKEditorApi>(null);
     const [ language ] = useNoteLabel(note, "language");
@@ -379,6 +381,7 @@ export default function EditableText({
 
     useEffect(() => () => {
         stopWatchingEmbedsRef.current?.();
+        stopBlockSelectionRef.current?.();
         stopTodoCheckboxTapsRef.current?.();
     }, []);
 
@@ -568,6 +571,10 @@ export default function EditableText({
                             containerRef.current,
                             editor
                         );
+                        stopBlockSelectionRef.current?.();
+                        stopBlockSelectionRef.current = isMobile()
+                            ? undefined
+                            : setupBlockSelection(containerRef.current, editor);
                         stopTodoCheckboxTapsRef.current?.();
                         stopTodoCheckboxTapsRef.current = isMobile()
                             ? setupTodoCheckboxTaps(containerRef.current)
