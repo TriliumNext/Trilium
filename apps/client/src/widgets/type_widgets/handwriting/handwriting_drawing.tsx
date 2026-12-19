@@ -13,7 +13,7 @@ import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
 import { randomString } from "../../../services/utils";
-import { isDarkColor } from "../../../utils/dark_color";
+import { isDarkColor } from "../../../utils/css-var";
 import Handwriting from "./Handwriting";
 import { renderHandwritingExport } from "./handwriting_export";
 import type { ThemedInk } from "./handwriting_print";
@@ -94,6 +94,9 @@ function showDrawing(note: FNote, saved: SavedDrawing, { componentId, isNoteShow
                 return;
             }
             isSaving = true;
+            // The drawing takes no strokes while the picture of `drawn` uploads, which would be lost.
+            host.inert = true;
+            overlay.classList.add("saving");
             try {
                 if (!isNoteShown()) throw new Error("The note of the drawing is no longer open.");
                 const url = await saveDrawing(note.noteId, drawn, getThemedInk(overlay), componentId);
@@ -104,6 +107,8 @@ function showDrawing(note: FNote, saved: SavedDrawing, { componentId, isNoteShow
                 toast.showError(t("handwriting.drawing_save_failed"));
             } finally {
                 isSaving = false;
+                host.inert = false;
+                overlay.classList.remove("saving");
             }
         }
 

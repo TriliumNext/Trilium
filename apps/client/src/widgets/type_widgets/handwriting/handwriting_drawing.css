@@ -13,6 +13,14 @@
         height: 100%;
     }
 
+    &.saving {
+        cursor: progress;
+
+        > div {
+            opacity: .7;
+        }
+    }
+
     .handwriting-toolbar {
         --handwriting-toolbar-top: calc(12px + var(--safe-area-inset-top, env(safe-area-inset-top)));
     }
