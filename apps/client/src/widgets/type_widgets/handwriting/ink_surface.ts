@@ -343,20 +343,14 @@ export default class InkSurface {
      */
     private imagePress: { image: InkImage, x: number, y: number, moved: boolean } | undefined;
     /**
-     * The drag of the insert space tool in progress: where it began, in world units and on the
-     * screen, and once the pointer has moved past `TAP_SLOP`, the axis it moves the objects along
-     * ("y" down and up, "x" right and left). Along that axis, in world units: where the press was,
-     * the lowest point that the pointer can move the objects back to, and where it moved them.
-     * `moving` is false when no object lies beyond the press along the axis.
+     * The insert space drag in progress. `axis` is set past `TAP_SLOP`; `at`, `min` and `to` are the press,
+     * the limit and the pointer along it, in world units; `moving` is false when nothing lies beyond the press.
      */
     private spaceDrag: {
         x: number, y: number, clientX: number, clientY: number,
         axis?: "x" | "y", at: number, min: number, to: number, moving: boolean
     } | undefined;
-    /**
-     * Where the cross of the insert space tool is, in world units: under a hovering mouse or pen,
-     * or at a press until its drag picks an axis.
-     */
+    /** Where `spaceCross` is, in world units, or `undefined` while it is hidden. */
     private spaceCrossAt: { x: number, y: number } | undefined;
     /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
     private lastImageTap: { image: InkImage, at: number } | undefined;
@@ -801,10 +795,7 @@ export default class InkSurface {
         }
     }
 
-    /**
-     * Places the box of the selection, the crop being edited and the band and the cross of the
-     * insert space tool in the current view.
-     */
+    /** Places the selection box, the crop being edited and the insert space guides in the current view. */
     private placeOverlays() {
         this.selection.updateBox();
         this.crop?.layer.place();
@@ -1289,11 +1280,8 @@ export default class InkSurface {
     }
 
     /**
-     * Starts the gesture of the insert space tool for the pointer of `e`: a drag whose first
-     * movement picks its axis. Down or up, it moves every object whose top lies below the press
-     * with the pointer, as a selection; right or left, every object whose left side lies right of
-     * the press. Moving them back stops where they meet the objects before them. A finger pans
-     * unless fingers draw.
+     * Starts an insert space drag at the press of `e`, whose axis `moveSpaceDrag()` picks later.
+     * A finger pans unless fingers draw.
      */
     private spaceMode(e: PointerEvent): Mode {
         if (e.pointerType === "touch" && !this.fingerDrawing) return "pan";
@@ -1306,9 +1294,8 @@ export default class InkSurface {
     }
 
     /**
-     * Moves the objects of the drag of the insert space tool to the pointer of `e`, at `x, y` in
-     * world units, along its axis only. The first movement past `TAP_SLOP` picks the axis, and with
-     * it the objects that the drag moves.
+     * Moves the dragged objects along the axis of the insert space drag to `x, y`, in world units. The first
+     * movement past `TAP_SLOP` picks the axis: down for objects below the press, right for those right of it.
      */
     private moveSpaceDrag(e: PointerEvent, x: number, y: number) {
         const drag = this.spaceDrag;
@@ -1329,9 +1316,8 @@ export default class InkSurface {
     }
 
     /**
-     * Selects the objects that lie beyond the press of `drag` along its axis and starts to drag
-     * them, with the limit where they meet the objects before them. Beyond the last object it
-     * starts nothing.
+     * Selects the objects beyond the press of `drag` along its axis and drags them, no further back than the
+     * objects before them. Past the last object it selects nothing.
      */
     private beginSpaceDrag(e: PointerEvent, drag: NonNullable<typeof this.spaceDrag>) {
         const horizontal = drag.axis === "x";

@@ -84,7 +84,6 @@
             }
         }
 
-        /* Where the insert space tool would start space: down from the line across, right from the one along. */
         .handwriting-space-cross {
             position: absolute;
             inset: 0;
