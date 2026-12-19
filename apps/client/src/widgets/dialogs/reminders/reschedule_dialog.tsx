@@ -52,6 +52,8 @@ interface RescheduleState {
     draft: ReminderFormDraft;
     /** Whether Save gives the reminder the dates of the draft. */
     isRenewed: boolean;
+    /** The key of the form: each request gets fresh fields. */
+    requestId: number;
 }
 
 /**
@@ -69,6 +71,7 @@ export default function RescheduleReminderDialog() {
     const areFieldsValid = fieldChecks.start && fieldChecks.end;
     /** The options of the reschedule that the dialog shows, which a request checks when it ends. */
     const shownOptions = useRef<RescheduleDialogOptions | null>(null);
+    const requestCount = useRef(0);
 
     useTriliumEvent("showRescheduleReminderDialog", (options) => {
         state?.options.onClosed();
@@ -82,7 +85,11 @@ export default function RescheduleReminderDialog() {
         }
         closeOpenPopups();
         shownOptions.current = options;
-        setState({ options, offered, draft: createRescheduleDraft(offered), isRenewed: true });
+        requestCount.current += 1;
+        setState({
+            options, offered, draft: createRescheduleDraft(offered), isRenewed: true,
+            requestId: requestCount.current
+        });
         setIsBusy(false);
         setShown(true);
     });
@@ -144,6 +151,7 @@ export default function RescheduleReminderDialog() {
                     </Card>
                     {state.isRenewed && (
                         <ReminderForm
+                            key={state.requestId}
                             item={null}
                             draft={state.draft}
                             fault={fault}

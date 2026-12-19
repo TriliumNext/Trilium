@@ -22,8 +22,8 @@ import DateInput, { type DateInputProps } from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
 import FormToggle from "../../react/FormToggle";
 import {
-    CUSTOM_KEY, isPresetLeadTime, LeadTimeInput, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    useIsCustom
+    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeInput, LeadTimeSelect, PRIORITIES,
+    PRIORITY_TITLES, useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import ReminderDates from "./reminder_dates";
@@ -298,7 +298,7 @@ function NoticeField({
                 onOn={() => onChange({ ...draft, isOn: true })}
                 onCustom={() => {
                     setIsCustom(true);
-                    onChange({ ...draft, isOn: true });
+                    onChange({ ...draft, isOn: true, leadTime: getCustomLeadTime(draft.leadTime) });
                 }}
                 onChange={(leadTime) => {
                     setIsCustom(false);

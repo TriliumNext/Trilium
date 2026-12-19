@@ -57,6 +57,14 @@ export function isPresetLeadTime(leadTime: ReminderDuration) {
     return key === AT_THE_TIME_KEY || PRESET_KEYS.has(key);
 }
 
+/**
+ * The lead time that _Custom_ starts from: `leadTime`, or 1 minute for the time itself, which the
+ * duration field of `LeadTimeInput` can't pick.
+ */
+export function getCustomLeadTime(leadTime: ReminderDuration): ReminderDuration {
+    return reminderDurationToMinutes(leadTime) === 0 ? { days: 0, minutes: 1 } : leadTime;
+}
+
 interface LeadTimeSelectProps {
     edge: ReminderEdge;
     /** The chosen item: a lead time as `formatReminderDuration()` writes it, or `custom`. */

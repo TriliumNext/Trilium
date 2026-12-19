@@ -543,7 +543,8 @@ describe("RemindersDialog", () => {
         if (!start) throw new Error("No list of the start's time.");
 
         await choose(start, "custom");
-        expect(customRow(container)).not.toBeNull();
+        // Custom starts from 1 minute, the shortest time of the duration field.
+        expect(amountOf(customRow(container))?.value).toBe("1");
         await choose(start, "15m");
         expect(customRow(container)).toBeNull();
         // Custom switches on the end notification, which was off.
@@ -551,10 +552,9 @@ describe("RemindersDialog", () => {
         const end = noticeSelect(container);
         if (!end) throw new Error("No list of the end's time.");
         await choose(end, "custom");
-        await type(amountOf(customRow(container)), "45");
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
-            { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=45m | Talk" }
+            { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=1m | Talk" }
         ]);
     });
 
@@ -882,10 +882,15 @@ describe("RescheduleReminderDialog", () => {
         async () => {
             const { container, offer } = renderReschedule();
             const first = await offer();
+            // An end typed and not committed is not kept for the next reschedule.
+            await type(dateField(container, END), "3/21/2027 1:00 PM");
             const second = await offer({ start: "2027-04-01", end: "2027-04-03" });
             expect(first.onClosed).toHaveBeenCalledOnce();
             expect(textOf(dateField(container, START))).toBe("04/01/2027");
+            expect(textOf(dateField(container, END))).toBe("");
             expect(placeholderOf(dateField(container, END))).toBe("04/03/2027");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(second.onSave).toHaveBeenCalledExactlyOnceWith(null);
 
             const unreadable = await offer({ start: "soon" });
             expect(second.onClosed).toHaveBeenCalledOnce();

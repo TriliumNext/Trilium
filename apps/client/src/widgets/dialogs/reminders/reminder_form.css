@@ -7,7 +7,6 @@
         margin: 0;
     }
 
-    /* Keeps the cards out of the narrow layout of `Card.css`. */
     &.reminder-form-desktop .tn-card {
         container-type: normal;
     }

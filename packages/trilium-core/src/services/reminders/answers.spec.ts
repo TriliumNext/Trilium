@@ -646,7 +646,10 @@ describe("Dismiss", () => {
     it("refuses a new date before anything is written", () => {
         const refused = [ raise(createNote("2026-12-14 09:00 | No new date"))[0],
             raise(createNote("2026-12-14 09:00 askForReschedule RRULE:FREQ=DAILY"))[0],
-            raiseForeignCard(createNote("off"), DUE) ];
+            raiseForeignCard(createNote("off"), DUE),
+            // A card synced before its note.
+            raiseForeignCard({ noteId: "unknownNote1" }, DUE,
+                { id: `${REMINDER_PRODUCER_NAME}:unknownNoteCard00001` }) ];
         const [ card ] = raise(createNote("2026-12-14 09:00 askForReschedule | Asks"));
         const before = tableState();
         for (const other of refused) {
@@ -1757,7 +1760,7 @@ function raise(note: BNote, nowMs = NOW) {
 
 /** A live card of a key that the note does not define, as another device raised it. */
 function raiseForeignCard(
-    note: BNote, raisedAtMs: number,
+    note: Pick<BNote, "noteId">, raisedAtMs: number,
     { id = `${REMINDER_PRODUCER_NAME}:foreignCard000000001`, key = "zzzzzzzzzzzz",
         tag = { form: "due" }, producer = REMINDER_PRODUCER_NAME }: { id?: string; key?: string;
         tag?: TagForm; producer?: string } = {}

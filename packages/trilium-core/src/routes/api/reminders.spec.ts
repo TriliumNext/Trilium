@@ -114,6 +114,7 @@ describe("the reminder routes", () => {
                     { body: { ...ref, raisedAt: "yesterday", duration: "5m" } }),
                 await api.post("/api/reminders/snooze",
                     { body: { ...ref, id: "trilium:reminders:short", duration: "5m" } }),
+                await api.post("/api/reminders/dismiss"),
                 await api.post("/api/reminders/dismiss", { body: { id: card.id } }),
                 await api.post("/api/reminders/dismiss", { body: { ...ref, start: 5 } }),
                 await api.post("/api/reminders/dismiss", { body: { ...ref, start: "tomorrow" } }),
