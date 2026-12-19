@@ -93,11 +93,14 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   raises the "not supported" notice.
 - **Due times only grow.** Where a zone skips a date so that two occurrences are due at one
   instant, the later one counts and the earlier one is dropped.
-- **A snooze is an instant.** `snooze` in a definition is the delay that the prompt of _Custom_
-  offers first.
+- **A snooze is an instant.** `snooze` in a definition is the delay that the snooze dialog of
+  _Custom_ starts from.
 - **The snooze picker.** _Snooze_ opens the item picker without its search field: 5, 10, 15 and
   30 minutes, 1, 2 and 4 hours, _Tomorrow_ (`1d`) and _Next week_ (`7d`), then _Custom_, which
-  opens the prompt. For now the presets ignore the reminder's `snooze` and the _Default snooze_.
+  opens the snooze dialog: a number of minutes (1 to 60), hours (to 23), days (to 31) or months
+  (to 12). Months go to the route as the days to the same day of the month on the calendar of the
+  reminder zone, since durations have no month. For now the presets ignore the reminder's
+  `snooze` and the _Default snooze_.
 - **Opening a card marks it read and answers nothing.** Only the buttons answer.
 - **Two snoozes of one card that both came back before a sync**: the later return stays.
 - **Holds.** Every card is held unless the running service vouches for it, from before the
@@ -254,13 +257,13 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/server/src/etapi/notifications.ts` | The ETAPI answers: `getReminder()`, `snoozeReminder()`, `dismissReminder()`, `REMINDER_REFUSALS` |
 | `apps/server/src/assets/translations/en/server.json` | The group `reminders`: captions, card texts, notices |
 | `apps/client/src/components/app_startup.ts` | `registerReminderHandler()`, `checkReminderZone()` |
-| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the snooze picker, its _Custom_ prompt and the reschedule dialog |
+| `apps/client/src/services/reminders.ts`, `reminder_actions.ts` | `ensureReminderZone()`, `getReminderStatus()`; `handleReminderAction()` with the snooze picker, its _Custom_ dialog and the reschedule dialog |
 | `apps/client/src/widgets/note_tree.ts`, `services/ws.ts` | The reminder icon after a title, colored by its status: `addReminderIndicator()`, `readReminderStatus()`, `addReminderRefreshes()`, `reminderStatusChangedEvent()`; the app event `reminderStatusChanged`, which `ws.ts` triggers from the message and after a reconnect |
 | `apps/client/src/services/notification_presses.ts` | `runPress()`: opens the note of a click on a reminder card itself, and gives the handler the buttons alone |
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
 | `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` |
-| `apps/client/src/widgets/dialogs/reminders/` | The reminders dialog that _Set reminder..._ opens: the list with its badges, the form of a reminder, `reminder_items.ts`; the reschedule dialog that a Dismiss opens, `reschedule_dialog.tsx` |
+| `apps/client/src/widgets/dialogs/reminders/` | The reminders dialog that _Set reminder..._ opens: the list with its badges, the form of a reminder, `reminder_items.ts`; the reschedule dialog that a Dismiss opens, `reschedule_dialog.tsx`; the snooze dialog of _Custom_, `snooze_dialog.tsx` |
 | `apps/client/src/widgets/collections/reminder_model.ts`, `widgets/react/ReminderFields.tsx`, `ReminderDefaultOptions.tsx` | The longhand model that the popup and the _Reminder defaults_ card of a collection share, with the queued writes of the defaults; the shared time and priority fields; the card, which the calendar's properties dialog shows after _General_, and whose model also plans the _Remind for_ switches of the calendar's settings |
 
 ## Reading the comments

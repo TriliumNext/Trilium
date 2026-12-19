@@ -17,7 +17,6 @@ import {
 import {
     formatLocalDate,
     formatLocalDateTime,
-    getDayNumber,
     MINUTES_PER_DAY,
     parseLocalDateTime,
     parseLocalTime
@@ -348,24 +347,6 @@ export function findItemAnswer(
     return own.some(({ answer }) => answer === "dismissed") ? { kind: "dismissed" } : null;
 }
 
-/**
- * The wall clock of `zone` at `nowMs` as a local time in minutes, the browser's own for an empty or
- * unknown zone.
- */
-export function getWallClockNow(zone: string, nowMs = Date.now()): number {
-    let format: Intl.DateTimeFormat;
-    try {
-        format = createWallClockFormat(zone || undefined);
-    } catch {
-        format = createWallClockFormat(undefined);
-    }
-    const parts = format.formatToParts(nowMs);
-    const read = (type: Intl.DateTimeFormatPartTypes) =>
-        Number(parts.find((part) => part.type === type)?.value ?? 0);
-    return getDayNumber(read("year"), read("month"), read("day")) * MINUTES_PER_DAY
-        + read("hour") * 60 + read("minute");
-}
-
 /** Saves `draft` as the shorthand of `item`, or as a new `#reminder` label without one. */
 export async function saveShorthand(
     note: FNote, item: ReminderItem | null, draft: ReminderFormDraft
@@ -529,11 +510,4 @@ function formatTime(minutes: number) {
 
 function pad(value: number) {
     return String(value).padStart(2, "0");
-}
-
-function createWallClockFormat(timeZone: string | undefined) {
-    return new Intl.DateTimeFormat("en-US", {
-        timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
-        hour: "numeric", minute: "numeric"
-    });
 }

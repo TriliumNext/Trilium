@@ -1,16 +1,16 @@
 /**
  * @module
  *
- * The actions of reminder cards (design 6.4). Snooze offers delays in the item picker, and Dismiss
- * opens the reschedule dialog when the reminder wants new dates. Each answer goes to a reminder
- * route, and the backend demotes the card. `app_startup.ts` loads this module at the first press.
+ * The actions of reminder cards (design 6.4). Snooze offers delays in the item picker, and any
+ * other in the snooze dialog, and Dismiss opens the reschedule dialog when the reminder wants new
+ * dates. Each answer goes to a reminder route, and the backend demotes the card. `app_startup.ts`
+ * loads this module at the first press.
  */
 import type { NotificationActionContext } from "@triliumnext/commons";
 import type {
     ReminderCardRef, ReminderDismissResponse, ReminderErrorCode, ReminderPromptInfo,
     ReminderReference
 } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { parseReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import { readRefusalCode } from "@triliumnext/commons/src/lib/utils.js";
 
 import appContext from "../components/app_context.js";
@@ -91,24 +91,14 @@ async function snooze(card: ReminderCardRef) {
     }
 }
 
-/** Asks for any delay, the reminder's own first. Returns `null` when the prompt is closed. */
+/**
+ * Asks for any delay in the snooze dialog, which starts from the reminder's own. Returns `null`
+ * when the dialog is closed.
+ */
 async function askForDelay(id: string) {
-    let duration = (await getPromptInfo(id)).snooze;
-    for (;;) {
-        const answer = await dialog.prompt({
-            title: t("reminders.snooze_title"),
-            message: t("reminders.snooze_message"),
-            defaultValue: duration
-        });
-        if (answer === null) {
-            return null;
-        }
-        if (parseReminderDuration(answer, "snooze")) {
-            return answer.trim();
-        }
-        toast.showError(t("notification_settings.reminder_default_snooze_invalid"));
-        duration = answer;
-    }
+    const { snooze } = await getPromptInfo(id);
+    return new Promise<string | null>((resolve) => appContext.triggerCommand(
+        "showSnoozeReminderDialog", { duration: snooze, callback: resolve }));
 }
 
 /** The delays of the snooze picker, each keyed by the duration that it sends, then Custom. */

@@ -53,6 +53,7 @@ export function modals(): VNode[] {
         <LazyDialog key="import" triggerEvents={["showImportDialog"]} loader={() => import("../widgets/dialogs/import/import_dialog.js")} />,
         <LazyDialog key="reminders" triggerEvents={["showReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/reminders_dialog.js")} />,
         <LazyDialog key="reschedule_reminder" triggerEvents={["showRescheduleReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/reschedule_dialog.js")} />,
+        <LazyDialog key="snooze_reminder" triggerEvents={["showSnoozeReminderDialog"]} loader={() => import("../widgets/dialogs/reminders/snooze_dialog.js")} />,
         <LazyDialog key="markdown_import" triggerEvents={["showPasteMarkdownDialog"]} loader={() => import("../widgets/dialogs/markdown_import.js")} />,
         <LazyDialog key="protected_session_password" triggerEvents={["showProtectedSessionPasswordDialog"]} loader={() => import("../widgets/dialogs/protected_session_password.js")} />,
         <LazyDialog key="protect_subtree" triggerEvents={["showProtectSubtreeDialog"]} loader={() => import("../widgets/dialogs/protect_subtree.js")} />,

@@ -171,7 +171,7 @@ In a menu row, a move of a column leaves the menu open, and a button closes it. 
 
 ## A new kind of field
 
-A field for another kind of value (a month, a duration) reuses `PickerInput.tsx`; it never copies the field.
+A field for another kind of value written as one text (a month) reuses `PickerInput.tsx`; it never copies the field. A duration is a number and a unit, so it has a field of its own, `DurationInput`, which reports each change at once.
 
 1. Write a `FieldKind`, a constant: `noDraft`, `getRequiredMessage()`, `getValueText()`, `getValueDraft()`, `getPickText()`, `getTypedDraft()`, `checkText()`, `checkValue()` and `createPicks()`, which returns the pick actions (`setPick()` on the `FieldEditor` it receives). Its functions never see empty text; the field handles that.
 2. Call `usePickerField(props, KIND, rootRef)`, then `usePickerDropdown(field, rootRef, { load, focus })`, where `load()` imports the picker module once and `focus()` focuses it for Down.

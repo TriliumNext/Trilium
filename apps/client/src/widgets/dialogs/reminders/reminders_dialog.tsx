@@ -3,6 +3,7 @@ import "./reminders_dialog.css";
 import type {
     ReminderEdge, ReminderNoteAnswer
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getWallClockNow } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
@@ -21,7 +22,6 @@ import {
     createNewDraft,
     deleteReminder,
     getDraftFault,
-    getWallClockNow,
     isSameDraft,
     readReminderItems,
     type ReminderFormDraft,

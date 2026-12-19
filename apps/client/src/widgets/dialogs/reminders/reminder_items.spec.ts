@@ -16,7 +16,6 @@ import {
     getDraftFault,
     getDraftStart,
     getMovedEnd,
-    getWallClockNow,
     isDraftOff,
     LONGHAND_ID,
     moveDraftStart,
@@ -267,12 +266,6 @@ describe("findItemAnswer", () => {
 });
 
 describe("the clock", () => {
-    it("reads the wall clock of the reminder zone, the browser's own for an unknown one", () => {
-        const nowMs = Date.UTC(2026, 11, 14, 22, 30);
-        expect(getWallClockNow("Europe/Bucharest", nowMs)).toBe(at("2026-12-15T00:30"));
-        expect(getWallClockNow("Not/A_Zone", nowMs)).toBe(getWallClockNow("", nowMs));
-    });
-
     it("starts a new reminder at the next full hour, on the next day after the last one", () => {
         expect(createNewDraft(at("2027-03-16T14:20")))
             .toMatchObject({ startDate: "2027-03-16", startTime: "15:00", endDate: "" });

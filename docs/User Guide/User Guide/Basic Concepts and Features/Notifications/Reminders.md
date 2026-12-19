@@ -271,7 +271,7 @@ To skip only one of the two notifications of a single event, add `#reminder:noti
 
 When a reminder is due, its notification shows the title of the note and the description of the reminder. To answer it, use one of its buttons:
 
-*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. To enter another duration, such as `45m` or `3d`, choose _Custom_. It suggests the snooze duration of the reminder, or the _Default snooze_ from the settings if the reminder doesn't set one.
+*   To be reminded again later, press _Snooze_ and choose a duration in the list that opens, from _5 minutes_ to _Next week_. The notification comes back after that time. _Tomorrow_ and _Next week_ bring it back at the same time of day. For another duration, choose _Custom_ and set a number of minutes, hours, days or months. It starts from the snooze duration of the reminder, or the _Default snooze_ from the settings if the reminder doesn't set one. A number of months brings the notification back on the same day of the month, at the same time of day.
 *   When you are done, press _Dismiss_.
 
 Either way, the notification stays in the list as a read entry, which says until when the reminder is snoozed, or that it was dismissed.

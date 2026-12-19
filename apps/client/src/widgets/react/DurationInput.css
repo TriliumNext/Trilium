@@ -1,0 +1,32 @@
+.duration-input {
+    flex-wrap: nowrap;
+
+    .duration-input-amount {
+        appearance: textfield;
+
+        &::-webkit-inner-spin-button,
+        &::-webkit-outer-spin-button {
+            appearance: none;
+            margin: 0;
+        }
+    }
+
+    .duration-input-button {
+        padding-inline: 5px;
+        font-size: 1.3em;
+        cursor: pointer;
+    }
+}
+
+:root .duration-input > .duration-input-unit {
+    flex: 0 0 auto;
+    padding-inline-end: 0.75rem;
+    width: auto;
+    background-image: none;
+    text-align: end;
+}
+
+.dropdown-menu.duration-input-popup {
+    --padding: 8px;
+    padding: 8px;
+}

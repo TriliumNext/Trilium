@@ -9,8 +9,6 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 const mocks = vi.hoisted(() => ({
     pickSingleItem: vi.fn(async (_options: Omit<ItemPickerDialogOptions, "callback">) =>
         null as PickerItem | null),
-    prompt: vi.fn(async (_options: { title?: string; message?: string; defaultValue?: string }) =>
-        null as string | null),
     showError: vi.fn()
 }));
 
@@ -20,13 +18,14 @@ vi.mock("./i18n.js", () => ({
         options?.count === undefined ? key : `${key}:${options.count}`
 }));
 vi.mock("./dialog.js", () => ({
-    default: { pickSingleItem: mocks.pickSingleItem, prompt: mocks.prompt }
+    default: { pickSingleItem: mocks.pickSingleItem }
 }));
 vi.mock("./toast.js", () => ({ default: { showError: mocks.showError } }));
 
 import appContext from "../components/app_context.js";
 import type { ItemPickerDialogOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
+import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import { handleReminderAction } from "./reminder_actions.js";
 import server from "./server.js";
 
@@ -37,12 +36,13 @@ const CARD = {
 const REFERENCE: ReminderReference = { ...CARD, noteId: "Kq2PSoZsLnPx", revision: "r3v1s10n" };
 const SNOOZE: NotificationAction = { id: "snooze", caption: "Snooze" };
 const DISMISS: NotificationAction = { id: "dismiss", caption: "Dismiss" };
-const SNOOZE_INVALID = "notification_settings.reminder_default_snooze_invalid";
 
 let get: MockInstance<typeof server.get>;
 let post: MockInstance<typeof server.postWithSilentErrors>;
 /** The options of each reschedule dialog that the handler opened. */
 let dialogs: RescheduleDialogOptions[];
+/** The options of each snooze dialog that the handler opened. */
+let snoozeDialogs: SnoozeDialogOptions[];
 
 beforeEach(() => {
     get = vi.spyOn(server, "get").mockResolvedValue({
@@ -50,9 +50,12 @@ beforeEach(() => {
     } satisfies ReminderPromptInfo);
     post = vi.spyOn(server, "postWithSilentErrors").mockResolvedValue(undefined);
     dialogs = [];
+    snoozeDialogs = [];
     vi.spyOn(appContext, "triggerCommand").mockImplementation(((name: string, data: unknown) => {
         if (name === "showRescheduleReminderDialog") {
             dialogs.push(data as RescheduleDialogOptions);
+        } else if (name === "showSnoozeReminderDialog") {
+            snoozeDialogs.push(data as SnoozeDialogOptions);
         }
         return null;
     }) as typeof appContext.triggerCommand);
@@ -61,7 +64,6 @@ beforeEach(() => {
 afterEach(() => {
     vi.restoreAllMocks();
     mocks.pickSingleItem.mockReset();
-    mocks.prompt.mockReset();
     mocks.showError.mockReset();
 });
 
@@ -76,7 +78,7 @@ describe("a press that is no answer", () => {
         expect(get).not.toHaveBeenCalled();
         expect(post).not.toHaveBeenCalled();
         expect(mocks.pickSingleItem).not.toHaveBeenCalled();
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(snoozeDialogs).toEqual([]);
     });
 });
 
@@ -104,7 +106,7 @@ describe("Snooze", () => {
         expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
             { ...CARD, duration: "4h" });
         expect(get).not.toHaveBeenCalled();
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(snoozeDialogs).toEqual([]);
     });
 
     it("writes nothing when the picker is closed", async () => {
@@ -115,36 +117,32 @@ describe("Snooze", () => {
         expect(post).not.toHaveBeenCalled();
     });
 
-    it("asks for a delay of the user's own with Custom, the reminder's first, and snoozes the "
-        + "card for the trimmed answer", async () => {
+    it("asks for a delay of the user's own in the snooze dialog with Custom, which starts from "
+        + "the reminder's, and snoozes the card for the duration that it reports", async () => {
         pick("custom");
-        mocks.prompt.mockResolvedValueOnce(" 1h 30m ");
-        await handleReminderAction({ action: SNOOZE, notification: card() });
+        const action = handleReminderAction({ action: SNOOZE, notification: card() });
+        const snoozeDialog = await openedSnoozeDialog();
 
         expect(get).toHaveBeenCalledExactlyOnceWith(
             `reminders/notification/${encodeURIComponent(CARD.id)}`, undefined, undefined,
             { silentBadRequest: true, silentNotFound: true, silentConflict: true });
-        expect(mocks.prompt).toHaveBeenCalledExactlyOnceWith({
-            title: "reminders.snooze_title",
-            message: "reminders.snooze_message",
-            defaultValue: "15m"
-        });
+        expect(snoozeDialog.duration).toBe("15m");
+        expect(post).not.toHaveBeenCalled();
+        snoozeDialog.callback("3d");
+        await action;
         expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
-            { ...CARD, duration: "1h 30m" });
+            { ...CARD, duration: "3d" });
         expect(mocks.showError).not.toHaveBeenCalled();
     });
 
-    it("says so for a delay that the grammar refuses and asks again with the typed text, and "
-        + "writes nothing when the prompt is closed", async () => {
+    it("writes nothing when the snooze dialog is closed", async () => {
         pick("custom");
-        mocks.prompt.mockResolvedValueOnce("soon").mockResolvedValueOnce("0m")
-            .mockResolvedValueOnce(null);
-        await handleReminderAction({ action: SNOOZE, notification: card() });
+        const action = handleReminderAction({ action: SNOOZE, notification: card() });
+        (await openedSnoozeDialog()).callback(null);
+        await action;
 
-        expect(mocks.prompt.mock.calls.map(([ options ]) => options.defaultValue))
-            .toEqual([ "15m", "soon", "0m" ]);
-        expect(mocks.showError.mock.calls).toEqual([ [ SNOOZE_INVALID ], [ SNOOZE_INVALID ] ]);
         expect(post).not.toHaveBeenCalled();
+        expect(mocks.showError).not.toHaveBeenCalled();
     });
 });
 
@@ -232,11 +230,11 @@ describe("a refusal", () => {
             await handleReminderAction({ action: DISMISS, notification: card() });
             expect(mocks.showError.mock.calls, String(body)).toEqual([ [ message ] ]);
         }
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(dialogs).toEqual([]);
     });
 
-    it("of the prompt's delay stops Custom before the prompt, told unless the server client "
-        + "told it already", async () => {
+    it("of the reminder's delay stops Custom before the snooze dialog, told unless the server "
+        + "client told it already", async () => {
         pick("custom");
         get.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
         await handleReminderAction({ action: SNOOZE, notification: card() });
@@ -249,7 +247,7 @@ describe("a refusal", () => {
         expect(mocks.showError).not.toHaveBeenCalled();
 
         expect(get).toHaveBeenCalledTimes(2);
-        expect(mocks.prompt).not.toHaveBeenCalled();
+        expect(snoozeDialogs).toEqual([]);
         expect(post).not.toHaveBeenCalled();
     });
 
@@ -309,6 +307,16 @@ async function openedDialog() {
     const [ dialog ] = dialogs;
     if (!dialog) {
         throw new Error("The reschedule dialog was not opened.");
+    }
+    return dialog;
+}
+
+/** The options of the snooze dialog that the handler opened. */
+async function openedSnoozeDialog() {
+    await flush();
+    const [ dialog ] = snoozeDialogs;
+    if (!dialog) {
+        throw new Error("The snooze dialog was not opened.");
     }
     return dialog;
 }

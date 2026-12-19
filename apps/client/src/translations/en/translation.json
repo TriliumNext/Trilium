@@ -6361,7 +6361,6 @@
   },
   "reminders": {
     "snooze_title": "Snooze reminder",
-    "snooze_message": "Snooze for how long? For example 10m, 1h 30m or 1d.",
     "snooze_tomorrow": "Tomorrow",
     "snooze_next_week": "Next week",
     "reschedule_title": "Reschedule reminder",
@@ -6394,7 +6393,8 @@
     "track_progress": "Track ongoing progress",
     "request_reschedule": "Request reschedule",
     "priority": "Priority",
-    "off": "Off"
+    "off": "Off",
+    "snooze": "Snooze"
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6450,5 +6450,20 @@
     "time_required": "Enter a time.",
     "before_min": "Use a time at or after {{time}}.",
     "after_max": "Use a time at or before {{time}}."
+  },
+  "duration_picker": {
+    "duration": "Duration",
+    "amount": "Amount",
+    "unit": "Unit",
+    "minutes_one": "minute",
+    "minutes_other": "minutes",
+    "hours_one": "hour",
+    "hours_other": "hours",
+    "days_one": "day",
+    "days_other": "days",
+    "months_one": "month",
+    "months_other": "months",
+    "open_picker": "Open duration picker",
+    "choose_duration": "Choose a duration"
   }
 }

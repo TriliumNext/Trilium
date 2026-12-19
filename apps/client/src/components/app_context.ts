@@ -27,6 +27,7 @@ import type { NotePickerDialogOptions } from "../widgets/dialogs/note_picker.js"
 import type { ItemPickerDialogOptions } from "../widgets/dialogs/item_picker.js";
 import type { PromptDialogOptions } from "../widgets/dialogs/prompt.js";
 import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
+import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
 import type { InsertMediaOpts } from "../widgets/dialogs/insert_media.js";
 import type NoteTreeWidget from "../widgets/note_tree.js";
 import type { PaneId, PaneMode } from "../widgets/react/peek_pane.js";
@@ -164,6 +165,8 @@ export type CommandMappings = {
     showReminderDialog: CommandData & { noteId: string };
     /** Opens the dialog for the new dates of a reminder that a Dismiss offers to move. */
     showRescheduleReminderDialog: RescheduleDialogOptions;
+    /** Opens the dialog for a snooze of any duration, which _Custom_ of Snooze offers. */
+    showSnoozeReminderDialog: SnoozeDialogOptions;
     openNewNoteSplit: NoteCommandData;
     openInWindow: NoteCommandData;
     /** Opens a note in the quick-edit popup. A `viewScope` carrying an `attachmentId` opens that attachment instead of the note itself. */

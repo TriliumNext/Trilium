@@ -308,14 +308,14 @@ too, so that they count as the commit counts:
 | `components/app_startup.ts` | `registerReminderHandler()`: registers a small handler for `trilium:reminders` in every window before the store starts, which imports `reminder_actions.ts` at the first press. `checkReminderZone()`: loads `services/reminders.ts` only when no zone is set |
 | `services/reminders.ts` | `ensureReminderZone()`: on a writable database with an empty zone, writes the browser's zone (`Intl.DateTimeFormat().resolvedOptions().timeZone`). With a sync server it first waits for `sync-finished` (60 seconds at most) and reads the options again, so a new device takes the zone that the others have. `getReminderStatus(noteId)`: the status of `POST /api/reminders/status` with its times in milliseconds (`NoteReminderStatus`), one request for the notes asked in one task, `null` for a note left out; rejects when the request fails |
 | `widgets/note_tree.ts` | The reminder icon (`.reminder-indicator`, `bx-alarm`) after the title of a note that a `#reminder` label reaches and that has a status, with the class of its status (`reminder-scheduled` green, `reminder-due` red, `reminder-snoozed` yellow, `reminder-dismissed` gray: the `--tree-reminder-*-color` variables of `tree.css`, over the admonition accents). `addReminderIndicator()` adds the icon in the render of the row, never after it, since a later insertion into the tree costs a restyle of its own; until its read answers, the icon shows the last status read for the note (the widget's `reminderStatuses`), or stays hidden (`reminder-pending`). A due icon is a gray glyph under a red copy (`::after`, in the same grid cell) whose `opacity` pulses (`tree-reminder-due-pulse`), so that the compositor runs the pulse: a pulse of `color` restyles every due icon on every frame, out of view too. It stays red under `motion-disabled` (the motion option and e-ink mode) and `prefers-reduced-motion`. The tooltip is "Reminder set to <time>.", with " Snoozed until <time>." or " Dismissed." (`describeReminderStatus()`). No timer reads a status again: the reminder service sends `reminder-status-changed` with the notes whose reminder came due (its due time or the end of its snooze, raised or not) or whose cards a read wrote, one message per slice, and `ws.ts` triggers the app event `reminderStatusChanged` with them, and with `noteIds: null` after a reconnect, which loses the messages sent meanwhile; `reminderStatusChangedEvent()` reads the status of their icons again in place (`readReminderStatus()`), or of every note with a `#reminder` for `null`, and renders a title again only where it has no icon. An answer changes the status through its `#reminder:state` label, and the read after it sends nothing. A failed read leaves the icon as it is, and a read without a status removes it. A changed `#reminder` or `#reminder:` label, or any label of a note with a reminder, updates the node (its subtree when inheritable); a change of `reminderTimeZone` or `reminderAllDayTime` reads the reminder icons again. The mobile navigator shows no icon |
-| `services/reminder_actions.ts` | `handleReminderAction()`: the snooze picker and its _Custom_ prompt, the reschedule dialog and the requests |
+| `services/reminder_actions.ts` | `handleReminderAction()`: the snooze picker and its _Custom_ dialog, the reschedule dialog and the requests |
 | `services/notification_presses.ts` | `runPress()`: a click opens the note of a reminder card itself, and the handler gets the buttons alone |
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
 | `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, the custom number and unit and the priorities, shared with the defaults card. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
 | `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
-| `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell; and `reschedule_dialog.tsx`, the reschedule dialog of a Dismiss |
+| `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell; `reschedule_dialog.tsx`, the reschedule dialog of a Dismiss; and `snooze_dialog.tsx`, the snooze dialog of _Custom_ |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
 
 - **Two modules, for the start.** `services/reminders.ts` loads at start when no zone is set or
@@ -333,10 +333,17 @@ too, so that they count as the commit counts:
   items of `getSnoozeChoices()`: 5, 10, 15 and 30 minutes, 1, 2 and 4 hours, _Tomorrow_ and _Next
   week_, each keyed by the duration that `POST` snooze sends (`1d` and `7d` end at the same time
   of day, since `getSnoozeEnd()` adds days on the wall clock), then _Custom_. A preset sends no
-  `GET`, so neither the reminder's `snooze` nor the option counts for it. _Custom_ is the prompt:
-  `GET` the prompt info, then the prompt with the offered delay; an answer that
-  `parseReminderDuration(answer, "snooze")` refuses shows a toast and opens the prompt again with
-  the typed text; then `POST` snooze. The route checks again.
+  `GET`, so neither the reminder's `snooze` nor the option counts for it. _Custom_ is the snooze
+  dialog (`snooze_dialog.tsx`, `showSnoozeReminderDialog`, `SnoozeDialogOptions`): `GET` the
+  prompt info, then the dialog, which starts from the offered delay and reports a duration or
+  `null`; then `POST` snooze. The dialog holds a number and a unit (`PickedDuration` of
+  `react/DurationPicker.tsx`): `DurationInput` on desktop, `DurationPicker` itself on mobile, a
+  bottom sheet on a phone. `toPickedDuration()` shows the offered delay in the largest unit that it
+  fills exactly, else as the nearest amount of the first unit whose range is long enough (`90m`
+  is 2 hours). `toSnoozeDuration()` writes `m`, `h` or `d`; months go as the days from today on the
+  clock of the reminder zone (`getWallClockNow()`) to the same day of the month (`addMonths()`,
+  both in commons `local_time.ts`), since durations have no month. The modal is at z-index 1100,
+  under the popover of the field, and closes the open popups as the reschedule dialog does.
 - **Dismiss**: `POST` dismiss; with a `reschedule` offer, the reschedule dialog
   (`showRescheduleReminderDialog`, `RescheduleDialogOptions`), and the handler waits until it
   closes (`onClosed`). The dialog is the form of the reminders dialog with `isDatesOnly` and the
