@@ -1136,7 +1136,7 @@ svg.ck-icon.note-icon {
 
 .ck-content .image > figcaption {
     color: var(--main-text-color) !important;
-    background-color: var(--accented-background-color) !important;
+    background-color: transparent !important;
 }
 
 .ck-content li p {

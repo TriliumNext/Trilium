@@ -1325,7 +1325,7 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
 .ck-content .table > figcaption {
     border-top-left-radius: inherit;
     border-top-right-radius: inherit;
-    background: var(--accented-background-color);
+    background: transparent;
     color: var(--main-text-color);
 }
 
@@ -1333,13 +1333,9 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
 :root .ck-content :is(.image, .table, .include-note) > figcaption.ck-editor__nested-editable {
     border-color: transparent;
 
-    &:hover {
+    &:is(:hover, .ck-editor__nested-editable_focused, :focus) {
         /* Outranks the `!important` background of the image caption in style.css. */
-        background: var(--input-hover-background) !important;
-    }
-
-    &:is(.ck-editor__nested-editable_focused, :focus) {
-        background: var(--input-focus-background) !important;
+        background: transparent !important;
     }
 }
 
