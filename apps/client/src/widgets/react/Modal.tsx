@@ -10,8 +10,9 @@ import { openDialog } from "../../services/dialog";
 import { t } from "../../services/i18n";
 import { RENDER_SCOPE_CLASS } from "../../services/render_css_scope";
 import { onSystemBack } from "../../services/system_back";
-import { openInAppHelpFromUrl } from "../../services/utils";
-import { useSyncedRef } from "./hooks/dom";
+import { isMobile, openInAppHelpFromUrl, STACKED_TREE_LAYOUT } from "../../services/utils";
+import ActionButton from "./ActionButton";
+import { useMediaQuery, useSyncedRef } from "./hooks/dom";
 import { setBootstrapModal, suspendModalFocusTraps } from "./modal_focustrap";
 import { ContainerVisibilityContext } from "./react_utils";
 
@@ -107,6 +108,18 @@ export interface ModalProps {
      */
     isFullPageOnMobile?: boolean;
     /**
+     * On a phone, shows the dialog as a full page that slides in from the side, with a header of
+     * a back button, the title and the buttons of {@link footer}. The help button,
+     * {@link customTitleBarButtons}, {@link header} and the footer are not shown there. Enable it
+     * only for a dialog checked to fit that header.
+     */
+    hasMobileHeader?: boolean;
+    /**
+     * Runs instead of closing the dialog when the user presses the back button of the mobile
+     * header or uses the system back. For a dialog with a view to go back to.
+     */
+    onBack?: () => void;
+    /**
      * What assistive technology announces the dialog as, for a dialog whose {@link title} is not a
      * name it can read — one shown without a title at all, above all, which would otherwise be
      * announced as nothing but "dialog".
@@ -120,10 +133,29 @@ export interface ModalProps {
     portal?: boolean;
 }
 
-export default function Modal({ children, className = "", size, title, customTitleBarButtons: titleBarButtons, header, footer, footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex, scrollable, onHidden, modalRef: externalModalRef, formRef, bodyStyle, show, stackable, keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, ariaLabel, portal }: ModalProps) {
+export default function Modal({
+    children, className = "", size, title, customTitleBarButtons: titleBarButtons, header, footer,
+    footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex,
+    scrollable, onHidden, modalRef: externalModalRef, formRef, bodyStyle, show, stackable,
+    keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, hasMobileHeader, onBack,
+    ariaLabel, portal
+}: ModalProps) {
     const modalRef = useSyncedRef<HTMLDivElement>(externalModalRef);
     const modalInstanceRef = useRef<BootstrapModal | undefined>(undefined);
     const elementToFocus = useRef<Element | null | undefined>(undefined);
+    const isPhone = useMediaQuery(STACKED_TREE_LAYOUT);
+    const isMobileHeaderShown = !!hasMobileHeader && isMobile() && isPhone;
+
+    // Read when called, since `onBack` can change while the dialog is open.
+    const onBackRef = useRef(onBack);
+    onBackRef.current = onBack;
+    const goBack = () => {
+        if (onBackRef.current) {
+            onBackRef.current();
+        } else {
+            modalInstanceRef.current?.hide();
+        }
+    };
 
     /*
      * Bootstrap writes classes of its own onto this element — `show` above all, which is what makes
@@ -212,7 +244,7 @@ export default function Modal({ children, className = "", size, title, customTit
     useEffect(() => {
         if (!show) return;
         return onSystemBack(() => {
-            modalInstanceRef.current?.hide();
+            goBack();
             return true;
         });
     }, [ show ]);
@@ -314,9 +346,69 @@ export default function Modal({ children, className = "", size, title, customTit
     const [ dialogElement, setDialogElement ] = useState<HTMLDivElement | null>(null);
     const isTall = useIsTallerThanHalfScreen(dialogElement);
 
+    const titleElement = !title || typeof title === "string"
+        ? <h5 className="modal-title">{title ?? <>&nbsp;</>}</h5>
+        : title;
+    const headerElement = isMobileHeaderShown ? (
+        <MobileHeader title={titleElement} actions={footer} onBack={goBack} />
+    ) : (
+        <div className="modal-header">
+            {titleElement}
+            {header}
+            {helpPageId && (
+                <button
+                    className="help-button"
+                    type="button"
+                    title={t("modal.help_title")}
+                    onClick={() => appContext.triggerCommand("openInPopup", {
+                        noteIdOrPath: `_help_${helpPageId}`
+                    })}
+                >?</button>
+            )}
+
+            {titleBarButtons?.filter((b) => b !== null).map((titleBarButton) => (
+                <button type="button"
+                    className={clsx("custom-title-bar-button bx", titleBarButton.iconClassName)}
+                    title={titleBarButton.title}
+                    onClick={titleBarButton.onClick} />
+            ))}
+
+            <button
+                type="button"
+                className="btn-close"
+                data-bs-dismiss="modal"
+                aria-label={t("modal.close")}
+            />
+
+        </div>
+    );
+    // The mobile header holds the footer's buttons, so it goes in the form to keep them submitting.
+    const isHeaderInForm = isMobileHeaderShown && !!onSubmit;
+    const inner = (
+        <ModalInner
+            footer={isMobileHeaderShown ? undefined : footer}
+            bodyStyle={bodyStyle}
+            footerStyle={footerStyle}
+            footerAlignment={footerAlignment}
+        >
+            {children}
+        </ModalInner>
+    );
+
     const dialog = (
         <div className={renderedClassName.current} tabIndex={-1} style={dialogStyle} role="dialog" aria-label={ariaLabel} ref={modalRef}>
-            {(show || keepInDom) && <ContainerVisibilityContext.Provider value={show}><div className={clsx("modal-dialog", `modal-${size}`, {"modal-dialog-scrollable": scrollable, "modal-dialog-full-page-on-mobile": isFullPageOnMobile, "modal-content-with-sidebar": sidebar, "modal-dialog-tall": isTall})} style={documentStyle} role="document" ref={setDialogElement}>
+            {(show || keepInDom) && <ContainerVisibilityContext.Provider value={show}><div
+                className={clsx("modal-dialog", `modal-${size}`, {
+                    "modal-dialog-scrollable": scrollable,
+                    "modal-dialog-full-page-on-mobile": isFullPageOnMobile || hasMobileHeader,
+                    "modal-dialog-with-mobile-header": hasMobileHeader,
+                    "modal-content-with-sidebar": sidebar,
+                    "modal-dialog-tall": isTall
+                })}
+                style={documentStyle}
+                role="document"
+                ref={setDialogElement}
+            >
                 <div className={clsx("modal-content", sidebar && "modal-content-with-sidebar")}>
                     {sidebar && <div className="modal-sidebar">
                         {title && !hideSidebarHeader && <div className="modal-sidebar-header">
@@ -325,45 +417,16 @@ export default function Modal({ children, className = "", size, title, customTit
                         {sidebar}
                     </div>}
                     <ModalMain sidebar={!!sidebar}>
-                        <div className="modal-header">
-                            {!title || typeof title === "string" ? (
-                                <h5 className="modal-title">{title ?? <>&nbsp;</>}</h5>
-                            ) : (
-                                title
-                            )}
-                            {header}
-                            {helpPageId && (
-                                <button
-                                    className="help-button"
-                                    type="button"
-                                    title={t("modal.help_title")}
-                                    onClick={() => appContext.triggerCommand("openInPopup", { noteIdOrPath: `_help_${helpPageId}` })}
-                                >?</button>
-                            )}
-
-                            {titleBarButtons?.filter((b) => b !== null).map((titleBarButton) => (
-                                <button type="button"
-                                    className={clsx("custom-title-bar-button bx", titleBarButton.iconClassName)}
-                                    title={titleBarButton.title}
-                                    onClick={titleBarButton.onClick} />
-                            ))}
-
-                            <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label={t("modal.close")} />
-
-                        </div>
-
+                        {!isHeaderInForm && headerElement}
                         {onSubmit ? (
                             <form ref={formRef} onSubmit={(e) => {
                                 e.preventDefault();
                                 onSubmit();
                             }}>
-                                <ModalInner footer={footer} bodyStyle={bodyStyle} footerStyle={footerStyle} footerAlignment={footerAlignment}>{children}</ModalInner>
+                                {isHeaderInForm && headerElement}
+                                {inner}
                             </form>
-                        ) : (
-                            <ModalInner footer={footer} bodyStyle={bodyStyle} footerStyle={footerStyle} footerAlignment={footerAlignment}>
-                                {children}
-                            </ModalInner>
-                        )}
+                        ) : inner}
                     </ModalMain>
                 </div>
             </div></ContainerVisibilityContext.Provider>}
@@ -422,6 +485,27 @@ function ModalMain({ sidebar, children }: { sidebar: boolean; children: Componen
         return <div className="modal-main">{children}</div>;
     }
     return <>{children}</>;
+}
+
+/** The header of a dialog with `hasMobileHeader` on a phone: back, the title, then the actions. */
+function MobileHeader({ title, actions, onBack }: {
+    title: ComponentChildren;
+    actions: ComponentChildren;
+    onBack: () => void;
+}) {
+    return (
+        <div className="modal-header modal-mobile-header">
+            <ActionButton
+                className="modal-back-button"
+                icon="bx bx-chevron-left"
+                text={t("modal.back")}
+                noTooltipOnTouch
+                onClick={onBack}
+            />
+            {title}
+            {actions && <div className="modal-mobile-header-actions">{actions}</div>}
+        </div>
+    );
 }
 
 function ModalInner({ children, footer, footerAlignment, bodyStyle, footerStyle: _footerStyle }: Pick<ModalProps, "children" | "footer" | "footerAlignment" | "bodyStyle" | "footerStyle">) {

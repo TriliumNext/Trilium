@@ -72,7 +72,6 @@ Form controls:
 - `TimePicker`: the time columns of the month calendar (`CalendarTime`) above the picker buttons, without the calendar (`time` and `onTimeChange` as `HH:mm`, `minTime`, `maxTime`, `isTimeRequired={false}` for an optional time as in `DatePicker`, and `enableScrollWheel` in a popup); _Clear_, _Cancel_ and _Done_ show for the handlers given (`onClear`, `onCancel`, `onDone`). In a menu row, a move of a column leaves the menu open, and a button closes it.
 - `PickerButtons`: the row of low-profile buttons below a picker, one tab stop, with Left and Right between the enabled buttons and Up to `onUp`, as `DatePicker` and `TimePicker` use it. Reuse it for the buttons of a new picker.
 - `FormGroup` — label + control + hint row for settings panes; `PropertySheet` for a whole sheet of them.
-- `FieldCaption` (in `FormGroup.tsx`) — a caption above one field of a group whose label does not name it, such as the second field of a pair, with the look of that label; it names the field through `htmlFor`.
 - `FormFileUpload`, `FileDropZone` — file input and drag-and-drop target.
 
 Buttons and links:

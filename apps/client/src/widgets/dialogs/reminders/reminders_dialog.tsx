@@ -1,6 +1,8 @@
 import "./reminders_dialog.css";
 
-import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type {
+    ReminderEdge, ReminderNoteAnswer
+} from "@triliumnext/commons/src/lib/reminders/api.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
@@ -51,6 +53,10 @@ export default function RemindersDialog() {
     const [ note, setNote ] = useState<FNote | null>(null);
     const [ form, setForm ] = useState<FormState | null>(null);
     const [ isBusy, setIsBusy ] = useState(false);
+    // Kept apart from `form`: a date field keeps its text across forms and reports only changes.
+    const [ fieldChecks, setFieldChecks ] =
+        useState<Record<ReminderEdge, boolean>>({ start: true, end: true });
+    const areFieldsValid = fieldChecks.start && fieldChecks.end;
     const [ zone ] = useTriliumOption("reminderTimeZone");
     const { items, answers } = useNoteReminders(note, shown);
     // The last form shown, drawn again while it slides out on the way back to the list.
@@ -74,6 +80,7 @@ export default function RemindersDialog() {
     const openForm = (item: ReminderItem | null) => setForm({
         item, draft: item?.draft ?? createNewDraft(getWallClockNow(zone)), isFromList: true
     });
+    const backToList = () => setForm(null);
     // Back to the list for a form that the list opened; else the dialog closes.
     const closeForm = () => {
         if (form?.isFromList) {
@@ -84,7 +91,7 @@ export default function RemindersDialog() {
     };
 
     async function save() {
-        if (!note || !form || getDraftFault(form.draft, form.item)) {
+        if (!note || !form || !areFieldsValid || getDraftFault(form.draft, form.item)) {
             return;
         }
         if (form.item?.draft && isSameDraft(form.draft, form.item.draft)) {
@@ -121,9 +128,11 @@ export default function RemindersDialog() {
         <Modal
             className="reminders-dialog"
             size="md"
-            title={<DialogTitle form={form} onBack={() => setForm(null)} />}
+            title={<DialogTitle form={form} onBack={backToList} />}
             helpPageId={REMINDERS_HELP_PAGE}
             scrollable
+            hasMobileHeader
+            onBack={form?.isFromList ? backToList : undefined}
             // Above the quick edit popup (999) and below the panels of dropdowns (1200).
             stackable
             zIndex={1100}
@@ -141,8 +150,8 @@ export default function RemindersDialog() {
                 )}
                 <Button
                     kind="primary"
-                    text={t("reminder_dialog.ok")}
-                    disabled={isBusy || fault !== null}
+                    text={editedItem ? t("reminder_dialog.save") : t("reminder_dialog.create")}
+                    disabled={isBusy || fault !== null || !areFieldsValid}
                     onClick={() => void save()}
                 />
             </>}
@@ -175,6 +184,8 @@ export default function RemindersDialog() {
                                         setForm({ ...form, draft });
                                     }
                                 }}
+                                onFieldCheck={(edge, isValid) =>
+                                    setFieldChecks((checks) => ({ ...checks, [edge]: isValid }))}
                             />
                         );
                     }}

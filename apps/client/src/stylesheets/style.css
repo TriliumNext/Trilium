@@ -445,12 +445,6 @@ input::placeholder,
     background-color: var(--modal-backdrop-color) !important;
 }
 
-body.mobile .modal .modal-dialog {
-    left: 50%;
-    transform: translateX(-50%);
-    width: 100%;
-}
-
 .component {
     contain: size;
 }

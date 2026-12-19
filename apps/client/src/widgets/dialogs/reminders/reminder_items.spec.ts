@@ -11,10 +11,13 @@ import {
     createNewDraft,
     deleteReminder,
     findItemAnswer,
+    getDraftEnd,
     getDraftFault,
+    getDraftStart,
     getWallClockNow,
     isDraftOff,
     LONGHAND_ID,
+    moveDraftStart,
     readOccurrenceFacts,
     readReminderItems,
     type ReminderFormDraft,
@@ -105,6 +108,56 @@ describe("the value of a shorthand", () => {
             .toEqual({ startDate: "2027-03-16", startTime: "09:00", endDate: "2027-03-16",
                 endTime: null });
     });
+});
+
+describe("the start and the end in the fields", () => {
+    it("shows the end on the day that reminders read it, and no end time for a whole day", () => {
+        const draft = createNewDraft(at("2027-03-16T08:10"));
+        const endOf = (changes: Partial<ReminderFormDraft>) =>
+            getDraftEnd({ ...draft, ...changes });
+        expect(getDraftStart(draft)).toBe("2027-03-16T09:00");
+        expect(getDraftStart({ ...draft, startTime: "" })).toBe("2027-03-16");
+        expect(endOf({})).toBe("");
+        expect(endOf({ endTime: "10:00" })).toBe("2027-03-16T10:00");
+        expect(endOf({ endDate: "2027-03-18" })).toBe("2027-03-18");
+        expect(endOf({ endDate: "2027-03-18", endTime: "08:00" })).toBe("2027-03-18T08:00");
+        // An end time before the start is on the next day.
+        expect(endOf({ endTime: "08:00" })).toBe("2027-03-17T08:00");
+        expect(endOf({ endDate: "2027-03-16", endTime: "08:00" })).toBe("2027-03-17T08:00");
+        expect(endOf({ startTime: "", endTime: "10:00" })).toBe("");
+        expect(endOf({ startTime: "", endDate: "2027-03-18", endTime: "10:00" }))
+            .toBe("2027-03-18");
+    });
+
+    it("moves the end as far as the start: by minutes for an end with a time, else by days",
+        () => {
+            const draft = {
+                ...createNewDraft(at("2027-03-16T08:10")), endDate: "2027-03-17", endTime: "10:00"
+            };
+            const move = (changes: Partial<ReminderFormDraft>, value: string) => pick(
+                moveDraftStart({ ...draft, ...changes }, value),
+                "startDate", "startTime", "endDate", "endTime");
+            expect(move({}, "2027-03-16T23:30")).toEqual({
+                startDate: "2027-03-16", startTime: "23:30", endDate: "2027-03-18", endTime: "00:30"
+            });
+            expect(move({ endTime: "" }, "2027-03-18T08:00")).toEqual({
+                startDate: "2027-03-18", startTime: "08:00", endDate: "2027-03-19", endTime: ""
+            });
+            // The end of a whole day has no time.
+            expect(move({}, "2027-03-20")).toEqual({
+                startDate: "2027-03-20", startTime: "", endDate: "2027-03-21", endTime: ""
+            });
+            expect(move({ startTime: "" }, "2027-03-16T09:00")).toEqual({
+                startDate: "2027-03-16", startTime: "09:00", endDate: "2027-03-17", endTime: ""
+            });
+            expect(move({ startTime: "", endDate: "" }, "2027-03-16T09:00")).toEqual({
+                startDate: "2027-03-16", startTime: "09:00", endDate: "", endTime: ""
+            });
+            // Without a start that reads, the end stays.
+            expect(move({ startDate: "2027-02-30" }, "2027-03-20T09:00")).toEqual({
+                startDate: "2027-03-20", startTime: "09:00", endDate: "2027-03-17", endTime: "10:00"
+            });
+        });
 });
 
 describe("getDraftFault", () => {

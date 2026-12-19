@@ -15,10 +15,6 @@ body.tree-popup-stacked .tree-popup-editor-dialog { z-index: 1100; }
     height: 80vh;
 }
 
-body.mobile.tablet .modal.tree-popup-editor-dialog .modal-dialog {
-    width: 90vw;
-}
-
 .modal.tree-popup-editor-dialog .modal-content {
     height: 80vh;
 

@@ -4212,7 +4212,8 @@
   "modal": {
     "close": "Close",
     "cancel": "Cancel",
-    "help_title": "Display more information about this screen"
+    "help_title": "Display more information about this screen",
+    "back": "Back"
   },
   "wizard": {
     "back": "Back",
@@ -6422,10 +6423,10 @@
     "add_another": "Add another reminder",
     "edit": "Edit",
     "delete": "Delete",
-    "ok": "OK",
+    "create": "Create",
+    "save": "Save",
     "description": "Reminder description (optional)",
     "notify": "Notify",
-    "notify_at_end": "Notify at the end",
     "more_options": "More options",
     "next": "Next: {{time}}",
     "expired": "Expired",
@@ -6436,14 +6437,12 @@
     "invalid_hint": "This reminder can't be read. Change its #reminder label in the attributes of the note, or delete it.",
     "notifications_off": "Both notifications are off.",
     "longhand_notice": "Changing the date and time will also move the calendar event to the new date.",
-    "no_end_hint": "Set an end date or an end time first.",
-    "no_start_time_hint": "Set a start time first.",
-    "invalid_date": "Enter a valid date.",
-    "invalid_time": "Enter a valid time.",
-    "end_before_start": "The end comes before the start.",
+    "no_end_hint": "Set an end first.",
     "unsupported_rule": "Reminders support only the rules that the fields of Repeats can set.",
     "too_long": "This reminder is too long. Shorten its description.",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "start": "Start",
+    "end": "End"
   },
   "time_input": {
     "open_picker": "Open time picker",
