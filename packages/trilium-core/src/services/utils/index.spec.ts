@@ -1036,6 +1036,42 @@ describe("#sanitizeSvg", () => {
         const result = utils.sanitizeSvg(maliciousSvg);
         expect(result).toBe('<svg><rect width="100"/></svg>');
     });
+
+    it("should remove self-closing, whitespace-closed, and nested script tags", () => {
+        expect(utils.sanitizeSvg('<svg><script href="evil.js"/></svg>')).toBe("<svg></svg>");
+        expect(utils.sanitizeSvg("<svg><script>alert(1)</script ></svg>")).toBe("<svg></svg>");
+        expect(utils.sanitizeSvg("<svg><scr<script></script>ipt>alert(1)</script></svg>"))
+            .toBe("<svg></svg>");
+        expect(utils.sanitizeSvg("<svg><script>alert(1)")).toBe("<svg>");
+    });
+
+    it("should remove slash-separated, quote-adjacent, and self-closing event handlers", () => {
+        expect(utils.sanitizeSvg("<svg/onload=alert(1)></svg>")).toBe("<svg></svg>");
+        expect(utils.sanitizeSvg('<svg><rect width="100"onclick="alert(1)"/></svg>'))
+            .toBe('<svg><rect width="100"/></svg>');
+        expect(utils.sanitizeSvg("<svg><rect onload=alert(1)/></svg>"))
+            .toBe("<svg><rect/></svg>");
+    });
+
+    it("should neutralize obfuscated javascript:, vbscript:, and HTML/SVG data: hrefs", () => {
+        expect(utils.sanitizeSvg('<svg><a href="  javascript:alert(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a href="&#106;avascript:alert(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a xlink:href="java&#x09;script:alert(1)">x</a></svg>'))
+            .toBe('<svg><a xlink:href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a href="data:text/html,<script>alert(1)</script>">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a href="data:image/svg+xml,<svg onload=alert(1)>">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a href="vbscript:msgbox(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg("<svg><a href=javascript:alert(1)>x</a></svg>"))
+            .toBe('<svg><a href="#">x</a></svg>');
+
+        const rasterDataUri = '<svg><image href="data:image/png;base64,iVBORw0KGgo="/></svg>';
+        expect(utils.sanitizeSvg(rasterDataUri)).toBe(rasterDataUri);
+    });
 });
 
 describe("#isDev", () => {

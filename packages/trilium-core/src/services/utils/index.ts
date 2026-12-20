@@ -225,15 +225,163 @@ export function getInlineContentHeaders(mime: string): Record<string, string> {
  * This prevents XSS via script injection in SVG content.
  */
 export function sanitizeSvg(svg: string): string {
-    return svg
-        // Remove script elements
-        .replace(/<script[\s\S]*?<\/script>/gi, '')
-        // Remove on* event handlers (onclick, onload, onerror, etc.)
-        .replace(/\s+on\w+\s*=\s*["'][^"']*["']/gi, '')
-        .replace(/\s+on\w+\s*=\s*[^\s>]+/gi, '')
-        // Remove javascript: URLs
-        .replace(/href\s*=\s*["']javascript:[^"']*["']/gi, 'href="#"')
-        .replace(/xlink:href\s*=\s*["']javascript:[^"']*["']/gi, 'xlink:href="#"');
+    let result = svg;
+    let previous: string;
+    do {
+        previous = result;
+        result = stripSvgScriptElements(result);
+        result = sanitizeSvgHrefAttributes(result);
+        result = stripSvgEventHandlers(result);
+    } while (result !== previous);
+    return result;
+}
+
+const SAFE_SVG_DATA_URI = /^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i;
+
+/** Removes `<script>` elements (paired, self-closing, or unclosed) in linear time. */
+function stripSvgScriptElements(svg: string): string {
+    const lower = svg.toLowerCase();
+    let out = "";
+    let cursor = 0;
+
+    while (cursor < svg.length) {
+        const start = lower.indexOf("<script", cursor);
+        if (start === -1) {
+            out += svg.slice(cursor);
+            break;
+        }
+
+        const afterTagName = lower[start + 7];
+        if (afterTagName !== undefined && !/[\s/>]/.test(afterTagName)) {
+            out += svg.slice(cursor, start + 7);
+            cursor = start + 7;
+            continue;
+        }
+
+        out += svg.slice(cursor, start);
+
+        const openEnd = svg.indexOf(">", start + 7);
+        if (openEnd === -1) {
+            break;
+        }
+
+        let beforeClose = openEnd - 1;
+        while (beforeClose > start + 6 && /\s/.test(svg[beforeClose])) {
+            beforeClose--;
+        }
+        if (svg[beforeClose] === "/") {
+            cursor = openEnd + 1;
+            continue;
+        }
+
+        let searchFrom = openEnd + 1;
+        let closeEnd = -1;
+        while (searchFrom < lower.length) {
+            const closeStart = lower.indexOf("</script", searchFrom);
+            if (closeStart === -1) {
+                break;
+            }
+            let endIdx = closeStart + 8;
+            while (endIdx < lower.length && /\s/.test(lower[endIdx])) {
+                endIdx++;
+            }
+            if (lower[endIdx] === ">") {
+                closeEnd = endIdx;
+                break;
+            }
+            searchFrom = closeStart + 8;
+        }
+
+        if (closeEnd === -1) {
+            break;
+        }
+        cursor = closeEnd + 1;
+    }
+
+    return out;
+}
+
+/** Neutralizes `javascript:`, `vbscript:`, and non-raster `data:` URLs in `href`/`xlink:href`. */
+function sanitizeSvgHrefAttributes(svg: string): string {
+    return svg.replace(
+        /((?:xlink:)?href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`/>]+))/gi,
+        (
+            match,
+            attrName: string,
+            dq: string | undefined,
+            sq: string | undefined,
+            uq: string | undefined,
+            offset: number,
+            source: string
+        ) => {
+            if (offset > 0 && !/[\s/"']/.test(source[offset - 1])) {
+                return match;
+            }
+            const rawValue = dq ?? sq ?? uq ?? "";
+            if (!isUnsafeSvgHref(rawValue)) {
+                return match;
+            }
+            return `${attrName.toLowerCase()}="#"`;
+        }
+    );
+}
+
+function isUnsafeSvgHref(rawValue: string): boolean {
+    const decoded = rawValue
+        .replace(/&#x([0-9a-f]+);?/gi, (_, hex: string) => {
+            const cp = parseInt(hex, 16);
+            return cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+        })
+        .replace(/&#(\d+);?/g, (_, dec: string) => {
+            const cp = parseInt(dec, 10);
+            return cp <= 0x10ffff ? String.fromCodePoint(cp) : "";
+        })
+        .replace(/&colon;/gi, ":")
+        .replace(/&tab;/gi, "\t")
+        .replace(/&newline;/gi, "\n");
+
+    const normalized = decoded.replace(/[\u0000-\u0020\u007f]+/g, "").toLowerCase();
+    if (normalized.startsWith("javascript:") || normalized.startsWith("vbscript:")) {
+        return true;
+    }
+    if (normalized.startsWith("data:") && !SAFE_SVG_DATA_URI.test(normalized)) {
+        return true;
+    }
+    return false;
+}
+
+/** Strips inline `on*` event handler attributes regardless of separator or quoting style. */
+function stripSvgEventHandlers(svg: string): string {
+    const pattern = /on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s"'`/>]+)/gi;
+    let out = "";
+    let cursor = 0;
+
+    for (const match of svg.matchAll(pattern)) {
+        const matchIndex = match.index;
+        if (matchIndex < cursor) {
+            continue;
+        }
+
+        const prevChar = matchIndex > 0 ? svg[matchIndex - 1] : "";
+        if (!prevChar || !/[\s/"']/.test(prevChar)) {
+            continue;
+        }
+
+        let cutStart = matchIndex;
+        if (/\s/.test(prevChar)) {
+            while (cutStart > cursor && /\s/.test(svg[cutStart - 1])) {
+                cutStart--;
+            }
+        } else if (prevChar === "/") {
+            cutStart--;
+        }
+
+        out += svg.slice(cursor, cutStart);
+        cursor = matchIndex + match[0].length;
+    }
+
+    out += svg.slice(cursor);
+    return out;
 }
 
 export function getContentDisposition(filename: string) {
