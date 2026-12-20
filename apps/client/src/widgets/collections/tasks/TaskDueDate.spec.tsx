@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// i18next is not initialised here, so t() echoes the key and the values it interpolates.
+vi.mock("../../../services/i18n", () => ({
+    t: (key: string, opts?: Record<string, string>) =>
+        [ key, ...Object.values(opts ?? {}) ].join("|")
+}));
+
+import Component from "../../../components/component";
+import type FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
+import options from "../../../services/options";
+import { buildNote } from "../../../test/easy-froca";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
+import TaskDueDate, { formatDueDate, isOverdue, setTaskDueDate } from "./TaskDueDate";
+
+describe("TaskDueDate", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+        vi.useRealTimers();
+    });
+
+    it("names the due day relative to today, then by weekday, then by date", () => {
+        options.set("formattingLocale", "en");
+        const today = "2026-12-21";
+
+        expect(formatDueDate("2026-12-21", undefined, today)).toBe("tasks_view.due-today");
+        expect(formatDueDate("2026-12-22", undefined, today)).toBe("tasks_view.due-tomorrow");
+        expect(formatDueDate("2026-12-20", undefined, today)).toBe("tasks_view.due-yesterday");
+        expect(formatDueDate("2026-12-23", undefined, today)).toBe("Wed");
+        expect(formatDueDate("2026-12-27", undefined, today)).toBe("Sun");
+        expect(formatDueDate("2026-12-28", undefined, today)).toBe("Dec 28");
+        expect(formatDueDate("2026-12-14", undefined, today)).toBe("Dec 14");
+        expect(formatDueDate("2027-01-04", undefined, today)).toBe("Jan 4, 2027");
+        expect(formatDueDate("2026-12-21", "14:00", today))
+            .toBe("tasks_view.due-with-time|tasks_view.due-today|2:00 PM");
+    });
+
+    it("counts a task as overdue once its time passes, or its whole day without a time", () => {
+        expect(isOverdue("2026-12-20", undefined, "2026-12-21T00:01")).toBe(true);
+        expect(isOverdue("2026-12-21", undefined, "2026-12-21T23:59")).toBe(false);
+        expect(isOverdue("2026-12-21", "09:00", "2026-12-21T09:01")).toBe(true);
+        expect(isOverdue("2026-12-21", "09:00", "2026-12-21T08:59")).toBe(false);
+    });
+
+    it("writes the due date and time, and removes what is not given", async () => {
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const task = buildNote({ id: "dueTask", title: "Task" });
+
+        await setTaskDueDate(task, "2026-12-28", "14:00");
+        await setTaskDueDate(task, "2026-12-29", undefined);
+        await setTaskDueDate(task, undefined, "14:00");
+
+        expect(setLabel.mock.calls).toEqual([
+            [ "dueTask", "dueDate", "2026-12-28" ],
+            [ "dueTask", "dueTime", "14:00" ],
+            [ "dueTask", "dueDate", "2026-12-29" ]
+        ]);
+        expect(removeLabel.mock.calls).toEqual([
+            [ task, "dueTime" ],
+            [ task, "dueDate" ],
+            [ task, "dueTime" ]
+        ]);
+    });
+
+    it("marks a past due date as overdue only while the task is open, and shows nothing without one", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const late = buildNote({ title: "Late", "#dueDate": "2026-12-20" });
+        const upcoming = buildNote({ title: "Upcoming", "#dueDate": "2026-12-21", "#dueTime": "10:00" });
+        const undated = buildNote({ title: "Undated" });
+
+        expect(renderChip(late, false).querySelector(".task-due-date")?.classList.contains("overdue")).toBe(true);
+        expect(renderChip(late, true).querySelector(".task-due-date")?.className).toBe("task-due-date done");
+        const chip = renderChip(upcoming, false).querySelector(".task-due-date");
+        expect(chip?.classList.contains("overdue")).toBe(false);
+        expect(chip?.textContent).toContain("tasks_view.due-with-time|tasks_view.due-today");
+        expect(renderChip(undated, false).querySelector(".task-due-date")).toBeNull();
+    });
+});
+
+function renderChip(task: FNote, isDone: boolean) {
+    return renderInto(
+        <ParentComponent.Provider value={new Component()}>
+            <TaskDueDate task={task} isDone={isDone} isReadOnly={false} />
+        </ParentComponent.Provider>
+    );
+}

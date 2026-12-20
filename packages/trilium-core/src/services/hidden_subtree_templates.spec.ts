@@ -180,6 +180,15 @@ describe("buildHiddenSubtreeTemplates", () => {
         }
     });
 
+    it("points the calendar start of every task at its due date and time", () => {
+        const tasks = childById(buildHiddenSubtreeTemplates(), "_template_tasks");
+
+        for (const [ name, value ] of [ [ "calendar:startDate", "dueDate" ], [ "calendar:startTime", "dueTime" ] ]) {
+            const attr = tasks.attributes?.find((a) => a.name === name);
+            expect(attr, name).toMatchObject({ type: "label", value, isInheritable: true });
+        }
+    });
+
     it("builds the board template with three seeded child notes carrying status labels", () => {
         const templates = buildHiddenSubtreeTemplates();
         const board = childById(templates, "_template_board");

@@ -66,7 +66,7 @@ describe("TasksView", () => {
             "#viewType": "tasks",
             children: [
                 { id: "taskOpen", title: "Open task" },
-                { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#priority": "high" }
+                { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#priority": "high" }
             ]
         });
         const container = renderView(collection);

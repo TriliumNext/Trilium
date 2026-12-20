@@ -20,8 +20,8 @@ import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import { getDateTextFormat } from "./date_text";
 import {
-    formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
-    formatTimeText, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
+    formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration, formatShortDate,
+    formatTimeText, formatWeekdayName, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
     getTimePlaceholder, isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
 } from "./formatters";
 
@@ -261,6 +261,19 @@ describe("formatters", () => {
             withTimeZone("Pacific/Apia", () => {
                 options.set("formattingLocale", "en");
                 expect(formatDayName("2011-12-30")).toBe("Friday, December 30, 2011");
+            });
+        });
+
+        it("formats the short weekday and the short date of a day, also in a zone that skips it", () => {
+            withTimeZone("Pacific/Apia", () => {
+                options.set("formattingLocale", "en");
+                expect(formatWeekdayName("2011-12-30")).toBe("Fri");
+                expect(formatShortDate("2011-12-30")).toBe("Dec 30");
+                expect(formatShortDate("2011-12-30", true)).toBe("Dec 30, 2011");
+
+                options.set("formattingLocale", "de");
+                expect(formatWeekdayName("2011-12-30")).toBe("Fr");
+                expect(formatShortDate("2011-12-30")).toBe("30. Dez.");
             });
         });
 

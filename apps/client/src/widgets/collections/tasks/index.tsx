@@ -20,10 +20,11 @@ import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes, NoteMenuButton } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
+import TaskDueDate from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate" ];
+const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "dueTime" ];
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
@@ -74,6 +75,7 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
+                <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <NoteMenuButton notePath={notePath} />
             </h5>
         </CardSection>

@@ -144,6 +144,26 @@ export function formatDayName(date: string) {
     }).format(Date.UTC(year, month - 1, day));
 }
 
+/** The short weekday of a day, `YYYY-MM-DD`, such as `Mon`. */
+export function formatWeekdayName(date: string) {
+    const [ year, month, day ] = date.split("-").map(Number);
+    return getDateTimeFormatter(getFormattingLocale(), "utc-weekday-short", {
+        weekday: "short", timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, day));
+}
+
+/**
+ * The short month and day of a day, `YYYY-MM-DD`, such as `Dec 28`, or with `withYear`
+ * `Dec 28, 2027`.
+ */
+export function formatShortDate(date: string, withYear = false) {
+    const [ year, month, day ] = date.split("-").map(Number);
+    const variant = withYear ? "utc-short-date-year" : "utc-short-date";
+    return getDateTimeFormatter(getFormattingLocale(), variant, {
+        month: "short", day: "numeric", year: withYear ? "numeric" : undefined, timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1, day));
+}
+
 /**
  * The placeholder of a date field, as `DD.MM.YYYY`, or with `hasTime` as `DD.MM.YYYY, HH:mm`:
  * the parts in the order and with the separators of the formatting locale, in the letters of

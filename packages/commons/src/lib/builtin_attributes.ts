@@ -302,6 +302,10 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "taskState", valueType: "text" },
     // When a task in a Tasks collection was completed, on the user's clock; absent while open.
     { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
+    // When a task in a Tasks collection is due; the Tasks template points `#calendar:startDate` and
+    // `#calendar:startTime` at them, so the calendar and reminders read them as the start.
+    { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
+    { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },

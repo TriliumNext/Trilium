@@ -859,6 +859,8 @@
     "markdown_symbol": "The character a task state is written as in a Markdown task list, e.g. <code>x</code> for a completed one.",
     "task_state": "The state of a task in a Tasks collection: <code>done</code> once it is checked. An open task has none.",
     "task_completed_date": "When a task in a Tasks collection was checked, e.g. <code>2026-12-21T09:30</code>. Removed when the task is unchecked.",
+    "due_date": "When a task in a Tasks collection is due, e.g. <code>2026-12-28</code>. A Tasks collection shows it on the task, and its calendar view places the task on that day.",
+    "due_time": "The time of day a task in a Tasks collection is due, e.g. <code>14:00</code>, alongside <code>#dueDate</code>.",
     "is_completed": "Marks a task state as meaning the task is finished.",
     "is_hidden": "Keeps a task state out of the pickers, without deleting it or the notes already in it.",
     "max_nesting_depth": "How many levels of children a table shows. Notes cannot be reordered while it is set.",
@@ -4122,7 +4124,12 @@
   "tasks_view": {
     "no-tasks": "This collection has no tasks.",
     "new-task-placeholder": "Add a task",
-    "add-task": "Add task"
+    "add-task": "Add task",
+    "due-today": "Today",
+    "due-tomorrow": "Tomorrow",
+    "due-yesterday": "Yesterday",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "Due {{date}}"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

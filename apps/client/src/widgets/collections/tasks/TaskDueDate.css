@@ -1,0 +1,19 @@
+.task-due-date {
+    --color: var(--muted-text-color);
+
+    display: flex;
+    flex-shrink: 0;
+    margin-inline-start: 8px;
+
+    &.overdue {
+        --color: var(--admonition-caution-accent-color, var(--bs-danger));
+    }
+
+    &.done {
+        opacity: 0.6;
+    }
+
+    .task-due-date-badge .tn-icon {
+        margin-inline-end: 4px;
+    }
+}
