@@ -434,6 +434,60 @@ interface ShareThemeOptions {
     stubDir?: string;
 }
 
+/** The source of the script of each kind of plugin frame, by the module that provides it as text. */
+const PLUGIN_FRAME_ENTRIES: Record<string, string> = {
+    "virtual:plugin-frame": join(import.meta.dirname, "src/plugins/frame/plugin_frame.tsx"),
+    "virtual:plugin-highlight-frame": join(import.meta.dirname, "src/plugins/frame/plugin_highlight_frame.ts"),
+    "virtual:plugin-print-frame": join(import.meta.dirname, "src/plugins/frame/plugin_print_frame.ts")
+};
+
+/**
+ * Provides the script that runs in each kind of sandboxed frame of a plugin, as text:
+ * `virtual:plugin-frame` for the frame that displays a note, `virtual:plugin-highlight-frame`
+ * for the one that runs a `highlight` script and `virtual:plugin-print-frame` for a `print` script. A frame has no origin to load modules from, so each
+ * script is built into one file with all that it imports, and the app writes it into the document
+ * of the frame. They are built apart, so a frame holds only what its kind uses.
+ */
+export function pluginFrame(): Plugin {
+    let config: ResolvedConfig | undefined;
+
+    return {
+        name: "plugin-frame",
+        configResolved(resolvedConfig) {
+            config = resolvedConfig;
+        },
+        resolveId(id) {
+            return Object.hasOwn(PLUGIN_FRAME_ENTRIES, id) ? `\0${id}` : undefined;
+        },
+        async load(id) {
+            const module = id.startsWith("\0") ? id.slice(1) : "";
+            const entry = Object.hasOwn(PLUGIN_FRAME_ENTRIES, module) ? PLUGIN_FRAME_ENTRIES[module] : undefined;
+            if (!entry) return undefined;
+
+            this.addWatchFile(entry);
+            const result = await build({
+                configFile: false,
+                root: import.meta.dirname,
+                logLevel: "warn",
+                oxc: { jsx: { runtime: "automatic", importSource: "preact" } },
+                build: {
+                    write: false,
+                    copyPublicDir: false,
+                    minify: config?.command === "build" ? config.build.minify : false,
+                    rollupOptions: { input: entry, output: { format: "iife" } }
+                }
+            });
+            const chunks = (Array.isArray(result) ? result : [ result ])
+                .flatMap((output) => ("output" in output ? output.output : []))
+                .filter((output) => output.type === "chunk");
+            if (chunks.length !== 1) {
+                throw new Error(`'${entry}' built to ${chunks.length} scripts instead of one.`);
+            }
+            return `export default ${JSON.stringify(chunks[0].code)};`;
+        }
+    };
+}
+
 /**
  * Builds the share theme as part of the app: `scripts.js` and its chunks next to the app's, so
  * both load one copy of what they share, and `scripts.css` and `tree.js` in builds of their own.

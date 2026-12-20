@@ -92,7 +92,7 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "ATTACHMENT_IS_PROTECTED", `Attachment '${req.params.attachmentId}' is protected and cannot be modified through ETAPI.`);
         }
 
-        attachment.setContent(req.body);
+        attachment.setContent(eu.getContentBody(req));
 
         return res.sendStatus(204);
     });

@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
 import type { EntityChange } from "../../server_types";
+import content_renderer from "../../services/content_renderer";
 import froca from "../../services/froca";
 import LoadResults from "../../services/load_results";
 import { buildNote, buildNotes } from "../../test/easy-froca";
@@ -50,7 +51,7 @@ async function flushMicrotasks() {
 
 /** Renders `useNoteIds` and exposes its current value through the module-level `currentNoteIds`. */
 function Harness({ note, viewType = "dashboard" }: { note: FNote; viewType?: ViewTypeOptions }) {
-    currentNoteIds = useNoteIds(note, viewType, "ntx-1");
+    currentNoteIds = useNoteIds(note, viewType, "ntx-1").noteIds;
     return null;
 }
 
@@ -788,4 +789,75 @@ describe("CustomNoteList visibility latch", () => {
         await renderList(false);
         expect(mountPoint.querySelector(".note-list-widget-content")).toBeNull();
     });
+});
+
+describe("CustomNoteList printing", () => {
+    it("reports a printed list ready only with the notes its archive search returns (#13203)", async () => {
+        const note = buildNote({ title: "Collection", type: "book" });
+        const child = buildNote({ title: "Child", type: "text" });
+        const noteIdsLoad = deferred<string[]>();
+        note.getChildNoteIdsWithArchiveFiltering = vi.fn(() => noteIdsLoad);
+        note.getAttachmentsByRole = vi.fn(async () => []);
+        const getRenderedContent = vi.spyOn(content_renderer, "getRenderedContent").mockImplementation(async () => {
+            const contentEl = document.createElement("div");
+            contentEl.textContent = "Child content";
+            return { $renderedContent: $(contentEl), type: "text" };
+        });
+
+        // Loaded ahead, so that the lazy view mounts as soon as the list allows it.
+        await import("./legacy/ListPrintView");
+
+        const mountPoint = document.createElement("div");
+        document.body.appendChild(mountPoint);
+        const sectionsAtReady: number[] = [];
+        const onReady = vi.fn(() => {
+            sectionsAtReady.push(mountPoint.querySelectorAll("section.note").length);
+        });
+
+        try {
+            await act(async () => {
+                render(
+                    <ParentComponent.Provider value={new Component()}>
+                        <CustomNoteList
+                            note={note}
+                            viewType="list"
+                            isEnabled={true}
+                            notePath={`root/${note.noteId}`}
+                            ntxId="print"
+                            highlightedTokens={null}
+                            media="print"
+                            onReady={onReady}
+                        />
+                    </ParentComponent.Provider>,
+                    mountPoint
+                );
+            });
+            // The view config restores, and a view mounted now has time to come out of `Suspense`
+            // and render, while the archive search is still under way.
+            await vi.waitFor(() => expect(note.getAttachmentsByRole).toHaveBeenCalled());
+            await settle();
+            expect(onReady).not.toHaveBeenCalled();
+
+            noteIdsLoad.resolve([ child.noteId ]);
+            await settle();
+            expect(onReady).toHaveBeenCalledOnce();
+            expect(sectionsAtReady[0]).toBe(1);
+            expect(mountPoint.querySelector(`#note-${child.noteId}`)?.textContent).toContain("Child content");
+        } finally {
+            getRenderedContent.mockRestore();
+            await act(async () => {
+                render(null, mountPoint);
+            });
+            mountPoint.remove();
+        }
+    });
+
+    /** Runs a few rounds of timers and renders, enough for a lazy view to mount and report. */
+    async function settle() {
+        for (let i = 0; i < 4; i++) {
+            await act(async () => {
+                await new Promise((resolve) => setTimeout(resolve, 25));
+            });
+        }
+    }
 });

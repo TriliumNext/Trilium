@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    compareVersions, latestRelease, parseVersion, registerReleaseNote, setPackageVersion,
+    compareVersions, dropPreReleaseNotes, latestRelease, parseVersion, registerReleaseNote, setPackageVersion,
     suggestVersion, type Version
 } from "./release.mjs";
 
@@ -105,5 +105,42 @@ describe("registerReleaseNote", () => {
 
     it("leaves a registered note alone", () => {
         expect(registerReleaseNote(meta, "v0.106.1", "newNote")).toBe(meta);
+    });
+});
+
+describe("dropPreReleaseNotes", () => {
+    const meta = JSON.stringify({
+        formatVersion: 2,
+        files: [ {
+            noteId: "folder",
+            children: [
+                { noteId: "f", title: "v0.107.0", notePosition: 10, dataFileName: "v0.107.0.md",
+                    attachments: [] },
+                { noteId: "r2", title: "v0.107.0-rc.2", notePosition: 20,
+                    dataFileName: "v0.107.0-rc.2.md",
+                    attachments: [ { attachmentId: "i", dataFileName: "v0.107.0-rc.2_image.png" } ] },
+                { noteId: "r1", title: "v0.107.0-rc.1", notePosition: 30,
+                    dataFileName: "v0.107.0-rc.1.md", attachments: [] },
+                { noteId: "o", title: "v0.106.1-rc.1", notePosition: 40,
+                    dataFileName: "v0.106.1-rc.1.md", attachments: [] },
+                { noteId: "t", title: "Release Template", notePosition: 50,
+                    dataFileName: "Release Template.md", attachments: [] }
+            ]
+        } ]
+    }, null, 4);
+
+    it("removes the pre-releases of a final release with their files and closes the gaps", () => {
+        const { source, files } = dropPreReleaseNotes(meta, "v0.107.0");
+        expect(JSON.parse(source).files[0].children.map(
+            (child: { title: string; notePosition: number }) => [ child.title, child.notePosition ]))
+            .toEqual([ [ "v0.107.0", 10 ], [ "v0.106.1-rc.1", 20 ], [ "Release Template", 30 ] ]);
+        expect(files).toEqual([
+            "v0.107.0-rc.2.md", "v0.107.0-rc.2_image.png", "v0.107.0-rc.1.md"
+        ]);
+    });
+
+    it("keeps the notes of a pre-release", () => {
+        expect(dropPreReleaseNotes(meta, "v0.107.0-rc.3")).toEqual({ source: meta, files: [] });
+        expect(dropPreReleaseNotes(meta, "v0.108.0")).toEqual({ source: meta, files: [] });
     });
 });

@@ -8,7 +8,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../services/i18n", async () => {
     const { LOCALES } = await import("@triliumnext/commons");
     return {
-        t: (key: string, opts?: { count?: number }) => `${key}|${opts?.count}`,
+        t: (key: string, opts?: { count?: number }) =>
+            (opts?.count === undefined ? key : `${key}|${opts.count}`),
         getLocaleById: (id: string | null | undefined) => LOCALES.find((l) => l.id === id) ?? null
     };
 });
@@ -16,7 +17,13 @@ vi.mock("../services/i18n", async () => {
 import { LOCALES } from "@triliumnext/commons/src/lib/i18n.js";
 
 import options from "../services/options";
-import { formatDateNumeric, formatDateTime, formatDuration, getMeasurementSystem, isContentRightToLeft, resolveContentLanguage } from "./formatters";
+import { withTimeZone } from "../test/time_zone";
+import { getDateTextFormat } from "./date_text";
+import {
+    formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
+    formatTimeText, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
+    getTimePlaceholder, isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
+} from "./formatters";
 
 describe("formatters", () => {
     it("tolerates incorrect locale", () => {
@@ -182,6 +189,108 @@ describe("formatters", () => {
         });
     });
 
+    describe("date fields", () => {
+        it("reads the order and the time separator of the formatting locale", () => {
+            const cases: [ string, string, boolean, string ][] = [
+                [ "en", "month day year", false, ":" ],
+                [ "de", "day month year", false, ":" ],
+                [ "cs", "day month year", false, ":" ],
+                [ "ko", "year month day", false, ":" ],
+                [ "fa", "year month day", false, ":" ],
+                [ "da", "day month year", false, "." ],
+                [ "vi", "day month year", true, ":" ],
+                [ "tw", "year month day", false, ":" ]
+            ];
+            for (const [ locale, order, isTimeFirst, timeSeparator ] of cases) {
+                options.set("formattingLocale", locale);
+                const format = getDateTextFormat();
+                expect({
+                    order: format.order.join(" "),
+                    isTimeFirst: format.isTimeFirst,
+                    timeSeparator: format.timeSeparator
+                }, locale).toEqual({ order, isTimeFirst, timeSeparator });
+            }
+        });
+
+        it("formats on the Gregorian calendar, also when the locale falls back", () => {
+            options.set("formattingLocale", "th-TH");
+            expect(formatDateText("2026-12-17")).toBe("17/12/2026");
+
+            const constructor = vi.spyOn(Intl, "DateTimeFormat");
+            try {
+                options.set("formattingLocale", "en_rtl");
+                formatDateText("2026-12-17", "14:30");
+                expect(constructor).toHaveBeenCalledWith(
+                    undefined, expect.objectContaining({ calendar: "gregory", timeZone: "UTC" }));
+            } finally {
+                constructor.mockRestore();
+            }
+        });
+
+        it("builds the placeholder from the parts of the formatting locale", () => {
+            const cases: [ string, string, string ][] = [
+                [ "en", "MM/DD/YYYY", "MM/DD/YYYY, HH:mm AM/PM" ],
+                [ "de", "DD.MM.YYYY", "DD.MM.YYYY, HH:mm" ],
+                [ "ko", "YYYY. MM. DD.", "YYYY. MM. DD. AM/PM HH:mm" ],
+                [ "vi", "DD/MM/YYYY", "HH:mm DD/MM/YYYY" ]
+            ];
+            for (const [ locale, date, dateTime ] of cases) {
+                options.set("formattingLocale", locale);
+                expect(toLetters(getDatePlaceholder()), locale).toBe(date);
+                expect(toLetters(getDatePlaceholder(true)), locale).toBe(dateTime);
+            }
+        });
+
+        it("writes a time alone as the date writes it, with the placeholder of that time", () => {
+            const cases: [ string, string, string ][] = [
+                [ "en", "2:05 AM", "HH:mm AM/PM" ],
+                [ "de", "02:05", "HH:mm" ],
+                [ "da", "02.05", "HH.mm" ],
+                [ "ko", "오전 2:05", "AM/PM HH:mm" ]
+            ];
+            for (const [ locale, text, placeholder ] of cases) {
+                options.set("formattingLocale", locale);
+                const time = formatTimeText("02:05");
+                expect(time.replace(/\s/g, " "), locale).toBe(text);
+                expect(formatDateText("2026-12-17", "02:05"), locale).toContain(time);
+                expect(toLetters(getTimePlaceholder()), locale).toBe(placeholder);
+            }
+        });
+
+        it("formats the full name of a day, also of a day that a zone skips", () => {
+            withTimeZone("Pacific/Apia", () => {
+                options.set("formattingLocale", "en");
+                expect(formatDayName("2011-12-30")).toBe("Friday, December 30, 2011");
+            });
+        });
+
+        it("formats a time that a clock change skips as it is, unlike a local date", () => {
+            options.set("formattingLocale", "de");
+            withTimeZone("Europe/Bucharest", () => {
+                expect(formatDateText("2026-03-29", "03:30")).toBe("29.03.2026, 03:30");
+                expect(new Date(2026, 2, 29, 3, 30).getHours()).toBe(4);
+            });
+            withTimeZone("Pacific/Apia", () => {
+                expect(formatDateText("2011-12-30")).toBe("30.12.2011");
+            });
+        });
+    });
+
+    it("reads the clock and the names of AM and PM from the formatting locale", () => {
+        options.set("formattingLocale", "en-US");
+        expect(isTwelveHourClock()).toBe(true);
+        expect(getDayPeriodNames()).toEqual([ "AM", "PM" ]);
+
+        // A 24-hour locale still names the halves of the day, for a 12-hour clock asked for.
+        options.set("formattingLocale", "de");
+        expect(isTwelveHourClock()).toBe(false);
+        expect(getDayPeriodNames()).toEqual([ "AM", "PM" ]);
+
+        options.set("formattingLocale", "ko");
+        expect(isTwelveHourClock()).toBe(true);
+        expect(getDayPeriodNames()).toEqual([ "오전", "오후" ]);
+    });
+
     describe("getMeasurementSystem", () => {
         it("picks miles only for the regions that state road distances in them", () => {
             // Trilium lists plain "en" as "English (United States)", so maximizing it yields US;
@@ -334,4 +443,14 @@ describe("isContentRightToLeft", () => {
 function toLatinDigits(text: string) {
     return text.replace(/[\u0660-\u0669\u06F0-\u06F9]/g,
         (digit) => String((digit.codePointAt(0) ?? 0) & 0xf));
+}
+
+/** The English letters of a placeholder that the mocked `t()` returned as keys. */
+function toLetters(placeholder: string) {
+    const letters: Record<string, string> = {
+        day: "DD", month: "MM", year: "YYYY", hour: "HH", minute: "mm", day_period: "AM/PM"
+    };
+    return placeholder
+        .replace(/date_input\.format_(\w+)/g, (_, part: string) => letters[part])
+        .replace(/\s/g, " ");
 }

@@ -2,6 +2,7 @@ import { HIGHLIGHT_BACKGROUND, HIGHLIGHT_STYLE, trimIndentation } from "@trilium
 import { describe, expect,it } from "vitest";
 
 import markdownExportService, { DEFAULT_ADMONITION_TYPE } from "./markdown.js";
+import markdownImportService from "../import/markdown.js";
 
 describe("Markdown export", () => {
 
@@ -60,6 +61,25 @@ describe("Markdown export", () => {
         // a run of backticks that doesn't start a line can't close the fence
         expect(markdownExportService.toMarkdown(`<pre><code>a \`\`\` b</code></pre>`))
             .toBe("```\na ``` b\n```");
+    });
+
+    it("escapes entity references and list markers with a parenthesis in text", () => {
+        expect(markdownExportService.toMarkdown("<p>&amp;copy; &amp;#169; &amp;#xA9; but A &amp; B</p>"))
+            .toBe("\\&copy; \\&#169; \\&#xA9; but A & B");
+        expect(markdownExportService.toMarkdown("<p>1) first</p><p>a<br>2) second</p><p>Call me at 3) maybe</p>"))
+            .toBe("1\\) first\n\na  \n2\\) second\n\nCall me at 3) maybe");
+    });
+
+    it("escapes dollar signs that would be imported back as a formula", () => {
+        expect(markdownExportService.toMarkdown("<p>Write $x$ for math, $$y$$ for a block</p>"))
+            .toBe("Write \\$x$ for math, \\$$y$$ for a block");
+        // prices and lone dollars are not formulas, so they stay as they are
+        expect(markdownExportService.toMarkdown("<p>$15 and $6, $ 5, 5$</p>"))
+            .toBe("$15 and $6, $ 5, 5$");
+        for (const text of [ "Write $x$ for math", "$$y$$", "a $b$ c $d$", "costs $5 or $x$" ]) {
+            const html = markdownImportService.renderToHtml(markdownExportService.toMarkdown(`<p>${text}</p>`), "title");
+            expect(html).toBe(`<p>${text}</p>`);
+        }
     });
 
     it("names an unknown language after the last part of its tag", () => {
@@ -416,6 +436,13 @@ describe("Markdown export", () => {
     it("keeps the link title, escaping quotes inside it", () => {
         const html = /*html*/`<p><a href="https://www.google.com" title='a "quoted" title'>Google</a></p>`;
         expect(markdownExportService.toMarkdown(html)).toBe(String.raw`[Google](https://www.google.com "a \"quoted\" title")`);
+    });
+
+    it("encodes spaces in link destinations", () => {
+        const html = /*html*/`<p><a href="file:///C:/My Documents/report (final).pdf">Report</a></p>`;
+        expect(markdownExportService.toMarkdown(html)).toBe(String.raw`[Report](file:///C:/My%20Documents/report%20\(final\).pdf)`);
+        const backslash = /*html*/`<p><a href="file:///C:\\Shared\\">Shared</a></p>`;
+        expect(markdownExportService.toMarkdown(backslash)).toBe(String.raw`[Shared](file:///C:\\Shared\\)`);
     });
 
     it("exports reference links verbatim", () => {

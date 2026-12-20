@@ -1,0 +1,20 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "moduleResolution": "bundler",
+    "module": "esnext",
+    "types": [
+      "node",
+      "vite/client"
+    ],
+    "jsx": "react-jsx",
+    "jsxImportSource": "@triliumnext/plugin-sdk/ui"
+  },
+  "include": [
+    "src",
+    "examples/*/src",
+    "../../apps/server/src/express.d.ts"
+  ]
+}

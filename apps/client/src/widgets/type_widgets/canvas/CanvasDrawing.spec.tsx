@@ -43,7 +43,10 @@ vi.mock("../../react/hooks/dom", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../react/hooks/dom")>()),
     useElementSize: () => measured.size
 }));
-vi.mock("./Canvas", () => ({ CanvasEditor: MockCanvasEditor }));
+vi.mock("./Canvas", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("./Canvas")>()),
+    CanvasEditor: MockCanvasEditor
+}));
 vi.mock("./persistence", () => ({
     useCanvasDrawingPersistence: (...args: unknown[]) => {
         persistenceArgs(...args);

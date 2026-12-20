@@ -2,6 +2,10 @@
  * Shared helpers for LLM tools — content conversion, metadata building, and previews.
  */
 
+import {
+    isReminderServiceLabel, NOTIFICATION_CHANNEL_LABEL, NOTIFICATION_CHANNEL_WIDGET_RELATION
+} from "@triliumnext/commons";
+
 import type BAttachment from "../../../becca/entities/battachment.js";
 import type BAttribute from "../../../becca/entities/battribute.js";
 import becca from "../../../becca/becca.js";
@@ -9,7 +13,9 @@ import type BNote from "../../../becca/entities/bnote.js";
 import blobService from "../../../services/blob.js";
 import markdownExport from "../../../services/export/markdown.js";
 import markdownImport from "../../../services/import/markdown.js";
+import { saveLinks } from "../../../services/notes.js";
 import { unwrapStringOrBuffer } from "../../../services/utils/binary.js";
+import { getStructuredNoteAdapter, structuredNoteContentSummary } from "./structured_note_adapter.js";
 
 const CONTENT_PREVIEW_MAX_LENGTH = 500;
 const ATTACHMENT_PREVIEW_MAX_LENGTH = 200;
@@ -35,9 +41,32 @@ export const PROTECTED_SYSTEM_NOTES = new Set(["root", "_hidden", "_share", "_lb
 /** Label that hides a note from the LLM tools, and its subtree too when the label is inheritable. */
 export const EXCLUDE_FROM_LLM_LABEL = "excludeFromLlm";
 
-/** Whether the LLM must not see a note: it owns or inherits a truthy {@link EXCLUDE_FROM_LLM_LABEL}. */
+/**
+ * Whether the LLM must not see a note: it owns or inherits a truthy {@link EXCLUDE_FROM_LLM_LABEL},
+ * or it belongs to a notification channel (see {@link isChannelPart}).
+ */
 export function isExcludedFromLlm(note: BNote) {
-    return note.isLabelTruthy(EXCLUDE_FROM_LLM_LABEL);
+    return note.isLabelTruthy(EXCLUDE_FROM_LLM_LABEL) || isChannelPart(note);
+}
+
+/**
+ * Whether a note belongs to a notification channel: it owns `#notificationChannel`, it is the
+ * note of a channel's own `~configWidget`, or it lies below either.
+ */
+function isChannelPart(note: BNote) {
+    const roots = new Set<string>();
+    for (const label of becca.findAttributes("label", NOTIFICATION_CHANNEL_LABEL)) {
+        roots.add(label.noteId);
+    }
+    if (roots.size === 0) {
+        return false;
+    }
+    for (const relation of becca.findAttributes("relation", NOTIFICATION_CHANNEL_WIDGET_RELATION)) {
+        if (roots.has(relation.noteId)) {
+            roots.add(relation.value);
+        }
+    }
+    return roots.has(note.noteId) || note.getAncestors().some(({ noteId }) => roots.has(noteId));
 }
 
 /** Returns the note, or `null` when it is missing or excluded, so the LLM cannot tell the two apart. */
@@ -56,8 +85,14 @@ export function getLlmParentNotes(note: BNote) {
     return note.getParentNotes().filter((parent) => !isExcludedFromLlm(parent));
 }
 
-/** Whether the LLM can see an attribute: its owner and, for a relation, its target are not excluded. */
+/**
+ * Whether the LLM can see an attribute: its owner and, for a relation, its target are not excluded,
+ * and it is no label of the reminder service, which Trilium keeps for itself.
+ */
 export function isAttributeVisibleToLlm(attribute: BAttribute) {
+    if (isReminderServiceLabel(attribute.name)) {
+        return false;
+    }
     const owner = becca.getNote(attribute.noteId);
     if (!owner || isExcludedFromLlm(owner)) {
         return false;
@@ -91,6 +126,8 @@ export function flag(value: boolean | undefined): true | undefined {
  * Text notes are converted from HTML to Markdown to reduce token usage.
  */
 export function getNoteContentForLlm(note: BNote) {
+    const adapter = getStructuredNoteAdapter(note.type);
+    if (adapter) return structuredNoteContentSummary(adapter);
     if (note.type === "doc") {
         // Doc notes hold no content of their own: the client renders an explanatory page picked
         // by their `docName` label, out of its own translation catalog.
@@ -122,6 +159,23 @@ export function setNoteContentFromLlm(note: BNote, content: string) {
         note.setContent(markdownImport.renderToHtml(content, note.title));
     } else {
         note.setContent(content);
+    }
+}
+
+/** Save a revision unless the note has an owned or inherited #disableVersioning label. */
+export function saveLlmRevision(note: BNote) {
+    if (note.isLabelTruthy("disableVersioning")) {
+        return;
+    }
+    note.saveRevision({ source: "llm" });
+}
+
+/** Records the `internalLink` relations of what a tool wrote, as `updateNoteData()` does for the editor. */
+export function scanWrittenContent(note: BNote) {
+    const content = note.getContent();
+    const { forceFrontendReload, content: newContent } = saveLinks(note, content);
+    if (newContent !== content) {
+        note.setContent(newContent, { forceFrontendReload });
     }
 }
 
@@ -201,6 +255,9 @@ export function getContentPreview(note: BNote): string | null {
     if (!note.isContentAvailable()) {
         return null;
     }
+
+    const adapter = getStructuredNoteAdapter(note.type);
+    if (adapter) return structuredNoteContentSummary(adapter);
 
     // Check content size before loading to avoid expensive conversion for large notes
     const blob = note.blobId ? becca.getBlob({ blobId: note.blobId }) : null;

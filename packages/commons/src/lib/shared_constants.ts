@@ -75,3 +75,10 @@ export const TRILIUM_SRC_ATTRIBUTE = "data-trilium-src";
 // is hard-coded (hashedBlobId needs the platform crypto provider, unavailable at module load in this
 // browser-pure package) and guarded by a unit test asserting it equals hashedBlobId("").
 export const EMPTY_BLOB_ID = "z4PhNX7vuL3xVChQ1m2A";
+
+/**
+ * Starts the name of every option of a plugin (see `plugin_options.ts`). The options of Trilium
+ * are named with letters, digits and `_` only, so no name with a `:` can be one of them. Kept
+ * here, which the client loads at startup, for the code that sorts option changes as they arrive.
+ */
+export const PLUGIN_OPTION_PREFIX = "plugin:";

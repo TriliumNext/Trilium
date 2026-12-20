@@ -5,7 +5,6 @@
 import {
     MULTICOLUMN_COLUMN_CLASS, MULTICOLUMN_LAYOUT_CLASS
 } from "@triliumnext/commons/src/lib/block_reference.js";
-import { KATEX_MACROS } from "@triliumnext/commons/src/lib/katex_macros.js";
 import { trimIndentation } from "@triliumnext/commons/src/lib/test-utils.js";
 import DOMPurify from "dompurify";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,16 +43,16 @@ vi.mock("./i18n.js", async (importOriginal) => {
     };
 });
 
-// Spy on the KaTeX auto-render entry point so we can assert that
+// Spy on the KaTeX entry point so we can assert that
 // `postProcessRichContent` only invokes it when a `span.math-tex` is present.
 // The original module is kept intact (default export, CSS side-effects) so the
 // rest of the render pipeline behaves normally.
-const renderMathInElementSpy = vi.hoisted(() => vi.fn());
+const renderFormulasSpy = vi.hoisted(() => vi.fn());
 vi.mock("./math.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("./math.js")>();
     return {
         ...original,
-        renderMathInElement: renderMathInElementSpy
+        renderFormulas: renderFormulasSpy
     };
 });
 
@@ -99,9 +98,11 @@ vi.mock("@triliumnext/commons/src/lib/scroll_fade.js", async (importOriginal) =>
 import renderText, {
     applyInlineMermaid,
     emptyUnknownEmbeds,
+    loadReferenceLink,
     postProcessRichContent,
     renderChildrenList,
     renderTextContent,
+    replaceWithEmbedBox,
     rewriteMermaidDiagramsInContainer
 } from "./content_renderer_text";
 
@@ -381,7 +382,7 @@ describe("Text content renderer", () => {
     });
 
     it("invokes KaTeX inline rendering when math-tex spans are present", async () => {
-        renderMathInElementSpy.mockClear();
+        renderFormulasSpy.mockClear();
         const contentEl = document.createElement("div");
         const note = buildNote({
             title: "Math note",
@@ -390,15 +391,13 @@ describe("Text content renderer", () => {
         await expect(renderText(note, $(contentEl))).resolves.toBeUndefined();
         // The math span is preserved through the rendering pass.
         expect(contentEl.querySelector("span.math-tex")).not.toBeNull();
-        // The conditional KaTeX auto-render branch ran: it was invoked exactly once
-        // with the rendered content element ($renderedContent[0]), the trust flag, and the
-        // shared MathLive→KaTeX macros (spread into a fresh object KaTeX may mutate).
-        expect(renderMathInElementSpy).toHaveBeenCalledTimes(1);
-        expect(renderMathInElementSpy).toHaveBeenCalledWith(contentEl, { trust: true, throwOnError: false, macros: { ...KATEX_MACROS } });
+        // The conditional KaTeX branch ran once, over the rendered content element.
+        expect(renderFormulasSpy).toHaveBeenCalledTimes(1);
+        expect(renderFormulasSpy).toHaveBeenCalledWith(contentEl);
     });
 
     it("does not invoke KaTeX inline rendering when no math-tex spans are present", async () => {
-        renderMathInElementSpy.mockClear();
+        renderFormulasSpy.mockClear();
         const contentEl = document.createElement("div");
         const note = buildNote({
             title: "Plain note",
@@ -407,7 +406,7 @@ describe("Text content renderer", () => {
         await expect(renderText(note, $(contentEl))).resolves.toBeUndefined();
         // The math branch is gated on the presence of a span.math-tex; with none
         // present the auto-render entry point must be left untouched.
-        expect(renderMathInElementSpy).not.toHaveBeenCalled();
+        expect(renderFormulasSpy).not.toHaveBeenCalled();
     });
 
     it("rewrites reference-link titles using the note title", async () => {
@@ -771,6 +770,17 @@ describe("Code blocks as static code previews", () => {
         expect(renderCodeNotePreview).not.toHaveBeenCalled();
     });
 
+    it("leaves a code block as it is when the preview has no content", async () => {
+        renderCodeNotePreview.mockResolvedValueOnce(document.createElement("pre"));
+        const note = buildNote({ title: "Empty preview", content: codeBlock });
+        const contentEl = document.createElement("div");
+
+        await renderText(note, $(contentEl));
+
+        expect(contentEl.querySelector("pre.code-block-preview")).toBeNull();
+        expect(contentEl.querySelector("pre > code")?.textContent).toBe("a {}");
+    });
+
     it("leaves the code blocks to the embed boxes of a box", async () => {
         const mountBox = vi.spyOn(content_renderer, "mountInteractiveWidget")
             .mockImplementation(async () => {});
@@ -1087,6 +1097,41 @@ describe("applyInlineMermaid", () => {
         expect(visible.getAttribute("data-processed")).toBe("true");
     });
 
+    it("renders in the theme given to it, else in the --mermaid-theme of the container", async () => {
+        await applyInlineMermaid(makeContainer([ "graph GIVEN" ]), "dark");
+        expect(mermaidInitialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "dark" }));
+
+        const container = makeContainer([ "graph INHERITED" ]);
+        container.style.setProperty("--mermaid-theme", "forest");
+        document.body.append(container);
+        await applyInlineMermaid(container);
+        container.remove();
+        expect(mermaidInitialize)
+            .toHaveBeenLastCalledWith(expect.objectContaining({ theme: "forest" }));
+    });
+
+    it("draws the diagrams of text, and of the notes it embeds, in the theme of the options", async () => {
+        buildNote({
+            id: "embeddedDiagram",
+            title: "Embedded",
+            content: `<pre><code class="language-mermaid">graph EMBEDDED</code></pre>`
+        });
+        const note = buildNote({
+            title: "Host",
+            content: `<pre><code class="language-mermaid">graph HOST</code></pre>`
+                + `<section class="include-note" data-note-id="embeddedDiagram"></section>`
+        });
+        mermaidInitialize.mockClear();
+
+        await content_renderer.getRenderedContent(note, { mermaidTheme: "dark" });
+
+        expect(mermaidInitialize).toHaveBeenCalledTimes(2);
+        for (const [ config ] of mermaidInitialize.mock.calls) {
+            expect(config).toMatchObject({ theme: "dark" });
+        }
+    });
+
     it("paints cached SVG without re-rendering mermaid on a second pass", async () => {
         const container = makeContainer(["graph CACHE"]);
         let renderCount = 0;
@@ -1179,6 +1224,19 @@ describe("applyInlineMermaid", () => {
         error.mockRestore();
     });
 
+    it("surfaces an error thrown as a plain value", async () => {
+        const error = vi.spyOn(console, "error").mockImplementation(() => {});
+        const container = makeContainer(["graph STRING"]);
+        mermaidRenderImpl = () => {
+            throw "plain failure";
+        };
+        await applyInlineMermaid(container);
+        const node = container.querySelector("div.rendered-mermaid-diagram");
+        expect(node?.classList.contains("mermaid-error")).toBe(true);
+        expect(node?.textContent).toContain("plain failure");
+        error.mockRestore();
+    });
+
     it("surfaces the error on a failed re-render even when a previous render exists", async () => {
         const error = vi.spyOn(console, "error").mockImplementation(() => {});
         const container = makeContainer(["graph V1"]);
@@ -1202,6 +1260,53 @@ describe("applyInlineMermaid", () => {
         expect(node.classList.contains("mermaid-error")).toBe(false);
         expect(node.innerHTML).toBe("<svg>graph FIXED</svg>");
         error.mockRestore();
+    });
+});
+
+describe("replaceWithEmbedBox", () => {
+    it("replaces the element, or its captioned figure with the caption moved into the box", () => {
+        const container = document.createElement("div");
+        container.innerHTML = `<section id="plain"></section>`
+            + `<figure class="captioned-content-embed"><section id="captioned"></section>`
+            + `<figcaption>Caption</figcaption></figure>`
+            + `<figure class="captioned-content-embed"><section id="uncaptioned"></section></figure>`;
+        const ids = [ "plain", "captioned", "uncaptioned" ];
+        const boxes = ids.map((id) => {
+            const box = document.createElement("div");
+            box.id = `box-${id}`;
+            return box;
+        });
+
+        for (const [ index, id ] of ids.entries()) {
+            const element = container.querySelector(`#${id}`);
+            expect(element).not.toBeNull();
+            if (element) replaceWithEmbedBox(element, boxes[index]);
+        }
+
+        expect([ ...container.children ].map((child) => child.id))
+            .toEqual([ "box-plain", "box-captioned", "box-uncaptioned" ]);
+        expect(boxes[1].querySelector(":scope > figcaption")?.textContent).toBe("Caption");
+        expect(boxes[2].children).toHaveLength(0);
+        expect(container.querySelector("figure")).toBeNull();
+    });
+});
+
+describe("loadReferenceLink", () => {
+    it("passes no stored title when the link has no text content", async () => {
+        const loadTitle = vi.spyOn(link, "loadReferenceLinkTitle").mockResolvedValue(undefined);
+        const referenceLink = document.createElement("a");
+        referenceLink.setAttribute("href", "#root/abc");
+        Object.defineProperty(referenceLink, "textContent", { value: null, configurable: true });
+
+        try {
+            await loadReferenceLink(referenceLink, "host");
+
+            expect(loadTitle).toHaveBeenCalledWith(
+                expect.anything(), "#root/abc", "host", undefined);
+            expect(referenceLink.firstElementChild?.tagName).toBe("SPAN");
+        } finally {
+            loadTitle.mockRestore();
+        }
     });
 });
 

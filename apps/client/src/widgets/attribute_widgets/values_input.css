@@ -40,6 +40,10 @@
     height: 1.75em;
     padding: 2px;
     border: 1px solid var(--main-border-color);
+
+    &:focus {
+        box-shadow: none;
+    }
 }
 
 /*

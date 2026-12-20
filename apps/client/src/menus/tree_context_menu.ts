@@ -22,6 +22,7 @@ import utils from "../services/utils.js";
 import { showImageCompressionDialog } from "../widgets/dialogs/image_compression/image_compression_dialog.jsx";
 import type NoteTreeWidget from "../widgets/note_tree.js";
 import contextMenu, { type MenuCommandItem, type MenuItem } from "./context_menu.js";
+import { buildExportMenuItems } from "./export_menu_items.js";
 import NoteColorPicker from "./custom-items/NoteColorPicker.jsx";
 
 // TODO: Deduplicate once client/server is well split.
@@ -118,13 +119,11 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
     const isArchived = selectedNotes.every((n) => n.isArchived);
     const canToggleArchived = !selectedNotes.some((n) => n.isArchived !== isArchived);
 
-    // Multi-select-aware actions are disabled when multiple distinct notes are selected,
-    // the exception being when the only selection is the target itself.
-    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1
-        || (resolved.selectedOrActiveNoteIds.length === 1 && resolved.selectedOrActiveNoteIds[0] === note.noteId);
+    // Single-note actions are disabled when more than one note is selected.
+    const noSelectedNotes = resolved.selectedOrActiveNoteIds.length <= 1;
 
     const notSearch = note.type !== "search";
-    const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden") ?? false;
+    const hasSubtreeHidden = note.isLabelTruthy("subtreeHidden");
     const notOptions = !note.noteId.startsWith("_options");
     // Help pages are virtual notes, which the server never clones, moves or gives children.
     const notHelp = !note.noteId.startsWith("_help");
@@ -317,9 +316,16 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
         { title: t("tree-context-menu.import-into-note"), command: "importIntoNote", uiIcon: "bx bx-import", enabled: notSearch && noSelectedNotes && notOptionsOrHelp },
 
-        { title: t("tree-context-menu.export"), command: "exportNote", uiIcon: "bx bx-export", enabled: notSearch && noSelectedNotes && notOptions },
+        ...buildExportMenuItems<TreeCommandNames>(note, resolved.notePath, notSearch && noSelectedNotes && notOptions),
 
         { kind: "separator" },
+
+        {
+            title: t("reminder_dialog.set_reminder"),
+            uiIcon: "bx bx-alarm",
+            enabled: noSelectedNotes && notOptionsOrHelp,
+            handler: () => appContext.triggerCommand("showReminderDialog", { noteId: note.noteId })
+        },
 
         {
             title: t("tree-context-menu.search-in-subtree"),

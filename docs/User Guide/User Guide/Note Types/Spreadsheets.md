@@ -6,6 +6,10 @@
 
 Spreadsheets provide a familiar experience to Microsoft Excel or LibreOffice Calc, with support for formulas, data validation and text formatting.
 
+## AI assistants
+
+The built-in AI chat and external assistants connected through <a class="reference-link" href="../AI/MCP.md">MCP</a> can create blank spreadsheets, inspect their sheets, read ranges of cells and edit selected cells or formulas while keeping their formatting. If the spreadsheet changed since the assistant last read it, Trilium refuses the write to protect newer edits. The assistant can also fill a spreadsheet created in the editor before its first save. Formula results are recalculated when the spreadsheet opens in the editor; until then the assistant might see missing results.
+
 ## Spreadsheets vs. collections
 
 There is a slight overlap between spreadsheets and the <a class="reference-link" href="../Collections/Table.md">Table</a> collection. In general the table collection is useful to track meta-information about notes (for example a collection of people and their birthdays), whereas spreadsheets are quite useful for calculations since they support formulas.
@@ -31,15 +35,21 @@ Both [import and export](../Basic%20Concepts%20and%20Features/Import%20%26%20Exp
 *   To import a file, simply drag it into the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and it will be converted into a spreadsheet note.
     *   To avoid this behavior (e.g. to import a .xlsx file as an actual <a class="reference-link" href="File.md">File</a>), uncheck the corresponding option in the [Import dialog](../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md). Such a file is shown in a read-only spreadsheet (see <a class="reference-link" href="File/Office%20documents.md">Office documents</a>).
     *   Multiple files can be imported at the same time, including a mixture of .csv and .xlsx files. Folder structure can be preserved by using a .zip file.
-*   Unlike importing, exporting is on a per-note basis:
-    *   In the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>, choose the _Export to Excel_ or _Export to CSV_ options.
-    *   If exported as a single file via <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a>, the resulting file will be a custom `.triliumsheet` file that preserves the spreadsheet as-is.
-        *   The export is intentionally a different process than the normal <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Import%20%26%20Export.md">Import &amp; Export</a> functionality because it does conversion to multiple formats with varying degrees of compatibility.
+*   Unlike importing, exporting is on a per-note basis, from _Export_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a> or in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>:
+    *   _Excel_ downloads an `.xlsx` workbook.
+    *   _CSV_ downloads the sheet as a `.csv` file. A spreadsheet of several visible sheets downloads as a ZIP archive of one CSV file per sheet.
+    *   _Spreadsheet_ downloads a `.triliumsheet` file, which keeps the spreadsheet as it is and which importing turns back into a spreadsheet.
+    *   On the desktop, _PDF…_ opens the print preview with _Save as PDF_ selected.
+    *   A spreadsheet that is not open is exported as it was last saved.
 
 Cells pasted from Excel or another application keep their formatting except for the font, so they use the spreadsheet's font like the rest of the cells.
 
 > [!IMPORTANT]
 > Import & export for both .xlsx and .csv files are supported on a best-effort basis. It does not support advanced features (data validation, scripting, etc.). If you notice a particular issue, it can be [reported](../Troubleshooting/Reporting%20issues.md), however all bug reports must contain a sample file in order to be taken into consideration.
+
+## Dark theme
+
+In a dark theme, the cells of a spreadsheet are shown with their colors inverted, along with the toolbars and menus around them. To keep the cells in the colors they were given, white with dark text, turn on _Always light_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20menu.md">Note menu</a>; the toolbars, headers and menus stay dark. It sets the `#alwaysLight` label, so it can also be inherited by every spreadsheet under a note.
 
 ## Supported features
 

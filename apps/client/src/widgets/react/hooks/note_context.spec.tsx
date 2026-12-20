@@ -1,11 +1,21 @@
 import type { CKTextEditor } from "@triliumnext/ckeditor5";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type NoteContext from "../../../components/note_context";
+import Component from "../../../components/component";
+import NoteContext from "../../../components/note_context";
+import LoadResults from "../../../services/load_results";
+import options from "../../../services/options";
+import { loadPlugins } from "../../../plugins/plugins";
+import server from "../../../services/server";
+import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
-import { useContentElement, useGetContextDataFrom, useTextEditor } from "./note_context";
+import { ParentComponent } from "../react_utils";
+import {
+    useContentElement, useEffectiveReadOnly, useGetContextDataFrom, useIsNoteReadOnly, usePublishedNoteActions,
+    useTextEditor
+} from "./note_context";
 
 describe("per-context hooks", () => {
     it("useTextEditor() returns null for an editor resolved for another context", async () => {
@@ -51,6 +61,102 @@ describe("per-context hooks", () => {
         expect(renders.before.at(-1)).toBe(dataA);
         expect(renders.after.length).toBeGreaterThan(0);
         expect(renders.after.every((value) => value === dataB)).toBe(true);
+    });
+});
+
+describe("usePublishedNoteActions", () => {
+    it("keeps the actions of each publisher, and takes its own back when it goes away", async () => {
+        const noteContext = new NoteContext();
+        const editorActions = <button />;
+        const pluginActions = <button />;
+        function Publisher({ id, actions }: { id: string, actions: typeof editorActions | false }) {
+            usePublishedNoteActions(noteContext, id, actions);
+            return null;
+        }
+
+        let editor = document.createElement("div");
+        let plugin = editor;
+        await act(async () => {
+            editor = renderInto(<Publisher id="editor" actions={editorActions} />);
+            plugin = renderInto(<Publisher id="plugin" actions={pluginActions} />);
+        });
+        expect(noteContext.getContextData("noteActions")).toEqual({ editor: editorActions, plugin: pluginActions });
+
+        await act(async () => render(<Publisher id="editor" actions={false} />, editor));
+        expect(noteContext.getContextData("noteActions")).toEqual({ plugin: pluginActions });
+
+        await act(async () => render(null, plugin));
+        expect(noteContext.hasContextData("noteActions")).toBe(false);
+    });
+});
+
+describe("useIsNoteReadOnly", () => {
+    it("checks the note again when its type changes, as converting a document to text does", async () => {
+        options.load({ autoReadonlySizeText: 100, autoReadonlySizeCode: 100 });
+        const note = buildNote({
+            title: "Review.docx",
+            type: "file",
+            mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            content: "a".repeat(200)
+        });
+        const noteContext = new NoteContext();
+        noteContext.noteId = note.noteId;
+        noteContext.notePath = note.noteId;
+        noteContext.viewScope = { viewMode: "default" };
+        const parentComponent = new Component();
+        let isReadOnly: boolean | undefined;
+        function Probe() {
+            isReadOnly = useIsNoteReadOnly(note, noteContext).isReadOnly;
+            return null;
+        }
+
+        await act(async () => {
+            render(
+                <ParentComponent.Provider value={parentComponent}><Probe /></ParentComponent.Provider>,
+                renderInto(null)
+            );
+        });
+        await settle();
+        expect(isReadOnly).toBe(false);
+
+        note.type = "text";
+        note.mime = "text/html";
+        const loadResults = new LoadResults([]);
+        loadResults.addNote(note.noteId, "client");
+        await act(async () => {
+            await parentComponent.handleEvent("entitiesReloaded", { loadResults });
+        });
+        await settle();
+        expect(isReadOnly).toBe(true);
+    });
+});
+
+describe("useEffectiveReadOnly", () => {
+    it("honours #readOnly on a plugin note only where its note type says it can be read-only", async () => {
+        vi.spyOn(server, "get").mockResolvedValue([ {
+            manifest: {
+                id: "shapes", name: "Shapes", version: "1.0.0", apiVersion: 1,
+                noteTypes: [
+                    { mime: "application/x-lockable", title: "Lockable", readOnly: true },
+                    { mime: "application/x-viewer", title: "Viewer" }
+                ]
+            },
+            entryAttachmentId: "shapes"
+        } ]);
+        await loadPlugins();
+        const lockable = buildNote({ "title": "Lockable", "type": "plugin", "mime": "application/x-lockable", "#readOnly": "" });
+        const viewer = buildNote({ "title": "Viewer", "type": "plugin", "mime": "application/x-viewer", "#readOnly": "" });
+        const results: boolean[] = [];
+        function Probe() {
+            results.push(useEffectiveReadOnly(lockable, undefined), useEffectiveReadOnly(viewer, undefined));
+            return null;
+        }
+
+        await act(async () => {
+            render(<ParentComponent.Provider value={new Component()}><Probe /></ParentComponent.Provider>, renderInto(null));
+        });
+        expect(results.slice(-2)).toEqual([ true, false ]);
+        vi.restoreAllMocks();
     });
 });
 

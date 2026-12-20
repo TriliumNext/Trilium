@@ -3,7 +3,9 @@ import { act } from "preact/test-utils";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
+import FAttachment from "../../entities/fattachment";
 import type FNote from "../../entities/fnote";
+import froca from "../../services/froca";
 import type { Suggestion } from "../../services/note_autocomplete";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
@@ -138,6 +140,22 @@ describe("ContentEmbedDialog", () => {
         await submit();
         expect(editorApi.addContentEmbed)
             .toHaveBeenCalledWith(song.noteId, "expandable", { hideTitle: false });
+    });
+
+    it("includes the picture of a plugin note at Full once its attachments are read", async () => {
+        const sheet = buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" });
+        const picture = new FAttachment(froca, {
+            attachmentId: "sheetPicture", ownerId: sheet.noteId, role: "image",
+            mime: "image/svg+xml", title: "plugin-export.svg", blobId: "blob",
+            dateModified: "", utcDateModified: "", utcDateScheduledForErasureSince: "", contentLength: 0
+        });
+        vi.spyOn(froca, "getAttachmentsForNote").mockResolvedValue([ picture ]);
+
+        await pick(sheet);
+        await vi.waitFor(() => expect(checkedSize()).toBe("full"));
+        await submit();
+        await vi.waitFor(() => expect(editorApi.addContentEmbed)
+            .toHaveBeenCalledWith(sheet.noteId, "full", { hideTitle: false }));
     });
 
     it("includes an audio file at Compact without its title, a row of controls", async () => {

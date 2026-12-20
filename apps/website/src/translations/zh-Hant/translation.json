@@ -4,15 +4,20 @@
         "desktop_title": "下載桌面應用程式 (v{{version}})",
         "architecture": "架構：",
         "older_releases": "查看歷史版本",
-        "server_title": "設定伺服器以供多台裝置存取"
+        "server_title": "設定伺服器以供多台裝置存取",
+        "mobile_title": "安裝行動應用程式",
+        "nightly_title": "試用夜間版本",
+        "nightly_subtitle": "每天從主分支建置，包含最新功能與修復程式，且在正式發布前即可使用。夜間版安裝程式會取代您的穩定版安裝，並開啟相同的記事。如果夜間版本變更了資料庫，那麼要回到穩定版本就必須還原備份。",
+        "nightly_all_downloads": "所有夜間下載",
+        "nightly_learn_more": "關於夜間版本"
     },
     "hero_section": {
-        "title": "整理您的思緒。建立您的個人知識庫。",
-        "subtitle": "Trilium 是一款開源解決方案，專為筆記記錄與個人知識庫管理而生。您可選擇在桌面端本地使用，或與自架伺服器同步，讓筆記隨行無阻。",
+        "title": "增長您的個人知識庫。",
+        "subtitle": "將您所知道的一切都保存在一個筆記樹狀結構中，深度可依您的需求而定。在電腦和手機上撰寫、繪圖和規劃，並透過您自行運作的伺服器進行同步，以便從任何瀏覽器存取您的筆記。",
         "get_started": "開始使用",
         "github": "GitHub",
         "dockerhub": "Docker Hub",
-        "screenshot_alt": "Trilium Notes 桌面應用程式的螢幕截圖",
+        "screenshot_alt": "Trilium Notes 桌面應用程式，旁邊開啟一個文字筆記，與筆記樹並排",
         "tagline_license": "採用 AGPL-3.0 授權",
         "tagline_no_account": "無需註冊帳號",
         "tagline_cross_platform": "可離線使用"
@@ -32,7 +37,7 @@
         "revisions_title": "筆記歷史版本",
         "revisions_content": "筆記會定期在背景自動儲存，您可透過版本記錄功能檢視修改歷程或撤銷意外變更。版本記錄亦可依需求手動建立。",
         "sync_title": "同步",
-        "sync_content": "使用自託管或雲端實例，輕鬆在多台裝置間同步筆記，並透過 PWA 從手機存取。",
+        "sync_content": "使用自託管或雲端執行個體，即可輕鬆在多台裝置（包括 Android 應用程式）之間同步您的筆記，並從任何網路瀏覽器存取筆記。",
         "protected_notes_title": "受保護的筆記",
         "protected_notes_content": "透過加密筆記並將其鎖定在密碼保護的工作階段中，以保護敏感的個人資訊。",
         "search_title": "搜尋與快速導航",
@@ -62,7 +67,7 @@
         "mindmap_title": "心智圖",
         "mindmap_description": "以視覺方式整理思緒，或進行腦力激盪。",
         "title": "適用於各類內容的筆記類型",
-        "subtitle": "並非所有內容都能完美地濃縮在一段文字中。Trilium 提供多種筆記類型，從富文本和程式碼到試算表、圖表和心智圖，讓您能以最適合每項想法的形式記錄下來，並在整個樹狀結構中自由地將它們混合運用。",
+        "subtitle": "不是所有事物都能完美地融入一段段落中。Trilium提供各種筆記類型，從豐富文本和代碼到電子表格、圖表、腦圖和手寫筆記，讓您可以以最適合的方式捕捉每個想法，並在樹狀結構中自由混搭。",
         "others_label": "還有更多",
         "notemap_title": "筆記地圖",
         "relationmap_title": "關聯圖",
@@ -72,7 +77,9 @@
         "markdown_description": "偏好純文字嗎？直接以 Markdown 格式撰寫筆記，既能保持筆記的可攜性與版本管理便利性，同時還能透過並排預覽功能，完整呈現表格、程式碼區塊及豐富格式。",
         "markdown_title": "Markdown",
         "spreadsheet_title": "試算表",
-        "spreadsheet_description": "一款功能齊全的試算表軟體，專為表格資料設計，具備公式、條件格式、資料驗證、排序及篩選等功能。可匯入及匯出 Excel (.xlsx) 與 CSV 檔案。"
+        "spreadsheet_description": "一款功能齊全的試算表軟體，專為表格資料設計，具備公式、條件格式、資料驗證、排序及篩選等功能。可匯入及匯出 Excel (.xlsx) 與 CSV 檔案。",
+        "handwriting_title": "手寫",
+        "handwriting_description": "使用筆或觸控筆在橫線、方格或點狀紙上，或在無邊界畫布上，以壓力感應墨水、螢光筆和會自動對齊的形狀手寫。在 PDF 的頁面上寫字，並從 OneNote、Samsung Notes、RNote 和 Xournal++ 匯入您的頁面。"
     },
     "collections": {
         "calendar_title": "日曆",
@@ -93,7 +100,7 @@
     "faq": {
         "title": "常見問題",
         "mobile_question": "是否有行動應用程式？",
-        "mobile_answer": "目前尚無官方行動應用程式。不過，若您擁有伺服器實例，可透過網頁瀏覽器存取，甚至能將其安裝為進程式網路應用程式（PWA）。至於 Android系統，則有款名為 TriliumDroid 的非官方應用程式，其功能與桌面端客戶端相同，甚至支援離線運作。",
+        "mobile_answer": "是，在Android上：應用程式在<0>Google Play</0>。它會在電話上保留您筆記的完整副本，支持離線操作並與您的伺服器同步。我們也計劃為iOS發布。在那之前，在其他設備上，請在網絡瀏覽器中打開您的伺服器並將其安裝為PWA。",
         "database_question": "資料儲存在哪裡？",
         "database_answer": "您的所有筆記都會儲存於應用程式資料夾中的 SQLite 資料庫中。Trilium 採用資料庫而非純文字檔案，原因有二：一是為了提升效能；二是某些功能（例如將同一則筆記放置在樹狀結構中的多個位置）若不採用資料庫，將難以實現。若要查找應用程式資料夾，只需開啟「關於」視窗即可。",
         "server_question": "使用 Trilium 是否需要伺服器？",
@@ -113,7 +120,7 @@
         "more_questions": "還有疑問嗎？<0>向社群提問</0>"
     },
     "final_cta": {
-        "title": "開始構建您的知識庫",
+        "title": "開始建立您的知識庫",
         "description": "透過一款開源應用程式整理所有內容：階層式筆記、強大的搜尋功能，並可同步至您所掌控的伺服器。",
         "get_started": "開始使用"
     },
@@ -257,7 +264,8 @@
         "keep_title": "Google Keep",
         "evernote_title": "Evernote",
         "anytype_title": "Anytype",
-        "obsidian_title": "Obsidian"
+        "obsidian_title": "Obsidian",
+        "samsung_notes_title": "三星筆記"
     },
     "ai_integration": {
         "title": "AI，依您所願",
@@ -283,5 +291,21 @@
         "render_description": "建立可直接在筆記內顯示的互動式儀表板和迷你應用程式，例如圖中所示的時鐘。",
         "api_title": "腳本 API",
         "api_description": "一套針對筆記、分支、屬性及搜尋功能所設計的類型化 API，可供前端與後端腳本使用。"
+    },
+    "download_helper_mobile_android": {
+        "title": "安卓",
+        "description": "在手機上保留備註的完整副本，可離線使用，並與相同版本的伺服器同步。",
+        "download_google_play": "到 Google Play 下載",
+        "download_apk": "下載 APK (.apk)"
+    },
+    "download_helper_nightly": {
+        "desktop_description": "此電腦的最新桌面版本。使用上方的架構切換按鈕以取得另一個版本。",
+        "download_flatpak": ".flatpak",
+        "android_title": "安卓",
+        "android_description": "行動應用程式會在手機上保留您所有筆記的完整副本，可離線使用並與您的伺服器同步。",
+        "download_apk": "下載 APK (.apk)",
+        "server_title": "伺服器",
+        "server_description": "最新的伺服器版本，作為Docker映像或Linux套件。",
+        "server_quick_start": "要使用Docker運行它："
     }
 }

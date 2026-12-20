@@ -8,7 +8,7 @@ import { type CatalogueScope, getNamespaces, takeCatalogue } from "./catalogue_r
 /**
  * A deferred promise that resolves when translations are initialized.
  */
-let resolveTranslationsInitialized = () => {};
+let resolveTranslationsInitialized: () => void;
 export const translationsInitializedPromise = new Promise<void>((resolve) => {
     resolveTranslationsInitialized = resolve;
 });

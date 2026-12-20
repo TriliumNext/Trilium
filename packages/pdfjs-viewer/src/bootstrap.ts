@@ -55,6 +55,9 @@ export async function main() {
     manageParentCommands();
     trackDocument(app);
 
+    // A press in the page around the frame never reaches the viewer's own outside-click check.
+    window.addEventListener("blur", () => window.PDFViewerApplication?.secondaryToolbar?.close());
+
     // Needed to commit in-progress annotation edits before saving; pdf.js recreates the
     // manager for each loaded document.
     app.eventBus.on("annotationeditoruimanager", ({ uiManager }) => {

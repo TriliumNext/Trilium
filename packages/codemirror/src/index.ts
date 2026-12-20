@@ -1,4 +1,4 @@
-import { defaultKeymap, history, historyKeymap } from "@codemirror/commands";
+import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
 import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
 import {
@@ -9,6 +9,7 @@ import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
 import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
 import { createSearchHighlighter, SearchHighlighter, searchMatchHighlightTheme } from "./find_replace.js";
@@ -30,6 +31,7 @@ export {
     type TypeCompletionEntry
 } from "./type_completion/index.js";
 export { triliumLogHighlighter } from "./extensions/trilium_log_highlighter.js";
+export { readRanges, tokenRangeField, type TokenRange } from "./token_ranges.js";
 
 // Custom keymap to prevent Ctrl+Enter from inserting a newline
 // This allows the parent application to handle the shortcut (e.g., for "Run Active Note")
@@ -195,6 +197,7 @@ export default class CodeMirror extends EditorView {
                 ...extensions,
                 highlightSelectionMatches(),
                 bracketMatching(),
+                unfocusedBracketsTheme,
                 codeFolding(),
                 foldGutter(),
                 indentationMarkers(),
@@ -518,14 +521,11 @@ export default class CodeMirror extends EditorView {
      * while the completion list is open.
      */
     getEdgeLeftBy(event: KeyboardEvent): DocumentEdge | null {
-        const { ranges, main } = this.state.selection;
-        const hasModifier = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
-        if (event.target !== this.contentDOM || hasModifier || event.isComposing
-            || ranges.length > 1 || !main.empty || completionStatus(this.state) === "active"
-            || isHostedCompletionShown(this)) {
+        if (!this.isPlainKeyAtCursor(event)) {
             return null;
         }
 
+        const { main } = this.state.selection;
         const length = this.state.doc.length;
         switch (event.key) {
             case "ArrowLeft":
@@ -540,6 +540,89 @@ export default class CodeMirror extends EditorView {
             default:
                 return null;
         }
+    }
+
+    /**
+     * The edge of the document that Enter, pressed without modifiers, leaves past, as it leaves a
+     * code block of CKEditor: the end, while the cursor ends a document whose last two lines are
+     * blank, and the start, while the cursor starts a document whose first line is empty and
+     * followed by another. `null` for any other key, in a Vim mode other than Insert, and while
+     * the completion list is open.
+     */
+    getEdgeLeftByEnter(event: KeyboardEvent): DocumentEdge | null {
+        if (event.key !== "Enter" || !this.isPlainKeyAtCursor(event) || this.isInVimCommandMode()) {
+            return null;
+        }
+
+        const { head } = this.state.selection.main;
+        if (head === this.state.doc.length && this.getBlankLinesAt("end")) {
+            return "end";
+        }
+        return head === 0 && this.getBlankLinesAt("start") ? "start" : null;
+    }
+
+    /**
+     * Whether `event` is Backspace, pressed without modifiers in an empty document, which turns a
+     * code block of CKEditor into a paragraph. `false` in a Vim mode other than Insert.
+     */
+    isBackspaceOnEmpty(event: KeyboardEvent) {
+        return event.key === "Backspace" && this.state.doc.length === 0
+            && this.isPlainKeyAtCursor(event) && !this.isInVimCommandMode();
+    }
+
+    /**
+     * Removes the blank lines that Enter leaves past at `edge`, as `getEdgeLeftByEnter()` reports
+     * it, in an undo step of its own. Does nothing while those lines are not blank.
+     */
+    removeBlankLinesAt(edge: DocumentEdge) {
+        const changes = this.getBlankLinesAt(edge);
+        if (!changes) return;
+
+        this.dispatch({
+            changes,
+            userEvent: "delete",
+            annotations: isolateHistory.of("full")
+        });
+    }
+
+    /**
+     * The range of the blank lines that Enter leaves past at `edge`, with the line break before
+     * or after them, or `null` while they are not blank: the last two lines, whitespace allowed,
+     * at the end, and an empty first line followed by another at the start.
+     */
+    private getBlankLinesAt(edge: DocumentEdge) {
+        const { doc } = this.state;
+        if (edge === "start") {
+            return doc.lines >= 2 && doc.line(1).length === 0 ? { from: 0, to: 1 } : null;
+        }
+
+        const isBlank = (line: number) => !/\S/.test(doc.line(line).text);
+        return doc.lines >= 3 && isBlank(doc.lines) && isBlank(doc.lines - 1)
+            ? { from: doc.line(doc.lines - 2).to, to: doc.length }
+            : null;
+    }
+
+    /** Whether the editor records its changes into a history shared with its host. */
+    get hasSharedHistory() {
+        return !!this.sharedHistory;
+    }
+
+    /**
+     * Whether `event` is a key pressed in the editor without modifiers, outside a composition,
+     * with a single cursor and no completion list open.
+     */
+    private isPlainKeyAtCursor(event: KeyboardEvent) {
+        const { ranges, main } = this.state.selection;
+        const hasModifier = event.shiftKey || event.ctrlKey || event.altKey || event.metaKey;
+        return event.target === this.contentDOM && !hasModifier && !event.isComposing
+            && ranges.length === 1 && main.empty && completionStatus(this.state) !== "active"
+            && !isHostedCompletionShown(this);
+    }
+
+    /** Whether Vim keybindings are on and Vim is in a mode other than Insert. */
+    private isInVimCommandMode() {
+        const vim = this.hasVimKeybindings ? getVimEditor?.(this)?.state.vim : null;
+        return !!vim && !vim.insertMode;
     }
 
     /**
@@ -661,6 +744,20 @@ export default class CodeMirror extends EditorView {
         }
     }
 
+    /**
+     * Colors the document by tokens that are computed outside the editor, such as by a tokenizer
+     * that must not run in the page. They replace the ones given before, and move with the edits
+     * made until the next ones are given. `null` removes the colors.
+     */
+    setTokenRanges(ranges: TokenRange[] | null) {
+        if (!ranges) {
+            this.setNamedExtension("token-ranges", []);
+            return;
+        }
+        if (!this.state.field(tokenRangeField, false)) this.setNamedExtension("token-ranges", tokenRangeField);
+        this.dispatch({ effects: tokenRangesEffect(ranges) });
+    }
+
     async setMimeType(mime: string) {
         this.currentMime = mime;
         let newExtension: Extension[] = [];
@@ -772,13 +869,17 @@ export default class CodeMirror extends EditorView {
 }
 
 let vimLoading: Promise<typeof import("@replit/codemirror-vim").vim> | null = null;
+/** `getCM()` of `@replit/codemirror-vim`, once `loadVim()` loaded it. */
+let getVimEditor: typeof import("@replit/codemirror-vim").getCM | null = null;
 
 /**
  * Loads the extension of the Vim keybindings on the first call, and again after a load that
  * failed. Vim's `u` and `Ctrl-R` then run the shared history of an editor first.
  */
 function loadVim() {
-    vimLoading ??= import("@replit/codemirror-vim").then(({ CodeMirror: VimEditor, vim }) => {
+    vimLoading ??= import("@replit/codemirror-vim").then((module) => {
+        const { CodeMirror: VimEditor, vim } = module;
+        getVimEditor = module.getCM;
         for (const name of [ "undo", "redo" ] as const) {
             const run = VimEditor.commands[name];
             VimEditor.commands[name] = (cm) => {
@@ -863,6 +964,18 @@ const hiddenCaretTheme = Prec.highest(EditorView.theme({
     },
     ".cm-vimCursorLayer": {
         display: "none"
+    }
+}));
+
+/**
+ * Hides the bracket highlights while the editor has no focus, as the base theme of
+ * `bracketMatching()` does. The color themes style `.cm-matchingBracket` regardless of focus.
+ */
+const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
+    "&:not(.cm-focused) .cm-matchingBracket, &:not(.cm-focused) .cm-nonmatchingBracket": {
+        backgroundColor: "transparent",
+        outline: "none",
+        boxShadow: "none"
     }
 }));
 

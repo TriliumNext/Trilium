@@ -8,6 +8,7 @@
  *
  * @packageDocumentation
  */
+import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
 
@@ -244,6 +245,9 @@ export interface ElectronClipboardApi {
      * `electron.clipboard`. Used instead of `navigator.clipboard.readText()`
      * so the renderer's deny-by-default permission policy does not have to
      * grant the sensitive `clipboard-read` permission to the whole session.
+     *
+     * Without a text flavor, reads the files on the clipboard as their paths, one per line, as a
+     * file manager that offers only `text/uri-list` (Dolphin) leaves them.
      */
     readText(): Promise<string>;
 
@@ -468,7 +472,9 @@ export interface ElectronPrintingApi {
      * resulting bytes for the in-app preview. Result is delivered via
      * {@link onExportAsPdfPreviewResult}.
      * @param opts The note path, the page size, orientation, scale, margins and page ranges, and a
-     * `requestId` the result echoes back.
+     * `requestId` the result echoes back. `documentPageSize` (`{ width, height }` in CSS pixels)
+     * replaces the page size, orientation, scale and margins for a document laid out page by page,
+     * such as a presentation.
      */
     exportAsPdfPreview(opts: Record<string, unknown>): void;
 
@@ -623,6 +629,21 @@ export interface ElectronBackupPassphraseApi {
     clear(): Promise<BackupPassphraseChange>;
 }
 
+/**
+ * The folder that backups are written to. The main process stores it from the folder that the user
+ * accepts in the OS dialog, and the options API does not write it, so a frontend script cannot
+ * choose where backups go or which folder the backup download reads.
+ */
+export interface ElectronBackupLocationApi {
+    /**
+     * Prompts the native folder picker at the current backup folder and, once the user accepts a
+     * folder, writes later backups there.
+     */
+    choose(): Promise<NativeDirectoryPickResult>;
+    /** Writes later backups to the default folder again. */
+    reset(): Promise<void>;
+}
+
 /** Outcome of a {@link ElectronOneNoteApi.login} attempt. */
 export interface OneNoteLoginResult {
     /** True if sign-in completed and a Microsoft Graph token was stored. */
@@ -673,6 +694,7 @@ export interface NativeImportOptions {
     textImportedAsText: boolean;
     codeImportedAsCode: boolean;
     spreadsheetImportedAsSpreadsheet: boolean;
+    drawingImportedAsHandwriting: boolean;
     explodeArchives: boolean;
     replaceUnderscoresWithSpaces: boolean;
 }
@@ -763,7 +785,9 @@ export interface ElectronRestoreApi {
     pickBackup(): Promise<NativeBackupPickResult>;
 }
 
-/** Outcome of {@link ElectronDialogApi.pickDirectory}. */
+/**
+ * Outcome of {@link ElectronDialogApi.pickDirectory} and {@link ElectronBackupLocationApi.choose}.
+ */
 export interface NativeDirectoryPickResult {
     status: "selected" | "cancelled";
     /** Absolute path of the chosen directory (when `status === "selected"`). */
@@ -883,6 +907,114 @@ export interface ElectronTranscriptionApi {
     onLevel(callback: (source: TranscriptSource, level: number) => void): () => void;
 }
 
+/** Why the desktop application cannot show system notifications on this device. */
+export type SystemNotificationUnavailableReason =
+    /** macOS, where a notification that Trilium closes can still appear. */
+    | "platform"
+    /** The portable build on Windows, which must not leave a Start menu entry behind. */
+    | "portable"
+    /** A build on Windows that the installer did not install, such as the zip build. */
+    | "not-installed"
+    /** The Flatpak build. */
+    | "flatpak"
+    /** The system has no support for notifications. */
+    | "unsupported";
+
+/** Why the system did not show a notification. */
+export type SystemNotificationFailure =
+    /** The system refused it, as when the notifications of Trilium are turned off. */
+    | "refused"
+    /** The system did not answer within three seconds. */
+    | "no-answer"
+    /** Electron could not create or show it. */
+    | "error";
+
+/** The state of the system notifications of the desktop application. */
+export interface SystemNotificationStatus {
+    /** Why this device cannot show system notifications. Absent when it can. */
+    unavailableReason?: SystemNotificationUnavailableReason;
+    /** Whether the value `default` of the option `systemNotifications` turns them on. */
+    isOnByDefault: boolean;
+    /** The last display that failed, until a later one succeeds. */
+    failure?: SystemNotificationFailure;
+}
+
+/** The result of the test notification of the settings. */
+export type SystemNotificationTestOutcome =
+    | "shown"
+    | SystemNotificationFailure
+    /** The device cannot show system notifications. */
+    | "unavailable"
+    /** The last test has not ended yet. */
+    | "busy";
+
+/** A press on a system notification, which the main process passes to one window to run. */
+export interface RelayedPress {
+    pressId: string;
+    /** The generation that the system notification showed. */
+    id: string;
+    raisedAt: string;
+    /** The button that was pressed, or `null` for a click. */
+    action: ActionRef | null;
+}
+
+/** The picture of an icon that the main process asks a window to draw for a system notification. */
+export interface NotificationIconRequest {
+    requestId: string;
+    /** The classes of the icon, such as `bx bx-alarm`. */
+    iconClass: string;
+    /** The color of the disc behind the glyph, as a CSS color. */
+    color: string;
+    /**
+     * Whether `color` is the color of a note. The disc and the glyph then take its hue, with the
+     * saturation and the lightness of a note's icon in the light TriliumNext theme.
+     */
+    isNoteColor?: boolean;
+    /** The width and the height of the picture, in pixels. */
+    size: number;
+}
+
+/**
+ * The system notifications of the desktop application. The main process shows them, and a window
+ * runs their presses and draws their icons.
+ */
+export interface ElectronNotificationsApi {
+    /** Tells the main process which handlers this window has. The first call starts the presses. */
+    reportState(state: { handlers: string[] }): void;
+
+    /**
+     * Subscribes to the presses that the main process passes to this window.
+     *
+     * @returns A function that removes the listener.
+     */
+    onPress(callback: (press: RelayedPress) => void): () => void;
+
+    /**
+     * Reports that a press passed by {@link onPress} starts to run. The main process does not pass
+     * a started press to another window when this one reloads or crashes.
+     */
+    reportPressStarted(pressId: string): void;
+
+    /** Reports what a press passed by {@link onPress} did. */
+    reportPressResult(pressId: string, outcome: ActionOutcome["outcome"]): void;
+
+    /**
+     * Subscribes to the pictures of icons that the main process asks this window to draw.
+     *
+     * @returns A function that removes the listener.
+     */
+    onIconRequest(callback: (request: NotificationIconRequest) => void): () => void;
+
+    /** Answers a request of {@link onIconRequest} with a `data:image/png` URL, or `null`. */
+    sendIcon(requestId: string, dataUrl: string | null): void;
+
+    /** The state of the system notifications on this device, which the settings show. */
+    getStatus(): Promise<SystemNotificationStatus>;
+
+    /** Shows a system notification with a fixed text. */
+    sendTest(): Promise<SystemNotificationTestOutcome>;
+}
+
 /**
  * The complete surface exposed to the renderer as `window.electronApi` via
  * `contextBridge`. The renderer must access Electron-only functionality through
@@ -917,6 +1049,8 @@ export interface ElectronApi {
     security: ElectronSecurityApi;
     /** Write-only access to the backup passphrase, kept in the OS keyring. */
     backupPassphrase: ElectronBackupPassphraseApi;
+    /** The backup folder, which only the main process stores. */
+    backupLocation: ElectronBackupLocationApi;
     /** OneNote importer sign-in via a loopback OAuth redirect (desktop only). */
     onenote: ElectronOneNoteApi;
     /** Desktop-native subtree export that streams a `.zip` straight to a file. */
@@ -929,4 +1063,6 @@ export interface ElectronApi {
     restore: ElectronRestoreApi;
     /** Meeting transcription: starting and stopping a recording, and following its state. */
     transcription: ElectronTranscriptionApi;
+    /** System notifications: their state, a test, their presses and their icons. */
+    notifications: ElectronNotificationsApi;
 }

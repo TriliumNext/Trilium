@@ -1,10 +1,8 @@
 import { isAcceptedImageMime } from "@triliumnext/commons";
-import { type BNote, date_utils as dateUtils, getSql, note_service as noteService, protected_session as protectedSessionService, sanitize, special_notes as specialNotesService, utils } from "@triliumnext/core";
+import { type BNote, date_utils as dateUtils, getSql, imageService, note_service as noteService, protected_session as protectedSessionService, sanitize, special_notes as specialNotesService, utils } from "@triliumnext/core";
 import type { NextFunction, Request, Response } from "express";
 import { readFileSync } from "fs";
 import { t } from "i18next";
-
-import imageService from "../../services/image.js";
 
 const SAFE_TITLE_MAX = 80;
 

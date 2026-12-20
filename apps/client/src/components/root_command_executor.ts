@@ -108,7 +108,7 @@ export default class RootCommandExecutor extends Component {
     }
 
     async showLaunchBarSubtreeCommand() {
-        const rootNote = utils.isMobile() ? "_lbMobileRoot" : "_lbRoot";
+        const rootNote = utils.getLaunchBarRootId();
         appContext.triggerCommand("openInTreePopup", { noteIdOrPath: rootNote, hoistedNoteId: rootNote });
     }
 
@@ -197,24 +197,12 @@ export default class RootCommandExecutor extends Component {
         appContext.triggerEvent("zenModeChanged", { isEnabled });
     }
 
+    /** Opens the link map of the active note in the quick edit popup, as the sidebar card's expand button does. */
     toggleRibbonTabNoteMapCommand() {
-        // Mobile has no right pane, so the map opens in the quick edit popup with the `note-map` view
-        // mode, the same view the sidebar card's expand button opens.
-        if (utils.isMobile()) {
-            const notePath = appContext.tabManager.getActiveContext()?.notePath;
-            if (notePath) {
-                void appContext.triggerCommand("openInPopup", { noteIdOrPath: notePath, viewScope: { viewMode: "note-map" } });
-            }
-            return;
+        const notePath = appContext.tabManager.getActiveContext()?.notePath;
+        if (notePath) {
+            void appContext.triggerCommand("openInPopup", { noteIdOrPath: notePath, viewScope: { viewMode: "note-map" } });
         }
-
-        // Peeks the right pane rather than docking it: with the connections tab already docked,
-        // `reduceTabSelection()` closes the pane instead of expanding the card.
-        void appContext.triggerEvent("selectRightPaneTab", {
-            tabId: "connections",
-            peek: true,
-            expandWidgetId: "noteMap"
-        });
     }
 
     firstTabCommand() {

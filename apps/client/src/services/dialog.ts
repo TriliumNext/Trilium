@@ -6,7 +6,7 @@ import type { NotePickerDialogOptions } from "../widgets/dialogs/note_picker.js"
 import appContext from "../components/app_context.js";
 import type { ConfirmDeleteNoteBoxOptions, ConfirmDialogOptions, ConfirmDialogResult, ConfirmWithMessageOptions, MessageType } from "../widgets/dialogs/confirm.js";
 import { InfoExtraProps } from "../widgets/dialogs/info.jsx";
-import type { ItemPickerDialogOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
+import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { PromptDialogOptions } from "../widgets/dialogs/prompt.js";
 import { focusSavedElement, saveFocusedElement } from "./focus.js";
 import keyboardActionsService from "./keyboard_actions.js";
@@ -299,7 +299,7 @@ export async function chooseNote(props: Omit<NotePickerDialogOptions, "callback"
  *
  * @returns what was picked, or nothing where the reader backed out.
  */
-export async function pickSingleItem(props: Omit<ItemPickerDialogOptions, "callback">) {
+export async function pickSingleItem(props: ItemPickerOptions) {
     return new Promise<PickerItem | null>((res) =>
         appContext.triggerCommand("showItemPickerDialog", { ...props, callback: res }));
 }

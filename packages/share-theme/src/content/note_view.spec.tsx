@@ -103,8 +103,8 @@ describe("mountNoteView", () => {
         expect(container.querySelector(".note-detail-code")).toBeNull();
     });
 
-    it("shows an image, a canvas or a mind map in the pan and zoom viewer", async () => {
-        for (const type of [ "image", "canvas", "mindMap" ]) {
+    it("shows an image, a canvas, a mind map or the picture of a plugin note in the pan and zoom viewer", async () => {
+        for (const type of [ "image", "canvas", "mindMap", "plugin" ]) {
             const container = buildContainer(type);
 
             await act(() => mountNoteView(container, buildPayload(type)));
@@ -160,7 +160,8 @@ describe("mountNoteView", () => {
             note: expect.objectContaining({ noteId: "noteMapNote" }),
             widgetMode: "type",
             defaultRootNoteId: "parent",
-            onOpenNote: mocks.openNote
+            onOpenNote: mocks.openNote,
+            depthFixed: false
         }), expect.anything());
         expect(mocks.relationMap).toHaveBeenCalledWith(expect.objectContaining({
             note: expect.objectContaining({ noteId: "relationMapNote" }),
@@ -168,6 +169,17 @@ describe("mountNoteView", () => {
         }), expect.anything());
         expect(document.querySelector(".note-detail-note-map")).not.toBeNull();
         expect(document.querySelector(".note-detail-relation-map")).not.toBeNull();
+    });
+
+    it("fixes the depth of the link map in a static export, which holds the saved depth only", async () => {
+        window.glob = { isShare: true, isStatic: true, theme: "light" };
+        try {
+            await act(() => mountNoteView(buildContainer("noteMap"), buildPayload("noteMap")));
+            expect(mocks.noteMap).toHaveBeenCalledWith(
+                expect.objectContaining({ depthFixed: true }), expect.anything());
+        } finally {
+            delete window.glob;
+        }
     });
 });
 

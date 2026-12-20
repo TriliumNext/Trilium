@@ -1,3 +1,8 @@
+import {
+    normalizeEventDates,
+    readEventLabels
+} from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { createWalkPass } from "@triliumnext/commons/src/lib/reminders/label_order.js";
 import { evaluateTemplate } from "@triliumnext/commons/src/lib/safe_template.js";
 import clsx from "clsx";
 import { EventInput, EventSourceFuncInfo, EventSourceInput } from "fullcalendar";
@@ -14,7 +19,8 @@ import {
 } from "../promoted_attributes";
 import { occurrencesPerWeek, ROUTINE_OCCURRENCES_PER_WEEK } from "./recurrence";
 import {
-    drawnEventLabels, formatDateToLocalISO, getCustomisableLabel, getMonthsInDateRange
+    drawnEventLabels, formatDateToLocalISO, getEventLabelReaders, getMonthsInDateRange,
+    readRecurrenceExceptions
 } from "./utils";
 
 /** The views that summarize many days, where `#calendar:hideRoutineEvents` applies. */
@@ -27,6 +33,8 @@ interface Event {
     endTime?: string | null,
     isArchived?: boolean,
     recurrence?: string | null;
+    /** The dates whose occurrence the recurrence skips (see `readRecurrenceExceptions()`). */
+    recurrenceExceptions?: string[];
     /**
      * The attributes shown on the event, by name and in order, unless the note has its own
      * `#calendar:displayedAttributes` list.
@@ -49,26 +57,24 @@ export async function buildEvents(noteIds: string[], displayed?: {
             { unarrangedHidden: true }))
         : [];
 
+    const pass = createWalkPass<FAttribute>();
     for (const note of notes) {
         // An event template created from `CalendarProperties` is a child of the calendar, not an event.
         if (note.hasLabel("template")) {
             continue;
         }
 
-        const startDate = getCustomisableLabel(note, "startDate", "calendar:startDate");
-
+        const { startDate, endDate, startTime, endTime, recurrence } =
+            readEventLabels(getEventLabelReaders(note, pass).read);
         if (!startDate) {
             continue;
         }
 
-        const endDate = getCustomisableLabel(note, "endDate", "calendar:endDate");
-        const startTime = getCustomisableLabel(note, "startTime", "calendar:startTime");
-        const endTime = getCustomisableLabel(note, "endTime", "calendar:endTime");
-        const recurrence = getCustomisableLabel(note, "recurrence", "calendar:recurrence");
         const isArchived = note.hasLabel("archived");
         try {
             events.push(await buildEvent(note, {
-                startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes
+                startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes,
+                recurrenceExceptions: readRecurrenceExceptions(note)
             }));
         } catch (error) {
             if (error instanceof Error) {
@@ -128,14 +134,22 @@ export async function buildEventsForCalendar(note: FNote, e: EventSourceFuncInfo
 }
 
 export async function buildEvent(note: FNote, {
-    startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes = []
+    startDate, endDate, startTime, endTime, recurrence, isArchived, displayedAttributes = [],
+    recurrenceExceptions = []
 }: Event) {
+    const dates = normalizeEventDates({
+        startDate, endDate: endDate ?? null, startTime: startTime ?? null, endTime: endTime ?? null
+    });
+    if (!dates) {
+        return [];
+    }
+
     const customTitleAttributeName = note.getLabelValue("calendar:title");
     const titles = await parseCustomTitle(customTitleAttributeName, note);
     const colorClass = note.getColorClass();
     const events: EventInput[] = [];
 
-    // Read before the start time is appended; `buildOccurrenceTitle()` counts years from it.
+    // The start date without its time, which `buildOccurrenceTitle()` counts years from.
     const seriesStart = startDate;
     const titleTemplate = note.getLabelValue("calendar:titleTemplate");
 
@@ -150,37 +164,18 @@ export async function buildEvent(note: FNote, {
     // EventDatesEditor). When the event repeats this has to be said outright rather than left to
     // FullCalendar's rrule plugin to infer from the rule: the plugin reads the whole of the rule
     // looking for a time, so an `UNTIL=…T235959` — which the recurrence editor writes for an end
-    // date (see recurrence.ts) — makes it take the event for a timed one whatever its DTSTART says.
-    const allDay = !startTime;
+    // date (see recurrence_model.ts) — makes it take the event for a timed one whatever its
+    // DTSTART says.
+    const allDay = dates.isAllDay;
     const isRoutine = !allDay && occurrencesPerWeek(recurrence) >= ROUTINE_OCCURRENCES_PER_WEEK;
-
-    // When the event happens is the same whatever the note is called, so it is worked out once for
-    // all the titles rather than inside the loop, which used to append the time to the dates again
-    // for every title past the first.
-    if (startTime && endTime && !endDate) {
-        endDate = startDate;
-    }
-
-    startDate = (startTime ? `${startDate}T${startTime}:00` : startDate);
-    if (!startTime) {
-        if (endDate) {
-            endDate = dayjs(endDate).add(1, "day").format("YYYY-MM-DD");
-        } else if (startDate) {
-            endDate = dayjs(startDate).add(1, "day").format("YYYY-MM-DD");
-        }
-    }
-
-    endDate = (endTime ? `${endDate}T${endTime}:00` : endDate);
-    // If the end date is now before the start date, bump it a day forward to account for times spanning the day boundary
-    if (endDate && endTime && dayjs(endDate).isBefore(dayjs(startDate))) {
-        endDate = dayjs(endDate).add(1, "day").format("YYYY-MM-DDTHH:mm:ss");
-    }
+    const start = toCalendarTime(dates.start);
+    const end = dates.end === null ? null : toCalendarTime(dates.end);
 
     for (const title of titles) {
         const eventData: EventInput = {
             id: note.noteId,
             title,
-            start: startDate,
+            start,
             allDay,
             url: `#${note.noteId}?popup`,
             noteId: note.noteId,
@@ -197,8 +192,8 @@ export async function buildEvent(note: FNote, {
         if (!isRoutine) {
             eventData.display = "auto";
         }
-        if (endDate) {
-            eventData.end = endDate;
+        if (end) {
+            eventData.end = end;
         }
 
         if (recurrence) {
@@ -206,8 +201,13 @@ export async function buildEvent(note: FNote, {
             // invented for hours the event does not have. `DTSTART;VALUE=DATE:` — the way iCalendar
             // spells the same thing — is not an option: the rrule library drops a DTSTART written
             // that way without a word and starts the series from today instead.
-            const dtStart = dayjs(startDate).format(allDay ? "YYYYMMDD" : "YYYYMMDD[T]HHmmss");
-            const rruleString = `DTSTART:${dtStart}\n${toLocalDates(recurrence)}`;
+            const dtStart = dates.start.replaceAll("-", "").replace(":", "") + (allDay ? "" : "00");
+            // An exception names a day; rrule skips an occurrence only at its exact start.
+            const exceptionTime = dtStart.substring(8);
+            const exceptionLines = recurrenceExceptions
+                .map((date) => `\nEXDATE:${date.replaceAll("-", "")}${exceptionTime}`)
+                .join("");
+            const rruleString = `DTSTART:${dtStart}\n${toLocalDates(recurrence)}${exceptionLines}`;
 
             // Validate rrule string
             let rruleValid = true;
@@ -220,8 +220,9 @@ export async function buildEvent(note: FNote, {
             if (rruleValid) {
                 delete eventData.end;
                 eventData.rrule = rruleString;
-                if (endDate){
-                    eventData.duration = buildOccurrenceDuration(startDate, endDate);
+                eventData.recurring = true;
+                if (end) {
+                    eventData.duration = buildOccurrenceDuration(start, end);
                 }
             } else {
                 throw new Error(`Note "${note.noteId} ${note.title}" has an invalid #recurrence string ${recurrence}. Excluding...`);
@@ -294,6 +295,11 @@ function reportBrokenTitleTemplate(template: string, error: unknown) {
     brokenTitleTemplates.add(template);
     const reason = error instanceof Error ? error.message : error;
     console.error(`Invalid #calendar:titleTemplate "${template}": ${reason}`);
+}
+
+/** A local time of `normalizeEventDates()` in the form that FullCalendar takes, with seconds. */
+function toCalendarTime(localTime: string) {
+    return localTime.includes("T") ? `${localTime}:00` : localTime;
 }
 
 /**

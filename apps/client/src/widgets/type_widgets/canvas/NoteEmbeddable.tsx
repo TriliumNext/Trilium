@@ -7,9 +7,10 @@ import "./NoteEmbeddable.css";
  * Renders an arbitrary Trilium note inside an Excalidraw embeddable element, reusing the shared
  * {@link content_renderer}. Excalidraw hands us a sized box (via its `renderEmbeddable` prop); we
  * mount the rendered note content into it, opting into `interactive` so live note types
- * (collections, web views) behave the same as they do in an included note.
+ * (collections, web views) behave the same as they do in an included note. With `isReadOnly`, a
+ * collection takes no changes and has no controls to switch its view or set its options.
  */
-export default function NoteEmbeddable({ noteId }: { noteId: string }) {
+export default function NoteEmbeddable({ noteId, isReadOnly }: { noteId: string, isReadOnly?: boolean }) {
     const ref = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
@@ -30,7 +31,9 @@ export default function NoteEmbeddable({ noteId }: { noteId: string }) {
                 return;
             }
 
-            const { $renderedContent } = await content_renderer.getRenderedContent(note, { interactive: true, mediaEnvironment: "embedded" });
+            const { $renderedContent } = await content_renderer.getRenderedContent(note, {
+                interactive: true, mediaEnvironment: "embedded", isCollectionReadOnly: isReadOnly
+            });
             if (cancelled) {
                 // We were unmounted while rendering; tear down what was just mounted.
                 content_renderer.disposeInteractiveContent($renderedContent);
@@ -47,7 +50,7 @@ export default function NoteEmbeddable({ noteId }: { noteId: string }) {
                 content_renderer.disposeInteractiveContent(rendered);
             }
         };
-    }, [noteId]);
+    }, [ noteId, isReadOnly ]);
 
     return <div ref={ref} className="canvas-note-embeddable ck-content" />;
 }

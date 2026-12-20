@@ -2,7 +2,10 @@ import { NoteMapPostResponse } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import server from "../../services/server";
-import { dropUnlinkedNotes, loadNotesAndRelations } from "./data";
+import { loadNotesAndRelations } from "./data";
+
+const RELATION_FILTERS = { excludeRelations: [ "template" ], includeRelations: [] };
+const FILTERS = { ...RELATION_FILTERS, depth: 3 };
 
 describe("loadNotesAndRelations", () => {
     afterEach(() => vi.restoreAllMocks());
@@ -26,7 +29,8 @@ describe("loadNotesAndRelations", () => {
 
     it("reads the notes and gathers the relations running between each pair into one", async () => {
         answerWith(response);
-        const { nodes, links, noteIdToSizeMap } = await loadNotesAndRelations("root", [], [], "link");
+        const { nodes, links, noteIdToSizeMap } = await loadNotesAndRelations("root", FILTERS, "link");
+        expect(server.post).toHaveBeenCalledWith("note-map/root/link", RELATION_FILTERS);
 
         expect(nodes).toEqual([
             { id: "root", name: "Root", type: "text", color: null, icon: "bx bx-home" },
@@ -40,36 +44,22 @@ describe("loadNotesAndRelations", () => {
 
         // A note of a link map is drawn the larger the more is pointed at it, counting every relation
         // rather than the one drawn for them.
-        expect(noteIdToSizeMap).toEqual({ root: 4, linked: 4 + Math.sqrt(3), loose: 4 });
+        // The map root is drawn half as large again, and at least twice the size of a plain note.
+        expect(noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
     });
 
-    it("drops the notes nothing links to only where it is asked to, and only from a link map", async () => {
+    it("asks for the link map of a note with the depth, and sizes them as a link map", async () => {
         answerWith(response);
-        const linkMap = await loadNotesAndRelations("root", [], [], "link", true);
-        expect(linkMap.nodes.map((node) => node.id)).toEqual([ "root", "linked" ]);
+        const rootLinks = await loadNotesAndRelations("root", FILTERS, "rootLinks");
+        expect(server.post).toHaveBeenCalledWith("note-map/root/rootLinks", FILTERS);
+        expect(rootLinks.noteIdToSizeMap).toEqual({ root: 8, linked: 4 + Math.sqrt(3), loose: 4 });
+    });
 
-        // A tree map links every note to its parent, so it has no unlinked notes to speak of — and is
-        // sized by what hangs off each note rather than by what points at it.
+    it("sizes a tree map by what hangs off each note rather than by what points at it", async () => {
         answerWith(response);
-        const treeMap = await loadNotesAndRelations("root", [], [], "tree", true);
+        const treeMap = await loadNotesAndRelations("root", FILTERS, "tree");
+        expect(server.post).toHaveBeenCalledWith("note-map/root/tree", RELATION_FILTERS);
         expect(treeMap.nodes.map((node) => node.id)).toEqual([ "root", "linked", "loose" ]);
-        expect(treeMap.noteIdToSizeMap).toEqual({ root: 4 + 1 + Math.round(Math.log(4) / Math.log(1.5)), linked: 4 });
-    });
-});
-
-describe("dropUnlinkedNotes", () => {
-    const nodes = [ { id: "root" }, { id: "source" }, { id: "target" }, { id: "loose" } ];
-    const links = [ { id: "source-target", sourceNoteId: "source", targetNoteId: "target", names: [ "relates" ] } ];
-
-    it("keeps the notes a relation touches along with the map root, and drops the rest", () => {
-        expect(dropUnlinkedNotes(nodes, links, "root")).toEqual([ { id: "root" }, { id: "source" }, { id: "target" } ]);
-
-        // Nothing linked at all: the root still stands on its own rather than leaving an empty map.
-        expect(dropUnlinkedNotes(nodes, [], "root")).toEqual([ { id: "root" } ]);
-
-        // A root that isn't among the nodes (a search note is not part of its own results) would
-        // leave nothing to keep, so the map is left as it was rather than emptied.
-        expect(dropUnlinkedNotes(nodes, [], "missing")).toEqual(nodes);
-        expect(dropUnlinkedNotes(nodes, links, "missing")).toEqual([ { id: "source" }, { id: "target" } ]);
+        expect(treeMap.noteIdToSizeMap).toEqual({ root: 1.5 * (4 + 1 + Math.round(Math.log(4) / Math.log(1.5))), linked: 4 });
     });
 });

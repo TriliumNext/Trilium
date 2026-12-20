@@ -10,6 +10,7 @@ vi.mock("../../sql/index.js", () => ({
 }));
 
 import { allToolRegistries } from "./index.js";
+import { reminderTools } from "./reminder_tools.js";
 import { defineTools, ToolRegistry } from "./tool_registry.js";
 
 describe("ToolRegistry", () => {
@@ -38,6 +39,7 @@ describe("ToolRegistry", () => {
         for (const reg of allToolRegistries) {
             expect([...reg].length).toBeGreaterThan(0);
         }
+        expect(allToolRegistries).toContain(reminderTools);
     });
 
     it("is iterable over [name, definition] pairs", () => {

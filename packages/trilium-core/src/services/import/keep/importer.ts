@@ -24,6 +24,7 @@ import { sanitizeHtml } from "../../sanitizer.js";
 import type TaskContext from "../../task_context.js";
 import { decodeUtf8 } from "../../utils/binary.js";
 import dateUtils from "../../utils/date.js";
+import { escapeHtml } from "../../utils/index.js";
 import { getZipProvider, type ZipSource } from "../../zip_provider.js";
 import mimeService from "../mime.js";
 import { convertKeepHtml, convertKeepHtmlInline } from "./converter.js";
@@ -335,10 +336,6 @@ function formatUntitledTitle(name: string): string {
         return `${date} ${hour}:${minute}:${second}`;
     }
     return name || "Untitled";
-}
-
-function escapeHtml(text: string): string {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
 function isDirectory(path: string): boolean {

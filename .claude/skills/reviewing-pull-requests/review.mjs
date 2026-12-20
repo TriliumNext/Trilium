@@ -9,7 +9,10 @@
  *                                             issues, flags, rivals (bots and maintainer drafts
  *                                             skipped unless --all)
  *   dossier <N> [--diff]        one PR in full: description, linked issues with their discussion,
- *                               commits, files by kind, human review threads (bots folded), rivals
+ *                               commits, files by kind, human review threads (bots folded), rivals,
+ *                               and every failing check diagnosed from its job log (failing tests,
+ *                               coverage shortfalls, type errors), matched against the PR's files
+ *                               and against main's latest run of the same workflow
  *   verify <N> [--no-typecheck] [--no-standalone] [--no-siblings]
  *                               fetch the PR into .claude/worktrees/pr-N, install, typecheck, run
  *                               its specs green on the branch and red with the production files
@@ -43,6 +46,7 @@ const PR_FIELDS = [
     "changedFiles", "labels", "reviewDecision", "closingIssuesReferences", "files", "commits",
     "reviews", "comments", "statusCheckRollup", "maintainerCanModify"
 ];
+const FAILED_CONCLUSIONS = new Set(["failure", "timed_out", "startup_failure", "action_required", "error"]);
 /** Words too common in this repo's PR titles to say two of them are about the same thing. */
 const TITLE_NOISE = new Set([
     "note", "notes", "trilium", "with", "from", "that", "this", "into", "when", "then", "than",
@@ -131,8 +135,8 @@ async function dossier() {
     const head = pr.isCrossRepository ? `${pr.headRepositoryOwner?.login}:${pr.headRefName} (fork${pr.maintainerCanModify ? ", maintainers can push" : ", maintainers cannot push"})` : pr.headRefName;
     p(`author ${d.author} (${d.association}) · opened ${d.ageDays}d ago · last update ${d.staleDays}d ago · ${pr.baseRefName} ← ${head}`);
     p(`labels: ${d.labels.join(", ") || "—"} · draft: ${pr.isDraft ? "yes" : "no"} · review decision: ${pr.reviewDecision || "—"}`
-        + ` · mergeable: ${rest.mergeable_state ?? "?"} · checks: ${checkSummary(pr.statusCheckRollup)} (informational only)`);
-    p(`kind: ${d.kind} · conventional subject: ${d.conventional ? "yes" : "NO"} · \`(closes #N)\` in subject: ${d.closesInSubject ? "yes" : "no"}`);
+        + ` · mergeable: ${rest.mergeable_state ?? "?"} · checks: ${checkSummary(pr.statusCheckRollup)} (failures diagnosed below)`);
+    p(`kind: ${d.kind} · conventional subject: ${d.conventional ? "yes" : "NO"} · \`(closes #N)\` in subject: ${d.closesInSubject ? "yes" : d.closesInBody ? "no, but the description closes it (not a gap)" : "no"}`);
     p();
     p(`## Size`);
     p(`+${pr.additions}/-${pr.deletions} in ${pr.changedFiles} files: ${mixLine(d.mix)}${d.files.length < pr.changedFiles ? `  (GitHub lists only ${d.files.length} of ${pr.changedFiles} files; the file table and flags below are incomplete — \`git diff --stat\` in the verify worktree has them all)` : ""}`);
@@ -143,6 +147,7 @@ async function dossier() {
     p(`## Files`);
     for (const f of d.files) p(`  ${f.kind.padEnd(14)} ${f.path}  +${f.additions}/-${f.deletions}  ${f.changeType?.[0] ?? ""}`);
     p();
+    for (const line of failingChecks(pr.statusCheckRollup, d.files.map((f) => f.path))) p(line);
     p(`## Commits (${pr.commits.length})`);
     for (const c of pr.commits) {
         p(`  ${c.oid.slice(0, 8)} ${c.messageHeadline}  [${c.authors.map((a) => a.login || a.name).join(", ")}]`);
@@ -527,7 +532,7 @@ function describePr(pr, allOpen) {
     if (files.some((f) => /options_interface\.ts|options_init\.ts|routes\/api\/options\.ts/.test(f.path))) fl.push("options");
     if (files.some((f) => /apps\/server\/src\/etapi\//.test(f.path))) fl.push("etapi");
     if (files.some((f) => /services\/(sync|entity_changes)|sync_/.test(f.path))) fl.push("sync");
-    if (mix["i18n-locale"].files) fl.push("locales(weblate-owned)");
+    if (mix["i18n-locale"].files) fl.push("locales");
     if (mix["docs-generated"].files && !mix.docs.files) fl.push("generated-docs-only");
     if (mix.docs.files && !mix["docs-generated"].files) fl.push("docs-unsynced");
     if (files.some((f) => f.changeType === "ADDED" && f.kind === "prod")) fl.push(`new-files:${files.filter((f) => f.changeType === "ADDED" && f.kind === "prod").length}`);
@@ -550,6 +555,7 @@ function describePr(pr, allOpen) {
         association: pr.authorAssociation, maintainer: MAINTAINER_ASSOC.has(pr.authorAssociation), isDraft: pr.isDraft,
         ageDays: daysSince(pr.createdAt), staleDays: daysSince(pr.updatedAt), labels: (pr.labels ?? []).map((l) => l.name),
         kind, conventional: Boolean(m), closesInSubject: /\((closes|fixes|resolves) #\d+\)/i.test(pr.title),
+        closesInBody: (pr.closingIssuesReferences ?? []).length > 0,
         files, mix, areas, issues: { closing, mentioned }, flags: fl, rivals
     };
 }
@@ -590,6 +596,131 @@ function checkSummary(rollup) {
     return Object.entries(by).map(([k, n]) => `${n} ${k}`).join(", ") || "none";
 }
 
+/**
+ * Reads the log of every failed check and reports what failed in it, so a red check is either
+ * attributed to the PR (a failing spec, an uncovered line, a type error in a changed file) or
+ * named as unrelated (a missing secret, a flake, the same job red on `main`).
+ */
+function failingChecks(rollup, changedPaths) {
+    const failed = (rollup ?? []).filter((c) => FAILED_CONCLUSIONS.has((c.conclusion || c.state || "").toLowerCase()));
+    const out = [`## Failing checks (${failed.length})`];
+    if (!failed.length) {
+        const pending = (rollup ?? []).filter((c) => c.__typename === "CheckRun" && c.status !== "COMPLETED").length;
+        out.push(pending ? `none failed yet; ${pending} still running — rerun \`dossier\` once they finish` : "(none)", "");
+        return out;
+    }
+    // v8 shortens long names to `dir/...tail.ts`; such a name matches on its directory and tail.
+    const touches = (file) => changedPaths.filter((p) => {
+        const cut = file.indexOf("...");
+        if (cut < 0) return p === file || p.endsWith(`/${file}`);
+        const dir = file.slice(0, cut);
+        return p.endsWith(file.slice(cut + 3)) && (!dir || p.includes(`/${dir}`) || p.startsWith(dir));
+    });
+    for (const c of failed) {
+        const name = c.name || c.context;
+        out.push(`### ${c.workflowName ? `${c.workflowName} / ` : ""}${name} — ${(c.conclusion || c.state).toLowerCase()}`);
+        out.push(c.detailsUrl || c.targetUrl || "");
+        const ids = /actions\/runs\/(\d+)\/job\/(\d+)/.exec(c.detailsUrl ?? "");
+        if (!ids) {
+            out.push("  (not a GitHub Actions job; open the link)");
+            continue;
+        }
+        let log;
+        try {
+            // One job's plain-text log; `gh run view --log-failed` downloads the whole run's archive and can hang.
+            log = gh(["api", "--allow-escape-sequences", `repos/${repo()}/actions/jobs/${ids[2]}/logs`], 120000);
+        } catch (e) {
+            out.push(`  log unavailable (${String(e.message).split("\n")[0]}); open the link`);
+            continue;
+        }
+        const lines = log.split("\n").map((l) => l.replace(/^\S+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""));
+        const found = [];
+        const attributed = new Set();
+        const note = (text, file) => {
+            const hit = touches(file);
+            for (const h of hit) attributed.add(h);
+            found.push(`  ${text}${hit.length ? "  ← in this PR" : ""}`);
+        };
+        const gates = [];
+        for (const [i, l] of lines.entries()) {
+            const t = l.trim();
+            const vitestFail = /^FAIL\s+(\S+\.(?:spec|test)\.[cm]?[jt]sx?)/.exec(t);
+            if (vitestFail) note(`failing test: ${clip(t, 200)}`, vitestFail[1].replace(/^(\.\.\/)+/, ""));
+            else if (/^(Tests|Errors)\s+.*\b(failed|errors?)\b/.test(t)) found.push(`  vitest: ${t}`);
+            else if (/does not meet .*threshold/i.test(t)) gates.push(`  coverage gate: ${t}`);
+            const tsError = /^(\S+?\.[cm]?[jt]sx?)[(:]\d+.*error TS\d+/.exec(t);
+            if (tsError) note(`type error: ${clip(t, 200)}`, tsError[1]);
+            // Vitest fails the run on an unhandled error even when every test passed; its stack names the module.
+            if (/^⎯+ Unhandled (Rejection|Error|Errors)\b/.test(t) && !/Unhandled Errors/.test(t)) {
+                const block = lines.slice(i + 1, i + 12).map((x) => x.trim()).filter(Boolean);
+                const end = block.findIndex((x) => x.startsWith("⎯"));
+                const body = end < 0 ? block : block.slice(0, end);
+                found.push(`  unhandled: ${clip(body[0] ?? "", 200)}`);
+                for (const frame of body.slice(1)) {
+                    const at = /(\S+\.[cm]?[jt]sx?):\d+/.exec(frame);
+                    if (at && !at[1].includes("node_modules") && !at[1].startsWith("node:")) note(`    ${clip(frame, 180)}`, at[1]);
+                }
+            }
+        }
+        // v8's text table, read only when a threshold failed: a directory row is indented one space,
+        // its files two. Runners print every file but enforce thresholds on some, so rows outside
+        // the PR are listed only when there are few of them.
+        const covered = [];
+        const others = [];
+        if (gates.length) {
+            let dir = "";
+            for (const l of lines) {
+                const row = /^( +)(\S+)\s+\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*(.*?)\s*$/.exec(l);
+                if (!row) continue;
+                if (row[1].length === 1) {
+                    dir = row[2];
+                    continue;
+                }
+                if (!row[7]) continue;
+                const file = dir ? `${dir}/${row[2]}` : row[2];
+                const text = `uncovered: ${file} — stmts ${row[3]} · branch ${row[4]} · funcs ${row[5]} · lines ${row[6]} · at ${row[7]}`;
+                if (touches(file).length) covered.push([text, file]);
+                else others.push(`  ${text}`);
+            }
+        }
+        found.push(...gates);
+        for (const [text, file] of covered.slice(0, 15)) note(text, file);
+        if (covered.length > 15) found.push(`  … ${covered.length - 15} more uncovered files in this PR`);
+        if (others.length && others.length <= 5) found.push(...others);
+        else if (others.length) found.push(`  ${others.length} uncovered files the PR does not touch (pre-existing, or outside the enforced globs)`);
+        const errors = dedupe(lines.filter((l) => l.includes("##[error]")).map((l) => l.replace("##[error]", "").trim())).slice(0, 5);
+        if (!found.length) {
+            const at = lines.findIndex((l) => l.includes("##[error]"));
+            const context = lines.slice(Math.max(0, at - 15), at).filter((l) => l.trim());
+            if (context.length) found.push("  log before the error:", ...context.map((l) => `    ${clip(l, 200)}`));
+        }
+        for (const e of errors) found.push(`  error: ${clip(e, 200)}`);
+        out.push(...dedupe(found).slice(0, 50));
+        out.push(`  main: ${mainStatus(c.workflowName, name)}`);
+        out.push(attributed.size
+            ? `  → caused by this PR (${[...attributed].join(", ")}): a fix before merge, whatever the code review says.`
+            : "  → not traced to a file in this PR; settle it from the lines above and main's run (missing secret on a fork, flake, red on main too) before dismissing it.");
+    }
+    out.push("");
+    return out;
+}
+
+function mainStatus(workflow, job) {
+    if (!workflow) return "unknown (no workflow name)";
+    try {
+        const [latest] = ghJson(["run", "list", "--workflow", workflow, "--branch", "main", "--status", "completed", "--limit", "1", "--json", "databaseId,conclusion,status,createdAt"]);
+        if (!latest) return `no ${workflow} run on main`;
+        const same = (ghJson(["run", "view", String(latest.databaseId), "--json", "jobs"]).jobs ?? []).find((j) => j.name === job);
+        return `latest ${workflow} run ${latest.createdAt?.slice(0, 10)}: ${same ? `"${job}" ${same.conclusion || same.status}` : `${latest.conclusion || latest.status} (no "${job}" job)`}`;
+    } catch (e) {
+        return `unknown (${String(e.message).split("\n")[0]})`;
+    }
+}
+
+function dedupe(arr) {
+    return [...new Set(arr)];
+}
+
 function mixLine(mix) {
     const s = (k, label) => (mix[k].files ? `${label} +${mix[k].add}/-${mix[k].del} (${mix[k].files}f)` : `${label} —`);
     return [s("prod", "prod"), s("spec", "spec"), s("docs", "docs"), s("docs-generated", "generated-help"), s("i18n-en", "i18n"), s("i18n-locale", "other-locales"), s("deps", "deps"), s("ci", "ci"), s("other", "other")].join(" · ");
@@ -624,8 +755,8 @@ function repo() {
     return repoSlug;
 }
 
-function gh(argv) {
-    return execFileSync("gh", argv, { cwd: ROOT, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024 });
+function gh(argv, timeout = 0) {
+    return execFileSync("gh", argv, { cwd: ROOT, encoding: "utf-8", maxBuffer: 256 * 1024 * 1024, timeout });
 }
 
 function ghJson(argv) {

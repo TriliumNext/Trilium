@@ -6,10 +6,11 @@ import FAttribute from "../entities/fattribute.js";
 import FBranch from "../entities/fbranch.js";
 import type { EntityChange } from "../server_types.js";
 import froca from "./froca.js";
-import frocaUpdater from "./froca_updater.js";
+import frocaUpdater, { getLoggableEntityChange } from "./froca_updater.js";
 import { getNoteImageSourceToLoad } from "./image_urls.js";
 import type LoadResults from "./load_results.js";
 import noteAttributeCache from "./note_attribute_cache.js";
+import notificationStore from "./notifications.js";
 import options from "./options.js";
 import utils from "./utils.js";
 import { buildNote } from "../test/easy-froca.js";
@@ -55,6 +56,30 @@ describe("froca_updater - empty / no-op handling", () => {
         await process([ec({ entityName: "blobs", entityId: "blob1", entity: { isDeleted: false } as any })]);
         expect(triggerSpy).not.toHaveBeenCalled();
         expect(invalidateSpy).not.toHaveBeenCalled();
+    });
+
+    it("hands the changes of notifications to their store, without an event", async () => {
+        const applySpy = vi.spyOn(notificationStore, "applyEntityChanges")
+            .mockImplementation(() => {});
+        const entityNames = [
+            "notifications", "notification_marks", "notification_private_texts",
+            "notification_channel_records"
+        ] as const;
+        const changes = entityNames.map((entityName) => ec({ entityName, entityId: "n" }));
+        await process([ ...changes, ec({ entityName: "blobs", entityId: "blob1" }) ]);
+
+        expect(triggerSpy).not.toHaveBeenCalled();
+        expect(applySpy).toHaveBeenCalledWith(changes);
+        applySpy.mockRestore();
+    });
+
+    it("names a change of notifications by its entity, ID and number in messages", () => {
+        const change = ec({ id: 7, entityName: "notification_private_texts", entityId: "n",
+            entity: { protectedTitle: "Private" } as never });
+        expect(getLoggableEntityChange(change))
+            .toEqual({ entityName: "notification_private_texts", entityId: "n", id: 7 });
+        const note = ec({ entityName: "notes", entityId: "x" });
+        expect(getLoggableEntityChange(note)).toBe(note);
     });
 
     it("throws a wrapped error for an unknown entityName", async () => {
@@ -113,6 +138,23 @@ describe("froca_updater - note changes", () => {
         expect(triggerSpy).toHaveBeenCalledWith("entitiesReloaded", expect.anything());
         const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
         expect(loadResults.isNoteContentReloaded(note.noteId)).toBeTruthy();
+    });
+
+    it("tells a change of the note's type from a change of its content alone", async () => {
+        const note = buildNote({ title: "Review" });
+        note.blobId = "first";
+        const row = { noteId: note.noteId, title: "Review", isProtected: false, type: "text", mime: "text/html" };
+
+        await process([ec({ entityId: note.noteId, componentId: "editor", entity: { ...row, blobId: "second" } as any })]);
+        const saved = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(saved.isNoteContentReloaded(note.noteId)).toBeTruthy();
+        expect(saved.hasNotePropertiesChanged(note.noteId)).toBe(false);
+
+        await process([ec({ entityId: note.noteId, componentId: "client", entity: {
+            ...row, type: "file", mime: "application/pdf", blobId: "third"
+        } as any })]);
+        const converted = triggerSpy.mock.calls[1][1].loadResults as LoadResults;
+        expect(converted.hasNotePropertiesChanged(note.noteId)).toBe(true);
     });
 
     it("does not register content change when protection status changed", async () => {
@@ -372,8 +414,31 @@ describe("froca_updater - revisions / options / etapi_tokens", () => {
         expect(triggerSpy).toHaveBeenCalledTimes(1);
     });
 
-    it("marks etapi token changes", async () => {
-        await process([ec({ entityName: "etapi_tokens", entityId: "tok1", entity: { isDeleted: false } as any })]);
+    it("reports a changed plugin option apart, out of the options of Trilium", async () => {
+        const setSpy = vi.spyOn(options, "set").mockImplementation(() => {});
+        await process([
+            ec({
+                entityName: "options", entityId: "plugin:drawio:synced:.drawio-config",
+                entity: { name: "plugin:drawio:synced:.drawio-config", value: "{}" } as any
+            })
+        ]);
+        expect(setSpy).not.toHaveBeenCalled();
+        expect(triggerSpy).toHaveBeenCalledTimes(1);
+        const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(loadResults.getPluginOptionNames())
+            .toEqual([ "plugin:drawio:synced:.drawio-config" ]);
+        expect(loadResults.getOptionNames()).toEqual([]);
+    });
+
+    it("marks etapi token changes, and hands their IDs to the notification store", async () => {
+        const applySpy = vi.spyOn(notificationStore, "applyEtapiTokenChanges")
+            .mockImplementation(() => {});
+        await process([
+            ec({ entityName: "etapi_tokens", entityId: "tok1",
+                entity: { isDeleted: false } as any }),
+            ec({ entityName: "blobs", entityId: "blob1" })
+        ]);
+        expect(applySpy).toHaveBeenCalledWith([ "tok1" ]);
         expect(triggerSpy).toHaveBeenCalledTimes(1);
         // Assert the recorded state, not just that the event fired.
         expect(triggerSpy).toHaveBeenCalledWith("entitiesReloaded", expect.anything());
@@ -544,6 +609,12 @@ describe("froca_updater - attribute changes", () => {
         // ... no per-note reload (the scan's continue branch skipped the missing-note push) ...
         expect(reloadNotesSpy).not.toHaveBeenCalled();
         // ... and the load results stay empty, so no event fires.
+        expect(triggerSpy).not.toHaveBeenCalled();
+    });
+
+    it("passes an erased blob through unchanged, since froca holds no blob rows", async () => {
+        await process([ec({ entityName: "blobs", entityId: "erased-blob", isErased: true, entity: undefined })]);
+        expect(reloadSpy).not.toHaveBeenCalled();
         expect(triggerSpy).not.toHaveBeenCalled();
     });
 });
@@ -865,5 +936,46 @@ describe("froca_updater - note images", () => {
 
         expect(triggerSpy).not.toHaveBeenCalled();
         expect(getNoteImageSourceToLoad(src)).not.toBe(before);
+    });
+});
+
+describe("froca_updater - downloaded blobs", () => {
+    it("reloads the content of the notes and attachments that hold a downloaded blob", async () => {
+        const holder = buildNote({ title: "BlobHolder" });
+        const other = buildNote({ title: "OtherBlob" });
+        holder.blobId = "downloadedBlob";
+        const att = new FAttachment(froca, {
+            attachmentId: "att-downloaded",
+            ownerId: other.noteId,
+            role: "file",
+            mime: "application/pdf",
+            title: "a.pdf",
+            blobId: "downloadedBlob",
+            dateModified: "",
+            utcDateModified: "",
+            utcDateScheduledForErasureSince: "",
+            contentLength: 0
+        });
+        const cached = Promise.resolve(null);
+        froca.blobPromises[`notes-${holder.noteId}`] = cached;
+        froca.blobPromises[`notes-${other.noteId}`] = cached;
+        froca.blobPromises[`attachments-${att.attachmentId}`] = cached;
+
+        await frocaUpdater.processDownloadedBlob("downloadedBlob");
+
+        expect(Object.keys(froca.blobPromises)).not.toContain(`notes-${holder.noteId}`);
+        expect(Object.keys(froca.blobPromises)).not.toContain(`attachments-${att.attachmentId}`);
+        expect(froca.blobPromises[`notes-${other.noteId}`]).toBe(cached);
+        expect(triggerSpy).toHaveBeenCalledOnce();
+        const loadResults = triggerSpy.mock.calls[0][1].loadResults as LoadResults;
+        expect(loadResults.isNoteContentReloaded(holder.noteId, "anyComponent")).toBeTruthy();
+        expect(loadResults.isNoteContentReloaded(other.noteId, "anyComponent")).toBeFalsy();
+        delete froca.attachments[att.attachmentId];
+    });
+
+    it("sends no event for a blob no loaded note holds", async () => {
+        await frocaUpdater.processDownloadedBlob("unknownBlob");
+
+        expect(triggerSpy).not.toHaveBeenCalled();
     });
 });

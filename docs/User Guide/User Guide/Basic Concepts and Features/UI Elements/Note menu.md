@@ -12,7 +12,7 @@ These entries are the row of icons at the top of the menu, each with a short tit
 *   <span class="tn-icon bx bx-file-find"></span> _Find_ opens the <a class="reference-link" href="../Navigation/Search%20in%20note.md">Search in note</a> bar, to find and replace text inside the current note. On the desktop application, the same bar opens with <kbd>Ctrl</kbd>+<kbd>F</kbd>.
     *   It is available on <a class="reference-link" href="../../Note%20Types/Text.md">Text</a>, <a class="reference-link" href="../../Note%20Types/Code.md">Code</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> notes, <a class="reference-link" href="../../Collections.md">Collections</a>, PDF files, and any note displayed as <a class="reference-link" href="../../Advanced%20Usage/Note%20source.md">Note source</a>.
 *   <span class="tn-icon bx bx-paperclip"></span> _Attachments_ switches the note to the list of its <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>, where they can be uploaded, opened, downloaded, renamed or deleted.
-*   <span class="tn-icon bx bxs-network-chart"></span> _Note map_ opens the <a class="reference-link" href="Right%20Sidebar/Connections%20tab.md">Connections tab</a> of the <a class="reference-link" href="Right%20Sidebar.md">Right Sidebar</a>, which shows the <a class="reference-link" href="../../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a> centered on the current note.
+*   <span class="tn-icon bx bxs-network-chart"></span> _Note map_ opens the note map of the current note in a popup, with its links and hierarchy (see <a class="reference-link" href="../../Advanced%20Usage/Note%20Map%20(Link%20map%2C%20Tree%20map).md">Note Map (Link map, Tree map)</a>), the same as the expand button of the map in the <a class="reference-link" href="Right%20Sidebar/Connections%20tab.md">Connections tab</a> of the <a class="reference-link" href="Right%20Sidebar.md">Right Sidebar</a>.
 
 ## Note properties
 
@@ -25,6 +25,7 @@ The toggles in this section take effect immediately:
 *   <span class="tn-icon bx bx-bookmark"></span> _Bookmark_ adds the note to the <a class="reference-link" href="../Navigation/Bookmarks.md">Bookmarks</a> that are displayed in the <a class="reference-link" href="Launch%20Bar.md">Launch Bar</a>, or removes it from them.
 *   <span class="tn-icon bx bx-copy-alt"></span> _Template_ marks the note as one of the <a class="reference-link" href="../../Advanced%20Usage/Templates.md">Templates</a> (by adding the `#template` label), which makes it available when creating a new note.
 *   <span class="tn-icon bx bx-expand-horizontal"></span> _Full width_ lets the note use the whole width of the window instead of the limit set in <a class="reference-link" href="Content%20width.md">Content width</a> by adding the `#fullContentWidth` label. It is not listed for note types that are always displayed at full width.
+*   <span class="tn-icon bx bx-sun"></span> _Always light_ keeps the content of a <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a>, <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> or <a class="reference-link" href="../../Note%20Types/Handwriting.md">Handwriting</a> note in its light colors in a dark theme, while the rest of the window stays dark, by adding the `#alwaysLight` label. It is listed only for those note types.
 
 The two submenus in this section:
 
@@ -38,13 +39,10 @@ The two submenus in this section:
 ## Importing, exporting and printing
 
 *   <span class="tn-icon bx bx-import"></span> _Import files_ opens the import dialog, which imports files as children of the current note. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>. It is unavailable on <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a> notes.
-*   <span class="tn-icon bx bx-export"></span> _Export note_ opens the export dialog with _Only this note_ selected; select _This note & all descendants_ there to export the whole subtree.
-*   <span class="tn-icon bx bx-printer"></span>_Print/export to PDF…_ prints the note or saves it as a PDF file. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
+*   <span class="tn-icon bx bx-export"></span> _Export_ lists the export formats, for the note with all its descendants or for the note alone; a note without children offers only the latter. On a code note without children, _Download_ takes the place of _Export_ and saves the note as a file. See <a class="reference-link" href="../Import%20%26%20Export.md">Import &amp; Export</a>.
+*   <span class="tn-icon bx bx-printer"></span>_Print…_ on the desktop, or _Print/export to PDF…_ in the browser, prints the note or saves it as a PDF file. On the desktop, _Export_ → _PDF…_ opens the print preview with _Save as PDF_ selected. See <a class="reference-link" href="../Notes/Printing%20%26%20Exporting%20as%20PDF.md">Printing &amp; Exporting as PDF</a>, including which note types and collections can be printed.
 
-Some note types add their own export formats right below _Export note_:
-
-*   <span class="tn-icon bx bxs-file-image"></span>_Export as image_, on <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> notes, downloads the diagram as _PNG (raster)_ or _SVG (vector)_.
-*   <span class="tn-icon bx bxs-spreadsheet"></span>_Export to Excel (.xlsx)_ and _Export to CSV (.csv)_, on <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a>, download the spreadsheet in those formats.
+<a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a>, <a class="reference-link" href="../../Note%20Types/Mind%20Map.md">Mind Map</a> and <a class="reference-link" href="../../Note%20Types/Canvas.md">Canvas</a> notes, and notes of a plugin note type that draws them as a picture, list their pictures, _SVG_ and _PNG_, under _Export_, and <a class="reference-link" href="../../Note%20Types/Spreadsheets.md">Spreadsheets</a> list _Excel_ (`.xlsx`) and _CSV_ (`.csv`). An open Canvas also lists _Image…_, which opens its export dialog with more options, such as a dark or transparent background.
 
 ## Revisions
 
@@ -63,7 +61,8 @@ The following entries only appear on some notes:
     *   _Auto_ (the default) follows <a class="reference-link" href="Options.md">Options</a> → _Code Notes_ → _Wrap lines in code notes_.
     *   _On_ and _Off_ override it for this note only, by setting the `#wrapLines` label.
 *   <span class="tn-icon bx bx-paperclip"></span>_Convert into attachment_ appears on an image note that has no children and a single parent which is a <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> note. After a confirmation, it turns the image into an attachment of its parent note and opens it there. See <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>.
-*   <span class="tn-icon bx bx-extension"></span>_Re-render note_ appears on a <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a>, and runs its script again to refresh the output.
+*   <span class="tn-icon bx bx-note"></span>_Convert to text note_ appears on a <a class="reference-link" href="../../Note%20Types/File.md">File</a> note holding a Word, OpenDocument Text or RTF document. After a confirmation, Trilium saves a revision and turns the document into a <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> note that can be edited. See <a class="reference-link" href="../../Note%20Types/Converting%20between%20note%20types.md">Converting between note types</a>.
+*   <span class="tn-icon bx bx-detail"></span>_Re-render note_ appears on a <a class="reference-link" href="../../Note%20Types/Render%20Note.md">Render Note</a>, and runs its script again to refresh the output.
 *   <span class="tn-icon bx bx-cog"></span>_Board properties_ appears on a <a class="reference-link" href="../../Collections/Kanban%20Board.md">Kanban Board</a>, and configures its columns, card attributes and card templates.
 *   <span class="tn-icon bx bx-cog"></span>_Calendar properties_ appears on a <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a> that creates events, and configures its event templates.
 *   <span class="tn-icon bx bx-cog"></span>_Geo map properties_ appears on a <a class="reference-link" href="../../Collections/Geo%20Map.md">Geo Map</a>, and configures its map settings and the image of an [image map](../../Collections/Geo%20Map/Image%20maps.md).
@@ -112,6 +111,10 @@ text/html=org.gnome.TextEditor.desktop;
 
 The _Open with other application_ entry of most file managers adds the same line.
 
+## Reminders
+
+<span class="tn-icon bx bx-alarm"></span>_Set reminder…_ opens the reminders of the note in a dialog, where they can be added, changed and removed. See <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+
 ## Deleting the note
 
 <span class="tn-icon bx bx-trash"></span>_Delete note_ opens the deletion dialog for the current note and its subtree. The dialog lists the notes that will be deleted and the relations that will be broken, and offers to:
@@ -135,8 +138,7 @@ On the <a class="reference-link" href="../../Installation%20%26%20Setup/Mobile%
 *   Two more icons in the row of icons at the very top of the sheet, which reads <span class="tn-icon bx bx-dock-right"></span> _New split_, _Note map_, _Find_ and <span class="tn-icon bx bx-plus"></span> _Child note_ from left to right: _New split_ opens a <a class="reference-link" href="Split%20View.md">Split View</a> while there is none in the tab, and _Child note_ creates a note under the current one.
 *   _Backlinks_ and _Note paths_, below the row of icons, which open the <a class="reference-link" href="../../Note%20Types/Text/Links/Backlinks.md">Backlinks</a> and the other locations of the note.
 *   <span class="tn-icon bx bx-paperclip"></span> _Attachments_ and <span class="tn-icon bx bx-list-check"></span> _Attributes_, under them, which open the attachments and the attributes of the note, each with the number the note has. System attachments, which Trilium generates for itself, are not counted as attachments, and links made by the content of the note are not counted as attributes. _Attributes_ is unavailable where the note cannot be edited. On mobile, _Attachments_ is listed here instead of in the row of icons.
-*   The custom buttons of the note type (such as <span class="tn-icon bx bx-download"></span>_Download_ on a <a class="reference-link" href="../../Note%20Types/File.md">File</a>).
+*   The custom buttons of the note type (such as <span class="tn-icon bx bx-folder-open"></span>_Upload new revision_ on a <a class="reference-link" href="../../Note%20Types/File.md">File</a>). The _Download_ of a file or an image is in the place of _Export_.
 *   _Close this pane_, on the second note of a <a class="reference-link" href="Split%20View.md">Split View</a>.
 *   <span class="tn-icon bx bx-slider-alt"></span> _Note settings_, below _Protect the note_, which opens _Shared_ and _Bookmark_, then _Note type_, _Template_ and _Full width_, on a page of their own, together with the language of the note: the content language on <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> notes (see <a class="reference-link" href="../../Note%20Types/Text/Content%20language%20%26%20Right-to-left%20support.md">Content language &amp; Right-to-left support</a>), and the language of the code on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes. The choices of _Editable_ are listed at the end of that page, under their own heading, instead of in a further submenu.
 *   <span class="tn-icon bx bx-info-circle"></span> _Note info_, below _Note settings_, which opens the dates, type, ID and size of the note on a page of its own, ending with _Show similar notes_ (see <a class="reference-link" href="../Navigation/Similar%20Notes.md">Similar Notes</a>).
-*   _Note map_ opens the map in a popup instead of the right sidebar.

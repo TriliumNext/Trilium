@@ -48,6 +48,19 @@ describe("getTaskStateDefinitions", () => {
         }
     });
 
+    it("falls back to the defaults when the subtree comes back without the container, even after a failed tree load", async () => {
+        const realInitialized = froca.initializedPromise;
+        froca.initializedPromise = Promise.reject(new Error("tree failed"));
+        const loadSubTree = vi.spyOn(froca, "loadSubTree").mockResolvedValue(undefined as never);
+        try {
+            expect(await getTaskStateDefinitions()).toBe(DEFAULT_TASK_STATES);
+            expect(loadSubTree).toHaveBeenCalledWith(TASK_STATES_CONTAINER_ID);
+        } finally {
+            loadSubTree.mockRestore();
+            froca.initializedPromise = realInitialized;
+        }
+    });
+
     it("loads the container and its states in one request when froca holds neither", async () => {
         const row = (noteId: string, title: string) => ({ noteId, title, type: "text", mime: "text/html", isProtected: false, blobId: "" });
         const get = vi.spyOn(server, "get").mockResolvedValue({

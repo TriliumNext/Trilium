@@ -45,12 +45,12 @@
         # Don't refresh these by hand — `pnpm chore:update-flake-electron` rewrites both
         # bindings from the release's SHASUMS256.txt, and the update-nix-flake workflow
         # opens a PR whenever apps/desktop/package.json moves ahead of the pin.
-        pinnedElectronVersion = "45.3.4";
+        pinnedElectronVersion = "45.7.0";
         pinnedElectronHashes = {
-          x86_64-linux = "696689916f56fc12dd3085527351751ff0845c37eda45df420fc0d7aecc841f3";
-          aarch64-linux = "619d0431bc7653acb10af4f803538322b8665926daf0938b87e6139ffb004b9d";
-          aarch64-darwin = "f3ac0124c48a6cc3aa9332caca0e913cc478cd3610a378881729ca33452caa72";
-          headers = "00xi69gfpgiwg9x10gnbv07fzbvzw6vjmyi124w092cng8pwgr8n";
+          x86_64-linux = "12d485d751fd7b301898d7186704f8826e639d9d246be12edc7f3bb0090e768d";
+          aarch64-linux = "34f0aa414768e9703a00dc64fcd9e318ed4a65fa182e4ccac5e6b2e86c1121a8";
+          aarch64-darwin = "6ccded869a1211225ae94258a0988429fe02aedbdafd979e09fb91c9445a01b3";
+          headers = "0ik6ymp9i59gxkmk6wnyabaj30xdvx07m7f8c9dpqpzvih50x79j";
         };
         mkElectronBin = pkgs.callPackage (
           pkgs.path + "/pkgs/development/tools/electron/binary/generic.nix"
@@ -176,6 +176,42 @@
           filter = workspaceSourceFilter;
           src = ./.;
         };
+        # pnpm2nix drops the packages whose `os`/`cpu` exclude the build platform, but
+        # removes a snapshot's reference to one only when it reads `name@version`. A
+        # reference with a suffix, such as electron-installer-dmg's optional
+        # `appdmg: 0.6.6(patch_hash=…)`, survives and points at a package without a
+        # `resolution`, which crashes pnpm's hoisted install ("Cannot use 'in' operator
+        # to search for 'directory' in undefined"). Remove those references first,
+        # using the platform names pnpm2nix derives from `stdenv.hostPlatform`.
+        targetOs =
+          if stdenv.hostPlatform.isLinux then "linux"
+          else if stdenv.hostPlatform.isDarwin then "darwin"
+          else null;
+        targetCpu =
+          if stdenv.hostPlatform.isx86_64 then "x64"
+          else if stdenv.hostPlatform.isAarch64 then "arm64"
+          else null;
+        pnpmLockYaml =
+          pkgs.runCommand "pnpm-lock.yaml"
+            {
+              nativeBuildInputs = [ pkgs.remarshal pkgs.jq ];
+            }
+            ''
+              yaml2json ${./pnpm-lock.yaml} lock.json
+              jq --argjson os '${builtins.toJSON targetOs}' --argjson cpu '${builtins.toJSON targetCpu}' '
+                def compatible:
+                  ($os == null or .os == null or (.os | index($os)) != null)
+                  and ($cpu == null or .cpu == null or (.cpu | index($cpu)) != null);
+                ([.packages | to_entries[] | select(.value | compatible | not) | {(.key): true}]
+                  | add // {}) as $incompatible
+                | def prune:
+                    with_entries(select(
+                      $incompatible[.key + "@" + (.value | sub("\\(.*$"; ""))] | not));
+                  .snapshots |= map_values(
+                    (if .dependencies then .dependencies |= prune else . end)
+                    | (if .optionalDependencies then .optionalDependencies |= prune else . end))
+              ' lock.json > $out
+            '';
         packageJson = builtins.fromJSON (builtins.readFile ./package.json);
         packageJsonDesktop = builtins.fromJSON (builtins.readFile ./apps/desktop/package.json);
 
@@ -193,7 +229,7 @@
 
             src = fullCleanSource ./.;
             packageJSON = ./package.json;
-            pnpmLockYaml = ./pnpm-lock.yaml;
+            inherit pnpmLockYaml;
 
             workspace = workspaceSource;
             pnpmWorkspaceYaml = ./pnpm-workspace.yaml;

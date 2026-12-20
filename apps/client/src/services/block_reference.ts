@@ -254,6 +254,7 @@ export function getClipboardBlockReference(
     const links = html
         ? new DOMParser().parseFromString(html, "text/html").querySelectorAll("a[href]")
         : [];
+    /* v8 ignore next -- the `a[href]` selector only matches links that carry the attribute */
     const hrefs = Array.from(links, (link) => link.getAttribute("href") ?? "");
 
     for (const href of [ ...hrefs, text ]) {

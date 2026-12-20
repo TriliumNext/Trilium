@@ -77,12 +77,12 @@ async function makePng(width: number, height: number, noisy = false): Promise<Ui
 }
 
 beforeAll(async () => {
-    tallPng = await makePng(200, 600);
+    // Noisy, so that jimp writes them as truecolor rather than as an already indexed PNG.
+    tallPng = await makePng(200, 600, true);
     smallPng = await makePng(8, 8);
     noisyPng = await makePng(600, 400, true);
-    const valid = await makePng(8, 8);
     corruptPng = new Uint8Array(
-        Buffer.concat([Buffer.from(valid.slice(0, 50)), Buffer.alloc(valid.length, 0xab)])
+        Buffer.concat([Buffer.from(noisyPng.slice(0, 50)), Buffer.alloc(noisyPng.length, 0xab)])
     );
     transparentPng = new Uint8Array(
         await makeImage(600, 400, { noisy: true, alpha: 0x80 }).getBuffer('image/png')

@@ -8,7 +8,7 @@ import {
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 
 import { onSystemBack } from "../../services/system_back";
-import { registerOpenPopup } from "./open_popups";
+import { onFramePress, registerOpenPopup } from "./open_popups";
 
 /**
  * A surface that stands beside something rather than in the page's flow: a dropdown's menu, and
@@ -16,10 +16,12 @@ import { registerOpenPopup } from "./open_popups";
  * places itself, keeps inside the viewport, and says when it is dismissed.
  */
 export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | "className" | "role" | "style" | "tabIndex"
-        | "onClick" | "onPointerMove" | "onPointerLeave" | "onContextMenu" | "aria-labelledby"> {
+        | "onClick" | "onPointerMove" | "onPointerLeave" | "onContextMenu" | "aria-label"
+        | "aria-labelledby"> {
     /**
      * What it stands beside: an element, a point in the viewport such as where a right-click landed,
-     * or a rect that is no element, such as a text editor's caret.
+     * or a rect that is no element, such as a text editor's caret. `isInsideOrOwned()` counts a
+     * popup beside an element as a part of what contains that element.
      */
     anchor: HTMLElement | { x: number, y: number } | ReferenceElement;
     /**
@@ -27,7 +29,7 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
      * Below the anchor, lined up with its start, by default.
      */
     placement?: Placement;
-    /** The gap, in pixels, it keeps from its anchor. */
+    /** The gap, in pixels, between its anchor and it, or the tip of its arrow. */
     offset?: number;
     /**
      * Caps its height to the room on the side it takes, for content that scrolls in it. Without,
@@ -71,6 +73,8 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
     onDismiss?(reason: "outside" | "escape"): void;
     /** Whether Escape dismisses it, as it does unless its content answers Escape itself, as a menu does. */
     escapeDismisses?: boolean;
+    /** Draws an arrow that points at the anchor. Not drawn while {@link placedByStylesheet}. */
+    hasArrow?: boolean;
     /**
      * A press in an element this selector matches does not dismiss it, for a surface it summons that
      * renders elsewhere in the page, as the shortcut-hints pane does. Named as on `Popover`.
@@ -82,8 +86,15 @@ export interface PopupProps extends Pick<HTMLAttributes<HTMLDivElement>, "id" | 
 /** How many pixels it keeps from the edges of the viewport. */
 const VIEWPORT_PADDING = 5;
 
-export default function Popup({ anchor, placement = "bottom-start", offset: gap = 0, capHeight = true, portalClassName, placedByStylesheet, reveal, backdropClassName, elementRef, container, onPlaced, onDismiss, escapeDismisses = true, keepOpenSelector, className, children, ...elementProps }: PopupProps) {
+/** How far a `.tn-floating-arrow` reaches out of its popup. Must match Popup.css. */
+export const ARROW_DEPTH = 12;
+/** The smallest distance between a `.tn-floating-arrow` and a corner of its popup. */
+export const ARROW_PADDING = 10;
+
+export default function Popup({ anchor, placement = "bottom-start", offset: gap = 0, capHeight = true, portalClassName, placedByStylesheet, reveal, backdropClassName, elementRef, container, onPlaced, onDismiss, escapeDismisses = true, keepOpenSelector, hasArrow, className, children, ...elementProps }: PopupProps) {
     const popupRef = useRef<HTMLDivElement | null>(null);
+    const arrowRef = useRef<HTMLDivElement>(null);
+    const isArrowShown = !!hasArrow && !placedByStylesheet;
     // Stable, so the element is handed on once rather than taken back and given again each render.
     const setElement = useCallback((element: HTMLDivElement | null) => {
         popupRef.current = element;
@@ -121,6 +132,8 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
 
     const anchorX = "x" in anchor ? anchor.x : undefined;
     const anchorY = "y" in anchor ? anchor.y : undefined;
+    const anchorElement = useRef<Element | undefined>(undefined);
+    anchorElement.current = anchor instanceof Element ? anchor : undefined;
 
     const stylesheetPlaces = useRef(placedByStylesheet);
     stylesheetPlaces.current = placedByStylesheet;
@@ -139,9 +152,20 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         // Places it now, and again whenever its anchor moves or the viewport or it changes size.
         // Only a menu at a point moves over it. A rect, such as a caret, marks text the popup must not
         // cover, so the popup keeps to one side and its height is capped to the room there.
-        const options = { placement, offset: gap, capHeight, shiftAcross: "x" in anchor };
+        const arrow = arrowRef.current;
+        const options = {
+            placement,
+            offset: arrow ? gap + ARROW_DEPTH : gap,
+            capHeight,
+            shiftAcross: "x" in anchor,
+            arrow: arrow ? { element: arrow, padding: ARROW_PADDING } : undefined
+        };
         const stopUpdating = autoUpdate(reference, popup, () => void placeFloating(popup, reference, options).then((side) => {
-            if (!closed) reportPlaced(side);
+            if (!closed) {
+                // Popup.css places `.tn-floating-arrow` by this attribute.
+                popup.dataset.placement = side;
+                reportPlaced(side);
+            }
             // Resolved after the stylesheet took over, so what it wrote goes again.
             else if (stylesheetPlaces.current) clearPlacement(popup);
         }));
@@ -149,7 +173,10 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
             closed = true;
             stopUpdating();
         };
-    }, [ "x" in anchor ? undefined : anchor, anchorX, anchorY, placement, gap, capHeight, placedByStylesheet ]);
+    }, [
+        "x" in anchor ? undefined : anchor, anchorX, anchorY, placement, gap, capHeight,
+        placedByStylesheet, isArrowShown
+    ]);
 
     const inWrapper = useRef(!!portalClassName);
     inWrapper.current = !!portalClassName;
@@ -171,26 +198,32 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         // Captured at the window, so a host that stops its own presses, as the note tree does,
         // cannot keep them from here, and so Escape arrives before Bootstrap's handler for keys in
         // a `.dropdown-menu`, which looks for a toggle beside the popup and crashes without one.
+        const isOutside = (target: Node) => !layer.contains(target)
+            && !(anchor instanceof HTMLElement && anchor.contains(target))
+            && !(keepOpen.current && target instanceof Element && target.closest(keepOpen.current));
         const onPointerDown = (e: PointerEvent) => {
             const target = e.target as Node;
-            if (layer.contains(target)) return;
-            if (anchor instanceof HTMLElement && anchor.contains(target)) return;
-            if (keepOpen.current && target instanceof Element && target.closest(keepOpen.current)) return;
+            if (!isOutside(target)) return;
             dismiss.current?.("outside");
             swallowStrayClick(target);
         };
         const onKeyDown = (e: KeyboardEvent) => {
-            // A popup open inside this one takes Escape first.
-            if (e.key !== "Escape" || !escapes.current || layers.current.size) return;
+            // A popup open inside this one, or a context menu over it, takes Escape first.
+            if (e.key !== "Escape" || !escapes.current || layers.current.size
+                || document.body.classList.contains("context-menu-shown")) return;
             // A dialog under it stays open.
             e.stopPropagation();
             dismiss.current?.("escape");
         };
         window.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("keydown", onKeyDown, true);
+        const stopFramePress = onFramePress((frame) => {
+            if (isOutside(frame)) dismiss.current?.("outside");
+        });
         return () => {
             window.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("keydown", onKeyDown, true);
+            stopFramePress();
         };
     }, [ anchor ]);
 
@@ -199,7 +232,10 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
         dismiss.current("escape");
         return true;
     }), []);
-    useLayoutEffect(() => registerOpenPopup(() => dismiss.current?.("escape")), []);
+    useLayoutEffect(() => registerOpenPopup(() => dismiss.current?.("escape"), {
+        contains: layer.contains,
+        getAnchor: () => anchorElement.current
+    }), []);
 
     // Out of any ancestor that would clip it or, with a transform or a filter, place its fixed
     // position against itself. A browser showing an element fullscreen paints only that element.
@@ -209,6 +245,7 @@ export default function Popup({ anchor, placement = "bottom-start", offset: gap 
             ref={setElement}
             className={clsx("tn-popup", className)}
         >
+            {isArrowShown && <div ref={arrowRef} className="tn-floating-arrow" />}
             <PopupLayerContext.Provider value={layerRegistry}>
                 {children}
             </PopupLayerContext.Provider>
@@ -300,6 +337,7 @@ function clearPlacement(popup: HTMLElement) {
     popup.style.removeProperty("left");
     popup.style.removeProperty("top");
     popup.style.removeProperty("max-height");
+    delete popup.dataset.placement;
 }
 
 /** A popup, as the one it opened inside knows it. */

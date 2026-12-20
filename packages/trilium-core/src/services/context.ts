@@ -125,6 +125,11 @@ export function getAndClearEntityChangeIds() {
     return entityChangeIds;
 }
 
+/** Replaces the IDs of the entity changes that the context keeps for the clients. */
+export function setEntityChangeIds(entityChangeIds: number[]) {
+    getContext().set("entityChangeIds", entityChangeIds);
+}
+
 export function ignoreEntityChangeIds() {
     getContext().set("ignoreEntityChangeIds", true);
 }

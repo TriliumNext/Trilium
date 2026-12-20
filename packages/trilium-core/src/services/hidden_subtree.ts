@@ -1,4 +1,4 @@
-import type { HiddenSubtreeItem } from "@triliumnext/commons";
+import { type HiddenSubtreeItem, RESOURCES_NOTE_ID } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
@@ -154,6 +154,20 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                 title: t("hidden-subtree.custom-dictionary-title"),
                 type: "code",
                 icon: "bx-book"
+            },
+            {
+                // The files of built-in features, such as the custom notification sound, which
+                // the feature creates at its first upload.
+                id: RESOURCES_NOTE_ID,
+                title: t("hidden-subtree.resources-folder-title"),
+                type: "book",
+                icon: "bx-folder"
+            },
+            {
+                id: "_plugins",
+                title: t("hidden-subtree.plugins-title"),
+                type: "book",
+                icon: "bx-extension"
             },
             {
                 // place for user scripts hidden stuff (scripts should not create notes directly under hidden root)
@@ -320,6 +334,7 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     // Content & editing
                     { id: "_optionsTextNotes", title: t("hidden-subtree.text-notes"), type: "contentWidget", icon: "bx-text" },
                     { id: "_optionsCodeNotes", title: t("hidden-subtree.code-notes-title"), type: "contentWidget", icon: "bx-code" },
+                    { id: "_optionsHandwriting", title: t("hidden-subtree.handwriting-title"), type: "contentWidget", icon: "bx-pen" },
                     { id: "_optionsImages", title: "Images", type: "contentWidget", enforceDeleted: true },
                     { id: "_optionsMedia", title: t("hidden-subtree.images-title"), type: "contentWidget", icon: "bx-image" },
                     { id: "_optionsContentManager", title: t("hidden-subtree.content-manager-title"), type: "contentWidget", icon: "bx-package" },
@@ -329,20 +344,23 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                     // Integrations
                     { id: "_optionsAi", title: "AI Chat", type: "contentWidget", enforceDeleted: true },
                     { id: "_optionsLlm", title: t("hidden-subtree.llm-title"), type: "contentWidget", icon: "bx-bot" },
-                    
+                    {
+                        id: "_optionsNotifications", title: t("hidden-subtree.notifications-title"),
+                        type: "contentWidget", icon: "bx-bell"
+                    },
+
                     // Infrastructure, security
                     { id: "_optionsSync", title: t("hidden-subtree.sync-title"), type: "contentWidget", icon: "bx-wifi" },
-                    // Password and ETAPI both answer to something reaching the instance over
-                    // HTTP: a login to hold a session for, a token for another program to call
-                    // with. The standalone build is the only reader of its own database and is
-                    // served by no one, so neither page has anything to set there.
+                    // ETAPI answers a token that another program sends over HTTP, which the
+                    // standalone build cannot receive.
                     { id: "_optionsEtapi", title: t("hidden-subtree.etapi-title"), type: "contentWidget", icon: "bx-extension", attributes: [{ type: "label", name: "notInStandalone" }] },
                     { id: "_optionsBackup", title: t("hidden-subtree.backup-title"), type: "contentWidget", icon: "bx-data" },
                     { id: "_optionsDatabase", title: t("hidden-subtree.database-title"), type: "contentWidget", icon: "bx-hdd" },
                     { id: "_optionsResources", title: t("hidden-subtree.resources-title"), type: "contentWidget", icon: "bx-download", attributes: [{ type: "label", name: "notInStandalone" }] },
                     { id: "_optionsSecurity", title: t("hidden-subtree.security-title"), type: "contentWidget", icon: "bx-shield" },
                     { id: "_optionsMFA", title: t("hidden-subtree.multi-factor-authentication-title"), type: "contentWidget", enforceDeleted: true },
-                    { id: "_optionsPassword", title: t("hidden-subtree.password-title"), type: "contentWidget", icon: "bx-lock", attributes: [{ type: "label", name: "notInStandalone" }] },
+                    // `enforceAttributes` removes the `#notInStandalone` label that earlier versions wrote.
+                    { id: "_optionsPassword", title: t("hidden-subtree.password-title"), type: "contentWidget", icon: "bx-lock", enforceAttributes: true },
                     
                     // Miscellaneous
                     { id: "_optionsOther", title: t("hidden-subtree.other"), type: "contentWidget", icon: "bx-dots-horizontal" },

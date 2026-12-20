@@ -14,10 +14,15 @@ import type FNote from "../entities/fnote.js";
 import type { FNoteRow } from "../entities/fnote.js";
 import type { Bundle } from "./bundle.js";
 
-/** The relations a note map draws or leaves out, by name; an empty `includeRelations` draws all. */
+/**
+ * The relations a note map draws or leaves out, by name, where an empty `includeRelations` draws
+ * all, and how many relations its link map follows away from its root.
+ */
 export interface NoteMapFilters {
     excludeRelations: string[];
     includeRelations: string[];
+    /** Read by the `rootLinks` view only. */
+    depth?: number;
 }
 
 /** An attachment a view saves on a note, such as its stored config. */
@@ -60,8 +65,8 @@ export interface FrocaSource {
     lintSearch(searchString: string): Promise<SearchLintResponse>;
     /** The names of the attributes of `type` that contain `query`, to complete one with. */
     getAttributeNames(type: "label" | "relation", query: string): Promise<string[]>;
-    /** The notes and the links of the note map of `mapRootNoteId`, as a tree or as its relations. */
-    getNoteMap(mapRootNoteId: string, mapType: "tree" | "link", filters: NoteMapFilters): Promise<NoteMapPostResponse>;
+    /** The notes and the links of the `mapType` view of the note map of `mapRootNoteId`. */
+    getNoteMap(mapRootNoteId: string, mapType: "rootLinks" | "link" | "tree", filters: NoteMapFilters): Promise<NoteMapPostResponse>;
     /** The relations the relation map note `relationMapNoteId` draws between the notes `noteIds`. */
     getRelationMap(relationMapNoteId: string, noteIds: string[]): Promise<RelationMapPostResponse>;
     /** The frontend bundle of the script note `noteId` and its modules, or nothing if it has none. */
@@ -94,7 +99,7 @@ export interface Froca {
     ): Promise<SearchWithTokensResponse>;
     lintSearch(searchString: string): Promise<SearchLintResponse>;
     getAttributeNames(type: "label" | "relation", query: string): Promise<string[]>;
-    getNoteMap(mapRootNoteId: string, mapType: "tree" | "link", filters: NoteMapFilters): Promise<NoteMapPostResponse>;
+    getNoteMap(mapRootNoteId: string, mapType: "rootLinks" | "link" | "tree", filters: NoteMapFilters): Promise<NoteMapPostResponse>;
     getRelationMap(relationMapNoteId: string, noteIds: string[]): Promise<RelationMapPostResponse>;
     getScriptBundle(noteId: string): Promise<Bundle | undefined>;
     saveAttachment(noteId: string, attachment: SavedAttachment): Promise<void>;

@@ -2,8 +2,10 @@ import type { DatabaseProvider, Statement, Transaction } from "@triliumnext/core
 import Database, { type Database as DatabaseType } from "better-sqlite3";
 import { unlinkSync } from "fs";
 
+import { getNativeBinding } from "./services/sqlite_binding.js";
+
 const dbOpts: Database.Options = {
-    nativeBinding: process.env.BETTERSQLITE3_NATIVE_PATH || undefined
+    nativeBinding: getNativeBinding()
 };
 
 export default class BetterSqlite3Provider implements DatabaseProvider {
@@ -43,6 +45,22 @@ export default class BetterSqlite3Provider implements DatabaseProvider {
         // (each call would otherwise leak the previous handle).
         this.dbConnection?.close();
         this.dbConnection = new Database(buffer, dbOpts);
+    }
+
+    serialize(): Uint8Array {
+        if (!this.dbConnection) throw new Error("DB not open.");
+        return this.dbConnection.serialize();
+    }
+
+    releaseConnection(): unknown {
+        const connection = this.dbConnection;
+        this.dbConnection = undefined;
+        return connection;
+    }
+
+    adoptConnection(connection: unknown) {
+        this.dbConnection?.close();
+        this.dbConnection = connection as DatabaseType;
     }
 
     detach() {

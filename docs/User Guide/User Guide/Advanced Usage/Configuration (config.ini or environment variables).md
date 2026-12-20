@@ -75,6 +75,14 @@ Additionally, shorter aliases are available for common configurations (see Alter
     | --- | --- | --- | --- |
     | `TRILIUM_LOGGING_RETENTIONDAYS` | integer | 90 | Number of days to retain log files |
 
+=== "Security"
+
+    | Environment Variable | Type | Default | Description |
+    | --- | --- | --- | --- |
+    | `TRILIUM_SECURITY_BACKEND_SCRIPTING_ENABLED` | boolean | false | Allow backend scripts to run |
+    | `TRILIUM_SECURITY_SQL_CONSOLE_ENABLED` | boolean | false | Enable the SQL console |
+    | `TRILIUM_SECURITY_PLUGINS_ENABLED` | boolean | false | Enable plugins, which are experimental and not sandboxed, see [Plugins](Plugins.md) |
+
 === "Development"
 
     | Environment Variable | Type | Default | Description |

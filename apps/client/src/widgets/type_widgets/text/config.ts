@@ -143,19 +143,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
         codeBlock: {
             languages: buildListOfLanguages(isCodeBlockExtended)
         },
-        math: {
-            engine: "katex",
-            outputType: "span", // or script
-            lazyLoad: async () => {
-                (window as any).katex = (await import("../../../services/math.js")).default;
-            },
-            forceOutputType: false, // forces output to use outputType
-            enablePreview: true, // Enable preview view
-            // Map MathLive-only commands (e.g. \differentialD) onto KaTeX equivalents so
-            // formulas produced by the visual editor render instead of erroring out (#9523).
-            katexRenderOptions: { macros: KATEX_MACROS },
-            enableMathField: options.get("mathFieldEnabled") !== "false"
-        },
+        math: buildMathConfig(),
         mermaid: {
             samples: SAMPLE_DIAGRAMS
         },
@@ -344,15 +332,8 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
             cut: bindHostCommand(opts, "cutIntoNote"),
             saveNow: bindHostCommand(opts, "saveNoteDetailNow")
         },
-        slashCommand: {
-            // Drop CKEditor's built-in list slash commands, whose Title Case titles the palette
-            // re-defines in sentence case.
-            removeCommands: ["bulletedList", "numberedList"],
-            list: createSlashCommandList
-        },
-        ...(options.get("textNoteSlashCommandsEnabled") === "true" && {
-            blockDragHandle: { openInsertMenu: openSlashCommandMenu }
-        }),
+        slashCommand: buildSlashCommandConfig(),
+        blockDragHandle: { openInsertMenu: openSlashCommandMenu },
         snippets: {
             definitions: opts.templates
         },
@@ -484,6 +465,36 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
     return {
         ...config,
         ...buildToolbarConfig(opts.isClassicEditor, !!aiAssistantStream)
+    };
+}
+
+/**
+ * The configuration of `TriliumSlashCommands`. The block handle's insert menu always uses its
+ * entries; the `textNoteSlashCommandsEnabled` option only decides whether `/` opens them.
+ */
+export function buildSlashCommandConfig(): EditorConfig["slashCommand"] {
+    return {
+        // Drop CKEditor's built-in list slash commands, whose Title Case titles the palette
+        // re-defines in sentence case.
+        removeCommands: [ "bulletedList", "numberedList" ],
+        ...(options.get("textNoteSlashCommandsEnabled") === "true" && { list: createSlashCommandList })
+    };
+}
+
+/** The configuration of the `Math` plugin: KaTeX, loaded on the first formula, with Trilium's macros. */
+export function buildMathConfig(): EditorConfig["math"] {
+    return {
+        engine: "katex",
+        outputType: "span", // or script
+        lazyLoad: async () => {
+            (window as any).katex = (await import("../../../services/math.js")).default;
+        },
+        forceOutputType: false, // forces output to use outputType
+        enablePreview: true, // Enable preview view
+        // Map MathLive-only commands (e.g. \differentialD) onto KaTeX equivalents so
+        // formulas produced by the visual editor render instead of erroring out (#9523).
+        katexRenderOptions: { macros: KATEX_MACROS },
+        enableMathField: options.get("mathFieldEnabled") !== "false"
     };
 }
 
@@ -744,10 +755,6 @@ function getDisabledPlugins() {
 
     if (options.get("textNoteEmojiCompletionEnabled") !== "true") {
         disabledPlugins.push("TriliumEmojiMention");
-    }
-
-    if (options.get("textNoteSlashCommandsEnabled") !== "true") {
-        disabledPlugins.push("TriliumSlashCommands");
     }
 
     // The mobile layout leaves no margin beside the blocks for the drag handle.

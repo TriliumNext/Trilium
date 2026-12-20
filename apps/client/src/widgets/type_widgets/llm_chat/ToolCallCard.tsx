@@ -125,6 +125,7 @@ function readWebSearchAction(toolCall: ToolCall): string | undefined {
 }
 
 function toolNameIcon(toolName: string): string {
+    if (toolName.includes("reminder")) return "bx bx-alarm";
     if (toolName.includes("search")) return "bx bx-search";
     // Specific note-content tools, checked before the generic "note" match below.
     if (toolName === "set_note_content" || toolName === "update_note_content") return "bx bx-sync";

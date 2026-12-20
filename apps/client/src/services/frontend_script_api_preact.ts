@@ -8,12 +8,14 @@ import * as hooks from "preact/hooks";
 import NoteColorPicker from "../menus/custom-items/NoteColorPicker";
 import Calendar from "../widgets/collections/calendar/calendar";
 import Table from "../widgets/collections/table/tabulator";
+import { MonthCalendar } from "../widgets/launch_bar/Calendar";
 import ActionButton from "../widgets/react/ActionButton";
 import Admonition from "../widgets/react/Admonition";
 import Button from "../widgets/react/Button";
 import CKEditor from "../widgets/react/CKEditor";
 import Collapsible, { ExternallyControlledCollapsible } from "../widgets/react/Collapsible";
 import ColorPicker from "../widgets/react/ColorPicker";
+import DatePicker from "../widgets/react/DatePicker";
 import Dropdown, { DropdownPanel } from "../widgets/react/Dropdown";
 import FormCheckbox from "../widgets/react/FormCheckbox";
 import FormDropdownList from "../widgets/react/FormDropdownList";
@@ -46,6 +48,7 @@ import { ScriptModal } from "../widgets/react/Modal";
 import NoteAutocomplete from "../widgets/react/NoteAutocomplete";
 import NoteLink from "../widgets/react/NoteLink";
 import RawHtml from "../widgets/react/RawHtml";
+import SegmentedChoice from "../widgets/react/SegmentedChoice";
 import Slider from "../widgets/react/Slider";
 import { SortableCard } from "../widgets/react/SortableCard";
 import RightPanelWidget from "../widgets/sidebar/RightPanelWidget";
@@ -98,6 +101,7 @@ export const preactAPI = Object.freeze({
     CKEditor,
     Collapsible, ExternallyControlledCollapsible,
     ColorPicker,
+    DatePicker,
     Dropdown, DropdownPanel,
     FormCheckbox,
     FormDropdownList,
@@ -113,10 +117,12 @@ export const preactAPI = Object.freeze({
     LinkButton,
     LoadingSpinner,
     Modal: ScriptModal,
+    MonthCalendar,
     NoteAutocomplete,
     NoteColorPicker,
     NoteLink,
     RawHtml,
+    SegmentedChoice,
     Slider,
     SortableCard,
     Table,
@@ -143,8 +149,7 @@ export const preactAPI = Object.freeze({
 
 // --- Drift guard ------------------------------------------------------------
 // The shared `trilium:preact` component surface lives in @triliumnext/commons
-// (self-contained, consumed by the in-editor language service and the
-// script-deployer). This fails to compile — naming the offending member — if
+// (self-contained, consumed by the in-editor language service). This fails to compile — naming the offending member — if
 // that surface declares a component/helper that's no longer exposed by the real
 // `preactAPI` here. (Preact core + hooks are re-exported straight from `preact`,
 // so they aren't part of the shared surface and aren't checked.)

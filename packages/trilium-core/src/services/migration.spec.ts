@@ -161,7 +161,7 @@ describe("Migration guards", () => {
         await migrateIfNecessary();
         expect(crash).toHaveBeenCalledTimes(1);
 
-        setDbVersion(String(appInfo.dbVersion + 1));
+        setDbVersion(String(appInfo.dbVersion + 2));
         await expect(migrateIfNecessary()).rejects.toBe(crashed);
 
         setDbVersion(String(OLDEST_SUPPORTED_DB_VERSION - 1));

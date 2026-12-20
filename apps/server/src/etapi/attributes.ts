@@ -1,5 +1,7 @@
-import type { AttributeRow } from "@triliumnext/commons";
-import type { Router } from "express";
+import {
+    type AttributeRow, isReminderGrantLabel, isReminderServiceLabel
+} from "@triliumnext/commons";
+import type { Response, Router } from "express";
 
 import { attributes as attributeService } from "@triliumnext/core";
 
@@ -34,6 +36,7 @@ function register(router: Router) {
         const _params = {};
         eu.validateAndPatch(_params, req.body, ALLOWED_PROPERTIES_FOR_CREATE_ATTRIBUTE);
         const params: AttributeRow = _params as AttributeRow;
+        checkReminderLabel(res, params.type, params.name);
 
         if (params.attributeId && becca.getAttribute(params.attributeId)) {
             throw new eu.EtapiError(409, "ATTRIBUTE_ALREADY_EXISTS", `Attribute '${params.attributeId}' already exists.`);
@@ -59,6 +62,7 @@ function register(router: Router) {
 
     eu.route<{ attributeId: string }>(router, "patch", "/etapi/attributes/:attributeId", (req, res, next) => {
         const attribute = eu.getAndCheckAttribute(req.params.attributeId);
+        checkReminderLabel(res, attribute.type, attribute.name);
 
         if (attribute.type === "label") {
             eu.validateAndPatch(attribute, req.body, ALLOWED_PROPERTIES_FOR_PATCH_LABEL);
@@ -79,6 +83,7 @@ function register(router: Router) {
         if (!attribute) {
             return res.sendStatus(204);
         }
+        checkReminderLabel(res, attribute.type, attribute.name);
 
         attribute.markAsDeleted();
 
@@ -89,3 +94,18 @@ function register(router: Router) {
 export default {
     register
 };
+
+/**
+ * Refuses a label of the reminder service, which only the reminder code writes, and a label that
+ * defines a reminder to a token without `notifications:write`, since it raises notifications.
+ */
+function checkReminderLabel(res: Response, type: string, name: string) {
+    if (isReminderServiceLabel(name)) {
+        throw new eu.EtapiError(400, "ATTRIBUTE_RESERVED_NAME",
+            `The label '${name}' is kept by Trilium and cannot be changed.`);
+    }
+    if (type === "label" && isReminderGrantLabel(name)
+        && !eu.getAccess(res).permissions.has("notifications:write")) {
+        throw eu.createPermissionError();
+    }
+}

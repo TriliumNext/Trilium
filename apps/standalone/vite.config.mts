@@ -8,7 +8,7 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 
 import { translationCatalogues } from "../client/translation-catalogues.mjs";
 import {
-    bundleStylesheet, narrowThirdPartySelectors, shareTheme, stripUniverEmojiData,
+    bundleStylesheet, narrowThirdPartySelectors, pluginFrame, shareTheme, stripUniverEmojiData,
     stripUniverHyphenation
 } from "../client/vite-plugins.mjs";
 
@@ -268,6 +268,7 @@ let plugins: any = [
         clientWatchPlugin(),
         pdfjsServePlugin()
     ] : []),
+    pluginFrame(),
     ...shareTheme({ stubDir: "share/assets" })
 ];
 
@@ -335,8 +336,10 @@ export default defineConfig(() => ({
         }
     },
     css: {
-        transformer: 'lightningcss',
-        devSourcemap: isDev
+        transformer: 'lightningcss'
+    },
+    dev: {
+        sourcemap: { css: isDev }
     },
     publicDir: join(__dirname, 'public'),
     resolve: {

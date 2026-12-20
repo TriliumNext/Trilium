@@ -46,6 +46,7 @@ Only in desktop (electron build):
 *   <kbd>Ctrl</kbd>+<kbd>W</kbd> – closes active tab
 *   <kbd>Ctrl</kbd>+<kbd>Tab</kbd> – activates next tab
 *   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> – activates previous tab
+*   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Up</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Page Down</kbd> – moves active tab left / right
 
 ### Splits
 

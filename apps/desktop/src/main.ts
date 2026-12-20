@@ -1,4 +1,4 @@
-import { becca_loader, cls, entity_changes, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
+import { becca_loader, getLog, initializeCore, options, sql_init, ws } from "@triliumnext/core";
 import ServerBackupService from "@triliumnext/server/src/backup_provider.js";
 import AsyncLocalStorageExecutionContext from "@triliumnext/server/src/cls_provider.js";
 import { loadCoreSchema } from "@triliumnext/server/src/core_assets.js";
@@ -8,6 +8,9 @@ import ServerLogService from "@triliumnext/server/src/log_provider.js";
 import config from "@triliumnext/server/src/services/config.js";
 import { recoverInterruptedRestore } from "@triliumnext/server/src/services/database_restore.js";
 import dataDirs from "@triliumnext/server/src/services/data_dir.js";
+import { registerNativeAuthority } from "@triliumnext/server/src/services/keyring/confirmations.js";
+import { createServerKeyring } from "@triliumnext/server/src/services/keyring/index.js";
+import { registerLoopbackFlow } from "@triliumnext/server/src/services/oauth/loopback.js";
 import port from "@triliumnext/server/src/services/port.js";
 import { consumeSetupMarker, setupPlatform } from "@triliumnext/server/src/services/setup_marker.js";
 import { RESOURCE_DIR } from "@triliumnext/server/src/services/resource_dir.js";
@@ -30,6 +33,7 @@ import IpcMessagingProvider from "./ipc_messaging_provider";
 import DesktopPlatformProvider from "./platform_provider";
 import { registerTriliumAppScheme, setupTriliumAppProtocol } from "./protocol";
 import { applyLaunchOnStartup, setupAutoLaunch, wasLaunchedHidden } from "./services/auto_launch";
+import { setupBackupLocationHandlers } from "./services/backup_location";
 import { setupCustomDictionary } from "./services/custom_dictionary";
 import { setupReferer } from "./services/referer";
 import { setupDialogHandlers } from "./services/dialog";
@@ -38,15 +42,20 @@ import { setupImportHandlers } from "./services/import";
 import {
     adoptBackupPassphrase,
     getBackupPassphrase,
+    isPassphraseSet,
     registerBackupPassphraseIpcHandlers
 } from "./services/backup_passphrase";
+import { authorizeViaLoopback } from "./services/loopback_oauth";
 import { setupOneNoteHandlers } from "./services/onenote";
+import { createNativeAuthority } from "./services/keyring_authority";
+import { osKeyProtector } from "./services/os_keyring";
 import { setupPrintingHandlers } from "./services/printing";
 import ElectronRequestProvider, { setupResourceDownloads } from "./services/request";
 import { setupRestoreHandlers } from "./services/restore";
 import { getSecuritySettings, registerSecurityIpcHandlers } from "./services/security_settings";
 import { setupShellHandlers } from "./services/shell";
 import { markStartupMetric, setupStartupMetricsIpc } from "./services/startup_metrics";
+import { setupSystemNotifications } from "./services/system_notifications/channel";
 import { setupTranscriptionHandlers } from "./services/transcription";
 import { setupSystemTray } from "./services/tray";
 import windowService, { setupWindowing } from "./services/window";
@@ -117,6 +126,12 @@ export async function main() {
         // kept on.
         if (process.env.FLATPAK_ID) {
             features.push("SecretPortalKeyProviderUseForEncryption");
+
+            // On GNOME, Chromium passes the tray icon as a file under TMPDIR, read at each write.
+            // The sandbox's /tmp is private; this directory has the same path on the host.
+            if (process.env.XDG_RUNTIME_DIR) {
+                process.env.TMPDIR = join(process.env.XDG_RUNTIME_DIR, "app", process.env.FLATPAK_ID);
+            }
         }
         app.commandLine.appendSwitch("enable-features", features.join(","));
     }
@@ -143,6 +158,7 @@ export async function main() {
     setupCustomDictionary();
     setupShellHandlers();
     setupOneNoteHandlers();
+    registerLoopbackFlow(authorizeViaLoopback);
     setupPrintingHandlers();
     setupExportHandlers();
     setupImportHandlers();
@@ -150,9 +166,11 @@ export async function main() {
     setupDialogHandlers();
     registerSecurityIpcHandlers();
     registerBackupPassphraseIpcHandlers();
+    setupBackupLocationHandlers();
     setupStartupMetricsIpc();
     setupResourceDownloads();
     setupTranscriptionHandlers();
+    setupSystemNotifications();
 
     app.on("will-quit", () => {
         globalShortcut.unregisterAll();
@@ -248,6 +266,8 @@ export async function main() {
         ? new CompositeMessagingProvider(ipcMessaging, new WebSocketMessagingProvider())
         : ipcMessaging;
 
+    // The window of the main process confirms the approvals and the resets of the keyring.
+    registerNativeAuthority(createNativeAuthority());
     await initializeCore({
         dbConfig: {
             provider: dbProvider,
@@ -256,16 +276,7 @@ export async function main() {
                 ws.sendTransactionEntityChangesToAllClients();
             },
             async onTransactionRollback() {
-                const entityChangeIds = cls.getAndClearEntityChangeIds();
-
-                if (entityChangeIds.length > 0) {
-                    getLog().info("Transaction rollback dirtied the becca, forcing reload.");
-
-                    becca_loader.load();
-                }
-
-                // the maxEntityChangeId has been incremented during failed transaction, need to recalculate
-                entity_changes.recalculateMaxEntityChangeId();
+                becca_loader.recoverFromRollback();
             }
         },
         crypto: new NodejsCryptoProvider(),
@@ -289,11 +300,13 @@ export async function main() {
             {
                 allowCustomDirectory: true,
                 getPassphrase: getBackupPassphrase,
+                isPassphraseStored: isPassphraseSet,
                 setPassphrase: adoptBackupPassphrase
             }
         ),
         image: (await import("@triliumnext/server/src/services/image_provider.js")).serverImageProvider,
         config,
+        keyring: createServerKeyring("desktop", osKeyProtector),
         // Read before core exists, because what it says is whether to open the database at all: a
         // relaunch asked for by the app itself comes back here and goes to the setup window instead.
         setupMarker: consumeSetupMarker(),

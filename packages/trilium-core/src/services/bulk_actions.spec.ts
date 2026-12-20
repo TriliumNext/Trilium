@@ -10,6 +10,7 @@ import config from "./config.js";
 import { getContext } from "./context.js";
 import { getLog } from "./log.js";
 import noteService from "./notes.js";
+import { parseReminderState, writeState } from "./reminders/state.js";
 import { getSql } from "./sql/index.js";
 
 let counter = 0;
@@ -119,6 +120,32 @@ describe("bulk_actions service (real DB)", () => {
                 bulkActionService.executeActions([{ name: "deleteLabel", labelName: "shade" }], [note.note.noteId])
             );
             expect(note.note.hasOwnedLabel("shade")).toBe(false);
+        });
+
+        it("skip the labels of the reminder service", () => {
+            const { note } = createNote("root");
+            const state = parseReminderState("k3Jd82LmQp0x 2026-12-14 dismissed "
+                + "2026-12-13T07:00:00.000Z 2026-12-13T07:20:04.512Z");
+            if (!state) {
+                throw new Error("The state of the spec does not parse.");
+            }
+            getContext().init(() => {
+                writeState(note.noteId, state);
+                note.addLabel("plain", "x");
+            });
+            const rowsOf = () => getSql().getRows(/*sql*/`SELECT attributeId, name, value
+                FROM attributes WHERE noteId = ? AND isDeleted = 0 ORDER BY name`, [ note.noteId ]);
+            const before = rowsOf();
+
+            getContext().init(() => bulkActionService.executeActions([
+                { name: "addLabel", labelName: "reminder:mark", labelValue: "x" },
+                { name: "updateLabelValue", labelName: "reminder:state", labelValue: "x" },
+                { name: "renameLabel", oldLabelName: "reminder:state", newLabelName: "renamed" },
+                { name: "renameLabel", oldLabelName: "plain", newLabelName: "child:reminder:mark" },
+                { name: "deleteLabel", labelName: "reminder:state" }
+            ], [ note.noteId ]));
+
+            expect(rowsOf()).toEqual(before);
         });
     });
 

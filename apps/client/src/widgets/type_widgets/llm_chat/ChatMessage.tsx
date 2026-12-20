@@ -27,8 +27,10 @@ import ToolCallCard from "./ToolCallCard.js";
 import { getAttachmentLightbox } from "./useChatAttachments.js";
 
 function shortenNumber(n: number): string {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `${(n / 1_000).toFixed(n >= 10_000 ? 0 : 1)}k`;
+    // Pick the unit by the rounded value, so 999,999 reads 1.0M rather than 1000k, and 9,960 reads 10k rather than 10.0k
+    if (Math.round(n / 1_000) >= 1_000) return `${(n / 1_000_000).toFixed(1)}M`;
+    if (Math.round(n / 100) >= 100) return `${Math.round(n / 1_000)}k`;
+    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
     return n.toString();
 }
 

@@ -221,6 +221,12 @@ function loadIcons() {
 }
 
 function setBodyAttributes() {
+    // The classes `appearance.ts` sets in E-ink mode once the options load, which the setup and
+    // login pages never do.
+    if (glob.theme === "eink") {
+        document.body.classList.add(
+            "eink", "motion-disabled", "shadows-disabled", "backdrop-effects-disabled");
+    }
     if (!glob.dbInitialized) return;
 
     const { device, headingStyle, layoutOrientation, platform, isElectron, hasNativeTitleBar, hasBackgroundEffects, currentLocale } = window.glob;

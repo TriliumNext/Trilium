@@ -1,3 +1,4 @@
+import type { TriliumNotification } from "@triliumnext/commons";
 import type { BAttachment, BAttribute, BBranch, BNote, BRevision } from "@triliumnext/core";
 
 function mapNoteToPojo(note: BNote) {
@@ -81,10 +82,39 @@ function mapRevisionToPojo(revision: BRevision) {
     };
 }
 
+/**
+ * A notification without the key of its generation, its revision, the name of its token and its
+ * private text. A field that is not set is left out of the JSON.
+ */
+function mapNotificationToPojo(notification: TriliumNotification) {
+    return {
+        id: notification.id,
+        raisedAt: notification.raisedAt,
+        updatedAt: notification.updatedAt,
+        state: notification.state,
+        type: notification.type,
+        category: notification.category,
+        attentionLevel: notification.attentionLevel,
+        producer: notification.producer,
+        tag: notification.tag,
+        noteId: notification.noteId,
+        title: notification.title,
+        description: notification.description,
+        icon: notification.icon,
+        link: notification.link,
+        progress: notification.progress,
+        progressLabel: notification.progressLabel,
+        actions: notification.actions,
+        handler: notification.handler,
+        sensitive: notification.sensitive
+    };
+}
+
 export default {
     mapNoteToPojo,
     mapBranchToPojo,
     mapAttributeToPojo,
     mapAttachmentToPojo,
-    mapRevisionToPojo
+    mapRevisionToPojo,
+    mapNotificationToPojo
 };

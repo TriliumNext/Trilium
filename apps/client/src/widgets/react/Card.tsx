@@ -122,6 +122,8 @@ export interface CardSectionProps {
     filterRole?: FilterRole;
     /** Hands back the element the section is drawn as, for a caller that reads what it holds. */
     elementRef?: (element: HTMLElement | null) => void;
+    /** The tooltip of the whole section, such as why its control is disabled. */
+    title?: string;
 }
 
 interface CardSectionContextType {
@@ -146,6 +148,7 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
             ? <a className={clsx(className, "tn-card-section-link", "no-tooltip-preview")}
                  ref={props.elementRef}
                  style={style}
+                 title={props.title}
                  href={props.href}
                  data-no-contained-navigation={props.noContainedNavigation ? "" : undefined}
                  onClick={props.onAction}>
@@ -155,6 +158,7 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
             : <section className={className}
                        ref={props.elementRef}
                        style={style}
+                       title={props.title}
                        onClick={props.onAction}>
                 {props.children}
             </section>}
@@ -193,6 +197,8 @@ export interface OptionCardSectionProps extends CardSectionProps {
     inline?: boolean;
     /** The controls the option is operated with, placed on the trailing edge. */
     children?: ComponentChildren;
+    /** Small buttons acting on the option, placed before its control, which `name` still binds. */
+    actions?: ComponentChildren;
     /**
      * Words the setting is found by that are not written on it.
      * See {@link CardProps.filterExtraKeywords}.
@@ -213,7 +219,7 @@ export interface OptionCardSectionProps extends CardSectionProps {
 export function OptionCardSection(props: OptionCardSectionProps) {
     const {
         label, description, error, name, stacked, inline, children, className, subSections,
-        filterExtraKeywords, ...rest
+        filterExtraKeywords, actions, ...rest
     } = props;
     const matched = useFilterMatch(label, description, filterExtraKeywords);
     const filtering = useIsFiltering();
@@ -233,6 +239,7 @@ export function OptionCardSection(props: OptionCardSectionProps) {
 
     if (!matched && !subSections) return null;
 
+    const control = bound ? cloneElement(children, { id }) : children;
     return <CardSection elementRef={keepRow}
                         className={clsx("tn-card-option", className, {
                             "tn-card-option-stacked": stacked,
@@ -252,7 +259,7 @@ export function OptionCardSection(props: OptionCardSectionProps) {
             {description && <small className="tn-card-option-description">{description}</small>}
         </label>
 
-        {bound ? cloneElement(children, { id }) : children}
+        {actions ? <span className="tn-card-option-actions">{actions}{control}</span> : control}
         {error && <small className="form-field-error" role="alert">{error}</small>}
     </CardSection>;
 }
@@ -263,9 +270,10 @@ export function OptionCardSection(props: OptionCardSectionProps) {
  * A switch moved below its label would cost a whole row and break the line the labels are read
  * down. A bare figure is small enough to stay; one carrying a unit beside it is not. A chevron is
  * no control at all but the mark of a row that leads somewhere, and keeps its place at every width.
+ * On mobile, a date or time field is a button that opens its picker, styled as a combo.
  */
 const SMALL_CONTROLS = ".switch-widget, .icon-action, .tn-card-option-actions, select, .dropdown,"
-    + " .tn-card-section-chevron, input[type=\"number\"]";
+    + " .tn-card-section-chevron, input[type=\"number\"], .picker-input-mobile";
 
 function holdsSmallControl(element: HTMLElement) {
     for (const child of element.children) {
@@ -370,6 +378,62 @@ export function ChoiceCardSection({
         {isExpandable && isExpanded && (
             <CardSectionContext.Provider value={{ nestingLevel }}>
                 {subSections}
+            </CardSectionContext.Provider>
+        )}
+    </>;
+}
+
+// #endregion
+
+// #region Expandable Card Section
+
+export interface ExpandableCardSectionProps {
+    /** The name of the row, after its chevron. */
+    label: ComponentChildren;
+    className?: string;
+    /** The sections shown under the row while it is expanded. */
+    children: ComponentChildren;
+}
+
+/**
+ * A row that shows its child sections only while expanded, for options that are rarely changed. It
+ * starts collapsed. A click, Enter or Space toggles it.
+ */
+export function ExpandableCardSection({ label, className, children }: ExpandableCardSectionProps) {
+    const parentContext = useContext(CardSectionContext);
+    const nestingLevel = parentContext ? parentContext.nestingLevel + 1 : 0;
+    const style = { "--tn-card-section-nesting-level": nestingLevel || null };
+    const [ isExpanded, setIsExpanded ] = useState(false);
+    const toggle = () => setIsExpanded(!isExpanded);
+
+    return <>
+        <section
+            className={clsx(
+                "tn-card-section tn-card-highlight-on-hover tn-card-expandable", className,
+                { "tn-card-section-nested": nestingLevel > 0 }
+            )}
+            style={style}
+            role="button"
+            tabIndex={0}
+            aria-expanded={isExpanded}
+            onClick={toggle}
+            onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    toggle();
+                }
+            }}
+        >
+            <Icon
+                icon={isExpanded ? "bx bx-chevron-down" : "bx bx-chevron-right"}
+                className="tn-card-expandable-icon"
+            />
+            <span className="tn-card-expandable-label">{label}</span>
+        </section>
+
+        {isExpanded && (
+            <CardSectionContext.Provider value={{ nestingLevel }}>
+                {children}
             </CardSectionContext.Provider>
         )}
     </>;

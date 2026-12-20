@@ -1,14 +1,16 @@
 import "./AttributeValueEditor.css";
 
 import type { LabelType } from "@triliumnext/commons";
-import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import type { Attribute } from "../../services/attribute_parser";
 import { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute } from "../../services/attributes";
 import { t } from "../../services/i18n";
 import LabelValueInput, { getTypedInputForLabel } from "../attribute_widgets/label_value_input";
+import DateInput from "../react/DateInput";
 import NoteAutocomplete from "../react/NoteAutocomplete";
+import TimeInput from "../react/TimeInput";
 import AttributeEditorOverlay from "./AttributeEditorOverlay";
 
 interface AttributeValueEditorProps {
@@ -121,6 +123,16 @@ function LabelField({ typed, attribute, onEdit, onCommit }: {
     onEdit(value: string): void;
     onCommit(): void;
 }) {
+    if (isDateTimeType(typed.labelType)) {
+        return (
+            <DateTimeField
+                labelType={typed.labelType}
+                initialValue={attribute.value}
+                onChange={onEdit}
+            />
+        );
+    }
+
     const isBoolean = typed.labelType === "boolean";
     const input = (
         <LabelValueInput
@@ -149,6 +161,43 @@ function LabelField({ typed, attribute, onEdit, onCommit }: {
     );
 
     return isBoolean ? <label className="tn-checkbox">{input}</label> : input;
+}
+
+type DateTimeType = "date" | "datetime" | "time";
+
+/** Whether a label of `labelType` is edited in `DateInput` or `TimeInput`. */
+export function isDateTimeType(labelType: LabelType): labelType is DateTimeType {
+    return labelType === "date" || labelType === "datetime" || labelType === "time";
+}
+
+/**
+ * The `DateInput` or `TimeInput` of a label in an overlay. It keeps the value that it reported, as
+ * the host writes the value into its row without a render.
+ */
+export function DateTimeField({ labelType, initialValue, onChange }: {
+    labelType: DateTimeType;
+    initialValue: string | undefined;
+    onChange(value: string): void;
+}) {
+    const [ value, setValue ] = useState<string | null | undefined>(initialValue);
+    const fieldProps = {
+        value,
+        onChange: (newValue: string | null) => {
+            setValue(newValue);
+            onChange(newValue ?? "");
+        },
+        // Escape goes on to the overlay, which closes and puts the value back, rather than first
+        // ending the edit of the field.
+        inputProps: {
+            onKeyDown: (e: KeyboardEvent) => {
+                if (e.key === "Escape") e.preventDefault();
+            }
+        }
+    };
+
+    return labelType === "time"
+        ? <TimeInput {...fieldProps} />
+        : <DateInput {...fieldProps} hasTime={labelType === "datetime"} />;
 }
 
 /** The input types whose content `select()` applies to; the pickers select nothing and mind nothing. */

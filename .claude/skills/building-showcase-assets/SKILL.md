@@ -1,6 +1,6 @@
 ---
 name: building-showcase-assets
-description: Use when making or changing the pictures and texts of Trilium shown outside the app — the Google Play listing (icon, feature graphic, phone and tablet screenshots, captions, description in listing.json), the Flathub screenshots and their metainfo captions, the website's home page hero (`hero.html`) and its note type / collection / tree screenshots (`apps/website/public/*.webp`), or the demo document those are captured from. Covers `apps/showcase` (targets play, flathub, flathub-preview, hero, website; scenes and seeds; running it on NixOS; its checks), where each output goes and how it is published (Play Console by hand, Flathub through commit-pinned URLs in the metainfo, the website through `apps/website/public`), how the store texts must stay aligned, how to fix the demo document itself (`apps/edit-docs/demo` → `demo.zip`), and the traps already hit (tsx breaking `page.evaluate`, a busy port giving 401, the editor toolbar vanishing, captions wrapping, the tablet layout, canvas text with no height). Do NOT use for Flathub packaging itself (packaging-for-flathub) or for the mobile app's code (developing-capacitor-mobile).
+description: Use when making or changing the pictures and texts of Trilium shown outside the app — the Google Play listing (icon, feature graphic, phone and tablet screenshots, captions, description in listing.json), the App Store product page (iPhone and iPad screenshots, subtitle, keywords, description), the Flathub screenshots and their metainfo captions, the website's home page hero (`hero.html`) and its note type / collection / tree screenshots (`apps/website/public/*.webp`), or the demo document those are captured from. Covers `apps/showcase` (targets play, appstore, flathub, flathub-preview, hero, website; scenes and seeds; running it on NixOS; its checks), where each output goes and how it is published (Play Console and App Store Connect by hand, Flathub through commit-pinned URLs in the metainfo, the website through `apps/website/public`), how the store texts must stay aligned, how to fix the demo document itself (`apps/edit-docs/demo` → `demo.zip`), and the traps already hit (tsx breaking `page.evaluate`, a busy port giving 401, the editor toolbar vanishing, captions wrapping, the tablet layout, canvas text with no height). Do NOT use for Flathub packaging itself (packaging-for-flathub) or for the mobile app's code (developing-capacitor-mobile).
 ---
 
 # Building the showcase: store listings, Flathub, website
@@ -13,16 +13,19 @@ website ones are also copied into the repo.
 
 ```
 pnpm --filter showcase play       # Google Play: icon, screenshots, feature graphic, preview
+pnpm --filter showcase appstore   # App Store: iPhone and iPad screenshots, preview, checks
 pnpm --filter showcase flathub    # Flathub: desktop window screenshots + preview with checks
 pnpm --filter showcase hero       # website hero → apps/website/public/hero{,-mobile}.html
 pnpm --filter showcase website    # website screenshots → apps/website/public/*.webp
 pnpm --filter showcase user-guide # User Guide heroes → docs/User Guide/**/*_demo.webp
-pnpm --filter showcase start <targets…> [--only tree,text] [--devices phone,tablet]
+pnpm --filter showcase readme     # README picture → docs/app.png, docs/app-dark.png
+pnpm --filter showcase play-upload # replace the Play listing's screenshots and texts (PLAY_SERVICE_ACCOUNT)
+pnpm --filter showcase start <targets…> [--only tree,text] [--devices phone,tablet,iphone,ipad]
     [--url http://localhost:8080] [--port 37991]
 ```
 
 Targets: `icon`, `screenshots`, `feature`, `preview` (the `play` group, the default),
-`flathub`, `flathub-preview`, `hero`, `website`, `user-guide` (never `docs`: `pnpm docs` is a
+`appstore-screenshots`, `appstore-preview` (the `appstore` group), `flathub`, `flathub-preview`, `hero`, `website`, `user-guide`, `readme` (never `docs`: `pnpm docs` is a
 pnpm built-in). `--only` takes scene IDs (or website file names, or User Guide image names),
 `--url` reuses a running server that already holds the demo plus the seed and needs
 no login (`flathub` always boots its own).
@@ -31,20 +34,54 @@ no login (`flathub` always boots its own).
 
 | Target | Output in `out/` | Destination | How it gets there |
 |---|---|---|---|
-| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | **By hand** in the Play Console; nothing uploads |
+| `icon`, `feature`, `screenshots` | `icon.png`, `feature-graphic.png`, `screenshots/{phone,tablet}/NN-<scene>.png` | Google Play listing | the screenshots by `play-upload` (below), with the texts of `listing.json`; the icon and feature graphic **by hand** in the Play Console |
 | `preview` | `preview.html` (+ `listing-data.js`) | nowhere: a review mock of the Play page, light and dark | open the file |
+| `appstore-screenshots` | `appstore/{iphone,ipad}/NN-<scene>.png` | App Store product page (6.9" iPhone, 13" iPad displays) | **By hand** in App Store Connect; the app icon comes from the build (`AppIcon.appiconset`), not the listing |
+| `appstore-preview` | `appstore-preview.html` (+ `appstore-data.js`, `appstore/icon.png`) | nowhere: a review mock of the product page, light and dark, with the keywords | open the file |
 | `flathub` | `flathub/NN-<scene>.png` | Flathub app page | copied to `apps/desktop/flatpak/screenshots/<scene>.png`, committed, then linked from the metainfo (below) |
 | `flathub-preview` | `flathub-preview.html` | nowhere: a mock of the Flathub page with Flathub's quality checks | open the file |
 | `hero` | `hero/hero.html`, `hero/hero-mobile.html` (+ app/snapshot/diff PNGs per variant) | `apps/website/public/`, iframed by the home page | copied **only when** every snapshot differs from the app by ≤ 0.5 % of pixels in both schemes |
 | `website` | `website/<file>.webp`, `<file>-dark.webp` | `apps/website/public/` | copied on every run; the home page serves `-dark` through `darkSrc` / `darkImageUrl` in `pages/Home/index.tsx` |
 | `user-guide` | `docs/<image>.webp` | the attachments of User Guide pages | overwritten on every run, and the page's `<img>` resized to match; then `docs.mjs sync` (below) |
+| `readme` | `readme/app-{light,dark}.png` | `docs/app.png`, `docs/app-dark.png`, shown by the README's `<picture>` (and `app.png` by `docs/index.md` and the translated READMEs) | written on every run, through `pngquant` (`PNGQUANT`) when one is found |
 
 The Play texts live in `src/play/listing.json` (name, developer, category, short and full
 description, feature graphic tagline and alt). The Flathub texts live in the metainfo,
 `apps/desktop/flatpak/org.triliumnotes.Trilium.metainfo.xml`. **Keep the two descriptions
 in the same shape and wording**: the Play one is the Flathub one with the second paragraph
 about the phone and without the desktop-only items (tabs and windows, global shortcuts, the
-web clipper). Change one, then the other.
+web clipper). The App Store texts live in `src/appstore/listing.json` (name, subtitle,
+promotional text, description, keywords, and the developer the preview shows): its description
+is the Play one with "your iPhone and iPad" for "your phone", and its promotional text the Play
+short description. Metadata must not name other mobile platforms (App Review 2.3.10), so it
+never says Android. Change one, then the others.
+
+### Google Play upload
+
+`play-upload` (`src/play/upload.ts`) replaces the default listing's screenshots and texts
+through the Play Developer API: it runs the Play checks and refuses on a failure, opens an edit,
+per image type deletes every screenshot and uploads the files in listing order, and patches the
+listing with the title, short and full description of `listing.json` (a `PATCH`, so the promo
+video stays). Phone goes to
+`phoneScreenshots`, tablet to both `sevenInchScreenshots` and `tenInchScreenshots`. Committing
+sends the edit for review; an app under managed publishing refuses that, so the edit is committed
+with `changesNotSentForReview` and waits in the Play Console's _Publishing overview_.
+
+- **Credentials**: a Google Cloud service account invited in the Play Console (_Users and
+  permissions_) with three permissions on the Trilium app: _View app information_, _Manage store
+  presence_ and _Edit and delete draft apps_. Without the last one, uploads succeed but the
+  commit fails with 403 "The caller does not have permission", since an app with only testing
+  releases counts as a draft. The Google Play Android Developer API must be enabled in the
+  service account's project.
+  `PLAY_SERVICE_ACCOUNT` is its **email address**: the script asks `gcloud` for the signed-in
+  user's token (`nix shell nixpkgs#google-cloud-sdk`, `gcloud auth login`) and exchanges it
+  for a one-hour token of the service account, which needs the user to hold _Service Account Token
+  Creator_ on it and the project to enable the IAM Service Account Credentials API. The project's
+  organization enforces `iam.disableServiceAccountKeyCreation`, so there is no key file; a path
+  to a JSON key still works where keys are allowed.
+- Translated listings keep screenshots of their own only when they override the default ones;
+  the target touches the default language alone.
+- The icon and the feature graphic are not uploaded.
 
 ### Flathub wiring
 
@@ -85,6 +122,16 @@ web clipper). Change one, then the other.
   `waitForCalendar` waits for a `.calendar-event` chip. FullCalendar's own classes are hashed
   (`fc-forma-…`), so `.fc-event` never matches.
 
+### README wiring
+
+- `readme` needs no demo server: it boots the website's own Vite dev server in-process
+  (`createServer()`, which skips the CLI's lock against a second dev server), opens the home page
+  at 2200×1100 and 1.5x, hides the hero's gradient and screenshots `.screenshot-container` with
+  `omitBackground`, so the PNGs are transparent around the window and the phone. It shows what
+  `apps/website/public/hero*.html` hold, so run `hero` first when the app changed.
+- It waits for the assets of the hero iframes only: the home page's lazy images never decode
+  while off screen, and `waitForAssets()` on the main frame hangs.
+
 ### User Guide wiring
 
 - `DOCS_SHOTS` in `src/docs/build.ts` maps a scene or query to a `page` under
@@ -100,9 +147,11 @@ web clipper). Change one, then the other.
 
 ## How it is built
 
-- `src/main.ts` parses the arguments and runs the targets; `src/{play,flathub,hero,website}/`
-  hold one target family each; `src/shared/` holds what they share: `scenes.ts`,
-  `demo_server.ts`, `browser.ts`, `build.ts` (paths, options, checks), `png.ts`.
+- `src/main.ts` parses the arguments and runs the targets;
+  `src/{play,appstore,flathub,hero,website,docs}/` hold one target family each; `src/shared/`
+  holds what they share: `scenes.ts` (scenes, `DEVICES`, `APP_STORE_DEVICES`), `store_shots.ts`
+  (captures the scenes on a set of devices and sets them in their caption `frame`; both stores
+  use it), `demo_server.ts`, `browser.ts`, `build.ts` (paths, options, checks), `png.ts`.
   `templates/` holds the HTML the Play images and previews are rendered from (`common.css`
   carries the website hero's gradient).
 - **It runs on Node's own type stripping (`node src/main.ts`), never tsx.** tsx rewrites
@@ -112,7 +161,8 @@ web clipper). Change one, then the other.
   `tsconfig.app.json` has `erasableSyntaxOnly`. `pnpm typecheck` covers the app.
 - A browser: `CHROME_BIN`, then `chromium` on the PATH, then Playwright's own (NixOS needs a
   system one). `hero` needs `fonttools` with Brotli (`FONTTOOLS`); `flathub` needs
-  `gnome-shell`, `dbus-run-session` and `gdbus`.
+  `gnome-shell`, `dbus-run-session` and `gdbus`; `appstore-screenshots` needs `7z` (`SEVEN_ZIP`)
+  the first time, to extract the bezels.
 
 ### The demo server and the seed
 
@@ -145,7 +195,7 @@ day of the build.
 
 ## Checks
 
-The build fails (exit code 1) on a failed check; `play` checks run after any Play target:
+The build fails (exit code 1) on a failed check; the Play checks run after any Play target:
 
 - Play: name ≤ 30, short ≤ 80, full ≤ 4000, alt texts ≤ 140; icon 512×512 with alpha ≤ 1 MB;
   feature graphic 1024×500 without alpha; 4–8 screenshots per device, 16:9 / 9:16, ≥ 1080 px,
@@ -153,6 +203,11 @@ The build fails (exit code 1) on a failed check; `play` checks run after any Pla
 - Flathub (`flathub-preview`): name, summary, description lists ≤ 10 items, branding colors,
   release notes, OARS rating, square SVG icon, 3–10 screenshots, first one light, window
   ≤ 1000×700 (2000×1400 HiDPI), PNGs with alpha (the window shadow), caption form.
+- App Store (after any App Store target): name and subtitle ≤ 30, promotional text ≤ 170,
+  description ≤ 4000, keywords ≤ 100 bytes without a word of the name; the asset catalog icon
+  1024×1024 without alpha; 1–10 screenshots per device at an accepted size (iPhone 1260×2736,
+  1290×2796, 1320×2868; iPad 2064×2752, 2048×2732; either orientation), no alpha; captions on
+  two lines in both frames.
 - Hero: pixel diff against the live app ≤ 0.5 % in light and dark.
 
 ## Store rules the design follows
@@ -163,6 +218,20 @@ The build fails (exit code 1) on a failed check; `play` checks run after any Pla
 - Large-screen (tablet) screenshots get no text outside the app, so they are uncaptioned.
 - The feature graphic shows only as a promo video's cover and in featured placements, not on
   the listing page; the developer name is account-wide.
+- App Store screenshots take text anywhere, so both devices are captioned
+  (`templates/appstore-screenshot.html`) and show the **whole** screen inside Apple's own device
+  bezel: `APP_STORE_DEVICES` captures an iPhone 17 Pro Max (440×956 at 3x) and a 13" iPad Pro
+  (1376×1032 at 2x, landscape) with an iOS user agent (the client adds `body.ios`, the glass
+  look) and their safe areas; the template lays the capture into the bezel's screen opening,
+  clips it to the screen's `cornerRadius`, and draws a 9:41 status bar and the home indicator in
+  points (`--pt`). The iPad uses the scenes' `tablet` variants like the Play tablet.
+- **The bezels are never committed.** Apple's App Store Marketing Artwork License allows them in
+  App Store marketing of the app, "as is" (no shadow, crop or tint), but not their
+  redistribution. `shared/bezels.ts` downloads the disk image from the design resources page once
+  (the iPhone one is 265 MB), extracts the one PNG with `7z` (`SEVEN_ZIP`) into `out/bezels`, and
+  deletes the image. A new bezel: list the image with `7z l`, measure the transparent screen
+  opening, which equals the App Store size, and fill in `Bezel` (`size`, `screen`,
+  and the device's `cornerRadius` in points).
 - Flathub windows keep frame, rounded corners and shadow: captured with GNOME's own window
   screenshot in a headless GNOME Shell.
 
@@ -170,7 +239,7 @@ The build fails (exit code 1) on a failed check; `play` checks run after any Pla
 
 - **New store scene**: add it to `SCENES` (order = listing order) with a caption that fits two
   lines; add its note to the demo if it lacks one (below); run `start screenshots --only <id>`;
-  check both devices — the tablet shows the tree beside the note, so a scene about the tree
+  check every device (`start screenshots appstore --only <id>`) — the tablets shows the tree beside the note, so a scene about the tree
   needs a `tablet` variant.
 - **New website shot**: add to `WEBSITE_SHOTS`, add its note to the demo, reference
   `<file>.webp` and `<file>-dark.webp` in `pages/Home/index.tsx`.

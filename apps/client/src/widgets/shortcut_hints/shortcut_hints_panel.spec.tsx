@@ -47,6 +47,14 @@ describe("ShortcutHintsSections", () => {
         expect(container.querySelectorAll(".shortcut-hint-keys kbd").length).toBeGreaterThan(0);
     });
 
+    it("shows the text of a hint labeled with one already translated", () => {
+        mount(<ShortcutHintsSections sections={[
+            { hints: [ { keys: [ "R" ], label: "Rectangle" } ] }
+        ]} />);
+        expect(container.querySelector(".shortcut-hint-description")?.textContent)
+            .toBe("Rectangle");
+    });
+
     it("resolves an action hint's keys and falls back to its friendly name", async () => {
         mount(<ShortcutHintsSections sections={[{ hints: [{ action: "jumpToNote" }] }]} />);
         await act(async () => { await Promise.resolve(); });

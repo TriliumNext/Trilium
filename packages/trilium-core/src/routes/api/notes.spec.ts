@@ -1403,6 +1403,15 @@ describe("Notes API (core)", () => {
             expect(res.body.type).toBe("code");
             expect(becca.getNoteOrThrow(noteId).mime).toBe("text/x-markdown");
         });
+
+        it("400s converting a text note to handwriting or annotating it as a PDF", async () => {
+            const { noteId } = await createTextNote(api, { title: "Neither canvas nor PDF" });
+            const converted = await api.post(`/api/notes/${noteId}/convert-to-handwriting`);
+            expect(converted.status).toBe(400);
+            const annotated = await api.post(`/api/notes/${noteId}/annotate-pdf`, { body: { sheets: [ [ 1, 1 ] ] } });
+            expect(annotated.status).toBe(400);
+            expect(becca.getNoteOrThrow(noteId).getChildNotes()).toEqual([]);
+        });
     });
 
     describe("title and type", () => {
@@ -1610,6 +1619,15 @@ describe("Notes API (core)", () => {
             expect((await api.put("/api/notes/_vapiPage/data", { body: { content: "<p>edited</p>" } })).status).toBe(400);
             expect((await api.post("/api/notes/_vapiPage/revision")).status).toBe(400);
             expect(becca.getNoteOrThrow("_vapiPage").getContent()).toBe("<p>shipped</p>");
+        });
+    });
+
+    describe("converting a document to text", () => {
+        it("refuses a note that is not a word-processing document", async () => {
+            const { noteId } = await createTextNote(api);
+
+            expect((await api.post(`/api/notes/${noteId}/convert-to-text`)).status).toBe(400);
+            expect(becca.getNoteOrThrow(noteId).type).toBe("text");
         });
     });
 });

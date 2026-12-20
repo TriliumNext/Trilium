@@ -1,0 +1,44 @@
+:where(:root) {
+    --calendar-recurrence-weekday-border-color: var(--main-border-color);
+    --calendar-recurrence-weekday-color: var(--main-text-color);
+    --calendar-recurrence-weekday-hover-background: var(--hover-item-background-color);
+    --calendar-recurrence-weekday-active-background: var(--active-item-background-color);
+    --calendar-recurrence-weekday-active-color: var(--active-item-text-color);
+}
+
+.calendar-recurrence-weekdays {
+    display: flex;
+    gap: 4px;
+
+    .calendar-recurrence-weekday {
+        flex: 1 1 0;
+        border: 1px solid var(--calendar-recurrence-weekday-border-color);
+        border-radius: 6px;
+        padding: 3px 0;
+        min-width: 0;
+        background: transparent;
+        color: var(--calendar-recurrence-weekday-color);
+        font-size: 0.85em;
+        cursor: pointer;
+
+        &:hover {
+            background: var(--calendar-recurrence-weekday-hover-background);
+        }
+
+        &.active {
+            border-color: var(--calendar-recurrence-weekday-active-background);
+            background: var(--calendar-recurrence-weekday-active-background);
+            color: var(--calendar-recurrence-weekday-active-color);
+        }
+    }
+}
+
+.calendar-recurrence-ends {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    > .tn-number-unit-pair {
+        flex: 0 1 auto;
+    }
+}

@@ -752,6 +752,33 @@ export default class TabManager extends Component {
         await this.activateTabContext(newActiveNtxId);
     }
 
+    async moveActiveTabLeftCommand() {
+        await this.moveActiveTab(-1);
+    }
+
+    async moveActiveTabRightCommand() {
+        await this.moveActiveTab(1);
+    }
+
+    /**
+     * Swaps the active tab, splits included, with its neighbour. It stops at either end of the row
+     * and at the edge of the pinned group, since `reorderPinnedFirst()` keeps pinned tabs in front.
+     */
+    private async moveActiveTab(offset: number) {
+        const activeContext = this.noteContexts.find((nc) => nc.ntxId === this.activeNtxId);
+        const activeMainNtxId = activeContext?.mainNtxId ?? activeContext?.ntxId;
+        const mainContexts = this.mainNoteContexts;
+        const index = mainContexts.findIndex((nc) => nc.ntxId === activeMainNtxId);
+        const neighbour = mainContexts[index + offset];
+        if (index === -1 || !neighbour || neighbour.pinned !== mainContexts[index].pinned) return;
+
+        [ mainContexts[index], mainContexts[index + offset] ] = [ neighbour, mainContexts[index] ];
+        this.children = mainContexts.flatMap((main) => main.getSubContexts());
+
+        await this.triggerEvent("tabsReordered", {});
+        this.tabsUpdate.scheduleUpdate();
+    }
+
     async focusNoteSplitLeftCommand() {
         await this.focusAdjacentNoteSplit(-1);
     }

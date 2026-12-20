@@ -76,6 +76,14 @@ describe("attributes service", () => {
             expect(isAttributeDangerous("label", "definitelyNotABuiltin")).toBe(false);
             expect(isAttributeDangerous("bogusType", "run")).toBe(false);
         });
+
+        it("flags a dangerous attribute behind one or more child: prefixes", () => {
+            expect(isAttributeDangerous("label", "child:run")).toBe(true);
+            expect(isAttributeDangerous("label", "child:child:run")).toBe(true);
+            expect(isAttributeDangerous("relation", "child:renderNote")).toBe(true);
+            expect(isAttributeDangerous("label", "child:template")).toBe(false);
+            expect(isAttributeDangerous("label", "child:label:run")).toBe(false);
+        });
     });
 
     describe("createAttribute / createLabel / createRelation (real DB)", () => {
@@ -194,6 +202,17 @@ describe("attributes service", () => {
             expect(names.filter((name) => name === "shareAlias")).toHaveLength(1);
             expect(attributeService.completeAttributeNames([ "internalLink", "zzLink" ], "relation", "zzlink"))
                 .toEqual([ "zzLink" ]);
+        });
+
+        it("leaves out the labels of the reminder service, found or built in", () => {
+            expect(attributeService.completeAttributeNames(
+                [ "reminder:state", "child:reminder:mark", "reminderNote" ], "label", "reminder"))
+                .toEqual([
+                    "reminder", "reminder:askForReschedule", "reminder:description",
+                    "reminder:notifyBeforeEnd", "reminder:notifyBeforeStart",
+                    "reminder:notifyInAdvance", "reminder:priority", "reminder:snooze",
+                    "reminder:trackOngoingProgress", "reminderNote"
+                ]);
         });
     });
 

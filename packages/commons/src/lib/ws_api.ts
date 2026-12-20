@@ -1,4 +1,6 @@
 import type { LlmStreamChunk } from "./llm_api.js";
+import type { AlertPresentation } from "./notification_core_channels.js";
+import type { TransientNotification } from "./notifications.js";
 import type { ResourceDownloadProgress } from "./resources.js";
 
 export interface EntityChange {
@@ -25,9 +27,23 @@ export interface EntityRow {
     blobId?: string;
 }
 
+/**
+ * The answer of `POST /api/sync/download-blob/:blobId`: the download started, the blob has its
+ * content already, or there is no sync server to download it from.
+ */
+export type BlobDownloadStatus = "downloading" | "downloaded" | "unavailable";
+
 export interface EntityChangeRecord {
     entityChange: EntityChange;
     entity?: EntityRow;
+    /**
+     * `utf8` when a blob's `content` is its UTF-8 bytes as text rather than base64, sent only to a
+     * client that asks for it with `contentAsText`; `uploaded` in a push when the content went ahead
+     * through `PUT /api/sync/blobs/:blobId`, to a server that announces `blobUploads`.
+     */
+    contentEncoding?: "utf8" | "uploaded";
+    /** The `requestId` of the upload that holds the content of an `uploaded` blob. */
+    uploadId?: string;
 }
 
 type TaskDataDefinitions = {
@@ -42,9 +58,12 @@ type TaskDataDefinitions = {
         textImportedAsText?: boolean;
         codeImportedAsCode?: boolean;
         spreadsheetImportedAsSpreadsheet?: boolean;
+        drawingImportedAsHandwriting?: boolean;
         replaceUnderscoresWithSpaces?: boolean;
         shrinkImages?: boolean;
         safeImport?: boolean;
+        /** `false` saves the labels that define a reminder disabled, as Safe import does. */
+        canSetReminders?: boolean;
     } | null,
     importAttachments: null,
     compressImages: null
@@ -194,6 +213,15 @@ export type WebSocketMessage = AllTaskDefinitions | {
     type: "consistency-checks-failed"
 } | {
     /**
+     * The content of a blob that a pull left out as a stub has been downloaded from the sync server
+     * (`downloaded`), or a download asked for with `POST /api/sync/download-blob/:blobId` found no
+     * content there (`unavailable`) or did not complete (`failed`).
+     */
+    type: "blob-download";
+    blobId: string;
+    outcome: "downloaded" | "unavailable" | "failed";
+} | {
+    /**
      * An error that escaped every other handler and reached the process-level safety net — typically a
      * throw from deferred background work (a timer, a floating promise), which has no request to fail.
      * The backend keeps running; this only tells the user that something went wrong, since the failure
@@ -230,4 +258,48 @@ export type WebSocketMessage = AllTaskDefinitions | {
 } | {
     type: "resource-download";
     download: ResourceDownloadProgress;
+} | {
+    /** A pending notification of level `medium` or `high` that came in within 10 minutes. */
+    type: "notification-alert";
+    notificationId: string;
+    /** What the core channels of the backend claimed. It binds the windows of its device. */
+    claimed?: AlertPresentation;
+    /** Sent again after a release. A window that `claimed` does not bind drops a key it offered. */
+    isReoffer?: boolean;
+} | {
+    /** A generation or an erasure dated ahead came within the hour, so the view changed. */
+    type: "notifications-due";
+} | {
+    /**
+     * Reminders that wait and that this backend announced neither by an alert nor by an earlier
+     * summary. `id` names this summary, so that one tab of a browser profile plays its sound.
+     */
+    type: "reminder-summary";
+    id: string;
+    count: number;
+    /** What the core channels of the backend claimed. It binds the windows of its device. */
+    claimed?: AlertPresentation;
+    /** Sent again after a release. A window that `claimed` does not bind drops a key it offered. */
+    isReoffer?: boolean;
+} | {
+    /**
+     * The status of the reminders of these notes can have changed: a due time or the end of a
+     * snooze came, or the reminder service wrote their cards.
+     */
+    type: "reminder-status-changed";
+    noteIds: string[];
+} | {
+    /**
+     * The transient notifications that changed or ended since the last such message. `seq` counts
+     * the messages, so a client that misses one loads the list.
+     */
+    type: "transient-notifications";
+    seq: number;
+    changed: TransientNotification[];
+    removed: string[];
+} | {
+    /** A delivery of a frontend channel is due, and a tab can claim it. */
+    type: "notification-forward";
+    deliveryKey: string;
+    channelId: string;
 }

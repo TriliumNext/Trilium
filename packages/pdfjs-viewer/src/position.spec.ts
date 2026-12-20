@@ -3,6 +3,7 @@
  * The reading position and the page rotations that the viewer reports for the outline, against
  * the page views of the thin viewer application and pdf.js' own viewports.
  */
+import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { setupPositionTracking } from "./position";
@@ -82,8 +83,8 @@ describe("the reading position", () => {
         expect(lastPosition()).toMatchObject({ y: 662 });
     });
 
-    it("takes the page under the point in a row, and skips a page pdf.js detached", async () => {
-        await start(SIDE_BY_SIDE);
+    it("takes the page under the point in a row, and skips the pages pdf.js detached", async () => {
+        const app = await start(SIDE_BY_SIDE);
         expect(lastPosition()).toMatchObject({ pageNumber: 1, x: 300 });
 
         await scroll(0, 600);
@@ -93,6 +94,10 @@ describe("the reading position", () => {
         viewer.pageView(0)?.div.remove();
         await scroll(0, 0);
         expect(lastPosition()).toMatchObject({ pageNumber: 2, x: 0, y: 692 });
+
+        viewer.pageView(1)?.div.remove();
+        app.eventBus.dispatch("scalechanging", { source: null });
+        expect(viewer.messagesOfType("pdfjs-viewer-position")).toHaveLength(3);
     });
 });
 
@@ -132,6 +137,47 @@ describe("the rotations of the pages", () => {
             ntxId: "ntx-1", noteId: "note-1"
         } ]);
         expect(viewer.messagesOfType("pdfjs-viewer-rotations")).toHaveLength(1);
+    });
+
+    it("posts no page rotation before the list, nor for a page past its end", async () => {
+        viewer = await installViewerApp(allFeaturesPdf(), STACKED);
+        const app = window.PDFViewerApplication;
+        if (!app) throw new Error("The viewer is not installed.");
+        const view = viewer.pageView(1);
+        if (!view) throw new Error("No page view.");
+
+        setupPositionTracking(app);
+        view.pdfPageRotate = 90;
+        app.eventBus.dispatch("pagerendered", { source: null, pageNumber: 2 });
+        await settle();
+        app.eventBus.dispatch("pagerendered", { source: null, pageNumber: 3 });
+
+        expect(viewer.messagesOfType("pdfjs-viewer-page-rotation")).toHaveLength(0);
+        expect(viewer.lastMessageOfType("pdfjs-viewer-rotations").rotations)
+            .toStrictEqual([ 0, 90 ]);
+    });
+});
+
+describe("a second document in the same viewer", () => {
+    it("posts only for the current document, and listens to the event bus once", async () => {
+        const app = await start(STACKED);
+        const secondDocument = await getDocument({ data: allFeaturesPdf() }).promise;
+        viewer.messages.length = 0;
+
+        // The first document is replaced before its pages and initial view settle.
+        setupPositionTracking(app);
+        app.pdfDocument = secondDocument;
+        setupPositionTracking(app);
+        await settle();
+
+        expect(viewer.messagesOfType("pdfjs-viewer-rotations")).toHaveLength(1);
+        expect(viewer.messagesOfType("pdfjs-viewer-position")).toHaveLength(1);
+
+        viewer.scrollTo(300);
+        app.eventBus.dispatch("scalechanging", { source: null });
+        app.eventBus.dispatch("rotationchanging", { source: null, pagesRotation: 0 });
+        expect(viewer.messagesOfType("pdfjs-viewer-position")).toHaveLength(2);
+        expect(viewer.messagesOfType("pdfjs-viewer-rotations")).toHaveLength(2);
     });
 });
 

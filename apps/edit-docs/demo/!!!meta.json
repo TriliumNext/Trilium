@@ -2654,7 +2654,6 @@
                                 }
                             ],
                             "format": "html",
-                            "dataFileName": "Note Types.html",
                             "attachments": [],
                             "dirFileName": "Note Types",
                             "children": [
@@ -3458,6 +3457,42 @@
                                     "format": "html",
                                     "dataFileName": "Markdown.html",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "9FscqMaLmPKz",
+                                    "notePath": [
+                                        "root",
+                                        "rvaX6hEaQlmk",
+                                        "dvgVuMNvit5M",
+                                        "9FscqMaLmPKz"
+                                    ],
+                                    "title": "Handwriting",
+                                    "notePosition": 60,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "code",
+                                    "mime": "application/vnd.triliumnotes.handwriting+json",
+                                    "attributes": [],
+                                    "dataFileName": "Handwriting.dat",
+                                    "attachments": [
+                                        {
+                                            "attachmentId": "L4VHLldbnNDY",
+                                            "title": "handwriting-export.svg",
+                                            "role": "image",
+                                            "mime": "image/svg+xml",
+                                            "position": 0,
+                                            "dataFileName": "Handwriting_handwriting-export.svg"
+                                        },
+                                        {
+                                            "attachmentId": "LoMwFsC3bKaS",
+                                            "title": "pyramid.svg",
+                                            "role": "image",
+                                            "mime": "image/svg+xml",
+                                            "position": 10,
+                                            "dataFileName": "Handwriting_pyramid.svg"
+                                        }
+                                    ]
                                 }
                             ]
                         },
@@ -7741,23 +7776,6 @@
                                     "children": [
                                         {
                                             "isClone": true,
-                                            "noteId": "wmyBdhEW1Qyf",
-                                            "notePath": [
-                                                "root",
-                                                "rvaX6hEaQlmk",
-                                                "E6IV3DYUnkgm",
-                                                "u72zLxyPWy05",
-                                                "wmyBdhEW1Qyf"
-                                            ],
-                                            "title": "Rome itinerary",
-                                            "prefix": null,
-                                            "dataFileName": "Rome itinerary.clone.html",
-                                            "type": "text",
-                                            "format": "html",
-                                            "isExpanded": false
-                                        },
-                                        {
-                                            "isClone": true,
                                             "noteId": "n0YSpNss5Kv7",
                                             "notePath": [
                                                 "root",
@@ -7769,6 +7787,23 @@
                                             "title": "Getting around",
                                             "prefix": null,
                                             "dataFileName": "Getting around.clone.html",
+                                            "type": "text",
+                                            "format": "html",
+                                            "isExpanded": false
+                                        },
+                                        {
+                                            "isClone": true,
+                                            "noteId": "wmyBdhEW1Qyf",
+                                            "notePath": [
+                                                "root",
+                                                "rvaX6hEaQlmk",
+                                                "E6IV3DYUnkgm",
+                                                "u72zLxyPWy05",
+                                                "wmyBdhEW1Qyf"
+                                            ],
+                                            "title": "Rome itinerary",
+                                            "prefix": null,
+                                            "dataFileName": "Rome itinerary.clone.html",
                                             "type": "text",
                                             "format": "html",
                                             "isExpanded": false

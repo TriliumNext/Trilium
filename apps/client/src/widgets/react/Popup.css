@@ -174,6 +174,88 @@ body[dir=rtl] .tn-popup[data-reveal]:is([data-reveal="bottom-end"], [data-reveal
     overflow-y: auto;
 }
 
+/*
+ * The arrow of a `Popup` or `Popover`, on the edge that `data-placement` on its parent faces.
+ * Only the part of the rotated square outside the parent shows, plus 1px over its border.
+ */
+.tn-floating-arrow {
+    /* `ARROW_DEPTH` in Popup.tsx must match the depth. */
+    --tn-floating-arrow-depth: 12px;
+    --tn-floating-arrow-base: calc(2 * var(--tn-floating-arrow-depth));
+    --tn-floating-arrow-square: calc(var(--tn-floating-arrow-base) / sqrt(2));
+    /* The depth plus the parent's 1px border, as the arrow is placed from its padding box. */
+    --tn-floating-arrow-reach: calc(var(--tn-floating-arrow-depth) + 1px);
+    position: absolute;
+    width: var(--tn-floating-arrow-base);
+    height: var(--tn-floating-arrow-base);
+    overflow: hidden;
+
+    &::before {
+        content: "";
+        position: absolute;
+        box-sizing: border-box;
+        border: 1px solid transparent;
+        width: var(--tn-floating-arrow-square);
+        height: var(--tn-floating-arrow-square);
+        background: var(--menu-background-color);
+        transform: rotate(45deg);
+    }
+}
+
+/* stylelint-disable property-layout-mappings -- Floating UI placements name physical sides. */
+[data-placement^="right"] > .tn-floating-arrow {
+    top: 0;
+    left: calc(-1 * var(--tn-floating-arrow-reach));
+    width: var(--tn-floating-arrow-reach);
+
+    &::before {
+        top: calc((var(--tn-floating-arrow-base) - var(--tn-floating-arrow-square)) / 2);
+        left: calc(var(--tn-floating-arrow-depth) - var(--tn-floating-arrow-square) / 2);
+        border-bottom-color: var(--dropdown-border-color);
+        border-left-color: var(--dropdown-border-color);
+    }
+}
+
+[data-placement^="left"] > .tn-floating-arrow {
+    top: 0;
+    right: calc(-1 * var(--tn-floating-arrow-reach));
+    width: var(--tn-floating-arrow-reach);
+
+    &::before {
+        top: calc((var(--tn-floating-arrow-base) - var(--tn-floating-arrow-square)) / 2);
+        right: calc(var(--tn-floating-arrow-depth) - var(--tn-floating-arrow-square) / 2);
+        border-top-color: var(--dropdown-border-color);
+        border-right-color: var(--dropdown-border-color);
+    }
+}
+
+[data-placement^="bottom"] > .tn-floating-arrow {
+    top: calc(-1 * var(--tn-floating-arrow-reach));
+    left: 0;
+    height: var(--tn-floating-arrow-reach);
+
+    &::before {
+        top: calc(var(--tn-floating-arrow-depth) - var(--tn-floating-arrow-square) / 2);
+        left: calc((var(--tn-floating-arrow-base) - var(--tn-floating-arrow-square)) / 2);
+        border-top-color: var(--dropdown-border-color);
+        border-left-color: var(--dropdown-border-color);
+    }
+}
+
+[data-placement^="top"] > .tn-floating-arrow {
+    bottom: calc(-1 * var(--tn-floating-arrow-reach));
+    left: 0;
+    height: var(--tn-floating-arrow-reach);
+
+    &::before {
+        bottom: calc(var(--tn-floating-arrow-depth) - var(--tn-floating-arrow-square) / 2);
+        left: calc((var(--tn-floating-arrow-base) - var(--tn-floating-arrow-square)) / 2);
+        border-right-color: var(--dropdown-border-color);
+        border-bottom-color: var(--dropdown-border-color);
+    }
+}
+/* stylelint-enable property-layout-mappings */
+
 /* Read by `viewportPadding()` in Popup.tsx, as script cannot read `env()`. */
 .tn-safe-area-probe {
     position: fixed;
