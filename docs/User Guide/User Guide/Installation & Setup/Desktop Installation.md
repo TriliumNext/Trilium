@@ -34,7 +34,7 @@ The sandbox also hides the command-line tools that the [subscription-based AI pr
 
 ## Updating the AppImage
 
-The Linux AppImage does not update itself. An AppImage manager such as [AppManager](https://github.com/kem-a/AppManager) can do it for you: the AppImage tells it Trilium's version and where its releases are published, so it finds and installs each new stable release. AppImage managers update only stable releases. To update a nightly build, download the new one from the [nightly release](https://github.com/TriliumNext/Trilium/releases/tag/nightly).
+The Linux AppImage does not update itself. An AppImage manager such as [AppManager](https://github.com/kem-a/AppManager) or [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) can do it for you: a stable AppImage updates to the next stable release, and a nightly AppImage to the next nightly build. They download only the parts of the AppImage that changed.
 
 ## Startup Scripts
 

@@ -72,11 +72,16 @@ HOMEPAGE="https://github.com/TriliumNext/Trilium"
 
 # AppImage managers such as AppManager read the X-AppImage-* keys to find and compare updates.
 # The URL leads them to the latest stable release, so nightlies, which share the fixed `nightly`
-# tag, carry no update URL.
+# tag, carry no update URL and update through the zsync information alone.
+# The zsync update information names the release and the .zsync asset of this architecture.
+# appimagetool embeds it and writes the .zsync, which CI uploads with the AppImage.
 UPDATE_URL_LINE="X-AppImage-UpdateURL=$HOMEPAGE"
+UPDATE_TAG="latest"
 if [[ "$VERSION" == *-test-* ]]; then
     UPDATE_URL_LINE=""
+    UPDATE_TAG="nightly"
 fi
+UPDATE_INFORMATION="gh-releases-zsync|TriliumNext|Trilium|$UPDATE_TAG|TriliumNotes-*-linux-$ARCH.AppImage.zsync"
 
 # Create the .desktop file
 cat > "$APPDIR/$EXECUTABLE_NAME.desktop" << DESKTOP_EOF
@@ -118,7 +123,12 @@ OUTPUT_PATH="$UPLOAD_DIR/$OUTPUT_NAME"
 
 # Build the AppImage
 echo "Creating AppImage: $OUTPUT_PATH"
-ARCH="$APPIMAGE_ARCH" appimagetool "$APPDIR" "$OUTPUT_PATH"
+# appimagetool writes the .zsync into its working directory, so it runs in the upload directory.
+(cd "$UPLOAD_DIR" && ARCH="$APPIMAGE_ARCH" appimagetool --updateinformation "$UPDATE_INFORMATION" "$APPDIR" "$OUTPUT_NAME")
+if [ ! -f "$OUTPUT_PATH.zsync" ]; then
+    echo "Error: appimagetool did not write $OUTPUT_PATH.zsync"
+    exit 1
+fi
 
 # Clean up the AppDir
 rm -rf "$APPDIR"
