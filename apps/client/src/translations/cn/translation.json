@@ -723,7 +723,7 @@
     "secret": "为这段后端脚本通过 <code>api.secrets</code> 使用的机密命名。你在 <i>高级</i> 选项的 <i>脚本的机密</i> 卡片中设置它的值。",
     "config_widget": "一篇前端笔记，其组件显示该通知渠道的设置。只有在你查看渠道之后主动请求时，启用渠道的对话框才会运行它。",
     "reminder": "在某个日期提醒你。留空时，它使用笔记的 <code>#startDate</code> 和 <code>#startTime</code>；在日历上设为可继承时，则对每个条目生效。<code>off</code> 会关闭笔记继承来的提醒。其他值则是一条它自己的提醒，例如 <code>2026-12-16 09:00 | 去看牙医</code>。",
-    "reminder_snooze": "「稍后提醒」首先提供的延后时长，例如 <code>10m</code>。未设置时，「稍后提醒」会使用「通知」选项中设置的时长。",
+    "reminder_snooze": "选择 <i>自定义</i> 稍后提醒时的起始延后时长，例如 <code>10m</code> 这样的写法。未设置时，延后时长为 10 分钟。",
     "reminder_ask_for_reschedule": "在你忽略提醒时询问新的日期。对重复的提醒无效，<code>false</code> 会关闭笔记继承来的该项设置。",
     "reminder_track_ongoing_progress": "用于显示某个事件已进行到何处。目前尚无效果。",
     "reminder_description": "提醒的文本。没有它时，提醒会显示事件的日期。",
@@ -6283,7 +6283,10 @@
     "track_progress": "跟踪进行中的进度",
     "request_reschedule": "请求重新安排",
     "priority": "优先级",
-    "off": "关闭"
+    "off": "关闭",
+    "snooze_tomorrow": "明天",
+    "snooze_next_week": "下周",
+    "snooze": "稍后提醒"
   },
   "always_light_switch": {
     "title": "始终浅色"
@@ -6312,7 +6315,7 @@
     "edit": "编辑",
     "delete": "删除",
     "description": "提醒描述（可选）",
-    "notify": "通知",
+    "notify": "开始时通知",
     "more_options": "更多选项",
     "next": "下一次：{{time}}",
     "expired": "已过期",
@@ -6328,7 +6331,9 @@
     "too_long": "此提醒过长，请缩短其描述。",
     "date_range": "{{start}} → {{end}}",
     "create": "创建",
-    "save": "保存"
+    "save": "保存",
+    "notify_at_end": "结束时通知",
+    "renew_schedule": "续订此提醒的周期"
   },
   "date_input": {
     "open_calendar": "打开日历",
@@ -6354,5 +6359,20 @@
     "time_required": "请输入时间。",
     "before_min": "请使用 {{time}} 或之后的时间。",
     "after_max": "请使用 {{time}} 或之前的时间。"
+  },
+  "duration_picker": {
+    "duration": "时长",
+    "amount": "数量",
+    "unit": "单位",
+    "minutes_one": "minute",
+    "minutes_other": "分钟",
+    "hours_one": "hour",
+    "hours_other": "小时",
+    "days_one": "day",
+    "days_other": "天",
+    "months_one": "month",
+    "months_other": "月",
+    "open_picker": "打开时长选择器",
+    "choose_duration": "选择时长"
   }
 }
