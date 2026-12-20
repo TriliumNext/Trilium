@@ -6,6 +6,7 @@ import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "
 import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
+import * as clipboard from "../../services/clipboard_ext";
 import dialog from "../../services/dialog";
 import froca from "../../services/froca";
 import server from "../../services/server";
@@ -411,6 +412,35 @@ describe("NoteContextMenu", () => {
         ctrl.electron = true;
         expect(await printLabel()).toContain("note_actions.print");
         expect(await printLabel()).not.toContain("export_to_pdf");
+    });
+
+    it("copies a link to the note of the pane, by its note path", async () => {
+        const copy = vi.spyOn(clipboard, "copyNoteLinkWithToast").mockResolvedValue(undefined);
+        onTestFinished(() => copy.mockRestore());
+        const note = buildNote({ title: "Linked", type: "text", content: "<p>Hi</p>" });
+        const noteContext = new NoteContext("ntx-copy-link");
+        noteContext.noteId = note.noteId;
+        noteContext.notePath = `root/${note.noteId}`;
+        noteContext.viewScope = { viewMode: "default" };
+        const host = document.createElement("div");
+        document.body.append(host);
+        render((
+            <ParentComponent.Provider value={new Component()}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        const item = await vi.waitFor(() => {
+            const copyItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-link)");
+            expect(copyItem?.textContent).toContain("tree-context-menu.copy-link-to-note");
+            return copyItem;
+        });
+
+        item?.click();
+        expect(copy).toHaveBeenCalledExactlyOnceWith(`root/${note.noteId}`);
+        render(null, host);
     });
 
     it("offers to export a help page, but not an options page", async () => {

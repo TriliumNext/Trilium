@@ -126,6 +126,10 @@ export type CommandMappings = {
         searchString?: string;
         ancestorNoteId?: string | null;
     };
+    /** Runs a search that comes from outside the app, such as a link, in the one search note of links. */
+    openLinkSearch: CommandData & {
+        searchString: string;
+    };
     closeTocCommand: CommandData;
     closeHlt: CommandData;
     showLaunchBarSubtree: CommandData;
@@ -220,6 +224,7 @@ export type CommandMappings = {
     collapseSubtree: ContextMenuCommandData;
     toggleArchivedNotes: CommandData;
     sortChildNotes: ContextMenuCommandData;
+    copyNoteLink: ContextMenuCommandData;
     copyNotePathToClipboard: ContextMenuCommandData;
     recentChangesInSubtree: ContextMenuCommandData;
     cutNotesToClipboard: ContextMenuCommandData;
@@ -525,6 +530,10 @@ type EventMappings = {
     beforeNoteSwitch: {
         noteContext: NoteContext;
     };
+    /** Makes the search string field of the search note `noteId` drop its unsaved text and focus. */
+    beforeSearchStringReplace: {
+        noteId: string;
+    };
     /** Makes every editor of the note `noteId` in this window save its pending changes now. */
     saveNoteChanges: {
         noteId: string;
@@ -745,7 +754,7 @@ function registerWindowHandlers(appContext: AppContext) {
         if (notePath || ntxId) {
             appContext.tabManager.switchToHistoryEntry(ntxId, notePath, viewScope);
         } else if (searchString) {
-            appContext.triggerCommand("searchNotes", { searchString });
+            appContext.triggerCommand("openLinkSearch", { searchString });
         }
     });
 }

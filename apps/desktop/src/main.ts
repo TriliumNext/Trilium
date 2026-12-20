@@ -32,6 +32,7 @@ import CompositeMessagingProvider from "./composite_messaging_provider";
 import IpcMessagingProvider from "./ipc_messaging_provider";
 import DesktopPlatformProvider from "./platform_provider";
 import { registerTriliumAppScheme, setupTriliumAppProtocol } from "./protocol";
+import { registerAppLinkScheme, setupAppLinks, unregisterAppLinkScheme } from "./services/app_links";
 import { applyLaunchOnStartup, setupAutoLaunch, wasLaunchedHidden } from "./services/auto_launch";
 import { setupBackupLocationHandlers } from "./services/backup_location";
 import { setupCustomDictionary } from "./services/custom_dictionary";
@@ -155,6 +156,7 @@ export async function main() {
     setupWindowing();
     setupSystemTray();
     setupAutoLaunch();
+    setupAppLinks();
     setupCustomDictionary();
     setupShellHandlers();
     setupOneNoteHandlers();
@@ -377,6 +379,10 @@ function handleSquirrelEvent() {
         return false;
     }
 
+    if (process.argv[1] === "--squirrel-uninstall") {
+        unregisterAppLinkScheme();
+    }
+
     if (action) {
         const updateExe = path.resolve(path.dirname(process.execPath), "..", "Update.exe");
         spawn(updateExe, [ action ], { detached: true });
@@ -406,6 +412,7 @@ async function onReady() {
     // the same value the working browser client sends. Registered on the shared
     // default session before any window is created.
     setupReferer(`http://localhost:${port}/`);
+    registerAppLinkScheme();
 
     // if db is not initialized -> setup process
     // if db is initialized, then we need to wait until the migration process is finished

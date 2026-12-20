@@ -985,8 +985,8 @@ function findMarkdownInternalLinks(content: string, foundLinks: FoundLink[]) {
         });
     }
 
-    // [[noteId]] or [[noteId?query]] wiki-links
-    const wikiLinkRe = /\[\[([a-zA-Z0-9_]+)(?:\?[^[\]]*)?\]\]/g;
+    // [[noteId]] or [[root/parent/noteId]] wiki-links, each with an optional ?query
+    const wikiLinkRe = /\[\[(?:[a-zA-Z0-9_]+\/)*([a-zA-Z0-9_]+)(?:\?[^[\]]*)?\]\]/g;
 
     while ((match = wikiLinkRe.exec(content))) {
         foundLinks.push({

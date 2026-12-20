@@ -539,7 +539,7 @@ describe("notes service (real DB)", () => {
                 title: "spec-md-source", type: "code", mime: "text/markdown", content: ""
             });
 
-            const content = `See [[${heading.note.noteId}?block=a1%3Ab]] and [[${whole.note.noteId}]].`;
+            const content = `See [[${heading.note.noteId}?block=a1%3Ab]] and [[root/parent1/${whole.note.noteId}]].`;
             getContext().init(() => saveLinks(source.note, content));
 
             const relations = source.note.getRelations().filter((r) => r.name === "internalLink");

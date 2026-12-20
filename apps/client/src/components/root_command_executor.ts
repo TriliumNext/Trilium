@@ -1,3 +1,6 @@
+import { LINK_SEARCH_NOTE_ID } from "@triliumnext/commons/src/lib/app_links.js";
+
+import { copyNoteLinkWithToast } from "../services/clipboard_ext.js";
 import dateNoteService from "../services/date_notes.js";
 import froca from "../services/froca.js";
 import openService from "../services/open.js";
@@ -48,10 +51,42 @@ export default class RootCommandExecutor extends Component {
         });
     }
 
+    /**
+     * Runs a search that comes from outside the app in the one search note of links: in the tab
+     * that shows it, or in a new tab.
+     */
+    async openLinkSearchCommand({ searchString }: CommandListenerData<"openLinkSearch">) {
+        // Before the request, so an unsaved query of the tab cannot overwrite the new one.
+        await appContext.triggerEvent("beforeSearchStringReplace", { noteId: LINK_SEARCH_NOTE_ID });
+        const searchNote = await dateNoteService.getLinkSearchNote(searchString);
+        if (!searchNote) {
+            return;
+        }
+
+        const { tabManager } = appContext;
+        const shownIn = tabManager.getNoteContexts().find((noteContext) => noteContext.noteId === searchNote.noteId);
+        if (shownIn) {
+            await tabManager.activateNoteContext(shownIn.ntxId);
+            const { default: searchService } = await import("../services/search.js");
+            await searchService.runSearchNote(appContext, searchNote.noteId, shownIn.ntxId);
+            return;
+        }
+
+        await froca.loadSearchNote(searchNote.noteId);
+        await tabManager.openTabWithNoteWithHoisting(searchNote.noteId, { activate: true });
+    }
+
     async searchInSubtreeCommand({ notePath }: CommandListenerData<"searchInSubtree">) {
         const noteId = treeService.getNoteIdFromUrl(notePath);
 
         this.searchNotesCommand({ ancestorNoteId: noteId });
+    }
+
+    copyNoteLinkCommand({ ntxId, notePath }: CommandListenerData<"copyNoteLink">) {
+        const path = notePath ?? appContext.tabManager.getCommandContext(ntxId)?.notePath;
+        if (path) {
+            void copyNoteLinkWithToast(path);
+        }
     }
 
     openNoteExternallyCommand({ ntxId }: CommandListenerData<"openNoteExternally">) {

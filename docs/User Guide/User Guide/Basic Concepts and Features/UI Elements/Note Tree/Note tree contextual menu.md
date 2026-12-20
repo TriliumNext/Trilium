@@ -107,7 +107,9 @@ To access these options, first look for the _Advanced_ option at the bottom of t
     *   Opens a dialog to sort all the child notes of the selected note.
     *   The sorting is done only once, there is an automatic sorting mechanism as well that can be set using <a class="reference-link" href="../../../Advanced%20Usage/Attributes.md">Attributes</a>.
     *   See <a class="reference-link" href="../../Notes/Sorting%20Notes.md">Sorting Notes</a> for more information.
-*   **Copy note path to clipboard**
+*   **Copy link to note**
+    *   Copies a link to the note that another application can open: an app link in the desktop application, and the address of the note in a browser. See <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.
+*   **Copy note path**
     *   Copies a URL fragment representing the full path to this branch for a note, such as `#root/Hb2E70L7HPuf/4sRFgMZhYFts/2IVuShedRJ3U/LJVMvKXOFv7n`.
     *   The URL to manually create <a class="reference-link" href="../../../Note%20Types/Text/Links.md">Links</a> within notes, or for note <a class="reference-link" href="../../Navigation">Navigation</a>.
 *   **Recent changes in subtree**

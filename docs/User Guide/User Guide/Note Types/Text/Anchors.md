@@ -53,5 +53,7 @@ Since v0.108.0, type `@` in the text and pick the target note. Then type part of
 3.  Click on the <span class="tn-icon cke cke-trilium-copy"></span> _Copy anchor reference link_ button.
 4.  Go to the note where to insert the link and press <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 
+The copied link also works when pasted into another application, where it opens the note at the anchor (see <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>).
+
 > [!NOTE]
 > Use this method only to insert <a class="reference-link" href="Links/Internal%20(reference)%20links.md">Internal (reference) links</a> between two documents. To link to an anchor on the same note, use the _Add link_ dialog (<kbd>Ctrl</kbd>+<kbd>K</kbd>) and select _Heading / anchor_ at its top instead.

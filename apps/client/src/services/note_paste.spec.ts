@@ -8,7 +8,10 @@ import froca from "./froca.js";
 import { pasteNotes, pasteNotesMenuItem } from "./note_paste.js";
 import toastService from "./toast.js";
 
-vi.mock("./clipboard_ext.js", () => ({ copyHtml: vi.fn(async () => true) }));
+vi.mock("./clipboard_ext.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./clipboard_ext.js")>(),
+    copyHtml: vi.fn(async () => true)
+}));
 
 branchService.moveToParentNote = vi.fn(async () => true) as typeof branchService.moveToParentNote;
 toastService.showMessage = vi.fn() as typeof toastService.showMessage;

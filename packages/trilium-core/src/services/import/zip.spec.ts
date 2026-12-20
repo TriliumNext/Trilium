@@ -1933,6 +1933,7 @@ describe("link and image rewriting on import", () => {
         const body = [
             "See [[wikiTarget01?block=x1:y2]], [[outsideNote1]] and "
                 + "[link](Wiki Host/Wiki Target.md?block=z).",
+            "By path: [[root/wikiHost0001/wikiTarget01?block=w]] and [[wikiHost0001/wikiTarget01]].",
             `<a class="reference-link" href="#root/wikiHost0001/wikiTarget01?block=h">ref</a>`,
             `<figure class="include-note" data-note-id="wikiTarget01" data-block="p"></figure>`,
             `<figure class="include-note" data-note-id="outsideNote1"></figure>`,
@@ -1966,6 +1967,9 @@ describe("link and image rewriting on import", () => {
         expect(content).toContain(`See [[${target.noteId}?block=x1:y2]], [[outsideNote1]] and `
             + `[link](#root/${target.noteId}?block=z).`);
         expect(content).toContain(`href="#root/${importedNote.noteId}/${target.noteId}?block=h"`);
+        // Each note of the path of a Wikilink is mapped, and `root` is left as it is.
+        expect(content).toContain(`By path: [[root/${importedNote.noteId}/${target.noteId}?block=w]] and `
+            + `[[${importedNote.noteId}/${target.noteId}]].`);
         expect(content).toContain(`data-note-id="${target.noteId}" data-block="p"`);
         expect(content).toContain(`data-note-id="outsideNote1"`);
         expect(content).toContain(`data-attachment-id="${drawing?.attachmentId}"`);

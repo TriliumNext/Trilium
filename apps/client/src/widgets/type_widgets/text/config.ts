@@ -23,7 +23,7 @@ import { openInCurrentNoteContext } from "../../../components/note_context.js";
 import linkContextMenu from "../../../menus/link_context_menu.js";
 import { buildReferenceConfig, type ReferenceSource } from "../../../services/block_reference.js";
 import { takeCatalogue } from "../../../services/catalogue_requests.js";
-import { copyHtmlWithToast, copyTextWithToast } from "../../../services/clipboard_ext.js";
+import { copyReferenceLinkWithToast, copyTextWithToast } from "../../../services/clipboard_ext.js";
 import { getEmbedContentInfo, getUploadBoxDefaults } from "../../../services/content_renderer.js";
 import { formatCustomDateTime } from "../../../services/dayjs.js";
 import { prompt } from "../../../services/dialog.js";
@@ -285,7 +285,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
         },
         clipboard: {
             copy: copyTextWithToast,
-            copyHtml: copyHtmlWithToast
+            copyReference: copyReferenceLinkWithToast
         },
         // Reads `customDateTimeFormat` on each call, so a changed format applies to open editors.
         formatDateTime: (date, format) => formatCustomDateTime(date, format ?? options.get("customDateTimeFormat")),

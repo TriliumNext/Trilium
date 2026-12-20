@@ -256,6 +256,17 @@ describe("preload script", () => {
             listeners[0]({}, "abc123");
             expect(callback).toHaveBeenCalledWith("abc123");
         });
+
+        it("onOpenAppLink forwards open-app-link, then reports that the window listens", () => {
+            const callback = vi.fn();
+            win().onOpenAppLink(callback);
+            const listeners = ipcRendererListeners.get("open-app-link") ?? [];
+            expect(listeners).toHaveLength(1);
+            expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
+            const target = { kind: "note", notePath: "root/abc123", viewScope: { block: "s1" } };
+            listeners[0]({}, target);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(target);
+        });
     });
 
     describe("clipboard", () => {

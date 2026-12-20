@@ -3,6 +3,7 @@ import "./MarkdownCommons.css";
 
 import { revealTab } from "@triliumnext/ckeditor5/src/plugins/tabs/tabs_read_only.js";
 import VanillaCodeMirror from "@triliumnext/codemirror";
+import { isInCode } from "@triliumnext/codemirror/src/extensions/block_markers";
 import {
     findWikilinkNoteIds, triliumNoteChips
 } from "@triliumnext/codemirror/src/extensions/trilium_note_chips";
@@ -42,8 +43,8 @@ import {
     getMarkdownHeadingTarget, getSavedMarkdownHeadingTarget, revealInSource, useBlockMarkers
 } from "./editor_block_references";
 import {
-    insertDateTime, insertText, replaceSelection, resolveWikilinkChip, showEditLinkDialog,
-    showIncludeNoteDialog, uploadImageAndInsert
+    getPastedWikilinks, insertDateTime, insertText, replaceSelection, resolveWikilinkChip,
+    showEditLinkDialog, showIncludeNoteDialog, uploadImageAndInsert
 } from "./editor_utils";
 
 const marked = new Marked({ breaks: true, gfm: true });
@@ -153,7 +154,8 @@ export default function Markdown(props: TypeWidgetProps) {
         noteId: props.note.noteId,
         notePath: props.noteContext?.notePath ?? props.note.getBestNotePathString()
     }));
-    useNoteLinkChips(editorView);
+    useNoteLinkChips(editorView, props.note.noteId);
+    useNoteLinkPaste(editorView);
     useMarkdownKeymap(editorView);
 
     const ctx = useMemo<MarkdownContextValue>(
@@ -566,15 +568,48 @@ function useTextCommands(
  * Draws the `[[noteId]]` links as chips with the note's icon and title, as the search field draws
  * its note ids, showing a link's text while the selection touches it so it stays editable.
  */
-export function useNoteLinkChips(editorView: VanillaCodeMirror | null) {
+export function useNoteLinkChips(editorView: VanillaCodeMirror | null, hostNoteId: string | undefined) {
     useEffect(() => {
         if (!editorView) return;
 
-        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolveWikilinkChip, {
+        const resolve = (noteId: string, params?: string) =>
+            resolveWikilinkChip(noteId, params, hostNoteId);
+        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolve, {
             find: findWikilinkNoteIds,
             revealAtSelection: true
         }));
         return () => editorView.setNamedExtension("noteLinkChips", []);
+    }, [ editorView, hostNoteId ]);
+}
+
+/**
+ * Pastes links to notes as Wikilinks, rather than as their address or their title: notes copied in
+ * the note tree, a copied reference, or an app link. The listener captures the paste on the
+ * editor's outer element, so it runs before CodeMirror, which skips a paste already handled.
+ */
+export function useNoteLinkPaste(editorView: VanillaCodeMirror | null) {
+    useEffect(() => {
+        if (!editorView) return;
+
+        function handlePaste(e: ClipboardEvent) {
+            const data = e.clipboardData;
+            const { state } = editorView ?? {};
+            if (!editorView || !data || !state || state.readOnly) return;
+
+            const { from, to } = state.selection.main;
+            if (isInCode(state, from)) return;
+
+            const wikilinks = getPastedWikilinks({
+                html: data.getData("text/html"), text: data.getData("text/plain")
+            });
+            if (!wikilinks) return;
+
+            e.preventDefault();
+            replaceSelection(editorView, wikilinks, from, to);
+        }
+
+        editorView.dom.addEventListener("paste", handlePaste, true);
+        return () => editorView.dom.removeEventListener("paste", handlePaste, true);
     }, [editorView]);
 }
 
