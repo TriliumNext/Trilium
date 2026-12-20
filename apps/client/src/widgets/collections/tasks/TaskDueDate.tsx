@@ -4,87 +4,97 @@ import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { clsx } from "clsx";
 import { useRef, useState } from "preact/hooks";
 
+import type { CommandNames } from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
+import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { BadgeWithDropdown } from "../../react/Badge";
 import DatePicker from "../../react/DatePicker";
-import type { DropdownHandle } from "../../react/Dropdown";
+import { DropdownPanel, type DropdownHandle } from "../../react/Dropdown";
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 
+/** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
+export interface DueDate {
+    date?: string;
+    time?: string;
+}
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
+
+/** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
+const PICKER_SUBMENU = "tn-picker-submenu";
 
 /** The due date of `task` as a chip that opens a date picker, or nothing while it has none. */
 export default function TaskDueDate({ task, isDone, isReadOnly }: { task: FNote; isDone: boolean; isReadOnly: boolean }) {
     const [ dueDate ] = useNoteLabel(task, "dueDate");
     const [ dueTime ] = useNoteLabel(task, "dueTime");
-    const dropdownRef = useRef<DropdownHandle>(null);
 
     if (!dueDate) return null;
 
-    const time = dueTime && TIME_PATTERN.test(dueTime) ? dueTime : undefined;
-    const now = dayjs();
-    const isValid = DATE_PATTERN.test(dueDate);
-    const isLate = !isDone && isValid && isOverdue(dueDate, time, now.format("YYYY-MM-DDTHH:mm"));
-
     return (
-        <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
-            <BadgeWithDropdown
-                panel
-                outline
-                className="task-due-date-badge"
-                icon="bx bx-calendar"
-                text={isValid ? formatDueDate(dueDate, time, now.format("YYYY-MM-DD")) : dueDate}
-                tooltip={isValid ? t("tasks_view.due-tooltip", { date: formatDayName(dueDate) }) : undefined}
-                dropdownProps={{ dropdownRef, disabled: isReadOnly }}
-            >
-                <DueDatePicker
-                    task={task}
-                    date={isValid ? dueDate : undefined}
-                    time={time}
-                    onClose={() => dropdownRef.current?.hide()}
-                />
-            </BadgeWithDropdown>
-        </span>
-    );
-}
-
-/** A {@link DatePicker} with an optional time, whose picks are written once _Done_ is pressed. */
-function DueDatePicker({ task, date, time, onClose }: {
-    task: FNote; date: string | undefined; time: string | undefined; onClose(): void;
-}) {
-    const [ draft, setDraft ] = useState({ date, time });
-    const isNarrow = useMediaQuery(NARROW_LAYOUT);
-
-    return (
-        <DatePicker
-            value={draft.date}
-            onChange={(picked) => setDraft((current) => ({ ...current, date: picked }))}
-            hasTime
-            isTimeRequired={false}
-            time={draft.time}
-            onTimeChange={(picked) => setDraft((current) => ({ ...current, time: picked }))}
-            isTimeSeparate={isMobile() && isNarrow}
-            onDone={() => {
-                if (draft.date) void setTaskDueDate(task, draft.date, draft.time);
-                onClose();
-            }}
-            onClear={() => {
-                void setTaskDueDate(task, undefined, undefined);
-                onClose();
-            }}
-            onCancel={onClose}
-            enableScrollWheel
+        <DueDateChip
+            value={readDueDate(dueDate, dueTime)}
+            rawDate={dueDate}
+            isDone={isDone}
+            disabled={isReadOnly}
+            onPick={(value) => setTaskDueDate(task, value)}
         />
     );
 }
 
+/**
+ * The due date of a task that is yet to be created: a calendar button while there is none, and
+ * the chip of a task row once one is picked.
+ */
+export function DueDateButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+
+    if (value.date) {
+        return <DueDateChip value={value} rawDate={value.date} isDone={false} onPick={onChange} />;
+    }
+
+    return (
+        <DropdownPanel
+            className="task-due-date-button"
+            iconAction
+            icon="bx-calendar"
+            hideToggleArrow
+            title={t("tasks_view.set-due-date")}
+            autoClose="outside"
+            dropdownRef={dropdownRef}
+        >
+            <DueDatePicker value={value} onPick={onChange} onClose={() => dropdownRef.current?.hide()} />
+        </DropdownPanel>
+    );
+}
+
+/** The menu item of a task that sets its due date in a submenu holding the date picker. */
+export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
+    return {
+        title: t("tasks_view.due-date"),
+        uiIcon: "bx bx-calendar",
+        submenuClassName: PICKER_SUBMENU,
+        items: [ {
+            kind: "custom",
+            // A click on the picker's buttons closes the menu by itself.
+            componentFn: () => (
+                <DueDatePicker
+                    value={readDueDate(task.getLabelValue("dueDate"), task.getLabelValue("dueTime"))}
+                    onPick={(value) => setTaskDueDate(task, value)}
+                    onClose={() => {}}
+                />
+            )
+        } ]
+    };
+}
+
 /** Writes `#dueDate` and `#dueTime` on `task`, removing each that is not given. */
-export async function setTaskDueDate(task: FNote, date: string | undefined, time: string | undefined) {
+export async function setTaskDueDate(task: FNote, { date, time }: DueDate) {
     if (date) {
         await attributes.setLabel(task.noteId, "dueDate", date);
     } else {
@@ -133,4 +143,74 @@ export function formatDueDate(dueDate: string, dueTime: string | undefined, toda
  */
 export function isOverdue(dueDate: string, dueTime: string | undefined, now: string) {
     return dueTime ? `${dueDate}T${dueTime}` < now : dueDate < now.slice(0, 10);
+}
+
+/**
+ * A due date as a chip that opens a date picker. `rawDate` is shown as it is when `value` holds no
+ * valid date.
+ */
+function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
+    value: DueDate; rawDate: string; isDone: boolean; disabled?: boolean; onPick(value: DueDate): void;
+}) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+    const now = dayjs();
+    const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now.format("YYYY-MM-DDTHH:mm"));
+
+    return (
+        <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
+            <BadgeWithDropdown
+                panel
+                outline
+                className="task-due-date-badge"
+                icon="bx bx-calendar"
+                text={value.date ? formatDueDate(value.date, value.time, now.format("YYYY-MM-DD")) : rawDate}
+                tooltip={value.date ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) }) : undefined}
+                dropdownProps={{ dropdownRef, disabled }}
+            >
+                <DueDatePicker value={value} onPick={onPick} onClose={() => dropdownRef.current?.hide()} />
+            </BadgeWithDropdown>
+        </span>
+    );
+}
+
+/**
+ * A {@link DatePicker} with an optional time. _Done_ passes the picked date to `onPick`, and _Clear_
+ * passes none.
+ */
+function DueDatePicker({ value, onPick, onClose }: {
+    value: DueDate; onPick(value: DueDate): void; onClose(): void;
+}) {
+    const [ draft, setDraft ] = useState(value);
+    const isNarrow = useMediaQuery(NARROW_LAYOUT);
+
+    return (
+        <DatePicker
+            value={draft.date}
+            onChange={(date) => setDraft((current) => ({ ...current, date }))}
+            hasTime
+            isTimeRequired={false}
+            time={draft.time}
+            onTimeChange={(time) => setDraft((current) => ({ ...current, time }))}
+            isTimeSeparate={isMobile() && isNarrow}
+            onDone={() => {
+                if (draft.date) onPick(draft);
+                onClose();
+            }}
+            onClear={() => {
+                onPick({});
+                onClose();
+            }}
+            onCancel={onClose}
+            enableScrollWheel
+        />
+    );
+}
+
+/** The due date that the labels hold, leaving out a value that is not a date or a time. */
+function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
+    const date = dueDate && DATE_PATTERN.test(dueDate) ? dueDate : undefined;
+    return {
+        date,
+        time: date && dueTime && TIME_PATTERN.test(dueTime) ? dueTime : undefined
+    };
 }

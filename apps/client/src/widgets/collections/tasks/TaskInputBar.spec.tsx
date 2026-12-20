@@ -9,6 +9,15 @@ vi.mock("../../../services/note_create", () => ({
     default: { createNote: mocks.createNote }
 }));
 
+// Stands in for the date picker: a click picks a due date.
+vi.mock("./TaskDueDate", () => ({
+    DueDateButton: ({ value, onChange }: { value: { date?: string }; onChange(value: object): void }) => (
+        <button type="button" className="stub-due-date" onClick={() => onChange({ date: "2026-12-28", time: "14:00" })}>
+            {value.date ?? "none"}
+        </button>
+    )
+}));
+
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import TaskInputBar from "./TaskInputBar";
@@ -36,7 +45,8 @@ describe("TaskInputBar", () => {
         expect(mocks.createNote).toHaveBeenCalledExactlyOnceWith("taskParent", {
             title: "Buy milk",
             activate: false,
-            isProtected: false
+            isProtected: false,
+            attributes: []
         });
         expect(input?.value).toBe("");
         expect(submit?.disabled).toBe(true);
@@ -58,5 +68,34 @@ describe("TaskInputBar", () => {
         });
 
         expect(mocks.createNote).not.toHaveBeenCalled();
+    });
+
+    it("gives the new task the picked due date, then forgets it", async () => {
+        mocks.createNote.mockClear();
+        const parent = buildNote({ id: "dueParent", title: "Tasks", type: "book" });
+        const container = renderInto(<TaskInputBar parentNote={parent} />);
+        const input = container.querySelector<HTMLInputElement>("input.task-input");
+        const dueDate = container.querySelector<HTMLButtonElement>(".stub-due-date");
+
+        await act(async () => {
+            dueDate?.click();
+            if (!input) return;
+            input.value = "Dentist";
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        expect(dueDate?.textContent).toBe("2026-12-28");
+
+        await act(async () => {
+            container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+
+        expect(mocks.createNote).toHaveBeenCalledExactlyOnceWith("dueParent", expect.objectContaining({
+            title: "Dentist",
+            attributes: [
+                { type: "label", name: "dueDate", value: "2026-12-28" },
+                { type: "label", name: "dueTime", value: "14:00" }
+            ]
+        }));
+        expect(dueDate?.textContent).toBe("none");
     });
 });

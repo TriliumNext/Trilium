@@ -6,10 +6,12 @@ import { clsx } from "clsx";
 import { useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import CollectionProperties from "../../note_bars/CollectionProperties";
+import ActionButton from "../../react/ActionButton";
 import { Card, CardSection } from "../../react/Card";
 import FormCheckbox from "../../react/FormCheckbox";
 import { useNoteLabel } from "../../react/hooks/note";
@@ -18,9 +20,9 @@ import Icon from "../../react/Icon";
 import NoItems from "../../react/NoItems";
 import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
-import { getNotePath, NoteAttributes, NoteMenuButton } from "../legacy/ListOrGridView";
+import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
-import TaskDueDate from "./TaskDueDate";
+import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 
 /** Labels a task row shows in its own controls rather than as badges. */
@@ -76,9 +78,26 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
-                <NoteMenuButton notePath={notePath} />
+                <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
             </h5>
         </CardSection>
+    );
+}
+
+/** The note menu of a task, which adds setting its due date unless the collection is read-only. */
+function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath: string; isReadOnly: boolean }) {
+    return (
+        <ActionButton
+            className="note-book-item-menu"
+            icon="bx bx-dots-vertical-rounded"
+            text=""
+            onClick={(e) => {
+                e.stopPropagation();
+                void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly
+                    ? []
+                    : [ { kind: "separator" }, buildDueDateMenuItem(task) ]);
+            }}
+        />
     );
 }
 

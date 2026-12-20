@@ -5,6 +5,7 @@ vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }))
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
+import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
@@ -106,6 +107,30 @@ describe("TasksView", () => {
         await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
         expect(container.querySelector(".task-input-bar")).toBeNull();
         expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
+    });
+
+    it("adds the due date to a task's menu, except in a read-only collection", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const editable = renderView(buildNote({
+            id: "menuTasks", title: "Tasks", type: "book", "#viewType": "tasks", children: [ { id: "menuTask", title: "Task" } ]
+        }));
+        const locked = renderView(buildNote({
+            title: "Locked", type: "book", "#viewType": "tasks", "#readOnly": "", children: [ { title: "Frozen" } ]
+        }));
+        await vi.waitFor(() => expect(editable.querySelector(".note-book-item-menu")).not.toBeNull());
+        await vi.waitFor(() => expect(locked.querySelector(".note-book-item-menu")).not.toBeNull());
+
+        editable.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+        locked.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+
+        expect(openMenu).toHaveBeenCalledTimes(2);
+        const [ editableCall, lockedCall ] = openMenu.mock.calls;
+        expect(editableCall[0]).toBe("menuTasks/menuTask");
+        expect(editableCall[4]).toEqual([
+            { kind: "separator" },
+            expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" })
+        ]);
+        expect(lockedCall[4]).toEqual([]);
     });
 });
 

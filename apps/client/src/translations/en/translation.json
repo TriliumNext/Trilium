@@ -4129,7 +4129,9 @@
     "due-tomorrow": "Tomorrow",
     "due-yesterday": "Yesterday",
     "due-with-time": "{{date}}, {{time}}",
-    "due-tooltip": "Due {{date}}"
+    "due-tooltip": "Due {{date}}",
+    "due-date": "Due date",
+    "set-due-date": "Set due date"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

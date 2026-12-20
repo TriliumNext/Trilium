@@ -13,7 +13,7 @@ import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import TaskDueDate, { formatDueDate, isOverdue, setTaskDueDate } from "./TaskDueDate";
+import TaskDueDate, { buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, setTaskDueDate } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
     afterEach(() => {
@@ -49,9 +49,9 @@ describe("TaskDueDate", () => {
         const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
         const task = buildNote({ id: "dueTask", title: "Task" });
 
-        await setTaskDueDate(task, "2026-12-28", "14:00");
-        await setTaskDueDate(task, "2026-12-29", undefined);
-        await setTaskDueDate(task, undefined, "14:00");
+        await setTaskDueDate(task, { date: "2026-12-28", time: "14:00" });
+        await setTaskDueDate(task, { date: "2026-12-29" });
+        await setTaskDueDate(task, { time: "14:00" });
 
         expect(setLabel.mock.calls).toEqual([
             [ "dueTask", "dueDate", "2026-12-28" ],
@@ -78,6 +78,23 @@ describe("TaskDueDate", () => {
         expect(chip?.classList.contains("overdue")).toBe(false);
         expect(chip?.textContent).toContain("tasks_view.due-with-time|tasks_view.due-today");
         expect(renderChip(undated, false).querySelector(".task-due-date")).toBeNull();
+    });
+
+    it("offers a calendar button until a new task has a due date, then its chip", () => {
+        const empty = renderInto(<DueDateButton value={{}} onChange={() => {}} />);
+        expect(empty.querySelector(".task-due-date-button")).not.toBeNull();
+        expect(empty.querySelector(".task-due-date")).toBeNull();
+
+        const dated = renderInto(<DueDateButton value={{ date: "2026-12-28" }} onChange={() => {}} />);
+        expect(dated.querySelector(".task-due-date-button")).toBeNull();
+        expect(dated.querySelector(".task-due-date")).not.toBeNull();
+    });
+
+    it("sets the due date from a menu item whose submenu holds the picker", () => {
+        const item = buildDueDateMenuItem(buildNote({ title: "Task" }));
+
+        expect(item).toMatchObject({ title: "tasks_view.due-date", submenuClassName: "tn-picker-submenu" });
+        expect("items" in item && item.items?.map((sub) => sub.kind)).toEqual([ "custom" ]);
     });
 });
 

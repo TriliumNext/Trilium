@@ -360,7 +360,7 @@ function NoteChildren({ note, parentNote, highlightedTokens, currentLevel, expan
     />);
 }
 
-export function NoteMenuButton(props: {notePath: string}) {
+function NoteMenuButton(props: {notePath: string}) {
     const openMenu = useCallback((e: TargetedMouseEvent<HTMLElement>) => {
         linkContextMenuService.openContextMenu(props.notePath, e);
         e.stopPropagation()
