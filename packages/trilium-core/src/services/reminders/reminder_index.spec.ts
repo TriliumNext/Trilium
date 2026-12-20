@@ -416,8 +416,9 @@ describe("ReminderIndex", () => {
             // the first two copies move the clock for the next task.
             const service = getNotificationService();
             const readStamp = service.getViewStamp.bind(service);
-            vi.spyOn(service, "getViewStamp").mockImplementation((options) =>
-                ({ ...readStamp(options), validUntilMs: options.nowMs + 15 * 60_000 }));
+            vi.spyOn(service, "getViewStamp").mockImplementation((options = {}) => ({
+                ...readStamp(options), validUntilMs: (options.nowMs ?? Date.now()) + 15 * 60_000
+            }));
             copy.mockClear();
             moves.push("2027-03-18T09:00", "2027-03-18T09:20");
             expect(await entriesOf({ direction: "backward" }, "2027-03-18T09:10"))
