@@ -208,14 +208,14 @@ describe("copyBlockReference", () => {
 
         await copyBlockReference(editor, "root/p1/n1", "Note");
 
-        // The link has the address of the page in a browser; the plain text is the link inside Trilium.
+        // In a browser, the link and the plain text are the address of the page.
         const href = "#root/p1/n1?block=s1:e1";
         const pageAddress = new URL(href, document.baseURI).href;
         expect(pageAddress).toMatch(/^https?:.*#root\/p1\/n1\?block=s1:e1$/);
         expect(editor.execute).toHaveBeenCalledWith("assignBlockReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
             `<a class="reference-link" href="${pageAddress}">Note - Start … End</a>`,
-            href
+            pageAddress
         );
         expect(getFlashed(root)).toEqual([ "Start", "End" ]);
     });
@@ -249,7 +249,7 @@ describe("copyTabReference", () => {
         expect(editor.execute).toHaveBeenCalledWith("assignTabReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
             `<a class="reference-link" href="trilium://notes/root/n1?block=t1">Note - Linux</a>`,
-            href
+            "trilium://notes/root/n1?block=t1"
         );
         expect(root.querySelector(".trilium-tab")?.classList.contains("block-reference-flash")).toBe(true);
     });
@@ -494,10 +494,10 @@ describe("buildReferenceConfig", () => {
 
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(1,
             `<a class="reference-link" href="${new URL("#root/p1/n1?block=s1", document.baseURI).href}">Note - Start</a>`,
-            "#root/p1/n1?block=s1");
+            new URL("#root/p1/n1?block=s1", document.baseURI).href);
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(2,
             `<a class="reference-link" href="${new URL("#root/p1/n1?block=t1", document.baseURI).href}">Note - Linux</a>`,
-            "#root/p1/n1?block=t1");
+            new URL("#root/p1/n1?block=t1", document.baseURI).href);
         expect(copyHtmlWithToast.mock.invocationCallOrder[0])
             .toBeLessThan(save.mock.invocationCallOrder[0]);
     });
@@ -558,7 +558,7 @@ describe("buildReferenceConfig", () => {
         await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 
         expect(getNoteShareLink).toHaveBeenCalledWith(note);
-        expect(copyHtmlWithToast).toHaveBeenCalledWith(expect.anything(), "#root/n1?block=s1");
+        expect(copyHtmlWithToast).toHaveBeenCalledWith(expect.anything(), new URL("#root/n1?block=s1", document.baseURI).href);
         expect(copyTextWithToast).toHaveBeenCalledWith(
             "https://notes.example.com/share/page?block=s1");
 
@@ -786,6 +786,17 @@ describe("getClipboardBlockReference", () => {
             html: "<p>No link</p>",
             text: " http://localhost:8080/#root/note2?block=b2&ntxId=x \n"
         })).toEqual({ noteId: "note2", block: "b2", href: "#root/note2?block=b2" });
+    });
+
+    it("reads an app link, in the HTML and in the text", () => {
+        expect(getClipboardBlockReference({
+            html: "<a class=\"reference-link\" href=\"trilium://notes/root/parent1/note1?block=s1:e1\">blocks</a>",
+            text: "trilium://notes/root/parent1/note1?block=s1:e1"
+        })).toEqual({ noteId: "note1", block: "s1:e1", href: "#root/parent1/note1?block=s1:e1" });
+        expect(getClipboardBlockReference({ html: "", text: " trilium-dev://notes/note2?block=b2 \n" }))
+            .toEqual({ noteId: "note2", block: "b2", href: "#root/note2?block=b2" });
+        expect(getClipboardBlockReference({ html: "", text: "trilium://notes/note2" })).toBeNull();
+        expect(getClipboardBlockReference({ html: "", text: "trilium://search/note2?block=b2" })).toBeNull();
     });
 
     it("finds none in a link to a whole note or with a malformed block parameter", () => {

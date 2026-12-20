@@ -37,7 +37,8 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 
 *   A note copied in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> with <kbd>Ctrl</kbd>+<kbd>C</kbd> carries a link to it. Pasted into an application that takes formatted text (such as a word processor or an email), it is a link with the title of the note: an app link when copied in the desktop application, and the address of the note when copied in a browser. Pasted as plain text, it is the title of the note.
 *   _Copy link to note_ copies the same kind of link, with the address itself as the plain text.
-*   A copied [block reference](../Note%20Types/Text/Block%20references.md) carries the same kind of link, which keeps the referenced blocks in its address (`trilium://notes/root/…?block=…`). Pasted as plain text, it is the link inside Trilium (`#root/…?block=…`), for a <a class="reference-link" href="../Note%20Types/Markdown.md">Markdown</a> note.
+*   A copied [block reference](../Note%20Types/Text/Block%20references.md) carries the same kind of link, which keeps the referenced blocks in its address (`trilium://notes/root/…?block=…`). Pasted as plain text, it is the same address.
+*   _Paste reference as a link_ and _Paste reference as an excerpt_ also read an app link to blocks, including one pasted from another application.
 *   A link whose address is an app link, pasted into a <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note, becomes an [internal link](../Note%20Types/Text/Links/Internal%20\(reference\)%20links.md) to the note. An app link pasted as plain text stays text.
 
 ## Opening a link from the command line
