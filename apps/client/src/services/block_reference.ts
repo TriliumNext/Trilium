@@ -25,7 +25,7 @@ import {
 } from "../menus/text_editor_context_menu.js";
 import { getBlockExcerpt } from "./block_excerpts.js";
 import {
-    copyHtml, copyHtmlWithToast, copyTextWithToast, toReferenceLinkHtml
+    copyHtml, copyHtmlWithToast, copyTextWithToast, getPortableNoteHref, toReferenceLinkHtml
 } from "./clipboard_ext.js";
 import { revealElement } from "./bookmark_jump.js";
 import froca from "./froca.js";
@@ -306,7 +306,9 @@ export function copyBlockShareLink(editor: CKTextEditor, shareLink: string) {
 
 /**
  * Copies a reference link to the blocks `target` of the note at `notePath`, its text the title
- * of the note and an excerpt of `blocks`, the elements of the first and the last block.
+ * of the note and an excerpt of `blocks`, the elements of the first and the last block. The
+ * link has an address another application can open; the plain text is the link inside Trilium,
+ * for a Markdown or a code note.
  */
 export async function copyReferenceLink(
     notePath: string,
@@ -316,7 +318,7 @@ export async function copyReferenceLink(
 ) {
     const href = calculateHash({ notePath, viewScope: { block: formatBlockRange(target) } });
     const text = `${noteTitle} - ${getBlockExcerpt(blocks.start, blocks.end)}`;
-    await copyHtmlWithToast(toReferenceLinkHtml(href, text), href);
+    await copyHtmlWithToast(toReferenceLinkHtml(getPortableNoteHref(href), text), href);
 }
 
 /**

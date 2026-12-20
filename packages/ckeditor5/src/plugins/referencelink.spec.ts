@@ -96,6 +96,9 @@ describe("ReferenceLink", () => {
                 .toBe('<p><a href="#root/abcd">text</a></p>');
             expect(paste(`<a href="trilium://notes/pppp/abcd">text</a>`))
                 .toBe('<p><a href="#root/pppp/abcd">text</a></p>');
+            // A link to blocks keeps them.
+            expect(paste(`<a class="reference-link" href="trilium://notes/root/abcd?block=s1:e1">T</a>`))
+                .toBe('<p><a class="reference-link" href="#root/abcd?block=s1:e1">Some title</a></p>');
         });
 
         it("keeps the links of other pages and other anchors", () => {

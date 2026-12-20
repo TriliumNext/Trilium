@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME, getNotePathFromAppLink } from "./app_links.js";
+import {
+    APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME, getNoteHashFromAppLink, getNotePathFromAppLink
+} from "./app_links.js";
 
 describe("app links", () => {
     it("reads a note ID or a note path, and nothing else", () => {
@@ -47,9 +49,21 @@ describe("app links", () => {
         expect(getNotePathFromAppLink("trilium://notes/abcd", [ DEV_APP_LINK_SCHEME ])).toBeNull();
     });
 
+    it("turns an app link into the link inside Trilium, with its query", () => {
+        expect(getNoteHashFromAppLink("trilium://notes/root/abcd/efgh")).toBe("#root/abcd/efgh");
+        expect(getNoteHashFromAppLink("trilium://notes/efgh")).toBe("#root/efgh");
+        expect(getNoteHashFromAppLink("trilium://notes/root")).toBe("#root");
+        expect(getNoteHashFromAppLink("trilium://notes/root/efgh?block=s1:e1#ignored")).toBe("#root/efgh?block=s1:e1");
+        expect(getNoteHashFromAppLink("trilium://notes/root/efgh?block=s1&page=2")).toBe("#root/efgh?block=s1&page=2");
+        expect(getNoteHashFromAppLink("trilium-dev://notes/efgh", [ DEV_APP_LINK_SCHEME ])).toBe("#root/efgh");
+        expect(getNoteHashFromAppLink("trilium://search/efgh?block=x")).toBeNull();
+        expect(getNoteHashFromAppLink("trilium://notes/root/efgh?block=x", [ DEV_APP_LINK_SCHEME ])).toBeNull();
+    });
+
     it("builds a link that reads back as the same note path", () => {
         expect(buildNoteAppLink("root/abcd/efgh")).toBe("trilium://notes/root/abcd/efgh");
         expect(buildNoteAppLink("abcd", DEV_APP_LINK_SCHEME)).toBe("trilium-dev://notes/abcd");
         expect(getNotePathFromAppLink(buildNoteAppLink("root/abcd/efgh"))).toBe("root/abcd/efgh");
+        expect(getNoteHashFromAppLink(buildNoteAppLink("root/abcd?block=x"))).toBe("#root/abcd?block=x");
     });
 });

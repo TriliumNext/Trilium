@@ -39,7 +39,11 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 }));
 vi.mock("../../../services/clipboard_ext", async (importOriginal) => {
     const original = await importOriginal<typeof import("../../../services/clipboard_ext")>();
-    return { toReferenceLinkHtml: original.toReferenceLinkHtml, copyHtmlWithToast: vi.fn() };
+    return {
+        toReferenceLinkHtml: original.toReferenceLinkHtml,
+        getPortableNoteHref: original.getPortableNoteHref,
+        copyHtmlWithToast: vi.fn()
+    };
 });
 vi.mock("@triliumnext/commons/src/lib/block_reference.js", async (importOriginal) => {
     const original =
@@ -363,7 +367,7 @@ describe("copyMarkdownReference", () => {
         expect(preview.querySelectorAll(".block-reference-flash")).toHaveLength(3);
         const [ html, href ] = vi.mocked(copyHtmlWithToast).mock.lastCall ?? [];
         expect(href).toBe(`#root/n?block=${startId}:${endId}`);
-        expect(html).toBe(`<a class="reference-link" href="${href}">Doc - First … Third</a>`);
+        expect(html).toBe(`<a class="reference-link" href="${new URL(href ?? "", document.baseURI).href}">Doc - First … Third</a>`);
 
         // A block that has an id resolving to it keeps it.
         await copyMarkdownReference(view, first, first);

@@ -6,7 +6,7 @@ import {
 } from "ckeditor5";
 
 import {
-	APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNotePathFromAppLink
+	APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNoteHashFromAppLink
 } from "@triliumnext/commons/src/lib/app_links.js";
 
 import type { LinkedBlockChangedEvent } from "./block_reference/block_reference_editing.js";
@@ -517,19 +517,14 @@ function getCopiedNoteLinkHref( href: unknown, pageUrl: string ) {
 }
 
 /**
- * `href` as a `#root/…` link when it is an app link (`trilium://notes/…`), else `null`. The note
- * tree writes an app link for a copied note in the desktop app, so that the link also works when
- * pasted into another application.
+ * `href` as a `#root/…` link, with its query, when it is an app link (`trilium://notes/…`), else
+ * `null`. A copied note or block gets an app link in the desktop app, so that the link also works
+ * when pasted into another application.
  */
 function getAppLinkHref( href: unknown ) {
-	const notePath = typeof href === 'string'
-		? getNotePathFromAppLink( href, [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ] )
+	return typeof href === 'string'
+		? getNoteHashFromAppLink( href, [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ] )
 		: null;
-	if ( !notePath ) {
-		return null;
-	}
-
-	return notePath === 'root' || notePath.startsWith( 'root/' ) ? `#${ notePath }` : `#root/${ notePath }`;
 }
 
 declare module "ckeditor5" {

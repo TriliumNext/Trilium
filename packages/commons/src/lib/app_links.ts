@@ -9,7 +9,10 @@ export const APP_LINK_SCHEME = "trilium";
  */
 export const DEV_APP_LINK_SCHEME = "trilium-dev";
 
-/** The app link to a note, given by its ID or by a note path that ends with it. */
+/**
+ * The app link to a note, given by its ID or by a note path that ends with it, optionally followed
+ * by the query of a link inside Trilium (`?block=…`).
+ */
 export function buildNoteAppLink(notePath: string, scheme: string = APP_LINK_SCHEME) {
     return `${scheme}://notes/${notePath}`;
 }
@@ -39,5 +42,22 @@ export function getNotePathFromAppLink(
     return segments.join("/");
 }
 
-/** The scheme, the host and the path of a `scheme://host/path` address. */
-const APP_LINK_PATTERN = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)/i;
+/**
+ * The link inside Trilium (`#root/…`, with the query of the app link) that an app link points to,
+ * or `null` for anything that is not an app link to a note. A note path without `root` gets it.
+ */
+export function getNoteHashFromAppLink(
+    link: string, schemes: readonly string[] = [ APP_LINK_SCHEME ]
+): string | null {
+    const notePath = getNotePathFromAppLink(link, schemes);
+    if (!notePath) {
+        return null;
+    }
+
+    const query = APP_LINK_PATTERN.exec(link)?.[4] ?? "";
+    const rootedPath = notePath === "root" || notePath.startsWith("root/") ? notePath : `root/${notePath}`;
+    return `#${rootedPath}${query}`;
+}
+
+/** The scheme, the host, the path and the query of a `scheme://host/path?query` address. */
+const APP_LINK_PATTERN = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?/i;

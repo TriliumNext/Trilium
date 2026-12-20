@@ -14,6 +14,7 @@ import {
     highlightBlockReference, openBlockHandleMenu, revealHighlightedBlocks
 } from "./block_reference.js";
 import type { ViewScope } from "./link.js";
+import utils from "./utils.js";
 
 const {
     showError, showMessage, showMenu, copyHtml, copyHtmlWithToast, copyTextWithToast,
@@ -54,6 +55,8 @@ vi.mock("../menus/text_editor_context_menu.js", async (importOriginal) => ({
 vi.mock("./clipboard_ext.js", async (importOriginal) => ({
     toReferenceLinkHtml:
         (await importOriginal<typeof import("./clipboard_ext.js")>()).toReferenceLinkHtml,
+    getPortableNoteHref:
+        (await importOriginal<typeof import("./clipboard_ext.js")>()).getPortableNoteHref,
     copyHtml, copyHtmlWithToast, copyTextWithToast
 }));
 vi.mock("./froca.js", () => ({ default: { getNote, attachments } }));
@@ -205,10 +208,13 @@ describe("copyBlockReference", () => {
 
         await copyBlockReference(editor, "root/p1/n1", "Note");
 
+        // The link has the address of the page in a browser; the plain text is the link inside Trilium.
         const href = "#root/p1/n1?block=s1:e1";
+        const pageAddress = new URL(href, document.baseURI).href;
+        expect(pageAddress).toMatch(/^https?:.*#root\/p1\/n1\?block=s1:e1$/);
         expect(editor.execute).toHaveBeenCalledWith("assignBlockReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
-            `<a class="reference-link" href="${href}">Note - Start … End</a>`,
+            `<a class="reference-link" href="${pageAddress}">Note - Start … End</a>`,
             href
         );
         expect(getFlashed(root)).toEqual([ "Start", "End" ]);
@@ -234,12 +240,15 @@ describe("copyTabReference", () => {
         );
         const editor = buildEditor(root, { startId: "t1", endId: "t1", count: 1 });
 
+        // In the desktop app, the link is an app link.
+        const isElectron = vi.spyOn(utils, "isElectron").mockReturnValue(true);
         await copyTabReference(editor, "root/n1", "Note");
+        isElectron.mockRestore();
 
         const href = "#root/n1?block=t1";
         expect(editor.execute).toHaveBeenCalledWith("assignTabReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
-            `<a class="reference-link" href="${href}">Note - Linux</a>`,
+            `<a class="reference-link" href="trilium://notes/root/n1?block=t1">Note - Linux</a>`,
             href
         );
         expect(root.querySelector(".trilium-tab")?.classList.contains("block-reference-flash")).toBe(true);
@@ -484,10 +493,10 @@ describe("buildReferenceConfig", () => {
         await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(1,
-            "<a class=\"reference-link\" href=\"#root/p1/n1?block=s1\">Note - Start</a>",
+            `<a class="reference-link" href="${new URL("#root/p1/n1?block=s1", document.baseURI).href}">Note - Start</a>`,
             "#root/p1/n1?block=s1");
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(2,
-            "<a class=\"reference-link\" href=\"#root/p1/n1?block=t1\">Note - Linux</a>",
+            `<a class="reference-link" href="${new URL("#root/p1/n1?block=t1", document.baseURI).href}">Note - Linux</a>`,
             "#root/p1/n1?block=t1");
         expect(copyHtmlWithToast.mock.invocationCallOrder[0])
             .toBeLessThan(save.mock.invocationCallOrder[0]);

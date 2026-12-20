@@ -11,6 +11,8 @@ Inside a [table](Tables.md), an [aside](Aside%20blocks.md) or a <a class="refere
 
 The link shows the title of the note, followed by the beginning of the referenced text. A link to blocks of the same note shows only the beginning of the referenced text, and a link to a heading of the same note shows the whole heading.
 
+Pasted into an application that takes formatted text (such as a word processor or an email), the copied reference is a link with the same text, which opens the referenced note in Trilium. See <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>.
+
 If the note is [shared](../../Advanced%20Usage/Sharing.md), the menu of the block handle also offers _Copy public link_. It copies the web address of the shared page with the reference added, to send to people who read the note outside Trilium. Opening the address scrolls the shared page to the referenced blocks and flashes them. On a shared page, a link to blocks of another shared note does the same.
 
 To reference a heading, you can also right-click it in the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md">Outline tab</a> and select _Copy reference_ or _Copy public link_. This also works in a read-only note.
