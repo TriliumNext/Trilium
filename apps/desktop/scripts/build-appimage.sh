@@ -58,11 +58,22 @@ rm -rf "$RESOURCES_DIR/app.asar" "$RESOURCES_DIR/app.asar.unpacked"
 # AppDir that other users cannot read.
 chmod -R a+rX "$APPDIR"
 
-# Create the AppRun entry point
+# Create the AppRun entry point.
+# Chromium's sandbox needs unprivileged user namespaces here, because the AppImage mounts `nosuid`
+# and `chrome-sandbox` cannot be setuid. `unshare -Ur true` fails where they are blocked (Ubuntu's
+# AppArmor restriction, Debian's `unprivileged_userns_clone=0`) or where `unshare` is missing, and
+# Trilium then starts with `--no-sandbox` instead of aborting.
 cat > "$APPDIR/AppRun" << 'APPRUN_EOF'
 #!/bin/bash
 HERE="$(dirname "$(readlink -f "$0")")"
-exec "$HERE/trilium" "$@"
+NO_SANDBOX=(--no-sandbox)
+for arg in "$@"; do
+    [ "$arg" = --no-sandbox ] && NO_SANDBOX=()
+done
+if [ ${#NO_SANDBOX[@]} -gt 0 ] && unshare -Ur true 2>/dev/null; then
+    NO_SANDBOX=()
+fi
+exec "$HERE/trilium" "${NO_SANDBOX[@]}" "$@"
 APPRUN_EOF
 chmod +x "$APPDIR/AppRun"
 
