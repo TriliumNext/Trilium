@@ -117,12 +117,14 @@ export async function copyHtmlWithToast(html: string, plainText: string = html) 
  * Copies `href` as an `<a class="reference-link">`, which a text note renders as the title, icon
  * and colour of the note it points at. Reports the outcome as a toast.
  *
- * The plain-text flavour is `href` itself, for a Markdown or code note. `ReferenceLink` upcasts
- * only the `href` and resolves the rest through `link.loadReferenceLinkTitle()`, so the markup
- * written here reaches non-Trilium targets alone. The write starts before the label is loaded.
+ * The plain-text flavour is `href` itself. `ReferenceLink` upcasts only the `href` and resolves the
+ * rest through `link.loadReferenceLinkTitle()`, so the markup written here reaches non-Trilium
+ * targets alone. With `isPortable`, the link and the plain text are the address from
+ * {@link getPortableNoteHref} instead, which other applications can open. The write starts before
+ * the label is loaded.
  */
-export function copyReferenceWithToast(href: string) {
-    return copyWhenReady(loadReferenceLink(href), { isHtml: true });
+export function copyReferenceWithToast(href: string, { isPortable = false }: { isPortable?: boolean } = {}) {
+    return copyWhenReady(loadReferenceLink(href, isPortable), { isHtml: true });
 }
 
 /**
@@ -174,11 +176,13 @@ export function toReferenceLinkHtml(href: string, text: string) {
     return link.outerHTML;
 }
 
-async function loadReferenceLink(href: string): Promise<CopiedContent> {
+async function loadReferenceLink(href: string, isPortable: boolean): Promise<CopiedContent> {
     const { default: link } = await import("./link.js");
     const $link = $("<a>").addClass("reference-link").attr("href", href);
     await link.loadReferenceLinkTitle($link, href);
-    return { html: $link[0].outerHTML, text: href };
+    const address = isPortable ? getPortableNoteHref(href) : href;
+    $link.attr("href", address);
+    return { html: $link[0].outerHTML, text: address };
 }
 
 /**

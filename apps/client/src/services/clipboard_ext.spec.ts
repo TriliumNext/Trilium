@@ -578,6 +578,25 @@ describe("copyReferenceWithToast", () => {
         expect(showMessage).toHaveBeenCalledTimes(1);
     });
 
+    it("copies the address other applications can open when portable", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        vi.spyOn(utils, "isElectron").mockReturnValue(true);
+        const pdf = buildNote({ title: "Paper" });
+        const href = `#root/${pdf.noteId}?page=5&annotation=12R`;
+
+        await copyReferenceWithToast(href, { isPortable: true });
+
+        const address = `trilium://notes/root/${pdf.noteId}?page=5&annotation=12R`;
+        const [ html, plainText ] = copyHtmlToClipboard.mock.calls[0];
+        const parsed = document.createElement("div");
+        parsed.innerHTML = html;
+        expect(parsed.querySelector("a.reference-link")?.getAttribute("href")).toBe(address);
+        expect(parsed.querySelector("a.reference-link")?.textContent).toContain("Paper");
+        expect(plainText).toBe(address);
+    });
+
     it("starts the write before the label of the link is loaded", async () => {
         const write = vi.fn(async (items: { data: Record<string, Promise<Blob>> }[]) => {
             await Promise.all(Object.values(items[0].data));

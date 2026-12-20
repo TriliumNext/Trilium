@@ -83,6 +83,7 @@ When <a class="reference-link" href="../../../Note%20Types/File/PDFs.md">PDFs</
 *   Annotations
     *   Highlight and comment annotations are listed here.
     *   Right-clicking an annotation and selecting _Copy reference_ copies a link that opens the PDF at that annotation.
+*   The links copied from the pages and the annotations also work when pasted into another application (see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>).
 *   Attachments
     *   If the PDF has its own attachments (not to be confused with Trilium's <a class="reference-link" href="../../Notes/Attachments.md">Attachments</a>), they will be displayed in a list.
     *   Some information such as the name and size of the attachment are displayed.

@@ -84,6 +84,8 @@ describe("app links", () => {
             .toEqual({ notePath: "root/abcd", viewScope: { heading: "h-1.2 x" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&heading=h1"))
             .toEqual({ notePath: "root/abcd", viewScope: { page: "12", heading: "h1" } });
+        expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&annotation=34R"))
+            .toEqual({ notePath: "root/abcd", viewScope: { page: "12", annotation: "34R" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?viewMode=attachments&attachmentId=att1abcd&heading=h1"))
             .toEqual({
                 notePath: "root/abcd",
@@ -94,6 +96,7 @@ describe("app links", () => {
             "?heading=", "?heading=a%0Ab", `?heading=${"h".repeat(1025)}`,
             "?bookmark=", "?bookmark=a%09b", `?bookmark=${"b".repeat(1025)}`,
             "?page=0", "?page=-1", "?page=1.5", "?page=1234567",
+            "?annotation=34R", "?page=x&annotation=34R",
             "?viewMode=attachments", "?attachmentId=att1abcd", "?viewMode=source&attachmentId=att1abcd",
             "?viewMode=attachments&attachmentId=a b", "?viewMode=attachments&attachmentId=ab"
         ]) {

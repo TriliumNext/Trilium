@@ -28,6 +28,8 @@ export interface AppLinkViewScope {
     bookmark?: string;
     /** A page of a PDF, which a link to one of its headings carries too. */
     page?: string;
+    /** An annotation of a PDF, which comes with its `page`. */
+    annotation?: string;
     /** Set with `attachmentId`, for a link into an attachment of the note. */
     viewMode?: "attachments";
     attachmentId?: string;
@@ -99,6 +101,11 @@ export function getAppLinkTarget(
         viewScope.page = page;
     }
 
+    const annotation = params.get("annotation");
+    if (viewScope.page && annotation && PDF_ANNOTATION_ID.test(annotation)) {
+        viewScope.annotation = annotation;
+    }
+
     const attachmentId = params.get("attachmentId");
     if (params.get("viewMode") === "attachments" && attachmentId && isValidEntityId(attachmentId)) {
         viewScope.viewMode = "attachments";
@@ -133,6 +140,9 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /** A page number, from 1. */
 const PAGE_NUMBER = /^[1-9][0-9]{0,5}$/;
+
+/** The ID of an annotation stored in a PDF, as the PDF viewer copies it. */
+const PDF_ANNOTATION_ID = /^\d+R\d*$/;
 
 /** The scheme, the host, the path and the query of a `scheme://host/path?query` address. */
 const APP_LINK_PATTERN = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?/i;
