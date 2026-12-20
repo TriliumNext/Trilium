@@ -32,7 +32,7 @@ overrides:
   "@codemirror/search": "6.7.3"
   "@lezer/common": "1.5.7"
   "@lezer/highlight": "1.2.5"
-  "@lezer/lr": "1.4.13"
+  "@lezer/lr": "1.4.14"
   # The AI SDK packages each pin @ai-sdk/provider-utils to an exact patch, and they do not move in
   # step: `ai` and the OpenAI/Google providers ask for one, the Anthropic provider for another. Two
   # copies in the tree mean two declarations of the `unique symbol` that marks a `Schema`, so a tool
