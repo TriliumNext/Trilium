@@ -4,7 +4,12 @@ type Handler = (...args: unknown[]) => unknown;
 
 interface FakeWindow {
     isDestroyed: () => boolean;
-    webContents: { send: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
+    webContents: {
+        send: ReturnType<typeof vi.fn>;
+        focus: ReturnType<typeof vi.fn>;
+        on: (event: string, fn: Handler) => void;
+        handlers: Map<string, Handler[]>;
+    };
 }
 
 const state = vi.hoisted(() => ({
@@ -59,7 +64,9 @@ async function loadAppLinks() {
 }
 
 function createWindow(): FakeWindow {
-    return { isDestroyed: () => false, webContents: { send: vi.fn(), focus: vi.fn() } };
+    const handlers = new Map<string, Handler[]>();
+    const on = (event: string, fn: Handler) => handlers.set(event, [ ...(handlers.get(event) ?? []), fn ]);
+    return { isDestroyed: () => false, webContents: { send: vi.fn(), focus: vi.fn(), on, handlers } };
 }
 
 function emit(event: string, ...args: unknown[]) {
@@ -78,6 +85,13 @@ function listen(window: FakeWindow) {
 /** What the main process sends for a link to a note. */
 function noteTarget(notePath: string, viewScope: Record<string, string> = {}) {
     return { kind: "note", notePath, viewScope };
+}
+
+/** The page of a window starts a navigation, which Electron reports with `did-start-navigation`. */
+function navigate(window: FakeWindow, details: { isMainFrame: boolean; isSameDocument: boolean }) {
+    for (const handler of window.webContents.handlers.get("did-start-navigation") ?? []) {
+        handler(details);
+    }
 }
 
 function sentTo(window: FakeWindow) {
@@ -235,6 +249,36 @@ describe("app links", () => {
         expect(sentTo(mainWindow)).toEqual([
             [ "open-app-link", noteTarget("first") ], [ "open-app-link", noteTarget("third") ]
         ]);
+    });
+
+    it("holds the links from the moment a window reloads until its new client listens", async () => {
+        const { setupAppLinks } = await loadAppLinks();
+        const mainWindow = createWindow();
+        state.mainWindow = mainWindow;
+
+        setupAppLinks([ APP ]);
+        listen(mainWindow);
+
+        // A change of the hash or a subframe navigation keeps the client.
+        navigate(mainWindow, { isMainFrame: true, isSameDocument: true });
+        navigate(mainWindow, { isMainFrame: false, isSameDocument: false });
+        emit("second-instance", {}, [ APP, "trilium://notes/first" ]);
+        expect(sentTo(mainWindow)).toEqual([ [ "open-app-link", noteTarget("first") ] ]);
+
+        navigate(mainWindow, { isMainFrame: true, isSameDocument: false });
+        emit("second-instance", {}, [ APP, "trilium://notes/duringReload" ]);
+        expect(sentTo(mainWindow)).toHaveLength(1);
+
+        listen(mainWindow);
+        expect(sentTo(mainWindow)).toEqual([
+            [ "open-app-link", noteTarget("first") ], [ "open-app-link", noteTarget("duringReload") ]
+        ]);
+
+        // Each reload is seen once, however many times the client listened.
+        expect(mainWindow.webContents.handlers.get("did-start-navigation")).toHaveLength(1);
+        navigate(mainWindow, { isMainFrame: true, isSameDocument: false });
+        emit("second-instance", {}, [ APP, "trilium://notes/secondReload" ]);
+        expect(sentTo(mainWindow)).toHaveLength(2);
     });
 
     it("ignores what is not an app link, and logs a link it cannot read", async () => {

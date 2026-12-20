@@ -8,6 +8,8 @@ import windowService from "./window";
 
 /** The windows whose client listens for app links. */
 const listeningContents = new WeakSet<WebContents>();
+/** The windows whose reloads remove them from {@link listeningContents}. */
+const watchedContents = new WeakSet<WebContents>();
 const pendingLinks: string[] = [];
 
 /**
@@ -33,6 +35,7 @@ export function setupAppLinks(argv: readonly string[] = process.argv) {
     });
 
     electron.ipcMain.on("app-links-ready", (event) => {
+        watchReloads(event.sender);
         listeningContents.add(event.sender);
         deliverAppLinks();
     });
@@ -126,6 +129,22 @@ function deliverAppLinks() {
     } catch (e) {
         getLog().error(`Failed to open an app link: ${coreUtils.safeExtractMessageAndStackFromError(e)}`);
     }
+}
+
+/**
+ * Stops sending links to a window once its page starts to load another document, such as on a
+ * reload, so they wait for the `app-links-ready` of the new client.
+ */
+function watchReloads(contents: WebContents) {
+    if (watchedContents.has(contents)) {
+        return;
+    }
+    watchedContents.add(contents);
+    contents.on("did-start-navigation", ({ isMainFrame, isSameDocument }) => {
+        if (isMainFrame && !isSameDocument) {
+            listeningContents.delete(contents);
+        }
+    });
 }
 
 function getListeningWindow(): BrowserWindow | undefined {

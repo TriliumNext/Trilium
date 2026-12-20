@@ -20,7 +20,7 @@ The operating system delivers a link in one of three ways, and `setupAppLinks()`
 ## From the link to an open note
 
 1.  **The link is held.** `receiveAppLink()` adds it to `pendingLinks`. A link of a cold start arrives long before any window exists.
-2.  **A window reports that it listens.** The client calls `window.electronApi.window.onOpenAppLink()` in `startDesktop()`, once `startAppAroundLayout()` has restored the tabs. The preload subscribes to the `open-app-link` channel and then sends `app-links-ready`. The main process records the `webContents` of that window as listening.
+2.  **A window reports that it listens.** The client calls `window.electronApi.window.onOpenAppLink()` in `startDesktop()`, once `startAppAroundLayout()` has restored the tabs. The preload subscribes to the `open-app-link` channel and then sends `app-links-ready`. The main process records the `webContents` of that window as listening, until its page starts to load another document (`did-start-navigation` in the main frame, not a change of the hash), as on a reload. Links that arrive meanwhile are held for the `app-links-ready` of the new client.
 3.  **The link is read.** `parseAppLink()` turns the link into an `AppLinkTarget` (`getAppLinkTarget()` in `packages/commons/src/lib/app_links.ts`): a note (`kind: "note"`, with its note path and a view scope holding the parameters it keeps, see the link format below), a search (`kind: "search"`, with its query) or a day note (`kind: "day"`, with `today` or a date). It returns `null` for a link it cannot read. A link that cannot be read is logged and dropped.
 4.  **A window is chosen.** `getListeningWindow()` takes the last focused window if its client listens, otherwise the main window. If neither listens, the links stay held.
 5.  **The target is sent.** The main process raises the window with `windowService.showAndFocusWindow()` and gives the page keyboard focus with `webContents.focus()`, then sends the `AppLinkTarget` over `open-app-link`. Raising the window alone leaves the page without keyboard focus, so the place a link lands on (such as a board card) does not show as focused.
@@ -111,7 +111,7 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 
 | Spec | What it covers |
 | --- | --- |
-| `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the registration on Windows (`registerAppLinkScheme()`, `unregisterAppLinkScheme()`), the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
+| `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the registration on Windows (`registerAppLinkScheme()`, `unregisterAppLinkScheme()`), the scheme of a development build, holding links until a window listens and again while it reloads, the choice of the window, and a failure to send. |
 | `apps/desktop/src/preload.spec.ts` | `onOpenAppLink()` subscribes and then sends `app-links-ready`, and passes on the target. |
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, and hands a link to `openAppLink()`. |
