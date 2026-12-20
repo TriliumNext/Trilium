@@ -1,5 +1,6 @@
 import type { Response } from "../../http_interface";
 import { beforeAll, describe, expect, it } from "vitest";
+import xml2js from "xml2js";
 
 import becca from "../../becca/becca.js";
 import type BBranch from "../../becca/entities/bbranch.js";
@@ -121,6 +122,33 @@ describe("exportToOpml (real DB)", () => {
 
         const escapedTitle = `A &amp; B &lt;c&gt; &quot;d&quot; &apos;e&apos;`;
         expect(body).toContain(`<outline text="${escapedTitle}" _note="">`);
+    });
+
+    it("encodes newlines and tabs in attributes so multiline content survives XML parsing", async () => {
+        const multiline = "<pre>line 1\n\tline 2\r\nline 3</pre>";
+        const { branch } = createNote("root", {
+            title: "Multiline",
+            content: multiline
+        });
+
+        const body = runExport(branch).body;
+
+        expect(body).toContain("&#10;&#9;line 2&#13;&#10;");
+        const parsed = await xml2js.parseStringPromise(body);
+        expect(parsed.opml.body[0].outline[0].$._note).toBe(multiline);
+    });
+
+    it("strips illegal XML 1.0 control characters from titles and content", () => {
+        const { branch } = createNote("root", {
+            title: "Title\u0000with\u0007ctrl",
+            content: "<p>a\u000Bb\u000Cc\u001Fd\uFFFE</p>"
+        });
+
+        const body = runExport(branch).body;
+
+        expect(body).toContain(`text="Titlewithctrl"`);
+        expect(body).toContain(`_note="&lt;p&gt;abcd&lt;/p&gt;"`);
+        expect(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/.test(body)).toBe(false);
     });
 
     it("recursively exports child notes nested inside the parent outline", () => {

@@ -65,8 +65,20 @@ function exportToOpml(taskContext: TaskContext<"export">, branch: BBranch, res: 
     taskContext.taskSucceeded(null);
 }
 
+// Characters disallowed anywhere in XML 1.0 documents (control chars except tab/LF/CR, plus U+FFFE/U+FFFF).
+const ILLEGAL_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+
 function escapeXmlAttribute(text: string) {
-    return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+    return text
+        .replace(ILLEGAL_XML_CHARS, "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&apos;")
+        .replace(/\r/g, "&#13;")
+        .replace(/\n/g, "&#10;")
+        .replace(/\t/g, "&#9;");
 }
 
 export default {
