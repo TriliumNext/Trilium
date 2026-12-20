@@ -38,3 +38,17 @@
     width: 24px;
     height: 18px;
 }
+
+.tn-segmented-choice-collapsed {
+    display: none;
+}
+
+@container (max-width: 700px) {
+    :root .tn-segmented-choice.tn-segmented-choice-expanded {
+        display: none;
+    }
+
+    .tn-segmented-choice-collapsed {
+        display: contents;
+    }
+}

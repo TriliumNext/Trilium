@@ -6,9 +6,14 @@
  * reminder object of scripts and ETAPI, and the definition that names the labels of a reminder.
  */
 
+import { normalize } from "../utils.js";
 import { getReminderMode, type ReminderPriority } from "./shorthand.js";
 
 const DEFINITION_PREFIX = "reminder:";
+/** The longest search of the list of reminders, in characters, after trimming. */
+export const REMINDER_SEARCH_MAX_LENGTH = 1000;
+/** The most distinct words of a search of the list of reminders. */
+export const REMINDER_SEARCH_MAX_WORDS = 10;
 
 /** What a notification of a reminder is about: the start or the end of its event. */
 export type ReminderEdge = "start" | "end";
@@ -213,6 +218,104 @@ export interface ReminderStatusRequest {
  */
 export type ReminderStatus = "scheduled" | "due" | "snoozed" | "dismissed";
 
+/**
+ * The filter of a reminder in the list: `upcoming` for a notification ahead, `overdue` for one
+ * that came and has no answer, `dismissed` for an answer with nothing ahead, and `off` for a
+ * reminder whose two notifications are off.
+ */
+export type ReminderListStatus = "upcoming" | "overdue" | "dismissed" | "off";
+
+/** A place in the order of the list: the time and the ID of an entry. */
+export interface ReminderListCursor {
+    /** In UTC to the millisecond, as `time` of an entry. */
+    time: string;
+    id: string;
+}
+
+/** `POST /api/reminders/list`. Every field is optional. */
+export interface ReminderListRequest {
+    /** The statuses that the page lists; all four without it. */
+    statuses?: ReminderListStatus[];
+    /** At most 10 words that each occur in the note's title or in the reminder's description. */
+    search?: string;
+    /** The subtree that the list reads; the hoisted note without it. */
+    ancestorNoteId?: string;
+    /** Without `ancestorNoteId`, the list reads the whole tree, whatever note is hoisted. */
+    ignoreHoistedNote?: boolean;
+    /** `forward`, the default, lists later entries; `backward` lists earlier ones. */
+    direction?: "forward" | "backward";
+    /** The page begins after or before this place. */
+    cursor?: ReminderListCursor;
+    /** Where a page without a cursor begins, in UTC; the clock of the page without it. */
+    anchor?: string;
+    /**
+     * An entry ID that makes the anchor a place in the order: `forward` takes the entries at or
+     * after (`anchor`, `anchorId`), `backward` those before it. Only with `anchor`.
+     */
+    anchorId?: string;
+    /** The most entries of the page: 1 to 500, 100 without it. */
+    limit?: number;
+}
+
+/** The entry about the other end of the same reminder. */
+export interface ReminderListOtherEdge {
+    id: string;
+    /** In UTC to the millisecond. */
+    time: string;
+    status: ReminderListStatus;
+}
+
+/** One reminder of the list: one notification about the start or the end of its event. */
+export interface ReminderListEntry {
+    /** The notification ID of the reminder, as its cards have it, or `off:` and its definition. */
+    id: string;
+    noteId: string;
+    status: ReminderListStatus;
+    /** When the notification comes or came, in UTC to the millisecond. */
+    time: string;
+    /** The occurrence that it is about, on the wall clock of the reminder zone. */
+    occurrence: string;
+    /** The end of a snooze that is the time of the entry. Absent when the next occurrence wins. */
+    snoozedUntil?: string;
+    /** The card that waits, as the view shows it and the answer routes find it. Only `overdue`. */
+    card?: ReminderCardRef;
+    /** The `#reminder` label of a shorthand reminder; absent for the longhand. */
+    attributeId?: string;
+    /** The `#notificationGroup` of the reminder. */
+    group?: string;
+    /** Whether the source of the reminder notifies about the start and about the end. */
+    hasBothNotifications: boolean;
+    /**
+     * The entry about the other end of the same reminder, whatever its occurrence. Absent when the
+     * reminder does not notify about both ends, or when that end has no entry with a status.
+     */
+    otherEdge?: ReminderListOtherEdge;
+    /** The reminder, as the methods of scripts read it. */
+    reminder: ReminderInfo;
+}
+
+/** The answer of `POST /api/reminders/list`. */
+export interface ReminderListPage {
+    /** The entries of the page, from the earliest. */
+    entries: ReminderListEntry[];
+    /** Whether more entries follow the page in its direction. */
+    hasMore: boolean;
+    /** The request's anchor, or the clock of the page; a page in the other direction takes it. */
+    anchor: string;
+    /** The entries of the subtree and the search in each status, whatever `statuses` selects. */
+    counts: Record<ReminderListStatus, number>;
+    /** Changes with each change of the index, and at every event that can change an answer. */
+    revision: string;
+    /** When the clock alone can change the answer, also without entries; absent for never. */
+    validUntil?: string;
+    /** The backend's clock at which the page was read, in UTC; `validUntil` lies after it. */
+    evaluatedAt: string;
+    /** The reminder zone; absent while none is set, and then the list is empty. */
+    zone?: string;
+    /** Whether the category Reminders is off: the list still shows its reminders. */
+    isCategoryOff: boolean;
+}
+
 /** The status of a note's reminders, as the reminder icon of the note tree shows it. */
 export interface ReminderStatusInfo {
     status: ReminderStatus;
@@ -246,6 +349,11 @@ export interface ReminderNoteAnswer {
 /** `POST /api/reminders/remove`. */
 export interface ReminderRemoveRequest {
     definition: string;
+    /**
+     * Whether a longhand goes whenever the reminders dialog lists it, also one that gives no
+     * reminder. Off by default, as for `removeReminder()` of a script.
+     */
+    isUnscheduledIncluded?: boolean;
 }
 
 /** The answer of `POST /api/reminders/remove`. */
@@ -292,6 +400,20 @@ export function formatReminderDefinition(noteId: string, value: string | null): 
     return value === null
         ? `${DEFINITION_PREFIX}${noteId}`
         : `${DEFINITION_PREFIX}${noteId}@${value}`;
+}
+
+/**
+ * The words of a search of the list of reminders: the trimmed text without diacritics, in lower
+ * case, split at white space, each word once. `null` for a text over 1,000 characters or with
+ * more than 10 distinct words.
+ */
+export function readReminderSearch(text: string): string[] | null {
+    const trimmed = text.trim();
+    if (trimmed.length > REMINDER_SEARCH_MAX_LENGTH) {
+        return null;
+    }
+    const words = new Set(normalize(trimmed).split(/\s+/u).filter((word) => word !== ""));
+    return words.size > REMINDER_SEARCH_MAX_WORDS ? null : [ ...words ];
 }
 
 /**

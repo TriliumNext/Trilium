@@ -86,6 +86,51 @@ export function walkNoteAttributes(
     }));
 }
 
+/**
+ * The notes that the walk can read for some notes: the notes themselves, their parents and the
+ * targets of their `template` and `inherit` relations, upward to the root.
+ */
+export function collectWalkInputs(noteIds: Iterable<string>): Set<string> {
+    const inputs = new Set<string>();
+    const pending = [ ...noteIds ];
+    for (let noteId = pending.pop(); noteId !== undefined; noteId = pending.pop()) {
+        if (inputs.has(noteId)) {
+            continue;
+        }
+        inputs.add(noteId);
+        const note = becca.notes[noteId];
+        if (!note) {
+            continue;
+        }
+        for (const { parent } of getParentSteps(note)) {
+            pending.push(parent.noteId);
+        }
+        for (const relation of note.getOwnedAttributes()) {
+            if (isTemplateRelation(relation) && becca.notes[relation.value]) {
+                pending.push(relation.value);
+            }
+        }
+    }
+    return inputs;
+}
+
+/** The notes of each cyclic group that the walk of a pass met, read or not, each group once. */
+export function listWalkGroups(pass: LabelWalkPass): string[][] {
+    const groups = new Map<string, string[]>();
+    for (const group of pass.walk.groups.values()) {
+        if (group) {
+            const members = group.notes.map(({ note }) => note.noteId);
+            groups.set(members.join(" "), members);
+        }
+    }
+    return [ ...groups.values() ];
+}
+
+/** Whether the walk of a pass met the note on no cyclic group. */
+export function isOnNoGroup(pass: LabelWalkPass, noteId: string) {
+    return pass.walk.groups.get(noteId) === null;
+}
+
 /** The milliseconds of a date as Becca stores it, `Infinity` for one that cannot be read. */
 export function readDateMs(row: { utcDateModified?: string | null }): number {
     const text = row.utcDateModified;

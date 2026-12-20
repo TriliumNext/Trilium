@@ -609,9 +609,12 @@ export function checkFullHeight(noteContext: NoteContext | undefined, type: Exte
         || isBackendNote;
 }
 
+/** The tool notes whose page lays itself out across the pane. */
+const PANE_FILLING_NOTES = new Set([ "_spaceUsage", "_reminderList" ]);
+
 /** Whether the note's page lays itself out across the pane and scrolls inside itself. */
 export function checkFillsPane(
     noteContext: NoteContext | undefined, type: ExtendedNoteType | undefined
 ) {
-    return type === "contentWidget" && noteContext?.noteId === "_spaceUsage";
+    return type === "contentWidget" && PANE_FILLING_NOTES.has(noteContext?.noteId ?? "");
 }

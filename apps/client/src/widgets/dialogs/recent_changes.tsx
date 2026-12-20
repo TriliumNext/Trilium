@@ -19,15 +19,15 @@ import toast from "../../services/toast";
 import ws from "../../services/ws";
 import { formatDuration } from "../../utils/formatters";
 import Dropdown from "../react/Dropdown";
-import { FormDropdownDivider, FormListHeader, FormListItem } from "../react/FormList";
+import { FormDropdownDivider, FormListItem } from "../react/FormList";
 import { useTriliumEvent } from "../react/hooks/events";
 import { useTriliumOption, useTriliumOptionInt } from "../react/hooks/options";
 import Modal from "../react/Modal";
 import NoItems from "../react/NoItems";
 import RawHtml from "../react/RawHtml";
 import Timeline, {
-    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, type TimelineGroup,
-    type TimelineGrouping, type TimelineItem
+    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, groupTimelineItems,
+    TIMELINE_GROUPINGS, type TimelineGrouping, TimelineGroupingItems, type TimelineItem
 } from "../react/Timeline";
 
 export default function RecentChangesDialog() {
@@ -40,7 +40,7 @@ export default function RecentChangesDialog() {
     const [ eraseAfterSeconds ] = useTriliumOptionInt("eraseEntitiesAfterTimeInSeconds");
     const [ eraseTimeScale ] = useTriliumOptionInt("eraseEntitiesAfterTimeScale");
     const [ storedGrouping, setGrouping ] = useTriliumOption("recentChangesGrouping");
-    const grouping = GROUPINGS.find(({ value }) => value === storedGrouping)?.value ?? "day";
+    const grouping = TIMELINE_GROUPINGS.find((value) => value === storedGrouping) ?? "day";
     const bodyRef = useRef<HTMLDivElement>(null);
 
     useTriliumEvent("showRecentChanges", ({ ancestorNoteId }) => {
@@ -118,15 +118,10 @@ export default function RecentChangesDialog() {
                     hideToggleArrow
                     noSelectButtonStyle
                 >
-                    <FormListHeader text={t("timeline.group_by")} />
-                    {GROUPINGS.map(({ value, label }) => (
-                        <FormListItem
-                            key={value}
-                            checkable
-                            checked={grouping === value}
-                            onClick={() => void setGrouping(value)}
-                        >{label}</FormListItem>
-                    ))}
+                    <TimelineGroupingItems
+                        value={grouping}
+                        onChange={(value) => void setGrouping(value)}
+                    />
                     <FormDropdownDivider />
                     <FormListItem
                         icon="bx bx-trash"
@@ -167,13 +162,6 @@ export default function RecentChangesDialog() {
         </Modal>
     );
 }
-
-/** The groupings of the menu, with their names. */
-const GROUPINGS: { value: TimelineGrouping, label: string }[] = [
-    { value: "day", label: t("timeline.group_by_day") },
-    { value: "month", label: t("timeline.group_by_month") },
-    { value: "year", label: t("timeline.group_by_year") }
-];
 
 interface RecentChangesTimelineProps {
     recentChanges: RecentChangeRow[];
@@ -217,34 +205,32 @@ interface RecentChange {
 }
 
 /**
- * The changes as the groups of the timeline: the days, months or years of `groupByDate()`. A
- * period is one group, where it first appears: the route sorts by UTC while each date has the
- * offset of its client, so a period can come back. A change is keyed by its note and date, and a
- * counter for those that share both.
+ * The changes as the groups of the timeline: their days, months or years. A period is one group,
+ * where it first appears: the route sorts by UTC while each date has the offset of its client, so
+ * a period can come back. A change is keyed by its note and date, and a counter for those that
+ * share both.
  */
 export function toTimelineGroups(rows: RecentChangeRow[], grouping: TimelineGrouping) {
     const keyCounts = new Map<string, number>();
-    const groupedByDate = groupByDate(rows, grouping);
-    return Array.from(groupedByDate, ([ key, changes ]): TimelineGroup<RecentChange> => ({
-        key,
-        label: formatTimelineGroupLabel(key, grouping),
-        items: changes.map((change) => {
-            const baseKey = `${change.noteId}:${change.date}`;
-            const count = keyCounts.get(baseKey) ?? 0;
-            keyCounts.set(baseKey, count + 1);
-            const isDeleted = !!change.current_isDeleted;
-            const notePath = isDeleted
-                ? undefined
-                : froca.getNoteFromCache(change.noteId)?.getBestNotePathString();
-            return {
-                key: count ? `${baseKey}:${count}` : baseKey,
-                time: formatTimelineTime(change.date, grouping),
-                timeTitle: change.date,
-                className: isDeleted ? "deleted-note" : undefined,
-                data: { change, notePath }
-            };
-        })
-    }));
+    const items = rows.map((change): TimelineItem<RecentChange> => {
+        const baseKey = `${change.noteId}:${change.date}`;
+        const count = keyCounts.get(baseKey) ?? 0;
+        keyCounts.set(baseKey, count + 1);
+        const isDeleted = !!change.current_isDeleted;
+        const notePath = isDeleted
+            ? undefined
+            : froca.getNoteFromCache(change.noteId)?.getBestNotePathString();
+        return {
+            key: count ? `${baseKey}:${count}` : baseKey,
+            time: formatTimelineTime(change.date, grouping),
+            timeTitle: change.date,
+            className: isDeleted ? "deleted-note" : undefined,
+            data: { change, notePath }
+        };
+    });
+    return groupTimelineItems(items,
+        ({ data }) => getTimelineGroupKey(data.change.date, grouping),
+        (key) => formatTimelineGroupLabel(key, grouping));
 }
 
 /** Opens the note of a row, as its link does. A deleted note has nothing to open. */
@@ -331,22 +317,4 @@ async function undeleteNote(change: RecentChangeRow, setShown: Dispatch<StateUpd
 interface UndeleteResponse {
     undeleted: boolean;
     restoredToFallbackParent: boolean;
-}
-
-function groupByDate(rows: RecentChangeRow[], grouping: TimelineGrouping) {
-    const groupedByDate = new Map<string, RecentChangeRow[]>();
-
-    for (const row of rows) {
-        const groupKey = getTimelineGroupKey(row.date, grouping);
-
-        let groupRows = groupedByDate.get(groupKey);
-        if (!groupRows) {
-            groupRows = [];
-            groupedByDate.set(groupKey, groupRows);
-        }
-
-        groupRows.push(row);
-    }
-
-    return groupedByDate;
 }

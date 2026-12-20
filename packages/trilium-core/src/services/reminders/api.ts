@@ -351,19 +351,23 @@ export function listReminderEntries(noteId: unknown): ReminderEntry[] {
 
 /**
  * Removes the reminders that a definition names. Returns whether the note changed: `false` for a
- * definition that matches nothing, an unknown note among them.
+ * definition that matches nothing, an unknown note among them. With `isUnscheduledIncluded`, a
+ * longhand goes whenever the reminders dialog lists it, also one that gives no reminder, such as
+ * one with both notifications off, on an archived note or with dates that do not read.
  */
-export function removeReminder(definition: unknown): boolean {
+export function removeReminder(
+    definition: unknown, isUnscheduledIncluded: unknown = false
+): boolean {
     checkWritable();
     const ref = typeof definition === "string" ? parseReminderDefinition(definition) : null;
-    if (!ref) {
+    if (!ref || typeof isUnscheduledIncluded !== "boolean") {
         throw new ReminderApiError("invalid-input");
     }
     if (!becca.notes[ref.noteId]) {
         return false;
     }
     return ref.value === null
-        ? removeLonghand(ref.noteId)
+        ? removeLonghand(ref.noteId, isUnscheduledIncluded)
         : removeShorthand(ref.noteId, ref.value);
 }
 
@@ -962,15 +966,12 @@ function removeShorthand(noteId: string, value: string) {
 /**
  * Removes the longhand reminders of a note: deletes the labels of the longhand that the note owns
  * and does not pass on, then adds `#reminder=off` where an empty `#reminder` still reaches the
- * note. `false` for a note without a longhand reminder.
+ * note. `false` for a note without a longhand reminder, or without a longhand that the reminders
+ * dialog lists with `isUnscheduledIncluded`.
  */
-function removeLonghand(noteId: string) {
-    const list = walkReminderNote(noteId);
-    if (typeof list === "string") {
-        return false;
-    }
-    const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
-    if (!reminders.some(({ shorthandAttributeId }) => shorthandAttributeId === null)) {
+function removeLonghand(noteId: string, isUnscheduledIncluded: boolean) {
+    const list = isUnscheduledIncluded ? readListedLonghand(noteId) : readScheduledLonghand(noteId);
+    if (!list) {
         return false;
     }
     // Such a relation gives every label of the note to the note that owns it, an opt-out too.
@@ -990,6 +991,31 @@ function removeLonghand(noteId: string) {
     }
     writeEdits(noteId, edits);
     return true;
+}
+
+/** The walked attributes of a note whose longhand gives a reminder, or `null`. */
+function readScheduledLonghand(noteId: string) {
+    const list = walkReminderNote(noteId);
+    if (typeof list === "string") {
+        return null;
+    }
+    const { reminders } = readRemindersFrom(noteId, list, readDefinitionSettings());
+    return reminders.some(({ shorthandAttributeId }) => shorthandAttributeId === null)
+        ? list
+        : null;
+}
+
+/**
+ * The walked attributes of a note whose longhand the reminders dialog lists, or `null`: an empty
+ * `#reminder` and a start date reach the note, and no `#reminder=off` does. Refused for a note
+ * whose labels the walk cannot read.
+ */
+function readListedLonghand(noteId: string) {
+    const list = walkNoteAttributes(noteId);
+    if (!list) {
+        throw new ReminderApiError("note-unreadable");
+    }
+    return isLonghandOn(list) && readEventLabels(readerOf(list)).startDate ? list : null;
 }
 
 /** Whether a label of the note belongs to its longhand: an empty `#reminder` or a parameter. */

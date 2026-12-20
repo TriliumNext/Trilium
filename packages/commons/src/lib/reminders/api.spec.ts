@@ -1,6 +1,21 @@
 import { describe, expect, it } from "vitest";
 
-import { formatReminderDefinition, parseReminderDefinition } from "./api.js";
+import { formatReminderDefinition, parseReminderDefinition, readReminderSearch } from "./api.js";
+
+describe("readReminderSearch", () => {
+    it("reads each word once without case and accents, and refuses a search that is too long",
+        () => {
+            expect(readReminderSearch("  Café  CAFE\tdentist ")).toEqual([ "cafe", "dentist" ]);
+            expect(readReminderSearch("   ")).toEqual([]);
+            const ten = Array.from({ length: 10 }, (_, index) => `w${index}`);
+            expect(readReminderSearch(ten.join(" "))).toEqual(ten);
+            expect(readReminderSearch([ ...ten, "w10" ].join(" "))).toBeNull();
+            expect(readReminderSearch(`café cafe ${ten.slice(1).join(" ")}`)).toHaveLength(10);
+            const long = "a".repeat(1000);
+            expect(readReminderSearch(` ${long} `)).toEqual([ long ]);
+            expect(readReminderSearch(`${long}a`)).toBeNull();
+        });
+});
 
 describe("the definition of a reminder", () => {
     it("names the longhand of a note, or its shorthand labels of one value, as it is", () => {

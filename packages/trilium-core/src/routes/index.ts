@@ -161,6 +161,7 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/reminders/note/:noteId", remindersApiRoute.getNoteReminders);
     apiRoute(GET, "/api/reminders/note/:noteId/answers", remindersApiRoute.getNoteAnswers);
     apiRoute(PST, "/api/reminders/remove", remindersApiRoute.remove);
+    asyncApiRoute(PST, "/api/reminders/list", remindersApiRoute.list);
     apiRoute(PST, "/api/reminders/status", remindersApiRoute.getStatuses);
 
     apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);

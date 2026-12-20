@@ -88,6 +88,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     contentManagerViewMode: string;
     /** The period of the groups of the Recent changes dialog. */
     recentChangesGrouping: "day" | "month" | "year";
+    /** The period of the groups of the list of reminders. */
+    reminderListGrouping: "day" | "month" | "year";
     headingStyle: string;
     highlightsList: string;
     customSearchEngineName: string;

@@ -640,7 +640,12 @@ export interface RowWindowOptions {
 }
 
 export interface ScrollToItemOptions {
-    align?: "start" | "center" | "nearest";
+    /**
+     * Where the item lands: at the top under the stuck header, in the center, with the least
+     * scroll that shows it whole (`nearest`, the default), or a number from 0 to 1, the share of
+     * the view's height above the item's top, but never less than the stuck header.
+     */
+    align?: "start" | "center" | "nearest" | number;
     focus?: boolean;
 }
 
@@ -1585,9 +1590,13 @@ export class RowWindow {
             const headerHeight = getHeaderHeight(this.model, this.index, row);
             const viewHeight = this.getViewHeight();
             let target: number | null;
-            if (align === "start") target = top - headerHeight - REVEAL_MARGIN;
-            else if (align === "center") target = (top + bottom - viewHeight) / 2;
-            else {
+            if (typeof align === "number") {
+                target = top - Math.max(viewHeight * align, headerHeight + REVEAL_MARGIN);
+            } else if (align === "start") {
+                target = top - headerHeight - REVEAL_MARGIN;
+            } else if (align === "center") {
+                target = (top + bottom - viewHeight) / 2;
+            } else {
                 target = getRevealPosition(top, bottom, scroller.scrollTop, viewHeight,
                     headerHeight);
             }

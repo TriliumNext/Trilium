@@ -24,6 +24,7 @@ import {
     getOccurrenceAfter,
     getOccurrenceAtOrBefore,
     isSurelyWithinCount,
+    SERIES_END_BOUND,
     type SimpleRule
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 
@@ -69,6 +70,12 @@ export interface ReminderSchedule {
     isOver: boolean;
 }
 
+/** An occurrence for which a notification comes, with the instant at which it is due. */
+export interface NextOccurrence {
+    occurrence: number;
+    dueMs: number;
+}
+
 export function getReminderSchedule(
     definition: ScheduleDefinition, context: ScheduleContext
 ): ReminderSchedule {
@@ -99,6 +106,62 @@ export function getReminderSchedule(
     const isFinished = current === null && nextWakeMs === null;
 
     return { current, nextWakeMs, isFinished, isOver: isFinished && series.getLastEnd() <= nowMs };
+}
+
+/**
+ * The next occurrence that `getReminderSchedule()` makes current at its own due time, not as the
+ * return of a snooze, with that due time: after the latest occurrence due by now and after the
+ * answered one. Each candidate is checked by rule 1 at its own due time, and of two occurrences
+ * due at one instant the later one counts. `null` when no notification comes.
+ */
+export function findNextOccurrence(
+    definition: ScheduleDefinition, context: ScheduleContext
+): NextOccurrence | null {
+    const series = new Series(definition, context);
+    const { answer, nowMs, effectiveSinceMs } = context;
+    let after = Math.max(series.getLatestDue(nowMs) ?? -Infinity,
+        answer?.occurrence ?? -Infinity);
+    if (isDueAtOwnEnd(definition, context.allDayTime)) {
+        // An occurrence due at or before the cut ends at its due time, so rule 1 removes it.
+        if (!Number.isFinite(effectiveSinceMs)) {
+            return null;
+        }
+        after = Math.max(after, series.getLatestDue(effectiveSinceMs) ?? -Infinity);
+    }
+
+    let candidate = series.getAfter(after);
+    while (candidate !== null && candidate < SERIES_END_BOUND) {
+        const dueMs = series.getDue(candidate);
+        const next = series.getAfter(candidate);
+        const isReplaced = next !== null && series.getDue(next) <= dueMs;
+        if (!isReplaced && series.getEnd(candidate) > Math.min(effectiveSinceMs, dueMs)) {
+            return { occurrence: candidate, dueMs };
+        }
+        candidate = next;
+    }
+    return null;
+}
+
+/** The end of an occurrence as an instant, or its start for an event without an end. */
+export function getEndTime(
+    definition: ScheduleDefinition,
+    occurrence: number,
+    { zone, allDayTime }: Pick<ScheduleContext, "zone" | "allDayTime">
+): number {
+    return new Series(definition, { zone, allDayTime }).getEnd(occurrence);
+}
+
+/**
+ * Whether every occurrence is due at its own end on the wall clock: no lead time, and the anchor
+ * at the end as `Series.getEnd()` counts it.
+ */
+function isDueAtOwnEnd(definition: ScheduleDefinition, allDayTime: number) {
+    const { start, end, isAllDay, leadTime } = definition;
+    if (leadTime.days > 0 || leadTime.minutes > 0) {
+        return false;
+    }
+    const lengthToEnd = end === null ? (isAllDay ? allDayTime : 0) : end - start;
+    return getAnchorOffset(definition, allDayTime) === lengthToEnd;
 }
 
 /**

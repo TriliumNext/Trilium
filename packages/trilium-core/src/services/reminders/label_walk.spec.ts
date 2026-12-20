@@ -6,7 +6,10 @@ import BAttribute from "../../becca/entities/battribute.js";
 import BBranch from "../../becca/entities/bbranch.js";
 import BNote from "../../becca/entities/bnote.js";
 import {
+    collectWalkInputs,
     createLabelWalkPass,
+    isOnNoGroup,
+    listWalkGroups,
     readDateMs,
     type ReachingAttribute,
     walkNoteAttributes
@@ -152,6 +155,44 @@ describe("generated graphs", () => {
             expect(toMap(alone), `seed ${seed} note ${noteId}`).toEqual(expected);
             expect(toMap(fromShared), `seed ${seed} note ${noteId}, shared`).toEqual(expected);
         }
+    });
+});
+
+describe("collectWalkInputs", () => {
+    it("gives the notes, their parents and the targets of their relations, up to the root", () => {
+        note("root");
+        note("folder");
+        note("search", "search");
+        note("template");
+        note("entry");
+        branch("folder", "root", 0);
+        branch("search", "root", 0);
+        branch("entry", "folder", 0);
+        branch("entry", "search", 0);
+        attribute("entry", "relation", "template", "template", 0);
+        attribute("entry", "relation", "inherit", "missing", 0);
+        attribute("entry", "relation", "imageLink", "folder", 0);
+        expect([ ...collectWalkInputs([ "entry" ]) ].sort())
+            .toEqual([ "entry", "folder", "root", "template" ]);
+        expect([ ...collectWalkInputs([ "missing" ]) ]).toEqual([ "missing" ]);
+    });
+
+    it("lists the cyclic groups that a pass met, and tells a note on no group", () => {
+        note("root");
+        note("a");
+        note("b");
+        note("c");
+        for (const noteId of [ "a", "b", "c" ]) {
+            branch(noteId, "root", 0);
+        }
+        attribute("a", "relation", "inherit", "b", 0);
+        attribute("b", "relation", "inherit", "a", 0);
+        const pass = createLabelWalkPass();
+        walkNoteAttributes("a", pass);
+        walkNoteAttributes("c", pass);
+        expect(listWalkGroups(pass).map((members) => members.sort())).toEqual([ [ "a", "b" ] ]);
+        expect([ isOnNoGroup(pass, "a"), isOnNoGroup(pass, "c"), isOnNoGroup(pass, "x") ])
+            .toEqual([ false, true, false ]);
     });
 });
 

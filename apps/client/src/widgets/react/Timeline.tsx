@@ -7,8 +7,9 @@ import { useCallback, useId, useImperativeHandle, useRef, useState } from "preac
 
 import { t } from "../../services/i18n";
 import {
-    formatDateNumeric, formatDateTime, formatMonthName, formatYearName
+    type DateZoneOptions, formatDateNumeric, formatDateTime, formatMonthName, formatYearName
 } from "../../utils/formatters";
+import { FormListHeader, FormListItem } from "./FormList";
 import { pointerMoved } from "./menu_context";
 import { ACTING_ELEMENTS, getTabStops } from "./open_popups";
 import {
@@ -42,6 +43,9 @@ export interface TimelineGroup<T = unknown> {
 
 /** The period of a group in a timeline of dates. */
 export type TimelineGrouping = "day" | "month" | "year";
+
+/** The groupings of a timeline of dates, in the order of their menu. */
+export const TIMELINE_GROUPINGS: readonly TimelineGrouping[] = [ "day", "month", "year" ];
 
 /** The items in view, as indexes over every item of the timeline, with or without a window. */
 export interface TimelineRange {
@@ -274,26 +278,27 @@ export default function Timeline<T>({
 }
 
 /**
- * Groups items that are already in order: a new group starts where `getGroupKey()` gives another
- * key, so the items of a key must come in one run. A key that comes back after another one gives a
- * second group with the same key. `getGroupLabel()` is called once per group, with its first item.
+ * Groups items that are already in order, one group per key of `getGroupKey()`, placed where the
+ * first item of the key appears. The items of a key that comes back after another one join its
+ * group, as a period does when a clock goes back. `getGroupLabel()` is called once per group, with
+ * its key and its first item.
  */
 export function groupTimelineItems<T>(
     items: TimelineItem<T>[],
     getGroupKey: (item: TimelineItem<T>) => string,
-    getGroupLabel: (firstItem: TimelineItem<T>) => string
+    getGroupLabel: (key: string, firstItem: TimelineItem<T>) => string
 ) {
-    const groups: TimelineGroup<T>[] = [];
-    let current: TimelineGroup<T> | undefined;
+    const groups = new Map<string, TimelineGroup<T>>();
     for (const item of items) {
         const key = getGroupKey(item);
-        if (current?.key !== key) {
-            current = { key, label: getGroupLabel(item), items: [] };
-            groups.push(current);
+        let group = groups.get(key);
+        if (!group) {
+            group = { key, label: getGroupLabel(key, item), items: [] };
+            groups.set(key, group);
         }
-        current.items.push(item);
+        group.items.push(item);
     }
-    return groups;
+    return [ ...groups.values() ];
 }
 
 /**
@@ -311,10 +316,46 @@ export function formatTimelineGroupLabel(key: string, grouping: TimelineGrouping
     return formatDateTime(key, "full", "none");
 }
 
-/** The text of the time column: the time in a group of a day, else the date and the time. */
-export function formatTimelineTime(date: string, grouping: TimelineGrouping) {
-    if (grouping === "day") return formatDateTime(date, "none", "short");
-    return formatDateNumeric(date, true);
+/**
+ * The text of the time column: the time in a group of a day, else the date and the time. A
+ * `timeZone` shows an instant in that zone rather than in the browser's.
+ */
+export function formatTimelineTime(
+    date: string | number, grouping: TimelineGrouping, options: DateZoneOptions = {}
+) {
+    if (grouping === "day") return formatDateTime(date, "none", "short", options);
+    return formatDateNumeric(date, true, options);
+}
+
+/** The name of a grouping, such as _Month_. */
+export function getTimelineGroupingLabel(grouping: TimelineGrouping) {
+    switch (grouping) {
+        case "month": return t("timeline.group_by_month");
+        case "year": return t("timeline.group_by_year");
+        default: return t("timeline.group_by_day");
+    }
+}
+
+interface TimelineGroupingItemsProps {
+    value: TimelineGrouping;
+    onChange(grouping: TimelineGrouping): void;
+}
+
+/** The rows of a menu that pick the grouping of a timeline of dates, under _Group by_. */
+export function TimelineGroupingItems({ value, onChange }: TimelineGroupingItemsProps) {
+    return (
+        <>
+            <FormListHeader text={t("timeline.group_by")} />
+            {TIMELINE_GROUPINGS.map((grouping) => (
+                <FormListItem
+                    key={grouping}
+                    checkable
+                    checked={grouping === value}
+                    onClick={() => onChange(grouping)}
+                >{getTimelineGroupingLabel(grouping)}</FormListItem>
+            ))}
+        </>
+    );
 }
 
 /** The length of a group key: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */

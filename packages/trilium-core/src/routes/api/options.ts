@@ -69,6 +69,7 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "contentManagerSortOrder",
     "contentManagerViewMode",
     "recentChangesGrouping",
+    "reminderListGrouping",
     "spellCheckEnabled",
     "spellCheckLanguageCode",
     "imageMaxWidthHeight",

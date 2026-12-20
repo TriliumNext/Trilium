@@ -203,6 +203,31 @@ describe("SegmentedChoice", () => {
             narrow.mockRestore();
         });
 
+        it("draws the menu beside the group for a narrow container, only when asked to", () => {
+            const onChange = vi.fn();
+            renderOpened(
+                <SegmentedChoice
+                    options={options()} currentValue="user" onChange={onChange} collapseWhenNarrow
+                />);
+
+            const group = container.querySelector(".tn-segmented-choice");
+            expect(group?.classList).toContain("tn-segmented-choice-expanded");
+            const collapsed = container.querySelector(".tn-segmented-choice-collapsed");
+            expect(collapsed?.previousElementSibling).toBe(group);
+            expect(collapsed?.querySelector(".dropdown > button")?.textContent).toContain("Yours");
+            const items = menuItems();
+            expect(items.map((item) => item.textContent?.trim()))
+                .toStrictEqual([ "Yours", "System" ]);
+            act(() => (items[1] as HTMLElement).click());
+            expect(onChange).toHaveBeenCalledExactlyOnceWith("system");
+
+            act(() => render(
+                <SegmentedChoice options={options()} currentValue="user" onChange={onChange} />,
+                container));
+            expect(container.querySelector(".tn-segmented-choice-collapsed")).toBeNull();
+            expect(container.querySelector(".tn-segmented-choice-expanded")).toBeNull();
+        });
+
         it("shows a count beside the name rather than as a badge, the menu line having room for it", () => {
             isMobileMock.mockReturnValue(true);
             renderOpened(<SegmentedChoice options={options({ count: 3 })} currentValue="user" onChange={() => {}} collapseOnMobile />);

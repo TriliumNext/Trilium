@@ -91,14 +91,18 @@ describe("getExtendedWidgetType blob-stub routing", () => {
 });
 
 describe("checkFillsPane", () => {
-    it("lets the space usage page fill the pane, in its own view only", () => {
-        const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
-        const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
-        expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
-        expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
-        expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
-        expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
-    });
+    it("lets the space usage page and the list of reminders fill the pane, in their own view only",
+        () => {
+            const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
+            const reminderList = { noteId: "_reminderList" } as unknown as NoteContext;
+            const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
+            expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
+            expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
+            expect(checkFillsPane(reminderList, "contentWidget")).toBe(true);
+            expect(checkFillsPane(reminderList, "attachmentList")).toBe(false);
+            expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
+            expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
+        });
 });
 
 describe("useDeferredDetailFocus", () => {

@@ -173,6 +173,9 @@ function mockServer() {
             // through this variant.
             postWithSilentErrors: (url: string, data: object) => post(url, data),
 
+            // The list of reminders posts through this variant, which takes a longer timeout.
+            postWithTimeout: (url: string, _timeoutMs: number, data: object) => post(url, data),
+
             post,
 
             // Widgets that persist as the user edits (attribute writes, view configs) reach for

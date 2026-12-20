@@ -556,6 +556,14 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            friendlyName: t("keyboard_action_names.show-reminder-list"),
+            actionName: "showReminderList",
+            iconClass: "bx bx-alarm-exclamation",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.show-reminder-list"),
+            scope: "window"
+        },
+        {
             friendlyName: t("keyboard_action_names.show-help"),
             actionName: "showHelp",
             iconClass: "bx bx-help-circle",

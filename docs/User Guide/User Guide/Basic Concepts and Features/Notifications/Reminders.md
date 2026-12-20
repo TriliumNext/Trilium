@@ -5,7 +5,7 @@ The notification appears in the panel which opens after pressing the <span class
 
 ## Creating a reminder
 
-To set a reminder on a note, choose <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a>, in the <a class="reference-link" href="../UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, or in the menu that right-clicking a link to the note opens. The reminders dialog opens on a new reminder when the note has none, and on the list of its reminders otherwise. See [The reminders dialog](#the-reminders-dialog) below.
+To set a reminder on a note, choose <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a>, under _Reminders_ in the <a class="reference-link" href="../UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, or in the menu that right-clicking a link to the note opens. The reminders dialog opens on a new reminder when the note has none, and on the list of its reminders otherwise. See [The reminders dialog](#the-reminders-dialog) below.
 
 For a calendar event, where `#startDate` is defined, add the `#reminder` flag. The notification then comes at the start of the event. In the <a class="reference-link" href="../../Collections/Calendar.md">Calendar</a>, you can also click the event and turn on _Remind_ in its popup.
 
@@ -49,7 +49,7 @@ On desktop, the _Start date_ and _End date_ fields are side by side. The calenda
 
 _Create_ saves a new reminder, _Save_ saves the changes to an existing one, and _Delete_ removes it. A new reminder is saved as a `#reminder` label of the note, written as described in [Writing a reminder](#writing-a-reminder).
 
-The dialog also edits the reminder of a calendar event, through the labels of the event. For such a reminder, changing the date or the time also moves the event to the new date. _Delete_ removes the reminder labels of the event, and adds `#reminder=off` when the reminder comes from the calendar.
+The dialog also edits the reminder of a calendar event, through the labels of the event. For such a reminder, changing the date or the time also moves the event to the new date. _Delete_ removes the reminder labels of the event, and adds `#reminder=off` when the reminder comes from the calendar. The dates of the event stay. If the reminder changed in the meantime, or if other notes use its labels, Trilium shows a message and deletes nothing.
 
 ## Writing a reminder
 
@@ -321,6 +321,8 @@ Trilium treats a reminder as a new one when you change its date, its time, its r
 The same entry appears when you remove a reminder, archive its note, or change the time zone in the settings.
 
 ## Finding reminders
+
+To see the reminders of all your notes in one list, open the <a class="reference-link" href="Reminder%20list.md">Reminder list</a>.
 
 To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 

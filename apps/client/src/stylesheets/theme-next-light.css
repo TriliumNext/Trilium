@@ -443,6 +443,7 @@
 .tn-embedded-note-sheet.with-hue,
 .nested-note-list-item.with-hue,
 .note-book-card.with-hue .note-book-header,
+.reminder-list-entry.with-hue,
 .ck-template-icon.with-hue,
 .board-column h3 {
     --note-icon-custom-background-color: hsl(var(--custom-color-hue), 44.5%, 43.1%);

@@ -1,5 +1,7 @@
 import { isFontMimeType } from "@triliumnext/commons/src/lib/font_mimes.js";
-import { blobIdFromDigest } from "@triliumnext/commons/src/lib/utils.js";
+import {
+    blobIdFromDigest, normalize, removeDiacritic
+} from "@triliumnext/commons/src/lib/utils.js";
 import {
     CANVAS_ATTACHMENT_MIME, getNoteFileExtension as getKnownNoteFileExtension
 } from "@triliumnext/commons/src/lib/notes.js";
@@ -76,19 +78,7 @@ export function replaceAll(string: string, replaceWhat: string, replaceWith: str
     return string.replace(new RegExp(quotedReplaceWhat, "g"), replaceWith);
 }
 
-export function removeDiacritic(str: string) {
-    if (!str) {
-        return "";
-    }
-    str = str.toString();
-    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
-    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
-    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
-}
-
-export function normalize(str: string) {
-    return removeDiacritic(str).toLowerCase();
-}
+export { normalize, removeDiacritic };
 
 /**
  * Diacritic-stripping + lowercasing normalizer that is GUARANTEED to preserve the

@@ -4841,6 +4841,41 @@
                                     "format": "markdown",
                                     "dataFileName": "Reminders.md",
                                     "attachments": []
+                                },
+                                {
+                                    "isClone": false,
+                                    "noteId": "vWEZkJqRG0Ma",
+                                    "notePath": [
+                                        "pOsGYCXsbNQG",
+                                        "gh7bpGYxajRS",
+                                        "Q2MCMjHbxohz",
+                                        "vWEZkJqRG0Ma"
+                                    ],
+                                    "title": "Reminder list",
+                                    "notePosition": 30,
+                                    "prefix": null,
+                                    "isExpanded": false,
+                                    "type": "text",
+                                    "mime": "text/html",
+                                    "attributes": [
+                                        {
+                                            "type": "label",
+                                            "name": "shareAlias",
+                                            "value": "reminder-list",
+                                            "isInheritable": false,
+                                            "position": 10
+                                        },
+                                        {
+                                            "type": "label",
+                                            "name": "iconClass",
+                                            "value": "bx bx-alarm-exclamation",
+                                            "isInheritable": false,
+                                            "position": 20
+                                        }
+                                    ],
+                                    "format": "markdown",
+                                    "dataFileName": "Reminder list.md",
+                                    "attachments": []
                                 }
                             ]
                         },

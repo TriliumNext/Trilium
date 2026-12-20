@@ -124,37 +124,50 @@ describe("buildTreeContextMenuItems", () => {
         ]);
     });
 
-    it("ends with Set reminder, Search in subtree and Advanced", async () => {
+    it("ends with the Reminders submenu, Search in subtree and Advanced", async () => {
         const { child, build } = setUp();
-        const [ reminder, search, advanced ] = (await build()).slice(-3);
-        if (!reminder || "kind" in reminder) throw new Error("expected the reminder row");
+        const [ reminders, search, advanced ] = (await build()).slice(-3);
+        if (!reminders || "kind" in reminders) throw new Error("expected the reminders submenu");
 
-        expect([ reminder.title, reminder.enabled ])
-            .toStrictEqual([ "reminder_dialog.set_reminder", true ]);
-        reminder.handler?.(reminder, {} as MouseEvent);
+        expect([ reminders.title, reminders.uiIcon, reminders.enabled ])
+            .toStrictEqual([ "tree-context-menu.reminders", "bx bx-alarm", true ]);
+        const [ set, list ] = (reminders.items ?? []) as MenuCommandItem<TreeCommandNames>[];
+        expect([ set?.title, set?.uiIcon, set?.enabled ])
+            .toStrictEqual([ "reminder_dialog.set_reminder", "bx bx-alarm", true ]);
+        expect([ list?.title, list?.uiIcon, list?.enabled ])
+            .toStrictEqual([ "tree-context-menu.reminders-in-subtree", "bx bx-alarm-exclamation", true ]);
+        set?.handler?.(set, {} as MouseEvent);
         expect(appContextMock.triggerCommand)
             .toHaveBeenCalledWith("showReminderDialog", { noteId: child.noteId });
+        list?.handler?.(list, {} as MouseEvent);
+        expect(appContextMock.triggerCommand)
+            .toHaveBeenCalledWith("showReminderList", { ancestorNoteId: child.noteId });
         expect(search && "command" in search && search.command).toBe("searchInSubtree");
         expect(advanced && "uiIcon" in advanced && advanced.uiIcon).toBe("bx bxs-wrench");
     });
 
-    it("offers no reminder for several selected notes, an options or a help page", async () => {
+    it("offers no reminder for several selected notes, an options or a help page, and no list "
+        + "of the subtree of a saved search", async () => {
         const { child } = setUp();
         const [ branch ] = child.getParentBranches();
         if (!branch) throw new Error("expected the branch of the child");
         type Context = Parameters<typeof buildTreeContextMenuItems>[0];
-        const reminderRow = async (context: Partial<Context>) => {
+        const enabledStates = async (context: Partial<Context>) => {
             const items = await buildTreeContextMenuItems({
                 note: child, branch, notePath: child.noteId, component: {} as Component, ...context
             });
-            return items.find((item): item is MenuCommandItem<TreeCommandNames> =>
-                !("kind" in item) && item.title === "reminder_dialog.set_reminder");
+            const submenu = items.find((item): item is MenuCommandItem<TreeCommandNames> =>
+                !("kind" in item) && item.title === "tree-context-menu.reminders");
+            const itemStates = submenu?.items?.map((item) => "enabled" in item && item.enabled);
+            return [ submenu?.enabled, itemStates ];
         };
 
-        expect((await reminderRow({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))?.enabled)
-            .toBe(false);
+        expect(await enabledStates({ selectedOrActiveNoteIds: [ child.noteId, "other" ] }))
+            .toStrictEqual([ false, [ false, false ] ]);
         const help = buildNote({ id: "_help_reminders", title: "Help" });
-        expect((await reminderRow({ note: help }))?.enabled).toBe(false);
+        expect(await enabledStates({ note: help })).toStrictEqual([ false, [ false, false ] ]);
+        const search = buildNote({ title: "Search", type: "search" });
+        expect(await enabledStates({ note: search })).toStrictEqual([ true, [ true, false ] ]);
     });
 
     it("protects or unprotects the subtree after Archive, as the note stands, with both in its submenu", async () => {

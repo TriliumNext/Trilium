@@ -12,9 +12,9 @@ vi.mock("../../services/i18n", () => ({
 import options from "../../services/options";
 import { withTimeZone } from "../../test/time_zone";
 import Timeline, {
-    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, groupTimelineItems,
-    type TimelineGroup, type TimelineGrouping, type TimelineHandle, type TimelineItem,
-    type TimelineProps, type TimelineRange
+    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupingLabel, getTimelineGroupKey,
+    groupTimelineItems, type TimelineGroup, type TimelineGrouping, TimelineGroupingItems,
+    type TimelineHandle, type TimelineItem, type TimelineProps, type TimelineRange
 } from "./Timeline";
 
 /** A button in the body of a test item. */
@@ -116,20 +116,54 @@ describe("Timeline", () => {
                 expect(time("year")).toBe("12/20/2026, 2:30 AM");
             });
         });
+
+        it("writes an instant in a given zone, also at a time the browser's clock skips", () => {
+            options.set("formattingLocale", "en-US");
+            const instant = Date.UTC(2027, 2, 28, 3, 30);
+            withTimeZone("Europe/Bucharest", () => {
+                expect(new Date(2027, 2, 28, 3, 30).getHours()).toBe(4);
+                const time = (grouping: TimelineGrouping) => formatTimelineTime(
+                    instant, grouping, { timeZone: "UTC" }).replace(/\s/g, " ");
+                expect(time("day")).toBe("3:30 AM");
+                expect(time("month")).toBe("03/28/2027, 3:30 AM");
+                expect(time("year")).toBe("03/28/2027, 3:30 AM");
+            });
+        });
+
+        it("offers the groupings in a menu, under a header, with the current one checked", () => {
+            const onChange = vi.fn();
+            const container = document.createElement("ul");
+            document.body.append(container);
+            act(() => render(
+                <TimelineGroupingItems value="month" onChange={onChange} />, container));
+            expect(container.querySelector("h6, .dropdown-header")?.textContent)
+                .toBe("timeline.group_by");
+            const rows = [ ...container.querySelectorAll<HTMLElement>("li.dropdown-item") ];
+            expect(rows.map((row) => row.textContent)).toEqual(
+                [ "timeline.group_by_day", "timeline.group_by_month", "timeline.group_by_year" ]);
+            expect(rows.map((row) => !!row.querySelector(".bx-check")))
+                .toEqual([ false, true, false ]);
+            expect(getTimelineGroupingLabel("year")).toBe("timeline.group_by_year");
+
+            act(() => rows[2].click());
+            expect(onChange).toHaveBeenCalledExactlyOnceWith("year");
+            act(() => render(null, container));
+            container.remove();
+        });
     });
 
     describe("groupTimelineItems", () => {
-        it("starts a group where the key changes, and asks for each label once", () => {
-            const getLabel = vi.fn((item: TimelineItem<string>) => `label of ${item.key}`);
+        it("keeps a key that comes back in its first group, and asks for each label once", () => {
+            const getLabel = vi.fn((key: string, item: TimelineItem<string>) =>
+                `${key} from ${item.key}`);
             const items = [ "a1", "a2", "b1", "a3" ].map((key) => ({ key, data: key }));
             const groups = groupTimelineItems(items, (item) => item.key[0], getLabel);
             expect(groups.map((group) => [ group.key, group.label, group.items.map((i) => i.key) ]))
                 .toEqual([
-                    [ "a", "label of a1", [ "a1", "a2" ] ],
-                    [ "b", "label of b1", [ "b1" ] ],
-                    [ "a", "label of a3", [ "a3" ] ]
+                    [ "a", "a from a1", [ "a1", "a2", "a3" ] ],
+                    [ "b", "b from b1", [ "b1" ] ]
                 ]);
-            expect(getLabel).toHaveBeenCalledTimes(3);
+            expect(getLabel).toHaveBeenCalledTimes(2);
         });
     });
 
@@ -764,6 +798,22 @@ describe("Timeline", () => {
             expect(itemRows(plain.root)).toHaveLength(3000);
             expect(itemRows(mount({ groups: makeGroups([ 200 ]), isWindowed: true }).root).length)
                 .toBeLessThan(200);
+        });
+
+        it("puts the top of an item at a share of the view, never under the stuck header", () => {
+            const scene = mount({ groups: makeGroups([ 200 ]) });
+            act(() => scene.timeline()?.scrollToItem("i100", { align: 0.15 }));
+            expect(scene.boxOf("i100")?.top).toBe(60);
+
+            const tall = mount({ groups: makeGroups([ 200 ]), heights: { "Day 0": 80 } });
+            act(() => tall.timeline()?.scrollToItem("i100", { align: 0.15 }));
+            expect(tall.boxOf("i100")?.top).toBe(83);
+
+            const windowed = mount({ groups: makeGroups([ 3000 ]) });
+            expect(windowed.row("i2500")).toBeNull();
+            act(() => windowed.timeline()?.scrollToItem("i2500", { align: 0.15 }));
+            windowed.measure();
+            expect(windowed.boxOf("i2500")?.top).toBe(60);
         });
 
         it("gives the focus to an item that scrollToItem asks to focus", () => {

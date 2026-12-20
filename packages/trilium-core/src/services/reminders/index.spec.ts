@@ -17,6 +17,7 @@ import {
     setReminderService,
     startReminders
 } from "./index.js";
+import { type ReminderIndex, setReminderIndex } from "./reminder_index.js";
 import type ReminderService from "./service.js";
 
 const SNOOZED = "k3Jd82LmQp0x 2026-12-14T09:00 snoozed 2026-12-13T07:00:00.000Z "
@@ -152,6 +153,50 @@ describe("the service of the database", () => {
         events.emit(events.ENTER_PROTECTED_SESSION);
         expect(service.onProtectedSessionOpened).toHaveBeenCalledTimes(1);
     });
+
+    it("hands the index of the list every event that changes the list, after its first query",
+        () => {
+            initReminders();
+            const index = {
+                onAttributeWrite: vi.fn(), onEntityEvent: vi.fn(), onSyncedChange: vi.fn(),
+                onSyncedDeletion: vi.fn(), onProtectedSession: vi.fn(), onBeccaReloaded: vi.fn()
+            };
+            // Before the first query no index exists, and an event reaches nothing.
+            setReminderIndex(null);
+            events.emit(events.ENTITY_CHANGED, { entityName: "notes", entity: { noteId: "n0" } });
+            reminderHooks.takeAttributeWrite(null, null);
+
+            setReminderIndex(index as unknown as ReminderIndex);
+            try {
+                const row = { noteId: "n1" } as StoredAttributeRow;
+                reminderHooks.takeAttributeWrite(null, row);
+                events.emit(events.ENTITY_CREATED,
+                    { entityName: "branches", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "notes", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_DELETED,
+                    { entityName: "notes", entity: { noteId: "n2" } });
+                events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+                events.emit(events.ENTITY_CHANGE_SYNCED, { entityName: "notes",
+                    entityRow: { noteId: "n3" } });
+                events.emit(events.ENTITY_DELETE_SYNCED, { entityName: "notes", entityId: "n4" });
+                events.emit(events.ENTER_PROTECTED_SESSION);
+                events.emit(events.LEAVE_PROTECTED_SESSION);
+                events.emit(events.BECCA_RELOADED);
+                expect(index.onAttributeWrite).toHaveBeenCalledWith(null, row);
+                expect(index.onEntityEvent.mock.calls).toEqual([
+                    [ "created", "branches", { noteId: "n1" } ],
+                    [ "changed", "notes", { noteId: "n1" } ],
+                    [ "deleted", "notes", { noteId: "n2" } ]
+                ]);
+                expect(index.onSyncedChange).toHaveBeenCalledWith("notes", { noteId: "n3" });
+                expect(index.onSyncedDeletion).toHaveBeenCalledWith("notes", "n4");
+                expect(index.onProtectedSession.mock.calls).toEqual([ [ true ], [ false ] ]);
+                expect(index.onBeccaReloaded).toHaveBeenCalledTimes(1);
+            } finally {
+                setReminderIndex(null);
+            }
+        });
 
     it("reads whether the category of reminders is off", () => {
         for (const [ value, isOff ] of [ [ "[\"reminder\"]", true ], [ "[\"general\"]", false ],

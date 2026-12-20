@@ -7,8 +7,12 @@
  * branch or a `template` relation, and to the notes that take it as template for every label.
  */
 
+import { REMINDER_PRODUCER_NAME } from "@triliumnext/commons";
+
 import becca from "../../becca/becca.js";
+import type BNotification from "../../becca/entities/bnotification.js";
 import type BNote from "../../becca/entities/bnote.js";
+import { parseReminderTag } from "./tags.js";
 
 /** A reminder with a due time ahead, by its notification ID. */
 export interface Candidate {
@@ -23,6 +27,133 @@ export interface MarkedRow {
     type?: string;
     name?: string;
     isInheritable?: boolean | number;
+}
+
+/** The newest generation of an ID of the producer whose tag is a card's. */
+export interface CardEntry {
+    id: string;
+    notificationId: string;
+    noteId: string;
+    key: string;
+}
+
+/** The note of a row, whether its labels pass on to the children, and whether it is a branch. */
+export interface MarkRoot {
+    noteId: string;
+    passes: boolean;
+    isBranch: boolean;
+}
+
+/** A note that takes the labels of another through a `template` or `inherit` relation. */
+export interface Taker {
+    owner: BNote;
+    isInheritable: boolean;
+}
+
+/** The takers of a note. */
+export type TakersOf = (note: BNote) => Taker[];
+
+/**
+ * Notes in a binary heap by time, each once at its place, which moves when its time changes. No
+ * operation leaves an old place behind, so each costs at most the log of the size.
+ */
+export class IndexedWakeQueue {
+
+    private readonly heap: { id: string; timeMs: number }[] = [];
+    private readonly places = new Map<string, number>();
+
+    get size() {
+        return this.heap.length;
+    }
+
+    /** The time of a note, or `null` when it is not queued. */
+    get(id: string): number | null {
+        const place = this.places.get(id);
+        return place === undefined ? null : this.heap[place].timeMs;
+    }
+
+    /** Adds a note at its time, or moves it there. */
+    set(id: string, timeMs: number) {
+        const place = this.places.get(id);
+        if (place === undefined) {
+            this.heap.push({ id, timeMs });
+            this.places.set(id, this.heap.length - 1);
+            this.siftUp(this.heap.length - 1);
+            return;
+        }
+        const old = this.heap[place].timeMs;
+        this.heap[place].timeMs = timeMs;
+        if (timeMs < old) {
+            this.siftUp(place);
+        } else {
+            this.siftDown(place);
+        }
+    }
+
+    delete(id: string) {
+        const place = this.places.get(id);
+        if (place === undefined) {
+            return;
+        }
+        const last = this.heap.length - 1;
+        this.swap(place, last);
+        this.heap.pop();
+        this.places.delete(id);
+        if (place < this.heap.length) {
+            this.siftDown(place);
+            this.siftUp(place);
+        }
+    }
+
+    /** The note with the earliest time, or `null`. */
+    peek(): { id: string; timeMs: number } | null {
+        const head = this.heap[0];
+        return head ? { id: head.id, timeMs: head.timeMs } : null;
+    }
+
+    clear() {
+        this.heap.length = 0;
+        this.places.clear();
+    }
+
+    private siftUp(start: number) {
+        for (let index = start; index > 0;) {
+            const parent = (index - 1) >> 1;
+            if (this.heap[parent].timeMs <= this.heap[index].timeMs) {
+                return;
+            }
+            this.swap(parent, index);
+            index = parent;
+        }
+    }
+
+    private siftDown(start: number) {
+        const { heap } = this;
+        for (let index = start; ;) {
+            const left = 2 * index + 1;
+            const right = left + 1;
+            let smallest = index;
+            if (left < heap.length && heap[left].timeMs < heap[smallest].timeMs) {
+                smallest = left;
+            }
+            if (right < heap.length && heap[right].timeMs < heap[smallest].timeMs) {
+                smallest = right;
+            }
+            if (smallest === index) {
+                return;
+            }
+            this.swap(smallest, index);
+            index = smallest;
+        }
+    }
+
+    private swap(a: number, b: number) {
+        const { heap, places } = this;
+        [ heap[a], heap[b] ] = [ heap[b], heap[a] ];
+        places.set(heap[a].id, a);
+        places.set(heap[b].id, b);
+    }
+
 }
 
 /** Entries in a queue by next wake. Moved entries leave stale places, which are skipped. */
@@ -254,6 +385,9 @@ export class LabelReach {
     private readonly reached = new Set<string>();
     private readonly passing = new Set<string>();
 
+    /** `takersOf` gives the takers of a note, by default from Becca's reverse relation links. */
+    constructor(private readonly takersOf: TakersOf = getTargetTakers) {}
+
     /**
      * Adds a note and the notes that take its labels: the owners of `template` and `inherit`
      * relations to it, and, when `passes`, its children, which take an inheritable label or what an
@@ -270,13 +404,8 @@ export class LabelReach {
             }
             this.reached.add(current.noteId);
             this.noteIds.add(current.noteId);
-            for (const relation of current.getTargetRelations()) {
-                const taker = relation.name === "template" || relation.name === "inherit"
-                    ? relation.note
-                    : null;
-                if (taker) {
-                    pending.push([ taker, passesOn || relation.isInheritable ]);
-                }
+            for (const { owner, isInheritable } of this.takersOf(current)) {
+                pending.push([ owner, passesOn || isInheritable ]);
             }
             if (startsPassing) {
                 this.passing.add(current.noteId);
@@ -306,25 +435,80 @@ export function collectMarkedNotes(
     isReadRow: (entityName: string, row: MarkedRow) => boolean,
     into: LabelReach
 ) {
-    const noteId = row?.noteId;
-    if (!row || !noteId || !isReadRow(entityName, row)) {
+    const root = row && isReadRow(entityName, row) ? readMarkRoot(entityName, row) : null;
+    if (!root) {
         return;
     }
-    const note = becca.notes[noteId];
+    const note = becca.notes[root.noteId];
     if (!note || entityName === "notes") {
-        into.noteIds.add(noteId);
+        into.noteIds.add(root.noteId);
         return;
     }
-
-    const isRelation = row.type === "relation";
-    into.add(note, entityName === "branches" || isRelation || !!row.isInheritable);
+    into.add(note, root.passes);
 }
 
-/** The notes that can have reminders: those that a `#reminder` label reaches (design 7.2). */
-export function collectReminderNotes(): Set<string> {
-    const reach = new LabelReach();
+/**
+ * The note of a row and whether its labels pass on to the children: those of a branch, of a
+ * relation and of an inheritable label. `null` for a row without a note.
+ */
+export function readMarkRoot(entityName: string, row: MarkedRow | null): MarkRoot | null {
+    const noteId = row?.noteId;
+    if (!row || !noteId) {
+        return null;
+    }
+    const isBranch = entityName === "branches";
+    return { noteId, passes: isBranch || row.type === "relation" || !!row.isInheritable, isBranch };
+}
+
+/**
+ * Adds every descendant of a note through every child, a saved search included, whose
+ * visibility a branch of the note can change (`isHiddenCompletely()`).
+ */
+export function addVisibilityReach(note: BNote, into: Set<string>) {
+    const visited = new Set([ note.noteId ]);
+    const pending = [ note ];
+    for (let current = pending.pop(); current; current = pending.pop()) {
+        for (const child of current.children) {
+            if (!visited.has(child.noteId)) {
+                visited.add(child.noteId);
+                into.add(child.noteId);
+                pending.push(child);
+            }
+        }
+    }
+}
+
+/**
+ * The notes that can have reminders: those that a `#reminder` label reaches (design 7.2), with the
+ * takers that `takersOf` gives.
+ */
+export function collectReminderNotes(takersOf?: TakersOf): Set<string> {
+    const reach = new LabelReach(takersOf);
     for (const label of becca.findAttributes("label", "reminder")) {
         collectMarkedNotes("attributes", label, () => true, reach);
     }
     return reach.noteIds;
+}
+
+/** The newest-generation rule of a card: a row of the producer whose tag parses, with a note. */
+export function readCardEntry(row: BNotification): CardEntry | null {
+    const tag = row.producer === REMINDER_PRODUCER_NAME ? parseReminderTag(row.tag ?? "") : null;
+    if (!tag || !row.noteId) {
+        return null;
+    }
+    return { id: row.id, notificationId: row.notificationId, noteId: row.noteId, key: tag.key };
+}
+
+/** The owners of the `template` and `inherit` relations on Becca's list of a note. */
+function getTargetTakers(note: BNote): Taker[] {
+    const takers: Taker[] = [];
+    for (const relation of note.getTargetRelations()) {
+        const owner = relation.name === "template" || relation.name === "inherit"
+            ? relation.note
+            : null;
+        if (owner) {
+            takers.push({ owner, isInheritable: relation.isInheritable });
+        }
+    }
+    return takers;
 }

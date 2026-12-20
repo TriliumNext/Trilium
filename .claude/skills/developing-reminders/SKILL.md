@@ -176,6 +176,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | Sync: the merges, the records of synced removals, the wait, older versions | [sync](references/sync.md) |
 | A writer of attributes, an import, ETAPI, an LLM tool, the share | [guards](references/guards.md) |
 | Snooze, Dismiss, a new date, a press, the view of a card, the internal and ETAPI routes, the methods of scripts and their search, the client handler, the settings, the summary toast | [answers and client](references/answers-and-client.md) |
+| The _Reminders_ page, `POST /api/reminders/list`, the index behind it, `reminder-list-changed` | [list](references/list.md) |
 | Specs, the harness, benchmarks, red runs | [testing](references/testing.md) |
 | A reminder that does not fire, fires twice or fires late, and the tools that show why | [diagnosing](references/diagnosing.md) |
 | What else a change must touch | [checklists](references/checklists.md) |
@@ -253,6 +254,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `.../reminders/decide.ts`, `commit.ts`, `payload.ts` | The commit: pure decision, the writes, the inputs of each raise (`toLiveCard()`) |
 | `.../reminders/service.ts` | `ReminderService`: listeners, the timer, vouching, start, wake, the check of six hours, the message `reminder-status-changed` |
 | `.../reminders/sync_wait.ts`, `local_records.ts` | `SyncWait`, `getTouchedNotes()`; the five device records |
+| `.../reminders/status.ts`, `reminder_index.ts`, `list.ts` | `readListReading()` and the readings that the icon and the answers share; `ReminderIndex`, the entries that the list reads; `queryReminderList()` ([list](references/list.md)) |
 | `.../reminders/answers.ts`, `summary.ts` | The primitives of every answer: the lookup, `readCard()`, `readCardPrompt()`, `snoozeCard()`, `dismissCard()`, `answerPress()` for a press through a backend port, the plan of a new date; `listPendingSnoozes()`, `readRaiseOutlook()` and `readReminderStatuses()`, which read through `readScheduleFacts()` of `commit.ts` as the commit does; `ReminderAnnouncements` |
 | `.../reminders/api.ts` | The methods of scripts: `createReminder()`, `findReminders()`, `listReminders()`, `removeReminder()`, the projection `toReminderInfo()`, `ReminderApiError`; for programs, the entry variants `createReminderEntry()` (with `ReminderWriteContext`: the `date-passed` check, `onlyIfNew`, `updates`), `findReminderEntries()` and `listReminderEntries()`, and `createEventReminder()`, the inverse of the removal of the longhand |
 | `packages/trilium-core/src/services/llm/tools/reminder_tools.ts` | The nine AI tools of reminders, adapters over `api.ts` and `answers.ts`, with the sheet `assets/llm/skills/reminders.md` and the chat's views in `apps/client/src/widgets/type_widgets/llm_chat/ReminderToolViews.tsx` |
@@ -274,6 +276,7 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
 | `apps/client/src/services/notifications.ts`, `notification_core_channels.ts`, `notification_alerts.ts`, `widgets/notifications/panel_channel.ts` | The summary: its request, the `reminder-summary` message offered to every core channel as an alert, the panel's turn and its toast (`presentPanelAlert()`) |
 | `apps/client/src/widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`, the _Reminders_ card |
 | `apps/client/src/widgets/collections/calendar/` | `utils.ts`, `event_builder.ts`, `api.ts`, `recurrence_model.ts` over the shared rules; the reminder row of the event popup, `ReminderEditor.tsx` |
+| `apps/client/src/services/reminder_list.ts`, `widgets/type_widgets/reminder_list/` | `loadReminderList()`; the _Reminders_ page: `timeline_model.ts`, `use_reminder_pages.ts`, `entry.tsx`, `entry_menu.tsx` |
 | `apps/client/src/widgets/dialogs/reminders/` | The reminders dialog that _Set reminder..._ opens: the list with its badges, the form of a reminder, `reminder_items.ts`; the reschedule dialog that a Dismiss opens, `reschedule_dialog.tsx`; the snooze dialog of _Custom_, `snooze_dialog.tsx` |
 | `apps/client/src/widgets/collections/reminder_model.ts`, `widgets/react/ReminderFields.tsx`, `ReminderDefaultOptions.tsx` | The longhand model that the popup and the _Reminder defaults_ card of a collection share, with the queued writes of the defaults; the shared time and priority fields; the card, which the calendar's properties dialog shows after _General_, and whose model also plans the _Remind for_ switches of the calendar's settings |
 

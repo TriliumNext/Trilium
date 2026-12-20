@@ -5,8 +5,9 @@
  * labels, the draft that the form edits, and the label writes that save or delete a reminder.
  */
 
-import type {
-    ReminderDismissRequest, ReminderNoteAnswer
+import {
+    formatReminderDefinition, type ReminderDismissRequest, type ReminderNoteAnswer,
+    type ReminderRemoveRequest, type ReminderRemoveResponse
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     checkEventDates,
@@ -38,7 +39,9 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
 import type FNote from "../../../entities/fnote";
+import { t } from "../../../services/i18n";
 import server from "../../../services/server";
+import toast from "../../../services/toast";
 import ws from "../../../services/ws";
 import { writeEventDates, writeEventRecurrence } from "../../collections/calendar/api";
 import {
@@ -57,7 +60,6 @@ import {
     readEventReminder,
     readLonghandDescription,
     readReminderLabels,
-    type ReminderDraft,
     toReminderDraft,
     writeReminderLabels
 } from "../../collections/reminder_model";
@@ -80,6 +82,10 @@ export interface ReminderFormDraft {
     tracksOngoingProgress: boolean;
     asksForReschedule: boolean;
 }
+
+/** The dates and the rule of a draft, which a reminder of the list also gives. */
+export type DraftDates =
+    Pick<ReminderFormDraft, "startDate" | "startTime" | "endDate" | "endTime" | "recurrence">;
 
 /** The parts of a shorthand that the form does not edit, written back as they were. */
 export type KeptParts = Pick<ShorthandReminder, "snooze" | "anchorId">;
@@ -162,7 +168,7 @@ export function createNewDraft(now: number): ReminderFormDraft {
  * The dates of a draft as labels write them: an empty part left out, no end time for a whole day,
  * and no end date that only repeats the start date.
  */
-export function toEventDates(draft: ReminderFormDraft): EventDates {
+export function toEventDates(draft: Omit<DraftDates, "recurrence">): EventDates {
     const startTime = draft.startTime || null;
     const endTime = startTime ? draft.endTime || null : null;
     const isSameDay = draft.endDate === draft.startDate;
@@ -306,24 +312,52 @@ export function buildShorthandValue(draft: ReminderFormDraft, kept: KeptParts): 
  * read.
  */
 export function readOccurrenceFacts(
-    draft: ReminderFormDraft, exceptions: string[], now: number
+    dates: DraftDates, exceptions: string[], now: number
 ): OccurrenceFacts | null {
-    const checked = checkEventDates(toEventDates(draft));
+    const occurrences = readOccurrences(dates, exceptions);
+    if (!occurrences) {
+        return null;
+    }
+    const { start, length, series, lastStart } = occurrences;
+    const isExpired = lastStart + length <= now;
+    if (!series) {
+        return { next: null, isExpired };
+    }
+    const after = getOccurrenceAfter(series, start, now);
+    return { next: after <= lastStart ? after : null, isExpired };
+}
+
+/**
+ * The end of the last occurrence of a draft's reminder, a local time in minutes: `Infinity` for a
+ * series without an end, and for a rule that reminders do not support, which never notifies;
+ * `-Infinity` for a series without an occurrence; `null` for dates that do not read. A rule with
+ * `COUNT` is stepped through, so a caller keeps the answer while the dates and the rule stay.
+ */
+export function readLastOccurrenceEnd(dates: DraftDates, exceptions: string[]): number | null {
+    const occurrences = readOccurrences(dates, exceptions);
+    return occurrences && occurrences.lastStart + occurrences.length;
+}
+
+/**
+ * The start, the length and the series of a draft's reminder, with the start of its last
+ * occurrence; `null` for dates that do not read.
+ */
+function readOccurrences({ recurrence, ...dates }: DraftDates, exceptions: string[]) {
+    const checked = checkEventDates(toEventDates(dates));
     if ("fault" in checked) {
         return null;
     }
     const { start, end } = checked.times;
     const length = end === null ? 0 : end - start;
-    const rule = draft.recurrence ? parseSimpleRule(draft.recurrence) : null;
-    if (!rule) {
-        // The reminders of a rule that they do not support never notify.
-        return { next: null, isExpired: !draft.recurrence && start + length <= now };
+    if (!recurrence) {
+        return { start, length, series: null, lastStart: start };
     }
-
+    const rule = parseSimpleRule(recurrence);
+    if (!rule) {
+        return { start, length, series: null, lastStart: Infinity };
+    }
     const series = withExceptions(rule, exceptions);
-    const last = getLastOccurrence(series, start);
-    const after = getOccurrenceAfter(series, start, now);
-    return { next: after <= last ? after : null, isExpired: last + length <= now };
+    return { start, length, series, lastStart: getLastOccurrence(series, start) };
 }
 
 /** Whether two drafts have the same values. */
@@ -385,23 +419,40 @@ export async function saveLonghand(note: FNote, item: ReminderItem, draft: Remin
     ], false);
 }
 
-/** Deletes a reminder: the label of a shorthand, or the longhand as core removes it. */
-export async function deleteReminder(note: FNote, item: ReminderItem) {
+/**
+ * Deletes a reminder: the label of a shorthand, or the longhand through the route that removes
+ * it, which leaves the dates of the event. Returns whether the reminder went.
+ */
+export async function deleteReminder(note: FNote, item: ReminderItem): Promise<boolean> {
     if (!item.isLonghand) {
         await server.remove(`notes/${note.noteId}/attributes/${item.id}`);
         await ws.waitForMaxKnownEntityChangeId();
-        return;
+        return true;
     }
+    return await removeDefinedReminder(formatReminderDefinition(note.noteId, null), true);
+}
 
-    const off: ReminderDraft = {
-        start: { isOn: false, leadTime: AT_THE_TIME },
-        end: { isOn: false, leadTime: AT_THE_TIME },
-        priority: "medium",
-        tracksOngoingProgress: false,
-        asksForReschedule: false
-    };
-    await writeReminderLabels(note,
-        planReminderWrites(readReminderLabels(note), off, readEndLeadLimit(note) !== null), false);
+/**
+ * Removes what a definition names through the route of `removeReminder()`, and returns whether
+ * the note changed. Nothing removed, as after a change of the reminder, and a refusal each show a
+ * toast. With `isUnscheduledIncluded`, a longhand that gives no reminder goes too.
+ */
+export async function removeDefinedReminder(definition: string, isUnscheduledIncluded = false) {
+    let isRemoved: boolean;
+    try {
+        const request: ReminderRemoveRequest = { definition, isUnscheduledIncluded };
+        ({ isRemoved } = await server.postWithSilentErrors<ReminderRemoveResponse>(
+            "reminders/remove", request));
+    } catch {
+        toast.showError(t("reminders.delete_failed"));
+        return false;
+    }
+    if (!isRemoved) {
+        toast.showError(t("reminders.delete_changed"));
+        return false;
+    }
+    await ws.waitForMaxKnownEntityChangeId();
+    return true;
 }
 
 /** The longhand of `note`, while an empty `#reminder` reaches it and it has a start date. */

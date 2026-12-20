@@ -281,6 +281,30 @@ describe("formatters", () => {
             });
         });
 
+        it("formats an instant in a given zone, also at a time the browser's clock skips", () => {
+            options.set("formattingLocale", "en-US");
+            const instant = Date.UTC(2027, 2, 28, 3, 30);
+            const plain = (text: string) => text.replace(/\s/g, " ");
+            withTimeZone("Europe/Bucharest", () => {
+                expect(new Date(2027, 2, 28, 3, 30).getHours()).toBe(4);
+                const utc = { timeZone: "UTC" };
+                expect(plain(formatDateTime(instant, "medium", "short", utc)))
+                    .toBe("Mar 28, 2027, 3:30 AM");
+                expect(formatDateTime(instant, "medium", "none", utc)).toBe("Mar 28, 2027");
+                // 00:30 on 28 March in Bucharest.
+                expect(formatDateTime(Date.UTC(2027, 2, 27, 22, 30), "medium", "none", utc))
+                    .toBe("Mar 27, 2027");
+                expect(plain(formatDateTime(instant, "none", "short", utc))).toBe("3:30 AM");
+                expect(plain(formatDateNumeric(instant, true, utc))).toBe("03/28/2027, 3:30 AM");
+                expect(formatDateNumeric(instant, false, utc)).toBe("03/28/2027");
+
+                const tokyo = { timeZone: "Asia/Tokyo" };
+                expect(plain(formatDateTime(instant, "none", "short", tokyo))).toBe("12:30 PM");
+                expect(plain(formatDateNumeric(instant, true, tokyo)))
+                    .toBe("03/28/2027, 12:30 PM");
+            });
+        });
+
         it("formats a time that a clock change skips as it is, unlike a local date", () => {
             options.set("formattingLocale", "de");
             withTimeZone("Europe/Bucharest", () => {

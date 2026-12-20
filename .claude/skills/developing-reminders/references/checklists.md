@@ -41,6 +41,8 @@ rules of `event_dates.ts`, `parseSimpleRule()`, the duration grammar.
       `schedule.lastOccurrence` is.
 - [ ] Run the search workloads of `benchmark.spec.ts` (testing.md) when the cost of a read
       changes.
+- [ ] The index of the list reads the same definitions, walk and reach: `reminder_index.spec.ts`
+      compares it with a fresh read after random changes ([list.md](list.md)).
 
 ## A new parameter of a reminder
 
@@ -144,7 +146,8 @@ See [guards.md](guards.md), "Adding a writer of attributes".
 
 ## A new event that the service hears
 
-- [ ] Subscribe once, in `subscribeService()` of `index.ts`, and forward to the running service.
+- [ ] Subscribe once, in `subscribeService()` of `index.ts`, and forward to the running service
+      and to the index of the list (`findReminderIndex()`).
 - [ ] The handler only marks notes and arms the timer: it runs inside the writer's transaction.
 - [ ] Choose the reason: `local` withdraws a card whose reminder it took away, `sync` holds it.
 

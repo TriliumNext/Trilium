@@ -80,7 +80,8 @@
     "split-view": "Split view",
     "move-split-left": "Swap the active split with the one on its left, so the note moves and the focus follows it",
     "move-split-right": "Swap the active split with the one on its right, so the note moves and the focus follows it",
-    "peek-left-pane": "Peek the note tree as a temporary panel that floats over the content"
+    "peek-left-pane": "Peek the note tree as a temporary panel that floats over the content",
+    "show-reminder-list": "Open the \"Reminders\" page"
   },
   "keyboard_action_names": {
     "back-in-note-history": "Back in Note History",
@@ -193,7 +194,8 @@
     "move-split-right": "Move Split Right",
     "focus-split-left": "Focus Split to the Left",
     "focus-split-right": "Focus Split to the Right",
-    "peek-left-pane": "Peek Tree Pane"
+    "peek-left-pane": "Peek Tree Pane",
+    "show-reminder-list": "Show Reminders"
   },
   "login": {
     "title": "Login",
@@ -346,7 +348,8 @@
     "resources-title": "Downloaded resources",
     "notifications-title": "Notifications",
     "resources-folder-title": "Resources",
-    "notification-sound-title": "Notification Sound"
+    "notification-sound-title": "Notification Sound",
+    "reminder-list-title": "Reminders"
   },
   "notes": {
     "new-note": "New note",

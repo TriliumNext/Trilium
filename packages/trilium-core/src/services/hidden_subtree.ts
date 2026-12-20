@@ -140,6 +140,15 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
                 ]
             },
             {
+                id: "_reminderList",
+                title: t("hidden-subtree.reminder-list-title"),
+                type: "contentWidget",
+                icon: "bx-alarm-exclamation",
+                attributes: [
+                    { type: "label", name: "keepCurrentHoisting" }
+                ]
+            },
+            {
                 id: "_backendLog",
                 title: t("hidden-subtree.backend-log-title"),
                 type: "contentWidget",

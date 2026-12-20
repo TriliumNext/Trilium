@@ -96,6 +96,8 @@ describe("Dropdown", () => {
 
         render(null, host);
         const { toggle: withText } = renderDropdown({ icon: "bx-sort", title: "Sort by" });
+        expect(withText.querySelector(".bx-sort")?.className)
+            .toBe("bx bx-sort tn-dropdown-leading-icon");
         expect(withText.querySelector(".tn-dropdown-arrow")).toBeNull();
         expect(withText.classList).not.toContain("tn-dropdown-with-arrow");
         expect(withText.hasAttribute("aria-label")).toBe(false);
