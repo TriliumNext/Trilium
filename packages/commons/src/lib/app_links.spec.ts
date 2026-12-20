@@ -104,6 +104,18 @@ describe("app links", () => {
         }
     });
 
+    it("reads a column or a card of a board, without the label of the column", () => {
+        expect(getAppLinkTarget(
+            "trilium://notes/root/board?column=colTodo00001&columnTitle=To%20Do&columnIcon=bx%20bx-list-ul&columnColor=%23f00"
+        )).toEqual({ notePath: "root/board", viewScope: { column: "colTodo00001" } });
+        expect(getAppLinkTarget("trilium://notes/root/board?card=cardNote01"))
+            .toEqual({ notePath: "root/board", viewScope: { card: "cardNote01" } });
+
+        for (const query of [ "?column=", "?column=a%0Ab", `?column=${"c".repeat(1025)}`, "?card=a b", "?card=ab" ]) {
+            expect(getAppLinkTarget(`trilium://notes/board${query}`)?.viewScope, query).toEqual({});
+        }
+    });
+
     it("builds a link that reads back as the same note path", () => {
         expect(buildNoteAppLink("root/abcd/efgh")).toBe("trilium://notes/root/abcd/efgh");
         expect(buildNoteAppLink("abcd", DEV_APP_LINK_SCHEME)).toBe("trilium-dev://notes/abcd");

@@ -32,6 +32,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   A link to [blocks](../Note%20Types/Text/Block%20references.md) (`?block=…` at the end) scrolls to them and highlights them, as a block reference does inside Trilium.
 *   A link to an [anchor](../Note%20Types/Text/Anchors.md) (`?bookmark=…`, as copied with _Copy anchor reference link_) opens the note at the anchor.
 *   A link to a page or an annotation of a PDF (`?page=…`, `&annotation=…`, as copied from the pages and the annotations in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md">Outline tab</a>) opens the PDF there.
+*   A link to a column or a card of a [Kanban board](../Collections/Kanban%20Board.md) (`?column=…` or `?card=…`) opens the board and points out the column or the card.
 *   A link to a heading of a PDF, Word, OpenDocument Text or EPUB file (`?heading=…`, as copied from the [Outline tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md)) opens the file at that heading, including a file that is an attachment of the note.
 *   If Trilium is not running, it starts and then opens the note.
 *   If the note is not in the database, Trilium shows an error and opens nothing.
@@ -58,6 +59,6 @@ If Trilium is already running, the new process hands the link to it and exits.
 ## Limitations
 
 *   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
-*   Only notes and their attachments can be opened. Of what follows a `?` in the link, only the blocks, the heading, the anchor, the page and annotation of a PDF and the attachment are used.
+*   Only notes and their attachments can be opened. Of what follows a `?` in the link, only the blocks, the heading, the anchor, the page and annotation of a PDF, the column or card of a board and the attachment are used.
 *   A link does not say which database it belongs to. A note has the same ID on every instance that syncs with the same server, so one link works on each of them.
 *   A link that Trilium cannot read is ignored and recorded in the backend log.

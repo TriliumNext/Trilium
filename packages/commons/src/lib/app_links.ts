@@ -30,6 +30,10 @@ export interface AppLinkViewScope {
     page?: string;
     /** An annotation of a PDF, which comes with its `page`. */
     annotation?: string;
+    /** The ID of a column of a board, as the board stores it. */
+    column?: string;
+    /** The note of a card of a board. */
+    card?: string;
     /** Set with `attachmentId`, for a link into an attachment of the note. */
     viewMode?: "attachments";
     attachmentId?: string;
@@ -89,7 +93,7 @@ export function getAppLinkTarget(
         viewScope.block = formatBlockRange(block);
     }
 
-    for (const name of [ "heading", "bookmark" ] as const) {
+    for (const name of [ "heading", "bookmark", "column" ] as const) {
         const value = params.get(name);
         if (value && value.length <= MAX_PARAMETER_LENGTH && !CONTROL_CHARACTERS.test(value)) {
             viewScope[name] = value;
@@ -104,6 +108,11 @@ export function getAppLinkTarget(
     const annotation = params.get("annotation");
     if (viewScope.page && annotation && PDF_ANNOTATION_ID.test(annotation)) {
         viewScope.annotation = annotation;
+    }
+
+    const card = params.get("card");
+    if (card && isValidEntityId(card)) {
+        viewScope.card = card;
     }
 
     const attachmentId = params.get("attachmentId");
@@ -132,10 +141,10 @@ export function getNoteHashFromAppLink(
     return `#${rootedPath}${query}`;
 }
 
-/** The longest `block`, `heading` or `bookmark` parameter an app link can carry. */
+/** The longest `block`, `heading`, `bookmark` or `column` parameter an app link can carry. */
 const MAX_PARAMETER_LENGTH = 1024;
 
-/** The characters a `heading` or `bookmark` parameter cannot hold. */
+/** The characters a `heading`, `bookmark` or `column` parameter cannot hold. */
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /** A page number, from 1. */

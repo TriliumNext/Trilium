@@ -317,7 +317,7 @@ describe("Board column context menu", () => {
         if (!entry || !("handler" in entry)) throw new Error("expected a copy-reference entry");
 
         await entry.handler?.(entry, {} as never);
-        expect(copy).toHaveBeenCalledWith("#root/board1234?column=id-of-To Do");
+        expect(copy).toHaveBeenCalledWith("#root/board1234?column=id-of-To Do", { isPortable: true });
     });
 
     /** Every place offered has to actually move the column, or the menu promises nothing. */
@@ -647,7 +647,7 @@ describe("Board item context menu", () => {
         if (!entry || !("handler" in entry)) throw new Error("expected a copy-reference entry");
 
         entry.handler?.(entry, {} as never);
-        expect(copy).toHaveBeenCalledWith(`#root/board1234?card=${note.noteId}`);
+        expect(copy).toHaveBeenCalledWith(`#root/board1234?card=${note.noteId}`, { isPortable: true });
     });
 
     /** A whole selection has no one card to make a link to, so the entry is left out. */
