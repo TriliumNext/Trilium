@@ -6,26 +6,27 @@ import noteService from "../../services/notes.js";
 import protectedSessionService from "../protected_session.js";
 import type TaskContext from "../task_context.js";
 import { sanitizeHtml } from "../sanitizer.js";
+import { escapeHtml } from "../utils/index.js";
 const parseString = xml2js.parseString;
 
 interface OpmlXml {
-    opml: OpmlBody;
+    opml?: OpmlBody;
 }
 
 interface OpmlBody {
-    $: {
-        version: string;
+    $?: {
+        version?: string;
     };
-    body: OpmlOutline[];
+    body?: Array<OpmlOutline | string>;
 }
 
 interface OpmlOutline {
-    $: {
-        title: string;
-        text: string;
-        _note: string;
+    $?: {
+        title?: string;
+        text?: string;
+        _note?: string;
     };
-    outline: OpmlOutline[];
+    outline?: OpmlOutline[];
 }
 
 async function importOpml(taskContext: TaskContext<"importNotes">, fileBuffer: string | Uint8Array, parentNote: BNote) {
@@ -39,27 +40,30 @@ async function importOpml(taskContext: TaskContext<"importNotes">, fileBuffer: s
         });
     });
 
-    if (!["1.0", "1.1", "2.0"].includes(xml.opml.$.version)) {
-        return [400, `Unsupported OPML version ${xml.opml.$.version}, 1.0, 1.1 or 2.0 expected instead.`];
+    const version = xml?.opml?.$?.version;
+    if (!version || !["1.0", "1.1", "2.0"].includes(version)) {
+        return [400, `Unsupported OPML version ${version}, 1.0, 1.1 or 2.0 expected instead.`];
     }
 
-    const opmlVersion = parseInt(xml.opml.$.version);
+    const opmlVersion = parseInt(version);
 
     function importOutline(outline: OpmlOutline, parentNoteId: string) {
-        let title, content;
+        const attrs = outline?.$ ?? {};
+        let title: string;
+        let content: string;
 
         if (opmlVersion === 1) {
-            title = outline.$.title;
-            content = toHtml(outline.$.text);
+            title = attrs.title ?? "";
+            content = toHtml(attrs.text ?? "");
 
             if (!title || !title.trim()) {
                 // https://github.com/zadam/trilium/issues/1862
-                title = outline.$.text;
+                title = attrs.text ?? "";
                 content = "";
             }
         } else if (opmlVersion === 2) {
-            title = outline.$.text;
-            content = outline.$._note; // _note is already HTML
+            title = attrs.text ?? "";
+            content = attrs._note ?? ""; // _note is already HTML
             /* v8 ignore start -- unreachable: the version check above admits only 1.0/1.1/2.0, so parseInt is always 1 or 2 */
         } else {
             throw new Error(`Unrecognized OPML version ${opmlVersion}`);
@@ -85,7 +89,8 @@ async function importOpml(taskContext: TaskContext<"importNotes">, fileBuffer: s
         return note;
     }
 
-    const outlines = xml.opml.body[0].outline || [];
+    const body = xml.opml?.body?.[0];
+    const outlines = (body && typeof body === "object" ? body.outline : undefined) || [];
     let returnNote: BNote | null = null;
 
     // Unlike the other importers, OPML has no single wrapper root — its top-level outlines are imported
@@ -108,7 +113,7 @@ function toHtml(text: string) {
         return "";
     }
 
-    return `<p>${text.replace(/(?:\r\n|\r|\n)/g, "</p><p>")}</p>`;
+    return `<p>${escapeHtml(text).replace(/(?:\r\n|\r|\n)/g, "</p><p>")}</p>`;
 }
 
 export default {

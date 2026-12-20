@@ -217,4 +217,50 @@ describe("importOpml (real DB)", () => {
 
         await expect(runImport(xml, parent)).rejects.toThrow();
     });
+
+    it("escapes HTML special characters in v1.0 plain-text outline content", async () => {
+        const parent = createParent();
+        const xml = `<?xml version="1.0"?>
+            <opml version="1.0">
+                <body>
+                    <outline title="Math" text="if x &lt; y &amp;&amp; y &gt; z&#10;use &lt;T&gt; generics" />
+                </body>
+            </opml>`;
+
+        const returnNote = (await runImport(xml, parent)) as BNote;
+
+        expect(decodeUtf8(returnNote.getContent())).toBe(
+            "<p>if x &lt; y &amp;&amp; y &gt; z</p><p>use &lt;T&gt; generics</p>"
+        );
+    });
+
+    it("returns a 400 tuple when XML is missing the <opml> root or version attribute", async () => {
+        const parent = createParent();
+
+        const wrongRoot = (await runImport("<rss><channel/></rss>", parent)) as [number, string];
+        expect(Array.isArray(wrongRoot)).toBe(true);
+        expect(wrongRoot[0]).toBe(400);
+
+        const missingVersion = (await runImport(
+            "<opml><body><outline text=\"No version\"/></body></opml>",
+            parent
+        )) as [number, string];
+        expect(Array.isArray(missingVersion)).toBe(true);
+        expect(missingVersion[0]).toBe(400);
+    });
+
+    it("handles a missing <body> element and outlines without attributes", async () => {
+        const parent = createParent();
+        const noBodyXml = `<?xml version="1.0"?><opml version="2.0"><head/></opml>`;
+        expect(await runImport(noBodyXml, parent)).toBeNull();
+
+        const attrlessOutlineXml = `<?xml version="1.0"?>
+            <opml version="2.0">
+                <body>
+                    <outline><outline text="Nested child" _note="&lt;p&gt;ok&lt;/p&gt;" /></outline>
+                </body>
+            </opml>`;
+        const returnNote = (await runImport(attrlessOutlineXml, parent)) as BNote;
+        expect(returnNote.getChildNotes().map((n) => n.title)).toEqual([ "Nested child" ]);
+    });
 }, 60_000);
