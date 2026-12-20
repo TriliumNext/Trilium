@@ -3,7 +3,7 @@ import "./index.css";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { DONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import link_context_menu from "../../../menus/link_context_menu";
@@ -14,6 +14,7 @@ import CollectionProperties from "../../note_bars/CollectionProperties";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection } from "../../react/Card";
 import FormCheckbox from "../../react/FormCheckbox";
+import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
 import Icon from "../../react/Icon";
@@ -22,6 +23,7 @@ import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
+import { groupTasksByDueDate } from "./grouping";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 
@@ -30,7 +32,7 @@ const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "d
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
-    const tasks = useNotes(noteIds);
+    const groups = useTaskGroups(useNotes(noteIds));
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
 
@@ -38,14 +40,18 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
         <div className="tasks-view">
             <CollectionProperties note={note} />
             <div className="tasks-view-content">
-                {tasks && (tasks.length > 0
-                    ? (
-                        <Card className="nested-note-list">
-                            {tasks.map((task) => (
+                {groups && (groups.length > 0
+                    ? groups.map((group) => (
+                        <Card
+                            key={group.id}
+                            className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
+                            heading={groups.length > 1 ? group.title : undefined}
+                        >
+                            {group.tasks.map((task) => (
                                 <TaskItem key={task.noteId} task={task} parentNote={note} isReadOnly={isReadOnly} />
                             ))}
                         </Card>
-                    )
+                    ))
                     : <NoItems icon="bx bx-task" text={t("tasks_view.no-tasks")} />)}
             </div>
             {!isReadOnly && <TaskInputBar parentNote={note} />}
@@ -99,6 +105,31 @@ function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath:
             }}
         />
     );
+}
+
+/** The labels whose change can move a task to another group. */
+const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime" ];
+
+/**
+ * `tasks` grouped by due date, or `undefined` while they load. Regrouped when the state or the due
+ * date of a task changes.
+ */
+function useTaskGroups(tasks: FNote[] | undefined) {
+    const [ version, setVersion ] = useState(0);
+
+    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
+        const taskIds = new Set(tasks?.map((task) => task.noteId));
+        const isAffected = loadResults.getAttributeRows().some((attr) =>
+            attr.noteId && taskIds.has(attr.noteId) && GROUPING_LABELS.includes(attr.name ?? ""));
+        if (isAffected) setVersion((current) => current + 1);
+    });
+
+    return useMemo(() => {
+        if (!tasks) return undefined;
+        const today = dayjs();
+        const tomorrow = today.add(1, "day");
+        return groupTasksByDueDate(tasks, today.format("YYYY-MM-DD"), tomorrow.format("YYYY-MM-DD"));
+    }, [ tasks, version ]);
 }
 
 /** The notes of `noteIds`, or `undefined` until they first load. */

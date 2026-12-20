@@ -2,12 +2,15 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }));
+// i18next is not initialised here, so t() echoes the key.
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
+import LoadResults from "../../../services/load_results";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
@@ -46,6 +49,69 @@ describe("TasksView", () => {
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
         expect(container.querySelector(".task-input-bar")).not.toBeNull();
+        expect(container.querySelector(".tn-card-heading")).toBeNull();
+    });
+
+    it("heads each group of tasks once they fall into several", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "headUndated", title: "Undated" },
+                { id: "headToday", title: "Due today", "#dueDate": "2026-12-21" },
+                { id: "headDone", title: "Done", "#taskState": "done" }
+            ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(3));
+        const groups = [ ...container.querySelectorAll(".task-group") ].map((group) => [
+            group.querySelector(".tn-card-heading")?.textContent,
+            [ ...group.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent)
+        ]);
+        expect(groups).toEqual([
+            [ "tasks_view.group-today", [ "Due today" ] ],
+            [ "tasks_view.group-undated", [ "Undated" ] ],
+            [ "tasks_view.group-completed", [ "Done" ] ]
+        ]);
+    });
+
+    it("moves a task to its new group once its due date changes", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "moveStays", title: "Stays", "#dueDate": "2026-12-21" },
+                { id: "moveMoves", title: "Moves", "#dueDate": "2026-12-21" }
+            ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        const groupIds = () => [ ...container.querySelectorAll(".task-group") ].map((group) => group.className);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        expect(groupIds()).toEqual([ "tn-card nested-note-list task-group task-group-today" ]);
+
+        const dueDate = froca.getNoteFromCache("moveMoves")?.getOwnedAttribute("label", "dueDate");
+        if (!dueDate) throw new Error("dueDate fixture missing");
+        dueDate.value = "2026-12-22";
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: dueDate.attributeId,
+            entity: { attributeId: dueDate.attributeId, noteId: "moveMoves", type: "label", name: "dueDate" }
+        } as never ]);
+        loadResults.addAttribute(dueDate.attributeId, "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+
+        expect(groupIds()).toEqual([
+            "tn-card nested-note-list task-group task-group-today",
+            "tn-card nested-note-list task-group task-group-tomorrow"
+        ]);
     });
 
     it("shows a placeholder when the collection has no tasks", async () => {
@@ -134,9 +200,9 @@ describe("TasksView", () => {
     });
 });
 
-function renderView(note: FNote) {
+function renderView(note: FNote, parent = new Component()) {
     return renderInto(
-        <ParentComponent.Provider value={new Component()}>
+        <ParentComponent.Provider value={parent}>
             <TasksView {...viewProps(note)} />
         </ParentComponent.Provider>
     );

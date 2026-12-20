@@ -12,6 +12,14 @@
         );
     }
 
+    .task-group + .task-group {
+        margin-top: 1.5em;
+    }
+
+    .task-group-overdue .tn-card-heading {
+        color: var(--admonition-caution-accent-color, var(--bs-danger));
+    }
+
     .task-item .form-checkbox {
         display: flex;
 
