@@ -65,7 +65,7 @@ export function findExcerpts(html: string, referencedNoteId: string): string[] {
                 if (prevText.length + excerptLength > EXCERPT_CHAR_LIMIT) {
                     const prefix = prevText.substr(prevText.length - (EXCERPT_CHAR_LIMIT - excerptLength));
 
-                    const textNode = new TextNode(`…${prefix}`);
+                    const textNode = new TextNode(`…${escapeHtml(prefix)}`);
                     excerptEls.unshift(textNode);
 
                     break;
@@ -85,7 +85,7 @@ export function findExcerpts(html: string, referencedNoteId: string): string[] {
                 if (nextText && nextText.length + excerptLength > EXCERPT_CHAR_LIMIT) {
                     const suffix = nextText.substring(0, EXCERPT_CHAR_LIMIT - excerptLength);
 
-                    const textNode = new TextNode(`${suffix}…`);
+                    const textNode = new TextNode(`${escapeHtml(suffix)}…`);
                     excerptEls.push(textNode);
 
                     break;
@@ -170,18 +170,23 @@ export function findLlmChatExcerpts(jsonContent: string, referencedNoteId: strin
 
 /** Joins the assistant text blocks — the only chat content that creates internalLink relations. */
 function collectAssistantProse(jsonContent: string): string {
-    let parsed: { messages?: unknown[] };
+    let parsed: unknown;
     try {
         parsed = JSON.parse(jsonContent);
     } catch {
         return "";
     }
-    if (!Array.isArray(parsed.messages)) {
+    if (
+        !parsed
+        || typeof parsed !== "object"
+        || !Array.isArray((parsed as { messages?: unknown }).messages)
+    ) {
         return "";
     }
+    const messages = (parsed as { messages: unknown[] }).messages;
 
     const blocks: string[] = [];
-    for (const message of parsed.messages) {
+    for (const message of messages) {
         if (typeof message !== "object" || message === null) continue;
         const { role, content } = message as Record<string, unknown>;
         if (role !== "assistant" || !Array.isArray(content)) continue;

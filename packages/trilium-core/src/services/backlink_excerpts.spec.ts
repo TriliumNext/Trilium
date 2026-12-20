@@ -38,6 +38,22 @@ describe("findExcerpts", () => {
         expect(excerpts[1]).toContain(`<a href="#root/excSplit" class="backlink-link">two</a>`);
     });
 
+    it("escapes HTML characters when truncating long neighboring paragraphs", () => {
+        const padding = "a".repeat(220);
+        const beforeHtml = `<p>${padding} &lt;img src=x onerror=alert(1)&gt;</p>` +
+            `<p><a href="#root/excEscBefore">target</a></p>`;
+        const afterHtml = `<p><a href="#root/excEscAfter">target</a></p>` +
+            `<p>&lt;img src=x onerror=alert(2)&gt; ${padding}</p>`;
+
+        const [ beforeExcerpt ] = findExcerpts(beforeHtml, "excEscBefore");
+        expect(beforeExcerpt).toContain("&lt;img src=x onerror=alert(1)&gt;");
+        expect(beforeExcerpt).not.toContain("<img");
+
+        const [ afterExcerpt ] = findExcerpts(afterHtml, "excEscAfter");
+        expect(afterExcerpt).toContain("&lt;img src=x onerror=alert(2)&gt;");
+        expect(afterExcerpt).not.toContain("<img");
+    });
+
     it("quotes a link whose address carries parameters, and matches the note ID as a path segment", () => {
         const html = `<p><a href="#root/excParam?block=b1">block</a></p>` +
             `<p><a href="#root/excParent/excParam?block=b1">nested</a></p>` +
@@ -169,6 +185,8 @@ describe("findLlmChatExcerpts", () => {
         expect(findLlmChatExcerpts(chatContent([ null, "text", { role: "assistant", content: [ null, "text" ] } ]), "excQuiet"))
             .toEqual([]);
         expect(findLlmChatExcerpts("not JSON at all", "excQuiet")).toEqual([]);
+        expect(findLlmChatExcerpts("null", "excQuiet")).toEqual([]);
+        expect(findLlmChatExcerpts("123", "excQuiet")).toEqual([]);
         expect(findLlmChatExcerpts(`{"messages": "not an array"}`, "excQuiet")).toEqual([]);
     });
 });
