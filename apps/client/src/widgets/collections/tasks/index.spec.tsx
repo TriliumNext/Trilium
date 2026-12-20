@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { act } from "preact/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }));
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
+import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
@@ -11,6 +14,10 @@ import type { ViewModeProps } from "../interface";
 import TasksView from "./index";
 
 describe("TasksView", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
     it("shows each direct child as a task, with its icon, title and menu", async () => {
         const collection = buildNote({
             id: "tasksRoot",
@@ -47,12 +54,48 @@ describe("TasksView", () => {
         expect(container.querySelector(".task-item")).toBeNull();
     });
 
-    it("offers no input bar in a read-only collection", async () => {
-        const collection = buildNote({ title: "Locked", type: "book", "#viewType": "tasks", "#readOnly": "" });
+    it("checks a task by writing #taskState=done and unchecks it by removing the label", async () => {
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "taskOpen", title: "Open task" },
+                { id: "taskDone", title: "Done task", "#taskState": "done", "#priority": "high" }
+            ]
+        });
         const container = renderView(collection);
 
-        await vi.waitFor(() => expect(container.querySelector(".no-items")).not.toBeNull());
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
+        const rows = [ ...container.querySelectorAll<HTMLElement>(".task-item") ];
+        const boxes = rows.map((row) => row.querySelector<HTMLInputElement>("input[type=checkbox]"));
+        expect(rows.map((row) => row.classList.contains("done"))).toEqual([ false, true ]);
+        expect(boxes.map((box) => box?.checked)).toEqual([ false, true ]);
+        expect(boxes.map((box) => box?.disabled)).toEqual([ false, false ]);
+        expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("priority");
+
+        await act(async () => boxes[0]?.click());
+        expect(setLabel).toHaveBeenCalledExactlyOnceWith("taskOpen", "taskState", "done");
+
+        await act(async () => boxes[1]?.click());
+        expect(removeLabel).toHaveBeenCalledExactlyOnceWith(froca.getNoteFromCache("taskDone"), "taskState");
+    });
+
+    it("offers no input bar and no checking in a read-only collection", async () => {
+        const collection = buildNote({
+            title: "Locked",
+            type: "book",
+            "#viewType": "tasks",
+            "#readOnly": "",
+            children: [ { title: "Frozen task" } ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
         expect(container.querySelector(".task-input-bar")).toBeNull();
+        expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
     });
 });
 

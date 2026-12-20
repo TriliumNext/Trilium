@@ -8,4 +8,17 @@
         overflow-y: auto;
         padding: var(--content-margin-inline);
     }
+
+    .task-item .form-checkbox {
+        display: flex;
+
+        label.tn-checkbox {
+            height: var(--box-size);
+        }
+    }
+
+    .task-item.done .note-book-title {
+        color: var(--muted-text-color);
+        text-decoration: line-through;
+    }
 }

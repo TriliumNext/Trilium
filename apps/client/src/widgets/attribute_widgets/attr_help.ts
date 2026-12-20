@@ -169,6 +169,7 @@ export const ATTR_HELP: AttrHelpMap = {
         "board:groupBy": t("attribute_detail.board_group_by"),
         stateId: t("attribute_detail.state_id"),
         markdownSymbol: t("attribute_detail.markdown_symbol"),
+        taskState: t("attribute_detail.task_state"),
         isCompleted: t("attribute_detail.is_completed"),
         isHidden: t("attribute_detail.is_hidden"),
         maxNestingDepth: t("attribute_detail.max_nesting_depth"),

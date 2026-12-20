@@ -857,6 +857,7 @@
     "board_group_by": "Which label a board groups its columns by, instead of <code>#status</code>.",
     "state_id": "The value a task state is stored as, which is what a note carries to be in that state.",
     "markdown_symbol": "The character a task state is written as in a Markdown task list, e.g. <code>x</code> for a completed one.",
+    "task_state": "The state of a task in a Tasks collection: <code>done</code> once it is checked. An open task has none.",
     "is_completed": "Marks a task state as meaning the task is finished.",
     "is_hidden": "Keeps a task state out of the pickers, without deleting it or the notes already in it.",
     "max_nesting_depth": "How many levels of children a table shows. Notes cannot be reordered while it is set.",

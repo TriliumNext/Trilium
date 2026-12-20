@@ -298,6 +298,8 @@ const BUILTIN_ATTRIBUTES = [
     // Carried by the task-state definition notes under `_taskStates`, which back the board columns.
     { type: "label", name: "stateId", valueType: "text", hasUserValue: true },
     { type: "label", name: "markdownSymbol", valueType: "text" },
+    // The state of a task in a Tasks collection, named by a task state's `stateId`; absent while open.
+    { type: "label", name: "taskState", valueType: "text" },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },
