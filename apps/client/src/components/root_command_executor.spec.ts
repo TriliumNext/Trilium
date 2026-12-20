@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as clipboard from "../services/clipboard_ext.js";
 import openService from "../services/open.js";
 import utils from "../services/utils.js";
 import { buildNote } from "../test/easy-froca.js";
-import appContext from "./app_context.js";
+import appContext, { type CommandListenerData } from "./app_context.js";
 import type NoteContext from "./note_context.js";
 import RootCommandExecutor from "./root_command_executor.js";
 import type TabManager from "./tab_manager.js";
@@ -28,6 +29,33 @@ describe("openNoteCustomCommand", () => {
 
         executor.openNoteCustomCommand({ ntxId: "missing" });
         expect(openNoteCustom).toHaveBeenCalledOnce();
+    });
+});
+
+describe("copyNoteLinkCommand", () => {
+    const executor = new RootCommandExecutor();
+
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("copies a link to the note of the command context, or to the note path it is given", () => {
+        const contexts: Record<string, NoteContext> = { ntx1: { notePath: "root/p1/n1" } as NoteContext };
+        appContext.tabManager = {
+            getCommandContext: (ntxId?: string | null) => (ntxId ? contexts[ntxId] : undefined)
+        } as unknown as TabManager;
+        const copy = vi.spyOn(clipboard, "copyNoteLinkWithToast").mockResolvedValue(undefined);
+
+        // A shortcut sends only the pane, the tree its own note path.
+        const copyLink = (data: object) =>
+            executor.copyNoteLinkCommand(data as CommandListenerData<"copyNoteLink">);
+        copyLink({ ntxId: "ntx1" });
+        expect(copy).toHaveBeenLastCalledWith("root/p1/n1");
+        copyLink({ ntxId: "ntx1", notePath: "root/other" });
+        expect(copy).toHaveBeenLastCalledWith("root/other");
+
+        copyLink({ ntxId: "missing" });
+        expect(copy).toHaveBeenCalledTimes(2);
     });
 });
 

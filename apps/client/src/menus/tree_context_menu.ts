@@ -388,7 +388,7 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
 
                 { kind: "separator" },
 
-                { title: t("tree-context-menu.copy-link-to-note"), command: "copyNoteLink", uiIcon: "bx bx-link", enabled: true },
+                { title: t("tree-context-menu.copy-link-to-note"), command: "copyNoteLink", keyboardShortcut: "copyNoteLink", uiIcon: "bx bx-link", enabled: true },
                 { title: t("tree-context-menu.copy-note-path-to-clipboard"), command: "copyNotePathToClipboard", uiIcon: "bx bx-directions", enabled: true },
 
                 { kind: "separator" },

@@ -1,3 +1,4 @@
+import { copyNoteLinkWithToast } from "../services/clipboard_ext.js";
 import dateNoteService from "../services/date_notes.js";
 import froca from "../services/froca.js";
 import openService from "../services/open.js";
@@ -52,6 +53,13 @@ export default class RootCommandExecutor extends Component {
         const noteId = treeService.getNoteIdFromUrl(notePath);
 
         this.searchNotesCommand({ ancestorNoteId: noteId });
+    }
+
+    copyNoteLinkCommand({ ntxId, notePath }: CommandListenerData<"copyNoteLink">) {
+        const path = notePath ?? appContext.tabManager.getCommandContext(ntxId)?.notePath;
+        if (path) {
+            void copyNoteLinkWithToast(path);
+        }
     }
 
     openNoteExternallyCommand({ ntxId }: CommandListenerData<"openNoteExternally">) {

@@ -94,6 +94,7 @@ const enum KeyboardActionNamesEnum {
     peekRightPane,
     printActiveNote,
     exportAsPdf,
+    copyNoteLink,
     openNoteExternally,
     renderActiveNote,
     runActiveNote,
