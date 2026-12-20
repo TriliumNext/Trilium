@@ -4118,7 +4118,9 @@
     "empty-hint": "Any child note becomes a widget. Drag a note here from tree or create a new one."
   },
   "tasks_view": {
-    "no-tasks": "This collection has no tasks."
+    "no-tasks": "This collection has no tasks.",
+    "new-task-placeholder": "Add a task",
+    "add-task": "Add task"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

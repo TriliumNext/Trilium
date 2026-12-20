@@ -8,16 +8,20 @@ import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import { Card, CardSection } from "../../react/Card";
+import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
 import Icon from "../../react/Icon";
 import NoItems from "../../react/NoItems";
 import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes, NoteMenuButton } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
+import TaskInputBar from "./TaskInputBar";
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
+    const { noteContext } = useNoteContext();
+    const isReadOnly = useEffectiveReadOnly(note, noteContext);
 
     return (
         <div className="tasks-view">
@@ -33,6 +37,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                     )
                     : <NoItems icon="bx bx-task" text={t("tasks_view.no-tasks")} />)}
             </div>
+            {!isReadOnly && <TaskInputBar parentNote={note} />}
         </div>
     );
 }
