@@ -338,6 +338,19 @@ describe("getLinkToolbarEntries", () => {
         });
     });
 
+    it("copies a link to the place the link points to, first among the actions", async () => {
+        const copy = vi.spyOn(clipboard, "copyReferenceWithToast").mockResolvedValue();
+        const editable = editableWith("<p><a href=\"#root/p1/n1?block=s1\">Note</a></p>");
+        const { actions } = await linkContextMenu.getLinkToolbarEntries(
+            "root/p1/n1", { block: "s1" }, editable, run);
+
+        const [ [ copyEntry ] ] = actions;
+        expect(copyEntry).toMatchObject({ label: "link_context_menu.copy_link", iconClass: "bx bx-link" });
+        if (copyEntry.kind === "entry") copyEntry.run?.();
+        expect(copy).toHaveBeenCalledExactlyOnceWith("#root/p1/n1?block=s1", { isPortable: true });
+        copy.mockRestore();
+    });
+
     it("lists the actions on an attachment, deleting and converting it after Unlink", async () => {
         const execute = vi.fn();
         mocks.getEmbedBoxDefaults.mockReturnValue({ boxSize: "compact", isTitleHidden: true });
@@ -369,7 +382,9 @@ describe("getLinkToolbarEntries", () => {
             .toHaveBeenCalledWith(attachment, { isReadOnly: false });
         expect(target).toHaveLength(4);
         expect(actions.map(labels))
-            .toStrictEqual([ [ "Download" ], [ "Rename (off)" ], [ "Compress" ] ]);
+            .toStrictEqual([
+                [ "link_context_menu.copy_link" ], [ "Download" ], [ "Rename (off)" ], [ "Compress" ]
+            ]);
         expect(labels(afterUnlink))
             .toStrictEqual([ "Delete", "link_context_menu.convert_link_to_embed", "Convert" ]);
         const [ remove, convertLink, convert ] = afterUnlink;
@@ -386,11 +401,11 @@ describe("getLinkToolbarEntries", () => {
         mocks.getAttachmentOfNote.mockResolvedValue(null);
         const deleted = await linkContextMenu.getLinkToolbarEntries(
             "root/n1", VIEW_SCOPE, link, run);
-        expect([ deleted.target.length, deleted.actions, deleted.afterUnlink ])
-            .toStrictEqual([ 4, [], [] ]);
+        expect([ deleted.target.length, deleted.actions.map(labels), deleted.afterUnlink ])
+            .toStrictEqual([ 4, [ [ "link_context_menu.copy_link" ] ], [] ]);
         mocks.getNote.mockResolvedValue({ noteId: "n1" });
         const note = await linkContextMenu.getLinkToolbarEntries("root/n1", {}, link, run);
-        expect(note.actions).toStrictEqual([]);
+        expect(note.actions.map(labels)).toStrictEqual([ [ "link_context_menu.copy_link" ] ]);
         expect(labels(note.afterUnlink))
             .toStrictEqual([ "link_context_menu.convert_link_to_included_note" ]);
     });

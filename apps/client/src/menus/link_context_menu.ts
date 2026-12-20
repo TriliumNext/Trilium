@@ -153,8 +153,8 @@ async function openEmbedContextMenu(e: LinkMenuOrigin) {
 
 /**
  * The entries of the menu of the toolbar of a link to `notePath` in a text note being edited, for
- * the editor's `linkMenu`: `target`, the places to open the note in, `actions`, the groups of the
- * actions on an attachment the link points to, and `afterUnlink`, deleting the attachment,
+ * the editor's `linkMenu`: `target`, the places to open the note in, `actions`, _Copy link_ then the
+ * groups of the actions on an attachment the link points to, and `afterUnlink`, deleting the attachment,
  * converting a reference link to an embed, then the attachment into a note. `element` is the
  * reference link, or the editable for a link in the text. `run` wraps the action of an entry, as
  * the menu runs it.
@@ -207,7 +207,12 @@ async function getLinkToolbarEntries(
     const toEntries = (items: (ActionItem | null)[]) => items
         .filter((item) => item !== null)
         .map((item) => toEntry(item, item.handler));
-    return { target, actions: actions.map(toEntries), afterUnlink: toEntries(afterUnlink) };
+    const copyGroup = [ getCopyItem(notePath, viewScope) ];
+    return {
+        target,
+        actions: [ copyGroup, ...actions ].map(toEntries),
+        afterUnlink: toEntries(afterUnlink)
+    };
 }
 
 /**
@@ -376,16 +381,16 @@ function getReminderItems(noteId: string, viewScope: ViewScope): MenuItem<Comman
  * place it points to (such as blocks or a heading). A shared page has none.
  */
 function getCopyItems(notePath: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
-    if (isShare) {
-        return [];
-    }
+    return isShare ? [] : [ { kind: "separator" }, getCopyItem(notePath, viewScope) ];
+}
+
+function getCopyItem(notePath: string, viewScope: ViewScope): ActionItem {
     const href = calculateHash({ notePath, viewScope });
-    const copyItem: ActionItem = {
+    return {
         title: t("link_context_menu.copy_link"),
         uiIcon: "bx bx-link",
         handler: () => void copyReferenceWithToast(href, { isPortable: true })
     };
-    return [ { kind: "separator" }, copyItem ];
 }
 
 /** Opens the note in a popup over the current one. */
