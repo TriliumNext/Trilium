@@ -23,7 +23,7 @@ import SelectionLayer, {
 import InkThumbnail from "./ink_thumbnail";
 import TileLayer from "./ink_tiles";
 
-export type SurfaceTool = InkTool | "eraser" | "select" | "pan";
+export type SurfaceTool = InkTool | "eraser" | "select" | "insertSpace" | "pan";
 
 /** Whether the eraser removes each stroke it touches whole, or only the parts of strokes it covers. */
 export const ERASER_MODES = [ "stroke", "partial" ] as const;
@@ -240,6 +240,10 @@ export default class InkSurface {
      * that touches the screen, and a finger has none.
      */
     private eraserRing: HTMLElement;
+    /** The band between where a drag of the insert space tool began and where it is now. */
+    private spaceBand: HTMLElement;
+    /** The two lines where the insert space tool would start space, down from one and right from the other. */
+    private spaceCross: HTMLElement;
     private resizeObserver: ResizeObserver;
     private abort = new AbortController();
 
@@ -338,6 +342,16 @@ export default class InkSurface {
      * pixels, and whether it has moved past `TAP_SLOP` since.
      */
     private imagePress: { image: InkImage, x: number, y: number, moved: boolean } | undefined;
+    /**
+     * The insert space drag in progress. `axis` is set past `TAP_SLOP`; `at`, `min` and `to` are the press,
+     * the limit and the pointer along it, in world units; `moving` is false when nothing lies beyond the press.
+     */
+    private spaceDrag: {
+        x: number, y: number, clientX: number, clientY: number,
+        axis?: "x" | "y", at: number, min: number, to: number, moving: boolean
+    } | undefined;
+    /** Where `spaceCross` is, in world units, or `undefined` while it is hidden. */
+    private spaceCrossAt: { x: number, y: number } | undefined;
     /** The image that a tap of the select tool last picked, and when, which a second tap crops. */
     private lastImageTap: { image: InkImage, at: number } | undefined;
     private lastX = 0;
@@ -373,6 +387,14 @@ export default class InkSurface {
         this.eraserRing.className = "handwriting-eraser-ring";
         this.eraserRing.hidden = true;
         container.append(this.eraserRing);
+        this.spaceBand = document.createElement("div");
+        this.spaceBand.className = "handwriting-space-band";
+        this.spaceBand.hidden = true;
+        container.append(this.spaceBand);
+        this.spaceCross = document.createElement("div");
+        this.spaceCross.className = "handwriting-space-cross";
+        this.spaceCross.hidden = true;
+        container.append(this.spaceCross);
         this.images = new ImageLayer({
             loadImage: async (url) => this.options.loadImage?.(url),
             redrawBounds: (bounds) => this.redrawBounds(bounds)
@@ -441,7 +463,10 @@ export default class InkSurface {
         container.addEventListener("pointermove", onPaper((e) => this.onPointerMove(e)), listener);
         container.addEventListener("pointerup", onPaper((e) => this.onPointerEnd(e)), listener);
         container.addEventListener("pointercancel", onPaper((e) => this.onPointerEnd(e)), listener);
-        container.addEventListener("pointerleave", () => this.setPenErasing(false), listener);
+        container.addEventListener("pointerleave", () => {
+            this.setPenErasing(false);
+            this.moveSpaceCross(undefined);
+        }, listener);
         container.addEventListener("wheel", onPaper((e) => this.wheel(e)), { ...listener, passive: false });
         // The barrel button of a pen also opens the context menu.
         container.addEventListener("contextmenu", (e) => e.preventDefault(), listener);
@@ -467,6 +492,8 @@ export default class InkSurface {
         this.tiles.destroy();
         this.boxHost.remove();
         this.eraserRing.remove();
+        this.spaceBand.remove();
+        this.spaceCross.remove();
         this.crop?.layer.destroy();
         this.selection.destroy();
         this.pdf.destroy();
@@ -479,6 +506,10 @@ export default class InkSurface {
     /** Picks the tool. Only the select tool keeps a selection, and another tool keeps a crop being edited. */
     set tool(tool: SurfaceTool) {
         this.currentTool = tool;
+        if (tool !== "insertSpace") {
+            if (this.spaceDrag) this.cancelGesture();
+            this.moveSpaceCross(undefined);
+        }
         if (tool !== "select") {
             this.finishCrop();
             this.selection.clear();
@@ -764,10 +795,12 @@ export default class InkSurface {
         }
     }
 
-    /** Places the box of the selection and the crop being edited in the current view. */
+    /** Places the selection box, the crop being edited and the insert space guides in the current view. */
     private placeOverlays() {
         this.selection.updateBox();
         this.crop?.layer.place();
+        this.placeSpaceBand();
+        this.moveSpaceCross(this.spaceCrossAt);
     }
 
     /** Selects every object of the note. */
@@ -1192,7 +1225,7 @@ export default class InkSurface {
             return;
         }
         if (this.mode !== "idle") return;
-        if (this.selects()) this.beginTool(e);
+        if (this.selects() || this.insertsSpace()) this.beginTool(e);
         else this.begin(this.fingerDrawing && !this.pans() ? this.inkMode(e) : "pan", e);
     }
 
@@ -1232,10 +1265,120 @@ export default class InkSurface {
         return this.tool === "select" && !this.pans();
     }
 
-    /** Starts the gesture of the tool: drawing, erasing or that of `selectMode()`. */
+    /** Whether a pen, a mouse or a finger moves what lies below it up or down, or right of it sideways. */
+    private insertsSpace() {
+        return this.tool === "insertSpace" && !this.pans();
+    }
+
+    /** Starts the gesture of the tool: drawing, erasing or that of `selectMode()` or `spaceMode()`. */
     private beginTool(e: PointerEvent) {
-        const mode = this.selects() ? this.selectMode(e) : this.inkMode(e);
+        let mode: Mode | undefined;
+        if (this.selects()) mode = this.selectMode(e);
+        else if (this.insertsSpace()) mode = this.spaceMode(e);
+        else mode = this.inkMode(e);
         if (mode) this.begin(mode, e);
+    }
+
+    /**
+     * Starts an insert space drag at the press of `e`, whose axis `moveSpaceDrag()` picks later.
+     * A finger pans unless fingers draw.
+     */
+    private spaceMode(e: PointerEvent): Mode {
+        if (e.pointerType === "touch" && !this.fingerDrawing) return "pan";
+        const { x, y } = this.toWorld(e.clientX, e.clientY);
+        this.imagePress = undefined;
+        this.selection.clear();
+        this.spaceDrag = { x, y, clientX: e.clientX, clientY: e.clientY, at: 0, min: 0, to: 0, moving: false };
+        this.moveSpaceCross({ x, y });
+        return "transform";
+    }
+
+    /**
+     * Moves the dragged objects along the axis of the insert space drag to `x, y`, in world units. The first
+     * movement past `TAP_SLOP` picks the axis: down for objects below the press, right for those right of it.
+     */
+    private moveSpaceDrag(e: PointerEvent, x: number, y: number) {
+        const drag = this.spaceDrag;
+        if (!drag) return;
+        if (!drag.axis) {
+            const dx = e.clientX - drag.clientX;
+            const dy = e.clientY - drag.clientY;
+            if (Math.hypot(dx, dy) <= TAP_SLOP) return;
+            drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+            this.moveSpaceCross(undefined);
+            this.beginSpaceDrag(e, drag);
+        }
+        if (!drag.moving) return;
+        const horizontal = drag.axis === "x";
+        drag.to = Math.max(horizontal ? x : y, drag.min);
+        this.selection.moveDrag(horizontal ? drag.to : drag.x, horizontal ? drag.y : drag.to);
+        this.placeSpaceBand();
+    }
+
+    /**
+     * Selects the objects beyond the press of `drag` along its axis and drags them, no further back than the
+     * objects before them. Past the last object it selects nothing.
+     */
+    private beginSpaceDrag(e: PointerEvent, drag: NonNullable<typeof this.spaceDrag>) {
+        const horizontal = drag.axis === "x";
+        const at = horizontal ? drag.x : drag.y;
+        const beyond: SelectableObject[] = [];
+        const beforeEnds: number[] = [];
+        let start = Infinity;
+        for (const object of [ ...this.strokes, ...this.images.getAll(), ...this.texts, ...this.notes ]) {
+            const bounds = isTextBox(object) || isNoteBox(object) ? this.getBoxBounds(object) : object.bounds;
+            const [ low, high ] = horizontal ? [ bounds.minX, bounds.maxX ] : [ bounds.minY, bounds.maxY ];
+            if (low >= at) {
+                beyond.push(object);
+                start = Math.min(start, low);
+            } else {
+                beforeEnds.push(high);
+            }
+        }
+        if (!beyond.length) return;
+
+        // An object before that reaches past `start` lies beside the moved ones and does not stop them.
+        let floor = -Infinity;
+        for (const end of beforeEnds) {
+            if (end <= start) floor = Math.max(floor, end);
+        }
+        this.selection.set(beyond);
+        this.selection.beginDrag(e, drag.x, drag.y, true);
+        Object.assign(drag, { at, min: at - (start - floor), to: at, moving: true });
+    }
+
+    /** Ends the drag of the insert space tool, letting go of the objects it moved. */
+    private endSpaceDrag() {
+        if (!this.spaceDrag) return;
+        this.spaceDrag = undefined;
+        this.placeSpaceBand();
+        this.moveSpaceCross(undefined);
+        this.selection.clear();
+    }
+
+    /** Places the band between where the drag of the insert space tool began and the pointer. */
+    private placeSpaceBand() {
+        const drag = this.spaceDrag;
+        this.spaceBand.hidden = !drag?.moving;
+        if (!drag?.moving) return;
+        const horizontal = drag.axis === "x";
+        const view = this.getView();
+        const start = `${Math.min(drag.at, drag.to) * view.zoom + (horizontal ? view.x : view.y)}px`;
+        const size = `${Math.abs(drag.to - drag.at) * view.zoom}px`;
+        this.spaceBand.dataset.axis = drag.axis;
+        Object.assign(this.spaceBand.style, horizontal
+            ? { left: start, width: size, top: "", height: "" }
+            : { top: start, height: size, left: "", width: "" });
+    }
+
+    /** Shows the cross of the insert space tool at `at`, in world units, or hides it for `undefined`. */
+    private moveSpaceCross(at: { x: number, y: number } | undefined) {
+        this.spaceCrossAt = at;
+        this.spaceCross.hidden = !at;
+        if (!at) return;
+        const { zoom, x, y } = this.getView();
+        this.spaceCross.style.setProperty("--x", `${at.x * zoom + x}px`);
+        this.spaceCross.style.setProperty("--y", `${at.y * zoom + y}px`);
     }
 
     /**
@@ -1374,6 +1517,10 @@ export default class InkSurface {
             return;
         }
 
+        if (this.activePointerId === undefined) {
+            const hovers = this.insertsSpace() && e.pointerType !== "touch";
+            this.moveSpaceCross(hovers ? this.toWorld(e.clientX, e.clientY) : undefined);
+        }
         if (e.pointerId !== this.activePointerId) return;
 
         if (this.mode === "draw") {
@@ -1389,6 +1536,7 @@ export default class InkSurface {
             if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > TAP_SLOP) press.moved = true;
             const { x, y } = this.toWorld(e.clientX, e.clientY);
             if (this.mode === "lasso") this.selection.extendLasso(x, y);
+            else if (this.spaceDrag) this.moveSpaceDrag(e, x, y);
             else this.selection.moveDrag(x, y, e.shiftKey);
         } else if (this.mode === "pan" && (!touch || touch.moved) && this.isPastPanSlop(e)) {
             this.panByClient(e.clientX - this.lastX, e.clientY - this.lastY);
@@ -1450,6 +1598,7 @@ export default class InkSurface {
                 if (transform) this.transformSelection(transform);
                 else if (this.imagePress && !this.imagePress.moved) this.tapImage(this.imagePress.image);
             }
+            this.endSpaceDrag();
         }
         this.endGesture();
     }
@@ -1491,6 +1640,7 @@ export default class InkSurface {
         this.liveStroke.cancel();
         this.selection.cancelLasso();
         this.selection.cancelDrag();
+        this.endSpaceDrag();
         if (this.erased.length) {
             this.applyHistory({ added: this.erased, removed: [ ...this.erasePieces ] });
             this.erased = [];
