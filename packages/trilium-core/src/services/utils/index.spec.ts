@@ -1072,6 +1072,35 @@ describe("#sanitizeSvg", () => {
         const rasterDataUri = '<svg><image href="data:image/png;base64,iVBORw0KGgo="/></svg>';
         expect(utils.sanitizeSvg(rasterDataUri)).toBe(rasterDataUri);
     });
+
+    it("should remove script tags after Unicode characters that expand under toLowerCase", () => {
+        const prefix = "\u0130".repeat(64);
+        const maliciousSvg = `<svg>${prefix}<script>alert(1)</script></svg>`;
+        expect(utils.sanitizeSvg(maliciousSvg)).toBe(`<svg>${prefix}</svg>`);
+    });
+
+    it("should not let quotes inside another attribute hide an unsafe href", () => {
+        const maliciousSvg = '<svg><a title="href=\'" href="javascript:alert(1)" data-x="\'">x</a></svg>';
+        expect(utils.sanitizeSvg(maliciousSvg))
+            .toBe('<svg><a title="href=\'" href="#" data-x="\'">x</a></svg>');
+        const quotedGt = '<svg><a title=">" onclick="alert(1)" href="javascript:alert(2)">x</a></svg>';
+        expect(utils.sanitizeSvg(quotedGt))
+            .toBe('<svg><a title=">" href="#">x</a></svg>');
+    });
+
+    it("should preserve ordinary text nodes containing quoted event-like text", () => {
+        const validSvg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Set "onclick=value"</text></svg>';
+        expect(utils.sanitizeSvg(validSvg)).toBe(validSvg);
+    });
+
+    it("should strip deeply nested split script tags in linear time", () => {
+        const depth = 15000;
+        const nested = `<svg>${"<scr".repeat(depth)}<script></script>${"ipt>x</script>".repeat(depth)}</svg>`;
+        const started = performance.now();
+        expect(utils.sanitizeSvg(nested)).toBe("<svg></svg>");
+        expect(performance.now() - started).toBeLessThan(200);
+        expect(utils.sanitizeSvg('<svg on<script></script>load="alert(1)"></svg>')).toBe("<svg></svg>");
+    });
 });
 
 describe("#isDev", () => {

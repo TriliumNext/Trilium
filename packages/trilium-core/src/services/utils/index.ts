@@ -225,105 +225,396 @@ export function getInlineContentHeaders(mime: string): Record<string, string> {
  * This prevents XSS via script injection in SVG content.
  */
 export function sanitizeSvg(svg: string): string {
-    let result = svg;
-    let previous: string;
-    do {
-        previous = result;
-        result = stripSvgScriptElements(result);
-        result = sanitizeSvgHrefAttributes(result);
-        result = stripSvgEventHandlers(result);
-    } while (result !== previous);
-    return result;
+    return sanitizeSvgOpeningTags(stripSvgScriptElements(svg));
 }
 
+const SCRIPT_OPEN = "<script";
+const SCRIPT_CLOSE = "</script";
 const SAFE_SVG_DATA_URI = /^data:image\/(?:png|jpe?g|gif|webp|avif)[;,]/i;
 
-/** Removes `<script>` elements (paired, self-closing, or unclosed) in linear time. */
-function stripSvgScriptElements(svg: string): string {
-    const lower = svg.toLowerCase();
+function asciiLowerCode(code: number): number {
+    return code >= 65 && code <= 90 ? code + 32 : code;
+}
+
+function asciiLower(text: string): string {
     let out = "";
-    let cursor = 0;
+    for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        out += code >= 65 && code <= 90 ? String.fromCharCode(code + 32) : text[i];
+    }
+    return out;
+}
 
-    while (cursor < svg.length) {
-        const start = lower.indexOf("<script", cursor);
-        if (start === -1) {
-            out += svg.slice(cursor);
-            break;
+function isAsciiLetterCode(code: number): boolean {
+    return (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+}
+
+function isAsciiWhitespaceCode(code: number): boolean {
+    return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
+}
+
+function isTagNameCharCode(code: number): boolean {
+    return isAsciiLetterCode(code)
+        || (code >= 48 && code <= 57)
+        || code === 45
+        || code === 46
+        || code === 58
+        || code === 95;
+}
+
+function isScriptTagBoundary(svg: string, index: number): boolean {
+    if (index >= svg.length) {
+        return true;
+    }
+    const code = svg.charCodeAt(index);
+    return isAsciiWhitespaceCode(code) || code === 47 || code === 62;
+}
+
+function matchesAsciiAt(svg: string, pos: number, lowerTarget: string): boolean {
+    if (pos + lowerTarget.length > svg.length) {
+        return false;
+    }
+    for (let k = 0; k < lowerTarget.length; k++) {
+        if (asciiLowerCode(svg.charCodeAt(pos + k)) !== lowerTarget.charCodeAt(k)) {
+            return false;
         }
+    }
+    return true;
+}
 
-        const afterTagName = lower[start + 7];
-        if (afterTagName !== undefined && !/[\s/>]/.test(afterTagName)) {
-            out += svg.slice(cursor, start + 7);
-            cursor = start + 7;
-            continue;
-        }
-
-        out += svg.slice(cursor, start);
-
-        const openEnd = svg.indexOf(">", start + 7);
-        if (openEnd === -1) {
-            break;
-        }
-
-        let beforeClose = openEnd - 1;
-        while (beforeClose > start + 6 && /\s/.test(svg[beforeClose])) {
-            beforeClose--;
-        }
-        if (svg[beforeClose] === "/") {
-            cursor = openEnd + 1;
-            continue;
-        }
-
-        let searchFrom = openEnd + 1;
-        let closeEnd = -1;
-        while (searchFrom < lower.length) {
-            const closeStart = lower.indexOf("</script", searchFrom);
-            if (closeStart === -1) {
-                break;
+function findOpeningTagEnd(svg: string, start: number): number {
+    let p = start;
+    while (p < svg.length) {
+        const code = svg.charCodeAt(p);
+        if (code === 34 || code === 39) {
+            const close = svg.indexOf(svg[p], p + 1);
+            if (close === -1) {
+                return -1;
             }
-            let endIdx = closeStart + 8;
-            while (endIdx < lower.length && /\s/.test(lower[endIdx])) {
+            p = close + 1;
+            continue;
+        }
+        if (code === 62) {
+            return p;
+        }
+        p++;
+    }
+    return -1;
+}
+
+function skipScriptElement(svg: string, afterTagNamePos: number): number {
+    const openEnd = findOpeningTagEnd(svg, afterTagNamePos);
+    if (openEnd === -1) {
+        return svg.length;
+    }
+
+    let beforeClose = openEnd - 1;
+    while (beforeClose >= afterTagNamePos && isAsciiWhitespaceCode(svg.charCodeAt(beforeClose))) {
+        beforeClose--;
+    }
+    if (beforeClose >= afterTagNamePos && svg.charCodeAt(beforeClose) === 47) {
+        return openEnd + 1;
+    }
+
+    let pos = openEnd + 1;
+    while (pos < svg.length) {
+        const lt = svg.indexOf("<", pos);
+        if (lt === -1) {
+            return svg.length;
+        }
+        if (matchesAsciiAt(svg, lt, SCRIPT_CLOSE)) {
+            let endIdx = lt + SCRIPT_CLOSE.length;
+            while (endIdx < svg.length && isAsciiWhitespaceCode(svg.charCodeAt(endIdx))) {
                 endIdx++;
             }
-            if (lower[endIdx] === ">") {
-                closeEnd = endIdx;
+            if (endIdx < svg.length && svg.charCodeAt(endIdx) === 62) {
+                return endIdx + 1;
+            }
+            pos = endIdx;
+            continue;
+        }
+        pos = lt + 1;
+    }
+    return svg.length;
+}
+
+function matchSeamScriptPrefix(out: string[], svg: string, pos: number): number {
+    const maxPrefix = Math.min(SCRIPT_OPEN.length - 1, out.length);
+    for (let prefixLen = maxPrefix; prefixLen >= 1; prefixLen--) {
+        const suffixLen = SCRIPT_OPEN.length - prefixLen;
+        if (pos + suffixLen > svg.length || !isScriptTagBoundary(svg, pos + suffixLen)) {
+            continue;
+        }
+        let matched = true;
+        const outStart = out.length - prefixLen;
+        for (let k = 0; k < prefixLen; k++) {
+            if (asciiLowerCode(out[outStart + k].charCodeAt(0)) !== SCRIPT_OPEN.charCodeAt(k)) {
+                matched = false;
                 break;
             }
-            searchFrom = closeStart + 8;
         }
+        if (!matched) {
+            continue;
+        }
+        for (let k = 0; k < suffixLen; k++) {
+            const targetIdx = prefixLen + k;
+            if (asciiLowerCode(svg.charCodeAt(pos + k)) !== SCRIPT_OPEN.charCodeAt(targetIdx)) {
+                matched = false;
+                break;
+            }
+        }
+        if (matched) {
+            return prefixLen;
+        }
+    }
+    return 0;
+}
 
-        if (closeEnd === -1) {
+/**
+ * Removes paired, self-closing, unclosed, and arbitrarily nested `<script>` elements in a single
+ * O(n) pass using ASCII case folding so Unicode characters never shift offsets.
+ */
+function stripSvgScriptElements(svg: string): string {
+    const out: string[] = [];
+    let i = 0;
+
+    while (i < svg.length) {
+        if (
+            svg.charCodeAt(i) === 60
+            && matchesAsciiAt(svg, i, SCRIPT_OPEN)
+            && isScriptTagBoundary(svg, i + SCRIPT_OPEN.length)
+        ) {
+            i = skipScriptElement(svg, i + SCRIPT_OPEN.length);
+            while (i < svg.length) {
+                const prefixLen = matchSeamScriptPrefix(out, svg, i);
+                if (prefixLen === 0) {
+                    break;
+                }
+                const suffixLen = SCRIPT_OPEN.length - prefixLen;
+                out.length -= prefixLen;
+                i = skipScriptElement(svg, i + suffixLen);
+            }
+            continue;
+        }
+        out.push(svg[i]);
+        i++;
+    }
+
+    return out.join("");
+}
+
+/**
+ * Sanitizes attributes strictly inside opening tags in one O(n) pass, leaving text nodes,
+ * comments, CDATA sections, and closing tags untouched.
+ */
+function sanitizeSvgOpeningTags(svg: string): string {
+    let out = "";
+    let i = 0;
+
+    while (i < svg.length) {
+        const lt = svg.indexOf("<", i);
+        if (lt === -1) {
+            out += svg.slice(i);
             break;
         }
-        cursor = closeEnd + 1;
+        out += svg.slice(i, lt);
+
+        if (lt + 1 >= svg.length) {
+            out += "<";
+            break;
+        }
+
+        if (svg.startsWith("<!--", lt)) {
+            const end = svg.indexOf("-->", lt + 4);
+            const next = end === -1 ? svg.length : end + 3;
+            out += svg.slice(lt, next);
+            i = next;
+            continue;
+        }
+        if (svg.startsWith("<![CDATA[", lt)) {
+            const end = svg.indexOf("]]>", lt + 9);
+            const next = end === -1 ? svg.length : end + 3;
+            out += svg.slice(lt, next);
+            i = next;
+            continue;
+        }
+
+        const nextCode = svg.charCodeAt(lt + 1);
+        if (nextCode === 33 || nextCode === 63 || nextCode === 47) {
+            const gt = svg.indexOf(">", lt + 2);
+            const next = gt === -1 ? svg.length : gt + 1;
+            out += svg.slice(lt, next);
+            i = next;
+            continue;
+        }
+
+        if (!isAsciiLetterCode(nextCode)) {
+            out += "<";
+            i = lt + 1;
+            continue;
+        }
+
+        let p = lt + 1;
+        while (p < svg.length && isTagNameCharCode(svg.charCodeAt(p))) {
+            p++;
+        }
+        out += svg.slice(lt, p);
+
+        while (p < svg.length) {
+            const ch = svg.charCodeAt(p);
+            if (ch === 62) {
+                out += ">";
+                p++;
+                break;
+            }
+            if (ch === 47 && p + 1 < svg.length && svg.charCodeAt(p + 1) === 62) {
+                out += "/>";
+                p += 2;
+                break;
+            }
+
+            const sepStart = p;
+            while (p < svg.length) {
+                const sc = svg.charCodeAt(p);
+                if (isAsciiWhitespaceCode(sc)) {
+                    p++;
+                } else if (sc === 47 && !(p + 1 < svg.length && svg.charCodeAt(p + 1) === 62)) {
+                    p++;
+                } else {
+                    break;
+                }
+            }
+            const sep = svg.slice(sepStart, p);
+
+            if (p >= svg.length) {
+                out += sep;
+                break;
+            }
+            const afterSep = svg.charCodeAt(p);
+            if (afterSep === 62) {
+                out += `${sep}>`;
+                p++;
+                break;
+            }
+            if (afterSep === 47 && p + 1 < svg.length && svg.charCodeAt(p + 1) === 62) {
+                out += `${sep}/>`;
+                p += 2;
+                break;
+            }
+
+            const nameStart = p;
+            while (p < svg.length) {
+                const nc = svg.charCodeAt(p);
+                if (
+                    isAsciiWhitespaceCode(nc)
+                    || nc === 61
+                    || nc === 62
+                    || nc === 47
+                    || nc === 34
+                    || nc === 39
+                    || nc === 96
+                ) {
+                    break;
+                }
+                p++;
+            }
+            if (p === nameStart) {
+                out += `${sep}${svg[p]}`;
+                p++;
+                continue;
+            }
+
+            const attrName = svg.slice(nameStart, p);
+            const afterName = p;
+            while (p < svg.length && isAsciiWhitespaceCode(svg.charCodeAt(p))) {
+                p++;
+            }
+
+            if (p >= svg.length || svg.charCodeAt(p) !== 61) {
+                out += svg.slice(sepStart, afterName);
+                p = afterName;
+                continue;
+            }
+
+            p++;
+            while (p < svg.length && isAsciiWhitespaceCode(svg.charCodeAt(p))) {
+                p++;
+            }
+
+            let rawValue = "";
+            if (p < svg.length) {
+                const vc = svg.charCodeAt(p);
+                if (vc === 34 || vc === 39 || vc === 96) {
+                    const quote = svg[p];
+                    const closeQuote = svg.indexOf(quote, p + 1);
+                    if (closeQuote === -1) {
+                        rawValue = svg.slice(p + 1);
+                        p = svg.length;
+                    } else {
+                        rawValue = svg.slice(p + 1, closeQuote);
+                        p = closeQuote + 1;
+                    }
+                } else {
+                    const valStart = p;
+                    while (p < svg.length) {
+                        const uc = svg.charCodeAt(p);
+                        if (
+                            isAsciiWhitespaceCode(uc)
+                            || uc === 62
+                            || (uc === 47 && p + 1 < svg.length && svg.charCodeAt(p + 1) === 62)
+                        ) {
+                            break;
+                        }
+                        p++;
+                    }
+                    rawValue = svg.slice(valStart, p);
+                }
+            }
+
+            const attrLower = asciiLower(attrName);
+            if (isEventHandlerAttr(attrLower)) {
+                if (sep.length > 0 && p < svg.length) {
+                    const nextAfterDrop = svg.charCodeAt(p);
+                    if (
+                        !isAsciiWhitespaceCode(nextAfterDrop)
+                        && nextAfterDrop !== 47
+                        && nextAfterDrop !== 62
+                    ) {
+                        out += " ";
+                    }
+                }
+                continue;
+            }
+
+            if ((attrLower === "href" || attrLower === "xlink:href") && isUnsafeSvgHref(rawValue)) {
+                const safeSep = sep.includes("/") ? " " : sep;
+                out += `${safeSep}${attrLower}="#"`;
+                continue;
+            }
+
+            out += svg.slice(sepStart, p);
+        }
+
+        i = p;
     }
 
     return out;
 }
 
-/** Neutralizes `javascript:`, `vbscript:`, and non-raster `data:` URLs in `href`/`xlink:href`. */
-function sanitizeSvgHrefAttributes(svg: string): string {
-    return svg.replace(
-        /((?:xlink:)?href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'`/>]+))/gi,
-        (
-            match,
-            attrName: string,
-            dq: string | undefined,
-            sq: string | undefined,
-            uq: string | undefined,
-            offset: number,
-            source: string
-        ) => {
-            if (offset > 0 && !/[\s/"']/.test(source[offset - 1])) {
-                return match;
-            }
-            const rawValue = dq ?? sq ?? uq ?? "";
-            if (!isUnsafeSvgHref(rawValue)) {
-                return match;
-            }
-            return `${attrName.toLowerCase()}="#"`;
+function isEventHandlerAttr(lowerAttrName: string): boolean {
+    if (lowerAttrName.length <= 2 || !lowerAttrName.startsWith("on")) {
+        return false;
+    }
+    for (let i = 2; i < lowerAttrName.length; i++) {
+        const code = lowerAttrName.charCodeAt(i);
+        const isWord = (code >= 97 && code <= 122)
+            || (code >= 48 && code <= 57)
+            || code === 95;
+        if (!isWord) {
+            return false;
         }
-    );
+    }
+    return true;
 }
 
 function isUnsafeSvgHref(rawValue: string): boolean {
@@ -348,40 +639,6 @@ function isUnsafeSvgHref(rawValue: string): boolean {
         return true;
     }
     return false;
-}
-
-/** Strips inline `on*` event handler attributes regardless of separator or quoting style. */
-function stripSvgEventHandlers(svg: string): string {
-    const pattern = /on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|`[^`]*`|[^\s"'`/>]+)/gi;
-    let out = "";
-    let cursor = 0;
-
-    for (const match of svg.matchAll(pattern)) {
-        const matchIndex = match.index;
-        if (matchIndex < cursor) {
-            continue;
-        }
-
-        const prevChar = matchIndex > 0 ? svg[matchIndex - 1] : "";
-        if (!prevChar || !/[\s/"']/.test(prevChar)) {
-            continue;
-        }
-
-        let cutStart = matchIndex;
-        if (/\s/.test(prevChar)) {
-            while (cutStart > cursor && /\s/.test(svg[cutStart - 1])) {
-                cutStart--;
-            }
-        } else if (prevChar === "/") {
-            cutStart--;
-        }
-
-        out += svg.slice(cursor, cutStart);
-        cursor = matchIndex + match[0].length;
-    }
-
-    out += svg.slice(cursor);
-    return out;
 }
 
 export function getContentDisposition(filename: string) {
