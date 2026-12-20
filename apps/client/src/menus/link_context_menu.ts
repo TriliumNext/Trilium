@@ -13,9 +13,11 @@ import appContext, { type CommandNames } from "../components/app_context.js";
 import type FAttachment from "../entities/fattachment.js";
 import type FNote from "../entities/fnote.js";
 import type { AttachmentAction } from "../services/attachment_actions.js";
+import { copyReferenceWithToast } from "../services/clipboard_ext.js";
 import froca from "../services/froca.js";
 import { t } from "../services/i18n.js";
 import type { ViewScope } from "../services/link.js";
+import { calculateHash } from "../services/navigation_state.js";
 import open, { openUrlExternally } from "../services/open.js";
 import utils, { escapeHtml, isMobile, isShare } from "../services/utils.js";
 import { DISPLAY_MODE_OPTIONS } from "../widgets/type_widgets/helpers/split_editor_mode.js";
@@ -118,7 +120,10 @@ async function openContextMenu(
     contextMenu.show({
         x: e.pageX,
         y: e.pageY,
-        items: [ ...getItems(e), ...getReminderItems(noteId, viewScope), ...ownItems ],
+        items: [
+            ...getItems(e), ...getReminderItems(noteId, viewScope), ...getCopyItems(notePath, viewScope),
+            ...ownItems
+        ],
         selectMenuItemHandler: ({ command }) => handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId),
         ...(editor ? keepEditorFocused(editor) : {})
     });
@@ -364,6 +369,23 @@ function getReminderItems(noteId: string, viewScope: ViewScope): MenuItem<Comman
         uiIcon: "bx bx-alarm",
         handler: () => appContext.triggerCommand("showReminderDialog", { noteId })
     } ];
+}
+
+/**
+ * The item that copies the link, as a link that other applications can open and that keeps the
+ * place it points to (such as blocks or a heading). A shared page has none.
+ */
+function getCopyItems(notePath: string, viewScope: ViewScope): MenuItem<CommandNames>[] {
+    if (isShare) {
+        return [];
+    }
+    const href = calculateHash({ notePath, viewScope });
+    const copyItem: ActionItem = {
+        title: t("link_context_menu.copy_link"),
+        uiIcon: "bx bx-link",
+        handler: () => void copyReferenceWithToast(href, { isPortable: true })
+    };
+    return [ { kind: "separator" }, copyItem ];
 }
 
 /** Opens the note in a popup over the current one. */
