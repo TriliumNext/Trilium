@@ -20,7 +20,7 @@ buildSync({
 const LD_LIBRARY_PATH = isNixOS() ? getNixLdLibraryPath() : undefined;
 
 const args = process.argv.slice(2);
-execSync(`${getElectronPath()} ${args.join(" ")} --no-sandbox`, {
+execSync(`${getElectronPath()} ${args.map((arg) => JSON.stringify(arg)).join(" ")} --no-sandbox`, {
     stdio: "inherit",
     env: {
         ...process.env,
