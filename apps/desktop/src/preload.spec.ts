@@ -260,7 +260,7 @@ describe("preload script", () => {
         it("onOpenAppLink forwards open-app-link, then reports that the window listens", () => {
             const callback = vi.fn();
             win().onOpenAppLink(callback);
-            const listeners = ipcRendererListeners.get("open-app-link")!;
+            const listeners = ipcRendererListeners.get("open-app-link") ?? [];
             expect(listeners).toHaveLength(1);
             expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
             const target = { kind: "note", notePath: "root/abc123", viewScope: { block: "s1" } };
