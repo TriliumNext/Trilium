@@ -96,8 +96,9 @@ function readIconDirectory(bytes: Uint8Array): IconDirectoryEntry[] | null {
     }
 
     const count = view.getUint16(4, true);
+    const directoryEnd = DIRECTORY_HEADER_SIZE + count * DIRECTORY_ENTRY_SIZE;
 
-    if (count < 1 || bytes.byteLength < DIRECTORY_HEADER_SIZE + count * DIRECTORY_ENTRY_SIZE) {
+    if (count < 1 || bytes.byteLength < directoryEnd) {
         return null;
     }
 
@@ -111,7 +112,7 @@ function readIconDirectory(bytes: Uint8Array): IconDirectoryEntry[] | null {
         // A picture holding nothing, starting inside the directory, or running past the end of the
         // file. One malformed entry condemns the file: the sizes are what the choice is made from,
         // so a directory that cannot be read in full cannot be chosen from either.
-        if (length < 1 || offset < DIRECTORY_HEADER_SIZE || offset + length > bytes.byteLength) {
+        if (length < 1 || offset < directoryEnd || offset + length > bytes.byteLength) {
             return null;
         }
 

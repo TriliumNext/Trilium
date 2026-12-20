@@ -179,6 +179,17 @@ describe("trimIcoToSmallestEntry", () => {
         new DataView(startsInsideTheDirectory.buffer).setUint32(6 + 12, 2, true);
         expect(trimIcoToSmallestEntry(startsInsideTheDirectory)).toBeNull();
 
+        // An offset past the 6-byte header still overlaps the directory entries table
+        // (bytes 6..37 for a two-entry icon) and must also be rejected.
+        for (const badOffset of [ 6, 22, 37 ]) {
+            const overlapsEntries = buildIco([
+                { edge: 16, payload: payload(1) },
+                { edge: 32, payload: payload(2) }
+            ]);
+            new DataView(overlapsEntries.buffer).setUint32(6 + 12, badOffset, true);
+            expect(trimIcoToSmallestEntry(overlapsEntries)).toBeNull();
+        }
+
         const holdsNothing = buildIco([
             { edge: 16, payload: payload(1) },
             { edge: 32, payload: payload(2) }
@@ -203,5 +214,12 @@ describe("pngInsideIco", () => {
         expect(pngInsideIco(buildIco([ { edge: 32, payload: payload(7) } ]))).toBeNull();
         expect(pngInsideIco(buildIco([ { edge: 16, payload: png }, { edge: 32, payload: png } ]))).toBeNull();
         expect(pngInsideIco(png)).toBeNull();
+
+        // A single-entry icon whose offset points inside its own directory entry (bytes 6..21).
+        const overlapsDirectoryEntry = buildIco([ { edge: 32, payload: png } ]);
+        overlapsDirectoryEntry.set(PNG_SIGNATURE, 6);
+        new DataView(overlapsDirectoryEntry.buffer).setUint32(6 + 8, PNG_SIGNATURE.byteLength, true);
+        new DataView(overlapsDirectoryEntry.buffer).setUint32(6 + 12, 6, true);
+        expect(pngInsideIco(overlapsDirectoryEntry)).toBeNull();
     });
 });
