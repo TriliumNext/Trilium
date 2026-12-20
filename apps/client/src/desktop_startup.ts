@@ -7,7 +7,7 @@ import froca from "./services/froca.js";
 import { t } from "./services/i18n.js";
 import noteTooltipService from "./services/note_tooltip.js";
 import { onEffectiveThemeStyleChange, setBackgroundEffectsSuspended } from "./services/theme.js";
-import { showError } from "./services/toast.js";
+import toast, { showError } from "./services/toast.js";
 import utils from "./services/utils.js";
 import { noteTreeFirstRender } from "./widgets/containers/LeftPane.js";
 
@@ -89,14 +89,61 @@ async function initOnElectron() {
     electronContextMenu.setupPlainTextPaste();
 }
 
-/** Opens what an app link asks for: a note, or a search in a new tab. */
+/** Opens what an app link asks for: a note, a search in a new tab, or a day note of the journal. */
 async function openAppLink(target: AppLinkTarget) {
     if (target.kind === "search") {
         await appContext.triggerCommand("searchNotes", { searchString: target.query });
         return;
     }
+    if (target.kind === "day") {
+        await openDayNote(target.date);
+        return;
+    }
 
     await openNotePath(target.notePath, target.viewScope);
+}
+
+/**
+ * Opens the day note of an app link (`trilium://calendar/days/…`). Today's note is created when
+ * missing, as the _Today_ launcher does. The note of another date is opened only if it exists: a
+ * link, which any page can fire, must not create notes, so a missing one is offered with a button.
+ */
+async function openDayNote(date: string) {
+    const [ { default: dateNoteService }, { default: searchService } ] = await Promise.all([
+        import("./services/date_notes.js"),
+        import("./services/search.js")
+    ]);
+
+    if (date === "today") {
+        const todayNote = await dateNoteService.getTodayNote();
+        if (todayNote) {
+            await appContext.tabManager.activateOrOpenNote(todayNote.noteId);
+        }
+        return;
+    }
+
+    const [ existingNote ] = await searchService.searchForNotes(`#dateNote="${date}"`);
+    if (existingNote) {
+        await appContext.tabManager.activateOrOpenNote(existingNote.noteId);
+        return;
+    }
+
+    toast.showPersistent({
+        id: "app-link-day-note",
+        icon: "bx bx-calendar",
+        message: t("app_links.day_note_missing", { date }),
+        timeout: 10000,
+        buttons: [ {
+            text: t("app_links.create_day_note"),
+            onClick: async ({ dismissToast }) => {
+                dismissToast();
+                const dayNote = await dateNoteService.getDayNote(date);
+                if (dayNote) {
+                    await appContext.tabManager.activateOrOpenNote(dayNote.noteId);
+                }
+            }
+        } ]
+    });
 }
 
 /**

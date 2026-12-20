@@ -132,6 +132,20 @@ describe("app links", () => {
         }
     });
 
+    it("reads a day of the journal: today, or a date that exists", () => {
+        expect(getAppLinkTarget("trilium://calendar/days/today")).toEqual({ kind: "day", date: "today" });
+        expect(getAppLinkTarget("TRILIUM://Calendar/days/TODAY/")).toEqual({ kind: "day", date: "today" });
+        expect(getAppLinkTarget("trilium://calendar/days/2024-02-29")).toEqual({ kind: "day", date: "2024-02-29" });
+
+        for (const link of [
+            "trilium://calendar/days/2026-02-30", "trilium://calendar/days/2026-13-01", "trilium://calendar/days/26-1-1",
+            "trilium://calendar/days/", "trilium://calendar/days/today/extra", "trilium://calendar/months/2026-12",
+            "trilium://calendar/today", "trilium-dev://calendar/days/today"
+        ]) {
+            expect(getAppLinkTarget(link), link).toBeNull();
+        }
+    });
+
     it("builds a link that reads back as the same note path", () => {
         expect(buildNoteAppLink("root/abcd/efgh")).toBe("trilium://notes/root/abcd/efgh");
         expect(buildNoteAppLink("abcd", DEV_APP_LINK_SCHEME)).toBe("trilium-dev://notes/abcd");

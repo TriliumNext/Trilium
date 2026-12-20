@@ -267,10 +267,12 @@ describe("app links", () => {
         emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?block=s1:e1&other=x" ]);
         emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?page=3&heading=h1" ]);
         emit("second-instance", {}, [ APP, "trilium://search?q=meeting%20notes" ]);
+        emit("second-instance", {}, [ APP, "trilium://calendar/days/today" ]);
         expect(sentTo(mainWindow)).toEqual([
             [ "open-app-link", noteTarget("root/abcd", { block: "s1:e1" }) ],
             [ "open-app-link", noteTarget("root/abcd", { page: "3", heading: "h1" }) ],
-            [ "open-app-link", { kind: "search", query: "meeting notes" } ]
+            [ "open-app-link", { kind: "search", query: "meeting notes" } ],
+            [ "open-app-link", { kind: "day", date: "today" } ]
         ]);
     });
 

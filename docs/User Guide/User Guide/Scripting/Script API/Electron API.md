@@ -728,10 +728,10 @@ The system notifications of the desktop application. The main process shows them
 
 ### <a id="type-AppLinkTarget"></a>`AppLinkTarget`
 
-What an app link opens: a note (`trilium://notes/…`) or a search (`trilium://search?q=…`).
+What an app link opens: a note (`trilium://notes/…`), a search (`trilium://search?q=…`) or a day note of the journal (`trilium://calendar/days/…`).
 
 ```typescript
-type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget
+type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget | DayAppLinkTarget
 ```
 
 ### <a id="type-ContextMenuParams"></a>`ContextMenuParams`
@@ -931,6 +931,15 @@ What an app link to a search opens: the search, run with `query`, which can be e
 | --- | --- |
 | `kind` | `"search"` |
 | `query` | `string` |
+
+### <a id="type-DayAppLinkTarget"></a>`DayAppLinkTarget`
+
+What an app link to a day note opens: `today`, which is created when missing, or a date (`YYYY-MM-DD`), whose note is opened only if it exists.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"day"` |
+| `date` | `string` |
 
 ### <a id="type-NativeImportPickedFile"></a>`NativeImportPickedFile`
 

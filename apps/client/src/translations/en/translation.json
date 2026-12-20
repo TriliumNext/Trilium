@@ -24,7 +24,9 @@
     "donate_tooltip": "Donate to support this project"
   },
   "app_links": {
-    "note_not_found": "The link points to a note that is not in this database."
+    "note_not_found": "The link points to a note that is not in this database.",
+    "day_note_missing": "The journal has no note for {{date}}.",
+    "create_day_note": "Create"
   },
   "toast": {
     "critical-error": {

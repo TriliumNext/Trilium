@@ -10,8 +10,11 @@ export const APP_LINK_SCHEME = "trilium";
  */
 export const DEV_APP_LINK_SCHEME = "trilium-dev";
 
-/** What an app link opens: a note (`trilium://notes/…`) or a search (`trilium://search?q=…`). */
-export type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget;
+/**
+ * What an app link opens: a note (`trilium://notes/…`), a search (`trilium://search?q=…`) or a day
+ * note of the journal (`trilium://calendar/days/…`).
+ */
+export type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget | DayAppLinkTarget;
 
 /** What an app link to a note opens: the note, and the place in it to show. */
 export interface NoteAppLinkTarget {
@@ -26,6 +29,15 @@ export interface NoteAppLinkTarget {
 export interface SearchAppLinkTarget {
     kind: "search";
     query: string;
+}
+
+/**
+ * What an app link to a day note opens: `today`, which is created when missing, or a date
+ * (`YYYY-MM-DD`), whose note is opened only if it exists.
+ */
+export interface DayAppLinkTarget {
+    kind: "day";
+    date: string;
 }
 
 /** The parameters of a link inside Trilium that an app link can carry. */
@@ -95,6 +107,11 @@ export function getAppLinkTarget(
         return { kind: "search", query };
     }
 
+    const date = getDayFromAppLink(link, schemes);
+    if (date) {
+        return { kind: "day", date };
+    }
+
     const notePath = getNotePathFromAppLink(link, schemes);
     if (!notePath) {
         return null;
@@ -140,6 +157,37 @@ export function getAppLinkTarget(
     }
 
     return { kind: "note", notePath, viewScope };
+}
+
+/**
+ * The day of an app link to a day note: `trilium://calendar/days/today` or
+ * `trilium://calendar/days/<YYYY-MM-DD>`, for a date that exists. Returns `null` for anything else.
+ */
+function getDayFromAppLink(link: string, schemes: readonly string[]) {
+    const match = APP_LINK_PATTERN.exec(link);
+    if (!match) {
+        return null;
+    }
+
+    const [ , scheme, host, path ] = match;
+    const day = /^\/days\/([^/]+)\/?$/.exec(path)?.[1];
+    if (!schemes.includes(scheme.toLowerCase()) || host.toLowerCase() !== "calendar" || !day) {
+        return null;
+    }
+
+    if (day.toLowerCase() === "today") {
+        return "today";
+    }
+    return isCalendarDate(day) ? day : null;
+}
+
+/** Whether `value` is a date of the calendar in the form `YYYY-MM-DD`, such as `2026-02-28`. */
+function isCalendarDate(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+        return false;
+    }
+    const date = new Date(`${value}T00:00:00Z`);
+    return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 /**
