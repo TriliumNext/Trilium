@@ -167,6 +167,22 @@ describe("MistralProvider chat", () => {
         const opts = streamTextMock.mock.calls[0][0] as any;
         expect(opts.providerOptions?.mistral?.reasoningEffort).toBe("high");
     });
+
+    it("supports low, high and max effort on Mistral 5 Nano and Flash", () => {
+        const provider = new MistralProvider("sk-test");
+        for (const model of [
+            "mistral-5-nano", "mistral-5-0-nano", "mistral-5-flash", "mistral-5-0-flash"
+        ]) {
+            streamTextMock.mockClear();
+            provider.chat([ { role: "user", content: "hi" } ], { model, reasoningEffort: "max" });
+            provider.chat([ { role: "user", content: "hi" } ], { model, reasoningEffort: "none" });
+            provider.chat([ { role: "user", content: "hi" } ], { model });
+
+            const efforts = streamTextMock.mock.calls.map(call =>
+                (call[0] as any).providerOptions?.mistral?.reasoningEffort);
+            expect(efforts, model).toEqual([ "max", "low", "high" ]);
+        }
+    });
 });
 
 describe("MistralProvider attachments", () => {
@@ -228,6 +244,28 @@ describe("MistralProvider model listing", () => {
         expect(models[2].reasoningEfforts).toBeUndefined();
     });
 
+    it("lists Mistral 5 Nano and Flash with their official metadata", async () => {
+        fetchMock.mockResolvedValue(okJson({ data: [] }));
+        const provider = new MistralProvider("sk-test");
+        const models = await provider.listModels();
+
+        for (const [ id, name, input, output ] of [
+            [ "mistral-5-nano", "Mistral 5 Nano", 0.105, 0.3 ],
+            [ "mistral-5-0-nano", "Mistral 5.0 Nano", 0.105, 0.3 ],
+            [ "mistral-5-flash", "Mistral 5 Flash", 0.21, 0.6 ],
+            [ "mistral-5-0-flash", "Mistral 5.0 Flash", 0.21, 0.6 ]
+        ] as const) {
+            expect(models.find(m => m.id === id), id).toMatchObject({
+                name,
+                pricing: { input, output },
+                contextWindow: 1048576,
+                reasoningEfforts: [ "low", "high", "max" ],
+                defaultReasoningEffort: "high",
+                attachmentKinds: [ "image" ]
+            });
+        }
+    });
+
     it("lists models from a custom endpoint", async () => {
         fetchMock.mockResolvedValue(okJson({ data: [{ id: "mistral-large-4" }] }));
         const provider = new MistralProvider("sk-test", "http://localhost:8080/v1");
@@ -282,8 +320,12 @@ describe("MistralProvider recommendedModelIds", () => {
     const recommend = (ids: string[]) =>
         new MistralProvider("sk-test").recommendedModelIds(ids.map(id => ({ id, name: id })));
 
-    it("recommends Mistral Large 4, Medium 3.5, and Small 4", () => {
+    it("recommends Mistral 5, Large 4, Medium 3.5, and Small 4", () => {
         const ids = recommend([
+            "mistral-5-nano",
+            "mistral-5-0-nano",
+            "mistral-5-flash",
+            "mistral-5-0-flash",
             "mistral-large-4",
             "mistral-large-4-0",
             "mistral-medium-3-5",
@@ -294,6 +336,10 @@ describe("MistralProvider recommendedModelIds", () => {
             "mistral-tiny"
         ]);
         expect(ids).toEqual(new Set([
+            "mistral-5-nano",
+            "mistral-5-0-nano",
+            "mistral-5-flash",
+            "mistral-5-0-flash",
             "mistral-large-4",
             "mistral-large-4-0",
             "mistral-medium-3-5",

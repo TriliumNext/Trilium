@@ -30,7 +30,7 @@ For OpenRouter, the models are billed to your OpenRouter credits, and their pric
 
 For Gemini, a chat that doesn't specify a model uses `gemini-3.8-flash`, and the automatically generated chat titles use `gemini-3.5-flash-lite`. A model you select explicitly is used as is and isn't affected by these defaults.
 
-For Mistral, models that support reasoning have a reasoning effort dropdown in the chat. Mistral Large 4 supports _Low_, _Medium_ and _High_ (default: _High_); Mistral Small and Medium support _None_ and _High_; GLM models support _Low_, _High_ and _Max_. A chat that doesn't specify a model uses `mistral-large-4`, and chat titles use `mistral-small-4`.
+For Mistral, models that support reasoning have a reasoning effort dropdown in the chat. Mistral 5 Nano and Flash support _Low_, _High_ and _Max_ (default: _High_); Mistral Large 4 supports _Low_, _Medium_ and _High_ (default: _High_); Mistral Small and Medium support _None_ and _High_; GLM models support _Low_, _High_ and _Max_. Mistral 5 Nano and Flash also read images and have a 1M-token context window. A chat that doesn't specify a model uses `mistral-large-4`, and chat titles use `mistral-small-4`.
 
 > [!NOTE]
 > We don't plan to support all cloud providers, even if the library we are using would theoretically support them. Before opening a PR adding support for a different cloud provider, make sure to discuss it over [GitHub Discussions](https://github.com/orgs/TriliumNext/discussions).

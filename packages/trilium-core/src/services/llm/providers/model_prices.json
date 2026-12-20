@@ -719,6 +719,26 @@
     }
   },
   "mistral": {
+    "mistral-5-0-flash": {
+      "input": 0.21,
+      "output": 0.6,
+      "ctx": 1048576
+    },
+    "mistral-5-0-nano": {
+      "input": 0.105,
+      "output": 0.3,
+      "ctx": 1048576
+    },
+    "mistral-5-flash": {
+      "input": 0.21,
+      "output": 0.6,
+      "ctx": 1048576
+    },
+    "mistral-5-nano": {
+      "input": 0.105,
+      "output": 0.3,
+      "ctx": 1048576
+    },
     "mistral-large-4": {
       "input": 5,
       "output": 25,

@@ -10,48 +10,27 @@ import { llmFetch } from "./fetch.js";
 const OFFICIAL_BASE_URL = "https://api.mistral.ai/v1";
 
 /**
- * Model-id prefixes of Mistral's image-reading chat models: the Pixtral line and the
- * Large/Medium/Small chat lines. GLM models served on the API are text-only.
+ * Model-id prefixes of Mistral's image-reading chat models.
+ * GLM models served on the API are text-only.
  */
-const MISTRAL_VISION_MODELS = [ "pixtral-", "mistral-large", "mistral-medium", "mistral-small" ];
-
-/**
- * Mistral models that support reasoning with `reasoning_effort` parameter.
- * These models return thinking chunks when reasoning is enabled.
- */
-const MISTRAL_REASONING_MODELS = [
-    "mistral-small-2603",
-    "mistral-small-4",
-    "mistral-medium-3-5",
-    "mistral-medium-3-5-26-04",
-    "mistral-large-4",
-    "mistral-large-4-0",
-    "zai-glm-5-3",
-    "zai-glm-5-3-flash"
+const MISTRAL_VISION_MODELS = [
+    "pixtral-", "mistral-large", "mistral-medium", "mistral-small", "mistral-5-"
 ];
 
-/**
- * The reasoning efforts supported by Mistral models, weakest first.
- * Mistral Small and Medium support: none, high
- * Mistral Large 4 supports: low, medium, high
- * GLM 5.3 supports: low, high, max (no none)
- */
-const MISTRAL_REASONING_EFFORTS = [ "none", "low", "medium", "high", "max" ] as const satisfies LlmReasoningEffort[];
-type MistralReasoningEffort = (typeof MISTRAL_REASONING_EFFORTS)[number];
-
-/**
- * Default reasoning effort for Mistral models that support it.
- * Mistral Large 4 defaults to "high" per Mistral's documentation.
- */
-const DEFAULT_REASONING_EFFORT: MistralReasoningEffort = "high";
+/** All reasoning-capable Mistral models currently default to high effort. */
+const DEFAULT_REASONING_EFFORT: LlmReasoningEffort = "high";
 
 /**
  * Models that support reasoning and their specific supported efforts.
  * Mistral Small 4 and Medium 3.5: none, high
  * Mistral Large 4: low, medium, high
- * GLM 5.3 and 5.3 Flash: low, high, max
+ * Mistral 5 and GLM 5.3: low, high, max
  */
 const MODEL_REASONING_EFFORTS: Record<string, LlmReasoningEffort[]> = {
+    "mistral-5-nano": [ "low", "high", "max" ],
+    "mistral-5-0-nano": [ "low", "high", "max" ],
+    "mistral-5-flash": [ "low", "high", "max" ],
+    "mistral-5-0-flash": [ "low", "high", "max" ],
     "mistral-small-2603": ["none", "high"],
     "mistral-small-4": ["none", "high"],
     "mistral-medium-3-5": ["none", "high"],
@@ -123,7 +102,7 @@ export class MistralProvider extends BaseProvider {
                 return {
                     ...model,
                     reasoningEfforts: [...efforts],
-                    defaultReasoningEffort: efforts.includes("high") ? "high" : efforts[0]
+                    defaultReasoningEffort: DEFAULT_REASONING_EFFORT
                 };
             }
             return model;
@@ -143,14 +122,14 @@ export class MistralProvider extends BaseProvider {
             return undefined;
         }
 
-        // For models that don't support "none" (Large 4, GLM), convert to "low"
+        // For models that don't support "none" (Large 4, Mistral 5, GLM), convert to "low"
         if (config.reasoningEffort === "none" && !efforts.includes("none")) {
             return { mistral: { reasoningEffort: "low" } };
         }
         
         // Find the effort level from config, falling back to model's default
         const effort = efforts.find(level => level === config.reasoningEffort)
-            ?? (efforts.includes("high") ? "high" as LlmReasoningEffort : efforts[0]);
+            ?? DEFAULT_REASONING_EFFORT;
         
         return { mistral: { reasoningEffort: effort } };
     }
@@ -162,12 +141,20 @@ export class MistralProvider extends BaseProvider {
         return kind === "image" && MISTRAL_VISION_MODELS.some(prefix => modelId.startsWith(prefix));
     }
 
-    /**
-     * Recommend the newest Mistral models that support reasoning.
-     */
+    /** Recommend the newest Mistral models that support reasoning. */
     override recommendedModelIds(models: ModelInfo[]): Set<string> {
-        // Prefer Mistral Large 4, then Medium 3.5, then Small 4
-        const preferred = ["mistral-large-4", "mistral-large-4-0", "mistral-medium-3-5", "mistral-medium-3-5-26-04", "mistral-small-4", "mistral-small-2603"];
+        const preferred = [
+            "mistral-5-nano",
+            "mistral-5-0-nano",
+            "mistral-5-flash",
+            "mistral-5-0-flash",
+            "mistral-large-4",
+            "mistral-large-4-0",
+            "mistral-medium-3-5",
+            "mistral-medium-3-5-26-04",
+            "mistral-small-4",
+            "mistral-small-2603"
+        ];
         const preferredSet = new Set(preferred);
         return new Set(models.filter(m => preferredSet.has(m.id) && !m.isLegacy).map(m => m.id));
     }
@@ -188,6 +175,14 @@ export function mistralModelName(id: string): string {
         return `GLM ${version.split("-").join(" ").toUpperCase()}`;
     }
     
+    // Mistral 5 puts the version before the tier: mistral-5-0-nano.
+    const versionFirst = /^mistral-(\d+(?:-\d+)*)-([a-z]+)$/.exec(id);
+    if (versionFirst) {
+        const [ , version, tier ] = versionFirst;
+        const tierName = tier.charAt(0).toUpperCase() + tier.slice(1);
+        return `Mistral ${version.replace(/-/g, ".")} ${tierName}`;
+    }
+
     // Handle standard Mistral models
     const match = /^mistral-(\w+?)(?:-(\d+(?:[.-]\d+)*))?$/.exec(id);
     if (match) {
