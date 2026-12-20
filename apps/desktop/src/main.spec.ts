@@ -82,7 +82,6 @@ const h = vi.hoisted(() => ({
     registerGlobalShortcuts: vi.fn((..._a: unknown[]) => Promise.resolve()),
     setupAutoLaunch: vi.fn(),
     setupAppLinks: vi.fn(),
-    startAppLinks: vi.fn(),
     applyLaunchOnStartup: vi.fn(),
     wasLaunchedHidden: vi.fn(() => false),
     disableTray: false,
@@ -262,8 +261,7 @@ vi.mock("./services/auto_launch", () => ({
     wasLaunchedHidden: () => h.wasLaunchedHidden()
 }));
 vi.mock("./services/app_links", () => ({
-    setupAppLinks: (...a: unknown[]) => h.setupAppLinks(...a),
-    startAppLinks: (...a: unknown[]) => h.startAppLinks(...a)
+    setupAppLinks: (...a: unknown[]) => h.setupAppLinks(...a)
 }));
 vi.mock("./services/shell", () => ({ setupShellHandlers: vi.fn() }));
 vi.mock("./services/onenote", () => ({ setupOneNoteHandlers: vi.fn() }));
@@ -326,7 +324,6 @@ function resetState() {
     h.showAndFocusWindow.mockClear();
     h.registerGlobalShortcuts.mockClear();
     h.setupAppLinks.mockClear();
-    h.startAppLinks.mockClear();
     h.wasLaunchedHidden.mockReset();
     h.wasLaunchedHidden.mockReturnValue(false);
     h.disableTray = false;
@@ -735,9 +732,7 @@ describe("app event handlers", () => {
             // The autostart entry is reconciled with the stored option on a DB-ready boot.
             expect(h.setupAutoLaunch).toHaveBeenCalled();
             expect(h.applyLaunchOnStartup).toHaveBeenCalled();
-            // App links are collected from the start and handled once the main window exists.
             expect(h.setupAppLinks).toHaveBeenCalledTimes(1);
-            expect(h.startAppLinks).toHaveBeenCalledTimes(1);
 
             // The "activate" handler is registered on darwin.
             const activate = h.appOn.get("activate");
@@ -814,7 +809,6 @@ describe("app event handlers", () => {
             await ready?.();
             expect(h.banner).toHaveBeenCalled();
             expect(h.createSetupWindow).toHaveBeenCalled();
-            expect(h.startAppLinks).not.toHaveBeenCalled();
             expect(h.createMainWindow).not.toHaveBeenCalled();
         });
 

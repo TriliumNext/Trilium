@@ -3,8 +3,11 @@ import type { ElectronWindowApi } from "@triliumnext/commons";
 import appContext, { type CommandNames } from "./components/app_context.js";
 import { startAppAroundLayout } from "./components/app_startup.js";
 import { setupContextMenu as setupBrowserContextMenu } from "./menus/browser_context_menu.js";
+import froca from "./services/froca.js";
+import { t } from "./services/i18n.js";
 import noteTooltipService from "./services/note_tooltip.js";
 import { onEffectiveThemeStyleChange, setBackgroundEffectsSuspended } from "./services/theme.js";
+import { showError } from "./services/toast.js";
 import utils from "./services/utils.js";
 import { noteTreeFirstRender } from "./widgets/containers/LeftPane.js";
 
@@ -28,6 +31,11 @@ export async function startDesktop(root: HTMLElement) {
 
     const succeeded = await started;
     const electronWindow = window.electronApi?.window;
+    if (succeeded) {
+        // Subscribed once the tabs are restored, because the main process sends the links it holds
+        // as soon as the window listens.
+        electronWindow?.onOpenNotePath((notePath) => void openNotePath(notePath));
+    }
     if (electronWindow) {
         await releaseFirstPaint(electronWindow);
     }
@@ -79,6 +87,20 @@ async function initOnElectron() {
     onEffectiveThemeStyleChange(() => syncNativeWindowWithTheme());
     electronContextMenu.setupContextMenu();
     electronContextMenu.setupPlainTextPaste();
+}
+
+/**
+ * Opens the note of an app link (`trilium://notes/…`): activates the tab that shows it, or opens
+ * it in a new tab. The link comes from outside the app, so the note might not exist.
+ */
+async function openNotePath(notePath: string) {
+    const noteId = notePath.split("/").at(-1);
+    if (!noteId || !(await froca.getNote(noteId, true))) {
+        showError(t("app_links.note_not_found"));
+        return;
+    }
+
+    await appContext.tabManager.activateOrOpenNote(notePath);
 }
 
 /**

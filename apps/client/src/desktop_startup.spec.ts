@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
     setBackgroundEffectsSuspended: vi.fn(),
     onEffectiveThemeStyleChange: vi.fn(),
     isElectron: vi.fn(() => false),
+    showError: vi.fn(),
     noteTreeFirstRender: Promise.resolve()
 }));
 
@@ -24,12 +25,18 @@ vi.mock("./services/theme.js", () => ({
 vi.mock("./widgets/containers/LeftPane.js", () => ({
     get noteTreeFirstRender() { return mocks.noteTreeFirstRender; }
 }));
+vi.mock("./services/toast.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./services/toast.js")>(),
+    showError: mocks.showError
+}));
 vi.mock("./services/utils.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("./services/utils.js")>();
     return { ...original, default: { ...original.default, isElectron: () => mocks.isElectron() } };
 });
 
 import appContext from "./components/app_context.js";
+import type FNote from "./entities/fnote.js";
+import froca from "./services/froca.js";
 import { startDesktop } from "./desktop_startup.js";
 
 describe("startDesktop", () => {
@@ -45,7 +52,7 @@ describe("startDesktop", () => {
     /** An Electron window API with the methods the startup calls, all spied. */
     function stubElectronWindow() {
         const win = {
-            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), isDevToolsDocked: vi.fn(() => false),
+            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), onOpenNotePath: vi.fn(), isDevToolsDocked: vi.fn(() => false),
             onDevToolsDockChanged: vi.fn(), reportStartupMetric: vi.fn(), releaseFirstPaint: vi.fn()
         };
         window.electronApi = { window: win, navigation: { clearNavigationHistory: vi.fn() } } as unknown as typeof window.electronApi;
@@ -120,16 +127,18 @@ describe("startDesktop", () => {
 
         await startDesktop(document.createElement("div"));
         expect(win.reportStartupMetric).not.toHaveBeenCalled();
+        expect(win.onOpenNotePath).not.toHaveBeenCalled();
         expect(win.releaseFirstPaint).toHaveBeenCalledTimes(1);
     });
 
     it("connects the Electron window, and reports the full render after a painted frame", async () => {
         mocks.isElectron.mockReturnValue(true);
         vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 0; });
-        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, dock?: (docked: boolean) => void } = {};
+        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, notePath?: (notePath: string) => void, dock?: (docked: boolean) => void } = {};
         const win = {
             onGlobalShortcut: vi.fn((callback: (action: string) => void) => { handlers.shortcut = callback; }),
             onOpenInSameTab: vi.fn((callback: (noteId: string) => void) => { handlers.sameTab = callback; }),
+            onOpenNotePath: vi.fn((callback: (notePath: string) => void) => { handlers.notePath = callback; }),
             isDevToolsDocked: vi.fn(() => true),
             onDevToolsDockChanged: vi.fn((callback: (docked: boolean) => void) => { handlers.dock = callback; }),
             reportStartupMetric: vi.fn(),
@@ -159,10 +168,23 @@ describe("startDesktop", () => {
         expect(triggerCommand).toHaveBeenCalledWith("jumpToNote");
         triggerCommand.mockRestore();
         const openInSameTab = vi.fn();
+        const activateOrOpenNote = vi.fn();
         const originalTabManager = appContext.tabManager;
-        appContext.tabManager = { openInSameTab } as unknown as typeof appContext.tabManager;
+        appContext.tabManager = { openInSameTab, activateOrOpenNote } as unknown as typeof appContext.tabManager;
         handlers.sameTab?.("abc123");
         expect(openInSameTab).toHaveBeenCalledWith("abc123");
+
+        // An app link opens its note, and reports a note that is not in the database.
+        const getNote = vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => (noteId === "known" ? {} as FNote : null));
+        expect(handlers.notePath).toBeDefined();
+        handlers.notePath?.("root/known");
+        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenCalledWith("root/known"));
+        expect(mocks.showError).not.toHaveBeenCalled();
+        handlers.notePath?.("root/missing");
+        await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledTimes(1));
+        expect(getNote).toHaveBeenLastCalledWith("missing", true);
+        expect(activateOrOpenNote).toHaveBeenCalledTimes(1);
+        getNote.mockRestore();
         appContext.tabManager = originalTabManager;
     });
 

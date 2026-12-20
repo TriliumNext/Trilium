@@ -32,7 +32,7 @@ import CompositeMessagingProvider from "./composite_messaging_provider";
 import IpcMessagingProvider from "./ipc_messaging_provider";
 import DesktopPlatformProvider from "./platform_provider";
 import { registerTriliumAppScheme, setupTriliumAppProtocol } from "./protocol";
-import { setupAppLinks, startAppLinks } from "./services/app_links";
+import { setupAppLinks } from "./services/app_links";
 import { applyLaunchOnStartup, setupAutoLaunch, wasLaunchedHidden } from "./services/auto_launch";
 import { setupBackupLocationHandlers } from "./services/backup_location";
 import { setupCustomDictionary } from "./services/custom_dictionary";
@@ -419,7 +419,6 @@ async function onReady() {
         // available to summon it from.
         const startHidden = wasLaunchedHidden() && !options.getOptionBool("disableTray");
         await windowService.createMainWindow(startHidden);
-        startAppLinks();
 
         // Repair the OS autostart entry so it matches the stored option (it can
         // drift if the user toggled it elsewhere). Options are loaded now that the

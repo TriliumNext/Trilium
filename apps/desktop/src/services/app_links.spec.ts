@@ -2,23 +2,45 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Handler = (...args: unknown[]) => unknown;
 
+interface FakeWindow {
+    isDestroyed: () => boolean;
+    webContents: { send: ReturnType<typeof vi.fn> };
+}
+
 const state = vi.hoisted(() => ({
     appOn: new Map<string, Handler>(),
-    log: { info: vi.fn() }
+    ipcOn: new Map<string, Handler>(),
+    log: { info: vi.fn(), error: vi.fn() },
+    lastFocusedWindow: null as FakeWindow | null,
+    mainWindow: null as FakeWindow | null,
+    showAndFocusWindow: vi.fn()
 }));
 
 vi.mock("electron", () => ({
     default: {
         app: {
             on: (event: string, fn: Handler) => state.appOn.set(event, fn)
+        },
+        ipcMain: {
+            on: (channel: string, fn: Handler) => state.ipcOn.set(channel, fn)
         }
     }
 }));
 
 vi.mock("@triliumnext/core", () => ({
-    getLog: () => state.log
+    getLog: () => state.log,
+    utils: { safeExtractMessageAndStackFromError: (e: unknown) => String(e) }
 }));
 
+vi.mock("./window", () => ({
+    default: {
+        getLastFocusedWindow: () => state.lastFocusedWindow,
+        getMainWindow: () => state.mainWindow,
+        showAndFocusWindow: (...a: unknown[]) => state.showAndFocusWindow(...a)
+    }
+}));
+
+const APP = "/opt/trilium/trilium";
 const NOTE_LINK = "trilium://notes/root/J0ynNYniExjS/DS0GJ5fsmbol";
 
 /** The module holds the pending links, so each test loads a new copy. */
@@ -27,14 +49,25 @@ async function loadAppLinks() {
     return await import("./app_links");
 }
 
+function createWindow(): FakeWindow {
+    return { isDestroyed: () => false, webContents: { send: vi.fn() } };
+}
+
 function emit(event: string, ...args: unknown[]) {
     const handler = state.appOn.get(event);
     expect(handler, `no "${event}" listener`).toBeDefined();
     return handler?.(...args);
 }
 
-function loggedLinks() {
-    return state.log.info.mock.calls.map(([ message ]) => message);
+/** The client of a window reports that it listens for app links. */
+function listen(window: FakeWindow) {
+    const handler = state.ipcOn.get("app-links-ready");
+    expect(handler, "no app-links-ready listener").toBeDefined();
+    return handler?.({ sender: window.webContents });
+}
+
+function sentTo(window: FakeWindow) {
+    return window.webContents.send.mock.calls;
 }
 
 describe("app links", () => {
@@ -42,7 +75,12 @@ describe("app links", () => {
 
     beforeEach(() => {
         state.appOn.clear();
+        state.ipcOn.clear();
         state.log.info.mockClear();
+        state.log.error.mockClear();
+        state.showAndFocusWindow.mockClear();
+        state.lastFocusedWindow = null;
+        state.mainWindow = null;
         delete process.env.TRILIUM_ENV;
     });
 
@@ -58,18 +96,18 @@ describe("app links", () => {
         const { findAppLink, getAppLinkScheme } = await loadAppLinks();
 
         expect(getAppLinkScheme()).toBe("trilium");
-        expect(findAppLink([ "/opt/trilium/trilium", "--no-sandbox", NOTE_LINK ])).toBe(NOTE_LINK);
-        expect(findAppLink([ "/opt/trilium/trilium", "TRILIUM://notes/abc" ])).toBe("TRILIUM://notes/abc");
+        expect(findAppLink([ APP, "--no-sandbox", NOTE_LINK ])).toBe(NOTE_LINK);
+        expect(findAppLink([ APP, "TRILIUM://notes/abcd" ])).toBe("TRILIUM://notes/abcd");
         expect(findAppLink([ NOTE_LINK, "trilium://notes/second" ])).toBe(NOTE_LINK);
 
         for (const args of [
             [],
-            [ "/opt/trilium/trilium", "--new-window" ],
-            [ "https://example.com/trilium://notes/abc" ],
-            [ "trilium-dev://notes/abc" ],
+            [ APP, "--new-window" ],
+            [ "https://example.com/trilium://notes/abcd" ],
+            [ "trilium-dev://notes/abcd" ],
             [ "trilium-app://app/" ],
             [ "C:\\Program Files\\Trilium\\trilium.exe" ],
-            [ "--url=trilium://notes/abc" ]
+            [ "--url=trilium://notes/abcd" ]
         ]) {
             expect(findAppLink(args), JSON.stringify(args)).toBeUndefined();
         }
@@ -77,50 +115,137 @@ describe("app links", () => {
 
     it("uses a scheme of its own in a development build", async () => {
         process.env.TRILIUM_ENV = "dev";
-        const { findAppLink, getAppLinkScheme } = await loadAppLinks();
+        const { findAppLink, getAppLinkScheme, parseAppLink } = await loadAppLinks();
 
         expect(getAppLinkScheme()).toBe("trilium-dev");
-        expect(findAppLink([ "electron", "src/main.ts", "trilium-dev://notes/abc" ])).toBe("trilium-dev://notes/abc");
+        expect(findAppLink([ "electron", "src/main.ts", "trilium-dev://notes/abcd" ])).toBe("trilium-dev://notes/abcd");
         expect(findAppLink([ "electron", "src/main.ts", NOTE_LINK ])).toBeUndefined();
+        expect(parseAppLink("trilium-dev://notes/abcd")).toEqual({ notePath: "abcd" });
+        expect(parseAppLink(NOTE_LINK)).toBeNull();
     });
 
-    it("holds the links until started, then logs them in the order they arrived", async () => {
-        const { setupAppLinks, startAppLinks } = await loadAppLinks();
+    it("reads a note ID or a note path, and nothing else", async () => {
+        const { parseAppLink } = await loadAppLinks();
+
+        for (const [ link, notePath ] of [
+            [ "trilium://notes/DS0GJ5fsmbol", "DS0GJ5fsmbol" ],
+            [ NOTE_LINK, "root/J0ynNYniExjS/DS0GJ5fsmbol" ],
+            [ "trilium://notes/qVJGvo9mlIT5/DS0GJ5fsmbol", "qVJGvo9mlIT5/DS0GJ5fsmbol" ],
+            [ "trilium://notes/_hidden/_help_abc", "_hidden/_help_abc" ],
+            [ "trilium://notes/DS0GJ5fsmbol/", "DS0GJ5fsmbol" ],
+            [ "TRILIUM://Notes/DS0GJ5fsmbol", "DS0GJ5fsmbol" ],
+            [ "trilium://notes/DS0GJ5fsmbol?heading=intro#part", "DS0GJ5fsmbol" ]
+        ]) {
+            expect(parseAppLink(link), link).toEqual({ notePath });
+        }
+
+        for (const link of [
+            "trilium://notes",
+            "trilium://notes/",
+            "trilium://DS0GJ5fsmbol",
+            "trilium://search/DS0GJ5fsmbol",
+            "trilium://notes:8080/DS0GJ5fsmbol",
+            "trilium:notes/DS0GJ5fsmbol",
+            "trilium://notes/abc",
+            "trilium://notes/root/has space",
+            "trilium://notes/root/%41bcd",
+            "trilium://notes/root/a.b.c.d",
+            `trilium://notes/${"a".repeat(129)}`,
+            "https://notes/DS0GJ5fsmbol",
+            "not a link"
+        ]) {
+            expect(parseAppLink(link), link).toBeNull();
+        }
+    });
+
+    it("holds the links until the client of a window listens, then sends them in order", async () => {
+        const { setupAppLinks } = await loadAppLinks();
+        const mainWindow = createWindow();
         const preventDefault = vi.fn();
 
-        setupAppLinks([ "/opt/trilium/trilium", NOTE_LINK ]);
+        setupAppLinks([ APP, NOTE_LINK ]);
         emit("open-url", { preventDefault }, "trilium://notes/fromMac");
-        emit("second-instance", {}, [ "/opt/trilium/trilium", "trilium://notes/fromSecondLaunch" ]);
         expect(preventDefault).toHaveBeenCalledTimes(1);
-        expect(loggedLinks()).toEqual([]);
 
-        startAppLinks();
-        expect(loggedLinks()).toEqual([
-            `App link received: "${NOTE_LINK}"`,
-            `App link received: "trilium://notes/fromMac"`,
-            `App link received: "trilium://notes/fromSecondLaunch"`
+        // The window exists but its client has not subscribed yet.
+        state.mainWindow = mainWindow;
+        emit("second-instance", {}, [ APP, "trilium://notes/fromSecondLaunch" ]);
+        expect(sentTo(mainWindow)).toEqual([]);
+        expect(state.log.info).not.toHaveBeenCalled();
+
+        listen(mainWindow);
+        expect(sentTo(mainWindow)).toEqual([
+            [ "open-note-path", "root/J0ynNYniExjS/DS0GJ5fsmbol" ],
+            [ "open-note-path", "fromMac" ],
+            [ "open-note-path", "fromSecondLaunch" ]
         ]);
+        expect(state.showAndFocusWindow).toHaveBeenCalledTimes(1);
+        expect(state.showAndFocusWindow).toHaveBeenCalledWith(mainWindow);
+        expect(state.log.info).toHaveBeenCalledWith(`Opening app link: "${NOTE_LINK}"`);
 
-        startAppLinks();
-        expect(loggedLinks()).toHaveLength(3);
+        // A reload subscribes again and has nothing left to receive.
+        listen(mainWindow);
+        expect(sentTo(mainWindow)).toHaveLength(3);
+        expect(state.showAndFocusWindow).toHaveBeenCalledTimes(1);
     });
 
-    it("logs a link at once after the start, and ignores what is not an app link", async () => {
-        const { setupAppLinks, startAppLinks } = await loadAppLinks();
+    it("sends a later link at once, to the last focused window when its client listens", async () => {
+        const { setupAppLinks } = await loadAppLinks();
+        const mainWindow = createWindow();
+        const extraWindow = createWindow();
+        state.mainWindow = mainWindow;
 
-        setupAppLinks([ "/opt/trilium/trilium" ]);
-        startAppLinks();
-        expect(loggedLinks()).toEqual([]);
+        setupAppLinks([ APP ]);
+        listen(mainWindow);
+        expect(sentTo(mainWindow)).toEqual([]);
+        expect(state.showAndFocusWindow).not.toHaveBeenCalled();
 
-        emit("second-instance", {}, [ "/opt/trilium/trilium", "--new-window" ]);
+        // The focused window is not listening, so the main window takes the link.
+        state.lastFocusedWindow = extraWindow;
+        emit("second-instance", {}, [ APP, "trilium://notes/first" ]);
+        expect(sentTo(mainWindow)).toEqual([ [ "open-note-path", "first" ] ]);
+        expect(sentTo(extraWindow)).toEqual([]);
+
+        listen(extraWindow);
+        emit("open-url", { preventDefault: vi.fn() }, "trilium://notes/second");
+        expect(sentTo(extraWindow)).toEqual([ [ "open-note-path", "second" ] ]);
+        expect(state.showAndFocusWindow).toHaveBeenLastCalledWith(extraWindow);
+
+        // A destroyed window is skipped.
+        extraWindow.isDestroyed = () => true;
+        emit("second-instance", {}, [ APP, "trilium://notes/third" ]);
+        expect(sentTo(mainWindow)).toEqual([ [ "open-note-path", "first" ], [ "open-note-path", "third" ] ]);
+    });
+
+    it("ignores what is not an app link, and logs a link it cannot read", async () => {
+        const { setupAppLinks } = await loadAppLinks();
+        const mainWindow = createWindow();
+        state.mainWindow = mainWindow;
+
+        setupAppLinks([ APP ]);
+        listen(mainWindow);
+
+        emit("second-instance", {}, [ APP, "--new-window" ]);
         emit("open-url", { preventDefault: vi.fn() }, "https://example.com/");
-        expect(loggedLinks()).toEqual([]);
+        expect(state.log.info).not.toHaveBeenCalled();
+        expect(state.showAndFocusWindow).not.toHaveBeenCalled();
 
-        emit("second-instance", {}, [ "/opt/trilium/trilium", NOTE_LINK ]);
-        emit("open-url", { preventDefault: vi.fn() }, "trilium://notes/a\nb");
-        expect(loggedLinks()).toEqual([
-            `App link received: "${NOTE_LINK}"`,
-            `App link received: "trilium://notes/a\\nb"`
-        ]);
+        emit("second-instance", {}, [ APP, "trilium://search/a\nb" ]);
+        expect(sentTo(mainWindow)).toEqual([]);
+        expect(state.log.info).toHaveBeenCalledWith(`Ignored an app link that is not valid: "trilium://search/a\\nb"`);
+    });
+
+    it("logs a failure to send instead of throwing", async () => {
+        const { setupAppLinks } = await loadAppLinks();
+        const mainWindow = createWindow();
+        mainWindow.webContents.send.mockImplementation(() => {
+            throw new Error("window is gone");
+        });
+        state.mainWindow = mainWindow;
+
+        setupAppLinks([ APP ]);
+        listen(mainWindow);
+        expect(() => emit("second-instance", {}, [ APP, NOTE_LINK ])).not.toThrow();
+        expect(state.log.error).toHaveBeenCalledWith("Failed to open an app link: Error: window is gone");
     });
 });

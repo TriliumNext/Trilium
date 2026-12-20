@@ -23,6 +23,9 @@
     "donate": "Donate",
     "donate_tooltip": "Donate to support this project"
   },
+  "app_links": {
+    "note_not_found": "The link points to a note that is not in this database."
+  },
   "toast": {
     "critical-error": {
       "title": "Critical error",

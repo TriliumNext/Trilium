@@ -113,6 +113,10 @@ contextBridge.exposeInMainWorld("electronApi", {
         onOpenInSameTab(callback: (noteId: string) => void) {
             ipcRenderer.on("openInSameTab", (_event, noteId) => callback(noteId));
         },
+        onOpenNotePath(callback: (notePath: string) => void) {
+            ipcRenderer.on("open-note-path", (_event, notePath) => callback(notePath));
+            ipcRenderer.send("app-links-ready");
+        },
         onDevToolsDockChanged(callback: (docked: boolean) => void) {
             ipcRenderer.on("dev-tools-dock-changed", (_event, docked: boolean) => callback(docked));
         }

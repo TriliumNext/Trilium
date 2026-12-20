@@ -221,6 +221,14 @@ export interface ElectronWindowApi {
     onOpenInSameTab(callback: (noteId: string) => void): void;
 
     /**
+     * Subscribes to the notes that app links (`trilium://notes/…`) ask to open, and tells the
+     * main process that this window can take them. Links received before that are sent then.
+     * @param callback Receives the ID of the note, or a path of note IDs that ends with it. The
+     * note might not exist.
+     */
+    onOpenNotePath(callback: (notePath: string) => void): void;
+
+    /**
      * Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium
      * disables the native window material (Mica / vibrancy).
      * @param callback Receives `true` while DevTools is attached to this window, and `false` when

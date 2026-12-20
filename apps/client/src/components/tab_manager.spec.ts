@@ -126,6 +126,38 @@ describe("recent notes", () => {
     });
 });
 
+describe("activateOrOpenNote", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("activates the tab that shows the note, and opens a new tab for a note no tab shows", async () => {
+        buildNote({
+            id: "root", title: "root", children: [
+                { id: "parent", title: "Parent", children: [ { id: "shown", title: "Shown" }, { id: "other", title: "Other" } ] }
+            ]
+        });
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const tm = new TabManager();
+        appContext.tabManager = tm;
+        const shown = await tm.openContextWithNote("root/parent/shown");
+        const active = await tm.openContextWithNote("root", { activate: true });
+        expect(tm.activeNtxId).toBe(active.ntxId);
+
+        // By ID and by any note path that ends with the note, the tab that shows it is reused.
+        for (const notePath of [ "shown", "parent/shown", "root/parent/shown" ]) {
+            await tm.activateNoteContext(active.ntxId);
+            await tm.activateOrOpenNote(notePath);
+            expect(tm.activeNtxId, notePath).toBe(shown.ntxId);
+        }
+        expect(tm.mainNoteContexts).toHaveLength(2);
+
+        await tm.activateOrOpenNote("parent/other");
+        expect(tm.mainNoteContexts).toHaveLength(3);
+        expect(tm.getActiveContext()?.notePath).toBe("root/parent/other");
+    });
+});
+
 describe("moving a tab with splits into a window of its own", () => {
     it("captures every pane of the tab, in order, and which one is focused", async () => {
         const tm = new TabManager();

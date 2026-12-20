@@ -527,7 +527,9 @@ export default class TabManager extends Component {
         return noteContext;
     }
 
-    async activateOrOpenNote(noteId: string) {
+    /** Activates the tab that shows a note, given by its ID or by a note path, or opens it in a new tab. */
+    async activateOrOpenNote(notePath: string) {
+        const noteId = notePath.split("/").at(-1);
         for (const noteContext of this.getNoteContexts()) {
             if (noteContext.note && noteContext.note.noteId === noteId) {
                 this.activateNoteContext(noteContext.ntxId);
@@ -536,7 +538,7 @@ export default class TabManager extends Component {
         }
 
         // if no tab with this note has been found we'll create new tab
-        await this.openContextWithNote(noteId, { activate: true });
+        await this.openContextWithNote(notePath, { activate: true });
     }
 
     async activateNoteContext(ntxId: string | null, triggerEvent: boolean = true) {
