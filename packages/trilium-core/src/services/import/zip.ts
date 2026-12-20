@@ -1280,9 +1280,16 @@ function findIdCandidates(source: string) {
     const add = (from: number, id: string, attributes: string[], isAttachment = false) =>
         candidates.push({ from, to: from + id.length, id, isAttachment, attributes });
 
-    // A Wikilink renders as a link, and its embed form (`![[…]]`) as an image.
-    for (const match of source.matchAll(/\[\[([a-zA-Z0-9_]+)(?=\?|\]\])/g)) {
-        add(match.index + 2, match[1], [ "href", "src" ]);
+    // A Wikilink renders as a link, and its embed form (`![[…]]`) as an image. Each note of the
+    // path of a `[[root/parent/noteId]]` link is a candidate, as in a `#root/…` href.
+    for (const match of source.matchAll(/\[\[((?:\w+\/)*\w+)(?=\?|\]\])/g)) {
+        let from = match.index + 2;
+        for (const id of match[1].split("/")) {
+            if (id !== "root") {
+                add(from, id, [ "href", "src" ]);
+            }
+            from += id.length + 1;
+        }
     }
 
     for (const tag of source.matchAll(/<[a-zA-Z][^<>]*>/g)) {

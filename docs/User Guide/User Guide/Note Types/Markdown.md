@@ -122,6 +122,12 @@ Multiple types of links are supported:
     [[B9oMG6rFvvfq?block=a1b2c3d4]]
     [[B9oMG6rFvvfq?bookmark=setup]]
     ```
+*   The note ID can also be written with the path of the note, as in its address (the note IDs from the root, separated by slashes). For a [cloned note](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md), this names the place in the tree the link opens. The path is optional, and links inserted by Trilium use the note ID alone:
+    
+    ```
+    [[root/J0ynNYniExjS/B9oMG6rFvvfq]]
+    [[J0ynNYniExjS/B9oMG6rFvvfq?block=a1b2c3d4]]
+    ```
 *   [Reference link](Text/Links/Internal%20\(reference\)%20links.md) to other notes with a custom text:
     
     ```

@@ -728,6 +728,17 @@ describe("renderToHtml", () => {
             expect(html).toBe('<p><a class="reference-link" href="#root/abc123">abc123</a></p>');
         });
 
+        it("renders a wiki link with the path of the note, with or without root", () => {
+            const toTree = { wikiLink: { formatHref: (target: string) => `#root/${target}` } };
+            expect(render("[[root/parent1/abc123?block=x1]]", "", toTree))
+                .toBe('<p><a class="reference-link" href="#root/parent1/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+            expect(render("[[parent1/abc123]]", "", toTree))
+                .toBe('<p><a class="reference-link" href="#root/parent1/abc123">parent1/abc123</a></p>');
+            // The default href names the note alone.
+            expect(render("[[root/parent1/abc123?block=x1]]"))
+                .toBe('<p><a class="reference-link" href="/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+        });
+
         it("renders a transclusion with the default src format", () => {
             const html = render("![[abc123]]");
             expect(html).toBe('<p><img src="/abc123"></p>');

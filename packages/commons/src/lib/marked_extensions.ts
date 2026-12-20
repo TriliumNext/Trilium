@@ -102,12 +102,16 @@ const MARKER_LINE_START =
     new RegExp(String.raw`\n {0,3}${BLOCK_MARKER_SOURCE}[ \t]*(?=\n|$)`, "i");
 
 export interface WikiLinkOptions {
-    /** Format the href for the link. Defaults to `/${noteId}` */
-    formatHref?: (noteId: string) => string;
+    /**
+     * Formats the href of the link from its target: a note ID or a note path without its leading
+     * `root/`, followed by the query of the link, if any. Defaults to `/${noteId}` and the query.
+     */
+    formatHref?: (target: string) => string;
 }
 
 /**
- * Creates a wiki-link extension for internal note links: [[noteId]]
+ * Creates a wiki-link extension for internal note links: `[[noteId]]`, or `[[root/parent/noteId]]`
+ * with the path of the note, each optionally followed by a query (`[[noteId?block=a1]]`).
  *
  * @example
  * // Server-side (for import)
@@ -117,7 +121,7 @@ export interface WikiLinkOptions {
  * createWikiLinkExtension({ formatHref: (id) => `#root/${id}` })
  */
 export function createWikiLinkExtension(options: WikiLinkOptions = {}): TokenizerAndRendererExtension {
-    const formatHref = options.formatHref ?? ((id) => `/${id}`);
+    const formatHref = options.formatHref ?? formatDefaultWikilinkHref;
 
     return {
         name: "wikiLink",
@@ -140,10 +144,28 @@ export function createWikiLinkExtension(options: WikiLinkOptions = {}): Tokenize
         },
 
         renderer(token) {
-            const noteId = token.href as string;
-            return `<a class="reference-link" href="${escapeHtml(formatHref(noteId))}">${escapeHtml(token.text as string)}</a>`;
+            const { notePath, query } = parseWikilinkTarget(token.href as string);
+            const href = formatHref(`${notePath}${query}`);
+            return `<a class="reference-link" href="${escapeHtml(href)}">${escapeHtml(token.text as string)}</a>`;
         }
     };
+}
+
+function formatDefaultWikilinkHref(target: string) {
+    const { noteId, query } = parseWikilinkTarget(target);
+    return `/${noteId}${query}`;
+}
+
+/**
+ * The parts of the target of a wiki-link (`root/parent/noteId?block=a1`): the note path without its
+ * leading `root/`, the ID of the note it ends with, and the query with its `?`, or an empty string.
+ */
+export function parseWikilinkTarget(target: string) {
+    const queryStart = target.indexOf("?");
+    const path = queryStart < 0 ? target : target.slice(0, queryStart);
+    const query = queryStart < 0 ? "" : target.slice(queryStart);
+    const notePath = path.startsWith("root/") ? path.slice("root/".length) : path;
+    return { notePath, noteId: notePath.split("/").at(-1) ?? notePath, query };
 }
 
 export interface TransclusionOptions {

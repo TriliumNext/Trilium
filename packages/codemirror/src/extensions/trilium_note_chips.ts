@@ -209,10 +209,10 @@ function findSearchNoteIds(state: EditorState, from: number, to: number) {
 }
 
 /**
- * A Markdown note link as Trilium writes one: `[[noteId]]`, or `[[noteId?block=a1]]` for a part
- * of the note.
+ * A Markdown note link: `[[noteId]]`, `[[root/parent/noteId]]` with the path of the note, and either
+ * followed by a query for a part of the note (`[[noteId?block=a1]]`).
  */
-const WIKILINK = /\[\[([A-Za-z0-9_]+)(?:\?([^[\]\s]+))?\]\]/g;
+const WIKILINK = /\[\[(?:[A-Za-z0-9_]+\/)*([A-Za-z0-9_]+)(?:\?([^[\]\s]+))?\]\]/g;
 
 /**
  * The `[[noteId]]` links of a Markdown note, each drawn whole, brackets included, with the query
