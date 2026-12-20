@@ -46,6 +46,14 @@ mkdir -p "$APPDIR"
 
 # Copy the packaged app contents into the AppDir
 cp -a "$PACKAGED_DIR"/. "$APPDIR/"
+
+# Ship the app as a plain directory instead of app.asar: zsync reuses the squashfs blocks of
+# files that did not change between releases, which one archive spanning the whole app defeats.
+RESOURCES_DIR="$APPDIR/resources"
+(cd "$DESKTOP_DIR" && pnpm exec asar extract "$RESOURCES_DIR/app.asar" "$RESOURCES_DIR/app")
+rm -rf "$RESOURCES_DIR/app.asar" "$RESOURCES_DIR/app.asar.unpacked"
+(cd "$DESKTOP_DIR" && pnpm exec tsx electron-forge/flip-fuses.ts "$APPDIR/$EXECUTABLE_NAME")
+
 # `cp -a` carries the packaged dir's 0700 mode onto the AppDir, and appimagetool refuses an
 # AppDir that other users cannot read.
 chmod -R a+rX "$APPDIR"

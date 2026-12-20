@@ -194,7 +194,8 @@ const config: ForgeConfig = {
             name: "@electron-forge/plugin-fuses",
             config: {
                 ...FUSES,
-                // The forge builds package the app into an asar archive; the Flathub build has none.
+                // The forge builds package the app into an asar archive; the Flathub build and
+                // the AppImage have none.
                 [FuseV1Options.OnlyLoadAppFromAsar]: true,
                 [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true
             }
