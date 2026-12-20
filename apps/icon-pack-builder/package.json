@@ -13,7 +13,7 @@
     "@triliumnext/server": "workspace:*"
   },
   "devDependencies": {
-    "@ckeditor/ckeditor5-icons": "49.2.1",
+    "@ckeditor/ckeditor5-icons": "49.3.1",
     "@fontsource/arimo": "5.3.1",
     "@mdi/font": "7.4.47",
     "@phosphor-icons/web": "2.1.2",
