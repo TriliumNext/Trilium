@@ -4,6 +4,9 @@ import type {
     HostedCompletionApply
 } from "@triliumnext/codemirror/src/extensions/hosted_completion";
 import type { NoteChip } from "@triliumnext/codemirror/src/extensions/trilium_note_chips";
+import {
+    APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNoteHashFromAppLink
+} from "@triliumnext/commons/src/lib/app_links.js";
 import type { SourceChange } from "@triliumnext/commons/src/lib/markdown_references.js";
 
 import appContext from "../../../components/app_context";
@@ -196,6 +199,39 @@ export function toWikilink(notePath: string) {
 }
 
 /**
+ * The Wikilinks to paste in place of what the clipboard holds, when that is only links to notes:
+ * links in `html` (such as notes copied in the note tree, separated by commas), or one address in
+ * `text` that another application gave (an app link, or the address of a note of this Trilium).
+ * Otherwise `null`, and the paste goes on as usual.
+ */
+export function getPastedWikilinks({ html, text }: { html: string; text: string }): string | null {
+    if (html) {
+        const body = new DOMParser().parseFromString(html, "text/html").body;
+        const anchors = Array.from(body.querySelectorAll("a[href]"));
+        if (anchors.length > 0) {
+            const wikilinks: string[] = [];
+            for (const anchor of anchors) {
+                const notePath = getLinkedNotePath(anchor.getAttribute("href") ?? "");
+                if (!notePath) {
+                    return null;
+                }
+                wikilinks.push(toWikilink(notePath));
+                anchor.remove();
+            }
+            const hasOtherText = (body.textContent ?? "").replace(/[\s,]/g, "") !== "";
+            return hasOtherText ? null : wikilinks.join(", ");
+        }
+    }
+
+    const address = text.trim();
+    if (!/^(?:trilium(?:-dev)?|https?):\S*$/i.test(address)) {
+        return null;
+    }
+    const notePath = getLinkedNotePath(address);
+    return notePath ? toWikilink(notePath) : null;
+}
+
+/**
  * The chip of a `[[noteId]]` link in the Markdown editor: the icon and title of the note, then the
  * blocks, heading, anchor or PDF page that `params`, the query of the link, point at.
  */
@@ -238,4 +274,48 @@ export function showIncludeNoteDialog(view: VanillaCodeMirror) {
             }
         }
     });
+}
+
+/** The parameters of a link that hold the state of a pane rather than a place in a note. */
+const PANE_STATE_PARAMS = new Set([ "ntxId", "hoistedNoteId", "popup", "splits", "activeSplit" ]);
+
+/**
+ * The note path, with the query of the place in the note, that `href` links to: an app link, a
+ * link inside Trilium or the address of a note of this Trilium. `null` for anything else.
+ */
+function getLinkedNotePath(href: string) {
+    const link = getNoteHashFromAppLink(href.trim(), [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ])
+        ?? href.trim();
+    if (!link.startsWith("#") && !isAddressOfThisPage(link)) {
+        return null;
+    }
+    let notePath: string | undefined;
+    try {
+        notePath = parseNavigationStateFromUrl(link).notePath;
+    } catch {
+        // A malformed percent escape.
+        return null;
+    }
+    if (!notePath) {
+        return null;
+    }
+
+    const hash = link.slice(link.indexOf("#") + 1);
+    const query = hash.includes("?") ? hash.slice(hash.indexOf("?") + 1) : "";
+    const params = query.split("&")
+        .filter((param) => param && !PANE_STATE_PARAMS.has(param.split("=")[0]));
+    return params.length > 0 ? `${notePath}?${params.join("&")}` : notePath;
+}
+
+/** Whether `address` is this page with a hash, as a link copied from it in a browser reads. */
+function isAddressOfThisPage(address: string) {
+    try {
+        const page = new URL(document.baseURI);
+        const url = new URL(address, page);
+        page.hash = "";
+        url.hash = "";
+        return url.href === page.href;
+    } catch {
+        return false;
+    }
 }

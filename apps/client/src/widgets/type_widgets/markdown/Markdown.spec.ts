@@ -26,7 +26,8 @@ import type { SplitEditorProps } from "../helpers/SplitEditor";
 import { getMarkdownReferenceSource, revealInSource } from "./editor_block_references";
 import { showEditLinkDialog } from "./editor_utils";
 import Markdown, {
-    findActiveBlock, placePreviewMarker, renderWithSourceLines, revealTabAtLine, scrollToSourceLine
+    findActiveBlock, placePreviewMarker, renderWithSourceLines, revealTabAtLine, scrollToSourceLine,
+    useNoteLinkPaste
 } from "./Markdown.js";
 
 /** The props of each stub of `SplitEditor`, by `ntxId`, and the splits without a preview. */
@@ -1026,3 +1027,65 @@ function buildMarkdownNote() {
 function nextFrame() {
     return new Promise((resolve) => requestAnimationFrame(resolve));
 }
+
+describe("useNoteLinkPaste", () => {
+    afterEach(() => {
+        for (const cleanup of cleanups.splice(0)) cleanup();
+    });
+
+    /** Mounts the hook on `view`, then pastes `data` into it. Returns whether the paste was taken. */
+    function paste(view: VanillaCodeMirror, data: Record<string, string>) {
+        const event = new Event("paste", { bubbles: true, cancelable: true }) as ClipboardEvent;
+        Object.defineProperty(event, "clipboardData", { value: { getData: (type: string) => data[type] ?? "" } });
+        view.contentDOM.dispatchEvent(event);
+        return event.defaultPrevented;
+    }
+
+    function mount(view: VanillaCodeMirror) {
+        function Host() {
+            useNoteLinkPaste(view);
+            return null;
+        }
+        const container = document.body.appendChild(document.createElement("div"));
+        act(() => render(h(Host, {}), container));
+        cleanups.push(() => {
+            act(() => render(null, container));
+            container.remove();
+        });
+    }
+
+    it("pastes a copied link to a note as a Wikilink, in place of the selection", () => {
+        const view = createView(400);
+        setDoc(view, "See X here");
+        view.dispatch({ selection: { anchor: 4, head: 5 } });
+        mount(view);
+
+        const isTaken = paste(view, {
+            "text/html": `<a class="reference-link" href="trilium://notes/root/parent1/abc123?block=s1">T</a>`,
+            "text/plain": "trilium://notes/root/parent1/abc123?block=s1"
+        });
+
+        expect(isTaken).toBe(true);
+        expect(view.state.doc.toString()).toBe("See [[abc123?block=s1]] here");
+    });
+
+    it("leaves other pastes, a paste in code and a read-only editor to CodeMirror", async () => {
+        const view = createView(400);
+        await view.setMimeType("text/x-markdown");
+        setDoc(view, "```\ncode\n```");
+        view.dispatch({ selection: { anchor: 5 } });
+        mount(view);
+        const link = { "text/plain": "trilium://notes/abc123" };
+
+        // CodeMirror pastes the text as it is.
+        paste(view, { "text/plain": "plain text" });
+        paste(view, link);
+        expect(view.state.doc.toString()).toBe("```\ncplain texttrilium://notes/abc123ode\n```");
+
+        const readOnly = createView(400, true);
+        setDoc(readOnly, "Text");
+        mount(readOnly);
+        paste(readOnly, link);
+        expect(readOnly.state.doc.toString()).toBe("Text");
+    });
+});

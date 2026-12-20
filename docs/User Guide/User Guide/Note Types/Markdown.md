@@ -239,6 +239,12 @@ You can link to headings and anchors in text and Markdown notes. A note created 
 
 Like slash commands, `@` and `[[` do nothing inside code blocks and inline code.
 
+#### Pasting links to notes
+
+Pasting a link to a note inserts it as a `[[noteId]]` link, rather than as its address or its title. This covers notes copied in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> (several notes become several links, separated by commas), _Copy link to note_, a copied [block reference](Text/Block%20references.md), heading or anchor, and an <a class="reference-link" href="../Advanced%20Usage/App%20links.md">App links</a> address pasted from another application. The link keeps the heading, block or anchor it points to.
+
+What is pasted along with other text, a link to a web page, and anything pasted inside a code block or inline code is pasted as it is.
+
 In the editor, a `[[noteId]]` link shows as the note's icon and title, followed by the heading or the anchor it points at, so you can tell which note it points to without looking up its ID. Clicking it, or moving the cursor next to it, shows the link as written so it can be edited. Links inside code blocks and inline code are left as they are.
 
 #### Code block language auto-completion

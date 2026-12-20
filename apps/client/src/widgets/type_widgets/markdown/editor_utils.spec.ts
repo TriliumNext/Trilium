@@ -10,7 +10,7 @@ import server from "../../../services/server.js";
 import toast from "../../../services/toast.js";
 import type { EditLinkOpts } from "../../dialogs/edit_link.js";
 import {
-    insertText, type OwnLinkTargetReader, registerOwnLinkTargets, replaceSelection,
+    getPastedWikilinks, insertText, type OwnLinkTargetReader, registerOwnLinkTargets, replaceSelection,
     resolveWikilinkChip, showEditLinkDialog, toWikilink, uploadImageAndInsert
 } from "./editor_utils.js";
 
@@ -84,6 +84,43 @@ describe("toWikilink", () => {
         expect(toWikilink("root/projects/abc123")).toBe("[[abc123]]");
         expect(toWikilink("root/abc123?block=h1%2Fa:h2")).toBe("[[abc123?block=h1%2Fa:h2]]");
         expect(toWikilink("abc123?bookmark=Set%20up")).toBe("[[abc123?bookmark=Set%20up]]");
+    });
+});
+
+describe("getPastedWikilinks", () => {
+    const page = (hash: string) => new URL(hash, document.baseURI).href;
+
+    it("turns copied links to notes into Wikilinks, keeping the place in the note", () => {
+        // A note copied in the tree: reference links separated by commas, the titles as text.
+        expect(getPastedWikilinks({
+            html: `<span><a class="reference-link" href="trilium://notes/root/parent1/abc123">A</a></span>, `
+                + `<span><a class="reference-link" href="${page("#root/def456")}">B</a></span>`,
+            text: "A, B"
+        })).toBe("[[abc123]], [[def456]]");
+        // A copied reference, its query kept and the state of the pane dropped.
+        expect(getPastedWikilinks({
+            html: `<a href="trilium-dev://notes/root/abc123?block=s1:e1">Note - Start</a>`, text: ""
+        })).toBe("[[abc123?block=s1:e1]]");
+        expect(getPastedWikilinks({ html: `<a href="#root/abc123?ntxId=x1&bookmark=Set%20up">A</a>`, text: "" }))
+            .toBe("[[abc123?bookmark=Set%20up]]");
+        // An address another application gave as text.
+        expect(getPastedWikilinks({ html: "", text: " trilium://notes/root/abc123?heading=h1 \n" }))
+            .toBe("[[abc123?heading=h1]]");
+        expect(getPastedWikilinks({ html: "<p>x</p>", text: page("#root/parent1/abc123") })).toBe("[[abc123]]");
+    });
+
+    it("leaves anything else to the usual paste", () => {
+        for (const clipboard of [
+            { html: `<p>See <a href="trilium://notes/abc123">A</a> here</p>`, text: "See A here" },
+            { html: `<a href="trilium://notes/abc123">A</a> <a href="https://example.com">B</a>`, text: "" },
+            { html: "", text: "#root/abc123" },
+            { html: "", text: "https://example.com/#root/abc123" },
+            { html: "", text: "trilium://notes/abc123 and more" },
+            { html: "", text: "trilium://search/abc123" },
+            { html: "", text: "plain text" }
+        ]) {
+            expect(getPastedWikilinks(clipboard), JSON.stringify(clipboard)).toBeNull();
+        }
     });
 });
 
