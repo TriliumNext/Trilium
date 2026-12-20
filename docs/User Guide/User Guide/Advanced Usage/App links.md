@@ -1,0 +1,50 @@
+# App links
+An app link is an address that starts with `trilium://` and opens a note in the [desktop application](../Installation%20%26%20Setup/Desktop%20Installation.md) from another application (such as a task manager, a document or a script).
+
+> [!IMPORTANT]
+> App links are still being built. The desktop application does not register `trilium://` with the operating system yet, so a link selected in another application does not reach Trilium. Until it does, a link works only when it is [passed on the command line](#opening-a-link-from-the-command-line).
+
+## Link format
+
+A link names a note either by its ID or by its path in the tree:
+
+| Link | What it opens |
+| --- | --- |
+| `trilium://notes/DS0GJ5fsmbol` | The note with this <a class="reference-link" href="Note%20ID.md">Note ID</a>. |
+| `trilium://notes/root/J0ynNYniExjS/DS0GJ5fsmbol` | The same note, at this place in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>. |
+| `trilium://notes/J0ynNYniExjS/DS0GJ5fsmbol` | The same note, under this parent. |
+
+The path is a list of note IDs separated by slashes, from an ancestor down to the note itself. It is the note path Trilium uses everywhere else: in a browser, the address of the note ends with `#root/J0ynNYniExjS/DS0GJ5fsmbol`, and the app link is that path after `trilium://notes/`.
+
+*   To get the path of a note, right-click it in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Advanced_ → _Copy note path to clipboard_. Replace the leading `#` with `trilium://notes/`.
+*   To build the shortest link, use only the ID of the note.
+
+### Choosing between the ID and the path
+
+*   A link with only the ID keeps working after the note is moved, and is enough for a note that has a single place in the tree.
+*   A path matters for a [cloned note](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md), which has several places in the tree: the path decides which one is shown.
+*   A path that no longer exists (for example after an ancestor was moved) does not break the link. Trilium opens the note at another of its places.
+
+## What a link does
+
+*   The Trilium window comes to the front. With several windows, the one used last takes the link.
+*   If a [tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Tabs.md) already shows the note, that tab becomes active. Otherwise the note opens in a new tab, which is not [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md).
+*   If Trilium is not running, it starts and then opens the note.
+*   If the note is not in the database, Trilium shows an error and opens nothing.
+
+## Opening a link from the command line
+
+Pass the link as an argument to the Trilium executable:
+
+```sh
+trilium "trilium://notes/DS0GJ5fsmbol"
+```
+
+If Trilium is already running, the new process hands the link to it and exits.
+
+## Limitations
+
+*   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
+*   Only notes can be opened. Anything after a `?` in the link is ignored.
+*   A link does not say which database it belongs to. A note has the same ID on every instance that syncs with the same server, so one link works on each of them.
+*   A link that Trilium cannot read is ignored and recorded in the backend log.

@@ -152,6 +152,10 @@ Window-level controls: zoom, theme, title bar, full screen, lifecycle, and a han
             <td><pre><code class="language-application-typescript">onOpenInSameTab(callback: (noteId: string) =&gt; void): void</code></pre><p>Subscribes to "open note in active tab" requests originating from outside the renderer (e.g. tray menu, deep links).</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(noteId: string) =&gt; void</code><br>Receives the ID of the note to open.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
+            <td><code>onOpenNotePath</code></td>
+            <td><pre><code class="language-application-typescript">onOpenNotePath(callback: (notePath: string) =&gt; void): void</code></pre><p>Subscribes to the notes that app links (<code>trilium://notes/…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(notePath: string) =&gt; void</code><br>Receives the ID of the note, or a path of note IDs that ends with it. The note might not exist.</td></tr></tbody></table></figure></td>
+        </tr>
+        <tr>
             <td><code>onDevToolsDockChanged</code></td>
             <td><pre><code class="language-application-typescript">onDevToolsDockChanged(callback: (docked: boolean) =&gt; void): void</code></pre><p>Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium disables the native window material (Mica / vibrancy).</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(docked: boolean) =&gt; void</code><br>Receives <code>true</code> while DevTools is attached to this window, and <code>false</code> when it is closed or in a separate window.</td></tr></tbody></table></figure></td>
         </tr>

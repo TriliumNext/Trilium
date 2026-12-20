@@ -306,6 +306,7 @@
             {"id":"_help_MI26XDLSAlCD","title":"CKEditor","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/technologies/ckeditor"},{"type":"label","name":"iconClass","value":"bx bx-file"}]}
         ]},
         {"id":"_help_m1lbrzyKDaRB","title":"Note ID","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/note-id"},{"type":"label","name":"iconClass","value":"bx bx-fingerprint"}]},
+        {"id":"_help_FWE6s9PvHivC","title":"App links","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/app-links"},{"type":"label","name":"iconClass","value":"bx bx-link-external"}]},
         {"id":"_help_0vTSyvhPTAOz","title":"Internal API","type":"book","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/internal-api"},{"type":"label","name":"iconClass","value":"bx bxs-component"}],"children":[
             {"id":"_help_z8O2VG4ZZJD7","title":"API Reference","type":"text","attributes":[{"type":"label","name":"docUrl","value":"https://docs.triliumnotes.org/user-guide/advanced-usage/internal-api/api-reference"},{"type":"label","name":"iconClass","value":"bx bx-book-content"}]}
         ]},
