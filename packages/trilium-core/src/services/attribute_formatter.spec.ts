@@ -2,6 +2,7 @@ import type { AttributeRow } from "@triliumnext/commons";
 import { describe, expect, it } from "vitest";
 
 import attribute_formatter from "./attribute_formatter";
+import lex from "./search/services/lex.js";
 
 const { formatAttrForSearch } = attribute_formatter;
 
@@ -69,5 +70,26 @@ describe("formatAttrForSearch value quoting (formatValue)", () => {
 
     it("applies the same quoting rules to relation values after .noteId", () => {
         expect(formatAttrForSearch(relation("r", "weird value"), true)).toBe('~r.noteId="weird value"');
+    });
+
+    it("escapes backslashes across all quote styles so values round-trip through the search lexer", () => {
+        const cases = [
+            "C:\\Users\\alice",
+            "C:\\dir\\",
+            "say \"hi\" \\ there\\",
+            "it's \"ok\" \\",
+            "a \\\"b\" 'c' `d`\\"
+        ];
+
+        for (const value of cases) {
+            const query = `${formatAttrForSearch(label("path", value), true)} #other`;
+            const { expressionTokens } = lex(query);
+            expect(expressionTokens.map((t) => t.token)).toEqual([
+                "#path",
+                "=",
+                value.toLowerCase(),
+                "#other"
+            ]);
+        }
     });
 });

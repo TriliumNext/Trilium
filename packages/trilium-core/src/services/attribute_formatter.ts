@@ -30,14 +30,19 @@ function formatAttrForSearch(attr: AttributeRow, searchWithValue: boolean) {
 function formatValue(val: string) {
     if (!/[^\w]/.test(val)) {
         return val;
-    } else if (!val.includes('"')) {
-        return `"${val}"`;
+    }
+
+    // The search lexer interprets `\` as an escape inside all quote styles.
+    const escaped = val.replace(/\\/g, "\\\\");
+
+    if (!val.includes('"')) {
+        return `"${escaped}"`;
     } else if (!val.includes("'")) {
-        return `'${val}'`;
+        return `'${escaped}'`;
     } else if (!val.includes("`")) {
-        return `\`${val}\``;
+        return `\`${escaped}\``;
     } else {
-        return `"${val.replace(/"/g, '\\"')}"`;
+        return `"${escaped.replace(/"/g, '\\"')}"`;
     }
 }
 
