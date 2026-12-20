@@ -57,13 +57,13 @@ describe("openAppLink", () => {
         expect(activateOrOpenNote).toHaveBeenCalledTimes(3);
     });
 
-    it("runs a search in a new tab", async () => {
+    it("runs a search in the one search note of links", async () => {
         const triggerCommand = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
 
         await openAppLink({ kind: "search", query: "meeting notes" });
 
         expect(triggerCommand)
-            .toHaveBeenCalledExactlyOnceWith("searchNotes", { searchString: "meeting notes" });
+            .toHaveBeenCalledExactlyOnceWith("openLinkSearch", { searchString: "meeting notes" });
         expect(activateOrOpenNote).not.toHaveBeenCalled();
     });
 

@@ -72,7 +72,7 @@ _Paste reference as a link_ and _Paste reference as an excerpt_ also accept an a
 
 ## Searching for notes
 
-`trilium://search?q=<search>` opens a new tab with the results of the search, as if it had been typed in the [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) bar. The search must be URL-encoded: `trilium://search?q=meeting%20notes%20%23todo` searches for `meeting notes #todo`. `trilium://search` alone opens an empty search.
+`trilium://search?q=<search>` shows the results of the search, as if it had been typed in the [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) bar. Searches from links share one tab, and each replaces the previous one; to keep a search, select _Save to note_. The search must be URL-encoded: `trilium://search?q=meeting%20notes%20%23todo` searches for `meeting notes #todo`. `trilium://search` alone opens an empty search.
 
 This is useful for launchers or scripts that search Trilium from the outside.
 

@@ -178,6 +178,18 @@ describe("Special notes API (core)", () => {
             expect(res.status).toBe(500);
         });
 
+        it("opens the one search note of links", async () => {
+            const open = (searchString: string) => api.post<NotePojo>("/api/special-notes/link-search-note", {
+                body: { searchString }
+            });
+
+            const first = await open("#firstLabel");
+            const second = await open("#secondLabel");
+            expect(first.status).toBe(200);
+            expect(first.body.type).toBe("search");
+            expect(second.body.noteId).toBe(first.body.noteId);
+        });
+
         it("creates a search note defaulting the ancestor to the hoisted note", async () => {
             const res = await api.post<NotePojo>("/api/special-notes/search-note", {
                 body: {}

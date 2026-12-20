@@ -165,7 +165,7 @@ export default class TabManager extends Component {
                     parsedFromUrl.hoistedNoteId
                 );
             } else if (parsedFromUrl.searchString) {
-                await appContext.triggerCommand("searchNotes", {
+                await appContext.triggerCommand("openLinkSearch", {
                     searchString: parsedFromUrl.searchString
                 });
             }

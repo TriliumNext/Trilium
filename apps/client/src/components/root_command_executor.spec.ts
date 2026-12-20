@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as clipboard from "../services/clipboard_ext.js";
+import dateNoteService from "../services/date_notes.js";
+import froca from "../services/froca.js";
 import openService from "../services/open.js";
+import searchService from "../services/search.js";
 import utils from "../services/utils.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext, { type CommandListenerData } from "./app_context.js";
@@ -56,6 +59,42 @@ describe("copyNoteLinkCommand", () => {
 
         copyLink({ ntxId: "missing" });
         expect(copy).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("openLinkSearchCommand", () => {
+    beforeEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("opens the search of a link in a new tab, or runs it in the tab that shows it", async () => {
+        const linkSearch = buildNote({ id: "_linkSearch", title: "Search: q", type: "search" });
+        const getLinkSearchNote = vi.spyOn(dateNoteService, "getLinkSearchNote").mockResolvedValue(linkSearch);
+        const loadSearchNote = vi.spyOn(froca, "loadSearchNote").mockResolvedValue(undefined);
+        const runSearchNote = vi.spyOn(searchService, "runSearchNote").mockResolvedValue(undefined);
+        const contexts: NoteContext[] = [];
+        const tabManager = {
+            getNoteContexts: () => contexts,
+            activateNoteContext: vi.fn(),
+            openTabWithNoteWithHoisting: vi.fn()
+        };
+        appContext.tabManager = tabManager as unknown as TabManager;
+        const executor = new RootCommandExecutor();
+        const openLinkSearch = (searchString: string) =>
+            executor.openLinkSearchCommand({ searchString } as CommandListenerData<"openLinkSearch">);
+
+        await openLinkSearch("first");
+        expect(getLinkSearchNote).toHaveBeenLastCalledWith("first");
+        expect(loadSearchNote).toHaveBeenCalledExactlyOnceWith("_linkSearch");
+        expect(tabManager.openTabWithNoteWithHoisting)
+            .toHaveBeenCalledExactlyOnceWith("_linkSearch", { activate: true });
+
+        contexts.push({ ntxId: "other", noteId: "n1" } as NoteContext, { ntxId: "shown", noteId: "_linkSearch" } as NoteContext);
+        await openLinkSearch("second");
+        expect(getLinkSearchNote).toHaveBeenLastCalledWith("second");
+        expect(tabManager.activateNoteContext).toHaveBeenCalledExactlyOnceWith("shown");
+        expect(runSearchNote).toHaveBeenCalledExactlyOnceWith(appContext, "_linkSearch", "shown");
+        expect(tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
     });
 });
 

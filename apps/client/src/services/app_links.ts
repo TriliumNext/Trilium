@@ -13,7 +13,7 @@ import toast, { showError } from "./toast.js";
  */
 export async function openAppLink(target: AppLinkTarget) {
     if (target.kind === "search") {
-        await appContext.triggerCommand("searchNotes", { searchString: target.query });
+        await appContext.triggerCommand("openLinkSearch", { searchString: target.query });
         return;
     }
     if (target.kind === "day") {

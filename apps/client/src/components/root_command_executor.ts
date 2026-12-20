@@ -49,6 +49,29 @@ export default class RootCommandExecutor extends Component {
         });
     }
 
+    /**
+     * Runs a search that comes from outside the app in the one search note of links: in the tab
+     * that shows it, or in a new tab.
+     */
+    async openLinkSearchCommand({ searchString }: CommandListenerData<"openLinkSearch">) {
+        const searchNote = await dateNoteService.getLinkSearchNote(searchString);
+        if (!searchNote) {
+            return;
+        }
+
+        const { tabManager } = appContext;
+        const shownIn = tabManager.getNoteContexts().find((noteContext) => noteContext.noteId === searchNote.noteId);
+        if (shownIn) {
+            await tabManager.activateNoteContext(shownIn.ntxId);
+            const { default: searchService } = await import("../services/search.js");
+            await searchService.runSearchNote(appContext, searchNote.noteId, shownIn.ntxId);
+            return;
+        }
+
+        await froca.loadSearchNote(searchNote.noteId);
+        await tabManager.openTabWithNoteWithHoisting(searchNote.noteId, { activate: true });
+    }
+
     async searchInSubtreeCommand({ notePath }: CommandListenerData<"searchInSubtree">) {
         const noteId = treeService.getNoteIdFromUrl(notePath);
 

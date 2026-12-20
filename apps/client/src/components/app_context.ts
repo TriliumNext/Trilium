@@ -126,6 +126,10 @@ export type CommandMappings = {
         searchString?: string;
         ancestorNoteId?: string | null;
     };
+    /** Runs a search that comes from outside the app, such as a link, in the one search note of links. */
+    openLinkSearch: CommandData & {
+        searchString: string;
+    };
     closeTocCommand: CommandData;
     closeHlt: CommandData;
     showLaunchBarSubtree: CommandData;
@@ -746,7 +750,7 @@ function registerWindowHandlers(appContext: AppContext) {
         if (notePath || ntxId) {
             appContext.tabManager.switchToHistoryEntry(ntxId, notePath, viewScope);
         } else if (searchString) {
-            appContext.triggerCommand("searchNotes", { searchString });
+            appContext.triggerCommand("openLinkSearch", { searchString });
         }
     });
 }

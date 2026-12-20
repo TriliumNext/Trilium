@@ -122,6 +122,49 @@ function createSearchNote(searchString: string, ancestorNoteId: string) {
     return note;
 }
 
+/** The search note that `trilium://search` links and `#?searchString=` addresses reuse. */
+const LINK_SEARCH_NOTE_ID = "_linkSearch";
+
+/** The attributes of the link search note that a link keeps; it resets every other. */
+const LINK_SEARCH_KEPT_ATTRIBUTES = new Set([ "searchString", "keepCurrentHoisting" ]);
+
+/**
+ * Returns the one search note of links, created when missing, set to `searchString` alone. Text
+ * from outside the app reaches it, so a link replaces the previous search instead of adding a
+ * note, and the options and actions added to it before do not apply to the new search.
+ */
+function openLinkSearchNote(searchString: string, ancestorNoteId: string) {
+    const title = `${t("special_notes.search_prefix")} ${searchString}`;
+    let note = becca.notes[LINK_SEARCH_NOTE_ID] as BNote | undefined;
+    if (note) {
+        note.title = title;
+        note.save();
+    } else {
+        note = noteService.createNewNote({
+            noteId: LINK_SEARCH_NOTE_ID,
+            parentNoteId: "_search",
+            title,
+            content: "",
+            type: "search",
+            mime: "application/json",
+            ignoreForbiddenParents: true
+        }).note;
+    }
+
+    for (const attribute of note.getOwnedAttributes()) {
+        if (!LINK_SEARCH_KEPT_ATTRIBUTES.has(attribute.name)) {
+            attribute.markAsDeleted();
+        }
+    }
+    note.setLabel("searchString", searchString);
+    note.setLabel("keepCurrentHoisting");
+    if (ancestorNoteId) {
+        note.setRelation("ancestor", ancestorNoteId);
+    }
+
+    return note;
+}
+
 function getSearchHome() {
     const workspaceNote = hoistedNoteService.getWorkspaceNote();
     if (!workspaceNote) {
@@ -145,6 +188,10 @@ function saveSearchNote(searchNoteId: string) {
 
     const searchHome = getSearchHome();
 
+    if (searchNote.noteId === LINK_SEARCH_NOTE_ID) {
+        return saveLinkSearchNote(searchNote, searchHome);
+    }
+
     const result = searchNote.cloneTo(searchHome.noteId);
 
     for (const parentBranch of searchNote.getParentBranches()) {
@@ -154,6 +201,29 @@ function saveSearchNote(searchNoteId: string) {
     }
 
     return result satisfies SaveSearchNoteResponse;
+}
+
+/**
+ * Saves a copy of the link search note under `searchHome`, since the next link replaces the
+ * search of the note itself.
+ */
+function saveLinkSearchNote(linkSearchNote: BNote, searchHome: BNote): SaveSearchNoteResponse {
+    const { note, branch } = noteService.createNewNote({
+        parentNoteId: searchHome.noteId,
+        title: linkSearchNote.title,
+        content: "",
+        type: "search",
+        mime: "application/json"
+    });
+    for (const { type, name, value, isInheritable } of linkSearchNote.getOwnedAttributes()) {
+        note.addAttribute(type, name, value, isInheritable);
+    }
+
+    return {
+        success: true,
+        branchId: branch.branchId,
+        notePath: `${searchHome.getBestNotePathString()}/${note.noteId}`
+    };
 }
 
 function getMonthlyParentNoteId(rootNoteId: string, prefix: string) {
@@ -407,7 +477,9 @@ export default {
     getInboxTarget,
     createSqlConsole,
     saveSqlConsole,
+    LINK_SEARCH_NOTE_ID,
     createSearchNote,
+    openLinkSearchNote,
     saveSearchNote,
     createLauncher,
     resetLauncher,
