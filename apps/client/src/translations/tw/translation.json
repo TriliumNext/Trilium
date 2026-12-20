@@ -6277,7 +6277,8 @@
     "track_progress": "追蹤進行中進度",
     "request_reschedule": "要求重新排程",
     "priority": "優先順序",
-    "off": "關閉"
+    "off": "關閉",
+    "snooze": "鬧鐘"
   },
   "always_light_switch": {
     "title": "一律淺色"
