@@ -1,6 +1,9 @@
 # App links
 An app link is an address that starts with `trilium://` and opens a note, a search or a day note in the [desktop application](../Installation%20%26%20Setup/Desktop%20Installation.md) from another application (such as a task manager, a document or a script).
 
+> [!IMPORTANT]
+> The values in a link must be URL-encoded: a space is written `%20`, a `#` is `%23` and a `/` is `%2F`. Links copied from Trilium are already encoded; this matters only for a link written by hand, such as a search or the name of a board column.
+
 ## Opening notes
 
 `trilium://notes/<noteId>` opens the note with this <a class="reference-link" href="Note%20ID.md">Note ID</a>.
@@ -108,9 +111,22 @@ trilium "trilium://notes/<noteId>"
 
 If Trilium is already running, the new process passes the link to the running instance and exits.
 
+## Safety
+
+Any application or web page can open a `trilium://` link, so an app link only opens things: it never edits, moves or deletes a note. The one exception is `trilium://calendar/days/today`, which creates today's day note if it is missing, as the _Today_ launcher does. A link to another date asks first, through the _Create_ button.
+
+## Troubleshooting
+
+If clicking a link does nothing:
+
+*   Check that the installation opens links at all (see [Which installations open links](#which-installations-open-links)). On Windows, start Trilium once after installing or updating it, so it registers itself again.
+*   On Linux, `xdg-mime query default x-scheme-handler/trilium` shows which desktop file receives the links. If it shows nothing, or another installation, choose one with `xdg-mime default` as described above.
+*   Trilium ignores a link it cannot read without coming to the front. To confirm, check the [backend log](../Troubleshooting/Error%20logs/Backend%20\(server\)%20logs.md) (_Advanced_ → _Backend log_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>) for a line that starts with "Ignored an app link that is not valid".
+
 ## Limitations
 
 *   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
+*   App links cannot create or change notes, and they send nothing back to the application that opened them (there is no `x-callback-url` support).
 *   Links inside Trilium can hold more than the places listed above, such as `?viewMode=source` for the source of a note. An app link drops these, along with any value that is not valid (such as a page that is not a number), and opens the note as usual.
 *   A link does not identify the database it belongs to. Since a note keeps the same ID on every instance that syncs with the same server, the same link works on all of them.
 *   A link that Trilium cannot understand (such as one that does not start with `trilium://notes/`, `trilium://search` or `trilium://calendar/days/`) is ignored and logged in the backend log.
