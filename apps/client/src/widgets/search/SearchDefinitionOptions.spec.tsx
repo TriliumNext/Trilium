@@ -2,10 +2,12 @@ import { render } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import Component from "../../components/component";
 import FNote from "../../entities/fnote";
 import attributes from "../../services/attributes";
 import { renderInto } from "../../test/render";
 import { Card } from "../react/Card";
+import { ParentComponent } from "../react/react_utils";
 import { SEARCH_OPTIONS } from "./SearchDefinitionOptions";
 
 // Echoes the key, so a spec can tell which string a title shows.
@@ -15,10 +17,20 @@ vi.mock("../../services/i18n", async (importOriginal) => ({
 }));
 
 // Stands in for the CodeMirror editor, which loads on demand and is covered by its own spec.
-let editorProps: { noteId: string, currentValue: string, onChange(value: string): void } | undefined;
+interface EditorProps {
+    noteId: string;
+    currentValue: string;
+    editorRef?: { current: unknown };
+    onChange(value: string): void;
+}
+let editorProps: EditorProps | undefined;
+const blurEditor = vi.fn();
 vi.mock("./SearchStringEditor", () => ({
-    default: (props: { noteId: string, currentValue: string, onChange(value: string): void }) => {
+    default: (props: EditorProps) => {
         editorProps = props;
+        if (props.editorRef) {
+            props.editorRef.current = { contentDOM: { blur: blurEditor } };
+        }
         return <input />;
     }
 }));
@@ -26,6 +38,7 @@ vi.mock("./SearchStringEditor", () => ({
 beforeEach(() => {
     vi.useFakeTimers();
     editorProps = undefined;
+    blurEditor.mockClear();
     vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
 });
 
@@ -63,6 +76,24 @@ describe("the search string option", () => {
         expect(attributes.setLabel).toHaveBeenCalledWith("search2", "searchString", "#author = tolkien");
     });
 
+    it("drops a pending change and gives up focus before a link replaces its query", async () => {
+        const host = new Component();
+        renderOption(noteWith("_linkSearch", "#old"), undefined, undefined, host);
+        act(() => editorProps?.onChange("#old typed"));
+
+        await act(async () => {
+            await host.handleEvent("beforeSearchStringReplace", { noteId: "other" });
+        });
+        expect(blurEditor).not.toHaveBeenCalled();
+
+        await act(async () => {
+            await host.handleEvent("beforeSearchStringReplace", { noteId: "_linkSearch" });
+        });
+        expect(blurEditor).toHaveBeenCalledOnce();
+        act(() => void vi.advanceTimersByTime(5000));
+        expect(attributes.setLabel).not.toHaveBeenCalled();
+    });
+
     it("shows the error the search ran into as a titled caution card", () => {
         const container = renderOption(noteWith("search1", "note.content > 3"), undefined, {
             message: "Note content can be searched only with operators"
@@ -87,24 +118,28 @@ function noteWith(noteId: string, searchString: string) {
     } as unknown as FNote;
 }
 
-function renderOption(note: FNote, container?: HTMLDivElement, error?: { message: string }) {
+function renderOption(
+    note: FNote, container?: HTMLDivElement, error?: { message: string }, host = new Component()
+) {
     const option = SEARCH_OPTIONS.find(({ attributeName }) => attributeName === "searchString");
     if (!option) {
         throw new Error("The search string option is missing from SEARCH_OPTIONS.");
     }
 
-    const Component = option.component;
+    const Option = option.component;
     const vnode = (
-        <Card>
-            <Component
-                note={note}
-                refreshResults={() => {}}
-                flushRef={{ current: null }}
-                error={error}
-                attributeName="searchString"
-                attributeType="label"
-            />
-        </Card>
+        <ParentComponent.Provider value={host}>
+            <Card>
+                <Option
+                    note={note}
+                    refreshResults={() => {}}
+                    flushRef={{ current: null }}
+                    error={error}
+                    attributeName="searchString"
+                    attributeType="label"
+                />
+            </Card>
+        </ParentComponent.Provider>
     );
 
     if (container) {

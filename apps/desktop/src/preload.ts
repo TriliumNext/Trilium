@@ -1,5 +1,6 @@
 import type {
     ActionOutcome,
+    AppLinkTarget,
     BackupPassphraseChange,
     BackupPassphraseStatus,
     ElectronApi,
@@ -112,6 +113,10 @@ contextBridge.exposeInMainWorld("electronApi", {
         },
         onOpenInSameTab(callback: (noteId: string) => void) {
             ipcRenderer.on("openInSameTab", (_event, noteId) => callback(noteId));
+        },
+        onOpenAppLink(callback: (target: AppLinkTarget) => void) {
+            ipcRenderer.on("open-app-link", (_event, target: AppLinkTarget) => callback(target));
+            ipcRenderer.send("app-links-ready");
         },
         onDevToolsDockChanged(callback: (docked: boolean) => void) {
             ipcRenderer.on("dev-tools-dock-changed", (_event, docked: boolean) => callback(docked));

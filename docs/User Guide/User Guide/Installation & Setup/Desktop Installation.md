@@ -32,6 +32,10 @@ If `~/.var/app/org.triliumnotes.Trilium/data/trilium-data` already exists becaus
 
 The sandbox also hides the command-line tools that the [subscription-based AI providers](../AI/Providers/Subscription-based%20providers.md) run (Claude Code, GitHub Copilot, OpenAI Codex, Google Antigravity); that page describes the permission that lets the Flatpak start them.
 
+## Updating the AppImage
+
+The Linux AppImage does not update itself. An AppImage manager such as [AppManager](https://github.com/kem-a/AppManager) or [AppImageUpdate](https://github.com/AppImageCommunity/AppImageUpdate) can do it for you: a stable AppImage updates to the next stable release, and a nightly AppImage to the next nightly build. They download only the parts of the AppImage that changed.
+
 ## Startup Scripts
 
 Trilium offers various startup scripts to customize your experience:

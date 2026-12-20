@@ -14,8 +14,22 @@ name: "CodeQL Advanced"
 on:
   push:
     branches: [ "main", "stable" ]
+    paths-ignore:
+      - "docs/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "*.md"
+      - "apps/client/src/translations/**"
+      - "apps/server/src/assets/translations/**"
   pull_request:
     branches: [ "main", "stable" ]
+    paths-ignore:
+      - "docs/**"
+      - ".changelog/**"
+      - ".claude/**"
+      - "*.md"
+      - "apps/client/src/translations/**"
+      - "apps/server/src/assets/translations/**"
   schedule:
     - cron: '20 7 * * 0'
 

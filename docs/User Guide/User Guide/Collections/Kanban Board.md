@@ -463,7 +463,7 @@ The filter persists even after you close the tab. When you reopen the collection
 
 You can create a link that opens the board and points out a specific column or card. Open the column menu or the card’s context menu, select <span class="tn-icon bx bx-copy"></span> _Copy reference_, and then paste the link where you need it.
 
-In a text note, the pasted link displays the title, icon, and color of the column or card it points to. In a Markdown or code note, the plain link address is pasted instead. Opening the link scrolls the board to the column or card and focuses it. If the column belongs to a different grouping attribute, the board switches to that attribute first.
+In a text note, the pasted link displays the title, icon, and color of the column or card it points to. In a Markdown or code note, the plain link address is pasted instead. Opening the link scrolls the board to the column or card and focuses it. The link also works when pasted into another application (see <a class="reference-link" href="../Advanced%20Usage/App%20links.md">App links</a>). If the column belongs to a different grouping attribute, the board switches to that attribute first.
 
 ## Read-only boards
 

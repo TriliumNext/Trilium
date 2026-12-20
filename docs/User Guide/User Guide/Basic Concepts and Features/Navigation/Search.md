@@ -254,6 +254,8 @@ You can open Trilium and automatically trigger a search by including the search 
 
 `http://localhost:8080/#?searchString=abc`
 
+Such a search, like one from a `trilium://search` [app link](../../Advanced%20Usage/App%20links.md), always opens in the same search tab, which the next one replaces. To keep the search, select _Save to note_.
+
 ## Search Configuration
 
 ### Parameters

@@ -5,9 +5,11 @@ import type FAttachment from "../entities/fattachment.js";
 import {
     showImageCompressionDialog
 } from "../widgets/dialogs/image_compression/image_compression_dialog.js";
+import { copyReferenceWithToast } from "./clipboard_ext.js";
 import dialog from "./dialog.js";
+import froca from "./froca.js";
 import { t } from "./i18n.js";
-import link from "./link.js";
+import { calculateHash } from "./navigation_state.js";
 import open from "./open.js";
 import server from "./server.js";
 import toast from "./toast.js";
@@ -190,18 +192,17 @@ export function isFileLikeAttachment(attachment: FAttachment) {
     return attachment.role === "file" || attachment.role === "importSource";
 }
 
-/** Puts a reference link to the attachment on the clipboard. */
-export async function copyAttachmentReference(attachment: FAttachment) {
-    const $link = await link.createLink(attachment.ownerId, {
-        referenceLink: true,
-        viewScope: {
-            viewMode: "attachments",
-            attachmentId: attachment.attachmentId
-        }
+/**
+ * Puts a reference link to the attachment on the clipboard, under the best path of its owner. The
+ * link and the plain text are an address that other applications can open.
+ */
+export function copyAttachmentReference(attachment: FAttachment) {
+    const owner = froca.getNoteFromCache(attachment.ownerId);
+    const href = calculateHash({
+        notePath: owner?.getBestNotePathString() ?? attachment.ownerId,
+        viewScope: { viewMode: "attachments", attachmentId: attachment.attachmentId }
     });
-
-    utils.copyHtmlToClipboard($link[0].outerHTML);
-    toast.showMessage(t("attachment_detail_2.link_copied"));
+    return copyReferenceWithToast(href, { isPortable: true });
 }
 
 /** Link previews' pictures are left out: their text belongs to the preview, not to the note. */

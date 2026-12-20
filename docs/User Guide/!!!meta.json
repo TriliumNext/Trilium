@@ -10704,6 +10704,40 @@
                         },
                         {
                             "isClone": false,
+                            "noteId": "FWE6s9PvHivC",
+                            "notePath": [
+                                "pOsGYCXsbNQG",
+                                "tC7s2alapj8V",
+                                "FWE6s9PvHivC"
+                            ],
+                            "title": "App links",
+                            "notePosition": 260,
+                            "prefix": null,
+                            "isExpanded": false,
+                            "type": "text",
+                            "mime": "text/html",
+                            "attributes": [
+                                {
+                                    "type": "label",
+                                    "name": "shareAlias",
+                                    "value": "app-links",
+                                    "isInheritable": false,
+                                    "position": 10
+                                },
+                                {
+                                    "type": "label",
+                                    "name": "iconClass",
+                                    "value": "bx bx-link-external",
+                                    "isInheritable": false,
+                                    "position": 20
+                                }
+                            ],
+                            "format": "markdown",
+                            "dataFileName": "App links.md",
+                            "attachments": []
+                        },
+                        {
+                            "isClone": false,
                             "noteId": "0vTSyvhPTAOz",
                             "notePath": [
                                 "pOsGYCXsbNQG",
@@ -10711,7 +10745,7 @@
                                 "0vTSyvhPTAOz"
                             ],
                             "title": "Internal API",
-                            "notePosition": 260,
+                            "notePosition": 270,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10782,7 +10816,7 @@
                                 "2mUhVmZK8RF3"
                             ],
                             "title": "Hidden Notes",
-                            "notePosition": 270,
+                            "notePosition": 280,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10825,7 +10859,7 @@
                                 "uYF7pmepw27K"
                             ],
                             "title": "Metrics",
-                            "notePosition": 280,
+                            "notePosition": 290,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10898,7 +10932,7 @@
                                 "64ZTlUPgEPtW"
                             ],
                             "title": "Safe mode",
-                            "notePosition": 290,
+                            "notePosition": 300,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10932,7 +10966,7 @@
                                 "L62QA7B2XPUT"
                             ],
                             "title": "Plugins",
-                            "notePosition": 300,
+                            "notePosition": 310,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -10966,7 +11000,7 @@
                                 "HAIOFBoYIIdO"
                             ],
                             "title": "Nightly release",
-                            "notePosition": 310,
+                            "notePosition": 320,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -11000,7 +11034,7 @@
                                 "ZmT9ln8XJX2o"
                             ],
                             "title": "Read-only database",
-                            "notePosition": 320,
+                            "notePosition": 330,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",
@@ -11034,7 +11068,7 @@
                                 "TiQbQDgP8L5t"
                             ],
                             "title": "Text Extraction (OCR)",
-                            "notePosition": 330,
+                            "notePosition": 340,
                             "prefix": null,
                             "isExpanded": false,
                             "type": "text",

@@ -5799,10 +5799,6 @@
     "reminder_time_zone_unknown": "此時區未知，因此不會顯示任何提醒。請選擇另一個時區。",
     "reminder_all_day_time": "全天提醒",
     "reminder_all_day_time_description": "未指定時間的提醒顯示的時間。",
-    "reminder_all_day_time_invalid": "請輸入時間。",
-    "reminder_default_snooze": "預設延後時間",
-    "reminder_default_snooze_description": "提醒未設定延遲時，「稍後提醒」提供的延遲時間，例如 10m 或 1h 30m。",
-    "reminder_default_snooze_invalid": "請輸入延遲時間，例如 10m、1h 30m 或 1d。",
     "system_notifications": "系統通知",
     "system_notifications_description": "將提醒顯示為系統通知，Trilium 在系統匣中時也一樣。有關受保護筆記的通知只會顯示其公開文字。",
     "test_system_notification": "顯示測試通知",
@@ -6254,11 +6250,7 @@
   },
   "reminders": {
     "snooze_title": "延後提醒",
-    "snooze_message": "要延後多久？例如 10m、1h 30m 或 1d。",
     "reschedule_title": "重新安排提醒",
-    "reschedule_entry_message": "將此日曆項目及使用其日期的提醒移到：",
-    "reschedule_message": "將此提醒移到：",
-    "start_invalid": "請輸入日期，例如 2030-01-31 或 2030-01-31 09:00。",
     "date_passed": "此日期已過。請輸入較晚的日期。",
     "changed_elsewhere": "此提醒已在另一部裝置上變更，因此其日期未變更。",
     "read_only": "資料庫為唯讀，因此無法回應提醒。",
@@ -6285,7 +6277,8 @@
     "track_progress": "追蹤進行中進度",
     "request_reschedule": "要求重新排程",
     "priority": "優先順序",
-    "off": "關閉"
+    "off": "關閉",
+    "snooze": "鬧鐘"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6319,10 +6312,8 @@
     "add_another": "新增另一個提醒",
     "edit": "編輯",
     "delete": "刪除",
-    "ok": "確定",
     "description": "提醒說明（選填）",
     "notify": "通知",
-    "notify_at_end": "結束時通知",
     "more_options": "更多選項",
     "next": "下次：{{time}}",
     "expired": "已過期",
@@ -6334,10 +6325,6 @@
     "notifications_off": "兩個通知皆已關閉。",
     "longhand_notice": "變更日期和時間也會將行事曆事件移至新的日期。",
     "no_end_hint": "請先設定結束日期或結束時間。",
-    "no_start_time_hint": "請先設定開始時間。",
-    "invalid_date": "請輸入有效的日期。",
-    "invalid_time": "請輸入有效的時間。",
-    "end_before_start": "結束時間早於開始時間。",
     "unsupported_rule": "提醒僅支援「重複」欄位可設定的規則。",
     "too_long": "此提醒過長。請縮短其說明。",
     "date_range": "{{start}} → {{end}}"

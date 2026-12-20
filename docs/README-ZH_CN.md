@@ -282,7 +282,7 @@ pnpm run --filter desktop electron-forge:make --arch=x64 --platform=win32
 * [Sarah Hussein](https://github.com/Sarah-Hussein) 为应用程序设计图标。
 * [nriver](https://github.com/nriver) 对其在国际化工作中的贡献。
 * [Thomas Frei](https://github.com/thfrei) 因其在 Canvas 方面的原创工作。
-* [antoniotejada](https://github.com/nriver) 原始语法高亮小部件的作者。
+* [antoniotejada](https://github.com/nriver) 原始语法高亮小组件的作者。
 * [Tabler Icons](https://tabler.io/icons) 用于系统托盘图标。
 *   导入对话框中的应用程序图标来自：
     *   适用于 OneNote、Google Keep 和 Evernote 的 [Material Design

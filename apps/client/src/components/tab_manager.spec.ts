@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import FBranch from "../entities/fbranch.js";
+import froca from "../services/froca.js";
 import server from "../services/server.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
@@ -123,6 +125,59 @@ describe("recent notes", () => {
             { noteId: "activated", notePath: "root/activated" },
             { noteId: "background", notePath: "root/background" }
         ]);
+    });
+});
+
+describe("activateOrOpenNote", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("activates the tab that shows the note, and opens a new tab for a note no tab shows", async () => {
+        buildNote({
+            id: "root", title: "root", children: [
+                { id: "parent", title: "Parent", children: [
+                    { id: "shown", title: "Shown" }, { id: "other", title: "Other" }, { id: "third", title: "Third" }
+                ] },
+                { id: "parentB", title: "Parent B" }
+            ]
+        });
+        cloneNote("shown", "parentB");
+        vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const tm = new TabManager();
+        appContext.tabManager = tm;
+        const shown = await tm.openContextWithNote("root/parent/shown");
+        const active = await tm.openContextWithNote("root", { activate: true });
+        expect(tm.activeNtxId).toBe(active.ntxId);
+
+        // By ID and by any note path that ends with the note, the tab that shows it is reused.
+        for (const notePath of [ "shown", "parent/shown", "root/parent/shown" ]) {
+            await tm.activateNoteContext(active.ntxId);
+            await tm.activateOrOpenNote(notePath);
+            expect(tm.activeNtxId, notePath).toBe(shown.ntxId);
+        }
+        expect(tm.mainNoteContexts).toHaveLength(2);
+
+        await tm.activateOrOpenNote("parent/other");
+        expect(tm.mainNoteContexts).toHaveLength(3);
+        expect(tm.getActiveContext()?.notePath).toBe("root/parent/other");
+
+        // A view scope reaches the tab that shows the note, and a new tab.
+        await tm.activateNoteContext(active.ntxId);
+        await tm.activateOrOpenNote("shown", { viewMode: "default", block: "s1:e1" });
+        expect(tm.activeNtxId).toBe(shown.ntxId);
+        expect(shown.viewScope?.block).toBe("s1:e1");
+        expect(tm.mainNoteContexts).toHaveLength(3);
+
+        await tm.activateOrOpenNote("third", { viewMode: "default", block: "b1" });
+        expect(tm.getActiveContext()?.noteId).toBe("third");
+        expect(tm.getActiveContext()?.viewScope?.block).toBe("b1");
+
+        // A path through another parent of a cloned note moves the tab that shows it there.
+        await tm.activateOrOpenNote("root/parentB/shown");
+        expect(tm.activeNtxId).toBe(shown.ntxId);
+        expect(shown.notePath).toBe("root/parentB/shown");
+        expect(tm.mainNoteContexts).toHaveLength(4);
     });
 });
 
@@ -594,3 +649,13 @@ describe("going to an entry of the navigation history", () => {
         expect(window.location.hash).toBe(`#root/historyA?ntxId=${tab.ntxId}`);
     });
 });
+
+/** Places a note of `froca` under a second parent. */
+function cloneNote(noteId: string, parentNoteId: string) {
+    const branchId = `${parentNoteId}_${noteId}`;
+    froca.branches[branchId] = new FBranch(froca, {
+        branchId, noteId, parentNoteId, notePosition: 0, fromSearchNote: false
+    });
+    froca.getNoteFromCache(parentNoteId)?.addChild(noteId, branchId, false);
+    froca.getNoteFromCache(noteId)?.addParent(parentNoteId, branchId, false);
+}

@@ -92,7 +92,7 @@ describe("CachedToCProvider", () => {
 
         await vi.waitFor(() => expect(writes).toHaveLength(1));
         const written = await writes[0];
-        expect(written["text/plain"]).toBe("#root/doc?heading=usage");
+        expect(written["text/plain"]).toBe(new URL("#root/doc?heading=usage", document.baseURI).href);
         expect(written["text/html"]).toContain("Manual.docx - Usage");
         restoreClipboard();
     });

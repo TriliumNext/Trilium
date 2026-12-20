@@ -23,6 +23,11 @@
     "donate": "Donate",
     "donate_tooltip": "Donate to support this project"
   },
+  "app_links": {
+    "note_not_found": "The link points to a note that is not in this database.",
+    "day_note_missing": "The journal has no note for {{date}}.",
+    "create_day_note": "Create"
+  },
   "toast": {
     "critical-error": {
       "title": "Critical error",
@@ -2701,7 +2706,6 @@
     "deletion_badge_soon": "Deleted soon",
     "deletion_badge_tooltip": "This attachment will be deleted automatically, because it is not linked in the note's content. To keep it, add the attachment link back into the content or convert the attachment into a note.",
     "kind_and_size": "{{role}} · {{size}}",
-    "link_copied": "Attachment reference copied to clipboard.",
     "unrecognized_role": "Unrecognized attachment role '{{role}}'."
   },
   "attachment_roles": {
@@ -2751,7 +2755,8 @@
     "sort-by": "Sort by...",
     "recent-changes-in-subtree": "Recent changes in subtree",
     "convert-to-attachment": "Convert to attachment...",
-    "copy-note-path-to-clipboard": "Copy note path to clipboard",
+    "copy-link-to-note": "Copy link to note",
+    "copy-note-path-to-clipboard": "Copy note path",
     "protect-subtree": "Protect subtree",
     "unprotect-subtree": "Unprotect subtree",
     "clone-to": "Clone to...",
@@ -3406,6 +3411,7 @@
     "align_right": "Align right",
     "open_externally": "Open externally",
     "copy_url": "Copy address (URL)",
+    "copy_link": "Copy link",
     "display_as": "Display as",
     "delete": "Delete block",
     "edit": "Edit..."

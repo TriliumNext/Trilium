@@ -748,7 +748,7 @@
     "native-detail": "이 대화 상자 뒤의 창에서 변경 내용(요청 번호 {{ticketId}})을 확인할 수 있습니다.\n\n본인이 요청하지 않았다면 취소를 누르세요."
   },
   "reminders": {
-    "snooze": "나중에 알림",
+    "snooze": "미루기",
     "dismiss": "닫기",
     "default-text": "{{- start}}에 예정되어 있습니다.",
     "group-title": "{{- group}}: {{- title}}",

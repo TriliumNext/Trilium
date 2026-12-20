@@ -796,6 +796,14 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            actionName: "copyNoteLink",
+            friendlyName: t("keyboard_action_names.copy-note-link"),
+            iconClass: "bx bx-link",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.copy-note-link"),
+            scope: "window"
+        },
+        {
             actionName: "openNoteExternally",
             friendlyName: t("keyboard_action_names.open-note-externally"),
             iconClass: "bx bx-file-find",
