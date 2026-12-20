@@ -494,14 +494,13 @@ describe("copyHtmlWithToast", () => {
 });
 
 describe("copyNoteLinkWithToast", () => {
-    it("copies the address of the note in a browser and an app link in the desktop app", async () => {
+    it("copies the address of the note in a browser and an app link in the desktop app, by the whole path", async () => {
         setClipboard(undefined);
         const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
         const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
         const isElectron = vi.spyOn(utils, "isElectron");
-        let notePaths = [ [ "root", "parent", "noteId1" ] ];
         const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockImplementation((noteId) => (noteId === "noteId1"
-            ? { title: "My <note>", getAllNotePaths: () => notePaths } as unknown as FNote
+            ? { title: "My <note>" } as unknown as FNote
             : undefined));
         const copied = () => copyHtmlToClipboard.mock.lastCall;
 
@@ -512,17 +511,13 @@ describe("copyNoteLinkWithToast", () => {
         expect(copied()).toEqual([ toReferenceLinkHtml(pageAddress, "My <note>"), pageAddress ]);
         expect(copied()?.[0]).toContain("My &lt;note&gt;");
 
-        // In the desktop app, an app link to the ID alone for a note with one place in the tree.
+        // In the desktop app, an app link with the whole note path.
         isElectron.mockReturnValue(true);
         await copyNoteLinkWithToast("root/parent/noteId1");
         expect(copied()).toEqual([
-            `<a class="reference-link" href="trilium://notes/noteId1">My &lt;note&gt;</a>`, "trilium://notes/noteId1"
+            `<a class="reference-link" href="trilium://notes/root/parent/noteId1">My &lt;note&gt;</a>`,
+            "trilium://notes/root/parent/noteId1"
         ]);
-
-        // A note with several places keeps the path it was copied from.
-        notePaths = [ [ "root", "parent", "noteId1" ], [ "root", "other", "noteId1" ] ];
-        await copyNoteLinkWithToast("root/parent/noteId1");
-        expect(copied()?.[1]).toBe("trilium://notes/root/parent/noteId1");
 
         // A note that is not loaded keeps its path, and the address stands in for the title.
         await copyNoteLinkWithToast("root/unknownId");
@@ -532,7 +527,7 @@ describe("copyNoteLinkWithToast", () => {
         ]);
 
         expect(getNoteFromCache).toHaveBeenLastCalledWith("unknownId");
-        expect(showMessage).toHaveBeenCalledTimes(4);
+        expect(showMessage).toHaveBeenCalledTimes(3);
     });
 });
 

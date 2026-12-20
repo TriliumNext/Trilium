@@ -130,14 +130,12 @@ export function copyReferenceWithToast(href: string) {
  * outcome as a toast. The rich form is a reference link with the title of the note, which a text
  * note takes as one, and the plain form is the address alone.
  *
- * In the desktop app the address is an app link, to the ID alone unless the note has several
- * places in the tree. In a browser it is the address of the note.
+ * The address names the note by `notePath`: an app link in the desktop app, and the address of the
+ * note in a browser.
  */
 export function copyNoteLinkWithToast(notePath: string) {
-    const noteId = notePath.split("/").at(-1) ?? "";
-    const note = froca.getNoteFromCache(noteId);
-    const hasOnePlace = !!note && note.getAllNotePaths().length <= 1;
-    const address = getPortableNoteHref(`#${utils.isElectron() && hasOnePlace ? noteId : notePath}`);
+    const note = froca.getNoteFromCache(notePath.split("/").at(-1) ?? "");
+    const address = getPortableNoteHref(`#${notePath}`);
 
     return copyHtmlWithToast(toReferenceLinkHtml(address, note?.title ?? address), address);
 }

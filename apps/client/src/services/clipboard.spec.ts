@@ -119,6 +119,24 @@ describe("copy", () => {
         expect(toastService.showMessage).toHaveBeenCalledTimes(1);
     });
 
+    it("links each copied note by its whole note path", async () => {
+        buildNote({
+            id: "root", title: "root", children: [
+                { id: "grandparent", title: "Grandparent", children: [
+                    { id: "parentNote", title: "Parent", children: [ { id: "childNote", title: "Child" } ] }
+                ] }
+            ]
+        });
+        const childBranchId = froca.getNoteFromCache("parentNote")?.childToBranch.childNote;
+        expect(childBranchId).toBeDefined();
+        setClipboard(undefined);
+        vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+
+        await clipboard.copy([ childBranchId ?? "" ]);
+
+        expect(linkService.createLink).toHaveBeenCalledWith("root/grandparent/parentNote/childNote", { referenceLink: true });
+    });
+
     it("writes links that also work in another application", async () => {
         const { childBranchId } = buildParentWithChild();
         setClipboard(undefined);

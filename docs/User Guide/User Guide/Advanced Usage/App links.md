@@ -16,7 +16,7 @@ A link names a note either by its ID or by its path in the tree:
 
 The path is a list of note IDs separated by slashes, from an ancestor down to the note itself. It is the note path Trilium uses everywhere else: in a browser, the address of the note ends with `#root/J0ynNYniExjS/DS0GJ5fsmbol`, and the app link is that path after `trilium://notes/`.
 
-*   To copy the link of a note, right-click it in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Advanced_ → _Copy link to note_. In the desktop application this copies the app link: with only the ID for a note that has a single place in the tree, and with the path otherwise. In a browser it copies the address of the note.
+*   To copy the link of a note, right-click it in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Advanced_ → _Copy link to note_. In the desktop application this copies the app link with the full path of the note. In a browser it copies the address of the note.
 *   To write a link by hand, select _Advanced_ → _Copy note path_ instead and replace the leading `#` with `trilium://notes/`, or use only the ID of the note.
 
 ### Choosing between the ID and the path

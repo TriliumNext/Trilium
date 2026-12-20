@@ -52,7 +52,7 @@ A note copied in the note tree goes onto the system clipboard as a reference lin
 
 *   `copy()` in `apps/client/src/services/clipboard.ts` rewrites the `#root/…` address with `getPortableHref()`: an app link in the desktop application, whose page (`trilium-app://app/`) no other application can open, and the address of the page in a browser. The plain text on the clipboard stays the title of the note.
 *   The text editor turns both forms back into `#root/…` on paste, in the `inputTransformation` listener of `packages/ckeditor5/src/plugins/referencelink.ts`: `getCopiedNoteLinkHref()` for an address of the page, `getAppLinkHref()` for an app link. It accepts both schemes, so a link copied from an installed Trilium pastes into a development build and the other way around.
-*   _Copy link to note_ in the menus calls `copyNoteLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`. It writes the same reference link, with the address as the plain text, and names the note by its ID alone when `getAllNotePaths()` returns a single path.
+*   _Copy link to note_ in the menus calls `copyNoteLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`. It writes the same reference link, with the address as the plain text. Both copies name the note by its full note path; for a note copied with <kbd>Ctrl</kbd>+<kbd>C</kbd>, that is the best path of its parent (`getBestNotePathString()`) followed by the note.
 *   A pasted app link without `root` (`trilium://notes/<noteId>`) becomes `#root/<noteId>`.
 
 ## Rules for handling a link
@@ -95,8 +95,8 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
 | `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
 | `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()` and `buildNoteAppLink()`. |
-| `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. |
-| `apps/client/src/services/clipboard_ext.spec.ts` | `copyNoteLinkWithToast()`: the address in a browser, the ID alone or the path in the desktop application. |
+| `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. A copied note is linked by its full note path. |
+| `apps/client/src/services/clipboard_ext.spec.ts` | `copyNoteLinkWithToast()`: the address in a browser and the app link in the desktop application, both with the full path. |
 | `packages/ckeditor5/src/plugins/referencelink.spec.ts` | A pasted app link becomes a link to the note. |
 
 `app_links.ts` keeps the held links in module state, so `app_links.spec.ts` loads a new copy of the module for each test with `vi.resetModules()`.
