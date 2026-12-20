@@ -1,0 +1,112 @@
+# App links
+An app link is a `trilium://` address that the operating system hands to the desktop application, which then opens the note the link names. The [User Guide page](https://docs.triliumnotes.org/user-guide/advanced-usage/app-links) describes the link format as users see it; this page describes how the application receives and handles a link, and how to test it.
+
+The main process side is `apps/desktop/src/services/app_links.ts`. The client side is `openNotePath()` in `apps/client/src/desktop_startup.ts`.
+
+## How a link reaches the application
+
+The operating system delivers a link in one of three ways, and `setupAppLinks()` listens for all of them:
+
+| Situation | Where the link arrives |
+| --- | --- |
+| Trilium is not running (Windows, Linux) | In `process.argv` of the new process. |
+| Trilium is already running (Windows, Linux) | The second process fails `app.requestSingleInstanceLock()` and exits. Electron passes its command line to the `second-instance` event of the running process. |
+| macOS, running or not | In the `open-url` event of `app`. |
+
+`setupAppLinks()` runs in the prologue of `main()`, before `app.ready`, because macOS can emit `open-url` before that event.
+
+`findAppLink()` returns the first argument whose scheme is the app link scheme. The other arguments (the executable, Chromium switches) are ignored.
+
+## From the link to an open note
+
+1.  **The link is held.** `receiveAppLink()` adds it to `pendingLinks`. A link of a cold start arrives long before any window exists.
+2.  **A window reports that it listens.** The client calls `window.electronApi.window.onOpenNotePath()` in `startDesktop()`, once `startAppAroundLayout()` has restored the tabs. The preload subscribes to the `open-note-path` channel and then sends `app-links-ready`. The main process records the `webContents` of that window as listening.
+3.  **The link is read.** `parseAppLink()` turns the link into an `AppLink`, or returns `null`. A link that cannot be read is logged and dropped.
+4.  **A window is chosen.** `getListeningWindow()` takes the last focused window if its client listens, otherwise the main window. If neither listens, the links stay held.
+5.  **The note path is sent.** The main process sends only `AppLink.notePath` over `open-note-path`, then calls `windowService.showAndFocusWindow()`.
+6.  **The client opens the note.** `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab.
+
+The setup window (first run, no database) never subscribes, so a link received then stays held.
+
+## Link format
+
+```
+trilium://notes/<noteId>
+trilium://notes/<ancestor>/…/<noteId>
+```
+
+*   The host names the kind of resource (`notes`). The note ID is never the host, because the host of a URL is not case-sensitive and a note ID is.
+*   The path is a note path, the same as after `#` in the address of the web application. The client resolves it with `resolveNotePath()` (`apps/client/src/services/tree.ts`), which accepts a full path, a trailing part of one or the ID alone, and falls back to the best path when an ancestor no longer matches.
+*   A branch ID is deliberately not used to name a place in the tree. Moving a note deletes its branch, so such a link would break, and the note ID cannot be reliably recovered from a branch ID.
+*   Every segment must pass `isValidEntityId()`. Percent-encoded segments are rejected.
+*   The query string is accepted and ignored for now.
+
+### Scheme of a development build
+
+`getAppLinkScheme()` returns `trilium-dev` when `TRILIUM_ENV` is `dev`, and `trilium` otherwise. A development build therefore never takes the links of an installed Trilium, and ignores `trilium://` links.
+
+## Rules for handling a link
+
+A link is input from outside the application: any web page or program can make the operating system open one, without the user meaning to.
+
+*   The raw link never reaches the renderer. `parseAppLink()` validates it in the main process and only the parsed value is sent.
+*   A link that only navigates acts at once. A link must never change data without the user confirming it in the application, and must never run a script.
+*   The link is written to the log through `JSON.stringify()`, so that it stays on one line.
+*   `deliverAppLinks()` catches its errors. A throw in a listener of `app` or `ipcMain` takes the main process down.
+
+## Adding a new kind of link
+
+1.  Add the fields to `AppLink` and read them in `parseAppLink()`. Reject anything that is not valid instead of passing it on.
+2.  Send the parsed value to the window from `deliverAppLinks()`. A new channel needs the method in `packages/commons/src/lib/electron_api_interface.ts`, its implementation in `apps/desktop/src/preload.ts` and a case in `preload.spec.ts`.
+3.  Handle it in the client, next to `openNotePath()`.
+4.  Cover the parser and the delivery in `app_links.spec.ts`, and describe the link on the User Guide page.
+
+## What is not built yet
+
+*   **Registration with the operating system.** Nothing declares the scheme yet: no `app.setAsDefaultProtocolClient()` on Windows, no `CFBundleURLSchemes` on macOS, no `MimeType=x-scheme-handler/trilium;` in the `.desktop` files (including the Flathub one). Until then, a link selected in another application does not reach Trilium.
+*   **Parameters** (a heading, a block, a page of a PDF), other resources (search, day notes) and a command that copies the app link of a note.
+
+## Testing
+
+### Unit tests
+
+```sh
+pnpm --filter desktop test app_links preload.spec main.spec
+pnpm --filter client test desktop_startup tab_manager
+```
+
+| Spec | What it covers |
+| --- | --- |
+| `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
+| `apps/desktop/src/preload.spec.ts` | `onOpenNotePath()` subscribes and then sends `app-links-ready`. |
+| `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
+| `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
+| `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
+
+`app_links.ts` keeps the held links in module state, so `app_links.spec.ts` loads a new copy of the module for each test with `vi.resetModules()`.
+
+### Manual test without registration
+
+On Windows and Linux, the operating system handles a registered scheme by starting the application with the link as an argument. Passing the argument by hand therefore exercises the same code as selecting a link.
+
+1.  Start the development build:
+    
+    ```sh
+    pnpm desktop:start
+    ```
+2.  In a second terminal, start it again with a link. Use the `trilium-dev` scheme and the ID of a note in the development database (`apps/desktop/data`):
+    
+    ```sh
+    pnpm --filter desktop dev "trilium-dev://notes/<noteId>"
+    ```
+
+The second process exits, and the first one logs `Opening app link: "trilium-dev://notes/<noteId>"`, brings its window to the front and opens the note.
+
+*   To test a cold start, run only the second command.
+*   To test a note path, use `trilium-dev://notes/root/<parentId>/<noteId>`.
+*   To test a missing note, use an ID that does not exist: the window shows an error toast.
+*   Always quote the link. `scripts/electron-start.mts` quotes the arguments it forwards to Electron, but the shell that runs `pnpm` still splits an unquoted link at `&`.
+
+This does not cover macOS, where the link arrives through `open-url` and not as an argument. That path is covered only by the unit test until the scheme is registered in a packaged build.
+
+There is no end-to-end test yet. `apps/desktop/e2e/support.ts` starts the built application with `electron.launch({ args })`, so a cold start test can add the link to `args` and assert the active tab.
