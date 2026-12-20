@@ -1785,7 +1785,7 @@
     "secret": "このバックエンドスクリプトが <code>api.secrets</code> を通じて使用するシークレットの名前を指定します。その値は、<i>詳細</i> オプションの <i>スクリプトのシークレットカード</i> で設定します。",
     "config_widget": "この通知チャネルの設定を表示するコンポーネントを持つフロントエンドノートです。チャネルを有効にするダイアログで、内容を確認したうえで明示的に操作したときにのみ実行されます。",
     "reminder": "指定した日時に通知します。空欄のままにするとノートの <code>#startDate</code> と <code>#startTime</code> が使用され、カレンダー上で継承可能（inheritable）にするとすべてのエントリに適用されます。<code>off</code> を指定すると、ノートが継承したリマインダーをオフにします。それ以外の値は独自のリマインダーとして扱われます（例: <code>2026-12-16 09:00 | 歯医者に電話する</code>）。",
-    "reminder_snooze": "スヌーズで最初に提示される遅延時間です（例: <code>10m</code>）。指定しない場合は、通知オプションで設定された遅延時間が提示されます。",
+    "reminder_snooze": "<i>カスタム</i> スヌーズの開始までの遅延時間 例: <code>10m</code> 。指定がない場合は 10 分になります。",
     "reminder_ask_for_reschedule": "リマインダーを解除したときに新しい日付の入力を求めます。繰り返しのリマインダーに対しては影響しません。<code>false</code> を指定するとノートが継承した設定をオフにできます。",
     "reminder_track_ongoing_progress": "イベントが開始されてからの経過時間を表示するための設定です。現時点では機能しません。",
     "reminder_description": "リマインダーに表示するテキストです。指定しない場合は、イベントの日付が表示されます。",
@@ -6283,7 +6283,10 @@
     "track_progress": "進行状況を追跡",
     "request_reschedule": "予定変更をリクエスト",
     "priority": "優先度",
-    "off": "オフ"
+    "off": "オフ",
+    "snooze_tomorrow": "明日",
+    "snooze_next_week": "来週",
+    "snooze": "スヌーズ"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6312,7 +6315,7 @@
     "edit": "編集",
     "delete": "削除",
     "description": "リマインダーの説明（任意）",
-    "notify": "通知",
+    "notify": "開始時に通知",
     "more_options": "その他のオプション",
     "next": "次回: {{time}}",
     "expired": "期限切れ",
@@ -6328,7 +6331,9 @@
     "too_long": "このリマインダーは長すぎます。説明を短くしてください。",
     "date_range": "{{start}} → {{end}}",
     "create": "作成",
-    "save": "保存"
+    "save": "保存",
+    "notify_at_end": "終了時に通知",
+    "renew_schedule": "このリマインダーのスケジュールを更新"
   },
   "date_input": {
     "open_calendar": "カレンダーを開く",
@@ -6354,5 +6359,20 @@
     "time_required": "時刻を入力してください。",
     "before_min": "{{time}} 以降の時刻を指定してください。",
     "after_max": "{{time}} 以前の時刻を指定してください。"
+  },
+  "duration_picker": {
+    "duration": "期間",
+    "amount": "数値",
+    "unit": "単位",
+    "minutes_one": "minute",
+    "minutes_other": "分",
+    "hours_one": "hour",
+    "hours_other": "時間",
+    "days_one": "day",
+    "days_other": "日",
+    "months_one": "month",
+    "months_other": "月",
+    "open_picker": "期間選択を開く",
+    "choose_duration": "期間を選択"
   }
 }
