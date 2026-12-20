@@ -56,6 +56,7 @@ A note copied in the note tree goes onto the system clipboard as a reference lin
 *   _Copy link to note_ in the menus calls `copyNoteLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`. It writes the same reference link, with the address as the plain text. Both copies name the note by its full note path; for a note copied with <kbd>Ctrl</kbd>+<kbd>C</kbd>, that is the best path of its parent (`getBestNotePathString()`) followed by the note.
 *   _Copy link_ in the menus of an internal link (`getCopyItem()` in `apps/client/src/menus/link_context_menu.ts`, used by the right-click menu and, first among the `actions`, by the _More actions_ menu of a link in a note being edited, `getLinkToolbarEntries()`) builds the link from the note path and the view scope of that link with `calculateHash()`, and copies it with `copyReferenceWithToast()` with `isPortable`. A shared page has no such item.
 *   A page or an annotation copied from the PDF sections of the Outline tab goes through `copyReferenceWithToast()` with `isPortable`, which loads the title of the link from `#root/…?page=…` and then writes the address from `getPortableNoteHref()` as the link and the plain text. A board card or column copies the same way (`board/context_menu.ts`). The label of a column reference (`columnTitle`, `columnIcon`, `columnColor`) is kept in the copied link for the text editor to draw, but not read when a link is opened.
+*   A file attachment copied with _Copy reference to clipboard_ goes through `copyAttachmentReference()` in `apps/client/src/services/attachment_actions.ts`, which builds `#<best path of the owner>?viewMode=attachments&attachmentId=…` and calls `copyReferenceWithToast()` with `isPortable`. An image attachment still copies the picture itself (`copyImageReferenceToClipboard()` in `image.ts`), since that copy is meant to be pasted into another note as an image.
 *   An anchor copied with _Copy anchor reference link_ goes through the `clipboard.copyReference` callback of the text editor, which the client fills with `copyReferenceLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`: the plugin (`copy_anchor_link.ts`) passes the `#root/…?bookmark=…` link and its title, and the client writes the address from `getPortableNoteHref()` as the link and the plain text.
 *   A heading copied from the Outline tab goes through `copyTargetReference()` in `apps/client/src/services/link_target_copy.ts`, which puts the address from `getPortableNoteHref()` in both halves of the clipboard. For a text or Markdown note the heading is a block (`?block=`); for a document with a cached table of contents it is `?heading=`, with `page` for a PDF and the attachment parameters for an attachment.
 *   A copied block reference goes through `copyReferenceLink()` in `apps/client/src/services/block_reference.ts`, for text and Markdown notes alike. Its reference link and its plain text both get the address from `getPortableNoteHref()`, query included. _Paste reference as a link_ and _as an excerpt_ read the clipboard with `getClipboardBlockReference()`, whose `parseBlockReferenceHref()` turns an app link into `#root/…` with `getNoteHashFromAppLink()` before parsing it.
@@ -77,9 +78,22 @@ A link is input from outside the application: any web page or program can make t
 3.  Handle it in the client, next to `openNotePath()`.
 4.  Cover the parser and the delivery in `app_links.spec.ts`, and describe the link on the User Guide page.
 
+## Registration with the operating system
+
+Each kind of package declares the scheme in its own way. The scheme is `APP_LINK_SCHEME` in `packages/commons/src/lib/app_links.ts`, which the forge config imports; the desktop files spell it out.
+
+| Package | Where |
+| --- | --- |
+| Windows (Squirrel.Windows) | At run time: `registerAppLinkScheme()` calls `app.setAsDefaultProtocolClient()` on every start, because each update moves the executable to a new versioned directory. It skips a portable copy (no `Update.exe` above the app's directory) and a development run (`app.isPackaged`). `handleSquirrelEvent()` in `main.ts` calls `unregisterAppLinkScheme()` on `--squirrel-uninstall`. |
+| macOS | `packagerConfig.protocols` in `apps/desktop/electron-forge/forge.config.ts`, which `@electron/packager` writes into `CFBundleURLTypes` of `Info.plist`. |
+| `.deb`, `.rpm` and the Forge `.flatpak` | `mimeType` in `baseLinuxMakerConfigOptions`, which `desktop.ejs` writes as `MimeType=x-scheme-handler/trilium;`. The desktop database is refreshed by the dpkg and RPM triggers of `desktop-file-utils`, so the packages run no script for it. |
+| Flathub | `MimeType=` in `apps/desktop/flatpak/org.triliumnotes.Trilium.desktop`, which the manifest installs from the checkout. |
+| AppImage | `MimeType=` in the desktop file that `apps/desktop/scripts/build-appimage.sh` writes. It takes effect only once an AppImage manager installs that file. |
+
+Every desktop file already passes the link as `%U` in `Exec=`, and `trilium.sh` (Flathub) forwards its arguments.
+
 ## What is not built yet
 
-*   **Registration with the operating system.** Nothing declares the scheme yet: no `app.setAsDefaultProtocolClient()` on Windows, no `CFBundleURLSchemes` on macOS, no `MimeType=x-scheme-handler/trilium;` in the `.desktop` files (including the Flathub one). Until then, a link selected in another application does not reach Trilium.
 *   **Other resources** (search, day notes).
 
 ## Testing
@@ -95,7 +109,7 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 
 | Spec | What it covers |
 | --- | --- |
-| `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
+| `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the registration on Windows (`registerAppLinkScheme()`, `unregisterAppLinkScheme()`), the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
 | `apps/desktop/src/preload.spec.ts` | `onOpenNotePath()` subscribes and then sends `app-links-ready`, and passes on the view scope. |
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
@@ -104,6 +118,7 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. A copied note is linked by its full note path. |
 | `apps/client/src/services/clipboard_ext.spec.ts` | `copyNoteLinkWithToast()`: the address in a browser and the app link in the desktop application, both with the full path. and `copyReferenceLinkWithToast()`, and `copyReferenceWithToast()` with `isPortable`. |
 | `apps/client/src/services/link_target_copy.spec.ts` | A heading copied from the Outline tab: the address of the page in a browser, an app link with every parameter in the desktop application. |
+| `apps/client/src/services/attachment_actions.spec.ts` | `copyAttachmentReference()`: the best path of the owner, copied as a portable reference. |
 | `apps/client/src/menus/link_context_menu.spec.ts` | _Copy link_ in the menu of an internal link copies a portable link with the place it points to. |
 | `apps/client/src/services/block_reference.spec.ts` | A copied block or tab reference: the address of the page in a browser, an app link in the desktop application, for the link and the plain text. `getClipboardBlockReference()` reads an app link. |
 | `packages/ckeditor5/src/plugins/referencelink.spec.ts` | A pasted app link becomes a link to the note, with the blocks it points to. |
@@ -132,6 +147,16 @@ The second process exits, and the first one logs `Opening app link: "trilium-dev
 *   To test a missing note, use an ID that does not exist: the window shows an error toast.
 *   Always quote the link. `scripts/electron-start.mts` quotes the arguments it forwards to Electron, but the shell that runs `pnpm` still splits an unquoted link at `&`.
 
-This does not cover macOS, where the link arrives through `open-url` and not as an argument. That path is covered only by the unit test until the scheme is registered in a packaged build.
+This does not cover macOS, where the link arrives through `open-url` and not as an argument; check that path with a packaged build (below).
 
 There is no end-to-end test yet. `apps/desktop/e2e/support.ts` starts the built application with `electron.launch({ args })`, so a cold start test can add the link to `args` and assert the active tab.
+
+### Checking a package
+
+A package registers the scheme only once it is installed, so check what each artifact declares, then open a link with the operating system:
+
+*   `.deb`: `dpkg-deb --fsys-tarfile <file>.deb | tar -xO ./usr/share/applications/trilium.desktop` shows the `MimeType=` line. After installing it, `xdg-mime query default x-scheme-handler/trilium` names `trilium.desktop`, and `xdg-open "trilium://notes/root"` opens Trilium.
+*   `.rpm`: `rpm -qp --dump <file>.rpm` lists the desktop file; `rpm2cpio <file>.rpm | cpio -i --to-stdout ./usr/share/applications/trilium.desktop` shows its content.
+*   Flathub: after `pnpm desktop:flathub-build`, the test build registers `org.triliumnotes.Trilium.Test.desktop`; choose it with `xdg-mime default` before `xdg-open`, since the release build is registered too.
+*   macOS: `plutil -p "Trilium Notes.app/Contents/Info.plist"` shows `CFBundleURLTypes` with the scheme. Once the app is in _Applications_, `open "trilium://notes/root"` opens it.
+*   Windows: after the installed app has started once, `HKEY_CURRENT_USER\Software\Classes\trilium\shell\open\command` holds the path of the current version. `start trilium://notes/root` in a command prompt opens it.

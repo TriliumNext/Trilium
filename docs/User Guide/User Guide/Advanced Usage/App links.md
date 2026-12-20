@@ -1,9 +1,6 @@
 # App links
 An app link is an address that starts with `trilium://` and opens a note in the [desktop application](../Installation%20%26%20Setup/Desktop%20Installation.md) from another application (such as a task manager, a document or a script).
 
-> [!IMPORTANT]
-> App links are still being built. The desktop application does not register `trilium://` with the operating system yet, so a link selected in another application does not reach Trilium. Until it does, a link works only when it is [passed on the command line](#opening-a-link-from-the-command-line).
-
 ## Link format
 
 A link names a note either by its ID or by its path in the tree:
@@ -34,6 +31,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   A link to an [anchor](../Note%20Types/Text/Anchors.md) (`?bookmark=…`, as copied with _Copy anchor reference link_) opens the note at the anchor.
 *   A link to a page or an annotation of a PDF (`?page=…`, `&annotation=…`, as copied from the pages and the annotations in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md">Outline tab</a>) opens the PDF there.
 *   A link to a column or a card of a [Kanban board](../Collections/Kanban%20Board.md) (`?column=…` or `?card=…`) opens the board and points out the column or the card.
+*   A link to a file [attachment](../Basic%20Concepts%20and%20Features/Notes/Attachments.md) (`?viewMode=attachments&attachmentId=…`, as copied with _Copy reference to clipboard_) opens the note on that attachment.
 *   A link to a heading of a PDF, Word, OpenDocument Text or EPUB file (`?heading=…`, as copied from the [Outline tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md)) opens the file at that heading, including a file that is an attachment of the note.
 *   If Trilium is not running, it starts and then opens the note.
 *   If the note is not in the database, Trilium shows an error and opens nothing.
@@ -48,9 +46,24 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   _Paste reference as a link_ and _Paste reference as an excerpt_ also read an app link to blocks, including one pasted from another application.
 *   A link whose address is an app link, pasted into a <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note, becomes an [internal link](../Note%20Types/Text/Links/Internal%20\(reference\)%20links.md) to the note. An app link pasted as plain text stays text.
 
+## Which installations open links
+
+The operating system sends a `trilium://` link to the installation of Trilium that registered itself for it:
+
+| Installation | Opens links |
+| --- | --- |
+| Windows installer | Yes. Trilium registers itself each time it starts, and the uninstaller removes it. |
+| macOS (`.dmg`) | Yes, once the app is in the _Applications_ folder. |
+| Linux `.deb` and `.rpm` packages | Yes. |
+| Flatpak from Flathub | Yes. |
+| AppImage | Only when an AppImage manager (such as Gear Lever or AppImageLauncher) integrates it into the desktop. |
+| Portable builds (`.zip` on Windows and Linux) | No. Pass the link on the command line instead (see below). |
+
+When several installations can open links, which one gets them depends on the operating system. On Windows, it is the installation that started last. On Linux, `xdg-mime default <name>.desktop x-scheme-handler/trilium` chooses one, where `<name>.desktop` is the desktop file of that installation (`trilium.desktop` for the `.deb` and `.rpm` packages, `org.triliumnotes.Trilium.desktop` for the Flatpak).
+
 ## Opening a link from the command line
 
-Pass the link as an argument to the Trilium executable:
+An installation that does not open links by itself (or a script) can pass the link as an argument to the Trilium executable:
 
 ```sh
 trilium "trilium://notes/DS0GJ5fsmbol"

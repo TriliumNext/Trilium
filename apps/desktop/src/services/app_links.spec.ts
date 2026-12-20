@@ -13,19 +13,28 @@ const state = vi.hoisted(() => ({
     log: { info: vi.fn(), error: vi.fn() },
     lastFocusedWindow: null as FakeWindow | null,
     mainWindow: null as FakeWindow | null,
-    showAndFocusWindow: vi.fn()
+    showAndFocusWindow: vi.fn(),
+    isPackaged: true,
+    setAsDefaultProtocolClient: vi.fn((_scheme: string) => true),
+    removeAsDefaultProtocolClient: vi.fn(),
+    existsSync: vi.fn((_path: string) => true)
 }));
 
 vi.mock("electron", () => ({
     default: {
         app: {
-            on: (event: string, fn: Handler) => state.appOn.set(event, fn)
+            on: (event: string, fn: Handler) => state.appOn.set(event, fn),
+            get isPackaged() { return state.isPackaged; },
+            setAsDefaultProtocolClient: (scheme: string) => state.setAsDefaultProtocolClient(scheme),
+            removeAsDefaultProtocolClient: (scheme: string) => state.removeAsDefaultProtocolClient(scheme)
         },
         ipcMain: {
             on: (channel: string, fn: Handler) => state.ipcOn.set(channel, fn)
         }
     }
 }));
+
+vi.mock("fs", () => ({ default: { existsSync: (path: string) => state.existsSync(path) } }));
 
 vi.mock("@triliumnext/core", () => ({
     getLog: () => state.log,
@@ -268,5 +277,65 @@ describe("app links", () => {
         listen(mainWindow);
         expect(() => emit("second-instance", {}, [ APP, NOTE_LINK ])).not.toThrow();
         expect(state.log.error).toHaveBeenCalledWith("Failed to open an app link: Error: window is gone");
+    });
+});
+
+describe("registering the scheme", () => {
+    const originalPlatform = process.platform;
+    const originalExecPath = process.execPath;
+
+    function setPlatform(platform: NodeJS.Platform) {
+        Object.defineProperty(process, "platform", { value: platform, configurable: true });
+    }
+
+    beforeEach(() => {
+        state.isPackaged = true;
+        state.setAsDefaultProtocolClient.mockClear().mockReturnValue(true);
+        state.removeAsDefaultProtocolClient.mockClear();
+        state.existsSync.mockClear().mockReturnValue(true);
+        state.log.info.mockClear();
+        delete process.env.TRILIUM_ENV;
+        Object.defineProperty(process, "execPath", {
+            value: "C:\\Users\\u\\AppData\\Local\\trilium\\app-1.0.0\\trilium.exe", configurable: true
+        });
+    });
+
+    afterEach(() => {
+        setPlatform(originalPlatform);
+        Object.defineProperty(process, "execPath", { value: originalExecPath, configurable: true });
+    });
+
+    it("registers an installed Windows build, and nothing else", async () => {
+        const { registerAppLinkScheme } = await loadAppLinks();
+
+        setPlatform("win32");
+        registerAppLinkScheme();
+        expect(state.setAsDefaultProtocolClient).toHaveBeenCalledExactlyOnceWith("trilium");
+        expect(state.existsSync.mock.lastCall?.[0]).toMatch(/Update\.exe$/);
+
+        // A portable copy, a development run, Linux and macOS declare nothing at run time.
+        state.existsSync.mockReturnValue(false);
+        registerAppLinkScheme();
+        state.existsSync.mockReturnValue(true);
+        state.isPackaged = false;
+        registerAppLinkScheme();
+        state.isPackaged = true;
+        for (const platform of [ "linux", "darwin" ] as const) {
+            setPlatform(platform);
+            registerAppLinkScheme();
+        }
+        expect(state.setAsDefaultProtocolClient).toHaveBeenCalledOnce();
+    });
+
+    it("logs a registration that fails, and removes it on uninstall", async () => {
+        const { registerAppLinkScheme, unregisterAppLinkScheme } = await loadAppLinks();
+        setPlatform("win32");
+        state.setAsDefaultProtocolClient.mockReturnValue(false);
+
+        registerAppLinkScheme();
+        expect(state.log.info).toHaveBeenCalledWith("Could not register Trilium as the handler of trilium:// links.");
+
+        unregisterAppLinkScheme();
+        expect(state.removeAsDefaultProtocolClient).toHaveBeenCalledExactlyOnceWith("trilium");
     });
 });

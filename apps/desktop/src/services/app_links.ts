@@ -1,6 +1,8 @@
 import { APP_LINK_SCHEME, type AppLinkTarget, DEV_APP_LINK_SCHEME, getAppLinkTarget } from "@triliumnext/commons";
 import { getLog, utils as coreUtils } from "@triliumnext/core";
 import electron, { type BrowserWindow, type WebContents } from "electron";
+import fs from "fs";
+import path from "path";
 
 import windowService from "./window";
 
@@ -39,6 +41,27 @@ export function setupAppLinks(argv: readonly string[] = process.argv) {
     if (link) {
         receiveAppLink(link);
     }
+}
+
+/**
+ * Makes the app the handler of app links on Windows, where no installer declares the scheme. Runs on
+ * every start, because each update of Squirrel.Windows moves the executable to a new versioned
+ * directory. Only a build installed by Squirrel registers: a portable or development copy would take
+ * the links of the installed one. Linux and macOS declare the scheme in their packages instead.
+ */
+export function registerAppLinkScheme() {
+    if (process.platform !== "win32" || !electron.app.isPackaged || !isSquirrelInstall()) {
+        return;
+    }
+
+    if (!electron.app.setAsDefaultProtocolClient(getAppLinkScheme())) {
+        getLog().info(`Could not register Trilium as the handler of ${getAppLinkScheme()}:// links.`);
+    }
+}
+
+/** Removes the registration of {@link registerAppLinkScheme}, as Squirrel.Windows uninstalls the app. */
+export function unregisterAppLinkScheme() {
+    electron.app.removeAsDefaultProtocolClient(APP_LINK_SCHEME);
 }
 
 /**
@@ -112,4 +135,9 @@ function getListeningWindow(): BrowserWindow | undefined {
         }
     }
     return undefined;
+}
+
+/** Whether Squirrel.Windows installed this copy, which puts `Update.exe` above the app's directory. */
+function isSquirrelInstall() {
+    return fs.existsSync(path.resolve(path.dirname(process.execPath), "..", "Update.exe"));
 }

@@ -95,6 +95,7 @@ Type=Application
 StartupNotify=true
 StartupWMClass=$EXECUTABLE_NAME
 Categories=Office;Utility;
+MimeType=x-scheme-handler/trilium;
 X-AppImage-Version=$VERSION
 X-AppImage-Homepage=$HOMEPAGE
 $UPDATE_URL_LINE
