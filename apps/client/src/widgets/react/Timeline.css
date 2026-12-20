@@ -1,0 +1,170 @@
+:where(:root) {
+    --timeline-left-gap: 20px;
+    --timeline-right-gap: 20px;
+    --timeline-item-top-padding: 4px;
+    --timeline-item-bottom-padding: 8px;
+    --timeline-item-border-radius: 8px;
+    --timeline-bullet-size: 10px;
+    --timeline-bullet-vertical-pos: 0.75em;
+    --timeline-connector-size: 4px;
+    --timeline-time-width: 80px;
+
+    --timeline-surface-color: var(--main-background-color);
+    --timeline-time-color: var(--muted-text-color);
+    --timeline-focus-outline-color: var(--input-focus-outline-color);
+
+    --timeline-item-text-color: var(--main-text-color);
+    --timeline-item-hover-text-color: var(--hover-item-text-color);
+    --timeline-item-hover-background-color: var(--hover-item-background-color);
+    --timeline-item-hover-border-color: var(--hover-item-border-color);
+
+    --timeline-bullet-color:
+        color-mix(in srgb, var(--main-text-color) 40%, var(--main-background-color));
+    --timeline-bullet-hover-color: var(--main-text-color);
+    --timeline-connector-color:
+        color-mix(in srgb, var(--main-text-color) 8%, var(--main-background-color));
+    --timeline-connector-active-color:
+        color-mix(in srgb, var(--main-text-color) 16%, var(--main-background-color));
+}
+
+.timeline {
+    /* Resolved here, so a dot that sets its own `--timeline-bullet-size` stays on the line. */
+    --timeline-axis: calc(var(--timeline-left-gap) + var(--timeline-bullet-size) / 2);
+    --timeline-content-start: calc(var(--timeline-left-gap) + var(--timeline-right-gap));
+
+    position: relative;
+    isolation: isolate;
+    outline: none;
+    overflow-anchor: none;
+
+    .modal & {
+        --timeline-surface-color: var(--modal-background-color);
+    }
+
+    /* A guard is always in view, so the browser does not scroll when it takes the focus. */
+    .timeline-guard {
+        display: block;
+        position: sticky;
+        outline: none;
+        width: 0;
+        height: 0;
+
+        &:first-child {
+            top: 8px;
+        }
+
+        &:last-child {
+            bottom: 8px;
+        }
+    }
+
+    .timeline-spacer {
+        position: relative;
+    }
+
+    &:not(.timeline-keyboard) .timeline-group:hover,
+    &.timeline-keyboard .timeline-group:focus-within {
+        --timeline-connector-color: var(--timeline-connector-active-color);
+    }
+
+    .timeline-header {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        margin: 0;
+        padding-block: 10px;
+        padding-inline: var(--timeline-content-start) 0;
+        background: var(--timeline-surface-color);
+        font-size: 1.25em;
+        font-weight: 300;
+        line-height: 1.5;
+    }
+
+    .timeline-items {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+    }
+
+    .timeline-item {
+        display: flex;
+        position: relative;
+        outline: none;
+        border-radius: var(--timeline-item-border-radius);
+        padding-block: var(--timeline-item-top-padding) var(--timeline-item-bottom-padding);
+        padding-inline: var(--timeline-content-start) var(--timeline-left-gap);
+        color: var(--timeline-item-text-color);
+    }
+
+    /* The pieces of the line paint above the background of the timeline and below the rows. */
+    .timeline-header::before,
+    .timeline-item::before,
+    .timeline-spacer::before {
+        content: "";
+        position: absolute;
+        inset-block: 0;
+        inset-inline-start: calc(var(--timeline-axis) - var(--timeline-connector-size) / 2);
+        z-index: -1;
+        width: var(--timeline-connector-size);
+        background: var(--timeline-connector-color);
+        transition: background-color 400ms ease-in-out;
+    }
+
+    .timeline-header-first::before {
+        inset-block-start: 50%;
+        border-start-start-radius: calc(var(--timeline-connector-size) / 2);
+        border-start-end-radius: calc(var(--timeline-connector-size) / 2);
+    }
+
+    .timeline-item-last::before {
+        inset-block-end: auto;
+        height: calc(var(--timeline-item-top-padding) + var(--timeline-bullet-vertical-pos));
+    }
+
+    .timeline-dot {
+        position: absolute;
+        inset-block-start: calc(
+            var(--timeline-item-top-padding) + var(--timeline-bullet-vertical-pos)
+        );
+        inset-inline-start: calc(var(--timeline-axis) - var(--timeline-bullet-size) / 2);
+        border-radius: 50%;
+        width: var(--timeline-bullet-size);
+        height: var(--timeline-bullet-size);
+        background: var(--timeline-bullet-color);
+        translate: 0 -50%;
+    }
+
+    .timeline-time {
+        flex: none;
+        min-width: var(--timeline-time-width);
+        color: var(--timeline-time-color);
+    }
+
+    .timeline-body {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .timeline-notice {
+        padding-block: var(--timeline-item-top-padding) var(--timeline-item-bottom-padding);
+        padding-inline: var(--timeline-content-start) var(--timeline-left-gap);
+        color: var(--timeline-time-color);
+    }
+
+    &:not(.timeline-keyboard) .timeline-item:hover,
+    .timeline-item:focus-visible {
+        outline: 1px solid var(--timeline-item-hover-border-color);
+        outline-offset: -1px;
+        background: var(--timeline-item-hover-background-color);
+        color: var(--timeline-item-hover-text-color);
+
+        > .timeline-dot {
+            background: var(--timeline-bullet-hover-color);
+        }
+
+        &:focus-visible {
+            outline: 2px solid var(--timeline-focus-outline-color);
+            outline-offset: -2px;
+        }
+    }
+}

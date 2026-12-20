@@ -317,7 +317,6 @@
     --timeline-bullet-hover-color: white;
     --timeline-connector-color: #464646;
     --timeline-connector-active-color: #545454;
-    --timeline-connector-hover-blend-mode: exclusion;
 
     --tooltip-background-color: rgba(67, 67, 67, 0.86);
     --tooltip-foreground-color: #ffffffeb;

@@ -1,0 +1,1142 @@
+import { render } from "preact";
+import { useLayoutEffect } from "preact/hooks";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../services/i18n", () => ({
+    t: (key: string, options?: { count?: number }) => (options?.count === undefined
+        ? key
+        : `${key}:${options.count}`)
+}));
+
+import Timeline, {
+    groupTimelineItems, type TimelineGroup, type TimelineHandle, type TimelineItem,
+    type TimelineProps, type TimelineRange
+} from "./Timeline";
+
+/** A button in the body of a test item. */
+interface Control {
+    action?: string;
+    label: string;
+    disabled?: boolean;
+    ariaDisabled?: boolean;
+    /** Takes the focus as it is drawn. */
+    takesFocus?: boolean;
+}
+
+/** What a test item renders in its body. */
+interface Data {
+    controls?: Control[];
+    hasLink?: boolean;
+    hasCheckbox?: boolean;
+    hasInput?: boolean;
+}
+
+describe("Timeline", () => {
+    describe("the DOM", () => {
+        it("has a named group of headings and ordered lists, with the guards at its ends", () => {
+            const { root } = mount({ groups: makeGroups([ 2, 3 ]), headingLevel: 6 });
+            expect(root.getAttribute("role")).toBe("group");
+            expect(root.getAttribute("aria-label")).toBe("Changes");
+            expect(root.tabIndex).toBe(-1);
+            expect(root.firstElementChild?.className).toBe("timeline-guard");
+            expect(root.lastElementChild?.className).toBe("timeline-guard");
+
+            const headers = [ ...root.querySelectorAll("h6.timeline-header") ];
+            expect(headers.map((header) => header.textContent)).toEqual([ "Day 0", "Day 1" ]);
+            expect(headers[0].classList.contains("timeline-header-first")).toBe(true);
+            expect(headers[1].classList.contains("timeline-header-first")).toBe(false);
+            const lists = [ ...root.querySelectorAll("ol.timeline-items") ];
+            expect(lists.map((list) => list.getAttribute("aria-labelledby")))
+                .toEqual(headers.map((header) => header.id));
+
+            const rows = itemRows(root);
+            const attribute = (name: string) => rows.map((row) => row.getAttribute(name));
+            expect(attribute("aria-posinset")).toEqual([ "1", "2", "1", "2", "3" ]);
+            expect(attribute("aria-setsize")).toEqual([ "2", "2", "3", "3", "3" ]);
+            expect(rows.map((row) => row.classList.contains("timeline-item-last")))
+                .toEqual([ false, false, false, false, true ]);
+            expect(rows.map((row) => row.tabIndex)).toEqual([ 0, -1, -1, -1, -1 ]);
+        });
+
+        it("draws the time and the classes, and leaves the time out with hasTime", () => {
+            const groups: TimelineGroup<Data>[] = [ { key: "g", label: "Day", items: [
+                { key: "a", time: "2:05 PM", timeTitle: "2026-12-14 14:05", dotClass: "dot-high",
+                    className: "deleted-note", data: {} },
+                { key: "b", data: {} }
+            ] } ];
+            const { root } = mount({ groups });
+            const [ first, second ] = itemRows(root);
+            expect(first.className).toContain("deleted-note");
+            expect(first.querySelector(".timeline-dot")?.className).toBe("timeline-dot dot-high");
+            expect(first.querySelector(".timeline-time")?.textContent).toBe("2:05 PM");
+            expect(first.querySelector(".timeline-time")?.getAttribute("title"))
+                .toBe("2026-12-14 14:05");
+            // A row without a time keeps the column, so the bodies line up.
+            expect(second.querySelector(".timeline-time")?.textContent).toBe("");
+
+            const plain = mount({ groups, hasTime: false });
+            expect(plain.root.querySelectorAll(".timeline-time")).toHaveLength(0);
+        });
+    });
+
+    describe("groupTimelineItems", () => {
+        it("starts a group where the key changes, and asks for each label once", () => {
+            const getLabel = vi.fn((item: TimelineItem<string>) => `label of ${item.key}`);
+            const items = [ "a1", "a2", "b1", "a3" ].map((key) => ({ key, data: key }));
+            const groups = groupTimelineItems(items, (item) => item.key[0], getLabel);
+            expect(groups.map((group) => [ group.key, group.label, group.items.map((i) => i.key) ]))
+                .toEqual([
+                    [ "a", "label of a1", [ "a1", "a2" ] ],
+                    [ "b", "label of b1", [ "b1" ] ],
+                    [ "a", "label of a3", [ "a3" ] ]
+                ]);
+            expect(getLabel).toHaveBeenCalledTimes(3);
+        });
+    });
+
+    describe("the keys", () => {
+        it("moves between the items across the groups, and to the ends", () => {
+            const scene = mount({ groups: makeGroups([ 2, 3 ]) });
+            focusRow(scene, "i0");
+            scene.press("ArrowDown");
+            scene.press("ArrowDown");
+            expect(focusedKey()).toBe("i2");
+            expect(scene.row("i2")?.tabIndex).toBe(0);
+            expect(scene.row("i0")?.tabIndex).toBe(-1);
+            scene.press("ArrowUp");
+            expect(focusedKey()).toBe("i1");
+            scene.press("End");
+            expect(focusedKey()).toBe("i4");
+            scene.press("ArrowDown");
+            expect(focusedKey()).toBe("i4");
+            scene.press("Home");
+            expect(focusedKey()).toBe("i0");
+            expect(scene.root.classList.contains("timeline-keyboard")).toBe(true);
+        });
+
+        it("ends the keyboard mode only when the pointer itself moves", () => {
+            const scene = mount({ groups: makeGroups([ 3 ]) });
+            focusRow(scene, "i0");
+            scene.press("ArrowDown");
+            scene.pointerMove(0, 0);
+            expect(scene.root.classList.contains("timeline-keyboard")).toBe(true);
+            scene.pointerMove(3, 1);
+            expect(scene.root.classList.contains("timeline-keyboard")).toBe(false);
+        });
+
+        it("pages a view less the stuck header at a time", () => {
+            // A view of 400 px with a header of 50 px shows 8 items of 40 px below it.
+            const scene = mount({ groups: makeGroups([ 50 ]) });
+            focusRow(scene, "i0");
+            scene.press("PageDown");
+            expect(focusedKey()).toBe("i8");
+            expect(scene.isWhollyInView("i8")).toBe(true);
+            scene.press("PageUp");
+            expect(focusedKey()).toBe("i0");
+        });
+
+        it("pages through a row taller than the view before it moves on", () => {
+            const scene = mount({ groups: makeGroups([ 40 ]), heights: { i1: 1200 },
+                viewHeight: 720 });
+            focusRow(scene, "i0");
+            const positions: number[] = [];
+            const keys: (string | null)[] = [];
+            for (let press = 0; press < 4; press++) {
+                scene.press("PageDown");
+                positions.push(scene.scroller.scrollTop);
+                keys.push(focusedKey());
+            }
+            expect(keys).toEqual([ "i1", "i1", "i2", keys[3] ]);
+            expect(keys[3]).not.toBe("i2");
+            expect(positions.every((position, at) => at === 0 || position > positions[at - 1]))
+                .toBe(true);
+        });
+
+        it("moves on from a tall row when the browser cannot move the view by what is left", () => {
+            // The scroller takes only even positions, as Chromium does far down a list. After two
+            // presses, 0.6 px of the row are below the band, which a scroll rounds away.
+            const scene = mount({ groups: makeGroups([ 40 ]), heights: { i1: 1201.6 },
+                viewHeight: 720, scrollGrid: 2 });
+            focusRow(scene, "i0");
+            scene.press("PageDown");
+            scene.press("PageDown");
+            expect(focusedKey()).toBe("i1");
+            scene.press("PageDown");
+            expect(focusedKey()).toBe("i2");
+        });
+
+        it("leaves a key with Ctrl, Alt or Meta alone, also Page Down in a tall row", () => {
+            const scene = mount({ groups: makeGroups([ 40 ]), heights: { i1: 1200 } });
+            focusRow(scene, "i0");
+            scene.press("PageDown");
+            const position = scene.scroller.scrollTop;
+            for (const init of [ { ctrlKey: true }, { altKey: true }, { metaKey: true } ]) {
+                expect(scene.press("PageDown", init)).toBe(false);
+                expect(scene.press("ArrowDown", init)).toBe(false);
+            }
+            expect(focusedKey()).toBe("i1");
+            expect(scene.scroller.scrollTop).toBe(position);
+        });
+
+        it("goes through the controls of the row with Tab, then leaves the timeline", () => {
+            const scene = mount({ groups: [ group("g", [
+                item("a", { controls: [
+                    { label: "Open", action: "open" },
+                    { label: "Wait", disabled: true },
+                    { label: "Snooze", action: "snooze" }
+                ] }),
+                item("b")
+            ]) ] });
+            focusRow(scene, "a");
+            expect(scene.press("Tab")).toBe(true);
+            expect(document.activeElement?.textContent).toBe("Open");
+            scene.press("Tab");
+            expect(document.activeElement?.textContent).toBe("Snooze");
+            expect(scene.press("Tab")).toBe(false);
+            expect(document.activeElement).toBe(scene.root.lastElementChild);
+            focusRow(scene, "a");
+            scene.press("Tab");
+            scene.press("Tab", { shiftKey: true });
+            expect(focusedKey()).toBe("a");
+            expect(scene.press("Tab", { shiftKey: true })).toBe(false);
+            expect(document.activeElement).toBe(scene.root.firstElementChild);
+        });
+
+        it("shows a control that Tab focused under the stuck header", () => {
+            // The row of item 1 starts 18 px below the top, under the header of 50 px.
+            const scene = mount({ groups: makeGroups([ 30 ], { hasLink: true }),
+                heights: { i1: 50 } });
+            scene.scrollUser(40 + 18);
+            focusRow(scene, "i1");
+            scene.press("Tab");
+            const link = scene.row("i1")?.querySelector("a");
+            expect(document.activeElement).toBe(link);
+            const box = link?.getBoundingClientRect();
+            expect(box?.top).toBeGreaterThanOrEqual(50);
+            expect(box?.bottom).toBeLessThanOrEqual(400);
+        });
+
+        it("starts a step from a row scrolled out of view at the first row seen whole", () => {
+            const scene = mount({ groups: makeGroups([ 200 ]) });
+            focusRow(scene, "i2");
+            scene.scrollUser(2010);
+            expect(scene.row("i2")).not.toBeNull();
+            const firstWhole = scene.firstWholeKey();
+            scene.press("ArrowDown");
+            expect(focusedKey()).toBe(firstWhole);
+            expect(scene.scroller.scrollTop).toBe(2010);
+
+            focusRow(scene, "i2");
+            scene.scrollUser(4010);
+            expect(scene.press("Tab")).toBe(false);
+            expect(document.activeElement).toBe(scene.root.lastElementChild);
+        });
+
+        it("keeps the step keys in a text field of a row, and Enter in a control", () => {
+            const onActivate = vi.fn();
+            const scene = mount({ groups: [ group("g", [ item("a", { hasInput: true,
+                controls: [ { label: "Open", action: "open" } ] }), item("b") ]) ], onActivate });
+            scene.row("a")?.querySelector("input")?.focus();
+            expect(scene.press("ArrowDown")).toBe(false);
+            expect(document.activeElement?.tagName).toBe("INPUT");
+            (scene.row("a")?.querySelector("button") as HTMLElement).focus();
+            scene.press("Enter");
+            expect(onActivate).not.toHaveBeenCalled();
+            scene.press("ArrowDown");
+            expect(focusedKey()).toBe("b");
+            scene.press("Enter");
+            expect(onActivate)
+                .toHaveBeenCalledWith(expect.objectContaining({ key: "b" }), expect.anything());
+        });
+    });
+
+    describe("a click", () => {
+        it("activates the row on blank space, not on a control, a label or a disabled one", () => {
+            const onActivate = vi.fn();
+            const onItemContextMenu = vi.fn();
+            const scene = mount({ onActivate, onItemContextMenu, groups: [ group("g", [ item("a", {
+                hasCheckbox: true, hasLink: true,
+                controls: [
+                    { label: "Wait", ariaDisabled: true },
+                    { label: "Off", disabled: true }
+                ]
+            }) ]) ] });
+            const row = scene.row("a") as HTMLElement;
+            const click = (element: Element | null) => act(() => {
+                element?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+            });
+
+            click(row.querySelector("label span"));
+            click(row.querySelector("input"));
+            click(row.querySelector("a"));
+            click(row.querySelector("[aria-disabled] span"));
+            click(row.querySelector("[aria-disabled]"));
+            expect(onActivate).not.toHaveBeenCalled();
+            click(row.querySelector(".timeline-time"));
+            click(row);
+            expect(onActivate).toHaveBeenCalledTimes(2);
+
+            act(() => {
+                row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+            });
+            expect(onItemContextMenu).toHaveBeenCalledWith(expect.objectContaining({ key: "a" }),
+                expect.anything());
+        });
+    });
+
+    describe("the guards", () => {
+        it("give the focus to the active row in view, or else to the first row seen whole", () => {
+            const scene = mount({ groups: makeGroups([ 50 ]) });
+            focusRow(scene, "i3");
+            scene.focusFromOutside(scene.root.firstElementChild);
+            expect(focusedKey()).toBe("i3");
+
+            scene.scrollUser(1010);
+            scene.focusFromOutside(scene.root.lastElementChild);
+            expect(focusedKey()).toBe(scene.firstWholeKey());
+            expect(scene.scroller.scrollTop).toBe(1010);
+        });
+
+        it("take the view back where Firefox scrolled to show a guard", () => {
+            const scene = mount({ groups: makeGroups([ 200 ]) });
+            scene.scrollUser(1010);
+            // The browser moves the view to show the guard, before the focus events.
+            scene.setScrollTop(5000);
+            scene.focusFromOutside(scene.root.firstElementChild);
+            expect(scene.scroller.scrollTop).toBe(1010);
+            expect(focusedKey()).toBe(scene.firstWholeKey());
+        });
+
+        it("skip no item below a wrapped header that the next group pushes out", () => {
+            // A header of 80 px over one item, then a header of 50 px 4 px below the top.
+            const scene = mount({ groups: makeGroups([ 1, 30 ]), heights: { "Day 0": 80 } });
+            scene.scrollUser(116);
+            scene.focusFromOutside(scene.root.firstElementChild);
+            expect(focusedKey()).toBe("i1");
+        });
+    });
+
+    describe("the window", () => {
+        it("draws the rows near the view, and parks the focus of a row that leaves", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            expect(itemRows(scene.root).length).toBeLessThan(100);
+            focusRow(scene, "i2");
+            scene.scrollUser(20_000);
+            expect(scene.row("i2")).toBeNull();
+            expect(document.activeElement).toBe(scene.root);
+            expect(itemRows(scene.root).length).toBeLessThan(100);
+
+            scene.scrollUser(0);
+            expect(focusedKey()).toBe("i2");
+        });
+
+        it("starts a step from the parked focus at the first row seen whole", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            focusRow(scene, "i2");
+            scene.scrollUser(20_010);
+            const firstWhole = scene.firstWholeKey();
+            scene.press("ArrowDown");
+            expect(focusedKey()).toBe(firstWhole);
+            expect(scene.scroller.scrollTop).toBe(20_010);
+        });
+
+        it("keeps the view on its rows while rows above it grow", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            scene.scrollUser(20_000);
+            const key = scene.firstWholeKey() ?? "";
+            const top = scene.boxOf(key)?.top;
+            for (const row of itemRows(scene.root).slice(0, 10)) {
+                scene.heights.set(keyOf(row), 60);
+            }
+            scene.measure();
+            expect(scene.boxOf(key)?.top).toBe(top);
+        });
+
+        it("keeps the last item in view after End while the rows above it grow", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            focusRow(scene, "i0");
+            scene.press("End");
+            expect(focusedKey()).toBe("i2999");
+            for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), 55);
+            scene.measure();
+            expect(scene.isWhollyInView("i2999")).toBe(true);
+            expect(focusedKey()).toBe("i2999");
+        });
+    });
+
+    describe("the estimate and the width", () => {
+        it("settles the estimate again once the scroll rests, and keeps the view", () => {
+            vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            scene.scrollUser(60_010);
+            const key = scene.firstWholeKey() ?? "";
+            const top = scene.boxOf(key)?.top;
+            const position = scene.scroller.scrollTop;
+            // The drawn rows are taller than the estimate, so the mean moves by more than 2%.
+            for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), 60);
+            scene.measure();
+            act(() => {
+                vi.advanceTimersByTime(200);
+            });
+            scene.measure();
+            expect(scene.scroller.scrollTop).not.toBe(position);
+            expect(scene.boxOf(key)?.top).toBeCloseTo(top ?? 0, 3);
+        });
+
+        it("measures the rows again at another width, and keeps the item at the top", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            scene.scrollUser(60_010);
+            const key = scene.firstWholeKey() ?? "";
+            const top = scene.boxOf(key)?.top;
+            scene.setWidth(250, 80);
+            expect(scene.boxOf(key)?.top).toBe(top);
+            expect(scene.firstWholeKey()).toBe(key);
+            scene.setWidth(500, 40);
+            expect(scene.boxOf(key)?.top).toBe(top);
+        });
+    });
+
+    describe("the cap", () => {
+        // 100,000 items of 40 px are 4 million px, and the browser lays out 2 million px.
+        const lastReachable = (scene: Scene) => {
+            const notice = scene.root.querySelector(".timeline-notice")?.textContent ?? "";
+            const hidden = Number(notice.split(":")[1]);
+            return `i${100_000 - hidden - 1}`;
+        };
+
+        it("cuts a list taller than the browser lays out, and End stops before the notice", () => {
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
+            const notice = scene.root.querySelector(".timeline-notice");
+            expect(notice?.textContent).toMatch(/^timeline\.hidden_items:\d+$/);
+            expect(scene.scroller.scrollHeight).toBeLessThan(2_000_000);
+            focusRow(scene, "i0");
+            scene.press("End");
+            expect(focusedKey()).toBe(lastReachable(scene));
+            expect(scene.isWhollyInView(lastReachable(scene))).toBe(true);
+
+            act(() => scene.timeline()?.scrollToItem("i99999"));
+            expect(scene.scroller.scrollTop).toBe(scene.scroller.scrollHeight - 400);
+        });
+
+        it("moves the focus of End to the last item that fits as fewer or more fit", () => {
+            vi.useFakeTimers({ toFake: [ "setTimeout", "clearTimeout" ] });
+            const scene = mount({ groups: makeGroups([ 100_000 ]), heightLimit: 2_000_000 });
+            focusRow(scene, "i0");
+            scene.press("End");
+            const first = lastReachable(scene);
+            for (const height of [ 60, 20 ]) {
+                for (const row of itemRows(scene.root)) scene.heights.set(keyOf(row), height);
+                scene.measure();
+                act(() => {
+                    vi.advanceTimersByTime(200);
+                });
+                scene.measure();
+                expect(focusedKey(), `rows of ${height} px`).toBe(lastReachable(scene));
+                expect(scene.isWhollyInView(lastReachable(scene))).toBe(true);
+            }
+            expect(lastReachable(scene)).not.toBe(first);
+        });
+    });
+
+    describe("the follow of a key", () => {
+        /** A list at its end after End, with the last item focused and followed. */
+        function atEnd() {
+            const scene = mount({ groups: makeGroups([ 500 ]), viewHeight: 720 });
+            focusRow(scene, "i0");
+            scene.press("End");
+            return scene;
+        }
+
+        /** Grows the last item, which the follow scrolls back into view while it lasts. */
+        function growLastItem(scene: Scene) {
+            const position = scene.scroller.scrollTop;
+            scene.heights.set("i499", 140);
+            scene.measure();
+            return scene.scroller.scrollTop !== position;
+        }
+
+        it("keeps the followed row in view while it grows", () => {
+            expect(growLastItem(atEnd())).toBe(true);
+        });
+
+        it("ends with a scroll of the user, a press, or the focus leaving the timeline", () => {
+            const scrolled = atEnd();
+            scrolled.scrollUser(scrolled.scroller.scrollTop - 30);
+            expect(growLastItem(scrolled)).toBe(false);
+
+            const pressed = atEnd();
+            act(() => {
+                window.dispatchEvent(new PointerEvent("pointerdown"));
+            });
+            expect(growLastItem(pressed)).toBe(false);
+
+            const left = atEnd();
+            const outside = document.createElement("button");
+            document.body.append(outside);
+            act(() => outside.focus());
+            focusRow(left, "i499");
+            expect(growLastItem(left)).toBe(false);
+            outside.remove();
+        });
+
+        it("ends when the focus goes nowhere, as after blur(), and comes back later", async () => {
+            const scene = atEnd();
+            const row = scene.row("i499") as HTMLElement;
+            act(() => row.blur());
+            await Promise.resolve();
+            act(() => row.focus({ preventScroll: true }));
+            expect(growLastItem(scene)).toBe(false);
+        });
+
+        it("lasts through the root's own parking", () => {
+            const scene = atEnd();
+            const row = scene.row("i499") as HTMLElement;
+            act(() => scene.root.focus({ preventScroll: true }));
+            act(() => row.focus({ preventScroll: true }));
+            expect(growLastItem(scene)).toBe(true);
+        });
+
+        it("brings the followed item back into view when the view gets shorter", () => {
+            const scene = atEnd();
+            expect(scene.isWhollyInView("i499")).toBe(true);
+            scene.resizeView(320);
+            expect(focusedKey()).toBe("i499");
+            expect(scene.isWhollyInView("i499")).toBe(true);
+            scene.press("ArrowUp");
+            expect(focusedKey()).toBe("i498");
+        });
+
+        it("does not move the view for a shorter view after a scroll of the user", () => {
+            const scene = atEnd();
+            scene.scrollUser(scene.scroller.scrollTop - 100);
+            const position = scene.scroller.scrollTop;
+            scene.resizeView(320);
+            expect(scene.scroller.scrollTop).toBe(position);
+        });
+    });
+
+    describe("a change of the data", () => {
+        it("keeps the focus on an item that moves to another group, on its row or control", () => {
+            const controls = [ open, snooze ];
+            const before = [
+                group("mon", [ item("a"), item("b", { controls }) ]),
+                group("tue", [ item("c") ])
+            ];
+            const moved = [
+                group("mon", [ item("a") ]),
+                group("tue", [ item("c"), item("b", { controls }) ])
+            ];
+
+            const scene = mount({ groups: before });
+            focusRow(scene, "b");
+            scene.update(moved);
+            expect(focusedKey()).toBe("b");
+            expect(document.activeElement).toBe(scene.row("b"));
+
+            const second = mount({ groups: before });
+            focusControl(second, "b", "Open");
+            second.update(moved);
+            expect(document.activeElement?.textContent).toBe("Open");
+            expect(focusedKey()).toBe("b");
+        });
+
+        it("gives the row the focus of a control that changed, went or was disabled", () => {
+            const cases: { after: Control[]; isOnRow: boolean }[] = [
+                { after: [ { label: "Dismiss", action: "dismiss" }, snooze ], isOnRow: true },
+                { after: [ snooze, open ], isOnRow: false },
+                { after: [ { ...open, disabled: true }, snooze ], isOnRow: true },
+                { after: [ snooze ], isOnRow: true }
+            ];
+            for (const isMoved of [ false, true ]) {
+                for (const { after, isOnRow } of cases) {
+                    const scene = mount({ groups: [
+                        group("mon", [ item("a"), item("b", { controls: [ open, snooze ] }) ]),
+                        group("tue", [ item("c") ])
+                    ] });
+                    focusControl(scene, "b", "Open");
+                    const changed = item("b", { controls: after });
+                    scene.update(isMoved
+                        ? [ group("mon", [ item("a") ]), group("tue", [ item("c"), changed ]) ]
+                        : [ group("mon", [ item("a"), changed ]), group("tue", [ item("c") ]) ]);
+                    const expected = isOnRow ? scene.row("b") : findButton(scene, "b", "Open");
+                    const name = JSON.stringify({ isMoved, after });
+                    expect(document.activeElement, name).toBe(expected);
+                }
+            }
+        });
+
+        it("gives the focus of a deleted item to the next item left, or to the one before", () => {
+            const scene = mount({ groups: [ group("g", [ item("a"), item("b"), item("c") ]) ] });
+            focusRow(scene, "b");
+            scene.update([ group("g", [ item("a"), item("c") ]) ]);
+            expect(focusedKey()).toBe("c");
+            scene.update([ group("g", [ item("a") ]) ]);
+            expect(focusedKey()).toBe("a");
+        });
+
+        it("leaves a focus outside, and one that a control took during the commit", () => {
+            const scene = mount({ groups: [ group("g", [ item("a"), item("b") ]) ] });
+            const outside = document.createElement("button");
+            document.body.append(outside);
+            act(() => outside.focus());
+            scene.update([ group("h", [ item("b"), item("a") ]) ]);
+            expect(document.activeElement).toBe(outside);
+            outside.remove();
+
+            const taking = mount({ groups: [ group("g", [ item("a", { controls: [ open ] }) ]) ] });
+            focusControl(taking, "a", "Open");
+            const field = { label: "Field", action: "field", takesFocus: true };
+            taking.update([ group("g", [ item("a", { controls: [ open, field ] }) ]) ]);
+            expect(document.activeElement?.textContent).toBe("Field");
+        });
+
+        it("keeps End within the data of its press, by key, and ends when its item goes", () => {
+            const scene = mount({ groups: [ group("g", [ item("a"), item("b"), item("c") ]) ] });
+            focusRow(scene, "a");
+            scene.press("End");
+            expect(focusedKey()).toBe("c");
+            scene.update([ group("g", [ item("x"), item("a"), item("b"), item("c") ]) ]);
+            scene.update([ group("g", [ item("x"), item("a"), item("b"), item("c"), item("d") ]) ]);
+            expect(focusedKey()).toBe("c");
+
+            scene.update([ group("g", [ item("x"), item("a"), item("b") ]) ]);
+            expect(focusedKey()).toBe("b");
+            scene.update([ group("g", [ item("x"), item("a"), item("b"), item("e") ]) ]);
+            expect(focusedKey()).toBe("b");
+        });
+
+        it("keeps the first item in place at the start with keepPositionAtStart", () => {
+            const day = [ item("a"), ...makeGroups([ 20 ])[0].items ];
+            for (const isNewDay of [ false, true ]) {
+                // 100 px of content above the timeline, at a scroll position of 0. The new items
+                // are as tall as the estimate, so measuring them moves nothing.
+                const scene = mount({ groups: [ group("d1", day) ], above: 100,
+                    keepPositionAtStart: true, heights: { x: 44, y: 44 } });
+                const top = scene.boxOf("a")?.top;
+                scene.update(isNewDay
+                    ? [ group("d0", [ item("x"), item("y") ]), group("d1", day) ]
+                    : [ group("d1", [ item("x"), item("y"), ...day ]) ]);
+                expect(scene.scroller.scrollTop, `isNewDay ${isNewDay}`).toBeGreaterThan(0);
+                expect(scene.boxOf("a")?.top, `isNewDay ${isNewDay}`).toBe(top);
+            }
+        });
+
+        it("shows items that arrive before the first one at the start without it", () => {
+            const day = [ item("a"), ...makeGroups([ 20 ])[0].items ];
+            const scene = mount({ groups: [ group("d1", day) ], above: 100 });
+            const top = scene.boxOf("a")?.top ?? 0;
+            scene.update([ group("d1", [ item("x"), ...day ]) ]);
+            expect(scene.scroller.scrollTop).toBe(0);
+            expect(scene.boxOf("a")?.top).toBe(top + 40);
+        });
+    });
+
+    describe("the range in view", () => {
+        it("reports first from the observer, after the consumer placed the list", () => {
+            const onRangeChange = vi.fn();
+            const scene = mount({ groups: makeGroups([ 201 ]), onRangeChange, isMeasured: false,
+                onMount: (timeline) => timeline.scrollToItem("i100", { align: "center" }) });
+            expect(onRangeChange).not.toHaveBeenCalled();
+            scene.measure();
+            expect(onRangeChange).toHaveBeenCalledTimes(1);
+            const [ range ] = onRangeChange.mock.calls[0] as [ TimelineRange ];
+            expect(range.firstItem).toBeLessThanOrEqual(100);
+            expect(range.lastItem).toBeGreaterThanOrEqual(100);
+            expect(range.firstItem).toBeGreaterThan(20);
+            expect(range.itemCount).toBe(201);
+            expect(range.reachableCount).toBe(201);
+        });
+
+        it("keeps a scroll to an item waiting while the scroller has no height", () => {
+            const onRangeChange = vi.fn();
+            const scene = mount({ groups: makeGroups([ 201 ]), onRangeChange, viewHeight: 0,
+                onMount: (timeline) => timeline.scrollToItem("i100", { align: "center" }) });
+            scene.measure();
+            expect(onRangeChange).not.toHaveBeenCalled();
+            expect(scene.scroller.scrollTop).toBe(0);
+
+            scene.resizeView(400);
+            scene.measure();
+            expect(scene.isWhollyInView("i100")).toBe(true);
+            expect(onRangeChange.mock.calls.map(([ range ]) => (range as TimelineRange).firstItem))
+                .toEqual([ expect.any(Number) ]);
+            expect((onRangeChange.mock.calls[0][0] as TimelineRange).firstItem).toBeGreaterThan(80);
+
+            scene.resizeView(0);
+            scene.measure();
+            expect(onRangeChange).toHaveBeenCalledTimes(1);
+        });
+
+        it("reports nothing on a scroll event while a scroll to an item waits", () => {
+            // A dialog is shown again: the scroller has a height, and Bootstrap's reset of its
+            // position fires a scroll event before the observers report.
+            const onRangeChange = vi.fn();
+            const scene = mount({ groups: makeGroups([ 201 ]), onRangeChange, viewHeight: 0,
+                onMount: (timeline) => timeline.scrollToItem("i100", { align: "center" }) });
+            scene.setViewHeight(400);
+            scene.dispatchScroll();
+            expect(onRangeChange).not.toHaveBeenCalled();
+            scene.resizeView(400);
+            scene.measure();
+            expect(onRangeChange).toHaveBeenCalledTimes(1);
+            expect((onRangeChange.mock.calls[0][0] as TimelineRange).firstItem).toBeGreaterThan(80);
+        });
+
+        it("reports the items in view, not the rows drawn, with and without a window", () => {
+            for (const count of [ 200, 3000 ]) {
+                const onRangeChange = vi.fn();
+                const scene = mount({ groups: makeGroups([ count ]), onRangeChange });
+                scene.scrollUser(4010);
+                const range = onRangeChange.mock.calls.at(-1)?.[0] as TimelineRange;
+                const shown = itemRows(scene.root).filter((row) => {
+                    const box = scene.rectOf(row);
+                    return !!box && box.bottom > 50.5 && box.top < 399.5;
+                }).map(keyOf);
+                expect(`i${range.firstItem}`, `${count} items`).toBe(shown[0]);
+                expect(`i${range.lastItem}`, `${count} items`).toBe(shown.at(-1));
+            }
+        });
+
+        it("reports nothing while the timeline is out of view, and reports on re-entry", () => {
+            const onRangeChange = vi.fn();
+            const scene = mount({ groups: makeGroups([ 30 ]), onRangeChange, above: 900,
+                below: 900 });
+            expect(onRangeChange).not.toHaveBeenCalled();
+            scene.scrollUser(scene.scroller.scrollHeight - 400);
+            expect(onRangeChange).not.toHaveBeenCalled();
+            scene.scrollUser(900 + 500);
+            expect(onRangeChange).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    describe("the scroller", () => {
+        it("finds the ancestor that scrolls, and makes only a named one no tab stop", () => {
+            const named = mount({ groups: makeGroups([ 50 ]) });
+            expect(named.scroller.getAttribute("tabindex")).toBe("-1");
+            const found = mount({ groups: makeGroups([ 50 ]), isScrollerNamed: false });
+            expect(found.scroller.hasAttribute("tabindex")).toBe(false);
+            focusRow(found, "i0");
+            found.press("PageDown");
+            expect(found.scroller.scrollTop).toBeGreaterThan(0);
+        });
+
+        it("draws every row or a window as isWindowed asks, whatever the number of rows", () => {
+            const plain = mount({ groups: makeGroups([ 3000 ]), isWindowed: false });
+            expect(itemRows(plain.root)).toHaveLength(3000);
+            expect(itemRows(mount({ groups: makeGroups([ 200 ]), isWindowed: true }).root).length)
+                .toBeLessThan(200);
+        });
+
+        it("gives the focus to an item that scrollToItem asks to focus", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            act(() => scene.timeline()?.scrollToItem("i1500", { focus: true }));
+            expect(focusedKey()).toBe("i1500");
+            expect(scene.row("i1500")?.tabIndex).toBe(0);
+            expect(scene.isWhollyInView("i1500")).toBe(true);
+        });
+    });
+
+    describe("the layout", () => {
+        it("reports a scroller that is taller than the window, once", () => {
+            const error = vi.spyOn(console, "error").mockImplementation(() => {});
+            mount({ groups: makeGroups([ 3000 ]), viewHeight: window.innerHeight + 200 });
+            expect(error).toHaveBeenCalledTimes(1);
+        });
+    });
+});
+
+/** The current test's layout, read by the stubs of the prototypes. */
+let scene: Scene | null = null;
+const frames: FrameRequestCallback[] = [];
+
+class FakeResizeObserver {
+    static instances: FakeResizeObserver[] = [];
+    readonly targets = new Set<Element>();
+
+    constructor(readonly callback: ResizeObserverCallback) {
+        FakeResizeObserver.instances.push(this);
+    }
+
+    observe(target: Element) {
+        this.targets.add(target);
+    }
+
+    unobserve(target: Element) {
+        this.targets.delete(target);
+    }
+
+    disconnect() {
+        this.targets.clear();
+    }
+}
+
+beforeEach(() => {
+    FakeResizeObserver.instances.length = 0;
+    vi.stubGlobal("ResizeObserver", FakeResizeObserver);
+    vi.stubGlobal("requestAnimationFrame",
+        (callback: FrameRequestCallback) => frames.push(callback));
+    vi.stubGlobal("cancelAnimationFrame", () => {});
+    vi.spyOn(HTMLElement.prototype, "offsetTop", "get")
+        .mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains("timeline") ? scene?.above ?? 0 : 0;
+        });
+    // happy-dom has no `offsetParent`.
+    Object.defineProperty(HTMLElement.prototype, "offsetParent", {
+        configurable: true,
+        get(this: HTMLElement) {
+            return this.classList.contains("timeline") ? scene?.scroller ?? null : null;
+        }
+    });
+    const getRect = Element.prototype.getBoundingClientRect;
+    vi.spyOn(Element.prototype, "getBoundingClientRect")
+        .mockImplementation(function (this: Element) {
+            return scene?.rectOf(this) ?? getRect.call(this);
+        });
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    for (const mounted of mounts) {
+        act(() => render(null, mounted));
+        mounted.remove();
+    }
+    mounts.length = 0;
+    frames.length = 0;
+    scene = null;
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(HTMLElement.prototype, "offsetParent");
+});
+
+const mounts: HTMLElement[] = [];
+
+interface SceneOptions extends Partial<TimelineProps<Data>> {
+    groups: TimelineGroup<Data>[];
+    viewHeight?: number;
+    /** The px of content above and below the timeline in the scroller. */
+    above?: number;
+    below?: number;
+    /** Heights of rows by item key, and of headers by label. 40 and 50 px otherwise. */
+    heights?: Record<string, number>;
+    /** The step of the positions that the scroller takes. */
+    scrollGrid?: number;
+    /** Whether the first callback of the observer comes in the mount. On without a value. */
+    isMeasured?: boolean;
+    /** Runs in a layout effect of the consumer, after the timeline's own. */
+    onMount?: (timeline: TimelineHandle) => void;
+    /** The tallest element that the browser lays out, which the cap measures. */
+    heightLimit?: number;
+    /** Whether the consumer names the scroller. On without a value. */
+    isScrollerNamed?: boolean;
+}
+
+type Scene = ReturnType<typeof mount>;
+
+/** Renders a timeline in a scroller of 400 px, with a stubbed layout. */
+function mount(options: SceneOptions) {
+    const { groups, viewHeight = 400, above = 0, below = 0, heights = {}, scrollGrid = 0,
+        isMeasured = true, onMount, heightLimit, isScrollerNamed = true, ...props } = options;
+    let height = viewHeight;
+    let scrollTop = 0;
+    let width = 500;
+    let itemHeight = 40;
+    const delivered = new WeakMap<Element, number>();
+    if (heightLimit !== undefined) stubHeightLimit(heightLimit);
+    const container = document.createElement("div");
+    document.body.append(container);
+    mounts.push(container);
+    const scrollerRef = { current: null as HTMLElement | null };
+    const timelineRef = { current: null as TimelineHandle | null };
+
+    const current = {
+        above,
+        heights: new Map(Object.entries(heights)),
+        scroller: null as unknown as HTMLElement,
+        get root() {
+            return container.querySelector<HTMLElement>(".timeline") as HTMLElement;
+        },
+        rectOf(element: Element) {
+            if (element === current.scroller) return new DOMRect(0, 0, 500, height);
+            const row = element.closest(".timeline-item, .timeline-header");
+            const box = row && layout().boxes.get(row);
+            if (!box) return undefined;
+            const top = above + box.top - scrollTop;
+            if (element === row) return new DOMRect(0, top, 500, box.height);
+            return new DOMRect(40, top + 4, 100, 20);
+        },
+        row: (key: string) => itemRows(current.root).find((row) => keyOf(row) === key) ?? null,
+        boxOf(key: string) {
+            const row = current.row(key);
+            return row ? current.rectOf(row) : undefined;
+        },
+        isWhollyInView(key: string) {
+            const box = current.boxOf(key);
+            return !!box && box.top >= 50 && box.bottom <= height;
+        },
+        /** The key of the first item row that starts at or below the stuck header. */
+        firstWholeKey() {
+            const rows = itemRows(current.root)
+                .filter((row) => (current.rectOf(row)?.top ?? -1) >= 49);
+            return rows.length ? keyOf(rows[0]) : null;
+        },
+        setScrollTop(value: number) {
+            scrollTop = Math.max(0, Math.min(value, contentHeight() - height));
+            if (scrollGrid) scrollTop = Math.round(scrollTop / scrollGrid) * scrollGrid;
+        },
+        /**
+         * Delivers the observer's callback as a browser does after a layout: an entry for each row
+         * whose height changed since the last one, and for the root when its width did.
+         */
+        measure() {
+            const observer = findObserver(current.root);
+            if (!observer) return;
+            const { boxes } = layout();
+            const entries: ResizeObserverEntry[] = [];
+            for (const target of observer.targets) {
+                const isRoot = target === current.root;
+                const size = isRoot ? width : boxes.get(target)?.height ?? 0;
+                if (!target.isConnected || delivered.get(target) === size) continue;
+                delivered.set(target, size);
+                const blockSize = isRoot ? 0 : size;
+                entries.push({
+                    target,
+                    contentRect: new DOMRect(0, 0, isRoot ? width : 500, blockSize),
+                    borderBoxSize: [ { blockSize, inlineSize: 500 } ]
+                } as unknown as ResizeObserverEntry);
+            }
+            if (entries.length) {
+                act(() => observer.callback(entries, observer as unknown as ResizeObserver));
+            }
+        },
+        /** A new width of the root, with `itemHeight` as the height of the items at it. */
+        setWidth(newWidth: number, newItemHeight: number) {
+            width = newWidth;
+            itemHeight = newItemHeight;
+            current.measure();
+        },
+        /** Gives the scroller a height without a callback of its observer. */
+        setViewHeight(newHeight: number) {
+            height = newHeight;
+        },
+        dispatchScroll() {
+            act(() => {
+                current.scroller.dispatchEvent(new Event("scroll"));
+            });
+        },
+        timeline: () => timelineRef.current,
+        resizeView(newHeight: number) {
+            height = newHeight;
+            current.setScrollTop(scrollTop);
+            const observer = findObserver(current.scroller);
+            act(() => observer?.callback([], observer as unknown as ResizeObserver));
+            act(() => {
+                for (const frame of frames.splice(0)) frame(0);
+            });
+        },
+        /** A scroll of the user: the position, then its `scroll` event. */
+        scrollUser(position: number) {
+            current.setScrollTop(position);
+            current.endUserScroll();
+        },
+        endUserScroll() {
+            current.dispatchScroll();
+            current.measure();
+        },
+        press(key: string, init: KeyboardEventInit = {}) {
+            const event = new KeyboardEvent("keydown",
+                { key, bubbles: true, cancelable: true, ...init });
+            act(() => {
+                document.activeElement?.dispatchEvent(event);
+            });
+            current.measure();
+            return event.defaultPrevented;
+        },
+        pointerMove(movementX: number, movementY: number) {
+            const event = new PointerEvent("pointermove", { bubbles: true });
+            Object.defineProperties(event, {
+                movementX: { value: movementX },
+                movementY: { value: movementY }
+            });
+            act(() => {
+                current.root.querySelector(".timeline-item")?.dispatchEvent(event);
+            });
+        },
+        /** The browser's Tab into the timeline from a control outside it. */
+        focusFromOutside(guard: Element | null) {
+            const outside = document.createElement("button");
+            document.body.append(outside);
+            act(() => outside.focus());
+            act(() => (guard as HTMLElement).focus());
+            outside.remove();
+            current.measure();
+        },
+        update(next: TimelineGroup<Data>[]) {
+            act(() => render(view(next), container));
+            current.measure();
+        }
+    };
+
+    const layout = () => layoutTimeline(current.root, (element) => {
+        const key = element.matches(".timeline-header")
+            ? element.textContent ?? ""
+            : keyOf(element);
+        return current.heights.get(key) ?? (element.matches(".timeline-header") ? 50 : itemHeight);
+    });
+    const contentHeight = () => above + layout().height + below;
+
+    const install = (element: HTMLElement | null) => {
+        scrollerRef.current = element;
+        if (!element || current.scroller === element) return;
+        current.scroller = element;
+        Object.defineProperty(element, "clientHeight", { configurable: true, get: () => height });
+        Object.defineProperty(element, "offsetHeight", { configurable: true, get: () => height });
+        Object.defineProperty(element, "scrollHeight", {
+            configurable: true, get: () => Math.max(height, contentHeight())
+        });
+        Object.defineProperty(element, "scrollTop", {
+            configurable: true,
+            get: () => scrollTop,
+            set: (value: number) => current.setScrollTop(value)
+        });
+        element.scrollBy = ((scroll: ScrollToOptions) => {
+            current.setScrollTop(scrollTop + (scroll.top ?? 0));
+        }) as Element["scrollBy"];
+    };
+
+    function Consumer({ data }: { data: TimelineGroup<Data>[] }) {
+        useMountEffect(() => {
+            if (timelineRef.current) onMount?.(timelineRef.current);
+        });
+        return (
+            <div className="scroller" ref={install} style={{ overflowY: "auto" }}>
+                <Timeline<Data>
+                    label="Changes"
+                    renderItem={renderBody}
+                    {...props}
+                    groups={data}
+                    scrollElementRef={isScrollerNamed ? scrollerRef : undefined}
+                    timelineRef={timelineRef}
+                />
+            </div>
+        );
+    }
+    const view = (data: TimelineGroup<Data>[]) => <Consumer data={data} />;
+
+    scene = current;
+    act(() => render(view(groups), container));
+    if (isMeasured) current.measure();
+    return current;
+}
+
+/**
+ * Lets the probe of the cap measure a browser that lays out no element taller than `limit`, as
+ * Chromium does, and gives the root a width, without which no probe is laid out.
+ */
+function stubHeightLimit(limit: number) {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get")
+        .mockImplementation(function (this: HTMLElement) {
+            return this.classList.contains("timeline") ? 500 : 0;
+        });
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get")
+        .mockImplementation(function (this: HTMLElement) {
+            return Math.min(parseFloat(this.style.height || "0"), limit);
+        });
+}
+
+/** The boxes of the drawn headers and rows as offsets in the timeline, and its height. */
+function layoutTimeline(root: HTMLElement, heightOf: (element: Element) => number) {
+    const boxes = new Map<Element, { top: number; height: number }>();
+    let height = 0;
+    const place = (element: Element) => {
+        if (element.classList.contains("timeline-spacer")) {
+            height += parseFloat((element as HTMLElement).style.height || "0");
+        } else if (element.matches(".timeline-header, .timeline-item")) {
+            boxes.set(element, { top: height, height: heightOf(element) });
+            height += heightOf(element);
+        } else if (element.classList.contains("timeline-notice")) {
+            height += 30;
+        } else if (element.matches(".timeline-group, .timeline-items")) {
+            for (const child of element.children) place(child);
+        }
+    };
+    for (const child of root.children) place(child);
+    return { boxes, height };
+}
+
+function renderBody({ key, data }: TimelineItem<Data>) {
+    return (
+        <div className="body" data-key={key}>
+            {data.hasLink && <a href="#">{key}</a>}
+            {data.hasCheckbox && <label><input type="checkbox" /><span>Done</span></label>}
+            {data.hasInput && <input type="text" />}
+            {data.controls?.map((control) => (
+                <button
+                    key={control.action ?? control.label}
+                    type="button"
+                    data-timeline-action={control.action}
+                    disabled={control.disabled}
+                    aria-disabled={control.ariaDisabled ? "true" : undefined}
+                    ref={control.takesFocus
+                        ? (element: HTMLButtonElement | null) => element?.focus()
+                        : undefined}
+                ><span>{control.label}</span></button>
+            ))}
+        </div>
+    );
+}
+
+function useMountEffect(effect: () => void) {
+    useLayoutEffect(effect, []);
+}
+
+function findObserver(target: Element) {
+    return FakeResizeObserver.instances.find((instance) => instance.targets.has(target));
+}
+
+const open: Control = { label: "Open", action: "open" };
+const snooze: Control = { label: "Snooze", action: "snooze" };
+
+function group(key: string, items: TimelineItem<Data>[]): TimelineGroup<Data> {
+    return { key, label: `Day ${key}`, items };
+}
+
+function item(key: string, data: Data = {}): TimelineItem<Data> {
+    return { key, time: "12:00", data };
+}
+
+/** Groups of the given sizes labeled `Day <n>`, with items keyed `i<n>` through the groups. */
+function makeGroups(sizes: number[], data: Data = {}) {
+    let next = 0;
+    return sizes.map((size, at): TimelineGroup<Data> => ({
+        key: `g${at}`,
+        label: `Day ${at}`,
+        items: Array.from({ length: size }, () => item(`i${next++}`, data))
+    }));
+}
+
+function itemRows(root: HTMLElement) {
+    return [ ...root.querySelectorAll<HTMLElement>(".timeline-item") ];
+}
+
+function keyOf(element: Element) {
+    return element.querySelector<HTMLElement>("[data-key]")?.dataset.key ?? "";
+}
+
+function focusedKey() {
+    const row = document.activeElement?.closest(".timeline-item");
+    return row ? keyOf(row) : null;
+}
+
+function focusRow(current: Scene, key: string) {
+    act(() => current.row(key)?.focus());
+}
+
+function focusControl(current: Scene, key: string, label: string) {
+    act(() => findButton(current, key, label)?.focus());
+}
+
+function findButton(current: Scene, key: string, label: string) {
+    return [ ...current.row(key)?.querySelectorAll("button") ?? [] ]
+        .find((button) => button.textContent === label) ?? null;
+}

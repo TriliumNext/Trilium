@@ -11,6 +11,12 @@
 
 ## Interaction
 
-*   Notes which were changed will appear in reverse chronological order (latest update first).
-*   The title of the note is displayed, as well as the note path. Clicking on the note title will dismiss the dialog and navigate to that particular note.
+*   Notes which were changed will appear in reverse chronological order (latest update first), grouped by day.
+*   The title of the note is displayed, as well as the note path. Clicking on the note title, or anywhere else on its row, will dismiss the dialog and navigate to that particular note.
 *   Deleted notes will also be listed here, at their time of deletion. Press the _Undelete_ link next to them in order to recover them.
+
+## Keyboard navigation
+
+*   Pressing <kbd>Tab</kbd> moves the focus into the list, and then through the links of the selected change.
+*   <kbd>↑</kbd> and <kbd>↓</kbd> select the previous and the next change. <kbd>Page Up</kbd> and <kbd>Page Down</kbd> move by a page, and <kbd>Home</kbd> and <kbd>End</kbd> select the first and the last change.
+*   Pressing <kbd>Enter</kbd> opens the note of the selected change, as clicking on its row does.

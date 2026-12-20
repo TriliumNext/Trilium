@@ -6462,5 +6462,9 @@
     "months_other": "months",
     "open_picker": "Open duration picker",
     "choose_duration": "Choose a duration"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "{{count}} more items are too far down the list to be shown."
   }
 }
