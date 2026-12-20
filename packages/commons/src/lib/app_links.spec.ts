@@ -75,6 +75,9 @@ describe("app links", () => {
             expect(getAppLinkTarget(`trilium://notes/abcd${query}`), query).toEqual({ kind: "note", notePath: "abcd", viewScope: {} });
         }
         expect(getAppLinkTarget("trilium://search/abcd?block=s1")).toBeNull();
+        // Text that is not a URL is no link at all.
+        expect(getAppLinkTarget("not a link")).toBeNull();
+        expect(getAppLinkTarget("trilium:notes/abcd")).toBeNull();
     });
 
     it("reads a heading, a bookmark, a page and an attachment", () => {
