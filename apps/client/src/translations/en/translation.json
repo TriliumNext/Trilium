@@ -2703,7 +2703,6 @@
     "deletion_badge_soon": "Deleted soon",
     "deletion_badge_tooltip": "This attachment will be deleted automatically, because it is not linked in the note's content. To keep it, add the attachment link back into the content or convert the attachment into a note.",
     "kind_and_size": "{{role}} · {{size}}",
-    "link_copied": "Attachment reference copied to clipboard.",
     "unrecognized_role": "Unrecognized attachment role '{{role}}'."
   },
   "attachment_roles": {
