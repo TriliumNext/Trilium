@@ -1,4 +1,8 @@
 :is(.note-detail-markdown, .markdown-embed-content) {
+    .cm-note-chip {
+        font-family: var(--detail-font-family);
+    }
+
     .markdown-preview {
         box-sizing: border-box;
         height: 100%;
