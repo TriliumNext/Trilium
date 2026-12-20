@@ -165,8 +165,11 @@ export type CommandMappings = {
     showRecentChanges: CommandData & { ancestorNoteId: string };
     showDeletedNotes: CommandData & { ancestorNoteId?: string };
     showImportDialog: CommandData & { noteId: string };
-    /** Opens the reminders of a note: their list, or the form of a new one when it has none. */
-    showReminderDialog: CommandData & { noteId: string };
+    /**
+     * Opens the reminders of a note: their list, or the form of a new one when it has none. With
+     * `reminderId`, an attribute ID or `LONGHAND_ID`, the form of that reminder.
+     */
+    showReminderDialog: CommandData & { noteId: string; reminderId?: string };
     /** Opens the dialog for the new dates of a reminder that a Dismiss offers to move. */
     showRescheduleReminderDialog: RescheduleDialogOptions;
     /** Opens the dialog for a snooze of any duration, which _Custom_ of Snooze offers. */
@@ -379,6 +382,8 @@ export type CommandMappings = {
     showSQLConsole: CommandData;
     showBackendLog: CommandData;
     showSpaceUsage: CommandData;
+    /** Opens the list of reminders in a new tab, of the subtree of `ancestorNoteId` if given. */
+    showReminderList: CommandData & { ancestorNoteId?: string };
     showCheatsheet: CommandData;
     showShortcutHints: CommandData;
     showHelp: CommandData;
@@ -495,6 +500,8 @@ type EventMappings = {
     reminderStatusChanged: {
         noteIds: string[] | null;
     };
+    /** The list of reminders can have changed: a page that shows it reads it again. */
+    reminderListChanged: {};
     entitiesReloaded: {
         loadResults: LoadResults;
     };

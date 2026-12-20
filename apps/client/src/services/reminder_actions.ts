@@ -58,12 +58,24 @@ export async function handleReminderAction({
     if (action === null || notification.type === "transient") {
         return;
     }
+    if (action.id === "snooze" || action.id === "dismiss") {
+        const card = { id: notification.id, raisedAt: notification.raisedAt };
+        await answerReminderCard(card, action.id, actionButton);
+    }
+}
 
-    const card = { id: notification.id, raisedAt: notification.raisedAt };
+/**
+ * Answers a reminder card as its buttons do. Snooze offers its delays in an item picker below
+ * `anchor`, when `hostItemPickers()` registered it, or else in the dialog. A refusal becomes a
+ * toast.
+ */
+export async function answerReminderCard(
+    card: ReminderCardRef, answer: "snooze" | "dismiss", anchor?: HTMLElement
+) {
     try {
-        if (action.id === "snooze") {
-            await snooze(card, actionButton);
-        } else if (action.id === "dismiss") {
+        if (answer === "snooze") {
+            await snooze(card, anchor);
+        } else {
             await dismiss(card);
         }
     } catch (e) {

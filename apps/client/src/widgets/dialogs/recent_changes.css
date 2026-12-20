@@ -1,0 +1,26 @@
+.recent-changes-dialog {
+    .timeline-body {
+        .note-title a {
+            color: currentColor;
+
+            &:hover {
+                text-decoration: underline;
+            }
+        }
+
+        small {
+            display: block;
+            opacity: 0.75;
+            line-height: 1;
+        }
+
+        .note-path {
+            color: var(--muted-text-color);
+            font-size: 0.75em;
+        }
+    }
+
+    &.recent-changes-dialog-view-mode-all-changes .deleted-note .note-title {
+        text-decoration: line-through;
+    }
+}

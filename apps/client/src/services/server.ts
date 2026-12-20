@@ -120,7 +120,8 @@ async function getWithTimeout<T>(url: string, timeoutMs: number, componentId?: s
  */
 async function postWithTimeout<T>(
     url: string, timeoutMs: number, data?: unknown, componentId?: string,
-    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict">
+    silence?: Pick<CallOptions, "silentBadRequest" | "silentNotFound" | "silentConflict"
+        | "silentInternalServerError">
 ) {
     return await call<T>("POST", url, componentId, { data, timeoutMs, ...silence });
 }

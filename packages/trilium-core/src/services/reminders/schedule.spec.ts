@@ -13,16 +13,21 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
     getLastOccurrence,
-    parseSimpleRule
+    getOccurrenceAfter,
+    parseSimpleRule,
+    SERIES_END_BOUND
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import { describe, expect, it } from "vitest";
 
 import {
+    findNextOccurrence,
     findOccurrenceInRange,
     getAnchorOffset,
     getDueTime,
+    getEndTime,
     getReminderSchedule,
     matchesRange,
+    type NextOccurrence,
     type OccurrenceQuery,
     type ReminderSchedule,
     type ScheduleAnswer,
@@ -581,6 +586,271 @@ describe("findOccurrenceInRange", () => {
 
 /** A reminder or several, the queries, the answer and an all-day time other than 09:00. */
 type MatchRow = [ number, ScheduleDefinition[], string[], boolean, number? ];
+
+describe("findNextOccurrence", () => {
+    const UTC = zoneOf("UTC");
+    const APIA = zoneOf("Pacific/Apia");
+
+    it("gives the occurrence that the schedule makes current at its own due time", () => {
+        const settings: [ ReminderZone, string ][] = [
+            [ UTC, "2027-03-26" ], [ BUCHAREST, "2027-03-26" ], [ BUCHAREST, "2027-10-29" ],
+            [ APIA, "2011-12-27" ]
+        ];
+        let checked = 0;
+        for (const [ zone, day ] of settings) {
+            const base = local(day);
+            const instant = (days: number, minutes: number) =>
+                zone.toInstant(base + days * MINUTES_PER_DAY + minutes);
+            const cuts = [ instant(-1, 0), instant(2, 225), instant(3, 720), instant(8, 300),
+                instant(60, 0), Infinity ];
+            const nows = [ instant(-1, 720), instant(4, 720) ];
+            for (const [ start, end, edges ] of matrixShapes(day)) {
+                for (const edge of edges) {
+                    for (const lead of [ "0m", "10m", "1d" ]) {
+                        for (const interval of [ 1, 2 ]) {
+                            const rule = `RRULE:FREQ=DAILY;INTERVAL=${interval};COUNT=16`;
+                            const reminder = definition(start, { rule, end, lead, edge });
+                            const third = local(start) + 2 * interval * MINUTES_PER_DAY;
+                            const answers: (ScheduleAnswer | null)[] =
+                                [ null, { kind: "dismissed", occurrence: third } ];
+                            for (const effectiveSinceMs of cuts) {
+                                for (const nowMs of nows) {
+                                    for (const answer of answers) {
+                                        const context = { nowMs, answer, effectiveSinceMs };
+                                        const label = JSON.stringify({ day, start, end, edge,
+                                            lead, interval, effectiveSinceMs, nowMs, answer });
+                                        expect(next(reminder, zone, context), label)
+                                            .toEqual(enumerateNext(reminder, zone, context));
+                                        checked++;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        expect(checked).toBe(4 * 6 * 3 * 2 * 6 * 2 * 2);
+    });
+
+    it("steps from one occurrence to the next, and gives none past the end of a series", () => {
+        const once = definition("2027-03-16T09:00");
+        expect(describeNext(once, UTC, { now: "2027-03-16T08:00:00Z" }))
+            .toBe("2027-03-16T09:00 @ 2027-03-16T09:00:00.000Z");
+        expect(describeNext(once, UTC, { now: "2027-03-16T10:00:00Z" })).toBe("none");
+
+        const daily = definition("2027-03-16T09:00", { rule: "RRULE:FREQ=DAILY" });
+        expect(describeNext(daily, UTC, { now: "2027-03-16T10:00:00Z" }))
+            .toBe("2027-03-17T09:00 @ 2027-03-17T09:00:00.000Z");
+        const dismissed: ScheduleAnswer =
+            { kind: "dismissed", occurrence: local("2027-03-17T09:00") };
+        expect(describeNext(daily, UTC, { now: "2027-03-16T10:00:00Z", answer: dismissed }))
+            .toBe("2027-03-18T09:00 @ 2027-03-18T09:00:00.000Z");
+
+        for (const rule of [ "RRULE:FREQ=DAILY;COUNT=3", "RRULE:FREQ=DAILY;UNTIL=20270318" ]) {
+            const ended = definition("2027-03-16T09:00", { rule });
+            expect(describeNext(ended, UTC, { now: "2027-03-17T10:00:00Z" }), rule)
+                .toBe(rule.includes("COUNT") ? "2027-03-18T09:00 @ 2027-03-18T09:00:00.000Z"
+                    : "none");
+            expect(describeNext(ended, UTC, { now: "2027-03-18T10:00:00Z" }), rule).toBe("none");
+        }
+    });
+
+    it("skips the occurrences that end by a row dated ahead, a day of them and many days", () => {
+        const daily = definition("2027-03-16T09:00", { rule: "RRULE:FREQ=DAILY" });
+        const now = "2027-03-16T08:00:00Z";
+        expect(describeNext(daily, UTC, { now, effectiveSince: "2027-03-16T09:00:00Z" }))
+            .toBe("2027-03-17T09:00 @ 2027-03-17T09:00:00.000Z");
+        expect(describeNext(daily, UTC, { now, effectiveSince: "2027-03-26T09:00:01Z" }))
+            .toBe("2027-03-27T09:00 @ 2027-03-27T09:00:00.000Z");
+        expect(describeNext(daily, UTC, { now, effectiveSinceMs: Infinity })).toBe("none");
+
+        // A.12: the end of 16 March is at or before the cut, the end of 17 March after it.
+        for (const rule of [ "RRULE:FREQ=DAILY", "RRULE:FREQ=DAILY;COUNT=2" ]) {
+            const end = definition("2027-03-16T09:00",
+                { rule, end: "2027-03-16T10:00", edge: "end" });
+            expect(describeNext(end, BUCHAREST, {
+                now: "2027-03-16T07:30:00Z", effectiveSince: "2027-03-17T07:30:00Z"
+            }), rule).toBe("2027-03-17T09:00 @ 2027-03-17T08:00:00.000Z");
+        }
+
+        // A timed event of 09:00 to 09:00 is due at its own end, in every occurrence.
+        const instant = definition("2027-03-16T09:00",
+            { rule: "RRULE:FREQ=DAILY;COUNT=16", end: "2027-03-16T09:00" });
+        expect(describeNext(instant, UTC, {
+            now: "2027-03-16T08:00:00Z", effectiveSince: "2027-03-29T09:01:00Z"
+        })).toBe("2027-03-30T09:00 @ 2027-03-30T09:00:00.000Z");
+    });
+
+    it("checks each occurrence by its own instants on the spring night", () => {
+        // 03:30 does not exist on 28 March 2027: it is due at 04:30, its own end.
+        const hour = definition("2027-03-25T03:30",
+            { rule: "RRULE:FREQ=DAILY", end: "2027-03-25T04:30" });
+        expect(describeNext(hour, BUCHAREST, {
+            now: "2027-03-27T12:00:00Z", effectiveSince: "2027-03-29T03:00:00Z"
+        })).toBe("2027-03-29T03:30 @ 2027-03-29T00:30:00.000Z");
+
+        // Ten minutes before a start in the gap is after the end at 04:10.
+        const short = definition("2027-03-25T03:30",
+            { rule: "RRULE:FREQ=DAILY", end: "2027-03-25T04:10", lead: "10m" });
+        expect(describeNext(short, BUCHAREST, {
+            now: "2027-03-28T01:17:00Z", effectiveSince: "2027-03-28T01:15:00Z"
+        })).toBe("2027-03-29T03:30 @ 2027-03-29T00:20:00.000Z");
+    });
+
+    it("takes the later of two occurrences due at one instant, where a zone skips a date", () => {
+        const daily = definition("2011-12-27T09:00", { rule: "RRULE:FREQ=DAILY" });
+        expect(describeNext(daily, APIA, { now: "2011-12-29T20:00:00Z" }))
+            .toBe("2011-12-31T09:00 @ 2011-12-30T19:00:00.000Z");
+
+        // The end of the occurrence of 29 December comes before its due time.
+        const days = definition("2011-12-29",
+            { rule: "RRULE:FREQ=DAILY;INTERVAL=2", end: "2011-12-31", edge: "end" });
+        expect(describeNext(days, APIA, {
+            now: "2011-12-20T00:00:00Z", effectiveSince: "2012-01-02T00:00:00Z"
+        })).toBe("2011-12-31 @ 2011-12-31T19:00:00.000Z");
+    });
+
+    it("follows sparse rules whose occurrences fall on one spring night", () => {
+        const sparse = (start: string, rule: string) =>
+            definition(start, { rule, end: `${start.slice(0, 10)}T04:30` });
+        const read = (reminder: ScheduleDefinition, now: string) =>
+            describeNext(reminder, BUCHAREST, { now, effectiveSinceMs: Infinity });
+
+        // A.16: the first ten occurrences are due at their own end.
+        const five = sparse("2035-03-25T03:30", "RRULE:FREQ=WEEKLY;INTERVAL=261;COUNT=11");
+        expect(read(five, "2035-03-24T00:00:00Z"))
+            .toBe("2085-04-01T03:30 @ 2085-04-01T00:30:00.000Z");
+
+        const drift = "RRULE:FREQ=WEEKLY;INTERVAL=887;COUNT=60";
+        const from2041 = sparse("2041-03-31T03:30", drift);
+        expect(read(from2041, "2041-03-30T00:00:00Z"))
+            .toBe("2976-03-24T03:30 @ 2976-03-24T01:30:00.000Z");
+        expect(countOccurrencesBefore(from2041, local("2976-03-24T03:30"))).toBe(55);
+
+        // Read after its fourth occurrence, its 56 other occurrences all fall in the gap.
+        const from2052 = sparse("2052-03-31T03:30", drift);
+        const start2052 = local("2052-03-31T03:30");
+        const fourth = getOccurrenceAfter(parseRule(drift), start2052,
+            start2052 + 2 * 887 * 7 * MINUTES_PER_DAY);
+        expect(read(from2052, new Date(BUCHAREST.toInstant(fourth) + 3_600_000).toISOString()))
+            .toBe("none");
+
+        const yearly = sparse("2027-03-28T03:30", "RRULE:FREQ=YEARLY;INTERVAL=400");
+        expect(read(yearly, "2027-03-27T00:00:00Z")).toBe("none");
+        expect(countOccurrencesBefore(yearly, SERIES_END_BOUND)).toBe(20);
+    });
+});
+
+describe("getEndTime", () => {
+    it.each([ "Europe/Bucharest", "America/New_York" ])("gives the end of an occurrence in %s",
+        (zoneName) => {
+            const zone = zoneOf(zoneName);
+            const timing = { zone, allDayTime: ALL_DAY_TIME };
+            const timed = definition("2027-03-16T09:00", { end: "2027-03-16T11:30" });
+            expect(getEndTime(timed, local("2027-03-18T09:00"), timing))
+                .toBe(zone.toInstant(local("2027-03-18T11:30")));
+
+            const day = definition("2027-03-16");
+            expect(getEndTime(day, local("2027-03-18"), timing))
+                .toBe(zone.toInstant(local("2027-03-19")));
+
+            const instant = definition("2027-03-16T09:00");
+            expect(getEndTime(instant, local("2027-03-18T09:00"), timing))
+                .toBe(zone.toInstant(local("2027-03-18T09:00")));
+        });
+});
+
+/** The shapes of the matrix: a start, an end and the edges that notify. */
+function matrixShapes(day: string): [ string, string | undefined, ReminderEdge[] ][] {
+    return [
+        [ `${day}T03:30`, `${day}T04:30`, [ "start", "end" ] ],
+        [ `${day}T03:30`, `${day}T03:30`, [ "start" ] ],
+        [ `${day}T03:30`, undefined, [ "start" ] ],
+        [ day, undefined, [ "start", "end" ] ]
+    ];
+}
+
+interface NextContext {
+    nowMs: number;
+    answer: ScheduleAnswer | null;
+    effectiveSinceMs: number;
+}
+
+function next(reminder: ScheduleDefinition, zone: ReminderZone, context: NextContext) {
+    return findNextOccurrence(reminder, { zone, allDayTime: ALL_DAY_TIME, ...context });
+}
+
+/**
+ * The first occurrence, after the latest one due by now and after the answered one, that
+ * `getReminderSchedule()` makes current at its own due time, not as the return of a snooze.
+ */
+function enumerateNext(
+    reminder: ScheduleDefinition, zone: ReminderZone, context: NextContext
+): NextOccurrence | null {
+    const timing = { zone, allDayTime: ALL_DAY_TIME };
+    const occurrences = listOccurrences(reminder);
+    const dueOf = (occurrence: number) => getDueTime(reminder, occurrence, timing);
+    const latest = occurrences.filter((occurrence) => dueOf(occurrence) <= context.nowMs).at(-1);
+    const after = Math.max(latest ?? -Infinity, context.answer?.occurrence ?? -Infinity);
+    for (const occurrence of occurrences.filter((candidate) => candidate > after)) {
+        const dueMs = dueOf(occurrence);
+        const { current } = getReminderSchedule(reminder, { ...timing, ...context, nowMs: dueMs });
+        if (current?.occurrence === occurrence && !current.isSnoozeReturn) {
+            return { occurrence, dueMs };
+        }
+    }
+    return null;
+}
+
+function listOccurrences({ rule, start, lastOccurrence }: ScheduleDefinition) {
+    if (!rule) {
+        return [ start ];
+    }
+    const occurrences: number[] = [];
+    let occurrence = getOccurrenceAfter(rule, start, start - 1);
+    for (; occurrence <= lastOccurrence; occurrence = getOccurrenceAfter(rule, start, occurrence)) {
+        occurrences.push(occurrence);
+    }
+    return occurrences;
+}
+
+/** How many occurrences of a series come before a local time. */
+function countOccurrencesBefore({ rule, start, lastOccurrence }: ScheduleDefinition, time: number) {
+    let count = 0;
+    let occurrence = rule ? getOccurrenceAfter(rule, start, start - 1) : start;
+    while (rule && occurrence < time && occurrence <= lastOccurrence) {
+        count++;
+        occurrence = getOccurrenceAfter(rule, start, occurrence);
+    }
+    return count;
+}
+
+function describeNext(
+    reminder: ScheduleDefinition,
+    zone: ReminderZone,
+    { now, answer = null, effectiveSince = "2000-01-01T00:00:00Z", effectiveSinceMs }:
+        ScheduleOptions & { effectiveSinceMs?: number }
+) {
+    const found = findNextOccurrence(reminder, {
+        zone,
+        allDayTime: ALL_DAY_TIME,
+        answer,
+        effectiveSinceMs: effectiveSinceMs ?? Date.parse(effectiveSince),
+        nowMs: Date.parse(now)
+    });
+    return found
+        ? `${formatOccurrence(found.occurrence)} @ ${new Date(found.dueMs).toISOString()}`
+        : "none";
+}
+
+function parseRule(text: string) {
+    const rule = parseSimpleRule(text);
+    if (!rule) {
+        throw new Error(`Not a rule: ${text}`);
+    }
+    return rule;
+}
 
 /**
  * A range as the search reads it from one side or two joined by ` -> `: a date is its whole day, a

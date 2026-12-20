@@ -17,10 +17,12 @@ import { PULL_HOLDS_RECORD, PUSH_HOLDS_RECORD, readPushHolds } from "./local_rec
 import {
     getSyncWait,
     getTouchedNotes,
+    isFixedReadName,
     isReminderReadRow,
     subscribeSyncWait,
     SyncWait,
-    type SyncWaitEvent
+    type SyncWaitEvent,
+    type TouchedChange
 } from "./sync_wait.js";
 
 const START = Date.UTC(2026, 11, 4, 9, 0, 0, 0);
@@ -556,6 +558,62 @@ describe("the listeners of the wait", () => {
         instances.run(client, () => syncUpdateService.applyPullBatch(
             [ labelRecord(noteId, "dateLabel001") ], "server"));
         expect(heard).toEqual([ expect.objectContaining({ kind: "applied" }) ]);
+    });
+});
+
+describe("isFixedReadName", () => {
+    it("names the labels and relations that the reader reads, aliases left out", () => {
+        expect([ isFixedReadName("label", "reminder"), isFixedReadName("label", "startDate"),
+            isFixedReadName("label", "calendar:startDate"), isFixedReadName("relation", "inherit"),
+            isFixedReadName("relation", "imageLink"), isFixedReadName("label", "color"),
+            isFixedReadName("relation", "reminder") ])
+            .toEqual([ true, true, true, true, false, false, false ]);
+    });
+});
+
+describe("the rows of a batch", () => {
+    it("reach a listener of rows, both rows of every change, before the wait counts them", () => {
+        const client = instances.create("client");
+        const rows: TouchedChange[][] = [];
+        const unsubscribe = instances.getWait(client)
+            .subscribeRows((changes) => rows.push(changes));
+        const heard = listen(client);
+        const noteId = createNote(client);
+
+        instances.run(client, () => syncUpdateService.applyPullBatch(
+            [ labelRecord(noteId, "colorLabel02", "color") ], "server"));
+        expect(rows).toEqual([ [ expect.objectContaining({ entityName: "attributes",
+            before: null, after: expect.objectContaining({ name: "color" }) }) ] ]);
+        expect(heard).toEqual([]);
+
+        const deleted = labelRecord(noteId, "colorLabel02", "color");
+        const laterDate = "2026-12-04 09:00:00.000Z";
+        instances.run(client, () => syncUpdateService.applyPullBatch([ {
+            entityChange: { ...deleted.entityChange, changeId: "chgDeleted01",
+                utcDateChanged: laterDate },
+            entity: { ...deleted.entity, isDeleted: 1, utcDateModified: laterDate } as unknown as
+                EntityRow
+        } ], "server"));
+        expect(rows[1]).toEqual([ expect.objectContaining({
+            before: expect.objectContaining({ name: "color", noteId }) }) ]);
+        expect(heard).toEqual([]);
+
+        const pushed: TouchedChange = { entityName: "branches", before: null,
+            after: { branchId: "b1", noteId, parentNoteId: "root", notePosition: 0, prefix: null,
+                isExpanded: false, utcDateModified: "2026-12-04 08:00:00.000Z" } };
+        instances.run(client, () => getSyncWait().takePushBatch("other", 5, [ pushed ]));
+        expect(rows[2]).toEqual([ pushed ]);
+        expect(heard).toEqual([ expect.objectContaining({ kind: "applied" }) ]);
+
+        unsubscribe();
+        instances.run(client, () => getSyncWait().takePushBatch("other", 6, [ pushed ]));
+        expect(rows).toHaveLength(3);
+        const error = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+        instances.getWait(client).subscribeRows(() => {
+            throw new Error("A listener of rows failed.");
+        });
+        instances.run(client, () => getSyncWait().takePushBatch("other", 7, [ pushed ]));
+        expect(error).toHaveBeenCalledWith(expect.stringContaining("failed: internal."));
     });
 });
 

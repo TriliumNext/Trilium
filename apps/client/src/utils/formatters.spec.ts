@@ -21,8 +21,9 @@ import { withTimeZone } from "../test/time_zone";
 import { getDateTextFormat } from "./date_text";
 import {
     formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
-    formatTimeText, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
-    getTimePlaceholder, isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
+    formatMonthName, formatTimeText, formatYearName, getDatePlaceholder, getDayPeriodNames,
+    getMeasurementSystem, getTimePlaceholder, isContentRightToLeft, isTwelveHourClock,
+    resolveContentLanguage
 } from "./formatters";
 
 describe("formatters", () => {
@@ -261,6 +262,46 @@ describe("formatters", () => {
             withTimeZone("Pacific/Apia", () => {
                 options.set("formattingLocale", "en");
                 expect(formatDayName("2011-12-30")).toBe("Friday, December 30, 2011");
+            });
+        });
+
+        it("names a month with its year, and a year, also in a zone behind UTC", () => {
+            const cases: [ string, string, string ][] = [
+                [ "en", "December 2026", "2026" ],
+                [ "de", "Dezember 2026", "2026" ],
+                [ "ja", "2026年12月", "2026年" ],
+                [ "fa", "دسامبر ۲۰۲۶", "۲۰۲۶" ]
+            ];
+            withTimeZone("America/New_York", () => {
+                for (const [ locale, month, year ] of cases) {
+                    options.set("formattingLocale", locale);
+                    expect(formatMonthName("2026-12"), locale).toBe(month);
+                    expect(formatYearName("2026"), locale).toBe(year);
+                }
+            });
+        });
+
+        it("formats an instant in a given zone, also at a time the browser's clock skips", () => {
+            options.set("formattingLocale", "en-US");
+            const instant = Date.UTC(2027, 2, 28, 3, 30);
+            const plain = (text: string) => text.replace(/\s/g, " ");
+            withTimeZone("Europe/Bucharest", () => {
+                expect(new Date(2027, 2, 28, 3, 30).getHours()).toBe(4);
+                const utc = { timeZone: "UTC" };
+                expect(plain(formatDateTime(instant, "medium", "short", utc)))
+                    .toBe("Mar 28, 2027, 3:30 AM");
+                expect(formatDateTime(instant, "medium", "none", utc)).toBe("Mar 28, 2027");
+                // 00:30 on 28 March in Bucharest.
+                expect(formatDateTime(Date.UTC(2027, 2, 27, 22, 30), "medium", "none", utc))
+                    .toBe("Mar 27, 2027");
+                expect(plain(formatDateTime(instant, "none", "short", utc))).toBe("3:30 AM");
+                expect(plain(formatDateNumeric(instant, true, utc))).toBe("03/28/2027, 3:30 AM");
+                expect(formatDateNumeric(instant, false, utc)).toBe("03/28/2027");
+
+                const tokyo = { timeZone: "Asia/Tokyo" };
+                expect(plain(formatDateTime(instant, "none", "short", tokyo))).toBe("12:30 PM");
+                expect(plain(formatDateNumeric(instant, true, tokyo)))
+                    .toBe("03/28/2027, 12:30 PM");
             });
         });
 

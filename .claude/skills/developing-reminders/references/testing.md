@@ -47,6 +47,7 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | server `spec/etapi/notifications-reminders.spec.ts` | The three ETAPI routes of the answers: the reach, the bodies, the codes, the flags, the database, the cap, the long poll, A23's refusals |
 | client `services/reminders.spec.ts`, `reminder_actions.spec.ts`, `components/app_startup.spec.ts`, `options/notifications.spec.tsx`, `notifications.spec.ts`, `notification_alerts.spec.ts` | The zone check, the prompts and codes, the card, the summary |
 | client `fattribute.spec.ts`, `attribute_detail.spec.tsx`, `ActiveContentBadges.spec.tsx`, the calendar's specs, `recurrence_reference.spec.ts` | Hidden labels, help entries, the switch; the calendar over the shared rules; the occurrences against `rrule` |
+| core `status.spec.ts`, `reminder_index.spec.ts`, `list.spec.ts`; client `services/reminder_list.spec.ts`, `type_widgets/reminder_list/*.spec.ts(x)` | The list of reminders ([list.md](list.md)) |
 | client `notification_presses.spec.ts`, `notification_core_channels.spec.ts`, `llm_chat/ReminderToolViews.spec.tsx` | A click on a reminder card opens its note, and the handler gets the buttons alone; the summary offered to the core channels; the chat's views of the nine AI tools |
 
 ## Unit fixtures

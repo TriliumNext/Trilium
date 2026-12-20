@@ -91,14 +91,18 @@ describe("getExtendedWidgetType blob-stub routing", () => {
 });
 
 describe("checkFillsPane", () => {
-    it("lets the space usage page fill the pane, in its own view only", () => {
-        const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
-        const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
-        expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
-        expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
-        expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
-        expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
-    });
+    it("lets the space usage page and the list of reminders fill the pane, in their own view only",
+        () => {
+            const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
+            const reminderList = { noteId: "_reminderList" } as unknown as NoteContext;
+            const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
+            expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
+            expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
+            expect(checkFillsPane(reminderList, "contentWidget")).toBe(true);
+            expect(checkFillsPane(reminderList, "attachmentList")).toBe(false);
+            expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
+            expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
+        });
 });
 
 describe("useDeferredDetailFocus", () => {
@@ -277,6 +281,7 @@ describe("NoteDetailWrapper", () => {
         useTriliumEvent("entitiesReloaded", () => received.push("entitiesReloaded"));
         useTriliumEvent("noteSwitched", () => received.push("noteSwitched"));
         useTriliumEvent("sqlQueryResults", () => received.push("sqlQueryResults"));
+        useTriliumEvent("reminderListChanged", () => received.push("reminderListChanged"));
         return h("div", {}, h("p", { className: "type-widget-content" }));
     }
 
@@ -301,6 +306,8 @@ describe("NoteDetailWrapper", () => {
         await hostComponent.handleEventInChildren("noteSwitched", {} as EventData<"noteSwitched">);
         await hostComponent.handleEventInChildren("sqlQueryResults",
             {} as EventData<"sqlQueryResults">);
+        await hostComponent.handleEventInChildren("reminderListChanged",
+            {} as EventData<"reminderListChanged">);
     }
 
     afterEach(() => {
@@ -313,21 +320,21 @@ describe("NoteDetailWrapper", () => {
     });
 
     it("sends requests only to the displayed type widget, and syncs a hidden one", async () => {
+        const synced = [ "entitiesReloaded", "noteSwitched", "sqlQueryResults",
+            "reminderListChanged" ];
         renderWrapper(false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true, false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true);
         await dispatchAll();
-        expect(received).toEqual(
-            [ "findInText", "executeWithCodeEditor", "entitiesReloaded", "noteSwitched",
-                "sqlQueryResults" ]);
+        expect(received).toEqual([ "findInText", "executeWithCodeEditor", ...synced ]);
     });
 
     it("gives the type widget a parent that saves and commands as the host", () => {

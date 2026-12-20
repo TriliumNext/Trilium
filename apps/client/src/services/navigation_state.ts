@@ -77,6 +77,8 @@ export interface ViewScope {
      * viewer opens when it cannot find the heading.
      */
     heading?: string;
+    /** The note whose subtree the list of reminders shows, from _Reminders in subtree_. */
+    ancestorNoteId?: string;
 }
 
 /**
@@ -99,15 +101,20 @@ const NOTE_PATH_PATTERN = /^[_a-z0-9]{4,}(\/[_a-z0-9]{4,})*$/i;
 const MAX_SPLIT_PANES_IN_HASH = 8;
 
 /** Hash parameters that belong to a pane's view scope rather than to the window as a whole. */
-const VIEW_SCOPE_PARAMS = ["viewMode", "attachmentId", "bookmark", "block", "column",
-    "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation", "heading"];
+const VIEW_SCOPE_PARAMS = [ "viewMode", "attachmentId", "bookmark", "block", "column",
+    "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation", "heading",
+    "ancestorNoteId" ];
 
 /** View scope keys that hold the context's own state rather than what a navigation asks for. */
 const VIEW_STATE_KEYS: string[] = [ "isReadOnly", "readOnlyTemporarilyDisabled" ];
 
-export function calculateHash(
-    { notePath, ntxId, hoistedNoteId, viewScope = {}, splits, activeSplit }: NoteCommandData
-) {
+/**
+ * The hash of a navigation. `openInPopup` writes `popup`, which opens the note in quick edit on a
+ * left click and in a new tab on a middle click (`goToLinkExt()`).
+ */
+export function calculateHash({
+    notePath, ntxId, hoistedNoteId, viewScope = {}, splits, activeSplit, openInPopup
+}: NoteCommandData & { openInPopup?: boolean }) {
     notePath = notePath || "";
     const params = [
         ntxId ? { ntxId } : null,
@@ -123,6 +130,7 @@ export function calculateHash(
         viewScope.page ? { page: viewScope.page } : null,
         viewScope.annotation ? { annotation: viewScope.annotation } : null,
         viewScope.heading ? { heading: viewScope.heading } : null,
+        viewScope.ancestorNoteId ? { ancestorNoteId: viewScope.ancestorNoteId } : null,
         viewScope.searchTerms?.length
             ? { searchTerms: viewScope.searchTerms.map(encodeURIComponent).join(",") }
             : null,
@@ -142,6 +150,7 @@ export function calculateHash(
                 : encodeURIComponent(value || "");
             return `${encodeURIComponent(name)}=${encodedValue}`;
         })
+        .concat(openInPopup ? [ "popup" ] : [])
         .join("&");
 
     if (!notePath && !paramStr) {

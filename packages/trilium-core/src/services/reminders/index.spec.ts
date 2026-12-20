@@ -7,6 +7,7 @@ import { getContext } from "../context.js";
 import events from "../events.js";
 import { getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
+import ws from "../ws.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     getReminderService,
@@ -17,7 +18,12 @@ import {
     setReminderService,
     startReminders
 } from "./index.js";
+import { queryReminderList } from "./list.js";
+import {
+    getReminderIndex, MESSAGE_MAX_WAIT_MS, type ReminderIndex, setReminderIndex
+} from "./reminder_index.js";
 import type ReminderService from "./service.js";
+import { TICK_MAX_MS } from "./service.js";
 
 const SNOOZED = "k3Jd82LmQp0x 2026-12-14T09:00 snoozed 2026-12-13T07:00:00.000Z "
     + "2026-12-13T09:20:00Z 2026-12-13T07:20:04.512Z";
@@ -152,6 +158,74 @@ describe("the service of the database", () => {
         events.emit(events.ENTER_PROTECTED_SESSION);
         expect(service.onProtectedSessionOpened).toHaveBeenCalledTimes(1);
     });
+
+    it("hands the index of the list every event that changes the list, after its first query",
+        () => {
+            initReminders();
+            const index = {
+                onAttributeWrite: vi.fn(), onEntityEvent: vi.fn(), onSyncedChange: vi.fn(),
+                onSyncedDeletion: vi.fn(), onProtectedSession: vi.fn(), onBeccaReloaded: vi.fn()
+            };
+            // Before the first query no index exists, and an event reaches nothing.
+            setReminderIndex(null);
+            events.emit(events.ENTITY_CHANGED, { entityName: "notes", entity: { noteId: "n0" } });
+            reminderHooks.takeAttributeWrite(null, null);
+
+            setReminderIndex(index as unknown as ReminderIndex);
+            try {
+                const row = { noteId: "n1" } as StoredAttributeRow;
+                reminderHooks.takeAttributeWrite(null, row);
+                events.emit(events.ENTITY_CREATED,
+                    { entityName: "branches", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_CHANGED,
+                    { entityName: "notes", entity: { noteId: "n1" } });
+                events.emit(events.ENTITY_DELETED,
+                    { entityName: "notes", entity: { noteId: "n2" } });
+                events.emit(events.ENTITY_CHANGED, { entityName: "attributes", entity: {} });
+                events.emit(events.ENTITY_CHANGE_SYNCED, { entityName: "notes",
+                    entityRow: { noteId: "n3" } });
+                events.emit(events.ENTITY_DELETE_SYNCED, { entityName: "notes", entityId: "n4" });
+                events.emit(events.ENTER_PROTECTED_SESSION);
+                events.emit(events.LEAVE_PROTECTED_SESSION);
+                events.emit(events.BECCA_RELOADED);
+                expect(index.onAttributeWrite).toHaveBeenCalledWith(null, row);
+                expect(index.onEntityEvent.mock.calls).toEqual([
+                    [ "created", "branches", { noteId: "n1" } ],
+                    [ "changed", "notes", { noteId: "n1" } ],
+                    [ "deleted", "notes", { noteId: "n2" } ]
+                ]);
+                expect(index.onSyncedChange).toHaveBeenCalledWith("notes", { noteId: "n3" });
+                expect(index.onSyncedDeletion).toHaveBeenCalledWith("notes", "n4");
+                expect(index.onProtectedSession.mock.calls).toEqual([ [ true ], [ false ] ]);
+                expect(index.onBeccaReloaded).toHaveBeenCalledTimes(1);
+            } finally {
+                setReminderIndex(null);
+            }
+        });
+
+    it("builds the index of the list by its factory, which tells the clients of a change",
+        async () => {
+            initReminders();
+            setReminderIndex(null);
+            const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const index = getReminderIndex();
+            vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+            try {
+                const query = getContext().init(async () => await queryReminderList({}));
+                await vi.advanceTimersByTimeAsync(100);
+                await query;
+                // A tick that finds the clock set back sends the message, and reads in the
+                // background after the default yield.
+                vi.setSystemTime(Date.now() - 60 * 60 * 1000);
+                await vi.advanceTimersByTimeAsync(TICK_MAX_MS + MESSAGE_MAX_WAIT_MS);
+                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed" });
+                expect(index.getState()).toBe("ready");
+            } finally {
+                vi.useRealTimers();
+                index.stop();
+                setReminderIndex(null);
+            }
+        });
 
     it("reads whether the category of reminders is off", () => {
         for (const [ value, isOff ] of [ [ "[\"reminder\"]", true ], [ "[\"general\"]", false ],

@@ -453,7 +453,12 @@ function DropdownToggle({
                     }
                 }}
             >
-                {icon && <span className={clsx("bx", icon)} aria-hidden="true" />}
+                {icon && (
+                    <span
+                        className={clsx("bx", icon, !!text && "tn-dropdown-leading-icon")}
+                        aria-hidden="true"
+                    />
+                )}
                 {text}
                 {menuArrow && <span className="bx bx-chevron-down tn-dropdown-arrow" aria-hidden="true" />}
                 <span className="caret" />

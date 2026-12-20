@@ -1111,18 +1111,26 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return notePath?.join("/");
     }
 
+    /**
+     * Whether every path of the note to the root goes through `_hidden`. The root and `_hidden`
+     * itself are visible. Each note and parent link is visited once per call.
+     */
     isHiddenCompletely() {
         if (this.noteId === "root") {
             return false;
         }
 
-        for (const parentNote of this.parents) {
-            if (parentNote.noteId === "root") {
-                return false;
-            } else if (parentNote.noteId === "_hidden") {
-                continue;
-            } else if (!parentNote.isHiddenCompletely()) {
-                return false;
+        const visited = new Set<string>([ this.noteId ]);
+        const pending: BNote[] = [ this ];
+        for (let note = pending.pop(); note; note = pending.pop()) {
+            for (const parentNote of note.parents) {
+                if (parentNote.noteId === "root") {
+                    return false;
+                }
+                if (parentNote.noteId !== "_hidden" && !visited.has(parentNote.noteId)) {
+                    visited.add(parentNote.noteId);
+                    pending.push(parentNote);
+                }
             }
         }
 

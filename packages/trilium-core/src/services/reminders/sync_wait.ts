@@ -84,6 +84,16 @@ export function isReminderReadRow(entityName: string, row: TouchedRow | null): b
 }
 
 /**
+ * Whether an attribute has a name that the reader of reminders reads, of the fixed names that
+ * `isReminderReadRow()` counts: the `calendar:` aliases that other labels give are left out.
+ */
+export function isFixedReadName(type: string, name: string) {
+    return type === "relation"
+        ? TEMPLATE_RELATIONS.has(name)
+        : type === "label" && READ_LABELS.has(name);
+}
+
+/**
  * The source notes of a change: the owners of both rows of an attribute, the children of both rows
  * of a branch, none when neither row makes a note wait.
  */
@@ -108,6 +118,7 @@ export class SyncWait {
 
     private state: WaitState | null = null;
     private readonly listeners = new Set<(event: SyncWaitEvent) => void>();
+    private readonly rowListeners = new Set<(changes: TouchedChange[]) => void>();
     /** Names this memory of the push holds, so that a version names a list of one process. */
     private listStamp: string | null = null;
     /** Grows with each change of the push holds. */
@@ -181,10 +192,25 @@ export class SyncWait {
     }
 
     /**
+     * Calls the listener with every change of attributes and branches that a pulled or pushed
+     * batch applied, both rows of each, inside the transaction of the batch and before the wait
+     * picks the changes that count. The holds and `applied` do not depend on it.
+     *
+     * @returns a function that ends the subscription.
+     */
+    subscribeRows(listener: (changes: TouchedChange[]) => void): () => void {
+        this.rowListeners.add(listener);
+        return () => {
+            this.rowListeners.delete(listener);
+        };
+    }
+
+    /**
      * Saves the source notes of a pulled batch in the pull set, in one statement. A database that
      * is not initialized saves none: its first converged sync comes before its reminders.
      */
     takePullBatch(changes: TouchedChange[]) {
+        this.emitRows(changes);
         const { counting, noteIds } = getCounting(changes);
         if (counting.length === 0) {
             return;
@@ -207,6 +233,7 @@ export class SyncWait {
      */
     takePushBatch(instanceId: string, position: number, changes: TouchedChange[],
         nowMs = Date.now()) {
+        this.emitRows(changes);
         const { counting, noteIds } = getCounting(changes);
         if (counting.length === 0) {
             return;
@@ -372,6 +399,19 @@ export class SyncWait {
                 listener(event);
             } catch {
                 getLog().error("A listener of the wait of reminders failed: internal.");
+            }
+        }
+    }
+
+    private emitRows(changes: TouchedChange[]) {
+        if (changes.length === 0) {
+            return;
+        }
+        for (const listener of [ ...this.rowListeners ]) {
+            try {
+                listener(changes);
+            } catch {
+                getLog().error("A listener of the synced rows of reminders failed: internal.");
             }
         }
     }

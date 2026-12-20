@@ -73,6 +73,8 @@ export interface ModalProps {
      * Gives access to the underlying form element of the modal. This is only set if `onSubmit` is provided.
      */
     formRef?: RefObject<HTMLFormElement | null>;
+    /** Gives access to the element of the modal's body, which scrolls in a scrollable modal. */
+    bodyRef?: RefObject<HTMLDivElement | null>;
     bodyStyle?: CSSProperties;
     /**
      * Controls whether the modal is shown. Setting it to `true` will trigger the modal to be displayed to the user, whereas setting it to `false` will hide the modal.
@@ -136,7 +138,7 @@ export interface ModalProps {
 export default function Modal({
     children, className = "", size, title, customTitleBarButtons: titleBarButtons, header, footer,
     footerStyle, footerAlignment, onShown, onHide, onSubmit, helpPageId, minWidth, maxWidth, zIndex,
-    scrollable, onHidden, modalRef: externalModalRef, formRef, bodyStyle, show, stackable,
+    scrollable, onHidden, modalRef: externalModalRef, formRef, bodyRef, bodyStyle, show, stackable,
     keepInDom, noFocus, sidebar, hideSidebarHeader, isFullPageOnMobile, hasMobileHeader, onBack,
     ariaLabel, portal
 }: ModalProps) {
@@ -387,6 +389,7 @@ export default function Modal({
     const inner = (
         <ModalInner
             footer={isMobileHeaderShown ? undefined : footer}
+            bodyRef={bodyRef}
             bodyStyle={bodyStyle}
             footerStyle={footerStyle}
             footerAlignment={footerAlignment}
@@ -508,7 +511,9 @@ function MobileHeader({ title, actions, onBack }: {
     );
 }
 
-function ModalInner({ children, footer, footerAlignment, bodyStyle, footerStyle: _footerStyle }: Pick<ModalProps, "children" | "footer" | "footerAlignment" | "bodyStyle" | "footerStyle">) {
+function ModalInner({
+    children, footer, footerAlignment, bodyRef, bodyStyle, footerStyle: _footerStyle
+}: Pick<ModalProps, "children" | "footer" | "footerAlignment" | "bodyRef" | "bodyStyle" | "footerStyle">) {
     // Memoize footer style
     const footerStyle = useMemo<CSSProperties>(() => {
         const style: CSSProperties = _footerStyle ?? {};
@@ -520,7 +525,7 @@ function ModalInner({ children, footer, footerAlignment, bodyStyle, footerStyle:
 
     return (
         <>
-            <div className="modal-body" style={bodyStyle}>
+            <div className="modal-body" style={bodyStyle} ref={bodyRef}>
                 {children}
             </div>
 

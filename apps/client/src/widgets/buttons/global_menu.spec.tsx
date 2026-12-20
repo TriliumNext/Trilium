@@ -238,6 +238,30 @@ describe("GlobalMenu", () => {
         expect(popup()?.querySelector(".bx-palette")).toBeNull();
     });
 
+    it("opens the list of reminders after Deleted notes: a row on desktop, a card on a phone",
+        async () => {
+            const desktop = await openSubmenu("global_menu.advanced");
+            const deleted = desktop.topLevel.indexOf("global_menu.show_deleted_notes");
+            expect(deleted).toBeGreaterThanOrEqual(0);
+            expect(desktop.topLevel[deleted + 1]?.split(/\s/)[0]).toBe("global_menu.reminders");
+            const row = [ ...desktop.topLevelScroll?.querySelectorAll(":scope > li") ?? [] ]
+                .find((item) => item.textContent?.trim().startsWith("global_menu.reminders"));
+            expect(row?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            render(null, container ?? document.body);
+
+            ctrl.mobile = true;
+            const phone = await openSubmenu("global_menu.advanced");
+            const cards = [ ...phone.topLevelScroll?.querySelectorAll(
+                ":scope > .tn-menu-actions > .tn-menu-action") ?? [] ];
+            expect(cards.map((card) => card.textContent?.trim())).toEqual([
+                "global_menu.search_notes", "recent_changes.title",
+                "global_menu.show_deleted_notes", "global_menu.reminders"
+            ]);
+            expect(cards[3]?.querySelector(".bx-alarm-exclamation")).not.toBeNull();
+            expect(phone.topLevel.some((item) => item?.startsWith("global_menu.reminders")))
+                .toBe(false);
+        });
+
     it("opens a phone's menu on a strip of search and the history views, and pairs fullscreen with Zen mode", async () => {
         const stripOf = (scope: Element | null | undefined) => [ ...scope?.querySelectorAll(":scope > .tn-menu-actions > .tn-menu-action") ?? [] ]
             .map((tile) => tile.textContent?.trim());
@@ -258,7 +282,8 @@ describe("GlobalMenu", () => {
         const phone = await openSubmenu("global_menu.advanced");
         const strip = phone.topLevelScroll?.firstElementChild;
         expect(strip?.classList.contains("tn-menu-actions-cards")).toBe(true);
-        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes", "recent_changes.title", "global_menu.show_deleted_notes" ]);
+        expect(stripOf(phone.topLevelScroll)).toEqual([ "global_menu.search_notes",
+            "recent_changes.title", "global_menu.show_deleted_notes", "global_menu.reminders" ]);
         expect(pairsOf(phone.topLevelScroll)).toEqual([ [ "global_menu.fullscreen", "global_menu.toggle-zen-mode" ] ]);
         for (const key of movedKeys) {
             expect(phone.topLevel.some((row) => row?.startsWith(key))).toBe(false);

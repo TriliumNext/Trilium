@@ -215,7 +215,10 @@ describe("ajax error handling", () => {
             opts.error({ status: 500, responseText: "boom" });
         };
         await expect(server.postWithSilentInternalServerError("url", {})).rejects.toBeDefined();
+        await expect(server.postWithTimeout("url", 1000, {}, undefined,
+            { silentInternalServerError: true })).rejects.toBe("boom");
         expect((window as any).logError).not.toHaveBeenCalled();
+        expect(toastMock.showError).not.toHaveBeenCalled();
     });
 
     it("stays silent on 401 when silentUnauthorized is set, still rejecting with the body", async () => {

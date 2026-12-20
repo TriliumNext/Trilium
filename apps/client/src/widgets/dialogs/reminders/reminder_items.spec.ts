@@ -1,9 +1,12 @@
 import { parseLocalDateTime } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import server from "../../../services/server";
+import toast from "../../../services/toast";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import {
@@ -19,6 +22,7 @@ import {
     isDraftOff,
     LONGHAND_ID,
     moveDraftStart,
+    readLastOccurrenceEnd,
     readOccurrenceFacts,
     readReminderItems,
     type ReminderFormDraft,
@@ -243,6 +247,47 @@ describe("readOccurrenceFacts", () => {
         expect(readOccurrenceFacts({ ...draft, recurrence: "RRULE:FREQ=MONTHLY;BYSETPOS=1" }, [],
             now)).toEqual({ next: null, isExpired: false });
     });
+
+    it("reads the dates and the rule alone, as a reminder of the list gives them", () => {
+        const dates = {
+            startDate: "2027-03-16", startTime: "09:00", endDate: "", endTime: "",
+            recurrence: "RRULE:FREQ=DAILY"
+        };
+        expect(readOccurrenceFacts(dates, [], at("2027-03-17T10:00")))
+            .toEqual({ next: at("2027-03-18T09:00"), isExpired: false });
+    });
+});
+
+describe("readLastOccurrenceEnd", () => {
+    const dates = {
+        startDate: "2027-03-16", startTime: "09:00", endDate: "", endTime: "09:30",
+        recurrence: null as string | null
+    };
+    const lastEnd = (recurrence: string | null, exceptions: string[] = []) =>
+        readLastOccurrenceEnd({ ...dates, recurrence }, exceptions);
+
+    it("gives the end of the last occurrence of a count, an until, or a reminder without rule",
+        () => {
+            expect(lastEnd(null)).toBe(at("2027-03-16T09:30"));
+            expect(lastEnd("RRULE:FREQ=DAILY;COUNT=3")).toBe(at("2027-03-18T09:30"));
+            // A skipped occurrence still counts, so the one before it is the last.
+            expect(lastEnd("RRULE:FREQ=DAILY;COUNT=3", [ "2027-03-18" ]))
+                .toBe(at("2027-03-17T09:30"));
+            expect(lastEnd("RRULE:FREQ=WEEKLY;UNTIL=20270401")).toBe(at("2027-03-30T09:30"));
+            expect(readLastOccurrenceEnd({
+                ...dates, startTime: "", endTime: "", recurrence: "RRULE:FREQ=DAILY;COUNT=2"
+            }, [])).toBe(at("2027-03-18T00:00"));
+        });
+
+    it("gives Infinity without an end, -Infinity without an occurrence, and null for bad dates",
+        () => {
+            expect(lastEnd("RRULE:FREQ=DAILY")).toBe(Infinity);
+            // A rule that reminders do not support never notifies, so it never expires either.
+            expect(lastEnd("RRULE:FREQ=MONTHLY;BYSETPOS=1")).toBe(Infinity);
+            expect(lastEnd("RRULE:FREQ=DAILY;UNTIL=20270301")).toBe(-Infinity);
+            expect(lastEnd("RRULE:FREQ=DAILY;COUNT=1", [ "2027-03-16" ])).toBe(-Infinity);
+            expect(readLastOccurrenceEnd({ ...dates, startDate: "2027-02-30" }, [])).toBeNull();
+        });
 });
 
 describe("findItemAnswer", () => {
@@ -313,20 +358,33 @@ describe("the writes", () => {
         ]);
     });
 
-    it("deletes the label of a shorthand, and turns off a longhand from the calendar", async () => {
-        const { puts, removes } = stubRequests();
-        const event = buildEvent();
-        const [ longhand, call ] = readReminderItems(event);
-        await deleteReminder(event, call);
-        await deleteReminder(event, longhand);
+    it("deletes the label of a shorthand, and the longhand through the route that removes it",
+        async () => {
+            const { puts, removes, posts } = stubRequests();
+            const event = buildEvent();
+            const [ longhand, call ] = readReminderItems(event);
+            expect(await deleteReminder(event, call)).toBe(true);
+            expect(await deleteReminder(event, longhand)).toBe(true);
 
-        const description = event.getOwnedLabels("reminder:description")[0].attributeId;
-        expect(removes).toEqual([
-            `notes/${event.noteId}/attributes/${call.id}`,
-            `notes/${event.noteId}/attributes/${description}`
-        ]);
-        expect(puts.map(([ , body ]) => pick(body, "name", "value")))
-            .toEqual([ { name: "reminder", value: "off" } ]);
+            expect(removes).toEqual([ `notes/${event.noteId}/attributes/${call.id}` ]);
+            expect(puts).toEqual([]);
+            expect(posts).toEqual([ [ "reminders/remove",
+                { definition: `reminder:${event.noteId}`, isUnscheduledIncluded: true } ] ]);
+        });
+
+    it("tells when the longhand was not deleted, as it changed or the route refused", async () => {
+        const { post } = stubRequests();
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        const event = buildEvent();
+        const [ longhand ] = readReminderItems(event);
+        post.mockResolvedValueOnce({ isRemoved: false });
+        expect(await deleteReminder(event, longhand)).toBe(false);
+        expect(showError).toHaveBeenCalledExactlyOnceWith("reminders.delete_changed");
+
+        showError.mockClear();
+        post.mockRejectedValueOnce(JSON.stringify({ code: "calendar-labels" }));
+        expect(await deleteReminder(event, longhand)).toBe(false);
+        expect(showError).toHaveBeenCalledExactlyOnceWith("reminders.delete_failed");
     });
 });
 
@@ -377,6 +435,13 @@ function at(text: string) {
 function stubRequests() {
     const puts: [ string, unknown ][] = [];
     const removes: string[] = [];
+    const posts: [ string, unknown ][] = [];
+    const post = vi.spyOn(server, "postWithSilentErrors").mockImplementation((async (
+        url: string, data?: unknown
+    ) => {
+        posts.push([ url, data ]);
+        return { isRemoved: true };
+    }) as typeof server.postWithSilentErrors);
     vi.spyOn(server, "put").mockImplementation((async (url: string, data?: unknown) => {
         puts.push([ url, data ]);
         return {};
@@ -386,7 +451,7 @@ function stubRequests() {
         return {};
     }) as typeof server.remove);
     vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
-    return { puts, removes };
+    return { puts, removes, posts, post };
 }
 
 function pick(body: unknown, ...keys: string[]) {

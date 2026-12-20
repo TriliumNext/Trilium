@@ -321,10 +321,25 @@ export async function buildTreeContextMenuItems(ctx: TreeContextMenuContext): Pr
         { kind: "separator" },
 
         {
-            title: t("reminder_dialog.set_reminder"),
+            title: t("tree-context-menu.reminders"),
             uiIcon: "bx bx-alarm",
             enabled: noSelectedNotes && notOptionsOrHelp,
-            handler: () => appContext.triggerCommand("showReminderDialog", { noteId: note.noteId })
+            items: [
+                {
+                    title: t("reminder_dialog.set_reminder"),
+                    uiIcon: "bx bx-alarm",
+                    enabled: noSelectedNotes && notOptionsOrHelp,
+                    handler: () => appContext.triggerCommand("showReminderDialog",
+                        { noteId: note.noteId })
+                },
+                {
+                    title: t("tree-context-menu.reminders-in-subtree"),
+                    uiIcon: "bx bx-alarm-exclamation",
+                    enabled: noSelectedNotes && notOptionsOrHelp && notSearch,
+                    handler: () => appContext.triggerCommand("showReminderList",
+                        { ancestorNoteId: note.noteId })
+                }
+            ]
         },
 
         {
