@@ -385,7 +385,12 @@ function getCopyItems(notePath: string, viewScope: ViewScope): MenuItem<CommandN
 }
 
 function getCopyItem(notePath: string, viewScope: ViewScope): ActionItem {
-    const href = calculateHash({ notePath, viewScope });
+    // `calculateHash()` leaves out `bookmark`, which the window's address does not keep.
+    const hash = calculateHash({ notePath, viewScope });
+    const { bookmark } = viewScope;
+    const href = bookmark
+        ? `${hash}${hash.includes("?") ? "&" : "?"}bookmark=${encodeURIComponent(bookmark)}`
+        : hash;
     return {
         title: t("link_context_menu.copy_link"),
         uiIcon: "bx bx-link",

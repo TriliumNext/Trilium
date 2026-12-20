@@ -1153,6 +1153,10 @@ describe("openContextMenu", () => {
 
         copyItem.handler();
         expect(copy).toHaveBeenCalledExactlyOnceWith("#root/p1/n1?block=s1:e1", { isPortable: true });
+
+        await linkContextMenu.openContextMenu("root/p1/n1", contextMenuEvent(), { bookmark: "setup" });
+        mocks.show.mock.calls[1][0].items.at(-1).handler();
+        expect(copy).toHaveBeenLastCalledWith("#root/p1/n1?bookmark=setup", { isPortable: true });
         copy.mockRestore();
     });
 
