@@ -1,4 +1,4 @@
-import type { ElectronWindowApi } from "@triliumnext/commons";
+import type { AppLinkTarget, ElectronWindowApi } from "@triliumnext/commons";
 
 import appContext, { type CommandNames } from "./components/app_context.js";
 import { startAppAroundLayout } from "./components/app_startup.js";
@@ -34,7 +34,7 @@ export async function startDesktop(root: HTMLElement) {
     if (succeeded) {
         // Subscribed once the tabs are restored, because the main process sends the links it holds
         // as soon as the window listens.
-        electronWindow?.onOpenNotePath((notePath) => void openNotePath(notePath));
+        electronWindow?.onOpenNotePath((notePath, viewScope) => void openNotePath(notePath, viewScope));
     }
     if (electronWindow) {
         await releaseFirstPaint(electronWindow);
@@ -91,16 +91,17 @@ async function initOnElectron() {
 
 /**
  * Opens the note of an app link (`trilium://notes/…`): activates the tab that shows it, or opens
- * it in a new tab. The link comes from outside the app, so the note might not exist.
+ * it in a new tab, then scrolls to and highlights the blocks the link points to. The link comes
+ * from outside the app, so the note might not exist.
  */
-async function openNotePath(notePath: string) {
+async function openNotePath(notePath: string, viewScope: AppLinkTarget["viewScope"]) {
     const noteId = notePath.split("/").at(-1);
     if (!noteId || !(await froca.getNote(noteId, true))) {
         showError(t("app_links.note_not_found"));
         return;
     }
 
-    await appContext.tabManager.activateOrOpenNote(notePath);
+    await appContext.tabManager.activateOrOpenNote(notePath, viewScope.block ? { ...viewScope } : undefined);
 }
 
 /**

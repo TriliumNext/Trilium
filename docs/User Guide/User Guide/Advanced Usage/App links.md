@@ -29,6 +29,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 
 *   The Trilium window comes to the front. With several windows, the one used last takes the link.
 *   If a [tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Tabs.md) already shows the note, that tab becomes active. Otherwise the note opens in a new tab, which is not [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md).
+*   A link to [blocks](../Note%20Types/Text/Block%20references.md) (`?block=…` at the end) scrolls to them and highlights them, as a block reference does inside Trilium.
 *   If Trilium is not running, it starts and then opens the note.
 *   If the note is not in the database, Trilium shows an error and opens nothing.
 
@@ -52,6 +53,6 @@ If Trilium is already running, the new process hands the link to it and exits.
 ## Limitations
 
 *   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
-*   Only notes can be opened. Anything after a `?` in the link is ignored.
+*   Only notes can be opened. Of what follows a `?` in the link, only `block` is used.
 *   A link does not say which database it belongs to. A note has the same ID on every instance that syncs with the same server, so one link works on each of them.
 *   A link that Trilium cannot read is ignored and recorded in the backend log.

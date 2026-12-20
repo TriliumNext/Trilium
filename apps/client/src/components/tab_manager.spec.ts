@@ -134,7 +134,9 @@ describe("activateOrOpenNote", () => {
     it("activates the tab that shows the note, and opens a new tab for a note no tab shows", async () => {
         buildNote({
             id: "root", title: "root", children: [
-                { id: "parent", title: "Parent", children: [ { id: "shown", title: "Shown" }, { id: "other", title: "Other" } ] }
+                { id: "parent", title: "Parent", children: [
+                    { id: "shown", title: "Shown" }, { id: "other", title: "Other" }, { id: "third", title: "Third" }
+                ] }
             ]
         });
         vi.spyOn(server, "post").mockResolvedValue(undefined);
@@ -155,6 +157,17 @@ describe("activateOrOpenNote", () => {
         await tm.activateOrOpenNote("parent/other");
         expect(tm.mainNoteContexts).toHaveLength(3);
         expect(tm.getActiveContext()?.notePath).toBe("root/parent/other");
+
+        // A view scope reaches the tab that shows the note, and a new tab.
+        await tm.activateNoteContext(active.ntxId);
+        await tm.activateOrOpenNote("shown", { viewMode: "default", block: "s1:e1" });
+        expect(tm.activeNtxId).toBe(shown.ntxId);
+        expect(shown.viewScope?.block).toBe("s1:e1");
+        expect(tm.mainNoteContexts).toHaveLength(3);
+
+        await tm.activateOrOpenNote("third", { viewMode: "default", block: "b1" });
+        expect(tm.getActiveContext()?.noteId).toBe("third");
+        expect(tm.getActiveContext()?.viewScope?.block).toBe("b1");
     });
 });
 

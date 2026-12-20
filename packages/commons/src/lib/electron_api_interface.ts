@@ -8,6 +8,7 @@
  *
  * @packageDocumentation
  */
+import type { AppLinkTarget } from "./app_links.js";
 import type { ActionOutcome, ActionRef } from "./notification_core_channels.js";
 import type { SecurityToggleApi } from "./security_settings.js";
 import type { TranscriptSource } from "./transcript.js";
@@ -223,10 +224,10 @@ export interface ElectronWindowApi {
     /**
      * Subscribes to the notes that app links (`trilium://notes/…`) ask to open, and tells the
      * main process that this window can take them. Links received before that are sent then.
-     * @param callback Receives the ID of the note, or a path of note IDs that ends with it. The
-     * note might not exist.
+     * @param callback Receives the ID of the note, or a path of note IDs that ends with it, and the
+     * place in the note to show. The note might not exist.
      */
-    onOpenNotePath(callback: (notePath: string) => void): void;
+    onOpenNotePath(callback: (notePath: string, viewScope: AppLinkTarget["viewScope"]) => void): void;
 
     /**
      * Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium

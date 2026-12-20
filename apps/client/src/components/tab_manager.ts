@@ -6,7 +6,7 @@ import server from "../services/server.js";
 import options from "../services/options.js";
 import froca from "../services/froca.js";
 import treeService from "../services/tree.js";
-import { calculateHash, getNoteIdFromUrl, parseNavigationStateFromUrl } from "../services/navigation_state.js";
+import { calculateHash, getNoteIdFromUrl, parseNavigationStateFromUrl, type ViewScope } from "../services/navigation_state.js";
 import NoteContext from "./note_context.js";
 import appContext from "./app_context.js";
 import { partitionPinnedFirst } from "../services/tab_pinning.js";
@@ -527,18 +527,24 @@ export default class TabManager extends Component {
         return noteContext;
     }
 
-    /** Activates the tab that shows a note, given by its ID or by a note path, or opens it in a new tab. */
-    async activateOrOpenNote(notePath: string) {
+    /**
+     * Activates the tab that shows a note, given by its ID or by a note path, or opens it in a new
+     * tab. With `viewScope`, the note then shows the place it points to (such as blocks).
+     */
+    async activateOrOpenNote(notePath: string, viewScope?: ViewScope) {
         const noteId = notePath.split("/").at(-1);
         for (const noteContext of this.getNoteContexts()) {
             if (noteContext.note && noteContext.note.noteId === noteId) {
                 this.activateNoteContext(noteContext.ntxId);
+                if (viewScope) {
+                    await noteContext.setNote(notePath, { viewScope });
+                }
                 return;
             }
         }
 
         // if no tab with this note has been found we'll create new tab
-        await this.openContextWithNote(notePath, { activate: true });
+        await this.openContextWithNote(notePath, { activate: true, viewScope });
     }
 
     async activateNoteContext(ntxId: string | null, triggerEvent: boolean = true) {

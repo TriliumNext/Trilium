@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME, getNoteHashFromAppLink, getNotePathFromAppLink
+    APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME, getAppLinkTarget, getNoteHashFromAppLink,
+    getNotePathFromAppLink
 } from "./app_links.js";
 
 describe("app links", () => {
@@ -58,6 +59,22 @@ describe("app links", () => {
         expect(getNoteHashFromAppLink("trilium-dev://notes/efgh", [ DEV_APP_LINK_SCHEME ])).toBe("#root/efgh");
         expect(getNoteHashFromAppLink("trilium://search/efgh?block=x")).toBeNull();
         expect(getNoteHashFromAppLink("trilium://notes/root/efgh?block=x", [ DEV_APP_LINK_SCHEME ])).toBeNull();
+    });
+
+    it("reads the note and the blocks an app link opens", () => {
+        expect(getAppLinkTarget("trilium://notes/root/abcd")).toEqual({ notePath: "root/abcd", viewScope: {} });
+        expect(getAppLinkTarget("trilium://notes/root/abcd?block=s1:e1"))
+            .toEqual({ notePath: "root/abcd", viewScope: { block: "s1:e1" } });
+        expect(getAppLinkTarget("trilium://notes/abcd?page=2&block=s1"))
+            .toEqual({ notePath: "abcd", viewScope: { block: "s1" } });
+        // A block id can be any text, encoded in the link.
+        expect(getAppLinkTarget("trilium://notes/abcd?block=my%20id%26more:end"))
+            .toEqual({ notePath: "abcd", viewScope: { block: "my id&more:end" } });
+
+        for (const query of [ "?block=", "?block=a:b:c", "?block=:e1", "?page=2", `?block=${"a".repeat(1025)}` ]) {
+            expect(getAppLinkTarget(`trilium://notes/abcd${query}`), query).toEqual({ notePath: "abcd", viewScope: {} });
+        }
+        expect(getAppLinkTarget("trilium://search/abcd?block=s1")).toBeNull();
     });
 
     it("builds a link that reads back as the same note path", () => {

@@ -1,17 +1,8 @@
-import { APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNotePathFromAppLink } from "@triliumnext/commons";
+import { APP_LINK_SCHEME, type AppLinkTarget, DEV_APP_LINK_SCHEME, getAppLinkTarget } from "@triliumnext/commons";
 import { getLog, utils as coreUtils } from "@triliumnext/core";
 import electron, { type BrowserWindow, type WebContents } from "electron";
 
 import windowService from "./window";
-
-/** What an app link asks the app to do. */
-export interface AppLink {
-    /**
-     * The note to open: its ID alone, or a path of note IDs that ends with it. The client
-     * resolves either one, and a path whose ancestors have changed still leads to the note.
-     */
-    notePath: string;
-}
 
 /** The windows whose client listens for app links. */
 const listeningContents = new WeakSet<WebContents>();
@@ -64,9 +55,8 @@ export function findAppLink(args: readonly string[]) {
 }
 
 /** Reads an app link of this build, or returns `null` for a link it does not understand. */
-export function parseAppLink(link: string): AppLink | null {
-    const notePath = getNotePathFromAppLink(link, [ getAppLinkScheme() ]);
-    return notePath ? { notePath } : null;
+export function parseAppLink(link: string): AppLinkTarget | null {
+    return getAppLinkTarget(link, [ getAppLinkScheme() ]);
 }
 
 function isAppLink(value: string) {
@@ -97,7 +87,7 @@ function deliverAppLinks() {
             }
 
             getLog().info(`Opening app link: ${quotedLink}`);
-            window.webContents.send("open-note-path", appLink.notePath);
+            window.webContents.send("open-note-path", appLink.notePath, appLink.viewScope);
         }
         windowService.showAndFocusWindow(window);
     } catch (e) {

@@ -134,11 +134,11 @@ describe("startDesktop", () => {
     it("connects the Electron window, and reports the full render after a painted frame", async () => {
         mocks.isElectron.mockReturnValue(true);
         vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 0; });
-        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, notePath?: (notePath: string) => void, dock?: (docked: boolean) => void } = {};
+        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, notePath?: (notePath: string, viewScope: { block?: string }) => void, dock?: (docked: boolean) => void } = {};
         const win = {
             onGlobalShortcut: vi.fn((callback: (action: string) => void) => { handlers.shortcut = callback; }),
             onOpenInSameTab: vi.fn((callback: (noteId: string) => void) => { handlers.sameTab = callback; }),
-            onOpenNotePath: vi.fn((callback: (notePath: string) => void) => { handlers.notePath = callback; }),
+            onOpenNotePath: vi.fn((callback: (notePath: string, viewScope: { block?: string }) => void) => { handlers.notePath = callback; }),
             isDevToolsDocked: vi.fn(() => true),
             onDevToolsDockChanged: vi.fn((callback: (docked: boolean) => void) => { handlers.dock = callback; }),
             reportStartupMetric: vi.fn(),
@@ -177,13 +177,15 @@ describe("startDesktop", () => {
         // An app link opens its note, and reports a note that is not in the database.
         const getNote = vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => (noteId === "known" ? {} as FNote : null));
         expect(handlers.notePath).toBeDefined();
-        handlers.notePath?.("root/known");
-        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenCalledWith("root/known"));
+        handlers.notePath?.("root/known", {});
+        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenCalledWith("root/known", undefined));
+        handlers.notePath?.("root/known", { block: "s1:e1" });
+        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenLastCalledWith("root/known", { block: "s1:e1" }));
         expect(mocks.showError).not.toHaveBeenCalled();
-        handlers.notePath?.("root/missing");
+        handlers.notePath?.("root/missing", {});
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledTimes(1));
         expect(getNote).toHaveBeenLastCalledWith("missing", true);
-        expect(activateOrOpenNote).toHaveBeenCalledTimes(1);
+        expect(activateOrOpenNote).toHaveBeenCalledTimes(2);
         getNote.mockRestore();
         appContext.tabManager = originalTabManager;
     });

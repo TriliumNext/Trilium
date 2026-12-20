@@ -263,8 +263,10 @@ describe("preload script", () => {
             const listeners = ipcRendererListeners.get("open-note-path")!;
             expect(listeners).toHaveLength(1);
             expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
+            listeners[0]({}, "root/abc123", { block: "s1" });
+            expect(callback).toHaveBeenCalledWith("root/abc123", { block: "s1" });
             listeners[0]({}, "root/abc123");
-            expect(callback).toHaveBeenCalledWith("root/abc123");
+            expect(callback).toHaveBeenLastCalledWith("root/abc123", {});
         });
     });
 

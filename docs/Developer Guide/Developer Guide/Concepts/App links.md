@@ -21,10 +21,10 @@ The operating system delivers a link in one of three ways, and `setupAppLinks()`
 
 1.  **The link is held.** `receiveAppLink()` adds it to `pendingLinks`. A link of a cold start arrives long before any window exists.
 2.  **A window reports that it listens.** The client calls `window.electronApi.window.onOpenNotePath()` in `startDesktop()`, once `startAppAroundLayout()` has restored the tabs. The preload subscribes to the `open-note-path` channel and then sends `app-links-ready`. The main process records the `webContents` of that window as listening.
-3.  **The link is read.** `parseAppLink()` turns the link into an `AppLink`, or returns `null`. A link that cannot be read is logged and dropped.
+3.  **The link is read.** `parseAppLink()` turns the link into an `AppLinkTarget` (`getAppLinkTarget()` in `packages/commons/src/lib/app_links.ts`): the note path, and a view scope with the `block` parameter when the link has a valid one. It returns `null` for a link it cannot read. A link that cannot be read is logged and dropped.
 4.  **A window is chosen.** `getListeningWindow()` takes the last focused window if its client listens, otherwise the main window. If neither listens, the links stay held.
-5.  **The note path is sent.** The main process sends only `AppLink.notePath` over `open-note-path`, then calls `windowService.showAndFocusWindow()`.
-6.  **The client opens the note.** `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab.
+5.  **The note path is sent.** The main process sends the note path and the view scope over `open-note-path`, then calls `windowService.showAndFocusWindow()`.
+6.  **The client opens the note.** `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab, with the view scope when the link names blocks. For a tab that already shows the note, it calls `noteContext.setNote()` with the view scope, which lands on the blocks through `useLinkTargetLanding()` as an internal link does.
 
 The setup window (first run, no database) never subscribes, so a link received then stays held.
 
@@ -40,7 +40,7 @@ trilium://notes/<ancestor>/…/<noteId>
 *   A branch ID is deliberately not used to name a place in the tree. Moving a note deletes its branch, so such a link would break, and the note ID cannot be reliably recovered from a branch ID.
 *   Every segment must pass `isValidEntityId()`. Percent-encoded segments are rejected.
 *   `getNotePathFromAppLink()` and `buildNoteAppLink()` in `packages/commons/src/lib/app_links.ts` read and write the format for the desktop application, the client and the text editor. The link is read with a pattern, not with `new URL()`, because older browsers leave the host of a URL with a scheme of its own in the path.
-*   The query string is accepted and ignored for now.
+*   Of the query, only `block` is read when the link is opened. It is decoded, checked with `parseBlockRange()` and limited to 1024 characters.
 
 ### Scheme of a development build
 
@@ -67,7 +67,7 @@ A link is input from outside the application: any web page or program can make t
 
 ## Adding a new kind of link
 
-1.  Add the fields to `AppLink` and read them in `parseAppLink()`. Reject anything that is not valid instead of passing it on.
+1.  Add the fields to `AppLinkTarget` and read them in `getAppLinkTarget()`. Reject anything that is not valid instead of passing it on.
 2.  Send the parsed value to the window from `deliverAppLinks()`. A new channel needs the method in `packages/commons/src/lib/electron_api_interface.ts`, its implementation in `apps/desktop/src/preload.ts` and a case in `preload.spec.ts`.
 3.  Handle it in the client, next to `openNotePath()`.
 4.  Cover the parser and the delivery in `app_links.spec.ts`, and describe the link on the User Guide page.
@@ -75,7 +75,7 @@ A link is input from outside the application: any web page or program can make t
 ## What is not built yet
 
 *   **Registration with the operating system.** Nothing declares the scheme yet: no `app.setAsDefaultProtocolClient()` on Windows, no `CFBundleURLSchemes` on macOS, no `MimeType=x-scheme-handler/trilium;` in the `.desktop` files (including the Flathub one). Until then, a link selected in another application does not reach Trilium.
-*   **Parameters** (a heading, a block, a page of a PDF), other resources (search, day notes) and the _Copy link to note_ entry in the tab menu and the Note menu.
+*   **Other parameters** (a heading, a bookmark, a page of a PDF), other resources (search, day notes) and the _Copy link to note_ entry in the tab menu and the Note menu.
 
 ## Testing
 
@@ -91,11 +91,11 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | Spec | What it covers |
 | --- | --- |
 | `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
-| `apps/desktop/src/preload.spec.ts` | `onOpenNotePath()` subscribes and then sends `app-links-ready`. |
+| `apps/desktop/src/preload.spec.ts` | `onOpenNotePath()` subscribes and then sends `app-links-ready`, and passes on the view scope. |
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
 | `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
-| `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()` , `getNoteHashFromAppLink()` and `buildNoteAppLink()`. |
+| `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()`, `getAppLinkTarget()`, `getNoteHashFromAppLink()` and `buildNoteAppLink()`. |
 | `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. A copied note is linked by its full note path. |
 | `apps/client/src/services/clipboard_ext.spec.ts` | `copyNoteLinkWithToast()`: the address in a browser and the app link in the desktop application, both with the full path. |
 | `apps/client/src/services/block_reference.spec.ts` | A copied block or tab reference: the address of the page in a browser, an app link in the desktop application. |
