@@ -1283,7 +1283,6 @@
     "close": "Zavřít"
   },
   "attachment_detail_2": {
-    "link_copied": "Odkaz na přílohu byl zkopírován do schránky.",
     "unrecognized_role": "Nerozpoznaná role přílohy '{{role}}'."
   },
   "bookmark_switch": {

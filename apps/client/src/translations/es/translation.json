@@ -2057,7 +2057,6 @@
     "close": "Cerrar"
   },
   "attachment_detail_2": {
-    "link_copied": "Enlace del archivo adjunto copiado al portapapeles.",
     "unrecognized_role": "Rol de archivo adjunto no reconocido '{{role}}'.",
     "deletion_badge": "Eliminado en {{time}}",
     "deletion_badge_soon": "Se eliminará pronto",

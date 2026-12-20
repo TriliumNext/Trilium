@@ -1919,7 +1919,6 @@
     "close": "關閉"
   },
   "attachment_detail_2": {
-    "link_copied": "已複製附件連結到剪貼簿。",
     "unrecognized_role": "無法識別的附件角色 '{{role}}'。",
     "deletion_badge": "將於 {{time}} 後刪除",
     "deletion_badge_soon": "即將刪除",
