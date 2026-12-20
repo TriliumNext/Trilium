@@ -2511,7 +2511,6 @@
     "close": "닫기"
   },
   "attachment_detail_2": {
-    "link_copied": "첨부 파일 참조를 클립보드에 복사했습니다.",
     "unrecognized_role": "인식되지 않은 첨부 파일 역할 '{{role}}'.",
     "deletion_badge": "{{time}} 후 삭제됨",
     "deletion_badge_soon": "곧 삭제됨",

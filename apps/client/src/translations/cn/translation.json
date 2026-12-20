@@ -2030,7 +2030,6 @@
     "close": "关闭"
   },
   "attachment_detail_2": {
-    "link_copied": "附件引用已复制到剪贴板。",
     "unrecognized_role": "无法识别的附件角色 '{{role}}'。",
     "deletion_badge": "将在 {{time}} 后删除",
     "deletion_badge_soon": "即将删除",

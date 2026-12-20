@@ -2439,7 +2439,6 @@
     "close": "Vicino"
   },
   "attachment_detail_2": {
-    "link_copied": "Il riferimento all'allegato è stato copiato negli appunti.",
     "unrecognized_role": "Ruolo di allegato non riconosciuto '{{role}}'.",
     "deletion_badge": "Eliminato il {{time}}",
     "deletion_badge_soon": "Eliminato a breve",

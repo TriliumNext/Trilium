@@ -2516,7 +2516,6 @@
     "deletion_badge_soon": "Slettes snart",
     "deletion_badge_tooltip": "Denne vedhæftning slettes automatisk, fordi den ikke er linket i notens indhold. Behold den ved at tilføje vedhæftningslinket i indholdet igen eller ved at konvertere vedhæftningen til en note.",
     "kind_and_size": "{{role}} · {{size}}",
-    "link_copied": "Vedhæftningsreference kopieret til udklipsholder.",
     "unrecognized_role": "Ukendt vedhæftningsrolle '{{role}}'."
   },
   "attachment_roles": {

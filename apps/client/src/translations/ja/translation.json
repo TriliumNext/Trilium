@@ -2955,7 +2955,6 @@
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
   },
   "attachment_detail_2": {
-    "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
     "unrecognized_role": "添付ファイルのロール「{{role}}」は認識されません。",
     "deletion_badge": "{{time}} 後に削除",
     "deletion_badge_soon": "まもなく削除されます",
