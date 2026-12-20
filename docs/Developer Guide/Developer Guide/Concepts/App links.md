@@ -52,6 +52,7 @@ A note copied in the note tree goes onto the system clipboard as a reference lin
 
 *   `copy()` in `apps/client/src/services/clipboard.ts` rewrites the `#root/…` address with `getPortableHref()`: an app link in the desktop application, whose page (`trilium-app://app/`) no other application can open, and the address of the page in a browser. The plain text on the clipboard stays the title of the note.
 *   The text editor turns both forms back into `#root/…` on paste, in the `inputTransformation` listener of `packages/ckeditor5/src/plugins/referencelink.ts`: `getCopiedNoteLinkHref()` for an address of the page, `getAppLinkHref()` for an app link. It accepts both schemes, so a link copied from an installed Trilium pastes into a development build and the other way around.
+*   _Copy link to note_ is in the tree menu, the menu of the empty end of the breadcrumb, the tab menu (`tab_row.ts`) and the Note menu (`NoteActions.tsx`), and is the keyboard action `copyNoteLink` (no default shortcut, `RootCommandExecutor.copyNoteLinkCommand()`, which copies the note of the command context). The two context menus copy in the handler of the item, inside the click, which the clipboard write needs.
 *   _Copy link to note_ in the menus calls `copyNoteLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`. It writes the same reference link, with the address as the plain text. Both copies name the note by its full note path; for a note copied with <kbd>Ctrl</kbd>+<kbd>C</kbd>, that is the best path of its parent (`getBestNotePathString()`) followed by the note.
 *   _Copy link_ in the menus of an internal link (`getCopyItem()` in `apps/client/src/menus/link_context_menu.ts`, used by the right-click menu and, first among the `actions`, by the _More actions_ menu of a link in a note being edited, `getLinkToolbarEntries()`) builds the link from the note path and the view scope of that link with `calculateHash()`, and copies it with `copyReferenceWithToast()` with `isPortable`. A shared page has no such item.
 *   A page or an annotation copied from the PDF sections of the Outline tab goes through `copyReferenceWithToast()` with `isPortable`, which loads the title of the link from `#root/…?page=…` and then writes the address from `getPortableNoteHref()` as the link and the plain text. A board card or column copies the same way (`board/context_menu.ts`). The label of a column reference (`columnTitle`, `columnIcon`, `columnColor`) is kept in the copied link for the text editor to draw, but not read when a link is opened.
@@ -79,7 +80,7 @@ A link is input from outside the application: any web page or program can make t
 ## What is not built yet
 
 *   **Registration with the operating system.** Nothing declares the scheme yet: no `app.setAsDefaultProtocolClient()` on Windows, no `CFBundleURLSchemes` on macOS, no `MimeType=x-scheme-handler/trilium;` in the `.desktop` files (including the Flathub one). Until then, a link selected in another application does not reach Trilium.
-*   **Other resources** (search, day notes) and the _Copy link to note_ entry in the tab menu and the Note menu.
+*   **Other resources** (search, day notes).
 
 ## Testing
 

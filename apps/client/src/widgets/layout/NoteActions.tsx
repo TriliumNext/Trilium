@@ -15,6 +15,7 @@ import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
 import branches from "../../services/branches";
+import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
 import server from "../../services/server";
 import toast from "../../services/toast";
@@ -197,6 +198,13 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
                 <CommandItem command="printActiveNote" icon="bx bx-printer" disabled={!isPrintable}
                     text={isElectron ? t("note_actions.print") : t("note_actions.print_or_export_to_pdf")}
                 />
+                <CommandItem icon="bx bx-link" text={t("tree-context-menu.copy-link-to-note")}
+                    disabled={!noteContext?.notePath}
+                    command={() => {
+                        if (noteContext?.notePath) {
+                            void copyNoteLinkWithToast(noteContext.notePath);
+                        }
+                    }} />
 
                 <FormDropdownDivider />
 
