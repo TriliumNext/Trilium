@@ -155,6 +155,16 @@ export function getPortableNoteHref(hash: string) {
     return new URL(hash, document.baseURI).href;
 }
 
+/**
+ * Copies a reference link to `href`, a link inside Trilium (`#root/…`), whose text is `title`, and
+ * reports the outcome as a toast. The link and the plain text are the address from
+ * {@link getPortableNoteHref}, which other applications can open.
+ */
+export function copyReferenceLinkWithToast(href: string, title: string) {
+    const address = getPortableNoteHref(href);
+    return copyHtmlWithToast(toReferenceLinkHtml(address, title), address);
+}
+
 /** The HTML of an `<a class="reference-link">` to `href` whose text is `text`. */
 export function toReferenceLinkHtml(href: string, text: string) {
     const link = document.createElement("a");

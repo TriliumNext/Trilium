@@ -77,7 +77,9 @@ describe("app links", () => {
         expect(getAppLinkTarget("trilium://search/abcd?block=s1")).toBeNull();
     });
 
-    it("reads a heading, a page and an attachment", () => {
+    it("reads a heading, a bookmark, a page and an attachment", () => {
+        expect(getAppLinkTarget("trilium://notes/root/abcd?bookmark=my%20anchor"))
+            .toEqual({ notePath: "root/abcd", viewScope: { bookmark: "my anchor" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?heading=h-1.2%20x"))
             .toEqual({ notePath: "root/abcd", viewScope: { heading: "h-1.2 x" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&heading=h1"))
@@ -90,6 +92,7 @@ describe("app links", () => {
 
         for (const query of [
             "?heading=", "?heading=a%0Ab", `?heading=${"h".repeat(1025)}`,
+            "?bookmark=", "?bookmark=a%09b", `?bookmark=${"b".repeat(1025)}`,
             "?page=0", "?page=-1", "?page=1.5", "?page=1234567",
             "?viewMode=attachments", "?attachmentId=att1abcd", "?viewMode=source&attachmentId=att1abcd",
             "?viewMode=attachments&attachmentId=a b", "?viewMode=attachments&attachmentId=ab"

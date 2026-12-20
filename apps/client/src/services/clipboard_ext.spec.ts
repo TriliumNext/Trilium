@@ -14,6 +14,7 @@ import { buildNote } from "../test/easy-froca";
 import {
     canReadClipboardText, type CopiedContent, copyHtml, copyHtmlWithToast,
     copyNoteLinkWithToast,
+    copyReferenceLinkWithToast,
     copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText,
     toReferenceLinkHtml
 } from "./clipboard_ext.js";
@@ -528,6 +529,29 @@ describe("copyNoteLinkWithToast", () => {
 
         expect(getNoteFromCache).toHaveBeenLastCalledWith("unknownId");
         expect(showMessage).toHaveBeenCalledTimes(3);
+    });
+});
+
+describe("copyReferenceLinkWithToast", () => {
+    it("copies a reference link whose address other applications can open", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        const href = "#root/noteAbc?bookmark=my%20anchor";
+
+        isElectron.mockReturnValue(false);
+        await copyReferenceLinkWithToast(href, "a<b>");
+        const pageAddress = new URL(href, document.baseURI).href;
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(toReferenceLinkHtml(pageAddress, "a<b>"), pageAddress);
+        expect(copyHtmlToClipboard.mock.lastCall?.[0]).toContain("a&lt;b&gt;");
+
+        isElectron.mockReturnValue(true);
+        await copyReferenceLinkWithToast(href, "Note");
+        expect(copyHtmlToClipboard).toHaveBeenLastCalledWith(
+            `<a class="reference-link" href="trilium://notes/root/noteAbc?bookmark=my%20anchor">Note</a>`,
+            "trilium://notes/root/noteAbc?bookmark=my%20anchor"
+        );
     });
 });
 

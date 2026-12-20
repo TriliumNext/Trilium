@@ -734,6 +734,7 @@ The parameters of a link inside Trilium that an app link can carry.
 | --- | --- |
 | `block`  <br>_optional_ | `string`  <br>The blocks to scroll to and highlight: `id` or `startId:endId`. |
 | `heading`  <br>_optional_ | `string`  <br>A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). |
+| `bookmark`  <br>_optional_ | `string`  <br>An anchor of a text note, or a bookmark of a Word or OpenDocument Text document. |
 | `page`  <br>_optional_ | `string`  <br>A page of a PDF, which a link to one of its headings carries too. |
 | `viewMode`  <br>_optional_ | `"attachments"`  <br>Set with `attachmentId`, for a link into an attachment of the note. |
 | `attachmentId`  <br>_optional_ | `string` |

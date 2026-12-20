@@ -24,6 +24,8 @@ export interface AppLinkViewScope {
     block?: string;
     /** A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). */
     heading?: string;
+    /** An anchor of a text note, or a bookmark of a Word or OpenDocument Text document. */
+    bookmark?: string;
     /** A page of a PDF, which a link to one of its headings carries too. */
     page?: string;
     /** Set with `attachmentId`, for a link into an attachment of the note. */
@@ -85,9 +87,11 @@ export function getAppLinkTarget(
         viewScope.block = formatBlockRange(block);
     }
 
-    const heading = params.get("heading");
-    if (heading && heading.length <= MAX_PARAMETER_LENGTH && !CONTROL_CHARACTERS.test(heading)) {
-        viewScope.heading = heading;
+    for (const name of [ "heading", "bookmark" ] as const) {
+        const value = params.get(name);
+        if (value && value.length <= MAX_PARAMETER_LENGTH && !CONTROL_CHARACTERS.test(value)) {
+            viewScope[name] = value;
+        }
     }
 
     const page = params.get("page");
@@ -121,10 +125,10 @@ export function getNoteHashFromAppLink(
     return `#${rootedPath}${query}`;
 }
 
-/** The longest `block` or `heading` parameter an app link can carry. */
+/** The longest `block`, `heading` or `bookmark` parameter an app link can carry. */
 const MAX_PARAMETER_LENGTH = 1024;
 
-/** The characters a `heading` parameter cannot hold. */
+/** The characters a `heading` or `bookmark` parameter cannot hold. */
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /** A page number, from 1. */
