@@ -144,14 +144,15 @@ function getNoteAnswers(req: Request<{ noteId: string }>) {
 
 /**
  * `ReminderRemoveRequest`: `removeReminder()` of a frontend script, and the deletion of a reminder
- * in the reminders dialog and the list, which pass `isUnscheduledIncluded`.
+ * in the reminders dialog and the list, which pass `isUnscheduledIncluded`, and the list its
+ * `expectedLabels`.
  */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
-        const { definition, isUnscheduledIncluded } = (req.body ?? {}) as {
-            definition?: unknown; isUnscheduledIncluded?: unknown;
+        const { definition, isUnscheduledIncluded, expectedLabels } = (req.body ?? {}) as {
+            definition?: unknown; isUnscheduledIncluded?: unknown; expectedLabels?: unknown;
         };
-        return { isRemoved: removeReminder(definition, isUnscheduledIncluded) };
+        return { isRemoved: removeReminder(definition, isUnscheduledIncluded, expectedLabels) };
     });
 }
 

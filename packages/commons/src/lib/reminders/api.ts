@@ -354,6 +354,19 @@ export interface ReminderRemoveRequest {
      * reminder. Off by default, as for `removeReminder()` of a script.
      */
     isUnscheduledIncluded?: boolean;
+    /**
+     * For a longhand: the labels of `REMINDER_GRANT_LABELS` that reach the note, in the order of the
+     * walk, as the client saw them. A longhand whose labels differ is not removed.
+     */
+    expectedLabels?: SeenReminderLabel[];
+}
+
+/** A reminder label that reaches a note, as a client saw it. */
+export interface SeenReminderLabel {
+    attributeId: string;
+    name: string;
+    value: string;
+    isInheritable: boolean;
 }
 
 /** The answer of `POST /api/reminders/remove`. */

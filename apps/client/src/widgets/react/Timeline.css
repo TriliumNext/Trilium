@@ -29,7 +29,6 @@
 }
 
 .timeline {
-    /* Resolved here, so a dot that sets its own `--timeline-bullet-size` stays on the line. */
     --timeline-axis: calc(var(--timeline-left-gap) + var(--timeline-bullet-size) / 2);
     --timeline-content-start: calc(var(--timeline-left-gap) + var(--timeline-right-gap));
 

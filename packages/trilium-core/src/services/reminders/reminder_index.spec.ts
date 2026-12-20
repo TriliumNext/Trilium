@@ -377,6 +377,54 @@ describe("ReminderIndex", () => {
         expect(waits).toBeGreaterThan(1);
     });
 
+    it("finishes a copy of every card over several tasks, from the start where its view ends",
+        async () => {
+            for (const day of [ 16, 17, 18 ]) {
+                const note = createNote(`Card ${day}`,
+                    { reminder: `2027-03-${day} 09:00 | Card ${day}` });
+                raiseReminderCards(note, { zone: ZONE, nowMs: at(`2027-03-${day}T09:00`) });
+            }
+            let waits = 0;
+            index.stop();
+            index = createIndex({ yieldTask: async () => {
+                if (++waits > 50) {
+                    throw new Error("The copy of the cards never ends.");
+                }
+            } });
+            setReminderIndex(index);
+            expect(await entriesOf({ direction: "backward" }, "2027-03-18T10:00"))
+                .toHaveLength(3);
+
+            // The clock goes back, so every card is copied again, one per task.
+            let clock = 0;
+            vi.spyOn(performance, "now").mockImplementation(() => clock += 10);
+            const { copyCard } = ReminderIndex.prototype as unknown as CopyingIndex;
+            const moves: string[] = [];
+            const copy = vi.spyOn(index as unknown as CopyingIndex, "copyCard")
+                .mockImplementation(function (this: CopyingIndex, ...args: unknown[]) {
+                    copyCard.apply(this, args);
+                    const move = moves.shift();
+                    if (move) {
+                        vi.setSystemTime(at(move));
+                    }
+                });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-18T09:30"))
+                .toHaveLength(3);
+            expect(copy).toHaveBeenCalledTimes(3);
+
+            // The copy starts again after a clock set back during it, and after its view ends:
+            // the first two copies move the clock for the next task.
+            const service = getNotificationService();
+            const readStamp = service.getViewStamp.bind(service);
+            vi.spyOn(service, "getViewStamp").mockImplementation((options) =>
+                ({ ...readStamp(options), validUntilMs: options.nowMs + 15 * 60_000 }));
+            copy.mockClear();
+            moves.push("2027-03-18T09:00", "2027-03-18T09:20");
+            expect(await entriesOf({ direction: "backward" }, "2027-03-18T09:10"))
+                .toHaveLength(3);
+            expect(copy).toHaveBeenCalledTimes(5);
+        });
+
     it("leaves a note whose read throws without entries until its next mark", async () => {
         const note = createNote("Faulty", { reminder: "2027-03-16 09:00 | Faulty" });
         createNote("Fine", { reminder: "2027-03-17 09:00 | Fine" });
@@ -580,6 +628,11 @@ async function expectFreshRead(label = "") {
     expect(unpaged.counts, label).toEqual(counts);
     expect(listed, label).toEqual(fresh);
     expect(page.counts, label).toEqual(counts);
+}
+
+/** The private method of the index that copies a card, for a spy. */
+interface CopyingIndex {
+    copyCard(...args: unknown[]): void;
 }
 
 function createIndex(overrides: { yieldTask?: () => Promise<void> } = {}) {

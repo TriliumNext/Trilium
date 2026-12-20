@@ -132,7 +132,7 @@ holds equal to the commons types.
 | `POST /api/reminders/create` | `{ noteId, reminder }` | The reminder |
 | `POST /api/reminders/search` | `{ range, params }` | An array of reminders |
 | `GET /api/reminders/note/:noteId` | | An array of reminders |
-| `POST /api/reminders/remove` | `{ definition }` | `{ isRemoved }` |
+| `POST /api/reminders/remove` | `{ definition, isUnscheduledIncluded?, expectedLabels? }` | `{ isRemoved }` |
 | `POST /api/reminders/status` | `{ noteIds }` | `ReminderStatuses`: for each note with a status, the `ReminderStatusInfo` of `readReminderStatuses()`: `status`, `time` and `until` for a snooze, in UTC to the millisecond |
 | `GET /api/reminders/note/:noteId/answers` | | `ReminderNoteAnswer[]` of `readNoteAnswers()`: per notification, the `#reminder` label (`null` for the longhand), the edge, `dismissed` or `snoozed`, the occurrence and `until` |
 | `GET /etapi/reminders` | query `range`, the two options, `startsAfter` and the parameters of `GET /etapi/notes` | `{ results }`, `Cache-Control: no-store`; `REMINDER_RANGE_MANDATORY`, `REMINDER_RANGE_INVALID`, `SEARCH_PARAM_VALIDATION_ERROR` |

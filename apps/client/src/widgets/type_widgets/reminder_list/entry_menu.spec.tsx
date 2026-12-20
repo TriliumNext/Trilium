@@ -164,10 +164,18 @@ describe("openEntryMenu", () => {
     it("deletes the longhand through the route while froca holds it as when its page arrived",
         async () => {
             vi.spyOn(dialog, "confirm").mockResolvedValue(true);
-            const event = longhand();
+            const event = longhand({ "#reminder:notifyBeforeStart": "15m" });
             await run(await open(event), "reminder_list.delete");
-            expect(posts).toEqual([ [ "reminders/remove",
-                { definition: `reminder:${event.entry.noteId}`, isUnscheduledIncluded: true } ] ]);
+            const expectedLabels = getNote(event.entry.noteId).getOwnedLabels()
+                .filter(({ name }) => name.startsWith("reminder"))
+                .map(({ attributeId, name, value }) =>
+                    ({ attributeId, name, value, isInheritable: false }));
+            expect(expectedLabels.map(({ name }) => name))
+                .toEqual([ "reminder", "reminder:notifyBeforeStart" ]);
+            expect(posts).toStrictEqual([ [ "reminders/remove", {
+                definition: `reminder:${event.entry.noteId}`, isUnscheduledIncluded: true,
+                expectedLabels
+            } ] ]);
         });
 
     it("disables Edit and Delete after a change that the list has not read", async () => {

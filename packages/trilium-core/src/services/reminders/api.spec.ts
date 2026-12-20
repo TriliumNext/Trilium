@@ -1,4 +1,4 @@
-import { isReminderServiceLabel } from "@triliumnext/commons";
+import { isReminderServiceLabel, REMINDER_GRANT_LABELS } from "@triliumnext/commons";
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -27,6 +27,7 @@ import {
     sharesNotification
 } from "./api.js";
 import { readNoteReminders } from "./definitions.js";
+import { walkNoteAttributes } from "./label_walk.js";
 import { getReminderSchedule } from "./schedule.js";
 import { readState, type ReminderState, writeState } from "./state.js";
 import { ReminderZone } from "./zone.js";
@@ -443,6 +444,27 @@ describe("removeReminder", () => {
         expect(run(() => listReminders(noteId)).map(({ definition: text }) => text))
             .toEqual([ `reminder:${noteId}@2027-04-01 | Own` ]);
         expect(run(() => removeReminder(`reminder:${noteId}`))).toBe(false);
+    });
+
+    it("keeps a longhand whose reminder labels changed since the client saw them", () => {
+        const noteId = createNote([ [ "reminder", "" ], [ "startDate", "2027-03-16" ],
+            [ "reminder:notifyBeforeStart", "1h" ], [ "color", "red" ] ]);
+        const definition = `reminder:${noteId}`;
+        const seen = readSeenLabels(noteId);
+        expect(seen.map(({ name }) => name)).toEqual([ "reminder", "reminder:notifyBeforeStart" ]);
+        run(() => becca.getNoteOrThrow(noteId).setLabel("reminder:notifyBeforeStart", "1d"));
+
+        expect(run(() => removeReminder(definition, true, seen))).toBe(false);
+        expect(ownedLabels(noteId)).toContainEqual([ "reminder:notifyBeforeStart", "1d", false ]);
+        for (const labels of [ {}, [ { ...seen[0], isInheritable: "no" } ], [ null ] ]) {
+            expect(refusalOf(() => removeReminder(definition, true, labels)),
+                JSON.stringify(labels)).toBe("invalid-input");
+        }
+        const current = readSeenLabels(noteId);
+        run(() => becca.getNoteOrThrow(noteId).setLabel("color", "blue"));
+        expect(run(() => removeReminder(definition, true, current))).toBe(true);
+        expect(ownedLabels(noteId)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "color", "blue", false ] ]);
     });
 
     it("switches off a longhand that the flag of another note or an inheritable one gives", () => {
@@ -1501,6 +1523,15 @@ function createNote(labels: readonly LabelSpec[] = [], parentNoteId = containerI
         }
         return note.noteId;
     }));
+}
+
+/** The reminder labels that reach a note, as the list of reminders sends them with a deletion. */
+function readSeenLabels(noteId: string) {
+    const names: readonly string[] = REMINDER_GRANT_LABELS;
+    return (walkNoteAttributes(noteId) ?? [])
+        .filter(({ attribute }) => attribute.type === "label" && names.includes(attribute.name))
+        .map(({ attribute: { attributeId, name, value, isInheritable } }) =>
+            ({ attributeId, name, value, isInheritable }));
 }
 
 function addRelation(noteId: string, name: string, targetNoteId: string) {

@@ -16,6 +16,7 @@ import { t } from "../../services/i18n";
 import link from "../../services/link";
 import server from "../../services/server";
 import toast from "../../services/toast";
+import utils from "../../services/utils";
 import ws from "../../services/ws";
 import { formatDuration } from "../../utils/formatters";
 import Dropdown from "../react/Dropdown";
@@ -205,9 +206,8 @@ interface RecentChange {
 }
 
 /**
- * The changes as the groups of the timeline: their days, months or years. A period is one group,
- * where it first appears: the route sorts by UTC while each date has the offset of its client, so
- * a period can come back. A change is keyed by its note and date, and a counter for those that
+ * The changes as the groups of the timeline: their days, months or years in the browser's zone,
+ * where the times are shown. A change is keyed by its note and date, and a counter for those that
  * share both.
  */
 export function toTimelineGroups(rows: RecentChangeRow[], grouping: TimelineGrouping) {
@@ -229,7 +229,8 @@ export function toTimelineGroups(rows: RecentChangeRow[], grouping: TimelineGrou
         };
     });
     return groupTimelineItems(items,
-        ({ data }) => getTimelineGroupKey(data.change.date, grouping),
+        ({ data }) => getTimelineGroupKey(
+            utils.formatDateISO(new Date(data.change.date)), grouping),
         (key) => formatTimelineGroupLabel(key, grouping));
 }
 

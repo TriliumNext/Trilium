@@ -20,8 +20,7 @@ import type { ReminderListItem } from "../../../services/reminder_list";
 import toast from "../../../services/toast";
 import { readReminderLabels, type ReminderLabel } from "../../collections/reminder_model";
 import {
-    deleteReminder, isSameDraft, LONGHAND_ID, readReminderItems, type ReminderItem,
-    removeDefinedReminder
+    isSameDraft, LONGHAND_ID, readReminderItems, type ReminderItem, removeDefinedReminder
 } from "../../dialogs/reminders/reminder_items";
 import { describeEntryDates } from "./entry";
 
@@ -140,8 +139,8 @@ function getSourceItems(
 
 /**
  * Asks before deleting the reminder of an entry, then deletes it alone: a shorthand by its
- * definition, the longhand while it is the same as when its page arrived. Returns whether the
- * user confirmed.
+ * definition, the longhand while it is the same as when its page arrived, which the server checks
+ * again by its reminder labels. Returns whether the user confirmed.
  */
 async function confirmAndDelete(entry: ReminderListItem, snapshot: LonghandSnapshot | undefined) {
     const note = froca.getNoteFromCache(entry.noteId);
@@ -153,10 +152,10 @@ async function confirmAndDelete(entry: ReminderListItem, snapshot: LonghandSnaps
         return true;
     }
     // The longhand can change while the question is open.
-    const current = froca.getNoteFromCache(entry.noteId);
-    const item = findEntryItem(entry, current, snapshot);
-    if (current && item) {
-        await deleteReminder(current, item);
+    if (snapshot && findEntryItem(entry, froca.getNoteFromCache(entry.noteId), snapshot)) {
+        const expectedLabels = snapshot.labels.map(({ attributeId, name, value, isInheritable }) =>
+            ({ attributeId, name, value, isInheritable }));
+        await removeDefinedReminder(entry.reminder.definition, true, expectedLabels);
     } else {
         toast.showError(t("reminders.delete_changed"));
     }

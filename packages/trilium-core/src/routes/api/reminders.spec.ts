@@ -266,6 +266,9 @@ describe("the routes of the methods of scripts", () => {
         expect(await api.post("/api/reminders/remove", { body: { definition } }))
             .toMatchObject({ status: 200, body: { isRemoved: false } });
         expect(await api.post("/api/reminders/remove",
+            { body: { definition, isUnscheduledIncluded: true, expectedLabels: [] } }))
+            .toMatchObject({ status: 200, body: { isRemoved: false } });
+        expect(await api.post("/api/reminders/remove",
             { body: { definition, isUnscheduledIncluded: true } }))
             .toMatchObject({ status: 200, body: { isRemoved: true } });
         expect(entry.getOwnedLabels("reminder")).toEqual([]);

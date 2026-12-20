@@ -172,6 +172,12 @@ interface CardsStamp {
     changeId: number;
 }
 
+/** A copy of every ID that runs over tasks: the clock it started at and the end of that view. */
+interface Recopy {
+    fromMs: number;
+    untilMs: number | null;
+}
+
 /** A cyclic group of the walk: its members, and the notes that the walk can read for them. */
 interface GroupRecord {
     members: string[];
@@ -203,7 +209,7 @@ export class ReminderIndex {
         null;
     /** The IDs to copy, each with whether a change named it, which marks it whatever its copy. */
     private readonly cardsToCopy = new Map<string, boolean>();
-    private isRecopyPending = false;
+    private recopy: Recopy | null = null;
     private takers = new Map<string, TakerRow[]>();
     private isTakersStale = true;
     private readonly groups = new Map<string, GroupRecord>();
@@ -952,7 +958,8 @@ export class ReminderIndex {
 
     /**
      * Brings the copies of the view of cards up to date before any note is read: the IDs that the
-     * entity changes since the last read name, and every ID when the view changed by time.
+     * entity changes since the last read name, and every ID when the view changed by time. A copy
+     * of every ID that takes several tasks starts again only when the clock leaves its view.
      * Returns whether the copies are complete.
      */
     private refreshCards(nowMs: number, budgetEnd: number) {
@@ -988,8 +995,13 @@ export class ReminderIndex {
         }
         const isOutOfBounds = nowMs < cardsStamp.validFromMs
             || (cardsStamp.validUntilMs !== null && nowMs >= cardsStamp.validUntilMs);
-        if (isOutOfBounds) {
-            this.isRecopyPending = true;
+        if ((isOutOfBounds || this.recopy) && !isInView(this.recopy, nowMs)) {
+            this.recopy = { fromMs: nowMs, untilMs: stamp.validUntilMs };
+            for (const id of this.cards.keys()) {
+                if (!this.cardsToCopy.has(id)) {
+                    this.cardsToCopy.set(id, false);
+                }
+            }
         }
         while (this.cardsPaging) {
             if (performance.now() >= budgetEnd) {
@@ -997,27 +1009,18 @@ export class ReminderIndex {
             }
             this.readChangePage();
         }
-        const isRecopy = this.isRecopyPending;
-        if (isRecopy) {
-            for (const id of this.cards.keys()) {
-                if (!this.cardsToCopy.has(id)) {
-                    this.cardsToCopy.set(id, false);
-                }
-            }
-            this.isRecopyPending = false;
-        }
         const isCopying = this.cardsToCopy.size > 0;
         for (const [ id, isNamed ] of this.cardsToCopy) {
             if (performance.now() >= budgetEnd) {
-                this.isRecopyPending ||= isRecopy;
                 return false;
             }
             this.copyCard(id, nowMs, isNamed);
             this.cardsToCopy.delete(id);
         }
-        if (isRecopy) {
-            cardsStamp.validFromMs = nowMs;
-            cardsStamp.validUntilMs = stamp.validUntilMs;
+        if (this.recopy) {
+            cardsStamp.validFromMs = this.recopy.fromMs;
+            cardsStamp.validUntilMs = minOf(this.recopy.untilMs, stamp.validUntilMs);
+            this.recopy = null;
         } else if (isCopying || isSeqChanged) {
             cardsStamp.validFromMs = isCopying
                 ? Math.max(cardsStamp.validFromMs, nowMs)
@@ -1035,7 +1038,7 @@ export class ReminderIndex {
         this.idsByHash.clear();
         this.cardsPaging = null;
         this.cardsToCopy.clear();
-        this.isRecopyPending = false;
+        this.recopy = null;
         for (const row of store.getStoredNotifications()) {
             const entry = readCardEntry(row);
             if (entry) {
@@ -1374,6 +1377,12 @@ function isSameCopy(a: ShownCardValues | null, b: ShownCardValues | null) {
     }
     return a.notificationId === b.notificationId && a.noteId === b.noteId
         && JSON.stringify(a.tag) === JSON.stringify(b.tag);
+}
+
+/** Whether the clock is in the view that a copy of every ID started in. */
+function isInView(recopy: Recopy | null, nowMs: number) {
+    return !!recopy && nowMs >= recopy.fromMs
+        && (recopy.untilMs === null || nowMs < recopy.untilMs);
 }
 
 function minOf(a: number | null, b: number | null) {

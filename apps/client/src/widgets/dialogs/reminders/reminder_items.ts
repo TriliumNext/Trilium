@@ -7,7 +7,7 @@
 
 import {
     formatReminderDefinition, type ReminderDismissRequest, type ReminderNoteAnswer,
-    type ReminderRemoveRequest, type ReminderRemoveResponse
+    type ReminderRemoveRequest, type ReminderRemoveResponse, type SeenReminderLabel
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     checkEventDates,
@@ -435,12 +435,18 @@ export async function deleteReminder(note: FNote, item: ReminderItem): Promise<b
 /**
  * Removes what a definition names through the route of `removeReminder()`, and returns whether
  * the note changed. Nothing removed, as after a change of the reminder, and a refusal each show a
- * toast. With `isUnscheduledIncluded`, a longhand that gives no reminder goes too.
+ * toast. With `isUnscheduledIncluded`, a longhand that gives no reminder goes too. With
+ * `expectedLabels`, a longhand whose reminder labels differ from them stays.
  */
-export async function removeDefinedReminder(definition: string, isUnscheduledIncluded = false) {
+export async function removeDefinedReminder(
+    definition: string, isUnscheduledIncluded = false, expectedLabels?: SeenReminderLabel[]
+) {
     let isRemoved: boolean;
     try {
         const request: ReminderRemoveRequest = { definition, isUnscheduledIncluded };
+        if (expectedLabels) {
+            request.expectedLabels = expectedLabels;
+        }
         ({ isRemoved } = await server.postWithSilentErrors<ReminderRemoveResponse>(
             "reminders/remove", request));
     } catch {

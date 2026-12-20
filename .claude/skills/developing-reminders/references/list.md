@@ -14,7 +14,7 @@ body, its answer or its codes updates that section in the same change.
 | core `reminders/schedule.ts` | `findNextOccurrence()` (the next occurrence that rule 1 keeps at its due time) and `getEndTime()`, called by the list alone |
 | core `reminders/reminder_index.ts` | `ReminderIndex`: the entries of every note, the cards it copies, the marks, the background reads, the message; `getReminderIndex()` |
 | core `reminders/list.ts` | `queryReminderList()`: the body, the subtree, the search, the counts, a page in either direction, the page check |
-| core `routes/api/reminders.ts` | `list()` through `runAsyncMethod()`; `remove()` with `isUnscheduledIncluded` |
+| core `routes/api/reminders.ts` | `list()` through `runAsyncMethod()`; `remove()` with `isUnscheduledIncluded` and `expectedLabels` |
 | commons `reminders/api.ts` | `ReminderListRequest`, `ReminderListEntry`, `ReminderListPage`, `readReminderSearch()` |
 | client `services/reminder_list.ts` | `loadReminderList()`: the request sent again after `LIST_WAIT_MS`, the notes loaded into froca, an abort; `getRefreshDelay()` |
 | client `type_widgets/reminder_list/` | The page (`index.tsx`), `timeline_model.ts`, `use_reminder_pages.ts` (`ReminderPages` and its hook), `entry.tsx`, `entry_menu.tsx` |
@@ -70,8 +70,9 @@ body, its answer or its codes updates that section in the same change.
   only while froca holds the source that the row was read from: the label with the definition's
   value, or a longhand equal to the snapshot taken when its page arrived, labels compared whole.
 - _Delete reminder..._ removes a shorthand through `POST /api/reminders/remove` with its definition,
-  and the longhand through `deleteReminder()`, which sends `isUnscheduledIncluded: true`, as the
-  reminders dialog does.
+  and the longhand with `isUnscheduledIncluded: true`, as the reminders dialog does, and the
+  snapshot's reminder labels as `expectedLabels`: `removeLonghand()` keeps a longhand whose labels
+  changed before the request arrived, and the client shows `reminders.delete_changed`.
 
 ## Specs
 
