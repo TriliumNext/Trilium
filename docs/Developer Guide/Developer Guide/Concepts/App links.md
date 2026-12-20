@@ -1,7 +1,7 @@
 # App links
 An app link is a `trilium://` address that the operating system hands to the desktop application, which then opens the note the link names. The [User Guide page](https://docs.triliumnotes.org/user-guide/advanced-usage/app-links) describes the link format as users see it; this page describes how the application receives and handles a link, and how to test it.
 
-The main process side is `apps/desktop/src/services/app_links.ts`. The client side is `openNotePath()` in `apps/client/src/desktop_startup.ts`.
+The main process side is `apps/desktop/src/services/app_links.ts`. The client side is `openAppLink()` in `apps/client/src/services/app_links.ts`, which `startDesktop()` in `apps/client/src/desktop_startup.ts` loads when the first link arrives.
 
 ## How a link reaches the application
 
@@ -24,7 +24,7 @@ The operating system delivers a link in one of three ways, and `setupAppLinks()`
 3.  **The link is read.** `parseAppLink()` turns the link into an `AppLinkTarget` (`getAppLinkTarget()` in `packages/commons/src/lib/app_links.ts`): a note (`kind: "note"`, with its note path and a view scope holding the parameters it keeps, see the link format below), a search (`kind: "search"`, with its query) or a day note (`kind: "day"`, with `today` or a date). It returns `null` for a link it cannot read. A link that cannot be read is logged and dropped.
 4.  **A window is chosen.** `getListeningWindow()` takes the last focused window if its client listens, otherwise the main window. If neither listens, the links stay held.
 5.  **The target is sent.** The main process raises the window with `windowService.showAndFocusWindow()` and gives the page keyboard focus with `webContents.focus()`, then sends the `AppLinkTarget` over `open-app-link`. Raising the window alone leaves the page without keyboard focus, so the place a link lands on (such as a board card) does not show as focused.
-6.  **The client opens the target.** `openAppLink()` in `apps/client/src/desktop_startup.ts` runs a search with the `searchNotes` command, which opens a search note in a new tab. A day goes to `openDayNote()`. For a note, `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab, with the view scope when the link names blocks. For a tab that already shows the note, it calls `noteContext.setNote()` with the view scope, which lands on the blocks through `useLinkTargetLanding()` as an internal link does.
+6.  **The client opens the target.** `openAppLink()` in `apps/client/src/services/app_links.ts` runs a search with the `searchNotes` command, which opens a search note in a new tab. A day goes to `openDayNote()`. For a note, `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab, with the view scope when the link names blocks. For a tab that already shows the note, it calls `noteContext.setNote()` with the view scope, which lands on the blocks through `useLinkTargetLanding()` as an internal link does.
 
 The setup window (first run, no database) never subscribes, so a link received then stays held.
 
@@ -104,7 +104,7 @@ Every desktop file already passes the link as `%U` in `Exec=`, and `trilium.sh` 
 
 ```sh
 pnpm --filter desktop test app_links preload.spec main.spec
-pnpm --filter client test desktop_startup tab_manager services/clipboard.spec
+pnpm --filter client test desktop_startup services/app_links tab_manager services/clipboard.spec
 pnpm --filter @triliumnext/commons test app_links
 pnpm --filter @triliumnext/ckeditor5 test referencelink
 ```
@@ -114,7 +114,8 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | `apps/desktop/src/services/app_links.spec.ts` | `findAppLink()`, `parseAppLink()`, the registration on Windows (`registerAppLinkScheme()`, `unregisterAppLinkScheme()`), the scheme of a development build, holding links until a window listens, the choice of the window, and a failure to send. |
 | `apps/desktop/src/preload.spec.ts` | `onOpenAppLink()` subscribes and then sends `app-links-ready`, and passes on the target. |
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
-| `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
+| `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, and hands a link to `openAppLink()`. |
+| `apps/client/src/services/app_links.spec.ts` | `openAppLink()`: a note with its place, a missing note, a search, today's note, an existing date, and the _Create_ toast for a missing one. |
 | `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
 | `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()`, `getAppLinkTarget()` (blocks, a heading, an anchor, a search, a day, a page, an attachment), `getNoteHashFromAppLink()` and `buildNoteAppLink()`. |
 | `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. A copied note is linked by its full note path. |

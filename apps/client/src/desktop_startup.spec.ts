@@ -10,10 +10,7 @@ const mocks = vi.hoisted(() => ({
     setBackgroundEffectsSuspended: vi.fn(),
     onEffectiveThemeStyleChange: vi.fn(),
     isElectron: vi.fn(() => false),
-    showError: vi.fn(),
-    getTodayNote: vi.fn(),
-    getDayNote: vi.fn(),
-    searchForNotes: vi.fn(),
+    openAppLink: vi.fn(),
     noteTreeFirstRender: Promise.resolve()
 }));
 
@@ -29,23 +26,13 @@ vi.mock("./services/theme.js", () => ({
 vi.mock("./widgets/containers/LeftPane.js", () => ({
     get noteTreeFirstRender() { return mocks.noteTreeFirstRender; }
 }));
-vi.mock("./services/date_notes.js", () => ({
-    default: { getTodayNote: mocks.getTodayNote, getDayNote: mocks.getDayNote }
-}));
-vi.mock("./services/search.js", () => ({ default: { searchForNotes: mocks.searchForNotes } }));
-vi.mock("./services/toast.js", async (importOriginal) => ({
-    ...await importOriginal<typeof import("./services/toast.js")>(),
-    showError: mocks.showError
-}));
+vi.mock("./services/app_links.js", () => ({ openAppLink: mocks.openAppLink }));
 vi.mock("./services/utils.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("./services/utils.js")>();
     return { ...original, default: { ...original.default, isElectron: () => mocks.isElectron() } };
 });
 
 import appContext from "./components/app_context.js";
-import type FNote from "./entities/fnote.js";
-import froca from "./services/froca.js";
-import toast from "./services/toast.js";
 import { startDesktop } from "./desktop_startup.js";
 
 describe("startDesktop", () => {
@@ -177,61 +164,16 @@ describe("startDesktop", () => {
         expect(triggerCommand).toHaveBeenCalledWith("jumpToNote");
         triggerCommand.mockRestore();
         const openInSameTab = vi.fn();
-        const activateOrOpenNote = vi.fn();
         const originalTabManager = appContext.tabManager;
-        appContext.tabManager = { openInSameTab, activateOrOpenNote } as unknown as typeof appContext.tabManager;
+        appContext.tabManager = { openInSameTab } as unknown as typeof appContext.tabManager;
         handlers.sameTab?.("abc123");
         expect(openInSameTab).toHaveBeenCalledWith("abc123");
 
-        // An app link opens its note, and reports a note that is not in the database.
-        const getNote = vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => (noteId === "known" ? {} as FNote : null));
+        // An app link is handed to the module that opens it, loaded when the first one arrives.
         expect(handlers.appLink).toBeDefined();
-        const openNote = (notePath: string, viewScope: Record<string, string> = {}) =>
-            handlers.appLink?.({ kind: "note", notePath, viewScope });
-        openNote("root/known");
-        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenCalledWith("root/known", undefined));
-        openNote("root/known", { block: "s1:e1" });
-        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenLastCalledWith("root/known", { block: "s1:e1" }));
-        openNote("root/known", { page: "3", heading: "h1" });
-        await vi.waitFor(() => expect(activateOrOpenNote)
-            .toHaveBeenLastCalledWith("root/known", { page: "3", heading: "h1" }));
-        expect(mocks.showError).not.toHaveBeenCalled();
-        openNote("root/missing");
-        await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledTimes(1));
-        expect(getNote).toHaveBeenLastCalledWith("missing", true);
-        expect(activateOrOpenNote).toHaveBeenCalledTimes(3);
-        getNote.mockRestore();
-
-        // Today's note opens, created when missing; another day opens only if it exists.
-        mocks.getTodayNote.mockResolvedValue({ noteId: "today01" });
-        handlers.appLink?.({ kind: "day", date: "today" });
-        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenLastCalledWith("today01"));
-        mocks.searchForNotes.mockResolvedValueOnce([ { noteId: "day0101" } ]);
-        handlers.appLink?.({ kind: "day", date: "2026-01-01" });
-        await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenLastCalledWith("day0101"));
-        expect(mocks.searchForNotes).toHaveBeenLastCalledWith('#dateNote="2026-01-01"');
-        expect(mocks.getDayNote).not.toHaveBeenCalled();
-
-        const showPersistent = vi.spyOn(toast, "showPersistent").mockImplementation(() => {});
-        mocks.searchForNotes.mockResolvedValueOnce([]);
-        mocks.getDayNote.mockResolvedValue({ noteId: "day0202" });
-        handlers.appLink?.({ kind: "day", date: "2026-02-02" });
-        await vi.waitFor(() => expect(showPersistent).toHaveBeenCalledOnce());
-        expect(mocks.getDayNote).not.toHaveBeenCalled();
-        const [ { buttons } ] = showPersistent.mock.calls[0];
-        await buttons?.[0].onClick({ dismissToast: vi.fn() });
-        expect(mocks.getDayNote).toHaveBeenCalledExactlyOnceWith("2026-02-02");
-        expect(activateOrOpenNote).toHaveBeenLastCalledWith("day0202");
-        showPersistent.mockRestore();
-        activateOrOpenNote.mockClear();
-
-        // A search link runs the search in a new tab.
-        const triggerSearch = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
-        handlers.appLink?.({ kind: "search", query: "meeting notes" });
-        await vi.waitFor(() => expect(triggerSearch)
-            .toHaveBeenCalledExactlyOnceWith("searchNotes", { searchString: "meeting notes" }));
-        expect(activateOrOpenNote).not.toHaveBeenCalled();
-        triggerSearch.mockRestore();
+        const target: AppLinkTarget = { kind: "search", query: "meeting notes" };
+        handlers.appLink?.(target);
+        await vi.waitFor(() => expect(mocks.openAppLink).toHaveBeenCalledExactlyOnceWith(target));
         appContext.tabManager = originalTabManager;
     });
 
