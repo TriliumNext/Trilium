@@ -1,5 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import FBranch from "../entities/fbranch.js";
+import froca from "../services/froca.js";
 import server from "../services/server.js";
 import { buildNote } from "../test/easy-froca.js";
 import appContext from "./app_context.js";
@@ -136,9 +138,11 @@ describe("activateOrOpenNote", () => {
             id: "root", title: "root", children: [
                 { id: "parent", title: "Parent", children: [
                     { id: "shown", title: "Shown" }, { id: "other", title: "Other" }, { id: "third", title: "Third" }
-                ] }
+                ] },
+                { id: "parentB", title: "Parent B" }
             ]
         });
+        cloneNote("shown", "parentB");
         vi.spyOn(server, "post").mockResolvedValue(undefined);
         const tm = new TabManager();
         appContext.tabManager = tm;
@@ -168,6 +172,12 @@ describe("activateOrOpenNote", () => {
         await tm.activateOrOpenNote("third", { viewMode: "default", block: "b1" });
         expect(tm.getActiveContext()?.noteId).toBe("third");
         expect(tm.getActiveContext()?.viewScope?.block).toBe("b1");
+
+        // A path through another parent of a cloned note moves the tab that shows it there.
+        await tm.activateOrOpenNote("root/parentB/shown");
+        expect(tm.activeNtxId).toBe(shown.ntxId);
+        expect(shown.notePath).toBe("root/parentB/shown");
+        expect(tm.mainNoteContexts).toHaveLength(4);
     });
 });
 
@@ -639,3 +649,13 @@ describe("going to an entry of the navigation history", () => {
         expect(window.location.hash).toBe(`#root/historyA?ntxId=${tab.ntxId}`);
     });
 });
+
+/** Places a note of `froca` under a second parent. */
+function cloneNote(noteId: string, parentNoteId: string) {
+    const branchId = `${parentNoteId}_${noteId}`;
+    froca.branches[branchId] = new FBranch(froca, {
+        branchId, noteId, parentNoteId, notePosition: 0, fromSearchNote: false
+    });
+    froca.getNoteFromCache(parentNoteId)?.addChild(noteId, branchId, false);
+    froca.getNoteFromCache(noteId)?.addParent(parentNoteId, branchId, false);
+}

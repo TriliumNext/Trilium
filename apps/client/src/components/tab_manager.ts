@@ -529,7 +529,8 @@ export default class TabManager extends Component {
 
     /**
      * Activates the tab that shows a note, given by its ID or by a note path, or opens it in a new
-     * tab. With `viewScope`, the note then shows the place it points to (such as blocks).
+     * tab. A note path through another parent of the note moves the tab there. With `viewScope`,
+     * the note then shows the place it points to (such as blocks).
      */
     async activateOrOpenNote(notePath: string, viewScope?: ViewScope) {
         const noteId = notePath.split("/").at(-1);
@@ -538,6 +539,11 @@ export default class TabManager extends Component {
                 this.activateNoteContext(noteContext.ntxId);
                 if (viewScope) {
                     await noteContext.setNote(notePath, { viewScope });
+                } else if (notePath !== noteId) {
+                    const resolvedNotePath = await noteContext.getResolvedNotePath(notePath);
+                    if (resolvedNotePath && resolvedNotePath !== noteContext.notePath) {
+                        await noteContext.setNote(resolvedNotePath);
+                    }
                 }
                 return;
             }
