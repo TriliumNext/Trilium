@@ -160,14 +160,14 @@ function formatNotePathHref(target: string, formatHref: (target: string) => stri
 
 /**
  * The parts of the target of a wiki-link (`root/parent/noteId?block=a1`): the note path without its
- * leading `root/`, the ID of the note it ends with, and the query with its `?`, or an empty string.
+ * leading `root/`, and the query with its `?`, or an empty string.
  */
-export function parseWikilinkTarget(target: string) {
+function parseWikilinkTarget(target: string) {
     const queryStart = target.indexOf("?");
     const path = queryStart < 0 ? target : target.slice(0, queryStart);
     const query = queryStart < 0 ? "" : target.slice(queryStart);
     const notePath = path.startsWith("root/") ? path.slice("root/".length) : path;
-    return { notePath, noteId: notePath.split("/").at(-1) ?? notePath, query };
+    return { notePath, query };
 }
 
 export interface TransclusionOptions {
