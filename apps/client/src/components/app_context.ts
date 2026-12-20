@@ -220,6 +220,7 @@ export type CommandMappings = {
     collapseSubtree: ContextMenuCommandData;
     toggleArchivedNotes: CommandData;
     sortChildNotes: ContextMenuCommandData;
+    copyNoteLink: ContextMenuCommandData;
     copyNotePathToClipboard: ContextMenuCommandData;
     recentChangesInSubtree: ContextMenuCommandData;
     cutNotesToClipboard: ContextMenuCommandData;

@@ -1,12 +1,9 @@
-import { APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME } from "@triliumnext/commons/src/lib/app_links.js";
-
 import branchService from "./branches.js";
 import toastService from "./toast.js";
 import froca from "./froca.js";
-import { copyHtml } from "./clipboard_ext.js";
+import { copyHtml, getPortableNoteHref } from "./clipboard_ext.js";
 import linkService from "./link.js";
 import { t } from "./i18n.js";
-import utils from "./utils.js";
 import { throwError } from "./ws.js";
 
 let clipboardBranchIds: string[] = [];
@@ -94,7 +91,7 @@ async function copy(branchIds: string[]) {
     for (const branch of froca.getBranches(clipboardBranchIds)) {
         const $link = await linkService.createLink(`${branch.parentNoteId}/${branch.noteId}`, { referenceLink: true });
         for (const anchor of $link.find("a").addBack("a")) {
-            anchor.setAttribute("href", getPortableHref(anchor.getAttribute("href") ?? ""));
+            anchor.setAttribute("href", getPortableNoteHref(anchor.getAttribute("href") ?? ""));
         }
         htmlParts.push($link[0].outerHTML);
         textParts.push($link.text());
@@ -145,18 +142,3 @@ export default {
     copy,
     isClipboardEmpty
 };
-
-/**
- * The link `hash` (`#root/…`) as an address that also works when pasted into another application.
- * The page of the desktop app has no address another application can open, so the link is an app
- * link there. The text editor turns both forms back into `hash` on paste.
- */
-function getPortableHref(hash: string) {
-    if (!hash.startsWith("#")) {
-        return hash;
-    }
-    if (utils.isElectron()) {
-        return buildNoteAppLink(hash.slice(1), glob.isDev ? DEV_APP_LINK_SCHEME : APP_LINK_SCHEME);
-    }
-    return new URL(hash, document.baseURI).href;
-}

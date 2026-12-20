@@ -7,7 +7,7 @@ import type FNote from "../entities/fnote";
 import attributes from "../services/attributes";
 import { executeBulkActions } from "../services/bulk_action";
 import clipboard from "../services/clipboard";
-import { copyTextWithToast } from "../services/clipboard_ext";
+import { copyNoteLinkWithToast, copyTextWithToast } from "../services/clipboard_ext";
 import dialogService from "../services/dialog";
 import froca from "../services/froca";
 import noteCreateService from "../services/note_create";
@@ -36,7 +36,7 @@ const appContextMock = vi.hoisted(() => ({
 vi.mock("../services/clipboard", () => ({ default: { getContents: vi.fn(() => null) } }));
 vi.mock("../components/app_context", () => ({ default: appContextMock }));
 vi.mock("../services/bulk_action", () => ({ executeBulkActions: vi.fn() }));
-vi.mock("../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn() }));
+vi.mock("../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn(), copyNoteLinkWithToast: vi.fn() }));
 vi.mock("../widgets/dialogs/image_compression/image_compression_dialog", () => ({ showImageCompressionDialog: vi.fn() }));
 vi.mock("./custom-items/NoteColorPicker", () => ({ default: vi.fn(() => null) }));
 vi.mock("../services/i18n", () => ({
@@ -136,6 +136,11 @@ describe("buildTreeContextMenuItems", () => {
             .toHaveBeenCalledWith("showReminderDialog", { noteId: child.noteId });
         expect(search && "command" in search && search.command).toBe("searchInSubtree");
         expect(advanced && "uiIcon" in advanced && advanced.uiIcon).toBe("bx bxs-wrench");
+
+        // Advanced ends with the two copies of an address, then a separator and the recent changes.
+        const advancedItems = advanced && "items" in advanced ? advanced.items ?? [] : [];
+        expect(advancedItems.slice(-4).map((item) => ("kind" in item ? item.kind : "command" in item && item.command)))
+            .toStrictEqual([ "copyNoteLink", "copyNotePathToClipboard", "separator", "recentChangesInSubtree" ]);
     });
 
     it("offers no reminder for several selected notes, an options or a help page", async () => {
@@ -551,6 +556,11 @@ describe("handleTreeContextMenuSelect commands", () => {
         await copy.done;
         expect(copyTextWithToast).toHaveBeenCalledWith(`#${copy.notePath}`);
         expect(copy.triggerCommand).not.toHaveBeenCalled();
+
+        const copyLink = select("copyNoteLink");
+        await copyLink.done;
+        expect(copyNoteLinkWithToast).toHaveBeenCalledWith(copyLink.notePath);
+        expect(copyLink.triggerCommand).not.toHaveBeenCalled();
 
         const sort = select("sortChildNotes");
         await sort.done;

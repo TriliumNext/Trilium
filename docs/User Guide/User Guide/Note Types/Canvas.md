@@ -59,7 +59,7 @@ To link to a note, choose <span class="tn-icon bx bx-plus"></span> _Insert_ → 
 *   With shapes selected, the shapes link to the note.
 *   With nothing selected, the title of the note is added in the middle of the view as a text that links to it. Renaming the note later does not change the text, but the link keeps working.
 
-A <span class="tn-icon bx bx-link-external"></span> icon appears at the top right of a linked element, which opens the note when clicked. To link to a note without the dialog, right-click an element, select _Add link_ (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>) and paste the path of the note, as copied with _Advanced_ → _Copy note path to the clipboard_ in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>.
+A <span class="tn-icon bx bx-link-external"></span> icon appears at the top right of a linked element, which opens the note when clicked. To link to a note without the dialog, right-click an element, select _Add link_ (or press <kbd>Ctrl</kbd>+<kbd>K</kbd>) and paste the path of the note, as copied with _Advanced_ → _Copy note path_ in the context menu of the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>.
 
 ## Drawing in a text note
 

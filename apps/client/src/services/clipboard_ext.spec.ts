@@ -6,11 +6,14 @@ vi.mock("./i18n.js", async (importOriginal) => ({
     t: (key: string) => key
 }));
 
+import type FNote from "../entities/fnote.js";
+import froca from "./froca.js";
 import toast, { type ToastOptions } from "./toast.js";
 import utils from "./utils.js";
 import { buildNote } from "../test/easy-froca";
 import {
     canReadClipboardText, type CopiedContent, copyHtml, copyHtmlWithToast,
+    copyNoteLinkWithToast,
     copyReferenceWithToast, copyText, copyTextWithToast, copyWhenReady, readClipboardText,
     toReferenceLinkHtml
 } from "./clipboard_ext.js";
@@ -487,6 +490,49 @@ describe("copyHtmlWithToast", () => {
 
         expect(showError).toHaveBeenCalledTimes(1);
         expect(showMessage).not.toHaveBeenCalled();
+    });
+});
+
+describe("copyNoteLinkWithToast", () => {
+    it("copies the address of the note in a browser and an app link in the desktop app", async () => {
+        setClipboard(undefined);
+        const copyHtmlToClipboard = vi.spyOn(utils, "copyHtmlToClipboard").mockReturnValue(true);
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+        const isElectron = vi.spyOn(utils, "isElectron");
+        let notePaths = [ [ "root", "parent", "noteId1" ] ];
+        const getNoteFromCache = vi.spyOn(froca, "getNoteFromCache").mockImplementation((noteId) => (noteId === "noteId1"
+            ? { title: "My <note>", getAllNotePaths: () => notePaths } as unknown as FNote
+            : undefined));
+        const copied = () => copyHtmlToClipboard.mock.lastCall;
+
+        // In a browser, the address of the page with the whole note path.
+        isElectron.mockReturnValue(false);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        const pageAddress = new URL("#root/parent/noteId1", document.baseURI).href;
+        expect(copied()).toEqual([ toReferenceLinkHtml(pageAddress, "My <note>"), pageAddress ]);
+        expect(copied()?.[0]).toContain("My &lt;note&gt;");
+
+        // In the desktop app, an app link to the ID alone for a note with one place in the tree.
+        isElectron.mockReturnValue(true);
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/noteId1">My &lt;note&gt;</a>`, "trilium://notes/noteId1"
+        ]);
+
+        // A note with several places keeps the path it was copied from.
+        notePaths = [ [ "root", "parent", "noteId1" ], [ "root", "other", "noteId1" ] ];
+        await copyNoteLinkWithToast("root/parent/noteId1");
+        expect(copied()?.[1]).toBe("trilium://notes/root/parent/noteId1");
+
+        // A note that is not loaded keeps its path, and the address stands in for the title.
+        await copyNoteLinkWithToast("root/unknownId");
+        expect(copied()).toEqual([
+            `<a class="reference-link" href="trilium://notes/root/unknownId">trilium://notes/root/unknownId</a>`,
+            "trilium://notes/root/unknownId"
+        ]);
+
+        expect(getNoteFromCache).toHaveBeenLastCalledWith("unknownId");
+        expect(showMessage).toHaveBeenCalledTimes(4);
     });
 });
 

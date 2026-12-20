@@ -16,8 +16,8 @@ A link names a note either by its ID or by its path in the tree:
 
 The path is a list of note IDs separated by slashes, from an ancestor down to the note itself. It is the note path Trilium uses everywhere else: in a browser, the address of the note ends with `#root/J0ynNYniExjS/DS0GJ5fsmbol`, and the app link is that path after `trilium://notes/`.
 
-*   To get the path of a note, right-click it in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Advanced_ → _Copy note path to clipboard_. Replace the leading `#` with `trilium://notes/`.
-*   To build the shortest link, use only the ID of the note.
+*   To copy the link of a note, right-click it in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> and select _Advanced_ → _Copy link to note_. In the desktop application this copies the app link: with only the ID for a note that has a single place in the tree, and with the path otherwise. In a browser it copies the address of the note.
+*   To write a link by hand, select _Advanced_ → _Copy note path_ instead and replace the leading `#` with `trilium://notes/`, or use only the ID of the note.
 
 ### Choosing between the ID and the path
 
@@ -35,6 +35,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 ## Copying and pasting links
 
 *   A note copied in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> with <kbd>Ctrl</kbd>+<kbd>C</kbd> carries a link to it. Pasted into an application that takes formatted text (such as a word processor or an email), it is a link with the title of the note: an app link when copied in the desktop application, and the address of the note when copied in a browser. Pasted as plain text, it is the title of the note.
+*   _Copy link to note_ copies the same kind of link, with the address itself as the plain text.
 *   A link whose address is an app link, pasted into a <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note, becomes an [internal link](../Note%20Types/Text/Links/Internal%20\(reference\)%20links.md) to the note. An app link pasted as plain text stays text.
 
 ## Opening a link from the command line

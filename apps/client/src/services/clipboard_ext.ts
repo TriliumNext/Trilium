@@ -1,3 +1,6 @@
+import { APP_LINK_SCHEME, buildNoteAppLink, DEV_APP_LINK_SCHEME } from "@triliumnext/commons/src/lib/app_links.js";
+
+import froca from "./froca.js";
 import { t } from "./i18n.js";
 import toast from "./toast.js";
 import utils from "./utils.js";
@@ -120,6 +123,38 @@ export async function copyHtmlWithToast(html: string, plainText: string = html) 
  */
 export function copyReferenceWithToast(href: string) {
     return copyWhenReady(loadReferenceLink(href), { isHtml: true });
+}
+
+/**
+ * Copies a link to the note at `notePath` that another application can open, and reports the
+ * outcome as a toast. The rich form is a reference link with the title of the note, which a text
+ * note takes as one, and the plain form is the address alone.
+ *
+ * In the desktop app the address is an app link, to the ID alone unless the note has several
+ * places in the tree. In a browser it is the address of the note.
+ */
+export function copyNoteLinkWithToast(notePath: string) {
+    const noteId = notePath.split("/").at(-1) ?? "";
+    const note = froca.getNoteFromCache(noteId);
+    const hasOnePlace = !!note && note.getAllNotePaths().length <= 1;
+    const address = getPortableNoteHref(`#${utils.isElectron() && hasOnePlace ? noteId : notePath}`);
+
+    return copyHtmlWithToast(toReferenceLinkHtml(address, note?.title ?? address), address);
+}
+
+/**
+ * The link `hash` (`#root/…`) as an address that also works when pasted into another application.
+ * The page of the desktop app has no address another application can open, so the link is an app
+ * link there. The text editor turns both forms back into `hash` on paste.
+ */
+export function getPortableNoteHref(hash: string) {
+    if (!hash.startsWith("#")) {
+        return hash;
+    }
+    if (utils.isElectron()) {
+        return buildNoteAppLink(hash.slice(1), glob.isDev ? DEV_APP_LINK_SCHEME : APP_LINK_SCHEME);
+    }
+    return new URL(hash, document.baseURI).href;
 }
 
 /** The HTML of an `<a class="reference-link">` to `href` whose text is `text`. */
