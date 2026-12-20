@@ -7,6 +7,11 @@ export interface NoteChip {
     title: string;
     /** The icon's classes, such as `bx bx-file`. */
     icon: string;
+    /**
+     * Fills the chip once it is drawn with `title` and `icon`, replacing them, for a host that draws
+     * a richer label (such as the place in the note a link points at). Can finish asynchronously.
+     */
+    render?(element: HTMLElement): void;
 }
 
 /**
@@ -183,6 +188,7 @@ class NoteChipWidget extends WidgetType {
         icon.setAttribute("aria-hidden", "true");
 
         element.append(icon, this.chip.title);
+        this.chip.render?.(element);
 
         return element;
     }

@@ -14,13 +14,12 @@ import type FNote from "../../../entities/fnote";
 import { formatCustomDateTime } from "../../../services/dayjs";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
-import { LABELED_TARGET_PARAMS, loadLinkTargetLabel } from "../../../services/link";
+import linkService from "../../../services/link";
 import { createAnchorTargets, type LinkTarget } from "../../../services/link_targets";
 import { parseNavigationStateFromUrl } from "../../../services/navigation_state";
 import options from "../../../services/options";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
-import { resolveNoteChip } from "../../search_field_editor";
 
 /** Inserts text at the given position (or cursor) and moves the cursor to the end of the inserted text. */
 export function insertText(view: VanillaCodeMirror, text: string, pos?: number) {
@@ -202,7 +201,8 @@ export function toWikilink(notePath: string) {
  * The Wikilinks to paste in place of what the clipboard holds, when that is only links to notes:
  * links in `html` (such as notes copied in the note tree, separated by commas), or one address in
  * `text` that another application gave (an app link, or the address of a note of this Trilium).
- * Otherwise `null`, and the paste goes on as usual.
+ * Each keeps the note path the link holds, which names the place in the tree it opens. Otherwise
+ * `null`, and the paste goes on as usual.
  */
 export function getPastedWikilinks({ html, text }: { html: string; text: string }): string | null {
     if (html) {
@@ -215,7 +215,7 @@ export function getPastedWikilinks({ html, text }: { html: string; text: string 
                 if (!notePath) {
                     return null;
                 }
-                wikilinks.push(toWikilink(notePath));
+                wikilinks.push(`[[${notePath}]]`);
                 anchor.remove();
             }
             const hasOtherText = (body.textContent ?? "").replace(/[\s,]/g, "") !== "";
@@ -228,26 +228,35 @@ export function getPastedWikilinks({ html, text }: { html: string; text: string 
         return null;
     }
     const notePath = getLinkedNotePath(address);
-    return notePath ? toWikilink(notePath) : null;
+    return notePath ? `[[${notePath}]]` : null;
 }
 
 /**
- * The chip of a `[[noteId]]` link in the Markdown editor: the icon and title of the note, then the
- * blocks, heading, anchor or PDF page that `params`, the query of the link, point at.
+ * The chip of a `[[noteId]]` link in the Markdown editor, drawn as a reference link of a text note
+ * is: the note, or the card or attachment the link names, then the blocks, heading, anchor, PDF
+ * page or board column that `params`, the query of the link, point at. `hostNoteId` is the note
+ * being edited, whose own blocks a link names without the title of the note.
  */
 export function resolveWikilinkChip(
-    noteId: string, params?: string
+    noteId: string, params?: string, hostNoteId?: string
 ): NoteChip | Promise<NoteChip | null> | null {
-    const { viewScope = {} } = parseNavigationStateFromUrl(`#root/${noteId}?${params ?? ""}`);
-    if (!LABELED_TARGET_PARAMS.some((param) => viewScope[param])) return resolveNoteChip(noteId);
-
-    return froca.getNote(noteId, true).then(async (note) => {
-        if (!note) return null;
-        // A broken reference names the note alone, as the text of a reference link does.
-        const label = await loadLinkTargetLabel(note, viewScope);
-        const title = label && !label.isBroken ? `${note.title} - ${label.text}` : note.title;
-        return { title, icon: note.getIcon() };
+    const href = params ? `#root/${noteId}?${params}` : `#root/${noteId}`;
+    const { viewScope } = parseNavigationStateFromUrl(href);
+    const subjectId = viewScope?.card || noteId;
+    const toChip = (note: FNote): NoteChip => ({
+        title: linkService.getReferenceLinkTitleSync(href),
+        icon: note.getIcon(),
+        render(element) {
+            element.classList.add("reference-link");
+            void linkService.loadReferenceLinkTitle($(element), href, hostNoteId);
+        }
     });
+
+    const cached = froca.getNoteFromCache(subjectId);
+    if (cached) {
+        return toChip(cached);
+    }
+    return froca.getNote(subjectId, true).then((note) => note && toChip(note));
 }
 
 /** Inserts the current date and time at the cursor, in the `customDateTimeFormat` option. */

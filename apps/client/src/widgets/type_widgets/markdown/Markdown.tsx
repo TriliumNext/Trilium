@@ -154,7 +154,7 @@ export default function Markdown(props: TypeWidgetProps) {
         noteId: props.note.noteId,
         notePath: props.noteContext?.notePath ?? props.note.getBestNotePathString()
     }));
-    useNoteLinkChips(editorView);
+    useNoteLinkChips(editorView, props.note.noteId);
     useNoteLinkPaste(editorView);
     useMarkdownKeymap(editorView);
 
@@ -568,16 +568,18 @@ function useTextCommands(
  * Draws the `[[noteId]]` links as chips with the note's icon and title, as the search field draws
  * its note ids, showing a link's text while the selection touches it so it stays editable.
  */
-export function useNoteLinkChips(editorView: VanillaCodeMirror | null) {
+export function useNoteLinkChips(editorView: VanillaCodeMirror | null, hostNoteId: string | undefined) {
     useEffect(() => {
         if (!editorView) return;
 
-        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolveWikilinkChip, {
+        const resolve = (noteId: string, params?: string) =>
+            resolveWikilinkChip(noteId, params, hostNoteId);
+        editorView.setNamedExtension("noteLinkChips", triliumNoteChips(resolve, {
             find: findWikilinkNoteIds,
             revealAtSelection: true
         }));
         return () => editorView.setNamedExtension("noteLinkChips", []);
-    }, [editorView]);
+    }, [ editorView, hostNoteId ]);
 }
 
 /**

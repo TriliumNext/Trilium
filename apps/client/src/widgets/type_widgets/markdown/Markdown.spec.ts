@@ -1066,7 +1066,7 @@ describe("useNoteLinkPaste", () => {
         });
 
         expect(isTaken).toBe(true);
-        expect(view.state.doc.toString()).toBe("See [[abc123?block=s1]] here");
+        expect(view.state.doc.toString()).toBe("See [[root/parent1/abc123?block=s1]] here");
     });
 
     it("leaves other pastes, a paste in code and a read-only editor to CodeMirror", async () => {
