@@ -6465,6 +6465,10 @@
   },
   "timeline": {
     "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
-    "hidden_items_other": "{{count}} more items are too far down the list to be shown."
+    "hidden_items_other": "{{count}} more items are too far down the list to be shown.",
+    "group_by": "Group by",
+    "group_by_day": "Day",
+    "group_by_month": "Month",
+    "group_by_year": "Year"
   }
 }

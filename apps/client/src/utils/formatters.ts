@@ -144,6 +144,21 @@ export function formatDayName(date: string) {
     }).format(Date.UTC(year, month - 1, day));
 }
 
+/** The name of a month, `YYYY-MM`, with its year, such as "December 2026". */
+export function formatMonthName(date: string) {
+    const [ year, month ] = date.split("-").map(Number);
+    return getDateTimeFormatter(getFormattingLocale(), "utc-month-year", {
+        month: "long", year: "numeric", timeZone: "UTC"
+    }).format(Date.UTC(year, month - 1));
+}
+
+/** A year, `YYYY`, in the format of the formatting locale, such as "2026" or "2026年". */
+export function formatYearName(year: string) {
+    return getDateTimeFormatter(getFormattingLocale(), "utc-year", {
+        year: "numeric", timeZone: "UTC"
+    }).format(Date.UTC(Number(year), 0));
+}
+
 /**
  * The placeholder of a date field, as `DD.MM.YYYY`, or with `hasTime` as `DD.MM.YYYY, HH:mm`:
  * the parts in the order and with the separators of the formatting locale, in the letters of

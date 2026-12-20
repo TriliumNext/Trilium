@@ -12,6 +12,8 @@
 ## Interaction
 
 *   Notes which were changed will appear in reverse chronological order (latest update first), grouped by day.
+    *   To group them by month or by year instead, press the <span class="tn-icon bx bx-dots-horizontal-rounded"></span> button on the top-right of the dialog and select _Month_ or _Year_ under _Group by_. Trilium remembers the selected grouping.
+    *   When the changes are grouped by month or by year, the date of each change is displayed along with its time.
 *   The title of the note is displayed, as well as the note path. Clicking on the note title, or anywhere else on its row, will dismiss the dialog and navigate to that particular note.
 *   Deleted notes will also be listed here, at their time of deletion. Press the _Undelete_ link next to them in order to recover them.
 

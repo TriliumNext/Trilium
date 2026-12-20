@@ -21,8 +21,9 @@ import { withTimeZone } from "../test/time_zone";
 import { getDateTextFormat } from "./date_text";
 import {
     formatDateNumeric, formatDateText, formatDateTime, formatDayName, formatDuration,
-    formatTimeText, getDatePlaceholder, getDayPeriodNames, getMeasurementSystem,
-    getTimePlaceholder, isContentRightToLeft, isTwelveHourClock, resolveContentLanguage
+    formatMonthName, formatTimeText, formatYearName, getDatePlaceholder, getDayPeriodNames,
+    getMeasurementSystem, getTimePlaceholder, isContentRightToLeft, isTwelveHourClock,
+    resolveContentLanguage
 } from "./formatters";
 
 describe("formatters", () => {
@@ -261,6 +262,22 @@ describe("formatters", () => {
             withTimeZone("Pacific/Apia", () => {
                 options.set("formattingLocale", "en");
                 expect(formatDayName("2011-12-30")).toBe("Friday, December 30, 2011");
+            });
+        });
+
+        it("names a month with its year, and a year, also in a zone behind UTC", () => {
+            const cases: [ string, string, string ][] = [
+                [ "en", "December 2026", "2026" ],
+                [ "de", "Dezember 2026", "2026" ],
+                [ "ja", "2026年12月", "2026年" ],
+                [ "fa", "دسامبر ۲۰۲۶", "۲۰۲۶" ]
+            ];
+            withTimeZone("America/New_York", () => {
+                for (const [ locale, month, year ] of cases) {
+                    options.set("formattingLocale", locale);
+                    expect(formatMonthName("2026-12"), locale).toBe(month);
+                    expect(formatYearName("2026"), locale).toBe(year);
+                }
             });
         });
 

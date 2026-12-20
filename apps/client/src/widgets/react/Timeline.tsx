@@ -6,6 +6,9 @@ import { memo } from "preact/compat";
 import { useCallback, useId, useImperativeHandle, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import {
+    formatDateNumeric, formatDateTime, formatMonthName, formatYearName
+} from "../../utils/formatters";
 import { pointerMoved } from "./menu_context";
 import { ACTING_ELEMENTS, getTabStops } from "./open_popups";
 import {
@@ -36,6 +39,9 @@ export interface TimelineGroup<T = unknown> {
     label: string;
     items: TimelineItem<T>[];
 }
+
+/** The period of a group in a timeline of dates. */
+export type TimelineGrouping = "day" | "month" | "year";
 
 /** The items in view, as indexes over every item of the timeline, with or without a window. */
 export interface TimelineRange {
@@ -69,6 +75,11 @@ export interface TimelineProps<T> {
     headingLevel?: 2 | 3 | 4 | 5 | 6;
     /** Whether rows have a time column. On without a value. */
     hasTime?: boolean;
+    /**
+     * The period of the groups, for groups of dates: a day without a value. For a month or a year,
+     * the time column is wide enough for the date and the time of `formatTimelineTime()`.
+     */
+    grouping?: TimelineGrouping;
     /** The element that scrolls. Without it, the nearest ancestor that scrolls. */
     scrollElementRef?: RefObject<HTMLElement | null>;
     /** Draws only the rows near the view. Without a value: on above 1,000 rows. */
@@ -96,7 +107,8 @@ export interface TimelineProps<T> {
  */
 export default function Timeline<T>({
     groups, renderItem, label, onActivate, onItemContextMenu, headingLevel = 3, hasTime = true,
-    scrollElementRef, isWindowed, keepPositionAtStart, onRangeChange, timelineRef, className
+    grouping = "day", scrollElementRef, isWindowed, keepPositionAtStart, onRangeChange, timelineRef,
+    className
 }: TimelineProps<T>) {
     const rootRef = useRef<HTMLDivElement>(null);
     const startGuardRef = useRef<HTMLSpanElement>(null);
@@ -219,7 +231,8 @@ export default function Timeline<T>({
     return (
         <div
             ref={rootRef}
-            className={clsx("timeline", isKeyboard && "timeline-keyboard", className)}
+            className={clsx("timeline", grouping !== "day" && "timeline-with-date",
+                isKeyboard && "timeline-keyboard", className)}
             role="group"
             aria-label={label}
             // Takes the focus only from a row that stops being drawn.
@@ -282,6 +295,30 @@ export function groupTimelineItems<T>(
     }
     return groups;
 }
+
+/**
+ * The key of the group of a date, a local date and time such as `2026-12-20 10:30:00.000+0200`:
+ * its day, month or year, such as `2026-12-20`, `2026-12` or `2026`.
+ */
+export function getTimelineGroupKey(date: string, grouping: TimelineGrouping) {
+    return date.substring(0, GROUP_KEY_LENGTHS[grouping]);
+}
+
+/** The label of a group, from its key of `getTimelineGroupKey()`. */
+export function formatTimelineGroupLabel(key: string, grouping: TimelineGrouping) {
+    if (grouping === "month") return formatMonthName(key);
+    if (grouping === "year") return formatYearName(key);
+    return formatDateTime(key, "full", "none");
+}
+
+/** The text of the time column: the time in a group of a day, else the date and the time. */
+export function formatTimelineTime(date: string, grouping: TimelineGrouping) {
+    if (grouping === "day") return formatDateTime(date, "none", "short");
+    return formatDateNumeric(date, true);
+}
+
+/** The length of a group key: `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
+const GROUP_KEY_LENGTHS: Record<TimelineGrouping, number> = { day: 10, month: 7, year: 4 };
 
 const STEP_KEYS = [ "ArrowDown", "ArrowUp", "PageDown", "PageUp" ];
 

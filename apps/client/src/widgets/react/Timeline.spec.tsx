@@ -9,8 +9,11 @@ vi.mock("../../services/i18n", () => ({
         : `${key}:${options.count}`)
 }));
 
+import options from "../../services/options";
+import { withTimeZone } from "../../test/time_zone";
 import Timeline, {
-    groupTimelineItems, type TimelineGroup, type TimelineHandle, type TimelineItem,
+    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, groupTimelineItems,
+    type TimelineGroup, type TimelineGrouping, type TimelineHandle, type TimelineItem,
     type TimelineProps, type TimelineRange
 } from "./Timeline";
 
@@ -77,6 +80,41 @@ describe("Timeline", () => {
 
             const plain = mount({ groups, hasTime: false });
             expect(plain.root.querySelectorAll(".timeline-time")).toHaveLength(0);
+        });
+
+        it("widens the time column for a date and a time, in groups of a month or a year", () => {
+            const groups = makeGroups([ 1 ]);
+            const isWide = (props: Partial<TimelineProps<Data>>) => mount({ groups, ...props })
+                .root.classList.contains("timeline-with-date");
+            expect(isWide({})).toBe(false);
+            expect(isWide({ grouping: "day" })).toBe(false);
+            expect(isWide({ grouping: "month" })).toBe(true);
+            expect(isWide({ grouping: "year" })).toBe(true);
+        });
+    });
+
+    describe("groups of dates", () => {
+        const date = "2026-12-20 02:30:00.000+0200";
+
+        it("keys a date by its day, month or year, and names each group", () => {
+            options.set("formattingLocale", "en-US");
+            expect(getTimelineGroupKey(date, "day")).toBe("2026-12-20");
+            expect(getTimelineGroupKey(date, "month")).toBe("2026-12");
+            expect(getTimelineGroupKey(date, "year")).toBe("2026");
+            expect(formatTimelineGroupLabel("2026-12-20", "day")).toBe("Sunday, December 20, 2026");
+            expect(formatTimelineGroupLabel("2026-12", "month")).toBe("December 2026");
+            expect(formatTimelineGroupLabel("2026", "year")).toBe("2026");
+        });
+
+        it("writes the time alone in a group of a day, and with the date otherwise", () => {
+            options.set("formattingLocale", "en-US");
+            withTimeZone("Europe/Bucharest", () => {
+                const time = (grouping: TimelineGrouping) => formatTimelineTime(date, grouping)
+                    .replace(/\s/g, " ");
+                expect(time("day")).toBe("2:30 AM");
+                expect(time("month")).toBe("12/20/2026, 2:30 AM");
+                expect(time("year")).toBe("12/20/2026, 2:30 AM");
+            });
         });
     });
 

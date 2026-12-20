@@ -17,25 +17,30 @@ import link from "../../services/link";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import ws from "../../services/ws";
-import { formatDateTime, formatDuration } from "../../utils/formatters";
+import { formatDuration } from "../../utils/formatters";
 import Dropdown from "../react/Dropdown";
-import { FormDropdownDivider, FormListItem } from "../react/FormList";
+import { FormDropdownDivider, FormListHeader, FormListItem } from "../react/FormList";
 import { useTriliumEvent } from "../react/hooks/events";
-import { useTriliumOptionInt } from "../react/hooks/options";
+import { useTriliumOption, useTriliumOptionInt } from "../react/hooks/options";
 import Modal from "../react/Modal";
 import NoItems from "../react/NoItems";
 import RawHtml from "../react/RawHtml";
-import Timeline, { type TimelineGroup, type TimelineItem } from "../react/Timeline";
+import Timeline, {
+    formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupKey, type TimelineGroup,
+    type TimelineGrouping, type TimelineItem
+} from "../react/Timeline";
 
 export default function RecentChangesDialog() {
     const [ ancestorNoteId, setAncestorNoteId ] = useState<string>();
-    const [ groupedByDate, setGroupedByDate ] = useState<Map<string, RecentChangeRow[]>>();
+    const [ recentChanges, setRecentChanges ] = useState<RecentChangeRow[]>();
     const [ refreshCounter, setRefreshCounter ] = useState(0);
     const [ shown, setShown ] = useState(false);
     const [ deletedOnly, setDeletedOnly ] = useState(false);
     const [ ancestorTitle, setAncestorTitle ] = useState<string>();
     const [ eraseAfterSeconds ] = useTriliumOptionInt("eraseEntitiesAfterTimeInSeconds");
     const [ eraseTimeScale ] = useTriliumOptionInt("eraseEntitiesAfterTimeScale");
+    const [ storedGrouping, setGrouping ] = useTriliumOption("recentChangesGrouping");
+    const grouping = GROUPINGS.find(({ value }) => value === storedGrouping)?.value ?? "day";
     const bodyRef = useRef<HTMLDivElement>(null);
 
     useTriliumEvent("showRecentChanges", ({ ancestorNoteId }) => {
@@ -86,8 +91,7 @@ export default function RecentChangesDialog() {
                     true
                 );
 
-                const groupedByDate = groupByDate(recentChanges);
-                setGroupedByDate(groupedByDate);
+                setRecentChanges(recentChanges);
             });
     }, [ shown, refreshCounter, deletedOnly, ancestorNoteId ]);
 
@@ -114,6 +118,16 @@ export default function RecentChangesDialog() {
                     hideToggleArrow
                     noSelectButtonStyle
                 >
+                    <FormListHeader text={t("timeline.group_by")} />
+                    {GROUPINGS.map(({ value, label }) => (
+                        <FormListItem
+                            key={value}
+                            checkable
+                            checked={grouping === value}
+                            onClick={() => void setGrouping(value)}
+                        >{label}</FormListItem>
+                    ))}
+                    <FormDropdownDivider />
                     <FormListItem
                         icon="bx bx-trash"
                         onClick={() => {
@@ -136,9 +150,10 @@ export default function RecentChangesDialog() {
             show={shown}
         >
             <div className="recent-changes-content">
-                {groupedByDate?.size
+                {recentChanges?.length
                     ? <RecentChangesTimeline
-                        groupedByDate={groupedByDate}
+                        recentChanges={recentChanges}
+                        grouping={grouping}
                         setShown={setShown}
                         label={title}
                         scrollElementRef={bodyRef}
@@ -153,17 +168,28 @@ export default function RecentChangesDialog() {
     );
 }
 
+/** The groupings of the menu, with their names. */
+const GROUPINGS: { value: TimelineGrouping, label: string }[] = [
+    { value: "day", label: t("timeline.group_by_day") },
+    { value: "month", label: t("timeline.group_by_month") },
+    { value: "year", label: t("timeline.group_by_year") }
+];
+
 interface RecentChangesTimelineProps {
-    groupedByDate: Map<string, RecentChangeRow[]>;
+    recentChanges: RecentChangeRow[];
+    grouping: TimelineGrouping;
     setShown: Dispatch<StateUpdater<boolean>>;
     label: string;
     scrollElementRef: RefObject<HTMLElement | null>;
 }
 
 function RecentChangesTimeline({
-    groupedByDate, setShown, label, scrollElementRef
+    recentChanges, grouping, setShown, label, scrollElementRef
 }: RecentChangesTimelineProps) {
-    const groups = useMemo(() => toTimelineGroups(groupedByDate), [ groupedByDate ]);
+    const groups = useMemo(
+        () => toTimelineGroups(recentChanges, grouping),
+        [ recentChanges, grouping ]
+    );
     const renderItem = useCallback(({ data }: TimelineItem<RecentChange>) => (
         data.notePath
             ? <NoteLink notePath={data.notePath} title={data.change.current_title} />
@@ -176,6 +202,7 @@ function RecentChangesTimeline({
             renderItem={renderItem}
             label={label}
             headingLevel={6}
+            grouping={grouping}
             scrollElementRef={scrollElementRef}
             onActivate={openChange}
         />
@@ -190,15 +217,17 @@ interface RecentChange {
 }
 
 /**
- * The days of `groupByDate()` as the groups of the timeline. A day is one group, where it first
- * appears: the route sorts by UTC while each date has the offset of its client, so a day can come
- * back. A change is keyed by its note and date, and a counter for those that share both.
+ * The changes as the groups of the timeline: the days, months or years of `groupByDate()`. A
+ * period is one group, where it first appears: the route sorts by UTC while each date has the
+ * offset of its client, so a period can come back. A change is keyed by its note and date, and a
+ * counter for those that share both.
  */
-export function toTimelineGroups(groupedByDate: Map<string, RecentChangeRow[]>) {
+export function toTimelineGroups(rows: RecentChangeRow[], grouping: TimelineGrouping) {
     const keyCounts = new Map<string, number>();
-    return Array.from(groupedByDate, ([ day, changes ]): TimelineGroup<RecentChange> => ({
-        key: day,
-        label: formatDateTime(day, "full", "none"),
+    const groupedByDate = groupByDate(rows, grouping);
+    return Array.from(groupedByDate, ([ key, changes ]): TimelineGroup<RecentChange> => ({
+        key,
+        label: formatTimelineGroupLabel(key, grouping),
         items: changes.map((change) => {
             const baseKey = `${change.noteId}:${change.date}`;
             const count = keyCounts.get(baseKey) ?? 0;
@@ -209,7 +238,7 @@ export function toTimelineGroups(groupedByDate: Map<string, RecentChangeRow[]>) 
                 : froca.getNoteFromCache(change.noteId)?.getBestNotePathString();
             return {
                 key: count ? `${baseKey}:${count}` : baseKey,
-                time: formatDateTime(change.date, "none", "short"),
+                time: formatTimelineTime(change.date, grouping),
                 timeTitle: change.date,
                 className: isDeleted ? "deleted-note" : undefined,
                 data: { change, notePath }
@@ -304,19 +333,19 @@ interface UndeleteResponse {
     restoredToFallbackParent: boolean;
 }
 
-export function groupByDate(rows: RecentChangeRow[]) {
+function groupByDate(rows: RecentChangeRow[], grouping: TimelineGrouping) {
     const groupedByDate = new Map<string, RecentChangeRow[]>();
 
     for (const row of rows) {
-        const dateDay = row.date.substr(0, 10);
+        const groupKey = getTimelineGroupKey(row.date, grouping);
 
-        let dateDayArray = groupedByDate.get(dateDay);
-        if (!dateDayArray) {
-            dateDayArray = [];
-            groupedByDate.set(dateDay, dateDayArray);
+        let groupRows = groupedByDate.get(groupKey);
+        if (!groupRows) {
+            groupRows = [];
+            groupedByDate.set(groupKey, groupRows);
         }
 
-        dateDayArray.push(row);
+        groupRows.push(row);
     }
 
     return groupedByDate;

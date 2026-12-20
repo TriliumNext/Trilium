@@ -8,6 +8,7 @@
     --timeline-bullet-vertical-pos: 0.75em;
     --timeline-connector-size: 4px;
     --timeline-time-width: 80px;
+    --timeline-date-time-width: 175px;
 
     --timeline-surface-color: var(--main-background-color);
     --timeline-time-color: var(--muted-text-color);
@@ -138,6 +139,10 @@
         flex: none;
         min-width: var(--timeline-time-width);
         color: var(--timeline-time-color);
+    }
+
+    &.timeline-with-date .timeline-time {
+        min-width: var(--timeline-date-time-width);
     }
 
     .timeline-body {

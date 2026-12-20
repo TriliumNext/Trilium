@@ -86,6 +86,8 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     codeNotesMimeTypes: string;
     contentManagerSortOrder: string;
     contentManagerViewMode: string;
+    /** The period of the groups of the Recent changes dialog. */
+    recentChangesGrouping: "day" | "month" | "year";
     headingStyle: string;
     highlightsList: string;
     customSearchEngineName: string;
