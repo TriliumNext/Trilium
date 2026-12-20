@@ -66,6 +66,18 @@ exec "$HERE/trilium" "$@"
 APPRUN_EOF
 chmod +x "$APPDIR/AppRun"
 
+# The nightly CI patches this version to `<version>-test-<date>` before building.
+VERSION=$(node -e "console.log(require('$DESKTOP_DIR/package.json').version)")
+HOMEPAGE="https://github.com/TriliumNext/Trilium"
+
+# AppImage managers such as AppManager read the X-AppImage-* keys to find and compare updates.
+# The URL leads them to the latest stable release, so nightlies, which share the fixed `nightly`
+# tag, carry no update URL.
+UPDATE_URL_LINE="X-AppImage-UpdateURL=$HOMEPAGE"
+if [[ "$VERSION" == *-test-* ]]; then
+    UPDATE_URL_LINE=""
+fi
+
 # Create the .desktop file
 cat > "$APPDIR/$EXECUTABLE_NAME.desktop" << DESKTOP_EOF
 [Desktop Entry]
@@ -78,6 +90,9 @@ Type=Application
 StartupNotify=true
 StartupWMClass=$EXECUTABLE_NAME
 Categories=Office;Utility;
+X-AppImage-Version=$VERSION
+X-AppImage-Homepage=$HOMEPAGE
+$UPDATE_URL_LINE
 DESKTOP_EOF
 
 # Copy the icon (AppImage expects it at the root of AppDir)
@@ -96,7 +111,6 @@ mkdir -p "$UPLOAD_DIR"
 if [ -n "${TRILIUM_ARTIFACT_NAME_HINT:-}" ]; then
     OUTPUT_NAME="${TRILIUM_ARTIFACT_NAME_HINT//\//-}.AppImage"
 else
-    VERSION=$(node -e "console.log(require('$DESKTOP_DIR/package.json').version)")
     OUTPUT_NAME="TriliumNotes-v${VERSION}-linux-${ARCH}.AppImage"
 fi
 
