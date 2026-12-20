@@ -104,7 +104,8 @@ const MARKER_LINE_START =
 export interface WikiLinkOptions {
     /**
      * Formats the href of the link from its target: a note ID or a note path without its leading
-     * `root/`, followed by the query of the link, if any. Defaults to `/${noteId}` and the query.
+     * `root/`, followed by the query of the link, if any. Without it, the href is `/` and the target
+     * as written, which an import resolves as a file path (`[[journal/monday]]`).
      */
     formatHref?: (target: string) => string;
 }
@@ -115,13 +116,13 @@ export interface WikiLinkOptions {
  *
  * @example
  * // Server-side (for import)
- * createWikiLinkExtension() // uses default /${noteId}
+ * createWikiLinkExtension() // uses /${target}
  *
  * // Client-side (for navigation)
  * createWikiLinkExtension({ formatHref: (id) => `#root/${id}` })
  */
 export function createWikiLinkExtension(options: WikiLinkOptions = {}): TokenizerAndRendererExtension {
-    const formatHref = options.formatHref ?? formatDefaultWikilinkHref;
+    const { formatHref } = options;
 
     return {
         name: "wikiLink",
@@ -144,16 +145,17 @@ export function createWikiLinkExtension(options: WikiLinkOptions = {}): Tokenize
         },
 
         renderer(token) {
-            const { notePath, query } = parseWikilinkTarget(token.href as string);
-            const href = formatHref(`${notePath}${query}`);
+            const target = token.href as string;
+            const href = formatHref ? formatNotePathHref(target, formatHref) : `/${target}`;
             return `<a class="reference-link" href="${escapeHtml(href)}">${escapeHtml(token.text as string)}</a>`;
         }
     };
 }
 
-function formatDefaultWikilinkHref(target: string) {
-    const { noteId, query } = parseWikilinkTarget(target);
-    return `/${noteId}${query}`;
+/** Passes the target of a wiki-link to `formatHref` without the leading `root/` of its note path. */
+function formatNotePathHref(target: string, formatHref: (target: string) => string) {
+    const { notePath, query } = parseWikilinkTarget(target);
+    return formatHref(`${notePath}${query}`);
 }
 
 /**

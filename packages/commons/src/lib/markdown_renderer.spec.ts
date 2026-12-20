@@ -734,9 +734,11 @@ describe("renderToHtml", () => {
                 .toBe('<p><a class="reference-link" href="#root/parent1/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
             expect(render("[[parent1/abc123]]", "", toTree))
                 .toBe('<p><a class="reference-link" href="#root/parent1/abc123">parent1/abc123</a></p>');
-            // The default href names the note alone.
+            // The default href keeps the target as written, which an import resolves as a file path.
             expect(render("[[root/parent1/abc123?block=x1]]"))
-                .toBe('<p><a class="reference-link" href="/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+                .toBe('<p><a class="reference-link" href="/root/parent1/abc123?block=x1">root/parent1/abc123?block=x1</a></p>');
+            expect(render("[[journal/monday]]"))
+                .toBe('<p><a class="reference-link" href="/journal/monday">journal/monday</a></p>');
         });
 
         it("renders a transclusion with the default src format", () => {
