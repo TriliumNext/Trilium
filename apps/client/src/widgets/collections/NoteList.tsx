@@ -76,6 +76,9 @@ const ViewComponents: Record<ViewTypeOptions, { normal: LazyLoadedComponent, pri
     },
     dashboard: {
         normal: lazy(() => import("./dashboard/index.js"))
+    },
+    tasks: {
+        normal: lazy(() => import("./tasks/index.js"))
     }
 };
 

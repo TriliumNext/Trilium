@@ -3,7 +3,7 @@ import type { HighlightedTokenInfo } from "@triliumnext/commons";
 import FNote from "../../entities/fnote";
 import type { PrintReport } from "../../print";
 
-export const allViewTypes = ["list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard"] as const;
+export const allViewTypes = ["list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard", "tasks"] as const;
 export type ViewTypeOptions = typeof allViewTypes[number];
 
 /** The icon of each view type, as the collection properties bar and the tab switcher show it. */
@@ -16,7 +16,8 @@ export const ICON_MAPPINGS: Record<ViewTypeOptions, string> = {
     geoMap: "bx bx-map-alt",
     board: "bx bx-columns",
     presentation: "bx bx-rectangle",
-    dashboard: "bx bxs-dashboard"
+    dashboard: "bx bxs-dashboard",
+    tasks: "bx bx-task"
 };
 
 export type ViewModeMedia = "screen" | "print";

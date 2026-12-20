@@ -1487,6 +1487,7 @@
     "board": "Board",
     "presentation": "Presentation",
     "dashboard": "Dashboard",
+    "tasks": "Tasks",
     "include_archived_notes": "Show archived notes",
     "hide_child_notes": "Hide child notes in tree",
     "open_all_in_tabs": "Open all",
