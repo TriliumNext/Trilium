@@ -1,10 +1,12 @@
 import "./index.css";
 
+import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { DONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
 import { useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import CollectionProperties from "../../note_bars/CollectionProperties";
@@ -21,7 +23,7 @@ import { useFilteredNoteIds } from "../legacy/utils";
 import TaskInputBar from "./TaskInputBar";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = [ "taskState" ];
+const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate" ];
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
@@ -50,7 +52,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
 
 function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: FNote; isReadOnly: boolean }) {
     const notePath = getNotePath(parentNote, task);
-    const [ taskState, setTaskState ] = useNoteLabel(task, "taskState");
+    const [ taskState ] = useNoteLabel(task, "taskState");
     const isDone = taskState === DONE_STATE_NAME;
 
     return (
@@ -66,7 +68,7 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
                     label={<span className="visually-hidden">{task.title}</span>}
                     currentValue={isDone}
                     disabled={isReadOnly}
-                    onChange={(checked) => setTaskState(checked ? DONE_STATE_NAME : null)}
+                    onChange={(checked) => setTaskCompleted(task, checked)}
                 />
                 <Icon className="note-icon" icon={task.getIcon()} />
                 <NoteLink className="note-book-title" notePath={notePath} />
@@ -94,4 +96,18 @@ function useNotes(noteIds: string[]) {
     }, [ noteIds ]);
 
     return notes;
+}
+
+/**
+ * Checks `task` off, writing `#taskState=done` and the local time as `#taskCompletedDate`, or
+ * reopens it by removing both labels.
+ */
+export async function setTaskCompleted(task: FNote, completed: boolean) {
+    if (completed) {
+        await attributes.setLabel(task.noteId, "taskState", DONE_STATE_NAME);
+        await attributes.setLabel(task.noteId, "taskCompletedDate", dayjs().format("YYYY-MM-DDTHH:mm"));
+    } else {
+        await attributes.removeOwnedLabelByName(task, "taskState");
+        await attributes.removeOwnedLabelByName(task, "taskCompletedDate");
+    }
 }

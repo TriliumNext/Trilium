@@ -300,6 +300,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "markdownSymbol", valueType: "text" },
     // The state of a task in a Tasks collection, named by a task state's `stateId`; absent while open.
     { type: "label", name: "taskState", valueType: "text" },
+    // When a task in a Tasks collection was completed, on the user's clock; absent while open.
+    { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },

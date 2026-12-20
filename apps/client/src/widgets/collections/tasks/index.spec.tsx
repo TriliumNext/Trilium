@@ -16,6 +16,7 @@ import TasksView from "./index";
 describe("TasksView", () => {
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.useRealTimers();
     });
 
     it("shows each direct child as a task, with its icon, title and menu", async () => {
@@ -54,7 +55,9 @@ describe("TasksView", () => {
         expect(container.querySelector(".task-item")).toBeNull();
     });
 
-    it("checks a task by writing #taskState=done and unchecks it by removing the label", async () => {
+    it("checks a task with its state and completion date, and unchecks it by removing both", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
         const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
         const collection = buildNote({
@@ -63,7 +66,7 @@ describe("TasksView", () => {
             "#viewType": "tasks",
             children: [
                 { id: "taskOpen", title: "Open task" },
-                { id: "taskDone", title: "Done task", "#taskState": "done", "#priority": "high" }
+                { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#priority": "high" }
             ]
         });
         const container = renderView(collection);
@@ -77,10 +80,17 @@ describe("TasksView", () => {
         expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("priority");
 
         await act(async () => boxes[0]?.click());
-        expect(setLabel).toHaveBeenCalledExactlyOnceWith("taskOpen", "taskState", "done");
+        expect(setLabel.mock.calls).toEqual([
+            [ "taskOpen", "taskState", "done" ],
+            [ "taskOpen", "taskCompletedDate", "2026-12-21T09:30" ]
+        ]);
 
         await act(async () => boxes[1]?.click());
-        expect(removeLabel).toHaveBeenCalledExactlyOnceWith(froca.getNoteFromCache("taskDone"), "taskState");
+        const doneTask = froca.getNoteFromCache("taskDone");
+        expect(removeLabel.mock.calls).toEqual([
+            [ doneTask, "taskState" ],
+            [ doneTask, "taskCompletedDate" ]
+        ]);
     });
 
     it("offers no input bar and no checking in a read-only collection", async () => {

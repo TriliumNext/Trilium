@@ -170,6 +170,7 @@ export const ATTR_HELP: AttrHelpMap = {
         stateId: t("attribute_detail.state_id"),
         markdownSymbol: t("attribute_detail.markdown_symbol"),
         taskState: t("attribute_detail.task_state"),
+        taskCompletedDate: t("attribute_detail.task_completed_date"),
         isCompleted: t("attribute_detail.is_completed"),
         isHidden: t("attribute_detail.is_hidden"),
         maxNestingDepth: t("attribute_detail.max_nesting_depth"),
