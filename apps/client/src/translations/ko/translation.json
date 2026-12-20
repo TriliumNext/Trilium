@@ -920,7 +920,7 @@
     "notification_channel": "이 JavaScript 노트를 중요한 알림을 Trilium 외부로 전달하는 알림 채널로 지정합니다. <i>채널</i> 카드(<i>알림</i> 옵션)에서 활성화해야 스크립트가 실행됩니다.",
     "secret": "이 백엔드 스크립트가 <code>api.secrets</code> 호출에 사용할 비밀 정보의 이름을 지정합니다. <i>스크립트 비밀 정보</i> 카드에서 값을 설정하세요. 이 카드는 <i>고급</i> 옵션에 있습니다.",
     "reminder": "지정된 날짜에 알려 줍니다. 비워 두면 노트의 <code>#startDate</code> 및 <code>#startTime</code> 값을 사용하며, 캘린더에서 상속 가능하게 설정하면 모든 항목에 적용됩니다. <code>off</code> 값은 노트가 상속받은 미리 알림을 끕니다. 다른 값을 지정하면 별도의 미리 알림이 설정됩니다. 예: <code>2026-12-16 09:00 | Call the dentist</code>.",
-    "reminder_snooze": "나중에 알림을 선택할 때 첫 번째로 제안할 지연 시간입니다. 예: <code>10m</code>. 지정하지 않으면 알림 옵션의 지연 시간을 사용합니다.",
+    "reminder_snooze": "미리 알림을 <i>사용자 지정</i> 시간만큼 미룰 때 처음 표시되는 대기 시간입니다(예: <code>10m</code>). 지정하지 않으면 10분입니다.",
     "reminder_ask_for_reschedule": "미리 알림을 닫을 때 새 날짜를 묻습니다. 반복되는 미리 알림에는 영향이 없으며, <code>false</code> 값은 노트가 상속받은 이 동작을 끕니다.",
     "notification_group": "미리 알림에서 노트 제목 앞에 그룹을 표시합니다. 예: <i>Birthday: John Smith</i>.",
     "always_light": "어두운 테마에서도 노트 내용은 밝은 색상으로 유지하고, 창의 나머지 부분은 어둡게 표시합니다. 캔버스, 스프레드시트 및 손글씨 노트에 적용됩니다.",
@@ -1221,7 +1221,9 @@
     "time_picker": {
       "hour": "시",
       "minute": "분",
-      "period": "오전 또는 오후"
+      "period": "오전 또는 오후",
+      "clear": "시간 지우기",
+      "not_set": "설정 안 함"
     }
   },
   "close_pane_button": {
@@ -3871,7 +3873,8 @@
   "modal": {
     "close": "닫기",
     "cancel": "취소",
-    "help_title": "이 화면에 대한 더 많은 정보를 표시하기"
+    "help_title": "이 화면에 대한 더 많은 정보를 표시하기",
+    "back": "뒤로"
   },
   "wizard": {
     "back": "뒤로",
@@ -5448,7 +5451,9 @@
     "today": "오늘",
     "tomorrow": "내일",
     "next-week": "다음 주",
-    "clear": "지우기"
+    "clear": "지우기",
+    "done": "완료",
+    "no_date_available": "선택할 수 있는 날짜가 없습니다."
   },
   "sort_selection": {
     "sort_blocks": "블록 정렬",
@@ -5808,10 +5813,6 @@
     "reminder_time_zone_unknown": "알 수 없는 시간대이므로 미리 알림이 표시되지 않습니다. 다른 시간대를 선택하세요.",
     "reminder_all_day_time": "종일 미리 알림",
     "reminder_all_day_time_description": "시각을 지정하지 않은 미리 알림을 표시할 시각입니다.",
-    "reminder_all_day_time_invalid": "시각을 입력하세요.",
-    "reminder_default_snooze": "기본 미루기 시간",
-    "reminder_default_snooze_description": "미리 알림에 지정된 시간이 없을 때 나중에 알림에서 제안할 지연 시간입니다. 예: 10m 또는 1h 30m.",
-    "reminder_default_snooze_invalid": "10m, 1h 30m, 1d처럼 지연 시간을 입력하세요.",
     "system_notifications_description": "Trilium이 시스템 트레이에 있을 때도 시스템 알림을 표시합니다. 보호된 노트의 알림에는 공개 텍스트만 표시됩니다.",
     "system_notifications": "시스템 알림",
     "system_notifications_unavailable_platform": "macOS에서는 시스템 알림을 사용할 수 없습니다.",
@@ -6252,11 +6253,7 @@
   },
   "reminders": {
     "snooze_title": "미리 알림 미루기",
-    "snooze_message": "얼마나 미룰까요? 예: 10m, 1h 30m 또는 1d.",
     "reschedule_title": "미리 알림 일정 변경",
-    "reschedule_entry_message": "이 캘린더 항목과 해당 날짜를 사용하는 미리 알림을 다음으로 이동:",
-    "reschedule_message": "이 미리 알림을 다음으로 이동:",
-    "start_invalid": "2030-01-31 또는 2030-01-31 09:00과 같이 날짜를 입력하세요.",
     "date_passed": "이미 지난 날짜입니다. 이후 날짜를 입력하세요.",
     "changed_elsewhere": "다른 기기에서 이 미리 알림이 변경되어 날짜를 바꾸지 않았습니다.",
     "read_only": "데이터베이스가 읽기 전용이므로 미리 알림에 응답할 수 없습니다.",
@@ -6286,7 +6283,10 @@
     "track_progress": "진행 상황 추적",
     "request_reschedule": "일정 재조정 요청",
     "priority": "우선순위",
-    "off": "끄기"
+    "off": "끄기",
+    "snooze_tomorrow": "내일",
+    "snooze_next_week": "다음 주",
+    "snooze": "미루기"
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6314,10 +6314,8 @@
     "add_another": "미리 알림 더 추가",
     "edit": "편집",
     "delete": "삭제",
-    "ok": "확인",
     "description": "미리 알림 설명(선택 사항)",
-    "notify": "알림 보내기",
-    "notify_at_end": "종료 시 알림",
+    "notify": "시작 시 알림",
     "more_options": "옵션 더 보기",
     "next": "다음: {{time}}",
     "expired": "만료됨",
@@ -6328,13 +6326,53 @@
     "invalid_hint": "이 미리 알림을 읽을 수 없습니다. 노트 속성에서 #reminder 라벨을 수정하거나 삭제하세요.",
     "notifications_off": "두 알림 모두 꺼져 있습니다.",
     "longhand_notice": "날짜와 시간을 변경하면 캘린더 일정도 새 날짜로 이동합니다.",
-    "no_end_hint": "먼저 종료 날짜 또는 종료 시간을 설정하세요.",
-    "invalid_date": "올바른 날짜를 입력하세요.",
-    "no_start_time_hint": "먼저 시작 시간을 설정하세요.",
-    "invalid_time": "올바른 시간을 입력하세요.",
-    "end_before_start": "종료가 시작보다 앞섭니다.",
+    "no_end_hint": "먼저 종료 시점을 설정하세요.",
     "too_long": "미리 알림이 너무 깁니다. 설명을 줄이세요.",
     "unsupported_rule": "미리 알림은 반복 설정에서 지정할 수 있는 규칙만 지원합니다.",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "만들기",
+    "save": "저장",
+    "notify_at_end": "종료 시 알림",
+    "renew_schedule": "이 미리 알림의 일정 다시 설정"
+  },
+  "date_input": {
+    "open_calendar": "달력 열기",
+    "choose_date": "날짜 선택",
+    "invalid": "날짜 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 함께 입력하세요. 예: {{example}}",
+    "four_digit_year": "연도를 네 자리로 입력하세요. 예: {{example}}",
+    "date_required": "날짜를 입력하세요.",
+    "before_min": "{{date}} 당일 또는 이후 날짜를 입력하세요.",
+    "after_max": "{{date}} 당일 또는 이전 날짜를 입력하세요.",
+    "format_description": "형식: {{format}}. 예: {{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "오전/오후"
+  },
+  "time_input": {
+    "open_picker": "시간 선택창 열기",
+    "choose_time": "시간 선택",
+    "invalid": "시간 형식이 올바르지 않습니다. 예: {{example}}",
+    "time_required": "시간을 입력하세요.",
+    "before_min": "{{time}} 또는 그 이후 시간을 입력하세요.",
+    "after_max": "{{time}} 또는 그 이전 시간을 입력하세요."
+  },
+  "duration_picker": {
+    "duration": "시간 간격",
+    "amount": "수량",
+    "unit": "단위",
+    "minutes_one": "minute",
+    "minutes_other": "분",
+    "hours_one": "hour",
+    "hours_other": "시간",
+    "days_one": "day",
+    "days_other": "일",
+    "months_one": "month",
+    "months_other": "개월",
+    "open_picker": "시간 간격 선택기 열기",
+    "choose_duration": "시간 간격 선택"
   }
 }

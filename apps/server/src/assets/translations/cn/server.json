@@ -313,7 +313,7 @@
     "force-save-revision": "强制保存修订版本",
     "add-note-above-to-selection": "将上方笔记添加到选择",
     "add-note-below-to-selection": "将下方笔记添加到选择",
-    "duplicate-subtree": "复制子树",
+    "duplicate-subtree": "创建子树副本",
     "open-new-tab": "打开新标签页",
     "close-active-tab": "关闭当前标签页",
     "reopen-last-tab": "重新打开最后关闭的标签页",
