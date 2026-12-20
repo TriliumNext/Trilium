@@ -4,7 +4,7 @@ type Handler = (...args: unknown[]) => unknown;
 
 interface FakeWindow {
     isDestroyed: () => boolean;
-    webContents: { send: ReturnType<typeof vi.fn> };
+    webContents: { send: ReturnType<typeof vi.fn>; focus: ReturnType<typeof vi.fn> };
 }
 
 const state = vi.hoisted(() => ({
@@ -50,7 +50,7 @@ async function loadAppLinks() {
 }
 
 function createWindow(): FakeWindow {
-    return { isDestroyed: () => false, webContents: { send: vi.fn() } };
+    return { isDestroyed: () => false, webContents: { send: vi.fn(), focus: vi.fn() } };
 }
 
 function emit(event: string, ...args: unknown[]) {
@@ -181,6 +181,10 @@ describe("app links", () => {
         ]);
         expect(state.showAndFocusWindow).toHaveBeenCalledTimes(1);
         expect(state.showAndFocusWindow).toHaveBeenCalledWith(mainWindow);
+        // The page gets keyboard focus before the links reach it, once for all of them.
+        expect(mainWindow.webContents.focus).toHaveBeenCalledTimes(1);
+        expect(mainWindow.webContents.focus.mock.invocationCallOrder[0])
+            .toBeLessThan(mainWindow.webContents.send.mock.invocationCallOrder[0]);
         expect(state.log.info).toHaveBeenCalledWith(`Opening app link: "${NOTE_LINK}"`);
 
         // A reload subscribes again and has nothing left to receive.
@@ -233,6 +237,8 @@ describe("app links", () => {
         emit("second-instance", {}, [ APP, "trilium://search/a\nb" ]);
         expect(sentTo(mainWindow)).toEqual([]);
         expect(state.log.info).toHaveBeenCalledWith(`Ignored an app link that is not valid: "trilium://search/a\\nb"`);
+        expect(state.showAndFocusWindow).not.toHaveBeenCalled();
+        expect(mainWindow.webContents.focus).not.toHaveBeenCalled();
     });
 
     it("sends the blocks or the heading a link points to", async () => {

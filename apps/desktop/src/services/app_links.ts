@@ -77,19 +77,29 @@ function deliverAppLinks() {
             return;
         }
 
+        const appLinks: AppLinkTarget[] = [];
         for (const link of pendingLinks.splice(0)) {
             // The link comes from outside the app, so it is quoted to keep it on one log line.
             const quotedLink = JSON.stringify(link);
             const appLink = parseAppLink(link);
-            if (!appLink) {
+            if (appLink) {
+                getLog().info(`Opening app link: ${quotedLink}`);
+                appLinks.push(appLink);
+            } else {
                 getLog().info(`Ignored an app link that is not valid: ${quotedLink}`);
-                continue;
             }
-
-            getLog().info(`Opening app link: ${quotedLink}`);
-            window.webContents.send("open-note-path", appLink.notePath, appLink.viewScope);
         }
+        if (appLinks.length === 0) {
+            return;
+        }
+
+        // Raising the window does not give the page keyboard focus, and without it the page does
+        // not show the focus of the place it lands on, such as a board card.
         windowService.showAndFocusWindow(window);
+        window.webContents.focus();
+        for (const { notePath, viewScope } of appLinks) {
+            window.webContents.send("open-note-path", notePath, viewScope);
+        }
     } catch (e) {
         getLog().error(`Failed to open an app link: ${coreUtils.safeExtractMessageAndStackFromError(e)}`);
     }
