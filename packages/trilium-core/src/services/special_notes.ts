@@ -11,8 +11,8 @@ import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } 
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
-    InboxTargetKind, InboxTargetResponse, SaveLlmChatResponse, SaveSearchNoteResponse,
-    SaveSqlConsoleResponse
+    InboxTargetKind, InboxTargetResponse, LINK_SEARCH_NOTE_ID, SaveLlmChatResponse,
+    SaveSearchNoteResponse, SaveSqlConsoleResponse
 } from "@triliumnext/commons";
 
 function getInboxNote(date: string) {
@@ -121,9 +121,6 @@ function createSearchNote(searchString: string, ancestorNoteId: string) {
 
     return note;
 }
-
-/** The search note that `trilium://search` links and `#?searchString=` addresses reuse. */
-const LINK_SEARCH_NOTE_ID = "_linkSearch";
 
 /** The attributes of the link search note that a link keeps; it resets every other. */
 const LINK_SEARCH_KEPT_ATTRIBUTES = new Set([ "searchString", "keepCurrentHoisting" ]);
@@ -477,7 +474,6 @@ export default {
     getInboxTarget,
     createSqlConsole,
     saveSqlConsole,
-    LINK_SEARCH_NOTE_ID,
     createSearchNote,
     openLinkSearchNote,
     saveSearchNote,

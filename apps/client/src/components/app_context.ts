@@ -530,6 +530,10 @@ type EventMappings = {
     beforeNoteSwitch: {
         noteContext: NoteContext;
     };
+    /** Makes the search string field of the search note `noteId` drop its unsaved text and focus. */
+    beforeSearchStringReplace: {
+        noteId: string;
+    };
     /** Makes every editor of the note `noteId` in this window save its pending changes now. */
     saveNoteChanges: {
         noteId: string;

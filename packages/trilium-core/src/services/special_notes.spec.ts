@@ -1,3 +1,4 @@
+import { LINK_SEARCH_NOTE_ID } from "@triliumnext/commons";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -114,7 +115,7 @@ describe("special_notes (core, real DB)", () => {
     describe("openLinkSearchNote", () => {
         it("reuses one search note, which each link resets to its own query", () => {
             const first = getContext().init(() => specialNotes.openLinkSearchNote("hello world", ""));
-            expect(first.noteId).toBe(specialNotes.LINK_SEARCH_NOTE_ID);
+            expect(first.noteId).toBe(LINK_SEARCH_NOTE_ID);
             expect(first.type).toBe("search");
             expect(first.getLabelValue("searchString")).toBe("hello world");
             expect(first.hasLabel("keepCurrentHoisting")).toBe(true);
@@ -143,7 +144,7 @@ describe("special_notes (core, real DB)", () => {
             // A deleted note is created again.
             getContext().init(() => third.deleteNote());
             const recreated = getContext().init(() => specialNotes.openLinkSearchNote("again", ""));
-            expect(recreated.noteId).toBe(specialNotes.LINK_SEARCH_NOTE_ID);
+            expect(recreated.noteId).toBe(LINK_SEARCH_NOTE_ID);
             expect(recreated.isDeleted).toBe(false);
             expect(recreated.getLabelValue("searchString")).toBe("again");
             expectUnderHidden(recreated, "_search");
@@ -159,7 +160,7 @@ describe("special_notes (core, real DB)", () => {
             expect(result.success).toBe(true);
             const savedNoteId = result.notePath?.split("/").at(-1);
             expect(savedNoteId).toBeTruthy();
-            expect(savedNoteId).not.toBe(specialNotes.LINK_SEARCH_NOTE_ID);
+            expect(savedNoteId).not.toBe(LINK_SEARCH_NOTE_ID);
             const saved = becca.getNoteOrThrow(savedNoteId ?? "");
             expect(saved.type).toBe("search");
             expect(saved.title).toBe(linkSearch.title);

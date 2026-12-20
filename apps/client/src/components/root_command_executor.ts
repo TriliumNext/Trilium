@@ -1,3 +1,5 @@
+import { LINK_SEARCH_NOTE_ID } from "@triliumnext/commons/src/lib/app_links.js";
+
 import { copyNoteLinkWithToast } from "../services/clipboard_ext.js";
 import dateNoteService from "../services/date_notes.js";
 import froca from "../services/froca.js";
@@ -54,6 +56,8 @@ export default class RootCommandExecutor extends Component {
      * that shows it, or in a new tab.
      */
     async openLinkSearchCommand({ searchString }: CommandListenerData<"openLinkSearch">) {
+        // Before the request, so an unsaved query of the tab cannot overwrite the new one.
+        await appContext.triggerEvent("beforeSearchStringReplace", { noteId: LINK_SEARCH_NOTE_ID });
         const searchNote = await dateNoteService.getLinkSearchNote(searchString);
         if (!searchNote) {
             return;

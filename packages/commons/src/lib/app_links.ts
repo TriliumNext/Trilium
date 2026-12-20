@@ -10,6 +10,9 @@ export const APP_LINK_SCHEME = "trilium";
  */
 export const DEV_APP_LINK_SCHEME = "trilium-dev";
 
+/** The search note that `trilium://search` links and `#?searchString=` addresses reuse. */
+export const LINK_SEARCH_NOTE_ID = "_linkSearch";
+
 /**
  * What an app link opens: a note (`trilium://notes/…`), a search (`trilium://search?q=…`) or a day
  * note of the journal (`trilium://calendar/days/…`).

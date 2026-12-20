@@ -90,8 +90,13 @@ describe("openLinkSearchCommand", () => {
             .toHaveBeenCalledExactlyOnceWith("_linkSearch", { activate: true });
 
         contexts.push({ ntxId: "other", noteId: "n1" } as NoteContext, { ntxId: "shown", noteId: "_linkSearch" } as NoteContext);
+        const triggerEvent = vi.spyOn(appContext, "triggerEvent").mockResolvedValue(undefined);
         await openLinkSearch("second");
         expect(getLinkSearchNote).toHaveBeenLastCalledWith("second");
+        // The tab drops what is still being typed before the query is replaced.
+        expect(triggerEvent).toHaveBeenCalledExactlyOnceWith("beforeSearchStringReplace", { noteId: "_linkSearch" });
+        expect(triggerEvent.mock.invocationCallOrder[0])
+            .toBeLessThan(getLinkSearchNote.mock.invocationCallOrder[1]);
         expect(tabManager.activateNoteContext).toHaveBeenCalledExactlyOnceWith("shown");
         expect(runSearchNote).toHaveBeenCalledExactlyOnceWith(appContext, "_linkSearch", "shown");
         expect(tabManager.openTabWithNoteWithHoisting).toHaveBeenCalledOnce();
