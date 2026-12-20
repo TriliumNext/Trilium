@@ -53,6 +53,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
 function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: FNote; isReadOnly: boolean }) {
     const notePath = getNotePath(parentNote, task);
     const [ taskState ] = useNoteLabel(task, "taskState");
+    const [ iconClass ] = useNoteLabel(task, "iconClass");
     const isDone = taskState === DONE_STATE_NAME;
 
     return (
@@ -70,7 +71,7 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
                     disabled={isReadOnly}
                     onChange={(checked) => setTaskCompleted(task, checked)}
                 />
-                <Icon className="note-icon" icon={task.getIcon()} />
+                {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" notePath={notePath} />
                 <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
                 <NoteMenuButton notePath={notePath} />

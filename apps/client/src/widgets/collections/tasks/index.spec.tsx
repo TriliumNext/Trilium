@@ -19,7 +19,7 @@ describe("TasksView", () => {
         vi.useRealTimers();
     });
 
-    it("shows each direct child as a task, with its icon, title and menu", async () => {
+    it("shows each direct child as a task, with its title, menu and only a non-default icon", async () => {
         const collection = buildNote({
             id: "tasksRoot",
             title: "Tasks",
@@ -40,7 +40,7 @@ describe("TasksView", () => {
         }));
         expect(items).toEqual([
             { title: "Buy milk", hasIcon: true, hasMenu: true },
-            { title: "Call the plumber", hasIcon: true, hasMenu: true }
+            { title: "Call the plumber", hasIcon: false, hasMenu: true }
         ]);
         expect(container.querySelector(".task-item .bx-cart")).not.toBeNull();
         expect(container.querySelector(".no-items")).toBeNull();
