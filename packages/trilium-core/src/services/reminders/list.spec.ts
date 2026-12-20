@@ -18,10 +18,10 @@ import { getNotificationService } from "../notifications/index.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
-import { dismissCard, toCardRef } from "./answers.js";
+import { dismissCard, snoozeCard, toCardRef } from "./answers.js";
 import { ReminderApiError } from "./api.js";
 import { isListEntryId, parseListTime, queryReminderList, readListQuery } from "./list.js";
-import { ReminderIndex, setReminderIndex } from "./reminder_index.js";
+import { type IndexTurn, ReminderIndex, setReminderIndex } from "./reminder_index.js";
 import { getSyncWait } from "./sync_wait.js";
 import { getReminderZone } from "./zone.js";
 
@@ -241,6 +241,10 @@ describe("queryReminderList", () => {
         expect(more.hasMore).toBe(false);
         expect((await list({ limit: 2, cursor: { time: last.time, id: last.id } })).hasMore)
             .toBe(false);
+        const earlier = await list({ limit: 2, direction: "backward",
+            cursor: { time: last.time, id: last.id } });
+        expect(earlier.entries.map(({ time }) => time)).toEqual([ utc("2027-03-16T09:00"),
+            utc("2027-03-17T09:00") ]);
 
         // A cursor is a place: the page after an entry that went away begins at its place.
         getContext().init(() => note.getOwnedLabels("reminder")
@@ -311,6 +315,47 @@ describe("queryReminderList", () => {
         expect(page.hasMore).toBe(true);
     });
 
+    it("gives an entry its snooze and its group", async () => {
+        const note = createNote("Snoozed", { labels: [ [ "reminder", "2027-03-16 09:00 | Call" ],
+            [ "notificationGroup", "Work" ] ] });
+        const [ card ] = raiseReminderCards(note, { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+        answer(() => snoozeCard(toCardRef(card.id, card.raisedAt), { duration: "1h" },
+            { source: "user", nowMs: at("2027-03-16T09:05") }));
+        const [ entry ] = (await list({}, "2027-03-16T09:10")).entries;
+        expect(entry).toMatchObject({ status: "upcoming", snoozedUntil: utc("2027-03-16T10:05"),
+            group: "Work" });
+    });
+
+    it("leaves out a note that the walk no longer reads, before it answers", async () => {
+        const hidden = createNote("Hidden", { reminder: "2027-03-16 09:00 | Hidden" });
+        createNote("Shown", { reminder: "2027-03-17 09:00 | Shown" });
+        expect((await list({}, "2027-03-01T10:00")).entries).toHaveLength(2);
+        vi.spyOn(hidden, "isHiddenCompletely").mockReturnValue(true);
+        const page = await list({});
+        expect(page.entries.map(({ reminder }) => reminder.description)).toEqual([ "Shown" ]);
+    });
+
+    it("reads a note again for a definition that its source lacks, and gives up after repairs",
+        async () => {
+            createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            expect((await list({}, "2027-03-01T10:00")).entries).toHaveLength(1);
+            const turns = index as unknown as { makeTurn(nowMs: number): IndexTurn };
+            const makeTurn = turns.makeTurn.bind(index);
+            let drops = 1;
+            vi.spyOn(turns, "makeTurn").mockImplementation((nowMs) => {
+                const turn = makeTurn(nowMs);
+                return { ...turn, readDefinitions: (noteId, walked, entries) => {
+                    const found = turn.readDefinitions(noteId, walked, entries);
+                    return drops-- > 0 ? new Map() : found;
+                } };
+            });
+            expect((await list({})).entries).toHaveLength(1);
+            expect(drops).toBe(-1);
+
+            drops = Infinity;
+            await expect(list({})).rejects.toThrow("The page of the list differs from its notes.");
+        });
+
     it("takes a far-future time as the next cursor", async () => {
         createNote("Far", { labels: [ [ "reminder", "9999-12-30 09:00 | Last" ],
             [ "reminder", "9999-12-31 09:00 | After" ] ] });
@@ -335,6 +380,7 @@ describe("readListQuery", () => {
         for (const body of [ "text", { statuses: [ "snoozed" ] }, { statuses: "upcoming" },
             { search: 5 }, { search: "x".repeat(1001) }, { ancestorNoteId: 5 },
             { ignoreHoistedNote: "yes" }, { direction: "up" }, { cursor: { time: "now", id: "x" } },
+            { cursor: "x" },
             { anchor: "2027-03-16T09:00:00.000Z" },
             { anchorId: "x", anchor: utc("2027-03-16T09:00") },
             { anchorId: "trilium:reminders:aaaaaaaaaaaaaaaaaaaa" }, { limit: 0 }, { limit: 501 },

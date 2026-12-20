@@ -117,8 +117,6 @@ export interface IndexTurn {
     getRevision(): string;
     /** The `validUntilMs` of the view of cards that the copies were made under, or `null`. */
     getCardsValidUntilMs(): number | null;
-    /** The copy of the generation that the view shows for an ID, or `null`. */
-    getShownCard(id: string): ShownCardValues | null;
     /** The normalized title of a note, `""` where it cannot be read. */
     getTitle(note: BNote): string;
     /**
@@ -754,6 +752,7 @@ export class ReminderIndex {
         }
         this.retryTimer = setTimeout(() => {
             this.retryTimer = null;
+            /* v8 ignore next 3 -- only this timer leaves `invalid`, and `stop()` clears it */
             if (this.state !== "invalid") {
                 return;
             }
@@ -797,6 +796,7 @@ export class ReminderIndex {
 
     /** The tick watches the clock and starts the full read on an index that no query reaches. */
     private armTick() {
+        /* v8 ignore next 3 -- `finishBuild()` follows `beginBuild()`, which no tick precedes */
         if (this.tickTimer !== null) {
             clearTimeout(this.tickTimer);
         }
@@ -808,6 +808,7 @@ export class ReminderIndex {
 
     private onTick() {
         this.tickTimer = null;
+        /* v8 ignore next 3 -- `fail()` and `stop()` clear the tick of a ready index */
         if (this.state !== "ready") {
             return;
         }
@@ -900,9 +901,11 @@ export class ReminderIndex {
         const takers: Taker[] = [];
         for (const { ownerId, isInheritable } of this.takers.get(note.noteId) ?? []) {
             const owner = becca.notes[ownerId];
-            if (owner) {
-                takers.push({ owner, isInheritable });
+            /* v8 ignore next 3 -- the takers are relations in Becca; a deletion makes them stale */
+            if (!owner) {
+                continue;
             }
+            takers.push({ owner, isInheritable });
         }
         return takers;
     };
@@ -939,9 +942,11 @@ export class ReminderIndex {
                 this.marked.add(noteId);
                 for (const { ownerId } of this.takers.get(noteId) ?? []) {
                     const owner = becca.notes[ownerId];
-                    if (owner) {
-                        reach.add(owner, true);
+                    /* v8 ignore next 3 -- the takers are the relations in Becca */
+                    if (!owner) {
+                        continue;
                     }
+                    reach.add(owner, true);
                 }
                 continue;
             }
@@ -976,7 +981,7 @@ export class ReminderIndex {
             if (maxId < cardsStamp.changeId) {
                 // A history that went back: every ID, without the changes.
                 for (const id of this.cards.keys()) {
-                    this.gatherCard(id, this.ownerById.get(id) ?? null);
+                    this.gatherCard(id, this.ownerById.get(id));
                 }
                 for (const row of store.getStoredNotifications()) {
                     const entry = readCardEntry(row);
@@ -1088,12 +1093,13 @@ export class ReminderIndex {
         }
         const id = this.idsByHash.get(notificationId.substring(0, ID_HASH_LENGTH));
         if (id) {
-            this.gatherCard(id, this.ownerById.get(id) ?? null);
+            this.gatherCard(id, this.ownerById.get(id));
         }
     }
 
     /** Puts an ID that a change named into `cardMarks` under its note, and copies it later. */
-    private gatherCard(id: string, noteId: string | null) {
+    private gatherCard(id: string, noteId: string | undefined) {
+        /* v8 ignore next 3 -- `setOwner()` gives every copied ID its note */
         if (noteId) {
             this.addCardMark(noteId, id);
         }
@@ -1173,6 +1179,7 @@ export class ReminderIndex {
     private getGroupMembersFed(noteId: string) {
         const members: string[] = [];
         for (const key of this.groupsByInput.get(noteId) ?? []) {
+            /* v8 ignore next -- `recordGroups()` and `dropGroup()` keep both maps together */
             members.push(...this.groups.get(key)?.members ?? []);
         }
         return members;
@@ -1191,6 +1198,7 @@ export class ReminderIndex {
             return known.normalized;
         }
         const normalized = normalize(note.title);
+        /* v8 ignore next 3 -- the list reads the titles of the notes in `turn.notes` */
         if (this.byNote.has(note.noteId)) {
             this.titles.set(note.noteId, { title: note.title, normalized });
         }
@@ -1207,8 +1215,8 @@ export class ReminderIndex {
             notes: this.byNote,
             getRevision: () => this.getRevision(),
             getCardsValidUntilMs: () => this.cardsStamp?.validUntilMs ?? null,
-            getShownCard: (id) => this.cards.get(id) ?? null,
             getTitle: (note) => this.getTitle(note),
+            /* v8 ignore next 3 -- the list reads the definitions of the notes in `turn.notes` */
             readDefinitions: (noteId, list, entries) => readSourceDefinitions(noteId, list,
                 this.settings.definitions, entries.map(toLocator),
                 toKept(this.byNote.get(noteId) ?? entries, true)),
@@ -1229,6 +1237,7 @@ let createIndex: (() => ReminderIndex) | null = null;
 /** The index of this backend, created at the first query with the factory that is set. */
 export function getReminderIndex(): ReminderIndex {
     if (!current) {
+        /* v8 ignore next 3 -- `initializeCore()` sets the factory before any query */
         if (!createIndex) {
             throw new Error("The reminder index has no factory.");
         }

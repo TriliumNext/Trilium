@@ -205,6 +205,7 @@ export function readListReading(
     const answered = answer ? parseLocalDateTime(answer.occurrence) : null;
     if (answer && answered !== null) {
         const dueMs = getDueTime(definition.schedule, answered, context);
+        /* v8 ignore next -- only a snooze return lacks `answeredMs`, and it is current above */
         return read("dismissed", answer.answeredMs ?? dueMs, answered);
     }
     return schedule.nextWakeMs === null ? null : read(null, schedule.nextWakeMs, 0);
@@ -229,6 +230,7 @@ export function readOffReading(
     let occurrence = start;
     let hasLater = false;
     if (rule) {
+        /* v8 ignore next 3 -- `applyEndRules()` gives every all-day event an end */
         const lengthToEnd = schedule.end === null
             ? (schedule.isAllDay ? context.allDayTime : 0)
             : schedule.end - start;

@@ -92,6 +92,18 @@ describe("readOffReading", () => {
             validUntil: "2027-03-17T10:00" } ]);
     });
 
+    it("ends an occurrence without an end at its start, and keeps the last after a series", () => {
+        const instant = createNote("2027-03-01 09:00 RRULE:FREQ=DAILY notifyBeforeStart=off | At");
+        expect(readOffAt(instant, "2027-03-16T09:30")).toEqual([ { status: "off",
+            time: "2027-03-17T09:00", occurrence: "2027-03-17T09:00",
+            validUntil: "2027-03-17T09:00" } ]);
+
+        const ended = createNote("2027-03-01 09:00 -> 10:00 RRULE:FREQ=DAILY;COUNT=2 "
+            + "notifyBeforeStart=off | Twice");
+        expect(readOffAt(ended, "2027-03-16T09:30")).toEqual([ { status: "off",
+            time: "2027-03-02T09:00", occurrence: "2027-03-02T09:00", validUntil: null } ]);
+    });
+
     it("gives no entry to a series without an occurrence", () => {
         const note = createNote("2027-03-01 09:00 | Unused");
         getContext().init(() => {

@@ -1037,6 +1037,7 @@ export class RowWindow {
         this.measured = carried.measured;
         this.countMeasured();
         this.keepKeys(old);
+        this.lastReport = null;
 
         this.shiftTarget = null;
         const row = anchor ? this.findRow(anchor) : undefined;
@@ -1613,8 +1614,9 @@ export class RowWindow {
     }
 
     /**
-     * Reports the items in view when they change. Nothing is reported while a scroll to an item
-     * waits, while the scroller has no height, or while no item is in view.
+     * Reports the items in view when they change, and once after each change of the data, where
+     * the same numbers can name other items. Nothing is reported while a scroll to an item waits,
+     * while the scroller has no height, or while no item is in view.
      */
     private reportRange() {
         const onRangeChange = this.options.onRangeChange;

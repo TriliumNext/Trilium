@@ -15,8 +15,11 @@ import { clearTables, deleteReminderNotes } from "../../test/notification_fixtur
 import { raiseReminderCards } from "../../test/reminder_cards.js";
 import cloningService from "../cloning.js";
 import { getContext } from "../context.js";
+import entityChangesService from "../entity_changes.js";
 import eventService from "../events.js";
 import { getNotificationService } from "../notifications/index.js";
+import type { NotificationProducer } from "../notifications/service.js";
+import { eraseNotifications } from "../notifications/store.js";
 import notes from "../notes.js";
 import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
@@ -27,16 +30,19 @@ import {
     readLocatedReminders,
     walkReminderNote
 } from "./definitions.js";
+import type { StoredAttributeRow, TouchedChange } from "./hooks.js";
 import { queryReminderList } from "./list.js";
 import { type IndexedReminder, ReminderIndex, setReminderIndex } from "./reminder_index.js";
+import { TICK_MAX_MS } from "./service.js";
 import { findShownCard, readListReading, readOffReading, toTarget } from "./status.js";
-import { getSyncWait } from "./sync_wait.js";
+import { getSyncWait, type SyncWait } from "./sync_wait.js";
 import { getReminderZone } from "./zone.js";
 
 const ZONE = "Europe/Bucharest";
 const TABLES = [ "notifications", "notification_marks", "notification_private_texts" ];
 const STATUSES: ReminderListStatus[] = [ "upcoming", "overdue", "dismissed", "off" ];
 const EARLIEST = "0001-01-01 00:00:00.000Z";
+const OTHER_PRODUCER: NotificationProducer = { kind: "built-in", name: "trilium:spec" };
 
 let index: ReminderIndex;
 let messages: WebSocketMessage[];
@@ -354,6 +360,321 @@ describe("ReminderIndex", () => {
                 .toEqual([ "upcoming 2027-03-16T10:00 Late" ]);
         });
 
+    it("follows sync and the protected session once it listens, and nothing before", async () => {
+        const note = createNote("Dentist", { reminder: "2027-03-16 09:00 | Visit" });
+        index.onSyncedChange("notes", { noteId: note.noteId });
+        index.onSyncedDeletion("notes", note.noteId);
+        index.onProtectedSession(true);
+        index.onBeccaReloaded();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toEqual([]);
+
+        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+        index.onSyncedChange("notes", {});
+        index.onSyncedChange("branches", { noteId: note.noteId });
+        index.onSyncedChange("options", { name: "locale" });
+        index.onSyncedDeletion("notes", "");
+        index.onSyncedDeletion("branches", "branch000001");
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(messages).toEqual([]);
+
+        for (const send of [
+            () => index.onSyncedChange("notes", { noteId: note.noteId }),
+            () => index.onSyncedChange("options", { name: "notificationDisabledCategories" }),
+            () => index.onSyncedChange("options", { name: "reminderAllDayTime" }),
+            () => index.onProtectedSession(true),
+            () => index.onProtectedSession(false),
+            () => index.onSyncedDeletion("notes", "goneNote0001")
+        ]) {
+            send();
+            await expectMessage();
+        }
+
+        index.onSyncedChange("notes", { noteId: "goneNote0002" });
+        const readNote = vi.spyOn(index as unknown as { readNote: (noteId: string) => boolean },
+            "readNote");
+        index.onSyncedDeletion("notes", note.noteId);
+        await expectMessage();
+        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+        expect(readNote.mock.calls.map(([ noteId ]) => noteId)).toContain(note.noteId);
+    });
+
+    it("follows a card raised and a card removed after the build, by the entity changes",
+        async () => {
+            const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            // The view of the build is valid for a day; the stamp after the card is not bounded.
+            const service = getNotificationService();
+            const readStamp = service.getViewStamp.bind(service);
+            const stamp = vi.spyOn(service, "getViewStamp").mockImplementation((options = {}) => ({
+                ...readStamp(options), validUntilMs: (options.nowMs ?? Date.now()) + 86_400_000
+            }));
+            expect(await entriesOf({}, "2027-03-16T08:00"))
+                .toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+            stamp.mockRestore();
+            await vi.advanceTimersByTimeAsync(5000);
+            messages.length = 0;
+            const [ card ] = raiseReminderCards(note,
+                { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            service.notifyChanged();
+            await expectMessage();
+            const raised = await list({ direction: "backward" }, "2027-03-16T09:01");
+            expect(raised.entries.map(({ status, card: shown }) => [ status, shown?.raisedAt ]))
+                .toEqual([ [ "overdue", card.raisedAt ] ]);
+
+            getContext().init(() => eraseNotifications([ card.notificationId ]));
+            const removed = await list({ direction: "backward" });
+            expect(removed.entries.map(({ status, card: shown }) => [ status, shown ]))
+                .toEqual([ [ "overdue", undefined ] ]);
+        });
+
+    it("reads every card again after the entity changes went back, as after a restore",
+        async () => {
+            const first = createNote("First", { reminder: "2027-03-16 09:00 | First" });
+            raiseReminderCards(first, { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            getContext().init(() => getNotificationService().create(
+                { id: "trilium:spec:other", title: "Other" }, OTHER_PRODUCER));
+            expect(await entriesOf({ direction: "backward" }, "2027-03-16T09:01")).toHaveLength(1);
+            const builtAt = entityChangesService.getMaxEntityChangeId();
+            const second = createNote("Second", { reminder: "2027-03-16 09:00 | Second" });
+            raiseReminderCards(second, { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            getContext().init(() => getSql().execute("DELETE FROM entity_changes WHERE id >= ?",
+                [ builtAt ]));
+            entityChangesService.recalculateMaxEntityChangeId();
+            expect(entityChangesService.getMaxEntityChangeId()).toBeLessThan(builtAt);
+
+            const page = await list({ direction: "backward" }, "2027-03-16T09:02");
+            expect(page.entries.map(({ reminder, card }) => [ reminder.description, !!card ])
+                .sort()).toEqual([ [ "First", true ], [ "Second", true ] ]);
+        });
+
+    it("reads a note again for a card of no entry, and passes over other notifications",
+        async () => {
+            const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            const [ card ] = raiseReminderCards(note,
+                { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-16T09:01")).toHaveLength(1);
+            getContext().init(() => note.removeLabel("reminder"));
+            expect(await entriesOf({ direction: "backward" })).toEqual([]);
+
+            const readNote = vi.spyOn(index as unknown as {
+                readNote: (noteId: string, isWhole: boolean) => boolean }, "readNote");
+            getContext().init(() => eraseNotifications([ card.notificationId ]));
+            expect(await entriesOf({ direction: "backward" })).toEqual([]);
+            expect(readNote).toHaveBeenCalledWith(note.noteId, true, expect.any(Number));
+
+            readNote.mockClear();
+            getContext().init(() => getNotificationService().create(
+                { id: "trilium:spec:other", title: "Other" }, OTHER_PRODUCER));
+            const other = Object.values(becca.notifications)
+                .find(({ id }) => id === "trilium:spec:other");
+            getContext().init(() => eraseNotifications([ other?.notificationId ?? "" ]));
+            expect(await entriesOf({ direction: "backward" })).toEqual([]);
+            expect(readNote).not.toHaveBeenCalled();
+        });
+
+    it("rejects a query queued behind a failure, and brings the rebuild forward at a mark",
+        async () => {
+            createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            expect(await entriesOf({})).toHaveLength(1);
+            const stamp = vi.spyOn(getNotificationService(), "getViewStamp")
+                .mockImplementation(() => {
+                    throw new Error("A fault of the view.");
+                });
+            const outcomes = await Promise.allSettled([ list({}), list({}) ]);
+            expect(outcomes.map(({ status }) => status)).toEqual([ "rejected", "rejected" ]);
+            expect(index.getState()).toBe("invalid");
+            // The build at 1 s fails too, so the next one would come at 3 s.
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(index.getState()).toBe("invalid");
+            stamp.mockRestore();
+            createNote("Call", { reminder: "2027-03-17 09:00 | Call" });
+            await vi.advanceTimersByTimeAsync(1500);
+            expect(index.getState()).toBe("ready");
+        });
+
+    it("reads every note in background tasks after the copies of the cards, at a clock set back",
+        async () => {
+            const created = [ 16, 17, 18 ].map((day) => {
+                const note = createNote(`Day ${day}`,
+                    { reminder: `2027-03-${day} 09:00 | Day ${day}` });
+                raiseReminderCards(note, { zone: ZONE, nowMs: at(`2027-03-${day}T09:00`) });
+                return note;
+            });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-18T10:00"))
+                .toHaveLength(3);
+            await vi.advanceTimersByTimeAsync(5000);
+            const readNote = vi.spyOn(index as unknown as {
+                readNote: (noteId: string) => boolean }, "readNote");
+            const copy = vi.spyOn(index as unknown as CopyingIndex, "copyCard");
+            let clock = 0;
+            vi.spyOn(performance, "now").mockImplementation(() => clock += 10);
+            vi.setSystemTime(at("2027-03-18T09:30"));
+            await vi.advanceTimersByTimeAsync(TICK_MAX_MS);
+            expect(copy).toHaveBeenCalledTimes(3);
+            expect(readNote.mock.calls.map(([ noteId ]) => noteId).sort())
+                .toEqual(created.map(({ noteId }) => noteId).sort());
+            expect(index.getState()).toBe("ready");
+        });
+
+    it("runs no background task queued before a stop, and fails at one that throws", async () => {
+        createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+        let release = () => {};
+        index.stop();
+        index = createIndex({ yieldTask: () => new Promise<void>((resolve) => {
+            release = resolve;
+        }) });
+        setReminderIndex(index);
+        expect(await entriesOf({})).toHaveLength(1);
+        const runBackground = vi.spyOn(index as unknown as { runBackgroundTask: () => void },
+            "runBackgroundTask");
+        vi.setSystemTime(at("2027-03-01T09:00"));
+        await vi.advanceTimersByTimeAsync(TICK_MAX_MS);
+        index.stop();
+        release();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(runBackground).not.toHaveBeenCalled();
+
+        index = createIndex();
+        setReminderIndex(index);
+        expect(await entriesOf({}, "2027-03-01T10:00")).toHaveLength(1);
+        vi.spyOn(getNotificationService(), "getViewStamp").mockImplementation(() => {
+            throw new Error("A fault of the view.");
+        });
+        vi.setSystemTime(at("2027-03-01T09:00"));
+        await vi.advanceTimersByTimeAsync(TICK_MAX_MS);
+        expect(index.getState()).toBe("invalid");
+    });
+
+    it("reads a protected title in a session, a date by its alias, and no off series without dates",
+        async () => {
+            const secret = createNote("Secret", { reminder: "2027-03-16 09:00 | Plan" });
+            createNote("Aliased", { labels: [ [ "reminder", "" ], [ "calendar:startDate", "due" ],
+                [ "due", "2027-03-17" ] ] });
+            createNote("Unused", { labels: [ [ "startDate", "2027-03-20" ],
+                [ "recurrence", "RRULE:FREQ=DAILY;COUNT=1" ],
+                [ "recurrenceException", "2027-03-20" ], [ "reminder", "" ],
+                [ "reminder:notifyBeforeStart", "off" ] ] });
+            secret.isProtected = true;
+            const isAvailable = vi.spyOn(secret, "isContentAvailable").mockReturnValue(true);
+            expect(await entriesOf({}))
+                .toEqual([ "upcoming 2027-03-16T09:00 Plan", "upcoming 2027-03-17T09:00 " ]);
+            expect(await entriesOf({ search: "secret" })).toHaveLength(1);
+            isAvailable.mockReturnValue(false);
+            expect(await entriesOf({ search: "secret" })).toEqual([]);
+        });
+
+    it("reads a note again for an attribute row that sync brings", async () => {
+        let takeRows: (changes: TouchedChange[]) => void = () => {};
+        index.stop();
+        index = createIndex({ getSyncWait: () => ({ subscribeRows: (listener) => {
+            takeRows = listener;
+            return () => {};
+        } }) as SyncWait });
+        setReminderIndex(index);
+        const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Visit" ]);
+        await vi.advanceTimersByTimeAsync(5000);
+        messages.length = 0;
+
+        // Sync wrote the label in Becca; only its row reaches the index.
+        const [ label ] = note.getOwnedLabels("reminder");
+        const before = label.getPojo() as StoredAttributeRow;
+        label.value = "2027-03-17 09:00 | Moved";
+        const after = label.getPojo() as StoredAttributeRow;
+        takeRows([ { entityName: "attributes", before, after } ]);
+        await expectMessage();
+        expect(await entriesOf({})).toEqual([ "upcoming 2027-03-17T09:00 Moved" ]);
+    });
+
+    it("reads a note whole once its entries have other IDs, as after an option in Becca alone",
+        async () => {
+            const note = createNote("Whole day", { reminder: "2027-03-16 | Whole day" });
+            const [ card ] = raiseReminderCards(note,
+                { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            expect(await entriesOf({ direction: "backward" }, "2027-03-16T09:01"))
+                .toEqual([ "overdue 2027-03-16T09:00 Whole day" ]);
+            const option = becca.getOption("reminderAllDayTime");
+            if (!option) {
+                throw new Error("The option of the all-day time is missing.");
+            }
+            option.value = "08:00";
+            getContext().init(() => eraseNotifications([ card.notificationId ]));
+            expect(await entriesOf({ direction: "backward" }))
+                .toEqual([ "overdue 2027-03-16T08:00 Whole day" ]);
+        });
+
+    it("drops a silent entry at the end of its validity", async () => {
+        createNote("Ahead", { reminder: "2027-03-16 09:00", writtenAt: "2027-03-16T09:02" });
+        expect((await list({}, "2027-03-16T07:30")).validUntil).toBe(utc("2027-03-16T09:00"));
+        const page = await list({}, "2027-03-16T09:05");
+        expect(page.entries).toEqual([]);
+        expect(page.validUntil).toBeUndefined();
+    });
+
+    it("forgets a saved search that sync deleted, and keeps its child of another parent",
+        async () => {
+            const search = createNote("Search", { type: "search" });
+            const child = createNote("Child", { parent: search.noteId,
+                reminder: "2027-03-16 09:00 | Child" });
+            getContext().init(() => cloningService.cloneNoteToParentNote(child.noteId,
+                folder.noteId));
+            expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Child" ]);
+            getContext().init(() => search.deleteNote());
+            index.onSyncedChange("notes", { noteId: search.noteId });
+            await expectMessage();
+            expect(await entriesOf({})).toEqual([ "upcoming 2027-03-16T09:00 Child" ]);
+        });
+
+    it("pages more entity changes than a page holds, across tasks, and stops at its target",
+        async () => {
+            const note = createNote("Visit", { reminder: "2027-03-16 09:00 | Visit" });
+            let isWriting = false;
+            index.stop();
+            index = createIndex({ yieldTask: async () => {
+                if (isWriting) {
+                    isWriting = false;
+                    createNote("Later");
+                }
+            } });
+            setReminderIndex(index);
+            expect(await entriesOf({}, "2027-03-16T08:00")).toHaveLength(1);
+            const filler = createNote("Filler");
+            getContext().init(() => getSql().transactional(() => {
+                for (let count = 0; count <= 1000; count++) {
+                    filler.addLabel(`filler${count}`, "");
+                }
+            }));
+            raiseReminderCards(note, { zone: ZONE, nowMs: at("2027-03-16T09:00") });
+            let clock = 0;
+            vi.spyOn(performance, "now").mockImplementation(() => clock += 10);
+            isWriting = true;
+            const page = await list({ direction: "backward" }, "2027-03-16T09:01");
+            expect(page.entries.map(({ status, card }) => [ status, !!card ]))
+                .toEqual([ [ "overdue", true ] ]);
+            expect(isWriting).toBe(false);
+        });
+
+    it("drops a cyclic group that a change breaks, and keeps one that reads the same note",
+        async () => {
+            const shared = createNote("Shared");
+            const first = createRing(3);
+            const second = createRing(3);
+            getContext().init(() => {
+                first[0].addLabel("reminder", "2027-03-16 09:00 | First");
+                second[0].addLabel("reminder", "2027-03-17 09:00 | Second");
+                first[1].addRelation("inherit", shared.noteId);
+                second[1].addRelation("inherit", shared.noteId);
+            });
+            const both = [ "upcoming 2027-03-16T09:00 First", "upcoming 2027-03-17T09:00 Second" ];
+            expect(await entriesOf({})).toEqual(both);
+            getContext().init(() => first[2].getOwnedRelations("inherit")
+                .find(({ value }) => value === first[0].noteId)?.markAsDeleted());
+            await expectMessage();
+            expect(await entriesOf({})).toEqual(both);
+            getContext().init(() => shared.addLabel("reminder:description", "Shared", true));
+            await expectMessage();
+        });
+
     it("answers queries in turns, and reads a note changed between two tasks", async () => {
         for (let count = 0; count < 5; count++) {
             createNote(`Many ${count}`, { reminder: `2027-03-1${count} 09:00 | Many ${count}` });
@@ -636,10 +957,12 @@ interface CopyingIndex {
     copyCard(...args: unknown[]): void;
 }
 
-function createIndex(overrides: { yieldTask?: () => Promise<void> } = {}) {
+function createIndex(
+    overrides: { yieldTask?: () => Promise<void>; getSyncWait?: () => SyncWait } = {}
+) {
     return new ReminderIndex({
         notifications: getNotificationService(),
-        getSyncWait,
+        getSyncWait: overrides.getSyncWait ?? getSyncWait,
         sendToClients: (message) => messages.push(message),
         runTask: async (task) => getContext().init(task),
         yieldTask: overrides.yieldTask ?? (async () => {})

@@ -115,15 +115,13 @@ function requestPage(
         let isSettled = false;
         let pending = 0;
         let sent = 0;
-        let timer: ReturnType<typeof setTimeout> | null = null;
+        let timer: ReturnType<typeof setTimeout> | undefined;
         const settle = (outcome: () => void) => {
             if (isSettled) {
                 return;
             }
             isSettled = true;
-            if (timer !== null) {
-                clearTimeout(timer);
-            }
+            clearTimeout(timer);
             signal?.removeEventListener("abort", onAbort);
             outcome();
         };
@@ -145,9 +143,7 @@ function requestPage(
                             : new Error(String(error))));
                     }
                 });
-            if (timer !== null) {
-                clearTimeout(timer);
-            }
+            clearTimeout(timer);
             timer = setTimeout(() => {
                 if (sent < LIST_REQUESTS) {
                     send();

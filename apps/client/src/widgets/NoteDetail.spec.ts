@@ -281,6 +281,7 @@ describe("NoteDetailWrapper", () => {
         useTriliumEvent("entitiesReloaded", () => received.push("entitiesReloaded"));
         useTriliumEvent("noteSwitched", () => received.push("noteSwitched"));
         useTriliumEvent("sqlQueryResults", () => received.push("sqlQueryResults"));
+        useTriliumEvent("reminderListChanged", () => received.push("reminderListChanged"));
         return h("div", {}, h("p", { className: "type-widget-content" }));
     }
 
@@ -305,6 +306,8 @@ describe("NoteDetailWrapper", () => {
         await hostComponent.handleEventInChildren("noteSwitched", {} as EventData<"noteSwitched">);
         await hostComponent.handleEventInChildren("sqlQueryResults",
             {} as EventData<"sqlQueryResults">);
+        await hostComponent.handleEventInChildren("reminderListChanged",
+            {} as EventData<"reminderListChanged">);
     }
 
     afterEach(() => {
@@ -317,21 +320,21 @@ describe("NoteDetailWrapper", () => {
     });
 
     it("sends requests only to the displayed type widget, and syncs a hidden one", async () => {
+        const synced = [ "entitiesReloaded", "noteSwitched", "sqlQueryResults",
+            "reminderListChanged" ];
         renderWrapper(false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true, false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true);
         await dispatchAll();
-        expect(received).toEqual(
-            [ "findInText", "executeWithCodeEditor", "entitiesReloaded", "noteSwitched",
-                "sqlQueryResults" ]);
+        expect(received).toEqual([ "findInText", "executeWithCodeEditor", ...synced ]);
     });
 
     it("gives the type widget a parent that saves and commands as the host", () => {

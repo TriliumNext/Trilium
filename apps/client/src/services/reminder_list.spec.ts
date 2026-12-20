@@ -3,9 +3,19 @@ import type {
 } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const context = vi.hoisted(() => ({ hoistedNoteId: "root" }));
+const context = vi.hoisted(() => ({
+    hoistedNoteId: "root", hasTabManager: true, hasActiveContext: true
+}));
 vi.mock("../components/app_context.js", () => ({
-    default: { tabManager: { getActiveContext: () => ({ hoistedNoteId: context.hoistedNoteId }) } }
+    default: {
+        get tabManager() {
+            return context.hasTabManager ? {
+                getActiveContext: () => (context.hasActiveContext
+                    ? { hoistedNoteId: context.hoistedNoteId }
+                    : null)
+            } : undefined;
+        }
+    }
 }));
 
 import type FNote from "../entities/fnote.js";
@@ -29,7 +39,7 @@ let knownNotes: Set<string>;
 
 beforeEach(() => {
     vi.useFakeTimers();
-    context.hoistedNoteId = "root";
+    Object.assign(context, { hoistedNoteId: "root", hasTabManager: true, hasActiveContext: true });
     requests = [];
     knownNotes = new Set([ "n1", "n2" ]);
     vi.spyOn(server, "postWithTimeout").mockImplementation((_url, _timeout, body) =>
@@ -66,7 +76,27 @@ describe("loadReminderList", () => {
 
         expect((await loadWith({ ignoreHoistedNote: true })).body.ancestorNoteId).toBe("root");
         expect((await loadWith({ ancestorNoteId: "given" })).body.ancestorNoteId).toBe("given");
+        // Before the tabs start, the whole tree.
+        context.hasActiveContext = false;
+        expect((await loadWith({})).body.ancestorNoteId).toBe("root");
+        context.hasTabManager = false;
+        expect((await loadWith({})).body.ancestorNoteId).toBe("root");
     });
+
+    it("reads a page without a validity, and an entry without a snooze or another end",
+        async () => {
+            const load = loadReminderList({});
+            await flush();
+            const bare = entry("n1");
+            delete bare.snoozedUntil;
+            delete bare.otherEdge;
+            const answer = page([ bare ]);
+            delete answer.validUntil;
+            requests[0].resolve(answer);
+            const info = await load;
+            expect(info.validUntilMs).toBeNull();
+            expect(info.entries[0]).toMatchObject({ snoozedUntilMs: null, otherEdge: null });
+        });
 
     it("rejects with the code of a refusal", async () => {
         const load = loadReminderList({});
@@ -132,6 +162,12 @@ describe("loadReminderList", () => {
         await expect(load).rejects.toThrow("rejected by browser");
         await vi.advanceTimersByTimeAsync(LIST_WAIT_MS);
         expect(requests).toHaveLength(1);
+
+        const failure = new Error("offline");
+        const failed = loadReminderList({});
+        await flush();
+        requests[1].reject(failure);
+        await expect(failed).rejects.toBe(failure);
     });
 
     it("stops at an abort: no further request, and no later outcome", async () => {

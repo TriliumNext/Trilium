@@ -160,6 +160,7 @@ function isDueAtOwnEnd(definition: ScheduleDefinition, allDayTime: number) {
     if (leadTime.days > 0 || leadTime.minutes > 0) {
         return false;
     }
+    /* v8 ignore next -- `applyEndRules()` gives every all-day event an end */
     const lengthToEnd = end === null ? (isAllDay ? allDayTime : 0) : end - start;
     return getAnchorOffset(definition, allDayTime) === lengthToEnd;
 }

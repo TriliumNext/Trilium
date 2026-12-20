@@ -31,6 +31,7 @@ import {
     readNoteReminders,
     readSourceDefinitions,
     type ReminderDefinition,
+    type ReminderLocator,
     walkReminderNote
 } from "./definitions.js";
 import {
@@ -714,6 +715,51 @@ describe("the sources of the reminders", () => {
             expect(lastOf("n1", keep(false, definition.notificationId, null, true)))
                 .not.toBe(12345);
         });
+
+    it("take a kept last occurrence of the longhand by source alone", () => {
+        makeNote("n1");
+        makeLabel("n1", "startDate", "2027-03-16", T0);
+        makeLabel("n1", "startTime", "09:00", T0);
+        makeLabel("n1", "recurrence", "RRULE:FREQ=DAILY;COUNT=500", T0);
+        makeLabel("n1", "reminder", "", T0);
+        const keep = (isLonghand: boolean) => ({ isSameSource: true,
+            entries: [ { id: "other", sourceId: null, isLonghand, lastOccurrence: 12345 } ] });
+        expect(lastOf("n1", keep(true))).toBe(12345);
+        expect(lastOf("n1", keep(false))).not.toBe(12345);
+    });
+
+    it("read nothing from a source that no longer gives the located reminder", () => {
+        makeNote("n1");
+        makeLabel("n1", "startDate", "2026-12-14", T0);
+        makeLabel("n1", "reminder", "", T0);
+        const lead = makeLabel("n1", "reminder:notifyBeforeStart", "off", T0);
+        const short = makeLabel("n1", "reminder", "2026-12-16 notifyBeforeStart=off | Off", T0);
+        const [ longhandOff, shortOff ] = located("n1").off.map(({ id, sourceId }) =>
+            ({ id, sourceId, isLonghand: sourceId === null, isOff: true }));
+        expect([ longhandOff.isLonghand, shortOff.sourceId ]).toEqual([ true, short.attributeId ]);
+        lead.value = "1h";
+        short.value = "2026-12-16 | Off";
+        const read = (noteId: string, locator: ReminderLocator) =>
+            readSourceDefinitions(noteId, walked(noteId), SETTINGS, [ locator ]).size;
+        expect(read("n1", longhandOff)).toBe(0);
+        expect(read("n1", shortOff)).toBe(0);
+
+        makeNote("n2");
+        const gone = makeLabel("n2", "reminder", "2026-12-15 09:00 | Gone", T0);
+        const [ { definition } ] = located("n2").reminders;
+        const shorthand = { id: definition.notificationId, sourceId: gone.attributeId,
+            isLonghand: false, isOff: false };
+        expect(read("n2", { ...shorthand, sourceId: "goneLabel001" })).toBe(0);
+        expect(read("n2", { ...shorthand, sourceId: null, isLonghand: true })).toBe(0);
+
+        makeNote("n3");
+        makeLabel("n3", "startDate", "2026-12-14", T0);
+        makeLabel("n3", "reminder", "", T0);
+        const [ archived ] = located("n3").reminders;
+        makeLabel("n3", "archived", "", T0);
+        expect(read("n3", { id: archived.definition.notificationId, sourceId: null,
+            isLonghand: true, isOff: false })).toBe(0);
+    });
 
     it("refuse a value that the longhand kept for the shorthand that takes its key (A.17)", () => {
         makeNote("n1");

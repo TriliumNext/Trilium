@@ -307,7 +307,7 @@ export function NoteDetailWrapper({ Element, type, isVisible, isFullHeight, prop
  */
 const EVENTS_FOR_HIDDEN_TYPE_WIDGETS = new Set<EventNames>([
     "entitiesReloaded", "frocaReloaded", "refreshEmbeddedNote", "searchRefreshed", "apiLogMessages",
-    "sqlQueryResults",
+    "sqlQueryResults", "reminderListChanged",
     "themeChanged", "protectedSessionStarted", "readOnlyTemporarilyDisabled", "contextDataChanged",
     "setNoteContext", "activeContextChanged", "activeNoteChanged", "hoistedNoteChanged",
     "noteSwitched", "noteSwitchedAndActivated", "beforeNoteSwitch", "noteTypeMimeChanged",

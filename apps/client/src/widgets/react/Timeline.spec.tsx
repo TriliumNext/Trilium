@@ -770,6 +770,22 @@ describe("Timeline", () => {
             }
         });
 
+        it("reports again after a change of the items that keeps the numbers in view", () => {
+            const onRangeChange = vi.fn();
+            const groups = makeGroups([ 200 ]);
+            const scene = mount({ groups, onRangeChange });
+            scene.scrollUser(4010);
+            const reported = onRangeChange.mock.calls.length;
+            const range = onRangeChange.mock.calls.at(-1)?.[0] as TimelineRange;
+            expect(range.firstItem).toBe(100);
+            // Item 100, which shows in part, is another item; item 101 keeps the position.
+            scene.update(groups.map((day) => ({ ...day, items: day.items.map(
+                (entry, at) => (at <= 100 ? item(`new-${entry.key}`) : entry)) })));
+            expect(scene.scroller.scrollTop).toBe(4010);
+            expect(onRangeChange).toHaveBeenCalledTimes(reported + 1);
+            expect(onRangeChange.mock.calls.at(-1)?.[0]).toEqual(range);
+        });
+
         it("reports nothing while the timeline is out of view, and reports on re-entry", () => {
             const onRangeChange = vi.fn();
             const scene = mount({ groups: makeGroups([ 30 ]), onRangeChange, above: 900,

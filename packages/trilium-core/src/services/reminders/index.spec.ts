@@ -7,6 +7,7 @@ import { getContext } from "../context.js";
 import events from "../events.js";
 import { getNotificationService } from "../notifications/index.js";
 import optionService from "../options.js";
+import ws from "../ws.js";
 import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     getReminderService,
@@ -17,8 +18,12 @@ import {
     setReminderService,
     startReminders
 } from "./index.js";
-import { type ReminderIndex, setReminderIndex } from "./reminder_index.js";
+import { queryReminderList } from "./list.js";
+import {
+    getReminderIndex, MESSAGE_MAX_WAIT_MS, type ReminderIndex, setReminderIndex
+} from "./reminder_index.js";
 import type ReminderService from "./service.js";
+import { TICK_MAX_MS } from "./service.js";
 
 const SNOOZED = "k3Jd82LmQp0x 2026-12-14T09:00 snoozed 2026-12-13T07:00:00.000Z "
     + "2026-12-13T09:20:00Z 2026-12-13T07:20:04.512Z";
@@ -194,6 +199,30 @@ describe("the service of the database", () => {
                 expect(index.onProtectedSession.mock.calls).toEqual([ [ true ], [ false ] ]);
                 expect(index.onBeccaReloaded).toHaveBeenCalledTimes(1);
             } finally {
+                setReminderIndex(null);
+            }
+        });
+
+    it("builds the index of the list by its factory, which tells the clients of a change",
+        async () => {
+            initReminders();
+            setReminderIndex(null);
+            const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const index = getReminderIndex();
+            vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+            try {
+                const query = getContext().init(async () => await queryReminderList({}));
+                await vi.advanceTimersByTimeAsync(100);
+                await query;
+                // A tick that finds the clock set back sends the message, and reads in the
+                // background after the default yield.
+                vi.setSystemTime(Date.now() - 60 * 60 * 1000);
+                await vi.advanceTimersByTimeAsync(TICK_MAX_MS + MESSAGE_MAX_WAIT_MS);
+                expect(send).toHaveBeenCalledWith({ type: "reminder-list-changed" });
+                expect(index.getState()).toBe("ready");
+            } finally {
+                vi.useRealTimers();
+                index.stop();
                 setReminderIndex(null);
             }
         });

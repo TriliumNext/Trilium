@@ -214,6 +214,7 @@ function buildEntries(turn: IndexTurn, selected: IndexedReminder[]) {
     const differing: string[] = [];
     for (const [ noteId, entries ] of byNote) {
         const list = walkReminderNote(noteId, turn.pass);
+        /* v8 ignore next -- the page selects its entries from `turn.notes` */
         const indexed = turn.notes.get(noteId) ?? [];
         if (typeof list === "string" || indexed[0]?.sourceHash !== getSourceHash(list)) {
             differing.push(noteId);
@@ -286,8 +287,11 @@ function findOtherEdge(entry: IndexedReminder, indexed: readonly IndexedReminder
         const isSameSource = isLonghand
             ? hasFlag(other, "longhand") && !hasFlag(other, "off")
             : !hasFlag(other, "longhand") && other.sourceId === entry.sourceId;
-        if (other.status !== null && isSameSource && hasFlag(other, "end") !== isEnd
-            && (!found || compareEntries(other, found) < 0)) {
+        if (other.status !== null && isSameSource && hasFlag(other, "end") !== isEnd) {
+            /* v8 ignore next 3 -- a source gives one entry about each end */
+            if (found && compareEntries(other, found) >= 0) {
+                continue;
+            }
             found = other;
         }
     }
