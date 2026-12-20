@@ -275,6 +275,29 @@ describe("NoteContext on a phone", () => {
         expect(noteContext.notePath).toBe("root/workspace");
         expect(screenSwitches()).toEqual([]);
     });
+
+    it("shows the open note again when it is opened from the tree", async () => {
+        buildNote({ id: "root", title: "root", children: [ { id: "today", title: "Today" } ] });
+        vi.spyOn(utils, "isMobile").mockReturnValue(true);
+        const noteContext = new NoteContext();
+        const triggerCommand = vi.spyOn(noteContext, "triggerCommand");
+        const screenSwitches = () => triggerCommand.mock.calls
+            .filter(([ name ]) => name === "setActiveScreen");
+        const opts = { skipRecentNotes: true, triggerSwitchEvent: false };
+
+        await noteContext.setNote("root/today", opts);
+        triggerCommand.mockClear();
+
+        // Going back to the tree leaves the note open in the tab; the daily note launcher then
+        // opens it again by its ID (#13230).
+        await noteContext.setNote("today", opts);
+        expect(noteContext.notePath).toBe("root/today");
+        expect(screenSwitches()).toEqual([ [ "setActiveScreen", { screen: "detail" } ] ]);
+
+        triggerCommand.mockClear();
+        await noteContext.setNote("today", { ...opts, keepScreen: true });
+        expect(screenSwitches()).toEqual([]);
+    });
 });
 
 /** Installs a plugin whose diagram note type can be read-only and whose viewer note type cannot. */
