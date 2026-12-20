@@ -4117,6 +4117,9 @@
     "remove-widget": "Remove from dashboard...",
     "empty-hint": "Any child note becomes a widget. Drag a note here from tree or create a new one."
   },
+  "tasks_view": {
+    "no-tasks": "This collection has no tasks."
+  },
   "presentation_view": {
     "edit-slide": "Edit this slide",
     "finish-editing": "Finish editing",

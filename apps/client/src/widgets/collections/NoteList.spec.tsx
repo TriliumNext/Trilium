@@ -284,6 +284,10 @@ describe("useNoteIds nesting depth", () => {
         }
     });
 
+    it("gives the tasks view only the direct children", async () => {
+        expect(await renderNoteIds("tasks", { "#includeArchived": "" })).toEqual([ "nested-0" ]);
+    });
+
     it("follows a #maxNestingDepth changed while the collection is shown", async () => {
         const note = buildNote({
             title: "Map",

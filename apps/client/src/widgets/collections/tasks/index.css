@@ -1,0 +1,11 @@
+.tasks-view {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    .tasks-view-content {
+        flex: 1;
+        overflow-y: auto;
+        padding: var(--content-margin-inline);
+    }
+}
