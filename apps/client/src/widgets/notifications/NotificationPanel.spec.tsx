@@ -150,8 +150,8 @@ describe("NotificationPanel", () => {
         const button = card?.querySelector<HTMLButtonElement>(".notification-card-actions button");
         expect(button?.textContent?.trim()).toBe("Resolve");
         await act(async () => button?.click());
-        expect(fakePort.invoke)
-            .toHaveBeenCalledExactlyOnceWith(oldest, { index: 0, id: "resolve" });
+        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(oldest,
+            { index: 0, id: "resolve" }, { actionButton: button });
     });
 
     it("pins the transient notifications above the cards, whose list fades its edges", async () => {

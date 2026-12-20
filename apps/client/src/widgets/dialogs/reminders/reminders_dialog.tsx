@@ -3,6 +3,7 @@ import "./reminders_dialog.css";
 import type {
     ReminderEdge, ReminderNoteAnswer
 } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { getWallClockNow } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
@@ -14,14 +15,13 @@ import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useTriliumOption } from "../../react/hooks/options";
-import Modal from "../../react/Modal";
+import Modal, { type ModalProps } from "../../react/Modal";
 import SlidePages from "../../react/SlidePages";
 import ReminderForm from "./reminder_form";
 import {
     createNewDraft,
     deleteReminder,
     getDraftFault,
-    getWallClockNow,
     isSameDraft,
     readReminderItems,
     type ReminderFormDraft,
@@ -33,6 +33,18 @@ import ReminderList from "./reminder_list";
 
 /** The ID of the User Guide page _Reminders_. */
 const REMINDERS_HELP_PAGE = "xhLVfLVOrFRw";
+
+/** The props of the modal that the reminders dialog and the reschedule dialog share. */
+export const REMINDER_MODAL_PROPS = {
+    className: "reminders-dialog",
+    size: "md",
+    helpPageId: REMINDERS_HELP_PAGE,
+    scrollable: true,
+    hasMobileHeader: true,
+    stackable: true,
+    // Above the quick edit popup (999) and below the panels of dropdowns (1200).
+    zIndex: 1100
+} satisfies Partial<ModalProps>;
 
 /** The views of the dialog, in the order that they slide in. */
 const VIEWS = [ "list", "form" ] as const;
@@ -126,16 +138,9 @@ export default function RemindersDialog() {
     const editedItem = form?.item ?? null;
     return (
         <Modal
-            className="reminders-dialog"
-            size="md"
+            {...REMINDER_MODAL_PROPS}
             title={<DialogTitle form={form} onBack={backToList} />}
-            helpPageId={REMINDERS_HELP_PAGE}
-            scrollable
-            hasMobileHeader
             onBack={form?.isFromList ? backToList : undefined}
-            // Above the quick edit popup (999) and below the panels of dropdowns (1200).
-            stackable
-            zIndex={1100}
             show={shown}
             onHidden={() => setShown(false)}
             footerAlignment={editedItem ? "between" : "right"}

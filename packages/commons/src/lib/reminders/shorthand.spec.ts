@@ -3,8 +3,10 @@ import { describe, expect, it } from "vitest";
 import type { ReminderNotice } from "./durations.js";
 import type { EventDates } from "./event_dates.js";
 import {
+    formatReminderEnd,
     formatReminderShorthand,
     getReminderMode,
+    parseReminderDates,
     parseReminderPriority,
     parseReminderShorthand,
     parseReminderStart,
@@ -229,6 +231,15 @@ describe("replaceShorthandDates", () => {
         expect(rewrite("2026-12-16T09:00 → 2026-12-18 17:00", dates("2026-12-20")))
             .toBe("2026-12-20");
     });
+
+    it("adds an end after the start of a value without one, with an arrow", () => {
+        expect(rewrite("2026-12-16 09:00  snooze=5m | Call", dates("2026-12-20", "09:00", null,
+            "10:30"))).toBe("2026-12-20 09:00 -> 10:30  snooze=5m | Call");
+        expect(rewrite("2026-12-16T09:00", dates("2026-12-20", "10:00", "2026-12-21", "11:00")))
+            .toBe("2026-12-20T10:00 -> 2026-12-21 11:00");
+        expect(rewrite("2026-12-16 | Trip", dates("2026-12-20", null, "2026-12-22")))
+            .toBe("2026-12-20 -> 2026-12-22 | Trip");
+    });
 });
 
 describe("formatReminderShorthand", () => {
@@ -349,6 +360,41 @@ describe("parseReminderStart", () => {
             "2026-12-20 9:00 x" ]) {
             expect(parseReminderStart(text), text).toBeNull();
         }
+    });
+});
+
+describe("parseReminderDates and formatReminderEnd", () => {
+    it("reads a start with an end as a shorthand writes it, or with none, and pads hours", () => {
+        expect(parseReminderDates("2026-12-20 9:00", "9:30"))
+            .toEqual(dates("2026-12-20", "09:00", null, "09:30"));
+        expect(parseReminderDates("2026-12-20T22:00", " 2026-12-21 1:15 "))
+            .toEqual(dates("2026-12-20", "22:00", "2026-12-21", "01:15"));
+        expect(parseReminderDates("2026-12-20", "2026-12-22"))
+            .toEqual(dates("2026-12-20", null, "2026-12-22"));
+        expect(parseReminderDates(" 2026-12-20 ", null)).toEqual(dates("2026-12-20"));
+        // A time before the start is on the next day.
+        expect(parseReminderDates("2026-12-20 22:00", "01:00"))
+            .toEqual(dates("2026-12-20", "22:00", null, "01:00"));
+    });
+
+    it("refuses anything beside the dates, and an end before the start", () => {
+        const cases: [ string, string | null ][] = [ [ "tomorrow", "10:00" ], [ "tomorrow", null ],
+            [ "2026-12-20 09:00", "" ], [ "2026-12-20 09:00", "soon" ],
+            [ "2026-12-20 09:00", "10:00 | Call" ], [ "2026-12-20 09:00", "10:00 snooze=5m" ],
+            [ "2026-12-20 09:00", "10:00 -> 11:00" ], [ "2026-12-20 09:00", "2026-12-21T10:00" ],
+            [ "2026-12-20 09:00", "2026-12-19" ], [ "2026-12-20 | x", "2026-12-21" ],
+            [ "2026-12-20 09:00 -> 10:00", "2026-12-21" ] ];
+        for (const [ start, end ] of cases) {
+            expect(parseReminderDates(start, end), `${start} -> ${end}`).toBeNull();
+        }
+    });
+
+    it("writes the end that it reads, and nothing without an end", () => {
+        expect(formatReminderEnd(dates("2026-12-20", "09:00", "2026-12-21", "10:00")))
+            .toBe("2026-12-21 10:00");
+        expect(formatReminderEnd(dates("2026-12-20", "09:00", null, "10:00"))).toBe("10:00");
+        expect(formatReminderEnd(dates("2026-12-20", null, "2026-12-22"))).toBe("2026-12-22");
+        expect(formatReminderEnd(dates("2026-12-20"))).toBe("");
     });
 });
 

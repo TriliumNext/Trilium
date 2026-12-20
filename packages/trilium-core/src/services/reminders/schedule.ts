@@ -106,7 +106,9 @@ export function getReminderSchedule(
  * from: the start, or the end. For a start without a time, it is the all-day time of the first
  * day, or of the last day, the day before the midnight that ends the event.
  */
-export function getAnchorOffset(definition: ScheduleDefinition, allDayTime: number): number {
+export function getAnchorOffset(
+    definition: Pick<ScheduleDefinition, "start" | "end" | "isAllDay" | "edge">, allDayTime: number
+): number {
     const { start, end, isAllDay, edge } = definition;
     if (edge === "start" || end === null) {
         return isAllDay ? allDayTime : 0;

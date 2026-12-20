@@ -214,9 +214,11 @@ To answer a card, a program names its generation, with its `id` and its `raisedA
 
 1.  The answer, in the label `reminder:state` of the note.
 2.  An entry in place of the card, one millisecond after it, marked as read.
-3.  For a _Dismiss_ with a new date through ETAPI, the new date of the reminder. Trilium checks the new date before it writes anything.
+3.  For a _Dismiss_ with a new date, the new date of the reminder. Trilium checks the new date before it writes anything.
 
-Through the `/api/` requests, the new date is a second request, `reschedule`, in a transaction of its own. If it fails with `date-passed` or `date-unwritable`, the card stays dismissed, and the reminder keeps its old date. The offer still holds, so Trilium's own client asks the user for another date, and sends `reschedule` again with the same `reference`. If it fails with `stale`, the offer no longer holds: another answer replaced the dismissal, or the reminder changed. The program then drops the offer, and reads the card and the reminder again.
+A refused new date answers nothing: the card stays as it was, and the reminder keeps its old date. For this reason, Trilium's own client keeps its dialog open after `date-passed` or `date-unwritable`, so that the user can choose other dates. Through the `/api/` requests, a _Dismiss_ with a new date for a card that no longer waits fails with `stale`: another answer replaced the card, or the reminder changed. The program then reads the card and the reminder again.
+
+`GET /api/reminders/notification/{id}` gives the `start` of the reminder, such as `2026-12-16 14:30`, and for a reminder with an end, its `end`, written as after the arrow of a `#reminder` label: `15:00`, `2026-12-18` or `2026-12-18 09:00`. `POST /api/reminders/dismiss` takes its new dates in the same forms, and `end` only with `start`. Without `end`, the end moves by as much as the start, as through ETAPI. The new start must not have passed. A request that keeps the start and changes only the end needs a new end that has not passed.
 
 The answer applies on every instance, the same as pressing the buttons. Trilium removes the card instead of replacing it if the user turned off the _Reminders_ category. An answer through the `/api/` requests also removes the card if the reminders already wrote 30 notifications in the last minute. In both cases, the answer still counts. ETAPI refuses an answer while the reminders have written 30 notifications in the last minute, and Trilium then writes nothing.
 
@@ -229,10 +231,9 @@ These requests answer a card:
 | `GET /etapi/notifications/{id}/reminder` |  | What the buttons of the card would do. |
 | `POST /etapi/notifications/{id}/snooze` | `raisedAt`, and optionally `duration` | `{ "answer": "snoozed", "occurrence", "until" }` |
 | `POST /etapi/notifications/{id}/dismiss` | `raisedAt`, and optionally `start` | `{ "answer": "dismissed", "occurrence" }`, and `start` when the reminder moved |
-| `GET /api/reminders/notification/{id}` |  | `{ "snooze", "asksForReschedule", "isEntryDate" }` |
+| `GET /api/reminders/notification/{id}` |  | `{ "snooze", "asksForReschedule", "isEntryDate" }`, and the `start` and the `end` of the reminder |
 | `POST /api/reminders/snooze` | `id`, `raisedAt` and `duration` | Status 204. |
-| `POST /api/reminders/dismiss` | `id` and `raisedAt` | `{}`, or `reschedule`, an offer of a new date. |
-| `POST /api/reminders/reschedule` | `reference`, as the offer gave it, and `start` | Status 204. |
+| `POST /api/reminders/dismiss` | `id` and `raisedAt`, and optionally `start` and `end` | Status 204. |
 
 The ETAPI requests are described in [Answering reminders](https://docs.triliumnotes.org/user-guide/advanced-usage/etapi/notifications#answering-reminders), in the User Guide. An answer needs both notification permissions of the token, `notifications:read` and `notifications:write`. Without `notifications:read`, an answer gets 404 `REMINDER_NOT_FOUND`, even for a card that waits. Without `notifications:write`, it gets 403 `PERMISSION_DENIED`.
 
@@ -242,12 +243,12 @@ The two kinds of requests answer differently:
 
 | Case | ETAPI | `/api/` |
 | --- | --- | --- |
-| The list shows no generation of a reminder under this `id`. | 404 `REMINDER_NOT_FOUND` | Status 204 or `{}`, and nothing is answered. |
-| The list shows another generation, or an entry. | 409 `REMINDER_NOT_WAITING` | Status 204 or `{}`, and nothing is answered. |
+| The list shows no generation of a reminder under this `id`. | 404 `REMINDER_NOT_FOUND` | Status 204, or 409 `stale` for a _Dismiss_ with a new date. Nothing is answered. |
+| The list shows another generation, or an entry. | 409 `REMINDER_NOT_WAITING` | Status 204, or 409 `stale` for a _Dismiss_ with a new date. Nothing is answered. |
 | A sync brought an answer to this card, and the instance hasn't replaced the card yet. | 409 `REMINDER_NOT_WAITING` | The card is answered. Of the two answers, the later one counts. |
 | Limit | 10 answers per minute, for all the programs together. No answer while the reminders have written 30 notifications in the last minute. Over a limit, 429 `REMINDER_BUDGET`, and nothing is answered. | None. |
 | `duration` of a snooze | Optional. Without it, the duration that the _Snooze_ button suggests. | Required. |
-| A new date | `start` in the request of _Dismiss_. | A second request, `reschedule`, with the `reference` of the offer. |
+| A new date | `start` in the request of _Dismiss_. | `start` in the request of _Dismiss_, and optionally a new `end`. |
 
 The `/api/` requests don't tell whether they answered. For example, a server answered `204` to this request, because the card that it names was raised at 19:35:00.000, not at 19:34:00.000. The card stayed as it was:
 
@@ -505,7 +506,7 @@ A refused `/api/` request of reminders answers with a `code` alone, such as `{"c
 | 400 | `date-unwritable` | The reminder can't be moved to this date. |
 | 409 | `not-initialized` | The database isn't ready yet. |
 | 409 | `read-only` | The database is read-only, so an answer would be lost. |
-| 409 | `stale` | The reminder of a `reschedule` changed, or another answer replaced the dismissal. |
+| 409 | `stale` | The card of a _Dismiss_ with a new date no longer waits: another answer replaced it, or the reminder changed. |
 | 409 | `no-reschedule` | The reminder doesn't take a new date. |
 | 500 |  | Another error, which Trilium writes to its log. |
 

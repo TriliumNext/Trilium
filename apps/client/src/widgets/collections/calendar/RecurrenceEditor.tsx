@@ -1,14 +1,7 @@
 import "./RecurrenceEditor.css";
 
 import { RECURRENCE_EXCEPTION_LABEL } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
-import {
-    FREQUENCIES,
-    type Frequency,
-    WEEKDAY_CODES,
-    type WeekdayCode
-} from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
-import clsx from "clsx";
-import { useCallback, useEffect, useState } from "preact/hooks";
+import { useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
@@ -16,11 +9,8 @@ import { dayjs } from "../../../services/dayjs";
 import { t } from "../../../services/i18n";
 import { formatDateTime } from "../../../utils/formatters";
 import Chip from "../../react/Chip";
-import DateInput from "../../react/DateInput";
 import { DropdownPanel } from "../../react/Dropdown";
 import FormCheckbox from "../../react/FormCheckbox";
-import FormSelect from "../../react/FormSelect";
-import FormTextBox, { FormTextBoxWithUnit } from "../../react/FormTextBox";
 import { useUniqueName } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
@@ -28,13 +18,18 @@ import SegmentedChoice from "../../react/SegmentedChoice";
 import { restoreOccurrence } from "./api";
 import { EventField, EventFieldControls, EventFieldList } from "./EventField";
 import { useEventLabel } from "./hooks";
+import type { ParsedRecurrence } from "./recurrence_model";
 import {
-    ParsedRecurrence,
-    parseRecurrence,
-    RecurrenceEnd,
-    serializeRecurrence,
-    SimpleRecurrence
-} from "./recurrence_model";
+    CustomRuleInput,
+    EndsControls,
+    getFrequencyChoice,
+    getRecurrenceTitle,
+    IntervalInput,
+    type RecurrenceCommit,
+    type RuleFieldProps,
+    useRecurrenceModel,
+    WeekdayToggles
+} from "./RecurrenceFields";
 import { readRecurrenceExceptions } from "./utils";
 
 /**
@@ -46,37 +41,7 @@ import { readRecurrenceExceptions } from "./utils";
  */
 export default function RecurrenceEditor({ note }: { note: FNote }) {
     const [ storedValue, setStoredValue ] = useEventLabel(note, "recurrence");
-    return <RecurrenceDropdown value={storedValue} onChange={setStoredValue} note={note} />;
-}
-
-interface RecurrenceDropdownProps {
-    /** The rule, `null` for none. */
-    value: string | null;
-    onChange(value: string | null): void;
-    /** The event whose year count and skipped dates the dropdown also edits. */
-    note?: FNote;
-}
-
-/** The dropdown of {@link RecurrenceEditor} for a rule that the caller keeps. */
-export function RecurrenceDropdown({ value, onChange, note }: RecurrenceDropdownProps) {
-    const [ model, setModel ] = useState<ParsedRecurrence>(() => parseRecurrence(value));
-
-    // Follows the label wherever it changes from — another client, the attribute editor, an undo —
-    // but not where the label already says what the fields say: that is the editor's own write
-    // echoing back, and re-parsing it would flatten a state the string spells more loosely than the
-    // fields hold it — an "until" whose date is still being picked is stored as never ending (see
-    // recurrence_model.ts), and must not snap back to "never" under the user mid-pick.
-    useEffect(() => {
-        setModel((current) =>
-            serializeRecurrence(current) === (value?.trim() || null)
-                ? current
-                : parseRecurrence(value));
-    }, [ value ]);
-
-    const commit = useCallback((next: ParsedRecurrence) => {
-        setModel(next);
-        onChange(serializeRecurrence(next));
-    }, [ onChange ]);
+    const [ model, commit ] = useRecurrenceModel(storedValue, setStoredValue);
 
     // One row in the popover, the whole rule behind it: the button says what the rule amounts to,
     // and opening it lays the rule out to edit. Kept open through the edits (`autoClose: "outside"`)
@@ -85,102 +50,32 @@ export function RecurrenceDropdown({ value, onChange, note }: RecurrenceDropdown
     return (
         <DropdownPanel
             className="calendar-recurrence-dropdown"
-            text={modelTitle(model)}
+            text={getRecurrenceTitle(model)}
             title={t("calendar.recurrence.repeats")}
             autoClose="outside"
         >
             <EventFieldList>
                 <FrequencyField model={model} commit={commit} />
                 {model.kind === "simple" && <SimpleRuleFields rule={model.rule} commit={commit} />}
-                {note && model.kind === "simple" && model.rule.frequency === "YEARLY" && (
+                {model.kind === "simple" && model.rule.frequency === "YEARLY" && (
                     <YearCountField note={note} />
                 )}
                 {model.kind === "custom" && <CustomRuleField value={model.value} commit={commit} />}
-                {note && model.kind !== "none" && <SkippedDatesField note={note} />}
+                {model.kind !== "none" && <SkippedDatesField note={note} />}
             </EventFieldList>
         </DropdownPanel>
     );
 }
 
-/** A short name of a rule for a list, such as "Weekly" or "Every 2 weeks"; `null` for none. */
-export function describeRecurrence(value: string | null): string | null {
-    const model = parseRecurrence(value);
-    if (model.kind === "none") {
-        return null;
-    }
-    if (model.kind === "simple" && model.rule.interval > 1) {
-        return EVERY_INTERVAL_TITLES[model.rule.frequency](model.rule.interval);
-    }
-    return modelTitle(model);
-}
-
-const EVERY_INTERVAL_TITLES: Record<Frequency, (count: number) => string> = {
-    DAILY: (count) => t("calendar.recurrence.every_days", { count }),
-    WEEKLY: (count) => t("calendar.recurrence.every_weeks", { count }),
-    MONTHLY: (count) => t("calendar.recurrence.every_months", { count }),
-    YEARLY: (count) => t("calendar.recurrence.every_years", { count })
-};
-
-/** What the closed row says the rule amounts to: the same wording the frequency choice wears. */
-function modelTitle(model: ParsedRecurrence): string {
-    switch (model.kind) {
-        case "none":
-            return t("calendar.recurrence.does_not_repeat");
-        case "custom":
-            return t("calendar.recurrence.custom");
-        case "simple":
-            return FREQUENCY_TITLES[model.rule.frequency]();
-    }
-}
-
-/** What the frequency choice offers beside the frequencies themselves. */
-const NO_REPEAT = "none";
-const CUSTOM = "custom";
-
 /**
- * The rule's headline: how often, or not at all. Segmented buttons rather than a select — a select
- * inside the already-open menu is a menu within a menu — and every choice on show at once. A rule
- * beyond the structured fields shows as "Custom", a segment that exists only while it is the
- * answer, since there is no such thing as asking for a custom rule with nothing to say in it.
+ * How often the rule repeats. Segmented buttons, since a list opens a menu of its own over the
+ * open dropdown.
  */
 function FrequencyField({ model, commit }: {
     model: ParsedRecurrence;
-    commit(next: ParsedRecurrence): void;
+    commit: RecurrenceCommit;
 }) {
-    const current = model.kind === "simple" ? model.rule.frequency
-        : model.kind === "custom" ? CUSTOM : NO_REPEAT;
-
-    const choices = [
-        // "None" rather than the closed row's "Does not repeat": a segment is a word, not a sentence.
-        { value: NO_REPEAT, label: t("calendar.recurrence.none") },
-        ...FREQUENCIES.map((frequency) => ({ value: frequency, label: FREQUENCY_TITLES[frequency]() })),
-        ...(model.kind === "custom" ? [ { value: CUSTOM, label: t("calendar.recurrence.custom") } ] : [])
-    ];
-
-    const onChange = (value: string) => {
-        if (value === current) return;
-
-        if (value === NO_REPEAT) {
-            commit({ kind: "none" });
-            return;
-        }
-
-        const frequency = FREQUENCIES.find((f) => f === value);
-        if (!frequency) return;
-
-        // What the old rule already said — how often within its period, and when it stops — is
-        // carried over; the days belong to a weekly rule alone.
-        const rule = model.kind === "simple" ? model.rule : undefined;
-        commit({
-            kind: "simple",
-            rule: {
-                frequency,
-                interval: rule?.interval ?? 1,
-                weekdays: frequency === "WEEKLY" ? (rule?.weekdays ?? []) : [],
-                ends: rule?.ends ?? { type: "never" }
-            }
-        });
-    };
+    const { choices, current, onChange } = getFrequencyChoice(model, commit);
 
     return (
         <EventField name={t("calendar.recurrence.frequency")}>
@@ -189,155 +84,28 @@ function FrequencyField({ model, commit }: {
     );
 }
 
-const FREQUENCY_TITLES: Record<Frequency, () => string> = {
-    DAILY: () => t("calendar.recurrence.daily"),
-    WEEKLY: () => t("calendar.recurrence.weekly"),
-    MONTHLY: () => t("calendar.recurrence.monthly"),
-    YEARLY: () => t("calendar.recurrence.yearly")
-};
-
-/** The fields a structured rule is spelt out in, once a frequency has been picked. */
-function SimpleRuleFields({ rule, commit }: {
-    rule: SimpleRecurrence;
-    commit(next: ParsedRecurrence): void;
-}) {
-    const commitRule = (changes: Partial<SimpleRecurrence>) =>
-        commit({ kind: "simple", rule: { ...rule, ...changes } });
+/** The fields of a simple rule, once a frequency is picked. */
+function SimpleRuleFields({ rule, commit }: RuleFieldProps) {
+    const endsId = useUniqueName("recurrence-ends");
 
     return (
         <>
             <EventField name={t("calendar.recurrence.repeat_every")}>
                 <EventFieldControls>
-                    <FormTextBoxWithUnit
-                        type="number"
-                        min={1}
-                        currentValue={String(rule.interval)}
-                        onBlur={(value) => commitRule({ interval: parseInt(value, 10) || 1 })}
-                        unit={INTERVAL_UNITS[rule.frequency]()}
-                    />
+                    <IntervalInput rule={rule} commit={commit} />
                 </EventFieldControls>
             </EventField>
 
             {rule.frequency === "WEEKLY" && (
                 <EventField name={t("calendar.recurrence.on_days")}>
-                    <WeekdayToggles
-                        weekdays={rule.weekdays}
-                        onChange={(weekdays) => commitRule({ weekdays })}
-                    />
+                    <WeekdayToggles rule={rule} commit={commit} />
                 </EventField>
             )}
 
-            <EndsField ends={rule.ends} onChange={(ends) => commitRule({ ends })} />
+            <EventField name={t("calendar.recurrence.ends")} htmlFor={endsId}>
+                <EndsControls id={endsId} rule={rule} commit={commit} />
+            </EventField>
         </>
-    );
-}
-
-const INTERVAL_UNITS: Record<Frequency, () => string> = {
-    DAILY: () => t("calendar.recurrence.unit_days"),
-    WEEKLY: () => t("calendar.recurrence.unit_weeks"),
-    MONTHLY: () => t("calendar.recurrence.unit_months"),
-    YEARLY: () => t("calendar.recurrence.unit_years")
-};
-
-/** The days of a weekly rule, a pill per day. None pressed, the start date's own day carries it. */
-function WeekdayToggles({ weekdays, onChange }: {
-    weekdays: WeekdayCode[];
-    onChange(weekdays: WeekdayCode[]): void;
-}) {
-    const toggle = (code: WeekdayCode) => {
-        onChange(weekdays.includes(code)
-            ? weekdays.filter((day) => day !== code)
-            : [ ...weekdays, code ]);
-    };
-
-    return (
-        <div className="calendar-recurrence-weekdays">
-            {WEEKDAY_CODES.map((code) => (
-                <button
-                    key={code}
-                    type="button"
-                    className={clsx("calendar-recurrence-weekday", weekdays.includes(code) && "active")}
-                    aria-pressed={weekdays.includes(code)}
-                    onClick={() => toggle(code)}
-                >
-                    {WEEKDAY_TITLES[code]()}
-                </button>
-            ))}
-        </div>
-    );
-}
-
-const WEEKDAY_TITLES: Record<WeekdayCode, () => string> = {
-    MO: () => t("calendar.mon"),
-    TU: () => t("calendar.tue"),
-    WE: () => t("calendar.wed"),
-    TH: () => t("calendar.thu"),
-    FR: () => t("calendar.fri"),
-    SA: () => t("calendar.sat"),
-    SU: () => t("calendar.sun")
-};
-
-/** A count an "after N times" ending starts from — a foothold to edit, not a recommendation. */
-const DEFAULT_COUNT = 10;
-
-/** When the repetition stops: never, on a day, or after so many times. */
-function EndsField({ ends, onChange }: {
-    ends: RecurrenceEnd;
-    onChange(ends: RecurrenceEnd): void;
-}) {
-    const selectId = useUniqueName("recurrence-ends");
-
-    const choices = [
-        { key: "never", title: t("calendar.recurrence.never") },
-        { key: "until", title: t("calendar.recurrence.until") },
-        { key: "count", title: t("calendar.recurrence.count") }
-    ];
-
-    const onPick = (key: string) => {
-        if (key === ends.type) return;
-
-        if (key === "until") {
-            // The date comes second: the rule stays unbounded until one is picked (see
-            // recurrence_model.ts).
-            onChange({ type: "until", date: "" });
-        } else if (key === "count") {
-            onChange({ type: "count", count: DEFAULT_COUNT });
-        } else {
-            onChange({ type: "never" });
-        }
-    };
-
-    return (
-        <EventField name={t("calendar.recurrence.ends")} htmlFor={selectId}>
-            <EventFieldControls>
-                <FormSelect
-                    id={selectId}
-                    values={choices}
-                    keyProperty="key"
-                    titleProperty="title"
-                    currentValue={ends.type}
-                    onChange={onPick}
-                />
-
-                {ends.type === "until" && (
-                    <DateInput
-                        value={ends.date}
-                        onChange={(date) => onChange({ type: "until", date: date ?? "" })}
-                        inputProps={{ "aria-label": t("calendar.recurrence.until") }}
-                    />
-                )}
-
-                {ends.type === "count" && (
-                    <FormTextBoxWithUnit
-                        type="number"
-                        min={1}
-                        currentValue={String(ends.count)}
-                        onBlur={(value) => onChange({ type: "count", count: parseInt(value, 10) || 1 })}
-                        unit={t("calendar.recurrence.times")}
-                    />
-                )}
-            </EventFieldControls>
-        </EventField>
     );
 }
 
@@ -404,24 +172,13 @@ function SkippedDatesField({ note }: { note: FNote }) {
     );
 }
 
-/** The raw RRULE string, for a rule the structured fields cannot say (see recurrence_model.ts). */
-function CustomRuleField({ value, commit }: {
-    value: string;
-    commit(next: ParsedRecurrence): void;
-}) {
+/** The RRULE text of a custom rule, with its hint. */
+function CustomRuleField({ value, commit }: { value: string; commit: RecurrenceCommit }) {
     const inputId = useUniqueName("recurrence-custom");
 
     return (
         <EventField name={t("calendar.recurrence.custom_rule")} htmlFor={inputId}>
-            <FormTextBox
-                id={inputId}
-                currentValue={value}
-                spellcheck={false}
-                placeholder="RRULE:FREQ=WEEKLY;BYDAY=MO,FR"
-                // On blur, and parsed afresh rather than kept custom: an edit may well have brought
-                // the rule back within what the structured fields can say, and then they should say it.
-                onBlur={(newValue) => commit(parseRecurrence(newValue))}
-            />
+            <CustomRuleInput id={inputId} value={value} commit={commit} />
             <p className="calendar-recurrence-hint">{t("calendar.recurrence.custom_hint")}</p>
         </EventField>
     );

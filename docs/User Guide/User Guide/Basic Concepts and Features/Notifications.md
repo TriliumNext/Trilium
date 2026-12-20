@@ -88,7 +88,7 @@ _Software updates_, at the end of the card, makes Trilium check GitHub for a new
 
 ### Reminders
 
-The _Reminders_ card sets the time zone of reminders, the time of the reminders without a time, and the duration that _Snooze_ suggests. See <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>.
+The _Reminders_ card sets the time zone of reminders and the time of the reminders without a time. See <a class="reference-link" href="Notifications/Reminders.md">Reminders</a>.
 
 ### Channels
 

@@ -432,7 +432,6 @@ const defaultOptions: DefaultOption[] = [
     { name: "systemNotifications", value: "default", isSynced: false },
     { name: "reminderTimeZone", value: "", isSynced: true },
     { name: "reminderAllDayTime", value: "09:00", isSynced: true },
-    { name: "reminderDefaultSnooze", value: "10m", isSynced: true },
     { name: "reminderHeldSince", value: "{}", isSynced: false },
     // Nothing tells which notes a sync left incomplete before this version, so every note waits.
     {

@@ -68,7 +68,6 @@ describe("etapi/notifications, the answers to reminders", () => {
             deleteReminderNotes();
             options.setOption("reminderTimeZone", ZONE);
             options.setOption("reminderAllDayTime", "09:00");
-            options.setOption("reminderDefaultSnooze", "10m");
             options.setOption("notificationDisabledCategories", "[]");
         }));
     });

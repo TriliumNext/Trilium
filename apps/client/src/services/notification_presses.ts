@@ -3,7 +3,8 @@
  *
  * The run of a press in this window: a click on a notification, which opens its link or its note,
  * or a button, which runs the window handler that the notification names. The result of a handler
- * applies to the generation that the handler was given. Loads at the first press.
+ * applies to the generation that the handler was given, and `pickItemForAction()` shows the item
+ * picker of a handler. Loads at the first press, or with the notification panel.
  */
 import type {
     ActionOutcome, ActionRef, NotificationActionResult, NotificationPatch, NotificationRef,
@@ -13,16 +14,25 @@ import { checkPress } from "@triliumnext/commons/src/lib/notification_core_chann
 import { REMINDER_HANDLER } from "@triliumnext/commons/src/lib/notifications.js";
 
 import appContext from "../components/app_context.js";
+import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
+import dialog from "./dialog.js";
 import { parseNavigationStateFromUrl } from "./navigation_state.js";
 import { getRunnableHandler } from "./notification_core_channels.js";
 import {
     type ClientTransientHandle, NotificationRequestError, type NotificationStore
 } from "./notifications.js";
+import { isMobile } from "./utils.js";
+
+/** Shows an item picker beside its button, and resolves to the item picked or `null`. */
+export type ItemPickerHost = (options: ItemPickerOptions) => Promise<PickerItem | null>;
+
+/** The buttons of this window that show the item pickers of their handlers beside themselves. */
+const itemPickerHosts = new WeakMap<HTMLElement, ItemPickerHost>();
 
 /**
  * Runs a press, checked against what the feed shows of its ID. A handler of this window gets the
- * notification and the action, and its result applies to that generation. Without a handler, a
- * click opens the link or the note, as does a click on the card of a reminder.
+ * notification, the action and the pressed button, and its result applies to that generation.
+ * Without a handler, a click opens the link or the note, as does a click on the card of a reminder.
  *
  * @param store the store of the host, which has the handlers and takes the results.
  * @param current what the feed shows of the ID of the target.
@@ -31,7 +41,8 @@ export async function runPress(
     store: NotificationStore,
     current: ShownNotification | undefined,
     target: ShownNotification | NotificationRef,
-    actionRef: ActionRef | null
+    actionRef: ActionRef | null,
+    actionButton?: HTMLElement
 ): Promise<ActionOutcome> {
     const checked = checkPress(current, target, actionRef);
     if ("outcome" in checked) {
@@ -49,7 +60,7 @@ export async function runPress(
 
     let result: NotificationActionResult;
     try {
-        result = await handler({ action, notification });
+        result = await handler({ action, notification, actionButton });
     } catch (e) {
         // A handler is a script, whose errors go to the console as any script's do.
         console.error(e);
@@ -96,6 +107,32 @@ export async function openNotification(store: NotificationStore, notification: S
         await tabManager.openTabWithNoteWithHoisting(notePath, { activate: true, viewScope });
     }
     return true;
+}
+
+/**
+ * Asks for one of the items of `options` for the action that `actionButton` ran. On a desktop
+ * layout, a button of a card in the notification panel shows the picker beside itself. Any other
+ * press, or a call after its panel closed, gets the item picker dialog.
+ *
+ * @returns the item picked, or `null` when the picker was closed.
+ */
+export function pickItemForAction(
+    actionButton: HTMLElement | undefined,
+    options: ItemPickerOptions
+): Promise<PickerItem | null> {
+    const host = actionButton && !isMobile() ? itemPickerHosts.get(actionButton) : undefined;
+    return host ? host(options) : dialog.pickSingleItem(options);
+}
+
+/**
+ * Lets `button` show the item pickers of its handler beside itself, until the returned function
+ * runs.
+ */
+export function hostItemPickers(button: HTMLElement, host: ItemPickerHost) {
+    itemPickerHosts.set(button, host);
+    return () => {
+        itemPickerHosts.delete(button);
+    };
 }
 
 /**

@@ -1,10 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
+    addMonths,
     formatLocalDate,
     formatLocalDateTime,
     getDateParts,
     getDayNumber,
+    getWallClockNow,
     getWeekday,
     MINUTES_PER_DAY,
     parseExistingDate,
@@ -44,6 +46,38 @@ describe("dates", () => {
         expect(getWeekday(getDayNumber(2026, 12, 14))).toBe(0);
         expect(getWeekday(getDayNumber(1969, 12, 28))).toBe(6);
     });
+
+    it("adds months on the same day of the month, or on the last day of a shorter month", () => {
+        const cases: [ string, number, string ][] = [
+            [ "2026-12-16", 1, "2027-01-16" ],
+            [ "2026-12-16", 12, "2027-12-16" ],
+            [ "2027-01-31", 1, "2027-02-28" ],
+            [ "2028-01-31", 1, "2028-02-29" ],
+            [ "2027-03-31", 3, "2027-06-30" ],
+            [ "2028-02-29", 12, "2029-02-28" ],
+            [ "0099-12-15", 1, "0100-01-15" ]
+        ];
+        for (const [ from, months, to ] of cases) {
+            expect(formatLocalDate(addMonths(parseDay(from), months)), from).toBe(to);
+        }
+    });
+});
+
+describe("the wall clock", () => {
+    it("reads the clock of a zone, the runtime's own for an empty or unknown one", () => {
+        const nowMs = Date.UTC(2026, 11, 14, 22, 30);
+        expect(getWallClockNow("Asia/Tokyo", nowMs)).toBe(parseLocalDateTime("2026-12-15T07:30"));
+        expect(getWallClockNow("Not/A_Zone", nowMs)).toBe(getWallClockNow("", nowMs));
+    });
+
+    it("reads the clock at the current time by default", () => {
+        vi.useFakeTimers({ now: Date.UTC(2027, 2, 16, 9, 45) });
+        try {
+            expect(getWallClockNow("UTC")).toBe(parseLocalDateTime("2027-03-16T09:45"));
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 });
 
 describe("times", () => {
@@ -67,3 +101,12 @@ describe("times", () => {
         expect(parseLocalDateTime("2026-12-16T9:30")).toBeNull();
     });
 });
+
+/** The day of a date `YYYY-MM-DD`. */
+function parseDay(text: string) {
+    const day = parseLocalDate(text);
+    if (day === null) {
+        throw new Error(`Not a date: ${text}`);
+    }
+    return day;
+}

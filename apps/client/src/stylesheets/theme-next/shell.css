@@ -388,7 +388,8 @@ body .calendar-dropdown-widget .calendar-body a.calendar-date-range-end {
     color: var(--calendar-day-selected-color) !important;
 }
 
-body .calendar-dropdown-widget .calendar-time {
+body .calendar-dropdown-widget .calendar-time,
+body .duration-picker {
     --picker-column-hover-color: var(--calendar-day-hover-color);
     --picker-column-hover-background: var(--calendar-day-hover-background);
     --picker-column-selected-color: var(--calendar-day-selected-color);

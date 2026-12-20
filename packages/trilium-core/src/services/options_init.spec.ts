@@ -523,9 +523,7 @@ describe("the start step", () => {
     });
 
     it("gives an older database the options of reminders, which a later value replaces", () => {
-        const names = [
-            "reminderTimeZone", "reminderAllDayTime", "reminderDefaultSnooze"
-        ] as const;
+        const names = [ "reminderTimeZone", "reminderAllDayTime" ] as const;
         for (const name of names) {
             removeOption(name);
         }
@@ -534,7 +532,7 @@ describe("the start step", () => {
 
         expect(names.map((name) => getSql().getRow(
             "SELECT value, isSynced, utcDateModified FROM options WHERE name = ?", [ name ])))
-            .toEqual([ "", "09:00", "10m" ].map((value) => ({
+            .toEqual([ "", "09:00" ].map((value) => ({
                 value, isSynced: 1, utcDateModified: "1970-01-01 00:00:00.000Z"
             })));
 

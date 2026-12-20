@@ -5,16 +5,18 @@
  * labels, the draft that the form edits, and the label writes that save or delete a reminder.
  */
 
-import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type {
+    ReminderDismissRequest, ReminderNoteAnswer
+} from "@triliumnext/commons/src/lib/reminders/api.js";
 import {
     checkEventDates,
     type EventDates,
+    moveEventDates,
     readEventLabels
 } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     formatLocalDate,
     formatLocalDateTime,
-    getDayNumber,
     MINUTES_PER_DAY,
     parseLocalDateTime,
     parseLocalTime
@@ -26,6 +28,7 @@ import {
     withExceptions
 } from "@triliumnext/commons/src/lib/reminders/recurrence_rules.js";
 import {
+    formatReminderEnd,
     formatReminderShorthand,
     getReminderMode,
     parseReminderShorthand,
@@ -114,6 +117,10 @@ export type ItemAnswer =
     | { kind: "dismissed" }
     | { kind: "snoozed"; untilMs: number };
 
+/** The new dates of a Dismiss: always a start, and an end where it is given. */
+export type RescheduleDates = Required<Pick<ReminderDismissRequest, "start">>
+    & Pick<ReminderDismissRequest, "end">;
+
 const NO_KEPT_PARTS: KeptParts = { snooze: null, anchorId: null };
 const AT_THE_TIME = { days: 0, minutes: 0 };
 
@@ -189,6 +196,45 @@ export function getDraftEnd({ startDate, startTime, endDate, endTime }: Reminder
         return end;
     }
     return formatLocalDateTime(endAt + MINUTES_PER_DAY, true);
+}
+
+/**
+ * The draft of a reschedule: the start of `offered` and an empty end, so that the reminder keeps
+ * its length. The fields that the form does not show have the values of a new reminder.
+ */
+export function createRescheduleDraft(offered: EventDates): ReminderFormDraft {
+    return {
+        ...createNewDraft(0),
+        startDate: offered.startDate,
+        startTime: offered.startTime ?? ""
+    };
+}
+
+/**
+ * The end of a reschedule with an empty end field, as a `DateInput` value: the end of `offered`
+ * moved as far as the start of `draft`, as the server moves it. Empty without an end.
+ */
+export function getMovedEnd(offered: EventDates, draft: ReminderFormDraft) {
+    const startTime = draft.startTime || null;
+    const moved = moveEventDates(offered, { startDate: draft.startDate, startTime });
+    if (!moved) {
+        return "";
+    }
+    return getDraftEnd({ ...draft, endDate: moved.endDate ?? "", endTime: moved.endTime ?? "" });
+}
+
+/**
+ * The dates that a reschedule sends for `draft`: the start, and the end that the end field has.
+ * Without one, the end moves as far as the start.
+ */
+export function toRescheduleDates(draft: ReminderFormDraft): RescheduleDates {
+    const dates = toEventDates(draft);
+    const start = [ dates.startDate, dates.startTime ].filter((part) => part).join(" ");
+    if (!draft.endDate && !draft.endTime) {
+        return { start };
+    }
+    // `toEventDates()` writes an end on the date of a whole-day start as no end: one day.
+    return { start, end: formatReminderEnd(dates) || draft.endDate };
 }
 
 /** `draft` with the start of `value`, a `DateInput` value, and its end moved as far. */
@@ -301,24 +347,6 @@ export function findItemAnswer(
         return { kind: "snoozed", untilMs: Math.min(...untils) };
     }
     return own.some(({ answer }) => answer === "dismissed") ? { kind: "dismissed" } : null;
-}
-
-/**
- * The wall clock of `zone` at `nowMs` as a local time in minutes, the browser's own for an empty or
- * unknown zone.
- */
-export function getWallClockNow(zone: string, nowMs = Date.now()): number {
-    let format: Intl.DateTimeFormat;
-    try {
-        format = createWallClockFormat(zone || undefined);
-    } catch {
-        format = createWallClockFormat(undefined);
-    }
-    const parts = format.formatToParts(nowMs);
-    const read = (type: Intl.DateTimeFormatPartTypes) =>
-        Number(parts.find((part) => part.type === type)?.value ?? 0);
-    return getDayNumber(read("year"), read("month"), read("day")) * MINUTES_PER_DAY
-        + read("hour") * 60 + read("minute");
 }
 
 /** Saves `draft` as the shorthand of `item`, or as a new `#reminder` label without one. */
@@ -484,11 +512,4 @@ function formatTime(minutes: number) {
 
 function pad(value: number) {
     return String(value).padStart(2, "0");
-}
-
-function createWallClockFormat(timeZone: string | undefined) {
-    return new Intl.DateTimeFormat("en-US", {
-        timeZone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric",
-        hour: "numeric", minute: "numeric"
-    });
 }

@@ -1,4 +1,6 @@
 import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
+import { Modal as BootstrapModal } from "bootstrap";
+import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -11,11 +13,13 @@ import { handleSystemBack } from "../../../services/system_back";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { registerOpenPopup } from "../../react/open_popups";
 import { ParentComponent } from "../../react/react_utils";
 import ReminderForm from "./reminder_form";
-import { createNewDraft } from "./reminder_items";
+import { createNewDraft, type ReminderFormDraft, type RescheduleDates } from "./reminder_items";
 import ReminderList from "./reminder_list";
 import RemindersDialog from "./reminders_dialog";
+import RescheduleReminderDialog, { type RescheduleDialogOptions } from "./reschedule_dialog";
 
 vi.mock("../../../services/i18n", () => ({
     t: (key: string) => key
@@ -30,6 +34,10 @@ vi.mock("../../react/hooks/dom", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../react/hooks/dom")>()),
     useMediaQuery: () => mocks.isPhone
 }));
+
+/** The labels of the date fields of the desktop layout. */
+const START = "calendar.dates.start_date";
+const END = "calendar.dates.end_date";
 
 const initialDevice = window.glob.device;
 let puts: [ string, unknown ][];
@@ -71,24 +79,27 @@ describe("RemindersDialog", () => {
         expect(titleOf(container)).toBe("reminder_dialog.new_title");
         expect(buttonWithText(container, "reminder_dialog.delete")).toBeUndefined();
         expect(container.querySelector(".reminders-dialog-title .icon-action")).toBeNull();
-        // The start and the end have a section each, with a field for the date and the time.
-        const start = dateField(container, "reminder_dialog.start");
-        const end = dateField(container, "reminder_dialog.end");
+        // The start and the end have a field each, for the date and the time.
+        const start = dateField(container, START);
+        const end = dateField(container, END);
         expect(textOf(start)).toBe("03/16/2027, 9:00 AM");
         expect(textOf(end)).toBe("");
         expect(hasTime(end)).toBe(true);
-        // A card for the start, its rule and its notification, a card for the end and its
+        // The fields above their calendar, the card of the start with its rule and its
         // notification, then the description, in no card, and More options last.
         expect(formParts(container)).toEqual([
-            [ "reminder_dialog.start", "calendar.recurrence.repeats", "reminder_dialog.notify" ],
-            [ "reminder_dialog.end", "reminder_dialog.notify" ],
+            "reminder-dates",
+            [ "calendar.recurrence.repeats", "reminder_dialog.notify" ],
             "reminder-form-description",
             [ "reminder_dialog.more_options" ]
         ]);
-        // Both rows are labeled Notify, so each list is named for its edge.
-        expect(noticeSelect(container, "start")?.getAttribute("aria-label"))
+        // Each list is named for its edge.
+        expect(noticeSelect(container)?.getAttribute("aria-label"))
             .toBe("reminders.start_lead_time");
-        const endNotice = noticeSelect(container, "end");
+        // The focused end shows the card of its own notification.
+        await activate(end);
+        expect(formParts(container)[1]).toEqual([ "reminder_dialog.notify_at_end" ]);
+        const endNotice = noticeSelect(container);
         expect(endNotice?.getAttribute("aria-label")).toBe("reminders.end_lead_time");
         // A reminder without an end has nothing to notify at its end, and its row tells why.
         expect(endNotice?.disabled).toBe(true);
@@ -114,11 +125,130 @@ describe("RemindersDialog", () => {
         expect(container.querySelector(".reminder-form")).toBeNull();
     });
 
+    it("keeps the cards of the mobile layout, each date field in the card of its notification",
+        async () => {
+            window.glob.device = "mobile";
+            const container = await open(buildNote({ title: "Plain" }));
+            expect(formParts(container)).toEqual([
+                [ START, "calendar.recurrence.repeats", "reminder_dialog.notify" ],
+                [ END, "reminder_dialog.notify_at_end" ],
+                "reminder-form-description",
+                [ "reminder_dialog.more_options" ]
+            ]);
+            expect(container.querySelector(".reminder-form-desktop")).toBeNull();
+        });
+
+    it("edits the start and the end with one calendar, which follows the focused field",
+        async () => {
+            const note = buildNote({
+                title: "Errands", "#reminder": "2027-03-20 09:00 -> 12:00 | Talk"
+            });
+            const container = await open(note);
+            await click(editButton(container));
+            const start = dateField(container, START);
+            const end = dateField(container, END);
+            // The calendar edits the start first, and marks the range without limiting it.
+            expect([ isActive(start), isActive(end) ]).toEqual([ true, false ]);
+            expect(calendarMarks(container)).toEqual(
+                { active: [ "2027-03-20" ], start: [ "2027-03-20" ], end: [ "2027-03-20" ] });
+            expect(isDisabled(calendarDay(container, "2027-03-21"))).toBe(false);
+            // A pick commits at once, and the end moves with the start.
+            await click(calendarDay(container, "2027-03-22"));
+            expect([ textOf(start), textOf(end) ])
+                .toEqual([ "03/22/2027, 9:00 AM", "03/22/2027, 12:00 PM" ]);
+            expect(calendarMarks(container).active).toEqual([ "2027-03-22" ]);
+            await click(container.querySelector(
+                ".reminder-dates .calendar-time-hours [data-picker-offset='10']"));
+            expect([ textOf(start), textOf(end) ])
+                .toEqual([ "03/22/2027, 10:00 AM", "03/22/2027, 1:00 PM" ]);
+            const hours = container.querySelector(".reminder-dates .calendar-time-hours");
+            expect(hours?.getAttribute("aria-valuetext")).toBe("10");
+
+            // The calendar edits the focused end, and disables the days before the start. Its
+            // hours stay, to slide to the hour of the end.
+            await activate(end);
+            expect([ isActive(start), isActive(end) ]).toEqual([ false, true ]);
+            expect(container.querySelector(".reminder-dates .calendar-time-hours")).toBe(hours);
+            expect(hours?.getAttribute("aria-valuetext")).toBe("1");
+            expect(container.querySelector(".reminder-dates [role='group']")
+                ?.getAttribute("aria-label")).toBe(END);
+            expect(isDisabled(calendarDay(container, "2027-03-21"))).toBe(true);
+            await click(calendarDay(container, "2027-03-23"));
+            expect(textOf(end)).toBe("03/23/2027, 1:00 PM");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { value: "2027-03-22 10:00 -> 2027-03-23 13:00 | Talk" }
+            ]);
+        });
+
+    it("clears the end from the calendar, which can't clear the start", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": "2020-01-01 09:00 -> 12:00 | Talk"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        expect(clearButton(container)).toBeNull();
+        // The calendar of the start leaves out an end whose text does not read.
+        const end = dateField(container, END);
+        expect(calendarMarks(container).end).toEqual([ "2020-01-01" ]);
+        await commit(end, "soon");
+        expect(calendarMarks(container).end).toEqual([]);
+
+        await activate(end);
+        await click(clearButton(container));
+        expect(textOf(end)).toBe("");
+        // The calendar of an empty end shows the month of the start.
+        expect(calendarDay(container, "2020-01-20")).toBeDefined();
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2020-01-01 09:00 | Talk" }
+        ]);
+    });
+
+    it("commits typed text when the other field takes the focus, or anything outside", async () => {
+        const container = await renderForm({
+            ...createNewDraft(0), startDate: "2099-01-01", startTime: "09:00", endTime: "10:00"
+        });
+        const start = dateField(container, START);
+        const end = dateField(container, END);
+        // Typed text commits only when the field is left, and the end then moves with the start.
+        await activate(start);
+        await type(start, "1/2/2099 9:00 AM");
+        expect(textOf(end)).toBe("01/01/2099, 10:00 AM");
+        await activate(end);
+        expect([ textOf(start), textOf(end) ])
+            .toEqual([ "01/02/2099, 9:00 AM", "01/02/2099, 10:00 AM" ]);
+        await type(end, "1/2/2099 11:00 AM");
+        await act(async () => container.querySelector("textarea")?.focus());
+        expect(textOf(end)).toBe("01/02/2099, 11:00 AM");
+
+        await activate(start);
+        await type(start, "1/3/2099 9:00 AM");
+        // A focus on a day of the calendar, the focus back in the field and a window that loses
+        // the focus keep the edit.
+        const day = calendarDay(container, "2099-01-10");
+        if (!(day instanceof HTMLElement)) throw new Error("No day 2099-01-10.");
+        await act(async () => day.focus());
+        await activate(start);
+        vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        await act(async () => {
+            start.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        vi.mocked(document.hasFocus).mockRestore();
+        expect(textOf(start)).toBe("1/3/2099 9:00 AM");
+        await act(async () => {
+            for (const type of [ "pointerdown", "pointerup", "click" ]) {
+                document.body.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+            }
+        });
+        expect([ textOf(start), textOf(end) ])
+            .toEqual([ "01/03/2099, 9:00 AM", "01/03/2099, 11:00 AM" ]);
+    });
+
     it("keeps the priority, the tracking and the reschedule under More options, collapsed at first",
         async () => {
             const container = await open(buildNote({ title: "Plain" }));
-            const [ start, end, more ] =
-                [ ...container.querySelectorAll(".reminder-form > .tn-card") ];
+            const [ edge, more ] = [ ...container.querySelectorAll(".reminder-form > .tn-card") ];
             const row = more?.querySelector<HTMLElement>(".tn-card-expandable");
             expect(row?.textContent).toBe("reminder_dialog.more_options");
             expect(row?.getAttribute("aria-expanded")).toBe("false");
@@ -129,9 +259,7 @@ describe("RemindersDialog", () => {
             expect([ ...(nested ?? []) ].map((title) => title.textContent)).toEqual([
                 "reminders.priority", "reminders.track_progress", "reminders.request_reschedule"
             ]);
-            for (const card of [ start, end ]) {
-                expect(card?.textContent).not.toContain("reminders.priority");
-            }
+            expect(edge?.textContent).not.toContain("reminders.priority");
         });
 
     it("lists the reminders with the badges of their state, and edits one of them", async () => {
@@ -152,20 +280,20 @@ describe("RemindersDialog", () => {
         expect(titleOf(container)).toBe("reminder_dialog.title");
 
         const rows = [ ...container.querySelectorAll(".reminder-list-item") ];
-        // The dates with the badges first, then the repetition, then the description.
+        // The dates first, then the repetition, then the description, then the badges.
         expect(rows.map(describeRow)).toEqual([
-            "when(reminder-badge-expired,reminder-badge-dismissed) description(Old)",
-            "when(reminder-badge-snoozed) description(Future)",
-            "when() description(Muted)",
-            "when(reminder-badge-invalid)",
-            "when(reminder-badge-expired)",
-            "when() repeats description(Weekly)"
+            "dates description(Old) badges(reminder-badge-expired,reminder-badge-dismissed)",
+            "dates description(Future) badges(reminder-badge-snoozed)",
+            "dates description(Muted)",
+            "dates badges(reminder-badge-invalid)",
+            "dates badges(reminder-badge-expired)",
+            "dates repeats description(Weekly)"
         ]);
         expect(rows[2].classList.contains("is-off")).toBe(true);
         expect(editButton(rows[3])?.disabled).toBe(true);
         // The icon stands in the grid of the lines, on the row of the dates.
         expect(rows[5].querySelector(".reminder-list-text > .reminder-list-icon:first-child"
-            + " + .reminder-list-when")).toBeInstanceOf(HTMLElement);
+            + " + .reminder-list-dates")).toBeInstanceOf(HTMLElement);
         // A label that does not read shows its value in place of the dates.
         expect(rows[3].querySelector(".reminder-list-dates")?.textContent).toBe("tomorrow");
         // A range is written with the range text, and the next date goes with the rule.
@@ -301,7 +429,7 @@ describe("RemindersDialog", () => {
             expect(container.querySelector(".admonition")?.textContent)
                 .toBe("reminder_dialog.longhand_notice");
             // A stored start that does not read is shown as it is written, with the message.
-            const start = dateField(container, "reminder_dialog.start");
+            const start = dateField(container, START);
             const save = buttonWithText(container, "reminder_dialog.save");
             expect(textOf(start)).toBe("2027-02-30T10:00");
             expect(messageOf(start)).toBe("date_input.invalid");
@@ -343,7 +471,7 @@ describe("RemindersDialog", () => {
             const container = await open(event);
             await click(editButton(container));
 
-            const start = noticeSelect(container, "start");
+            const start = noticeSelect(container);
             if (!start) throw new Error("No list of the start's time.");
             // happy-dom does not follow the option that Preact selects; the locked time is the one
             // enabled beside Off.
@@ -357,7 +485,7 @@ describe("RemindersDialog", () => {
             expect(puts).toEqual([]);
 
             await click(editButton(container));
-            const reopened = noticeSelect(container, "start");
+            const reopened = noticeSelect(container);
             if (!reopened) throw new Error("No list of the start's time.");
             await choose(reopened, "off");
             await click(buttonWithText(container, "reminder_dialog.save"));
@@ -382,25 +510,26 @@ describe("RemindersDialog", () => {
         const container = await open(event);
         await click(editButton(container));
 
-        const end = dateField(container, "reminder_dialog.end");
+        const end = dateField(container, END);
         expect(textOf(end)).toBe("03/20/2027, 12:00 PM");
         await commit(end, "3/20/2027 10:20 AM");
-        for (const edge of [ "start", "end" ] as const) {
-            // The number and the unit of a custom time are a row nested under Notify, beside
-            // their label on a narrow card too.
-            const row = customRow(container, edge);
-            expect(row?.querySelector(".tn-card-option-title")?.textContent, edge)
+        for (const label of [ START, END ]) {
+            await activate(dateField(container, label));
+            // The duration field of a custom time is a row nested under Notify, beside its label.
+            const row = customRow(container);
+            expect(row?.querySelector(".tn-card-option-title")?.textContent, label)
                 .toBe("reminders.remind_before");
-            expect(row?.classList.contains("tn-card-option-wide"), edge).toBe(false);
+            expect(row?.classList.contains("tn-card-option-wide"), label).toBe(false);
             // Both rows tell why the time can't change.
-            const notify = noticeSelect(container, edge)?.closest(".tn-card-option");
-            expect([ notify?.getAttribute("title"), row?.getAttribute("title") ], edge).toEqual([
+            const notify = noticeSelect(container)?.closest(".tn-card-option");
+            expect([ notify?.getAttribute("title"), row?.getAttribute("title") ], label).toEqual([
                 "calendar.reminders.inherited_hint", "calendar.reminders.inherited_hint"
             ]);
-            const amount = row?.querySelector<HTMLInputElement>(".reminder-duration-amount");
-            expect(amount?.value, edge).toBe("45");
-            expect(amount?.disabled, edge).toBe(true);
-            expect(row?.querySelector("select")?.disabled, edge).toBe(true);
+            const amount = amountOf(row);
+            expect(amount?.value, label).toBe("45");
+            expect(amount?.disabled, label).toBe(true);
+            expect(row?.querySelector("select")?.disabled, label).toBe(true);
+            expect(row?.querySelector("button")?.disabled, label).toBe(true);
         }
     });
 
@@ -410,24 +539,70 @@ describe("RemindersDialog", () => {
         });
         const container = await open(note);
         await click(editButton(container));
-        const start = noticeSelect(container, "start");
-        const end = noticeSelect(container, "end");
-        if (!start || !end) throw new Error("No list of a notification's time.");
+        const start = noticeSelect(container);
+        if (!start) throw new Error("No list of the start's time.");
 
         await choose(start, "custom");
-        expect(customRow(container, "start")).not.toBeNull();
+        // Custom starts from 1 minute, the shortest time of the duration field.
+        expect(amountOf(customRow(container))?.value).toBe("1");
         await choose(start, "15m");
-        expect(customRow(container, "start")).toBeNull();
+        expect(customRow(container)).toBeNull();
         // Custom switches on the end notification, which was off.
+        await activate(dateField(container, END));
+        const end = noticeSelect(container);
+        if (!end) throw new Error("No list of the end's time.");
         await choose(end, "custom");
-        const amount = customRow(container, "end")
-            ?.querySelector<HTMLInputElement>(".reminder-duration-amount");
-        if (!amount) throw new Error("No number of the custom time.");
-        await choose(amount, "45");
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
-            { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=45m | Talk" }
+            { value: "2099-01-01 09:00 -> 12:00 notifyBeforeStart=15m notifyBeforeEnd=1m | Talk" }
         ]);
+    });
+
+    it("edits a custom time in minutes, hours or days, and shows one it can't pick as it is",
+        async () => {
+            const note = buildNote({
+                title: "Errands",
+                "#reminder": "2099-01-01 09:00 -> 09:45 notifyBeforeStart=90m notifyBeforeEnd=20m"
+            });
+            const container = await open(note);
+            await click(editButton(container));
+            // A lead time has no month, and the field's minutes go up to 60.
+            expect(unitsOf(customRow(container)))
+                .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", false ] ]);
+            expect(amountOf(customRow(container))?.value).toBe("90");
+            expect(amountOf(customRow(container))?.getAttribute("aria-label"))
+                .toBe("reminders.remind_before");
+            // 60 minutes stay in minutes, rather than turning into an hour.
+            await type(amountOf(customRow(container)), "60");
+            expect(amountOf(customRow(container))?.value).toBe("60");
+            const unit = customRow(container)?.querySelector("select");
+            if (!unit) throw new Error("No unit of the custom time.");
+            await choose(unit, "days");
+            expect(amountOf(customRow(container))?.value).toBe("31");
+
+            // The time of the end stays within the 45 minutes of the event.
+            await activate(dateField(container, END));
+            expect(unitsOf(customRow(container)))
+                .toEqual([ [ "minutes", false ], [ "hours", true ], [ "days", true ] ]);
+            await type(amountOf(customRow(container)), "50");
+            expect(amountOf(customRow(container))?.value).toBe("45");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { value: "2099-01-01 09:00 -> 09:45 notifyBeforeStart=31d notifyBeforeEnd=45m" }
+            ]);
+        });
+
+    it("shows the time of each notification in the card of its own field", async () => {
+        const note = buildNote({
+            title: "Errands",
+            "#reminder": "2099-01-01 09:00 -> 12:00 notifyBeforeStart=45m notifyBeforeEnd=15m"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        // 45 minutes is a custom time, and 15 minutes a preset.
+        expect(customRow(container)).not.toBeNull();
+        await activate(dateField(container, END));
+        expect(customRow(container)).toBeNull();
     });
 
     it("cuts the time of the end notification to an event that a new end shortens", async () => {
@@ -436,7 +611,7 @@ describe("RemindersDialog", () => {
         });
         const container = await open(note);
         await click(editButton(container));
-        await commit(dateField(container, "reminder_dialog.end"), "1/1/2099 10:20 AM");
+        await commit(dateField(container, END), "1/1/2099 10:20 AM");
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
             { value: "2099-01-01 10:00 -> 10:20 notifyBeforeEnd=20m | Talk" }
@@ -448,8 +623,8 @@ describe("RemindersDialog", () => {
             const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 22:00 -> 01:00" });
             const container = await open(note);
             await click(editButton(container));
-            const start = dateField(container, "reminder_dialog.start");
-            const end = dateField(container, "reminder_dialog.end");
+            const start = dateField(container, START);
+            const end = dateField(container, END);
             // An end time before the start is on the next day.
             expect(textOf(end)).toBe("01/02/2099, 1:00 AM");
 
@@ -457,6 +632,8 @@ describe("RemindersDialog", () => {
             expect(textOf(end)).toBe("01/04/2099, 12:00 AM");
             await commit(end, "1/3/2099 8:00 PM");
             expect(messageOf(end)).toBe("date_input.before_min");
+            // The calendar of the start still marks the day of an end whose time fails.
+            expect(calendarMarks(container).end).toEqual([ "2099-01-03" ]);
             // An end without a time lasts until the end of its day.
             await commit(end, "1/5/2099");
             expect(messageOf(end)).toBeUndefined();
@@ -472,7 +649,7 @@ describe("RemindersDialog", () => {
         });
         const container = await open(note);
         await click(editButton(container));
-        await commit(dateField(container, "reminder_dialog.end"), "");
+        await commit(dateField(container, END), "");
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
             { value: "2099-01-01 09:00 | Talk" }
@@ -483,12 +660,17 @@ describe("RemindersDialog", () => {
         const note = buildNote({ title: "Errands", "#reminder": "2099-01-01 09:00 | Talk" });
         const container = await open(note);
         await click(editButton(container));
-        const start = dateField(container, "reminder_dialog.start");
-        const end = dateField(container, "reminder_dialog.end");
+        const start = dateField(container, START);
+        const end = dateField(container, END);
         const save = buttonWithText(container, "reminder_dialog.save");
 
         await commit(start, "soon");
         expect(save?.disabled).toBe(true);
+        // The calendar of the end leaves out a start whose text does not read, and keeps the
+        // days before the stored start disabled.
+        await activate(end);
+        expect(calendarMarks(container).start).toEqual([]);
+        expect(isDisabled(calendarDay(container, "2098-12-31"))).toBe(true);
         await commit(start, "");
         expect(save?.disabled).toBe(true);
         await commit(start, "1/1/2099 9:00 AM");
@@ -504,23 +686,45 @@ describe("RemindersDialog", () => {
         ]);
     });
 
-    it("marks the days from the start to the end in the calendars of both fields", async () => {
-        const draft = {
-            ...createNewDraft(0), startDate: "2099-01-03", startTime: "21:00",
-            endDate: "2099-01-04", endTime: "00:00"
-        };
-        const container = renderInto(
-            <ReminderForm
-                item={null} draft={draft} fault={null} onChange={() => {}} onFieldCheck={() => {}}
-            />
-        );
-        for (const label of [ "reminder_dialog.start", "reminder_dialog.end" ]) {
-            const field = dateField(container, label);
-            expect(await openCalendar(field), label)
-                .toEqual({ start: [ "2099-01-03" ], end: [ "2099-01-04" ] });
-            await press(field, "F4");
-        }
-    });
+    it("marks the range in the calendar of either field, and moves its month on the wheel",
+        async () => {
+            const container = await renderForm({
+                ...createNewDraft(0), startDate: "2099-01-03", startTime: "21:00",
+                endDate: "2099-01-04", endTime: "00:00"
+            });
+            expect(calendarMarks(container)).toEqual(
+                { active: [ "2099-01-03" ], start: [ "2099-01-03" ], end: [ "2099-01-04" ] });
+            await activate(dateField(container, END));
+            expect(calendarMarks(container)).toEqual(
+                { active: [ "2099-01-04" ], start: [ "2099-01-03" ], end: [ "2099-01-04" ] });
+            expect(calendarDay(container, "2099-02-20")).toBeUndefined();
+            expect(wheel(calendarDay(container, "2099-01-10")).defaultPrevented).toBe(true);
+            expect(calendarDay(container, "2099-02-20")).toBeDefined();
+        });
+
+    it("nests the fields of the rule under Repeats, and saves the rule in the shorthand",
+        async () => {
+            const note = buildNote({
+                title: "Errands", "#reminder": "2099-01-01 09:00 RRULE:FREQ=DAILY | Walk"
+            });
+            const container = await open(note);
+            await click(editButton(container));
+            expect(formParts(container)[1]).toEqual([
+                "calendar.recurrence.repeats", "calendar.recurrence.repeat_every",
+                "calendar.recurrence.ends", "reminder_dialog.notify"
+            ]);
+            const repeats = rowTitled(container, "calendar.recurrence.repeats")
+                .querySelector("select");
+            if (!repeats) throw new Error("No list of the frequencies.");
+            await choose(repeats, "WEEKLY");
+            const days = rowTitled(container, "calendar.recurrence.on_days");
+            expect(days.classList.contains("tn-card-section-nested")).toBe(true);
+            await click(days.querySelector("button"));
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(puts.map(([ , body ]) => body)).toMatchObject([
+                { name: "reminder", value: "2099-01-01 09:00 RRULE:FREQ=WEEKLY;BYDAY=MO | Walk" }
+            ]);
+        });
 
     it("tells under Repeats that reminders can't follow the rule", () => {
         const container = renderInto(
@@ -543,6 +747,182 @@ describe("RemindersDialog", () => {
     });
 });
 
+describe("RescheduleReminderDialog", () => {
+    beforeEach(() => {
+        // The specs dispatch `hidden.bs.modal` themselves: Bootstrap ends its transitions on timers.
+        vi.spyOn(BootstrapModal.prototype, "show").mockImplementation(() => {});
+        vi.spyOn(BootstrapModal.prototype, "hide").mockImplementation(() => {});
+    });
+
+    it("asks for the dates under a switch that is on, with an empty end that keeps the length, "
+        + "and sends the start", async () => {
+        const { container, offer } = renderReschedule();
+        // An open popup, such as the panel of the bell where Dismiss was pressed.
+        const closePopup = vi.fn();
+        const unregister = registerOpenPopup(closePopup);
+        const options = await offer();
+        unregister();
+        expect(closePopup).toHaveBeenCalledOnce();
+        expect(container.querySelector(".modal-title")?.textContent)
+            .toBe("reminders.reschedule_title");
+        expect(dialogParts(container)).toEqual([ [ "reminder_dialog.renew_schedule" ],
+            "reminder-form reminder-form-desktop" ]);
+        expect(renewSwitch(container).checked).toBe(true);
+        expect(container.querySelector(".reschedule-dialog .tn-card-option-label")
+            ?.getAttribute("for")).toBe(renewSwitch(container).id);
+        expect(formParts(container)).toEqual([ "reminder-dates" ]);
+        expect(container.querySelector(".admonition")).toBeNull();
+        expect([ ...container.querySelectorAll(".modal-footer button") ]
+            .map((button) => button.textContent?.trim()))
+            .toEqual([ "reminder_dialog.save" ]);
+        const start = dateField(container, START);
+        const end = dateField(container, END);
+        expect([ textOf(start), textOf(end), placeholderOf(end) ])
+            .toEqual([ "03/20/2027, 9:00 AM", "", "03/20/2027, 12:00 PM" ]);
+
+        // The placeholder follows the start, and the end stays empty.
+        await click(calendarDay(container, "2027-03-22"));
+        await click(container.querySelector(
+            ".reminder-dates .calendar-time-hours [data-picker-offset='10']"));
+        expect([ textOf(start), textOf(end), placeholderOf(end) ])
+            .toEqual([ "03/22/2027, 10:00 AM", "", "03/22/2027, 1:00 PM" ]);
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(options.onSave).toHaveBeenCalledExactlyOnceWith({ start: "2027-03-22 10:00" });
+        expect(container.querySelector(".reminder-form")).toBeNull();
+        expect(options.onClosed).not.toHaveBeenCalled();
+        await hide(container);
+        expect(options.onClosed).toHaveBeenCalledOnce();
+    });
+
+    it("sends an end that is set, and stays open while the dates are refused", async () => {
+        const { container, offer } = renderReschedule();
+        const onSave = vi.fn(async (_dates: RescheduleDates | null) => false);
+        await offer({ onSave });
+        await commit(dateField(container, END), "3/20/2027 1:00 PM");
+        const save = buttonWithText(container, "reminder_dialog.save");
+        await click(save);
+        expect(onSave).toHaveBeenLastCalledWith({ start: "2027-03-20 09:00", end: "13:00" });
+        expect(container.querySelector(".reminder-form")).not.toBeNull();
+        expect(save?.disabled).toBe(false);
+
+        onSave.mockResolvedValueOnce(true);
+        await click(save);
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(container.querySelector(".reminder-form")).toBeNull();
+    });
+
+    it("tells that a calendar entry moves, and sends no dates for the dates that it offered",
+        async () => {
+            const { container, offer } = renderReschedule();
+            const options = await offer({ isEntryDate: true });
+            expect(container.querySelector(".admonition")?.textContent)
+                .toBe("reminder_dialog.longhand_notice");
+            // A start picked and picked back, and an end set and cleared.
+            await click(calendarDay(container, "2027-03-22"));
+            await click(calendarDay(container, "2027-03-20"));
+            const end = dateField(container, END);
+            await activate(end);
+            await commit(end, "3/21/2027 1:00 PM");
+            await click(clearButton(container));
+            expect([ textOf(end), placeholderOf(end) ]).toEqual([ "", "03/20/2027, 12:00 PM" ]);
+
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(options.onSave).toHaveBeenCalledExactlyOnceWith(null);
+            expect(container.querySelector(".reminder-form")).toBeNull();
+            await hide(container);
+            expect(options.onClosed).toHaveBeenCalledOnce();
+        });
+
+    it("hides the other controls while the switch is off, and sends no dates then", async () => {
+        const { container, offer } = renderReschedule();
+        const options = await offer({ isEntryDate: true });
+        const save = buttonWithText(container, "reminder_dialog.save");
+        await click(calendarDay(container, "2027-03-22"));
+
+        await flip(renewSwitch(container));
+        expect(renewSwitch(container).checked).toBe(false);
+        expect(dialogParts(container)).toEqual([ [ "reminder_dialog.renew_schedule" ] ]);
+        expect(container.querySelector(".admonition")).toBeNull();
+
+        // Back on, the fields show the dates of the draft again.
+        await flip(renewSwitch(container));
+        expect(textOf(dateField(container, START))).toBe("03/22/2027, 9:00 AM");
+        expect(container.querySelector(".admonition")).not.toBeNull();
+
+        // A field that refuses its text keeps Save disabled while the switch is on.
+        await commit(dateField(container, START), "soon");
+        expect(save?.disabled).toBe(true);
+        await flip(renewSwitch(container));
+        expect(save?.disabled).toBe(false);
+        await click(save);
+        expect(options.onSave).toHaveBeenCalledExactlyOnceWith(null);
+        expect(container.querySelector(".reschedule-dialog")).toBeNull();
+
+        // The next reschedule starts with the switch on.
+        await hide(container);
+        await offer();
+        expect(renewSwitch(container).checked).toBe(true);
+    });
+
+    it("keeps a card for each date on mobile, with the placeholder of the end dimmed", async () => {
+        window.glob.device = "mobile";
+        const { container, offer } = renderReschedule();
+        await offer();
+        expect(dialogParts(container)).toEqual([ [ "reminder_dialog.renew_schedule" ],
+            "reminder-form" ]);
+        expect(formParts(container)).toEqual([ [ START ], [ END ] ]);
+        const buttons = [ ...container.querySelectorAll(".picker-input-button") ];
+        expect(buttons.map((button) => button.textContent?.replace(/\s/g, " ")))
+            .toEqual([ "03/20/2027, 9:00 AM", "03/20/2027, 12:00 PM" ]);
+        expect(buttons.map((button) => button.classList.contains("picker-input-placeholder")))
+            .toEqual([ false, true ]);
+    });
+
+    it("closes the open reschedule for a new one, and opens nothing for dates that do not read",
+        async () => {
+            const { container, offer } = renderReschedule();
+            const first = await offer();
+            // An end typed and not committed is not kept for the next reschedule.
+            await type(dateField(container, END), "3/21/2027 1:00 PM");
+            const second = await offer({ start: "2027-04-01", end: "2027-04-03" });
+            expect(first.onClosed).toHaveBeenCalledOnce();
+            expect(textOf(dateField(container, START))).toBe("04/01/2027");
+            expect(textOf(dateField(container, END))).toBe("");
+            expect(placeholderOf(dateField(container, END))).toBe("04/03/2027");
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(second.onSave).toHaveBeenCalledExactlyOnceWith(null);
+
+            const unreadable = await offer({ start: "soon" });
+            expect(second.onClosed).toHaveBeenCalledOnce();
+            expect(unreadable.onClosed).toHaveBeenCalledOnce();
+            expect(container.querySelector(".reminder-form")).toBeNull();
+        });
+
+    it("leaves the next reschedule open and ready when the request of a closed one ends",
+        async () => {
+            const { container, offer } = renderReschedule();
+            let finish: (isDone: boolean) => void = () => {};
+            const onSave = vi.fn(() => new Promise<boolean>((resolve) => {
+                finish = resolve;
+            }));
+            await offer({ onSave });
+            await click(calendarDay(container, "2027-03-22"));
+            await click(buttonWithText(container, "reminder_dialog.save"));
+            expect(onSave).toHaveBeenCalledOnce();
+            await hide(container);
+
+            await offer({ start: "2027-04-01 09:00" });
+            expect(buttonWithText(container, "reminder_dialog.save")?.disabled).toBe(false);
+            await click(calendarDay(container, "2027-04-02"));
+            await act(async () => {
+                finish(true);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+            });
+            expect(buttonWithText(container, "reminder_dialog.save")?.disabled).toBe(false);
+            expect(textOf(dateField(container, START))).toBe("04/02/2027, 9:00 AM");
+        });
+});
+
 async function open(note: FNote) {
     const host = new Component();
     const container = renderInto(
@@ -556,39 +936,111 @@ async function open(note: FNote) {
     return container;
 }
 
+/**
+ * Renders the form of a new reminder in a host that keeps the draft, without the dialog, whose
+ * focus trap moves the focus once the dialog has opened.
+ */
+async function renderForm(draft: ReminderFormDraft) {
+    function Host() {
+        const [ current, setCurrent ] = useState(draft);
+        return (
+            <ReminderForm
+                item={null} draft={current} fault={null}
+                onChange={setCurrent} onFieldCheck={() => {}}
+            />
+        );
+    }
+    let container: HTMLElement | undefined;
+    await act(async () => {
+        container = renderInto(<Host />);
+    });
+    if (!container) throw new Error("The form was not rendered.");
+    return container;
+}
+
+/** Renders the reschedule dialog, with a function that opens it for an offer. */
+function renderReschedule() {
+    const host = new Component();
+    const container = renderInto(
+        <ParentComponent.Provider value={host}>
+            <RescheduleReminderDialog />
+        </ParentComponent.Provider>
+    );
+    async function offer(options: Partial<RescheduleDialogOptions> = {}) {
+        const opened: RescheduleDialogOptions = {
+            start: "2027-03-20 09:00",
+            end: "12:00",
+            isEntryDate: false,
+            onSave: vi.fn(async () => true),
+            onClosed: vi.fn(),
+            ...options
+        };
+        await act(async () => {
+            await host.handleEventInChildren("showRescheduleReminderDialog", opened);
+        });
+        return opened;
+    }
+    return { container, offer };
+}
+
+/** Ends the hiding of the dialog, as Bootstrap does after its transition. */
+async function hide(container: HTMLElement) {
+    await act(async () => {
+        container.querySelector(".modal")?.dispatchEvent(new Event("hidden.bs.modal"));
+    });
+}
+
 function titleOf(container: HTMLElement) {
     return container.querySelector(".reminders-dialog-title")?.textContent;
 }
 
-/** The lines of a row in their order: the dates with their badges, the rule, the description. */
+/** The lines of a row in their order: the dates, the rule, the description, the badges. */
 function describeRow(row: Element) {
     const lines = [ ...row.querySelectorAll(".reminder-list-text > :not(.reminder-list-icon)") ];
     return lines.map((line) => {
-        if (line.matches(".reminder-list-when")) {
+        if (line.matches(".reminder-list-badges")) {
             const badges = [ ...line.querySelectorAll(".ext-badge") ].map((badge) =>
                 [ ...badge.classList ].find((name) => name.startsWith("reminder-badge-")));
-            return `when(${badges.join(",")})`;
+            return `badges(${badges.join(",")})`;
         }
         if (line.matches(".reminder-list-description")) {
             return `description(${line.textContent})`;
+        }
+        if (line.matches(".reminder-list-dates")) {
+            return "dates";
         }
         return line.matches(".reminder-list-repeats") ? "repeats" : line.className;
     }).join(" ");
 }
 
-/** The text field of the date section titled `label`, found through the label's `for`. */
+/** The text field of the date labeled `label`, found through the label's `for`. */
 function dateField(container: HTMLElement, label: string) {
-    const title = [ ...container.querySelectorAll(".tn-card-option-title") ]
-        .find((element) => element.textContent === label);
-    const id = title?.closest("label")?.htmlFor;
+    const element = [ ...container.querySelectorAll("label") ]
+        .find((candidate) => candidate.textContent === label);
+    const id = element?.htmlFor;
     const field = id ? container.querySelector<HTMLInputElement>(`input[id="${id}"]`) : null;
     if (!field) throw new Error(`No field is labeled ${label}.`);
     return field;
 }
 
+/** Focuses a date field, which gives it the calendar of the desktop layout. */
+async function activate(field: HTMLInputElement) {
+    await act(async () => field.focus());
+}
+
+/** Whether the calendar edits the date field. */
+function isActive(field: HTMLInputElement) {
+    return !!field.closest(".picker-input")?.classList.contains("picker-input-active");
+}
+
 /** The text of a date field, with the narrow no-break space of US English as a space. */
 function textOf(field: HTMLInputElement) {
     return field.value.replace(/\s/g, " ");
+}
+
+/** The placeholder of a date field, as `textOf()` gives its text. */
+function placeholderOf(field: HTMLInputElement) {
+    return field.placeholder.replace(/\s/g, " ");
 }
 
 function messageOf(field: HTMLInputElement) {
@@ -602,51 +1054,127 @@ function hasTime(field: HTMLInputElement) {
 /** Types `text` into a date field and commits it with Enter. */
 async function commit(field: HTMLInputElement, text: string) {
     await type(field, text);
-    await press(field, "Enter");
-}
-
-async function press(field: HTMLInputElement, key: string) {
     await act(async () => {
-        field.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+        field.dispatchEvent(new KeyboardEvent("keydown", {
+            key: "Enter", bubbles: true, cancelable: true
+        }));
     });
 }
 
-/** Opens the calendar of a date field with F4, and returns the days that end its range. */
-async function openCalendar(field: HTMLInputElement) {
-    await act(async () => field.focus());
-    await press(field, "F4");
-    const dialog = () => document.querySelector(".picker-input-dialog[id]");
-    // The first open imports the picker, which takes longer than a second under load.
-    await vi.waitFor(() => expect(dialog()?.querySelector("[data-calendar-date]")).toBeTruthy(),
-        { timeout: 4000 });
-    const days = (className: string) => [ ...dialog()?.querySelectorAll(`.${className}`) ?? [] ]
-        .filter((day) => !day.closest("[inert]"))
-        .map((day) => day.getAttribute("data-calendar-date"));
-    return { start: days("calendar-date-range-start"), end: days("calendar-date-range-end") };
+/** The day `date` in the calendar of the form. */
+function calendarDay(container: HTMLElement, date: string) {
+    return [ ...container.querySelectorAll(`.reminder-dates [data-calendar-date="${date}"]`) ]
+        .find((day) => !day.closest("[inert]"));
+}
+
+function isDisabled(day: Element | undefined) {
+    return !!day?.classList.contains("calendar-date-disabled");
+}
+
+/** The day picked and the days that end the range in the calendar of the form. */
+function calendarMarks(container: HTMLElement) {
+    const days = (className: string) =>
+        [ ...container.querySelectorAll(`.reminder-dates .${className}`) ]
+            .filter((day) => !day.closest("[inert]"))
+            .map((day) => day.getAttribute("data-calendar-date"));
+    return {
+        active: days("calendar-date-active"),
+        start: days("calendar-date-range-start"),
+        end: days("calendar-date-range-end")
+    };
+}
+
+function clearButton(container: HTMLElement) {
+    return container.querySelector(".reminder-dates [data-picker-button='clear']");
+}
+
+/** Turns the wheel one notch down over `target`, and returns the event. */
+function wheel(target: Element | undefined) {
+    if (!target) throw new Error("Nothing to turn the wheel over.");
+    const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaY: 100 });
+    Object.defineProperty(event, "timeStamp", { value: 1000 });
+    act(() => {
+        target.dispatchEvent(event);
+    });
+    return event;
 }
 
 /** The parts of the form in their order: a card as the titles of its rows, else its class. */
 function formParts(container: HTMLElement) {
-    const parts = container.querySelector(".reminder-form")?.children ?? [];
-    return [ ...parts ].map((part) => part.matches(".tn-card")
+    return partsOf(container.querySelector(".reminder-form"));
+}
+
+/** The parts of the reschedule dialog, as `formParts()` gives them. */
+function dialogParts(container: HTMLElement) {
+    return partsOf(container.querySelector(".reschedule-dialog"));
+}
+
+function partsOf(element: Element | null) {
+    return [ ...element?.children ?? [] ].map((part) => part.matches(".tn-card")
         ? [ ...part.querySelectorAll(".tn-card-option-title, .tn-card-expandable-label") ]
             .map((title) => title.textContent)
         : part.className);
 }
 
-/** The card of the start or of the end. */
-function edgeCard(container: HTMLElement, edge: "start" | "end") {
-    return container.querySelectorAll(".reminder-form > .tn-card")[edge === "start" ? 0 : 1];
+/** The switch of the reschedule dialog that renews the schedule. */
+function renewSwitch(container: HTMLElement) {
+    const toggle = container.querySelector<HTMLInputElement>(
+        ".reschedule-dialog input.switch-toggle");
+    if (!toggle) throw new Error("No switch renews the schedule.");
+    return toggle;
+}
+
+/** Flips a switch, as a press on it does. */
+async function flip(toggle: HTMLInputElement) {
+    await act(async () => {
+        toggle.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** The card of the start or of the end, whichever field the calendar edits. */
+function edgeCard(container: HTMLElement) {
+    return container.querySelector(".reminder-form > .tn-card");
+}
+
+/** The row of the form titled `title`. */
+function rowTitled(container: HTMLElement, title: string) {
+    const rows = [ ...container.querySelectorAll(".reminder-form .tn-card-option") ];
+    const row = rows.find((candidate) =>
+        candidate.querySelector(".tn-card-option-title")?.textContent === title);
+    if (!row) throw new Error(`No row is titled ${title}.`);
+    return row;
+}
+
+/** The titles of the rows of the notifications. */
+const NOTICE_TITLES = [ "reminder_dialog.notify", "reminder_dialog.notify_at_end" ];
+
+/** The row of the notification in the card of the start or of the end. */
+function noticeRow(container: HTMLElement) {
+    return [ ...edgeCard(container)?.querySelectorAll(".tn-card-option") ?? [] ]
+        .find((row) => NOTICE_TITLES.includes(
+            row.querySelector(".tn-card-option-title")?.textContent ?? ""));
 }
 
 /** The list of the time of the notification in the card of the start or of the end. */
-function noticeSelect(container: HTMLElement, edge: "start" | "end") {
-    return edgeCard(container, edge)?.querySelector<HTMLSelectElement>(".tn-card-option > select");
+function noticeSelect(container: HTMLElement) {
+    return noticeRow(container)?.querySelector<HTMLSelectElement>("select");
 }
 
-/** The row of the number and the unit of a custom time in the card of the start or the end. */
-function customRow(container: HTMLElement, edge: "start" | "end") {
-    return edgeCard(container, edge)?.querySelector(".tn-card-section-nested.tn-card-option");
+/** The row of the duration field of a custom time, nested under the notification's row. */
+function customRow(container: HTMLElement) {
+    const next = noticeRow(container)?.nextElementSibling;
+    return next?.matches(".tn-card-section-nested") ? next : null;
+}
+
+/** The number box of the duration field in `row`. */
+function amountOf(row: Element | null | undefined) {
+    return row?.querySelector<HTMLInputElement>(".duration-input-amount") ?? null;
+}
+
+/** The units of the duration field in `row`, each with whether it is disabled. */
+function unitsOf(row: Element | null | undefined) {
+    return [ ...row?.querySelector("select")?.options ?? [] ]
+        .map((option) => [ option.value, option.disabled ]);
 }
 
 function buttonWithText(container: HTMLElement, text: string) {

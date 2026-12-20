@@ -1,14 +1,14 @@
 import "./NotificationCard.css";
 
 import type {
-    ShownNotification, TransientNotification, TriliumNotification
+    NotificationAction, ShownNotification, TransientNotification, TriliumNotification
 } from "@triliumnext/commons";
 import {
     isBuiltInNotificationProducer, isEtapiNotificationProducer
 } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
-import type { ComponentChild, ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import type { ComponentChild, ComponentChildren, RefObject } from "preact";
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
 import contextMenu, { type MenuItem } from "../../menus/context_menu";
@@ -21,7 +21,11 @@ import {
     getActionCaption, getNotificationIcon, getNotificationMessage, getNotificationText,
     getReferencedNoteId, markBidiControls
 } from "../../services/notification_display";
+import { hostItemPickers } from "../../services/notification_presses";
 import { formatDateTime } from "../../utils/formatters";
+import {
+    type ItemPickerOptions, ItemPickerPopup, type PickerItem
+} from "../dialogs/item_picker";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
 import { useNote, useNoteIcon, useNoteProperty } from "../react/hooks/note";
@@ -33,6 +37,12 @@ import { joinElements } from "../react/react_utils";
 import { pressNotification } from "./panel_channel";
 
 const SCRIPT_PRODUCER_PREFIX = "script:";
+
+/** An item picker that a handler opened beside a button, and the answer that it waits for. */
+interface HostedPicker {
+    options: ItemPickerOptions;
+    resolve(item: PickerItem | null): void;
+}
 
 interface NotificationCardProps {
     notification: TriliumNotification;
@@ -207,18 +217,96 @@ function NotificationActions({ notification, children }: {
     return (
         <div className="notification-card-actions">
             {actions.map((action, index) => (
-                <Button
+                <NotificationActionButton
                     key={`${index}:${action.id}`}
-                    text={markBidiControls(getActionCaption(action, index))}
-                    icon={action.icon}
-                    kind="lowProfile"
-                    size="small"
-                    onClick={() => void pressNotification(notification, { index, id: action.id })}
+                    notification={notification}
+                    action={action}
+                    index={index}
                 />
             ))}
             {children}
         </div>
     );
+}
+
+interface NotificationActionButtonProps {
+    notification: ShownNotification;
+    action: NotificationAction;
+    /** The place of the action among the actions of the notification. */
+    index: number;
+}
+
+/**
+ * The button of an action, which the handler receives as `actionButton`. While the button is
+ * mounted, the handler can show an item picker beside it with `pickItemForAction()`.
+ */
+function NotificationActionButton({ notification, action, index }: NotificationActionButtonProps) {
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const picker = useItemPickerHost(buttonRef);
+
+    return (
+        <>
+            <Button
+                buttonRef={buttonRef}
+                className={clsx(picker.isOpen && "is-picker-open")}
+                text={markBidiControls(getActionCaption(action, index))}
+                icon={action.icon}
+                kind="lowProfile"
+                size="small"
+                aria-expanded={picker.isOpen || undefined}
+                onClick={(e) => void pressNotification(notification, { index, id: action.id },
+                    { actionButton: e.currentTarget })}
+            />
+            {picker.popup}
+        </>
+    );
+}
+
+/**
+ * Registers the button of `buttonRef` with `hostItemPickers()` while it is mounted, and draws the
+ * item picker that its handler opened. A request while a picker is open closes it, as a second
+ * press of a dropdown's toggle closes the dropdown.
+ */
+function useItemPickerHost(buttonRef: RefObject<HTMLButtonElement | null>) {
+    const [ picker, setPicker ] = useState<HostedPicker | null>(null);
+    const pickerRef = useRef<HostedPicker | null>(null);
+
+    function close(item: PickerItem | null) {
+        pickerRef.current?.resolve(item);
+        pickerRef.current = null;
+        setPicker(null);
+    }
+
+    useLayoutEffect(() => {
+        const button = buttonRef.current;
+        /* v8 ignore if -- Preact sets the ref of the button before layout effects run */
+        if (!button) {
+            return;
+        }
+
+        const stopHosting = hostItemPickers(button, (options) => {
+            if (pickerRef.current) {
+                close(null);
+                return Promise.resolve(null);
+            }
+            return new Promise((resolve) => {
+                pickerRef.current = { options, resolve };
+                setPicker(pickerRef.current);
+            });
+        });
+        return () => {
+            stopHosting();
+            pickerRef.current?.resolve(null);
+        };
+    }, []);
+
+    const anchor = buttonRef.current;
+    return {
+        isOpen: !!picker,
+        popup: picker && anchor && (
+            <ItemPickerPopup anchor={anchor} options={picker.options} onClose={close} />
+        )
+    };
 }
 
 /**
