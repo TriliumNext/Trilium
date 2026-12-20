@@ -72,7 +72,7 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
                     onChange={(checked) => setTaskCompleted(task, checked)}
                 />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
-                <NoteLink className="note-book-title" notePath={notePath} />
+                <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
                 <NoteMenuButton notePath={notePath} />
             </h5>

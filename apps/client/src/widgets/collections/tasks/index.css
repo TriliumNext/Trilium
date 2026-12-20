@@ -7,6 +7,9 @@
         flex: 1;
         overflow-y: auto;
         padding: var(--content-margin-inline);
+        mask-image: linear-gradient(
+            to bottom, black calc(100% - var(--content-margin-inline)), transparent
+        );
     }
 
     .task-item .form-checkbox {
@@ -17,8 +20,35 @@
         }
     }
 
+    .task-item-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
     .task-item.done .note-book-title {
         color: var(--muted-text-color);
         text-decoration: line-through;
+    }
+
+    @media (max-width: 991px) {
+        .task-item h5 {
+            .form-checkbox {
+                grid-column: 1;
+            }
+
+            .note-icon {
+                grid-column: 2;
+            }
+
+            .task-item-title {
+                grid-column: 3;
+            }
+
+            .note-book-item-menu {
+                grid-row: 1;
+                grid-column: 4;
+            }
+        }
     }
 }
