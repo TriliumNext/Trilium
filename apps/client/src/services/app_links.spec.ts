@@ -77,6 +77,11 @@ describe("openAppLink", () => {
         expect(mocks.searchForNotes).toHaveBeenLastCalledWith("#dateNote=\"2026-01-01\"");
         expect(activateOrOpenNote).toHaveBeenLastCalledWith("day0101");
         expect(mocks.getDayNote).not.toHaveBeenCalled();
+
+        // Nothing opens when the server has no note to give.
+        mocks.getTodayNote.mockResolvedValue(null);
+        await openAppLink({ kind: "day", date: "today" });
+        expect(activateOrOpenNote).toHaveBeenCalledTimes(2);
     });
 
     it("offers to create the note of a day the journal does not have", async () => {
@@ -95,5 +100,9 @@ describe("openAppLink", () => {
         expect(dismissToast).toHaveBeenCalledOnce();
         expect(mocks.getDayNote).toHaveBeenCalledExactlyOnceWith("2026-02-02");
         expect(activateOrOpenNote).toHaveBeenLastCalledWith("day0202");
+
+        mocks.getDayNote.mockResolvedValue(null);
+        await buttons[0].onClick({ dismissToast });
+        expect(activateOrOpenNote).toHaveBeenCalledOnce();
     });
 });

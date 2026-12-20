@@ -94,7 +94,7 @@ function createSearchNote(req: Request) {
 /** Opens the one search note of links with `req.body.searchString`, searched under the hoisted note. */
 function openLinkSearchNote(req: Request) {
     const searchString = req.body.searchString || "";
-    return specialNotesService.openLinkSearchNote(searchString, getHoistedNote()?.noteId ?? "");
+    return specialNotesService.openLinkSearchNote(searchString, getHoistedNote()?.noteId);
 }
 
 function getHoistedNote() {

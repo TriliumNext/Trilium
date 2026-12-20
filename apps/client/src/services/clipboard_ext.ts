@@ -136,7 +136,7 @@ export function copyReferenceWithToast(href: string, { isPortable = false }: { i
  * note in a browser.
  */
 export function copyNoteLinkWithToast(notePath: string) {
-    const note = froca.getNoteFromCache(notePath.split("/").at(-1) ?? "");
+    const note = froca.getNoteFromCache(notePath.slice(notePath.lastIndexOf("/") + 1));
     const address = getPortableNoteHref(`#${notePath}`);
 
     return copyHtmlWithToast(toReferenceLinkHtml(address, note?.title ?? address), address);

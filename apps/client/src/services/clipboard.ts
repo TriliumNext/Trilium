@@ -92,9 +92,7 @@ async function copy(branchIds: string[]) {
         const parentNote = branch.parentNoteId ? froca.getNoteFromCache(branch.parentNoteId) : undefined;
         const parentPath = parentNote?.getBestNotePathString() ?? branch.parentNoteId;
         const $link = await linkService.createLink(`${parentPath}/${branch.noteId}`, { referenceLink: true });
-        for (const anchor of $link.find("a").addBack("a")) {
-            anchor.setAttribute("href", getPortableNoteHref(anchor.getAttribute("href") ?? ""));
-        }
+        $link.find("a").addBack("a").attr("href", (_index, href) => getPortableNoteHref(href));
         htmlParts.push($link[0].outerHTML);
         textParts.push($link.text());
     }

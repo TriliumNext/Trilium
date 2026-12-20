@@ -130,7 +130,7 @@ const LINK_SEARCH_KEPT_ATTRIBUTES = new Set([ "searchString", "keepCurrentHoisti
  * from outside the app reaches it, so a link replaces the previous search instead of adding a
  * note, and the options and actions added to it before do not apply to the new search.
  */
-function openLinkSearchNote(searchString: string, ancestorNoteId: string) {
+function openLinkSearchNote(searchString: string, ancestorNoteId: string | undefined) {
     const title = `${t("special_notes.search_prefix")} ${searchString}`;
     let note = becca.notes[LINK_SEARCH_NOTE_ID] as BNote | undefined;
     if (note) {
