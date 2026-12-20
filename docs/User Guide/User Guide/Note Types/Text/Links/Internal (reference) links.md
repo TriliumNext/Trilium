@@ -56,3 +56,5 @@ You can also insert internal links by copying a note from the note tree.
 
 1.  In the <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, select a note and press <kbd>Ctrl</kbd> + <kbd>C</kbd>.
 2.  In a text note, paste the link by pressing <kbd>Ctrl</kbd> + <kbd>V</kbd>.
+
+The copied link also works when pasted into another application, see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.

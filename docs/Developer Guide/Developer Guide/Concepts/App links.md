@@ -39,11 +39,20 @@ trilium://notes/<ancestor>/…/<noteId>
 *   The path is a note path, the same as after `#` in the address of the web application. The client resolves it with `resolveNotePath()` (`apps/client/src/services/tree.ts`), which accepts a full path, a trailing part of one or the ID alone, and falls back to the best path when an ancestor no longer matches.
 *   A branch ID is deliberately not used to name a place in the tree. Moving a note deletes its branch, so such a link would break, and the note ID cannot be reliably recovered from a branch ID.
 *   Every segment must pass `isValidEntityId()`. Percent-encoded segments are rejected.
+*   `getNotePathFromAppLink()` and `buildNoteAppLink()` in `packages/commons/src/lib/app_links.ts` read and write the format for the desktop application, the client and the text editor. The link is read with a pattern, not with `new URL()`, because older browsers leave the host of a URL with a scheme of its own in the path.
 *   The query string is accepted and ignored for now.
 
 ### Scheme of a development build
 
 `getAppLinkScheme()` returns `trilium-dev` when `TRILIUM_ENV` is `dev`, and `trilium` otherwise. A development build therefore never takes the links of an installed Trilium, and ignores `trilium://` links.
+
+## Links on the clipboard
+
+A note copied in the note tree goes onto the system clipboard as a reference link, so that it can be pasted into a text note. The address of that link is one that also works in another application:
+
+*   `copy()` in `apps/client/src/services/clipboard.ts` rewrites the `#root/…` address with `getPortableHref()`: an app link in the desktop application, whose page (`trilium-app://app/`) no other application can open, and the address of the page in a browser. The plain text on the clipboard stays the title of the note.
+*   The text editor turns both forms back into `#root/…` on paste, in the `inputTransformation` listener of `packages/ckeditor5/src/plugins/referencelink.ts`: `getCopiedNoteLinkHref()` for an address of the page, `getAppLinkHref()` for an app link. It accepts both schemes, so a link copied from an installed Trilium pastes into a development build and the other way around.
+*   A pasted app link without `root` (`trilium://notes/<noteId>`) becomes `#root/<noteId>`.
 
 ## Rules for handling a link
 
@@ -72,7 +81,9 @@ A link is input from outside the application: any web page or program can make t
 
 ```sh
 pnpm --filter desktop test app_links preload.spec main.spec
-pnpm --filter client test desktop_startup tab_manager
+pnpm --filter client test desktop_startup tab_manager services/clipboard.spec
+pnpm --filter @triliumnext/commons test app_links
+pnpm --filter @triliumnext/ckeditor5 test referencelink
 ```
 
 | Spec | What it covers |
@@ -82,6 +93,9 @@ pnpm --filter client test desktop_startup tab_manager
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
 | `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
+| `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()` and `buildNoteAppLink()`. |
+| `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. |
+| `packages/ckeditor5/src/plugins/referencelink.spec.ts` | A pasted app link becomes a link to the note. |
 
 `app_links.ts` keeps the held links in module state, so `app_links.spec.ts` loads a new copy of the module for each test with `vi.resetModules()`.
 

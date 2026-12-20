@@ -5,6 +5,10 @@ import {
 	Widget
 } from "ckeditor5";
 
+import {
+	APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNotePathFromAppLink
+} from "@triliumnext/commons/src/lib/app_links.js";
+
 import type { LinkedBlockChangedEvent } from "./block_reference/block_reference_editing.js";
 
 export default class ReferenceLink extends Plugin {
@@ -234,8 +238,9 @@ export class ReferenceLinkEditing extends Plugin {
 					if ( !item.is( 'element', 'a' ) ) {
 						continue;
 					}
-					const href =
-						getCopiedNoteLinkHref( item.getAttribute( 'href' ), document.baseURI );
+					const pastedHref = item.getAttribute( 'href' );
+					const href = getCopiedNoteLinkHref( pastedHref, document.baseURI )
+						?? getAppLinkHref( pastedHref );
 					if ( href ) {
 						writer.setAttribute( 'href', href, item );
 					}
@@ -509,6 +514,22 @@ function getCopiedNoteLinkHref( href: unknown, pageUrl: string ) {
 	} catch {
 		return null;
 	}
+}
+
+/**
+ * `href` as a `#root/…` link when it is an app link (`trilium://notes/…`), else `null`. The note
+ * tree writes an app link for a copied note in the desktop app, so that the link also works when
+ * pasted into another application.
+ */
+function getAppLinkHref( href: unknown ) {
+	const notePath = typeof href === 'string'
+		? getNotePathFromAppLink( href, [ APP_LINK_SCHEME, DEV_APP_LINK_SCHEME ] )
+		: null;
+	if ( !notePath ) {
+		return null;
+	}
+
+	return notePath === 'root' || notePath.startsWith( 'root/' ) ? `#${ notePath }` : `#root/${ notePath }`;
 }
 
 declare module "ckeditor5" {

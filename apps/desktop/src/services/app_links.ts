@@ -1,4 +1,4 @@
-import { isValidEntityId } from "@triliumnext/commons";
+import { APP_LINK_SCHEME, DEV_APP_LINK_SCHEME, getNotePathFromAppLink } from "@triliumnext/commons";
 import { getLog, utils as coreUtils } from "@triliumnext/core";
 import electron, { type BrowserWindow, type WebContents } from "electron";
 
@@ -55,7 +55,7 @@ export function setupAppLinks(argv: readonly string[] = process.argv) {
  * the links of an installed Trilium.
  */
 export function getAppLinkScheme() {
-    return process.env.TRILIUM_ENV === "dev" ? "trilium-dev" : "trilium";
+    return process.env.TRILIUM_ENV === "dev" ? DEV_APP_LINK_SCHEME : APP_LINK_SCHEME;
 }
 
 /** Returns the first app link among command-line arguments. */
@@ -63,23 +63,10 @@ export function findAppLink(args: readonly string[]) {
     return args.find(isAppLink);
 }
 
-/**
- * Reads an app link: `trilium://notes/<noteId>`, or `trilium://notes/<note path>` where the path
- * is note IDs separated by slashes, as in the address of the web app (`root/abc/def`). Returns
- * `null` for anything else.
- */
+/** Reads an app link of this build, or returns `null` for a link it does not understand. */
 export function parseAppLink(link: string): AppLink | null {
-    if (!isAppLink(link)) {
-        return null;
-    }
-
-    const url = new URL(link);
-    const segments = url.pathname.split("/").filter((segment) => segment.length > 0);
-    if (url.host.toLowerCase() !== "notes" || segments.length === 0 || !segments.every(isValidEntityId)) {
-        return null;
-    }
-
-    return { notePath: segments.join("/") };
+    const notePath = getNotePathFromAppLink(link, [ getAppLinkScheme() ]);
+    return notePath ? { notePath } : null;
 }
 
 function isAppLink(value: string) {
