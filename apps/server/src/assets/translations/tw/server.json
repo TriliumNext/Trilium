@@ -746,7 +746,7 @@
     "native-detail": "此對話方塊後方的視窗顯示了此變更的具體內容（單號 {{ticketId}}）。\n\n若非您本人操作，請按下「取消」。"
   },
   "reminders": {
-    "snooze": "延後提醒",
+    "snooze": "鬧鐘",
     "dismiss": "關閉提醒",
     "default-text": "排定於 {{- start}}。",
     "starts-at": "開始時間：{{- start}}。",
