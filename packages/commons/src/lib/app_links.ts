@@ -10,12 +10,22 @@ export const APP_LINK_SCHEME = "trilium";
  */
 export const DEV_APP_LINK_SCHEME = "trilium-dev";
 
+/** What an app link opens: a note (`trilium://notes/…`) or a search (`trilium://search?q=…`). */
+export type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget;
+
 /** What an app link to a note opens: the note, and the place in it to show. */
-export interface AppLinkTarget {
+export interface NoteAppLinkTarget {
+    kind: "note";
     /** The ID of the note, or a path of note IDs that ends with it. */
     notePath: string;
     /** The place to show, as the parameters of a link inside Trilium name it. */
     viewScope: AppLinkViewScope;
+}
+
+/** What an app link to a search opens: the search, run with `query`, which can be empty. */
+export interface SearchAppLinkTarget {
+    kind: "search";
+    query: string;
 }
 
 /** The parameters of a link inside Trilium that an app link can carry. */
@@ -73,12 +83,18 @@ export function getNotePathFromAppLink(
 }
 
 /**
- * What an app link opens, or `null` for anything that is not an app link to a note. Of the query,
- * only the parameters of {@link AppLinkViewScope} are kept, and only when they are valid.
+ * What an app link opens, or `null` for anything that is not an app link to a note or a search.
+ * Of the query of a link to a note, only the parameters of {@link AppLinkViewScope} are kept, and
+ * only when they are valid.
  */
 export function getAppLinkTarget(
     link: string, schemes: readonly string[] = [ APP_LINK_SCHEME ]
 ): AppLinkTarget | null {
+    const query = getSearchFromAppLink(link, schemes);
+    if (query !== null) {
+        return { kind: "search", query };
+    }
+
     const notePath = getNotePathFromAppLink(link, schemes);
     if (!notePath) {
         return null;
@@ -88,7 +104,9 @@ export function getAppLinkTarget(
     const viewScope: AppLinkViewScope = {};
 
     const blockValue = params.get("block");
-    const block = blockValue && blockValue.length <= MAX_PARAMETER_LENGTH ? parseBlockRange(blockValue) : null;
+    const block = blockValue && blockValue.length <= MAX_PARAMETER_LENGTH
+        ? parseBlockRange(blockValue)
+        : null;
     if (block) {
         viewScope.block = formatBlockRange(block);
     }
@@ -121,7 +139,30 @@ export function getAppLinkTarget(
         viewScope.attachmentId = attachmentId;
     }
 
-    return { notePath, viewScope };
+    return { kind: "note", notePath, viewScope };
+}
+
+/**
+ * The query of an app link to a search: `trilium://search?q=<query>`, or `trilium://search` for an
+ * empty search. Returns `null` for anything else, including a query too long or with control
+ * characters.
+ */
+function getSearchFromAppLink(link: string, schemes: readonly string[]) {
+    const match = APP_LINK_PATTERN.exec(link);
+    if (!match) {
+        return null;
+    }
+
+    const [ , scheme, host, path, query ] = match;
+    const isSearch = host.toLowerCase() === "search" && (path === "" || path === "/");
+    if (!schemes.includes(scheme.toLowerCase()) || !isSearch) {
+        return null;
+    }
+
+    const searchString = new URLSearchParams(query ?? "").get("q") ?? "";
+    return searchString.length <= MAX_PARAMETER_LENGTH && !CONTROL_CHARACTERS.test(searchString)
+        ? searchString
+        : null;
 }
 
 /**
@@ -137,14 +178,15 @@ export function getNoteHashFromAppLink(
     }
 
     const query = APP_LINK_PATTERN.exec(link)?.[4] ?? "";
-    const rootedPath = notePath === "root" || notePath.startsWith("root/") ? notePath : `root/${notePath}`;
+    const isRooted = notePath === "root" || notePath.startsWith("root/");
+    const rootedPath = isRooted ? notePath : `root/${notePath}`;
     return `#${rootedPath}${query}`;
 }
 
-/** The longest `block`, `heading`, `bookmark` or `column` parameter an app link can carry. */
+/** The longest search, or `block`, `heading`, `bookmark` or `column` parameter, of an app link. */
 const MAX_PARAMETER_LENGTH = 1024;
 
-/** The characters a `heading`, `bookmark` or `column` parameter cannot hold. */
+/** The characters a `heading`, `bookmark` or `column` parameter, or a search, cannot hold. */
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
 
 /** A page number, from 1. */

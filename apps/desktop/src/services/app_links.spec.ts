@@ -75,6 +75,11 @@ function listen(window: FakeWindow) {
     return handler?.({ sender: window.webContents });
 }
 
+/** What the main process sends for a link to a note. */
+function noteTarget(notePath: string, viewScope: Record<string, string> = {}) {
+    return { kind: "note", notePath, viewScope };
+}
+
 function sentTo(window: FakeWindow) {
     return window.webContents.send.mock.calls;
 }
@@ -129,7 +134,7 @@ describe("app links", () => {
         expect(getAppLinkScheme()).toBe("trilium-dev");
         expect(findAppLink([ "electron", "src/main.ts", "trilium-dev://notes/abcd" ])).toBe("trilium-dev://notes/abcd");
         expect(findAppLink([ "electron", "src/main.ts", NOTE_LINK ])).toBeUndefined();
-        expect(parseAppLink("trilium-dev://notes/abcd")).toEqual({ notePath: "abcd", viewScope: {} });
+        expect(parseAppLink("trilium-dev://notes/abcd")).toEqual(noteTarget("abcd"));
         expect(parseAppLink(NOTE_LINK)).toBeNull();
     });
 
@@ -145,7 +150,7 @@ describe("app links", () => {
             [ "TRILIUM://Notes/DS0GJ5fsmbol", "DS0GJ5fsmbol" ],
             [ "trilium://notes/DS0GJ5fsmbol?heading=intro#part", "DS0GJ5fsmbol" ]
         ]) {
-            expect(parseAppLink(link)?.notePath, link).toBe(notePath);
+            expect(parseAppLink(link), link).toMatchObject({ kind: "note", notePath });
         }
 
         for (const link of [
@@ -184,9 +189,9 @@ describe("app links", () => {
 
         listen(mainWindow);
         expect(sentTo(mainWindow)).toEqual([
-            [ "open-note-path", "root/J0ynNYniExjS/DS0GJ5fsmbol", {} ],
-            [ "open-note-path", "fromMac", {} ],
-            [ "open-note-path", "fromSecondLaunch", {} ]
+            [ "open-app-link", noteTarget("root/J0ynNYniExjS/DS0GJ5fsmbol") ],
+            [ "open-app-link", noteTarget("fromMac") ],
+            [ "open-app-link", noteTarget("fromSecondLaunch") ]
         ]);
         expect(state.showAndFocusWindow).toHaveBeenCalledTimes(1);
         expect(state.showAndFocusWindow).toHaveBeenCalledWith(mainWindow);
@@ -216,18 +221,20 @@ describe("app links", () => {
         // The focused window is not listening, so the main window takes the link.
         state.lastFocusedWindow = extraWindow;
         emit("second-instance", {}, [ APP, "trilium://notes/first" ]);
-        expect(sentTo(mainWindow)).toEqual([ [ "open-note-path", "first", {} ] ]);
+        expect(sentTo(mainWindow)).toEqual([ [ "open-app-link", noteTarget("first") ] ]);
         expect(sentTo(extraWindow)).toEqual([]);
 
         listen(extraWindow);
         emit("open-url", { preventDefault: vi.fn() }, "trilium://notes/second");
-        expect(sentTo(extraWindow)).toEqual([ [ "open-note-path", "second", {} ] ]);
+        expect(sentTo(extraWindow)).toEqual([ [ "open-app-link", noteTarget("second") ] ]);
         expect(state.showAndFocusWindow).toHaveBeenLastCalledWith(extraWindow);
 
         // A destroyed window is skipped.
         extraWindow.isDestroyed = () => true;
         emit("second-instance", {}, [ APP, "trilium://notes/third" ]);
-        expect(sentTo(mainWindow)).toEqual([ [ "open-note-path", "first", {} ], [ "open-note-path", "third", {} ] ]);
+        expect(sentTo(mainWindow)).toEqual([
+            [ "open-app-link", noteTarget("first") ], [ "open-app-link", noteTarget("third") ]
+        ]);
     });
 
     it("ignores what is not an app link, and logs a link it cannot read", async () => {
@@ -250,7 +257,7 @@ describe("app links", () => {
         expect(mainWindow.webContents.focus).not.toHaveBeenCalled();
     });
 
-    it("sends the blocks or the heading a link points to", async () => {
+    it("sends the place a link points to, or the search it asks for", async () => {
         const { setupAppLinks } = await loadAppLinks();
         const mainWindow = createWindow();
         state.mainWindow = mainWindow;
@@ -259,9 +266,11 @@ describe("app links", () => {
         listen(mainWindow);
         emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?block=s1:e1&other=x" ]);
         emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?page=3&heading=h1" ]);
+        emit("second-instance", {}, [ APP, "trilium://search?q=meeting%20notes" ]);
         expect(sentTo(mainWindow)).toEqual([
-            [ "open-note-path", "root/abcd", { block: "s1:e1" } ],
-            [ "open-note-path", "root/abcd", { page: "3", heading: "h1" } ]
+            [ "open-app-link", noteTarget("root/abcd", { block: "s1:e1" }) ],
+            [ "open-app-link", noteTarget("root/abcd", { page: "3", heading: "h1" }) ],
+            [ "open-app-link", { kind: "search", query: "meeting notes" } ]
         ]);
     });
 

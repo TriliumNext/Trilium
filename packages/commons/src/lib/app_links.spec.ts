@@ -62,32 +62,33 @@ describe("app links", () => {
     });
 
     it("reads the note and the blocks an app link opens", () => {
-        expect(getAppLinkTarget("trilium://notes/root/abcd")).toEqual({ notePath: "root/abcd", viewScope: {} });
+        expect(getAppLinkTarget("trilium://notes/root/abcd")).toEqual({ kind: "note", notePath: "root/abcd", viewScope: {} });
         expect(getAppLinkTarget("trilium://notes/root/abcd?block=s1:e1"))
-            .toEqual({ notePath: "root/abcd", viewScope: { block: "s1:e1" } });
+            .toEqual({ kind: "note", notePath: "root/abcd", viewScope: { block: "s1:e1" } });
         expect(getAppLinkTarget("trilium://notes/abcd?other=2&block=s1"))
-            .toEqual({ notePath: "abcd", viewScope: { block: "s1" } });
+            .toEqual({ kind: "note", notePath: "abcd", viewScope: { block: "s1" } });
         // A block id can be any text, encoded in the link.
         expect(getAppLinkTarget("trilium://notes/abcd?block=my%20id%26more:end"))
-            .toEqual({ notePath: "abcd", viewScope: { block: "my id&more:end" } });
+            .toEqual({ kind: "note", notePath: "abcd", viewScope: { block: "my id&more:end" } });
 
         for (const query of [ "?block=", "?block=a:b:c", "?block=:e1", "?other=2", `?block=${"a".repeat(1025)}` ]) {
-            expect(getAppLinkTarget(`trilium://notes/abcd${query}`), query).toEqual({ notePath: "abcd", viewScope: {} });
+            expect(getAppLinkTarget(`trilium://notes/abcd${query}`), query).toEqual({ kind: "note", notePath: "abcd", viewScope: {} });
         }
         expect(getAppLinkTarget("trilium://search/abcd?block=s1")).toBeNull();
     });
 
     it("reads a heading, a bookmark, a page and an attachment", () => {
         expect(getAppLinkTarget("trilium://notes/root/abcd?bookmark=my%20anchor"))
-            .toEqual({ notePath: "root/abcd", viewScope: { bookmark: "my anchor" } });
+            .toEqual({ kind: "note", notePath: "root/abcd", viewScope: { bookmark: "my anchor" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?heading=h-1.2%20x"))
-            .toEqual({ notePath: "root/abcd", viewScope: { heading: "h-1.2 x" } });
+            .toEqual({ kind: "note", notePath: "root/abcd", viewScope: { heading: "h-1.2 x" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&heading=h1"))
-            .toEqual({ notePath: "root/abcd", viewScope: { page: "12", heading: "h1" } });
+            .toEqual({ kind: "note", notePath: "root/abcd", viewScope: { page: "12", heading: "h1" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&annotation=34R"))
-            .toEqual({ notePath: "root/abcd", viewScope: { page: "12", annotation: "34R" } });
+            .toEqual({ kind: "note", notePath: "root/abcd", viewScope: { page: "12", annotation: "34R" } });
         expect(getAppLinkTarget("trilium://notes/root/abcd?viewMode=attachments&attachmentId=att1abcd&heading=h1"))
             .toEqual({
+                kind: "note",
                 notePath: "root/abcd",
                 viewScope: { viewMode: "attachments", attachmentId: "att1abcd", heading: "h1" }
             });
@@ -100,19 +101,34 @@ describe("app links", () => {
             "?viewMode=attachments", "?attachmentId=att1abcd", "?viewMode=source&attachmentId=att1abcd",
             "?viewMode=attachments&attachmentId=a b", "?viewMode=attachments&attachmentId=ab"
         ]) {
-            expect(getAppLinkTarget(`trilium://notes/abcd${query}`)?.viewScope, query).toEqual({});
+            expect(viewScopeOf(`trilium://notes/abcd${query}`), query).toEqual({});
         }
     });
 
     it("reads a column or a card of a board, without the label of the column", () => {
         expect(getAppLinkTarget(
             "trilium://notes/root/board?column=colTodo00001&columnTitle=To%20Do&columnIcon=bx%20bx-list-ul&columnColor=%23f00"
-        )).toEqual({ notePath: "root/board", viewScope: { column: "colTodo00001" } });
+        )).toEqual({ kind: "note", notePath: "root/board", viewScope: { column: "colTodo00001" } });
         expect(getAppLinkTarget("trilium://notes/root/board?card=cardNote01"))
-            .toEqual({ notePath: "root/board", viewScope: { card: "cardNote01" } });
+            .toEqual({ kind: "note", notePath: "root/board", viewScope: { card: "cardNote01" } });
 
         for (const query of [ "?column=", "?column=a%0Ab", `?column=${"c".repeat(1025)}`, "?card=a b", "?card=ab" ]) {
-            expect(getAppLinkTarget(`trilium://notes/board${query}`)?.viewScope, query).toEqual({});
+            expect(viewScopeOf(`trilium://notes/board${query}`), query).toEqual({});
+        }
+    });
+
+    it("reads a search, empty or not, and nothing else under that host", () => {
+        expect(getAppLinkTarget("trilium://search?q=meeting%20notes%20%23todo"))
+            .toEqual({ kind: "search", query: "meeting notes #todo" });
+        expect(getAppLinkTarget("trilium://search/?q=a+b&other=1")).toEqual({ kind: "search", query: "a b" });
+        expect(getAppLinkTarget("TRILIUM://Search")).toEqual({ kind: "search", query: "" });
+        expect(getAppLinkTarget("trilium-dev://search?q=x", [ DEV_APP_LINK_SCHEME ])).toEqual({ kind: "search", query: "x" });
+
+        for (const link of [
+            "trilium://search/abcd?q=x", "trilium://search?q=a%0Ab", `trilium://search?q=${"s".repeat(1025)}`,
+            "trilium-dev://search?q=x", "trilium://searches?q=x"
+        ]) {
+            expect(getAppLinkTarget(link), link).toBeNull();
         }
     });
 
@@ -123,3 +139,9 @@ describe("app links", () => {
         expect(getNoteHashFromAppLink(buildNoteAppLink("root/abcd?block=x"))).toBe("#root/abcd?block=x");
     });
 });
+
+/** The view scope of the note an app link opens, or `undefined` for a link to anything else. */
+function viewScopeOf(link: string) {
+    const target = getAppLinkTarget(link);
+    return target?.kind === "note" ? target.viewScope : undefined;
+}

@@ -114,8 +114,8 @@ contextBridge.exposeInMainWorld("electronApi", {
         onOpenInSameTab(callback: (noteId: string) => void) {
             ipcRenderer.on("openInSameTab", (_event, noteId) => callback(noteId));
         },
-        onOpenNotePath(callback: (notePath: string, viewScope: AppLinkTarget["viewScope"]) => void) {
-            ipcRenderer.on("open-note-path", (_event, notePath, viewScope) => callback(notePath, viewScope ?? {}));
+        onOpenAppLink(callback: (target: AppLinkTarget) => void) {
+            ipcRenderer.on("open-app-link", (_event, target: AppLinkTarget) => callback(target));
             ipcRenderer.send("app-links-ready");
         },
         onDevToolsDockChanged(callback: (docked: boolean) => void) {

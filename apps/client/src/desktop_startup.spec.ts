@@ -1,3 +1,4 @@
+import type { AppLinkTarget } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -52,7 +53,7 @@ describe("startDesktop", () => {
     /** An Electron window API with the methods the startup calls, all spied. */
     function stubElectronWindow() {
         const win = {
-            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), onOpenNotePath: vi.fn(), isDevToolsDocked: vi.fn(() => false),
+            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), onOpenAppLink: vi.fn(), isDevToolsDocked: vi.fn(() => false),
             onDevToolsDockChanged: vi.fn(), reportStartupMetric: vi.fn(), releaseFirstPaint: vi.fn()
         };
         window.electronApi = { window: win, navigation: { clearNavigationHistory: vi.fn() } } as unknown as typeof window.electronApi;
@@ -127,18 +128,18 @@ describe("startDesktop", () => {
 
         await startDesktop(document.createElement("div"));
         expect(win.reportStartupMetric).not.toHaveBeenCalled();
-        expect(win.onOpenNotePath).not.toHaveBeenCalled();
+        expect(win.onOpenAppLink).not.toHaveBeenCalled();
         expect(win.releaseFirstPaint).toHaveBeenCalledTimes(1);
     });
 
     it("connects the Electron window, and reports the full render after a painted frame", async () => {
         mocks.isElectron.mockReturnValue(true);
         vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 0; });
-        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, notePath?: (notePath: string, viewScope: Record<string, string>) => void, dock?: (docked: boolean) => void } = {};
+        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, appLink?: (target: AppLinkTarget) => void, dock?: (docked: boolean) => void } = {};
         const win = {
             onGlobalShortcut: vi.fn((callback: (action: string) => void) => { handlers.shortcut = callback; }),
             onOpenInSameTab: vi.fn((callback: (noteId: string) => void) => { handlers.sameTab = callback; }),
-            onOpenNotePath: vi.fn((callback: (notePath: string, viewScope: Record<string, string>) => void) => { handlers.notePath = callback; }),
+            onOpenAppLink: vi.fn((callback: (target: AppLinkTarget) => void) => { handlers.appLink = callback; }),
             isDevToolsDocked: vi.fn(() => true),
             onDevToolsDockChanged: vi.fn((callback: (docked: boolean) => void) => { handlers.dock = callback; }),
             reportStartupMetric: vi.fn(),
@@ -176,20 +177,30 @@ describe("startDesktop", () => {
 
         // An app link opens its note, and reports a note that is not in the database.
         const getNote = vi.spyOn(froca, "getNote").mockImplementation(async (noteId) => (noteId === "known" ? {} as FNote : null));
-        expect(handlers.notePath).toBeDefined();
-        handlers.notePath?.("root/known", {});
+        expect(handlers.appLink).toBeDefined();
+        const openNote = (notePath: string, viewScope: Record<string, string> = {}) =>
+            handlers.appLink?.({ kind: "note", notePath, viewScope });
+        openNote("root/known");
         await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenCalledWith("root/known", undefined));
-        handlers.notePath?.("root/known", { block: "s1:e1" });
+        openNote("root/known", { block: "s1:e1" });
         await vi.waitFor(() => expect(activateOrOpenNote).toHaveBeenLastCalledWith("root/known", { block: "s1:e1" }));
-        handlers.notePath?.("root/known", { page: "3", heading: "h1" });
+        openNote("root/known", { page: "3", heading: "h1" });
         await vi.waitFor(() => expect(activateOrOpenNote)
             .toHaveBeenLastCalledWith("root/known", { page: "3", heading: "h1" }));
         expect(mocks.showError).not.toHaveBeenCalled();
-        handlers.notePath?.("root/missing", {});
+        openNote("root/missing");
         await vi.waitFor(() => expect(mocks.showError).toHaveBeenCalledTimes(1));
         expect(getNote).toHaveBeenLastCalledWith("missing", true);
         expect(activateOrOpenNote).toHaveBeenCalledTimes(3);
         getNote.mockRestore();
+
+        // A search link runs the search in a new tab.
+        const triggerSearch = vi.spyOn(appContext, "triggerCommand").mockResolvedValue(undefined);
+        handlers.appLink?.({ kind: "search", query: "meeting notes" });
+        await vi.waitFor(() => expect(triggerSearch)
+            .toHaveBeenCalledExactlyOnceWith("searchNotes", { searchString: "meeting notes" }));
+        expect(activateOrOpenNote).toHaveBeenCalledTimes(3);
+        triggerSearch.mockRestore();
         appContext.tabManager = originalTabManager;
     });
 

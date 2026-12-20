@@ -1,4 +1,4 @@
-import type { AppLinkTarget, ElectronWindowApi } from "@triliumnext/commons";
+import type { AppLinkTarget, AppLinkViewScope, ElectronWindowApi } from "@triliumnext/commons";
 
 import appContext, { type CommandNames } from "./components/app_context.js";
 import { startAppAroundLayout } from "./components/app_startup.js";
@@ -34,7 +34,7 @@ export async function startDesktop(root: HTMLElement) {
     if (succeeded) {
         // Subscribed once the tabs are restored, because the main process sends the links it holds
         // as soon as the window listens.
-        electronWindow?.onOpenNotePath((notePath, viewScope) => void openNotePath(notePath, viewScope));
+        electronWindow?.onOpenAppLink((target) => void openAppLink(target));
     }
     if (electronWindow) {
         await releaseFirstPaint(electronWindow);
@@ -89,19 +89,30 @@ async function initOnElectron() {
     electronContextMenu.setupPlainTextPaste();
 }
 
+/** Opens what an app link asks for: a note, or a search in a new tab. */
+async function openAppLink(target: AppLinkTarget) {
+    if (target.kind === "search") {
+        await appContext.triggerCommand("searchNotes", { searchString: target.query });
+        return;
+    }
+
+    await openNotePath(target.notePath, target.viewScope);
+}
+
 /**
  * Opens the note of an app link (`trilium://notes/…`): activates the tab that shows it, or opens
  * it in a new tab, then shows the place the link points to (blocks, a heading). The link comes
  * from outside the app, so the note might not exist.
  */
-async function openNotePath(notePath: string, viewScope: AppLinkTarget["viewScope"]) {
+async function openNotePath(notePath: string, viewScope: AppLinkViewScope) {
     const noteId = notePath.split("/").at(-1);
     if (!noteId || !(await froca.getNote(noteId, true))) {
         showError(t("app_links.note_not_found"));
         return;
     }
 
-    await appContext.tabManager.activateOrOpenNote(notePath, Object.keys(viewScope).length > 0 ? { ...viewScope } : undefined);
+    const hasPlace = Object.keys(viewScope).length > 0;
+    await appContext.tabManager.activateOrOpenNote(notePath, hasPlace ? { ...viewScope } : undefined);
 }
 
 /**

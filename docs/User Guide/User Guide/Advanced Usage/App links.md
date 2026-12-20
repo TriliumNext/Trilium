@@ -1,5 +1,5 @@
 # App links
-An app link is an address that starts with `trilium://` and opens a note in the [desktop application](../Installation%20%26%20Setup/Desktop%20Installation.md) from another application (such as a task manager, a document or a script).
+An app link is an address that starts with `trilium://` and opens a note or a search in the [desktop application](../Installation%20%26%20Setup/Desktop%20Installation.md) from another application (such as a task manager, a document or a script).
 
 ## Link format
 
@@ -35,6 +35,12 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   A link to a heading of a PDF, Word, OpenDocument Text or EPUB file (`?heading=…`, as copied from the [Outline tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md)) opens the file at that heading, including a file that is an attachment of the note.
 *   If Trilium is not running, it starts and then opens the note.
 *   If the note is not in the database, Trilium shows an error and opens nothing.
+
+## Searching
+
+`trilium://search?q=<search>` opens a new tab with the results of the search, as typed in the [search](../Basic%20Concepts%20and%20Features/Navigation/Search.md) bar. The search is URL-encoded: `trilium://search?q=meeting%20notes%20%23todo` searches for `meeting notes #todo`. `trilium://search` alone opens an empty search.
+
+This suits a launcher or a script that searches Trilium from outside it.
 
 ## Copying and pasting links
 
@@ -74,6 +80,6 @@ If Trilium is already running, the new process hands the link to it and exits.
 ## Limitations
 
 *   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
-*   Only notes and their attachments can be opened. Of what follows a `?` in the link, only the blocks, the heading, the anchor, the page and annotation of a PDF, the column or card of a board and the attachment are used.
+*   Only notes, their attachments and searches can be opened. Of what follows a `?` in a link to a note, only the blocks, the heading, the anchor, the page and annotation of a PDF, the column or card of a board and the attachment are used.
 *   A link does not say which database it belongs to. A note has the same ID on every instance that syncs with the same server, so one link works on each of them.
 *   A link that Trilium cannot read is ignored and recorded in the backend log.

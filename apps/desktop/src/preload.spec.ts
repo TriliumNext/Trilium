@@ -257,16 +257,15 @@ describe("preload script", () => {
             expect(callback).toHaveBeenCalledWith("abc123");
         });
 
-        it("onOpenNotePath forwards open-note-path, then reports that the window listens", () => {
+        it("onOpenAppLink forwards open-app-link, then reports that the window listens", () => {
             const callback = vi.fn();
-            win().onOpenNotePath(callback);
-            const listeners = ipcRendererListeners.get("open-note-path")!;
+            win().onOpenAppLink(callback);
+            const listeners = ipcRendererListeners.get("open-app-link")!;
             expect(listeners).toHaveLength(1);
             expect(ipcRendererSent).toEqual([ { channel: "app-links-ready", args: [] } ]);
-            listeners[0]({}, "root/abc123", { block: "s1" });
-            expect(callback).toHaveBeenCalledWith("root/abc123", { block: "s1" });
-            listeners[0]({}, "root/abc123");
-            expect(callback).toHaveBeenLastCalledWith("root/abc123", {});
+            const target = { kind: "note", notePath: "root/abc123", viewScope: { block: "s1" } };
+            listeners[0]({}, target);
+            expect(callback).toHaveBeenCalledExactlyOnceWith(target);
         });
     });
 

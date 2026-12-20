@@ -152,8 +152,8 @@ Window-level controls: zoom, theme, title bar, full screen, lifecycle, and a han
             <td><pre><code class="language-application-typescript">onOpenInSameTab(callback: (noteId: string) =&gt; void): void</code></pre><p>Subscribes to "open note in active tab" requests originating from outside the renderer (e.g. tray menu, deep links).</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(noteId: string) =&gt; void</code><br>Receives the ID of the note to open.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
-            <td><code>onOpenNotePath</code></td>
-            <td><pre><code class="language-application-typescript">onOpenNotePath(callback: (notePath: string, viewScope: AppLinkViewScope) =&gt; void): void</code></pre><p>Subscribes to the notes that app links (<code>trilium://notes/…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(notePath: string, viewScope:</code> <a href="#type-AppLinkViewScope"><code>AppLinkViewScope</code></a><code>) =&gt; void</code><br>Receives the ID of the note, or a path of note IDs that ends with it, and the place in the note to show. The note might not exist.</td></tr></tbody></table></figure></td>
+            <td><code>onOpenAppLink</code></td>
+            <td><pre><code class="language-application-typescript">onOpenAppLink(callback: (target: AppLinkTarget) =&gt; void): void</code></pre><p>Subscribes to what app links (<code>trilium://notes/…</code>, <code>trilium://search?q=…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(target:</code> <a href="#type-AppLinkTarget"><code>AppLinkTarget</code></a><code>) =&gt; void</code><br>Receives a note to open (its ID or a path of note IDs that ends with it, and the place in the note to show), which might not exist, or a search to run.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>onDevToolsDockChanged</code></td>
@@ -726,21 +726,13 @@ The system notifications of the desktop application. The main process shows them
 
 ## Types
 
-### <a id="type-AppLinkViewScope"></a>`AppLinkViewScope`
+### <a id="type-AppLinkTarget"></a>`AppLinkTarget`
 
-The parameters of a link inside Trilium that an app link can carry.
+What an app link opens: a note (`trilium://notes/…`) or a search (`trilium://search?q=…`).
 
-| Property | Description |
-| --- | --- |
-| `block`  <br>_optional_ | `string`  <br>The blocks to scroll to and highlight: `id` or `startId:endId`. |
-| `heading`  <br>_optional_ | `string`  <br>A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). |
-| `bookmark`  <br>_optional_ | `string`  <br>An anchor of a text note, or a bookmark of a Word or OpenDocument Text document. |
-| `page`  <br>_optional_ | `string`  <br>A page of a PDF, which a link to one of its headings carries too. |
-| `annotation`  <br>_optional_ | `string`  <br>An annotation of a PDF, which comes with its `page`. |
-| `column`  <br>_optional_ | `string`  <br>The ID of a column of a board, as the board stores it. |
-| `card`  <br>_optional_ | `string`  <br>The note of a card of a board. |
-| `viewMode`  <br>_optional_ | `"attachments"`  <br>Set with `attachmentId`, for a link into an attachment of the note. |
-| `attachmentId`  <br>_optional_ | `string` |
+```typescript
+type AppLinkTarget = NoteAppLinkTarget | SearchAppLinkTarget
+```
 
 ### <a id="type-ContextMenuParams"></a>`ContextMenuParams`
 
@@ -921,6 +913,25 @@ The result of the test notification of the settings.
 | `"unavailable"` | The device cannot show system notifications. |
 | `"busy"` | The last test has not ended yet. |
 
+### <a id="type-NoteAppLinkTarget"></a>`NoteAppLinkTarget`
+
+What an app link to a note opens: the note, and the place in it to show.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"note"` |
+| `notePath` | `string`  <br>The ID of the note, or a path of note IDs that ends with it. |
+| `viewScope` | [`AppLinkViewScope`](#type-AppLinkViewScope)  <br>The place to show, as the parameters of a link inside Trilium name it. |
+
+### <a id="type-SearchAppLinkTarget"></a>`SearchAppLinkTarget`
+
+What an app link to a search opens: the search, run with `query`, which can be empty.
+
+| Property | Description |
+| --- | --- |
+| `kind` | `"search"` |
+| `query` | `string` |
+
 ### <a id="type-NativeImportPickedFile"></a>`NativeImportPickedFile`
 
 A single user-chosen file: a capability token (redeemed to import it) and its display name — never a path.
@@ -961,3 +972,19 @@ Why the system did not show a notification.
 | `"refused"` | The system refused it, as when the notifications of Trilium are turned off. |
 | `"no-answer"` | The system did not answer within three seconds. |
 | `"error"` | Electron could not create or show it. |
+
+### <a id="type-AppLinkViewScope"></a>`AppLinkViewScope`
+
+The parameters of a link inside Trilium that an app link can carry.
+
+| Property | Description |
+| --- | --- |
+| `block`  <br>_optional_ | `string`  <br>The blocks to scroll to and highlight: `id` or `startId:endId`. |
+| `heading`  <br>_optional_ | `string`  <br>A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). |
+| `bookmark`  <br>_optional_ | `string`  <br>An anchor of a text note, or a bookmark of a Word or OpenDocument Text document. |
+| `page`  <br>_optional_ | `string`  <br>A page of a PDF, which a link to one of its headings carries too. |
+| `annotation`  <br>_optional_ | `string`  <br>An annotation of a PDF, which comes with its `page`. |
+| `column`  <br>_optional_ | `string`  <br>The ID of a column of a board, as the board stores it. |
+| `card`  <br>_optional_ | `string`  <br>The note of a card of a board. |
+| `viewMode`  <br>_optional_ | `"attachments"`  <br>Set with `attachmentId`, for a link into an attachment of the note. |
+| `attachmentId`  <br>_optional_ | `string` |

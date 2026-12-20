@@ -120,8 +120,8 @@ function deliverAppLinks() {
         // not show the focus of the place it lands on, such as a board card.
         windowService.showAndFocusWindow(window);
         window.webContents.focus();
-        for (const { notePath, viewScope } of appLinks) {
-            window.webContents.send("open-note-path", notePath, viewScope);
+        for (const appLink of appLinks) {
+            window.webContents.send("open-app-link", appLink);
         }
     } catch (e) {
         getLog().error(`Failed to open an app link: ${coreUtils.safeExtractMessageAndStackFromError(e)}`);

@@ -222,12 +222,13 @@ export interface ElectronWindowApi {
     onOpenInSameTab(callback: (noteId: string) => void): void;
 
     /**
-     * Subscribes to the notes that app links (`trilium://notes/…`) ask to open, and tells the
-     * main process that this window can take them. Links received before that are sent then.
-     * @param callback Receives the ID of the note, or a path of note IDs that ends with it, and the
-     * place in the note to show. The note might not exist.
+     * Subscribes to what app links (`trilium://notes/…`, `trilium://search?q=…`) ask to open, and
+     * tells the main process that this window can take them. Links received before that are sent
+     * then.
+     * @param callback Receives a note to open (its ID or a path of note IDs that ends with it, and
+     * the place in the note to show), which might not exist, or a search to run.
      */
-    onOpenNotePath(callback: (notePath: string, viewScope: AppLinkTarget["viewScope"]) => void): void;
+    onOpenAppLink(callback: (target: AppLinkTarget) => void): void;
 
     /**
      * Subscribes to changes of the DevTools docking state. While DevTools is docked, Chromium
