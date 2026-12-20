@@ -235,7 +235,7 @@ describe("app links", () => {
         expect(state.log.info).toHaveBeenCalledWith(`Ignored an app link that is not valid: "trilium://search/a\\nb"`);
     });
 
-    it("sends the blocks a link points to", async () => {
+    it("sends the blocks or the heading a link points to", async () => {
         const { setupAppLinks } = await loadAppLinks();
         const mainWindow = createWindow();
         state.mainWindow = mainWindow;
@@ -243,7 +243,11 @@ describe("app links", () => {
         setupAppLinks([ APP ]);
         listen(mainWindow);
         emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?block=s1:e1&other=x" ]);
-        expect(sentTo(mainWindow)).toEqual([ [ "open-note-path", "root/abcd", { block: "s1:e1" } ] ]);
+        emit("second-instance", {}, [ APP, "trilium://notes/root/abcd?page=3&heading=h1" ]);
+        expect(sentTo(mainWindow)).toEqual([
+            [ "open-note-path", "root/abcd", { block: "s1:e1" } ],
+            [ "open-note-path", "root/abcd", { page: "3", heading: "h1" } ]
+        ]);
     });
 
     it("logs a failure to send instead of throwing", async () => {

@@ -91,7 +91,7 @@ async function initOnElectron() {
 
 /**
  * Opens the note of an app link (`trilium://notes/…`): activates the tab that shows it, or opens
- * it in a new tab, then scrolls to and highlights the blocks the link points to. The link comes
+ * it in a new tab, then shows the place the link points to (blocks, a heading). The link comes
  * from outside the app, so the note might not exist.
  */
 async function openNotePath(notePath: string, viewScope: AppLinkTarget["viewScope"]) {
@@ -101,7 +101,7 @@ async function openNotePath(notePath: string, viewScope: AppLinkTarget["viewScop
         return;
     }
 
-    await appContext.tabManager.activateOrOpenNote(notePath, viewScope.block ? { ...viewScope } : undefined);
+    await appContext.tabManager.activateOrOpenNote(notePath, Object.keys(viewScope).length > 0 ? { ...viewScope } : undefined);
 }
 
 /**

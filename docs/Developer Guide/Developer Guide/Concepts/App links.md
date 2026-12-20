@@ -21,7 +21,7 @@ The operating system delivers a link in one of three ways, and `setupAppLinks()`
 
 1.  **The link is held.** `receiveAppLink()` adds it to `pendingLinks`. A link of a cold start arrives long before any window exists.
 2.  **A window reports that it listens.** The client calls `window.electronApi.window.onOpenNotePath()` in `startDesktop()`, once `startAppAroundLayout()` has restored the tabs. The preload subscribes to the `open-note-path` channel and then sends `app-links-ready`. The main process records the `webContents` of that window as listening.
-3.  **The link is read.** `parseAppLink()` turns the link into an `AppLinkTarget` (`getAppLinkTarget()` in `packages/commons/src/lib/app_links.ts`): the note path, and a view scope with the `block` parameter when the link has a valid one. It returns `null` for a link it cannot read. A link that cannot be read is logged and dropped.
+3.  **The link is read.** `parseAppLink()` turns the link into an `AppLinkTarget` (`getAppLinkTarget()` in `packages/commons/src/lib/app_links.ts`): the note path, and a view scope with the parameters it keeps (see the link format below). It returns `null` for a link it cannot read. A link that cannot be read is logged and dropped.
 4.  **A window is chosen.** `getListeningWindow()` takes the last focused window if its client listens, otherwise the main window. If neither listens, the links stay held.
 5.  **The note path is sent.** The main process sends the note path and the view scope over `open-note-path`, then calls `windowService.showAndFocusWindow()`.
 6.  **The client opens the note.** `openNotePath()` checks with `froca.getNote()` that the note exists and shows an error toast if it does not. Otherwise it calls `tabManager.activateOrOpenNote()`, which activates the tab that shows the note or opens a new tab, with the view scope when the link names blocks. For a tab that already shows the note, it calls `noteContext.setNote()` with the view scope, which lands on the blocks through `useLinkTargetLanding()` as an internal link does.
@@ -40,7 +40,7 @@ trilium://notes/<ancestor>/…/<noteId>
 *   A branch ID is deliberately not used to name a place in the tree. Moving a note deletes its branch, so such a link would break, and the note ID cannot be reliably recovered from a branch ID.
 *   Every segment must pass `isValidEntityId()`. Percent-encoded segments are rejected.
 *   `getNotePathFromAppLink()` and `buildNoteAppLink()` in `packages/commons/src/lib/app_links.ts` read and write the format for the desktop application, the client and the text editor. The link is read with a pattern, not with `new URL()`, because older browsers leave the host of a URL with a scheme of its own in the path.
-*   Of the query, only `block` is read when the link is opened. It is decoded, checked with `parseBlockRange()` and limited to 1024 characters.
+*   Of the query, `getAppLinkTarget()` keeps only what `AppLinkViewScope` lists, each value decoded and checked: `block` with `parseBlockRange()`, `heading` without control characters, both at most 1024 characters, `page` as a whole number from 1, and `attachmentId` (with `viewMode=attachments`) with `isValidEntityId()`. A link to a heading of a PDF carries `page` as well, and one into an attachment carries the two attachment parameters.
 
 ### Scheme of a development build
 
@@ -53,6 +53,7 @@ A note copied in the note tree goes onto the system clipboard as a reference lin
 *   `copy()` in `apps/client/src/services/clipboard.ts` rewrites the `#root/…` address with `getPortableHref()`: an app link in the desktop application, whose page (`trilium-app://app/`) no other application can open, and the address of the page in a browser. The plain text on the clipboard stays the title of the note.
 *   The text editor turns both forms back into `#root/…` on paste, in the `inputTransformation` listener of `packages/ckeditor5/src/plugins/referencelink.ts`: `getCopiedNoteLinkHref()` for an address of the page, `getAppLinkHref()` for an app link. It accepts both schemes, so a link copied from an installed Trilium pastes into a development build and the other way around.
 *   _Copy link to note_ in the menus calls `copyNoteLinkWithToast()` in `apps/client/src/services/clipboard_ext.ts`. It writes the same reference link, with the address as the plain text. Both copies name the note by its full note path; for a note copied with <kbd>Ctrl</kbd>+<kbd>C</kbd>, that is the best path of its parent (`getBestNotePathString()`) followed by the note.
+*   A heading copied from the Outline tab goes through `copyTargetReference()` in `apps/client/src/services/link_target_copy.ts`, which puts the address from `getPortableNoteHref()` in both halves of the clipboard. For a text or Markdown note the heading is a block (`?block=`); for a document with a cached table of contents it is `?heading=`, with `page` for a PDF and the attachment parameters for an attachment.
 *   A copied block reference goes through `copyReferenceLink()` in `apps/client/src/services/block_reference.ts`, for text and Markdown notes alike. Its reference link and its plain text both get the address from `getPortableNoteHref()`, query included. _Paste reference as a link_ and _as an excerpt_ read the clipboard with `getClipboardBlockReference()`, whose `parseBlockReferenceHref()` turns an app link into `#root/…` with `getNoteHashFromAppLink()` before parsing it.
 *   `getAppLinkHref()` calls `getNoteHashFromAppLink()`, which keeps the query of the app link, so a pasted link to blocks keeps them. A pasted app link without `root` (`trilium://notes/<noteId>`) becomes `#root/<noteId>`.
 
@@ -75,7 +76,7 @@ A link is input from outside the application: any web page or program can make t
 ## What is not built yet
 
 *   **Registration with the operating system.** Nothing declares the scheme yet: no `app.setAsDefaultProtocolClient()` on Windows, no `CFBundleURLSchemes` on macOS, no `MimeType=x-scheme-handler/trilium;` in the `.desktop` files (including the Flathub one). Until then, a link selected in another application does not reach Trilium.
-*   **Other parameters** (a heading, a bookmark, a page of a PDF), other resources (search, day notes) and the _Copy link to note_ entry in the tab menu and the Note menu.
+*   **Other parameters** (a bookmark, an annotation of a PDF, a card of a board), other resources (search, day notes) and the _Copy link to note_ entry in the tab menu and the Note menu.
 
 ## Testing
 
@@ -95,9 +96,10 @@ pnpm --filter @triliumnext/ckeditor5 test referencelink
 | `apps/desktop/src/main.spec.ts` | `main()` calls `setupAppLinks()`. |
 | `apps/client/src/desktop_startup.spec.ts` | The client subscribes only after a successful startup, opens a known note and reports a missing one. |
 | `apps/client/src/components/tab_manager.spec.ts` | `activateOrOpenNote()` with an ID and with a note path. |
-| `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()`, `getAppLinkTarget()`, `getNoteHashFromAppLink()` and `buildNoteAppLink()`. |
+| `packages/commons/src/lib/app_links.spec.ts` | `getNotePathFromAppLink()`, `getAppLinkTarget()` (blocks, a heading, a page, an attachment), `getNoteHashFromAppLink()` and `buildNoteAppLink()`. |
 | `apps/client/src/services/clipboard.spec.ts` | The address a copied note gets in a browser, in the desktop application and in a development build. A copied note is linked by its full note path. |
 | `apps/client/src/services/clipboard_ext.spec.ts` | `copyNoteLinkWithToast()`: the address in a browser and the app link in the desktop application, both with the full path. |
+| `apps/client/src/services/link_target_copy.spec.ts` | A heading copied from the Outline tab: the address of the page in a browser, an app link with every parameter in the desktop application. |
 | `apps/client/src/services/block_reference.spec.ts` | A copied block or tab reference: the address of the page in a browser, an app link in the desktop application, for the link and the plain text. `getClipboardBlockReference()` reads an app link. |
 | `packages/ckeditor5/src/plugins/referencelink.spec.ts` | A pasted app link becomes a link to the note, with the blocks it points to. |
 

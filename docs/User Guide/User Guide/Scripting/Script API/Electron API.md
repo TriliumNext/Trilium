@@ -153,7 +153,7 @@ Window-level controls: zoom, theme, title bar, full screen, lifecycle, and a han
         </tr>
         <tr>
             <td><code>onOpenNotePath</code></td>
-            <td><pre><code class="language-application-typescript">onOpenNotePath(callback: (notePath: string, viewScope: { block?: string }) =&gt; void): void</code></pre><p>Subscribes to the notes that app links (<code>trilium://notes/…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(notePath: string, viewScope: { block?: string }) =&gt; void</code><br>Receives the ID of the note, or a path of note IDs that ends with it, and the place in the note to show. The note might not exist.</td></tr></tbody></table></figure></td>
+            <td><pre><code class="language-application-typescript">onOpenNotePath(callback: (notePath: string, viewScope: AppLinkViewScope) =&gt; void): void</code></pre><p>Subscribes to the notes that app links (<code>trilium://notes/…</code>) ask to open, and tells the main process that this window can take them. Links received before that are sent then.</p><figure class="table"><table><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody><tr><td><code>callback</code></td><td><code>(notePath: string, viewScope:</code> <a href="#type-AppLinkViewScope"><code>AppLinkViewScope</code></a><code>) =&gt; void</code><br>Receives the ID of the note, or a path of note IDs that ends with it, and the place in the note to show. The note might not exist.</td></tr></tbody></table></figure></td>
         </tr>
         <tr>
             <td><code>onDevToolsDockChanged</code></td>
@@ -725,6 +725,18 @@ The system notifications of the desktop application. The main process shows them
 </table>
 
 ## Types
+
+### <a id="type-AppLinkViewScope"></a>`AppLinkViewScope`
+
+The parameters of a link inside Trilium that an app link can carry.
+
+| Property | Description |
+| --- | --- |
+| `block`  <br>_optional_ | `string`  <br>The blocks to scroll to and highlight: `id` or `startId:endId`. |
+| `heading`  <br>_optional_ | `string`  <br>A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). |
+| `page`  <br>_optional_ | `string`  <br>A page of a PDF, which a link to one of its headings carries too. |
+| `viewMode`  <br>_optional_ | `"attachments"`  <br>Set with `attachmentId`, for a link into an attachment of the note. |
+| `attachmentId`  <br>_optional_ | `string` |
 
 ### <a id="type-ContextMenuParams"></a>`ContextMenuParams`
 

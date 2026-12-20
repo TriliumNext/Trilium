@@ -14,8 +14,21 @@ export const DEV_APP_LINK_SCHEME = "trilium-dev";
 export interface AppLinkTarget {
     /** The ID of the note, or a path of note IDs that ends with it. */
     notePath: string;
-    /** The blocks to scroll to and highlight, as the `block` parameter of a link inside Trilium. */
-    viewScope: { block?: string };
+    /** The place to show, as the parameters of a link inside Trilium name it. */
+    viewScope: AppLinkViewScope;
+}
+
+/** The parameters of a link inside Trilium that an app link can carry. */
+export interface AppLinkViewScope {
+    /** The blocks to scroll to and highlight: `id` or `startId:endId`. */
+    block?: string;
+    /** A heading of a document with a cached table of contents (PDF, DOCX, ODT, EPUB). */
+    heading?: string;
+    /** A page of a PDF, which a link to one of its headings carries too. */
+    page?: string;
+    /** Set with `attachmentId`, for a link into an attachment of the note. */
+    viewMode?: "attachments";
+    attachmentId?: string;
 }
 
 /**
@@ -53,7 +66,7 @@ export function getNotePathFromAppLink(
 
 /**
  * What an app link opens, or `null` for anything that is not an app link to a note. Of the query,
- * only a valid `block` parameter is kept.
+ * only the parameters of {@link AppLinkViewScope} are kept, and only when they are valid.
  */
 export function getAppLinkTarget(
     link: string, schemes: readonly string[] = [ APP_LINK_SCHEME ]
@@ -63,12 +76,32 @@ export function getAppLinkTarget(
         return null;
     }
 
-    const query = APP_LINK_PATTERN.exec(link)?.[4] ?? "";
-    const blockValue = new URLSearchParams(query).get("block");
-    const block = blockValue && blockValue.length <= MAX_BLOCK_PARAMETER_LENGTH
-        ? parseBlockRange(blockValue)
-        : null;
-    return { notePath, viewScope: block ? { block: formatBlockRange(block) } : {} };
+    const params = new URLSearchParams(APP_LINK_PATTERN.exec(link)?.[4] ?? "");
+    const viewScope: AppLinkViewScope = {};
+
+    const blockValue = params.get("block");
+    const block = blockValue && blockValue.length <= MAX_PARAMETER_LENGTH ? parseBlockRange(blockValue) : null;
+    if (block) {
+        viewScope.block = formatBlockRange(block);
+    }
+
+    const heading = params.get("heading");
+    if (heading && heading.length <= MAX_PARAMETER_LENGTH && !CONTROL_CHARACTERS.test(heading)) {
+        viewScope.heading = heading;
+    }
+
+    const page = params.get("page");
+    if (page && PAGE_NUMBER.test(page)) {
+        viewScope.page = page;
+    }
+
+    const attachmentId = params.get("attachmentId");
+    if (params.get("viewMode") === "attachments" && attachmentId && isValidEntityId(attachmentId)) {
+        viewScope.viewMode = "attachments";
+        viewScope.attachmentId = attachmentId;
+    }
+
+    return { notePath, viewScope };
 }
 
 /**
@@ -88,8 +121,14 @@ export function getNoteHashFromAppLink(
     return `#${rootedPath}${query}`;
 }
 
-/** The longest `block` parameter an app link can carry. */
-const MAX_BLOCK_PARAMETER_LENGTH = 1024;
+/** The longest `block` or `heading` parameter an app link can carry. */
+const MAX_PARAMETER_LENGTH = 1024;
+
+/** The characters a `heading` parameter cannot hold. */
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/;
+
+/** A page number, from 1. */
+const PAGE_NUMBER = /^[1-9][0-9]{0,5}$/;
 
 /** The scheme, the host, the path and the query of a `scheme://host/path?query` address. */
 const APP_LINK_PATTERN = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?/i;

@@ -30,6 +30,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   The Trilium window comes to the front. With several windows, the one used last takes the link.
 *   If a [tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Tabs.md) already shows the note, that tab becomes active. Otherwise the note opens in a new tab, which is not [hoisted](../Basic%20Concepts%20and%20Features/Navigation/Note%20Hoisting.md).
 *   A link to [blocks](../Note%20Types/Text/Block%20references.md) (`?block=…` at the end) scrolls to them and highlights them, as a block reference does inside Trilium.
+*   A link to a heading of a PDF, Word, OpenDocument Text or EPUB file (`?heading=…`, as copied from the [Outline tab](../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md)) opens the file at that heading, including a file that is an attachment of the note.
 *   If Trilium is not running, it starts and then opens the note.
 *   If the note is not in the database, Trilium shows an error and opens nothing.
 
@@ -38,6 +39,7 @@ The path is a list of note IDs separated by slashes, from an ancestor down to th
 *   A note copied in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> with <kbd>Ctrl</kbd>+<kbd>C</kbd> carries a link to it. Pasted into an application that takes formatted text (such as a word processor or an email), it is a link with the title of the note: an app link when copied in the desktop application, and the address of the note when copied in a browser. Pasted as plain text, it is the title of the note.
 *   _Copy link to note_ copies the same kind of link, with the address itself as the plain text.
 *   A copied [block reference](../Note%20Types/Text/Block%20references.md) carries the same kind of link, which keeps the referenced blocks in its address (`trilium://notes/root/…?block=…`). Pasted as plain text, it is the same address.
+*   A heading copied with _Copy reference_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/Outline%20tab.md">Outline tab</a> carries the same kind of link, as the link and as the plain text.
 *   _Paste reference as a link_ and _Paste reference as an excerpt_ also read an app link to blocks, including one pasted from another application.
 *   A link whose address is an app link, pasted into a <a class="reference-link" href="../Note%20Types/Text.md">Text</a> note, becomes an [internal link](../Note%20Types/Text/Links/Internal%20\(reference\)%20links.md) to the note. An app link pasted as plain text stays text.
 
@@ -54,6 +56,6 @@ If Trilium is already running, the new process hands the link to it and exits.
 ## Limitations
 
 *   App links work only in the desktop application. In a browser, the address of the page is already a link to the note.
-*   Only notes can be opened. Of what follows a `?` in the link, only `block` is used.
+*   Only notes and their attachments can be opened. Of what follows a `?` in the link, only the blocks, the heading, the page and the attachment are used.
 *   A link does not say which database it belongs to. A note has the same ID on every instance that syncs with the same server, so one link works on each of them.
 *   A link that Trilium cannot read is ignored and recorded in the backend log.

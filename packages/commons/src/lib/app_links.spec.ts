@@ -65,16 +65,37 @@ describe("app links", () => {
         expect(getAppLinkTarget("trilium://notes/root/abcd")).toEqual({ notePath: "root/abcd", viewScope: {} });
         expect(getAppLinkTarget("trilium://notes/root/abcd?block=s1:e1"))
             .toEqual({ notePath: "root/abcd", viewScope: { block: "s1:e1" } });
-        expect(getAppLinkTarget("trilium://notes/abcd?page=2&block=s1"))
+        expect(getAppLinkTarget("trilium://notes/abcd?other=2&block=s1"))
             .toEqual({ notePath: "abcd", viewScope: { block: "s1" } });
         // A block id can be any text, encoded in the link.
         expect(getAppLinkTarget("trilium://notes/abcd?block=my%20id%26more:end"))
             .toEqual({ notePath: "abcd", viewScope: { block: "my id&more:end" } });
 
-        for (const query of [ "?block=", "?block=a:b:c", "?block=:e1", "?page=2", `?block=${"a".repeat(1025)}` ]) {
+        for (const query of [ "?block=", "?block=a:b:c", "?block=:e1", "?other=2", `?block=${"a".repeat(1025)}` ]) {
             expect(getAppLinkTarget(`trilium://notes/abcd${query}`), query).toEqual({ notePath: "abcd", viewScope: {} });
         }
         expect(getAppLinkTarget("trilium://search/abcd?block=s1")).toBeNull();
+    });
+
+    it("reads a heading, a page and an attachment", () => {
+        expect(getAppLinkTarget("trilium://notes/root/abcd?heading=h-1.2%20x"))
+            .toEqual({ notePath: "root/abcd", viewScope: { heading: "h-1.2 x" } });
+        expect(getAppLinkTarget("trilium://notes/root/abcd?page=12&heading=h1"))
+            .toEqual({ notePath: "root/abcd", viewScope: { page: "12", heading: "h1" } });
+        expect(getAppLinkTarget("trilium://notes/root/abcd?viewMode=attachments&attachmentId=att1abcd&heading=h1"))
+            .toEqual({
+                notePath: "root/abcd",
+                viewScope: { viewMode: "attachments", attachmentId: "att1abcd", heading: "h1" }
+            });
+
+        for (const query of [
+            "?heading=", "?heading=a%0Ab", `?heading=${"h".repeat(1025)}`,
+            "?page=0", "?page=-1", "?page=1.5", "?page=1234567",
+            "?viewMode=attachments", "?attachmentId=att1abcd", "?viewMode=source&attachmentId=att1abcd",
+            "?viewMode=attachments&attachmentId=a b", "?viewMode=attachments&attachmentId=ab"
+        ]) {
+            expect(getAppLinkTarget(`trilium://notes/abcd${query}`)?.viewScope, query).toEqual({});
+        }
     });
 
     it("builds a link that reads back as the same note path", () => {
