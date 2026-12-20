@@ -57,6 +57,7 @@
 /packages/codemirror/src/extensions/trilium_search_highlighter.ts
 /packages/codemirror/src/extensions/trilium_search_lint.ts
 /packages/codemirror/src/field_editor.ts
+/packages/commons/src/lib/app_links.ts
 /packages/commons/src/lib/attribute_names.ts
 /packages/commons/src/lib/block_reference.ts
 /packages/commons/src/lib/builtin_attributes.ts
