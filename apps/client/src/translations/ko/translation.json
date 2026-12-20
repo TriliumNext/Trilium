@@ -2549,7 +2549,7 @@
     "sort-by": "정렬 순서...",
     "recent-changes-in-subtree": "하위 트리의 최근 변경 사항",
     "convert-to-attachment": "첨부 파일로 변환...",
-    "copy-note-path-to-clipboard": "노트 경로를 클립보드에 복사",
+    "copy-note-path-to-clipboard": "노트 경로 복사",
     "protect-subtree": "하위 트리 보호",
     "unprotect-subtree": "하위 트리 보호 해제",
     "clone-to": "다음 위치로 복제...",
@@ -2570,7 +2570,8 @@
     "delete-short": "삭제",
     "paste-into-tooltip_other": "이 노트에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
     "paste-after-tooltip_other": "이 노트 뒤에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
-    "open": "열기"
+    "open": "열기",
+    "copy-link-to-note": "노트 링크 복사"
   },
   "read-only-info": {
     "edit-note": "노트 편집"
@@ -3121,7 +3122,8 @@
     "display_as": "표시 형식",
     "edit": "편집...",
     "include_size_default": "기본값",
-    "tab_width": "탭 너비"
+    "tab_width": "탭 너비",
+    "copy_link": "링크 복사"
   },
   "electron_integration": {
     "desktop-application": "데스크톱 애플리케이션",
@@ -6373,5 +6375,10 @@
     "months_other": "개월",
     "open_picker": "시간 간격 선택기 열기",
     "choose_duration": "시간 간격 선택"
+  },
+  "app_links": {
+    "note_not_found": "이 링크가 가리키는 노트가 이 데이터베이스에 없습니다.",
+    "day_note_missing": "일지에 {{date}} 날짜의 노트가 없습니다.",
+    "create_day_note": "만들기"
   }
 }
