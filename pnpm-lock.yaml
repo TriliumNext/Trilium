@@ -205,8 +205,8 @@ importers:
         specifier: 1.8.0
         version: 1.8.0
       '@fullcalendar/rrule':
-        specifier: 7.1.5
-        version: 7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.9)
+        specifier: 7.2.0
+        version: 7.2.0(rrule@2.8.1)(temporal-polyfill@1.0.9)
       '@popperjs/core':
         specifier: 2.11.8
         version: 2.11.8
@@ -289,8 +289,8 @@ importers:
         specifier: 1.52.1
         version: 1.52.1(preact-render-to-string@6.8.4)
       fullcalendar:
-        specifier: 7.1.5
-        version: 7.1.5(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9)
+        specifier: 7.2.0
+        version: 7.2.0(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9)
       gridstack:
         specifier: 14.1.1
         version: 14.1.1
@@ -906,8 +906,8 @@ importers:
         specifier: 1.52.1
         version: 1.52.1(preact-render-to-string@6.8.4)
       fullcalendar:
-        specifier: 7.1.5
-        version: 7.1.5(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9)
+        specifier: 7.2.0
+        version: 7.2.0(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9)
       i18next:
         specifier: 27.2.13
         version: 27.2.13(typescript@6.0.3)
@@ -2937,19 +2937,19 @@ packages:
       '@codemirror/view': 6.44.3
       '@lezer/highlight': 1.2.5
 
-  '@full-ui/headless-calendar@7.1.5':
-    resolution: {integrity: sha512-kTSGhUM7NkdJFvv6Pu9WWQrLDUg9L/1l1DSOp/IoOEutH0n2AEu10wWXl37kgXHU1+3WpxDM7h+MXTaO++QH2A==}
+  '@full-ui/headless-calendar@7.2.0':
+    resolution: {integrity: sha512-BL74QrAYpxuTceH2/EilmpPcLbdjsyQuDqE8ZgiZw3y8xd/odAfp6ElJn5PrRPX8/GjuekKyl1B62J5vDN9kEg==}
     peerDependencies:
       temporal-polyfill: ^1.0.7
 
-  '@fullcalendar/core@7.1.5':
-    resolution: {integrity: sha512-adUp5YFeQmEJ5MAF0Qs3U0cNNvxQQ+dmAXiG5FFzrHULMkdB0ktnyTkcGcfM9ZlDlO4cxrRLXFiBwALJ13+Utg==}
+  '@fullcalendar/core@7.2.0':
+    resolution: {integrity: sha512-vJthiKOACvFEPNCGXt67wcsbp6IhXXJf6D2GshBLX5kkWN+fwrh+x6bbt6dvv8mlqE+fh7TfiGXZB2b7KTtFVw==}
     peerDependencies:
-      '@full-ui/headless-calendar': 7.1.5
+      '@full-ui/headless-calendar': 7.2.0
       temporal-polyfill: ^1.0.7
 
-  '@fullcalendar/rrule@7.1.5':
-    resolution: {integrity: sha512-he7+X8C3H0jMkCEUl2LIS3Z52ahzgccJUhuVE/XKR/dThjB305Qn96PWJPGBYCJvdCW1DTk3pwP8hgafEFGcGg==}
+  '@fullcalendar/rrule@7.2.0':
+    resolution: {integrity: sha512-0egLGR/OOp7ivLr3sLUE468js5tZKX0MmlgsD0bF3e7QQLnBJNYm1Q4xqrBwNMFtmZkA4vHXCMBa2SE/OpjQ7w==}
     peerDependencies:
       rrule: ^2.6.0
       temporal-polyfill: ^1.0.7
@@ -7469,8 +7469,9 @@ packages:
     engines: {node: '>=0.6'}
     deprecated: This package is no longer supported.
 
-  fullcalendar@7.1.5:
-    resolution: {integrity: sha512-xWxQ6Mn2GhiwY663/dinfeUTMq7066tJfEdKy5Dxw8UoC1g/Dp3x6bnMapHrX4MaOgxyUsXEdUvMFB6PbZlHpg==}
+  fullcalendar@7.2.0:
+    resolution: {integrity: sha512-s+/yUgRiBFfaPJXHt5soWkKSxygYnYnVrIwmUlmy0mD336iwEbNuJw991Wq3klv+Se0WjYubNNLD6LHT4KanFA==}
+    hasBin: true
     peerDependencies:
       temporal-polyfill: ^1.0.7
 
@@ -13670,19 +13671,19 @@ snapshots:
       '@fsegurai/codemirror-theme-core': 6.1.0(@codemirror/language@6.13.1)(@codemirror/state@6.7.6)(@codemirror/view@6.44.3)(@lezer/highlight@1.2.5)
       '@lezer/highlight': 1.2.5
 
-  '@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9)':
+  '@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9)':
     dependencies:
       temporal-polyfill: 1.0.9
 
-  '@fullcalendar/core@7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
+  '@fullcalendar/core@7.2.0(@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)':
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
+      '@full-ui/headless-calendar': 7.2.0(temporal-polyfill@1.0.9)
       temporal-polyfill: 1.0.9
 
-  '@fullcalendar/rrule@7.1.5(rrule@2.8.1)(temporal-polyfill@1.0.9)':
+  '@fullcalendar/rrule@7.2.0(rrule@2.8.1)(temporal-polyfill@1.0.9)':
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
+      '@full-ui/headless-calendar': 7.2.0(temporal-polyfill@1.0.9)
+      '@fullcalendar/core': 7.2.0(@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       rrule: 2.8.1
       temporal-polyfill: 1.0.9
 
@@ -19089,10 +19090,10 @@ snapshots:
       mkdirp: 0.5.6
       rimraf: 2.7.1
 
-  fullcalendar@7.1.5(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9):
+  fullcalendar@7.2.0(preact-render-to-string@6.8.4)(temporal-polyfill@1.0.9):
     dependencies:
-      '@full-ui/headless-calendar': 7.1.5(temporal-polyfill@1.0.9)
-      '@fullcalendar/core': 7.1.5(@full-ui/headless-calendar@7.1.5(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
+      '@full-ui/headless-calendar': 7.2.0(temporal-polyfill@1.0.9)
+      '@fullcalendar/core': 7.2.0(@full-ui/headless-calendar@7.2.0(temporal-polyfill@1.0.9))(temporal-polyfill@1.0.9)
       preact: 11.3.0(preact-render-to-string@6.8.4)
       temporal-polyfill: 1.0.9
     transitivePeerDependencies:
