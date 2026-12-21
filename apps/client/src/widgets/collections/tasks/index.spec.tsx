@@ -121,6 +121,35 @@ describe("TasksView", () => {
         ]);
     });
 
+    it("paints a task in its color, without a badge for it, and repaints it once the color changes", async () => {
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "colorTask", title: "Colored", "#color": "red" } ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        const row = () => container.querySelector(".task-item");
+        await vi.waitFor(() => expect(row()?.classList.contains("use-note-color")).toBe(true));
+        const redClass = row()?.className;
+        expect(container.querySelector(".task-item .attribute-badge")).toBeNull();
+
+        const color = froca.getNoteFromCache("colorTask")?.getOwnedAttribute("label", "color");
+        if (!color) throw new Error("color fixture missing");
+        color.value = "blue";
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: color.attributeId,
+            entity: { attributeId: color.attributeId, noteId: "colorTask", type: "label", name: "color" }
+        } as never ]);
+        loadResults.addAttribute(color.attributeId, "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+
+        expect(row()?.classList.contains("use-note-color")).toBe(true);
+        expect(row()?.className).not.toBe(redClass);
+    });
+
     it("regroups the tasks once a due date they inherit changes", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));

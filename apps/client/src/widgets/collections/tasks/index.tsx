@@ -32,7 +32,7 @@ import TaskInputBar from "./TaskInputBar";
 import TaskReminder from "./TaskReminder";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime" ]);
+const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime", "color" ]);
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
@@ -98,6 +98,8 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
     const notePath = getNotePath(parentNote, task);
     const [ taskState ] = useNoteLabel(task, "taskState");
     const [ iconClass ] = useNoteLabel(task, "iconClass");
+    // Read to paint the row again when the color changes.
+    useNoteLabel(task, "color");
     const isDone = taskState === DONE_STATE_NAME;
 
     return (
@@ -142,7 +144,7 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
     );
 }
 
-/** Whether a task row leaves out the badge of the attribute `name`: its state, due date and reminder labels. */
+/** Whether a task row leaves out the badge of the attribute `name`: its state, due date, color and reminder labels. */
 function isHiddenTaskAttribute(name: string) {
     return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name);
 }
