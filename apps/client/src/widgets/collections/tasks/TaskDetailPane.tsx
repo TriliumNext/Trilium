@@ -10,7 +10,7 @@ import {
 } from "../../EmbeddedNotePane";
 import NoteDetail from "../../NoteDetail";
 import { useBodyClass } from "../../react/hooks/dom";
-import { TaskDueDateField } from "./TaskDueDate";
+import { TaskCompletedDateField, TaskDueDateField } from "./TaskDueDate";
 import { TaskPriorityField } from "./TaskPriority";
 import { TaskReminderField } from "./TaskReminder";
 import { TaskStateField } from "./TaskState";
@@ -90,6 +90,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
                     {!isReadOnly && <NoteColorAction note={task} title={t("tasks_view.task-color")} />}
                 </EmbeddedNoteActions>
                 <TaskStateField task={task} states={taskStates} isReadOnly={isReadOnly} />
+                <TaskCompletedDateField task={task} states={taskStates} isReadOnly={isReadOnly} />
                 <TaskDueDateField task={task} isReadOnly={isReadOnly} />
                 <TaskPriorityField task={task} isReadOnly={isReadOnly} />
                 <TaskReminderField task={task} isReadOnly={isReadOnly} />

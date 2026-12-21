@@ -4133,6 +4133,8 @@
     "due-yesterday": "Yesterday",
     "due-with-time": "{{date}}, {{time}}",
     "due-tooltip": "Due {{date}}",
+    "completed-date": "Completed",
+    "completed-tooltip": "Completed {{date}}",
     "due-date": "Due date",
     "set-due-date": "Set due date",
     "group-overdue": "Overdue",

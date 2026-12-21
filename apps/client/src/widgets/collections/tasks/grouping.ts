@@ -3,6 +3,7 @@ import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.j
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { readCompletedDate } from "./TaskDueDate";
 import { parseTaskPriority, TASK_PRIORITIES } from "./TaskPriority";
 
 /** The groups of a task list, in the order they are shown. */
@@ -20,9 +21,9 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 /**
  * Groups `tasks` by their due date: overdue (due before today), today, tomorrow, upcoming and
  * undated, with the tasks in a completed state of `states` in a group of their own whatever their
- * date. Each group is sorted by
- * due date, a timed task before an untimed one on the same day, and otherwise keeps the order of
- * `tasks`. Empty groups are left out.
+ * date. Each open group is sorted by due date, a timed task before an untimed one on the same day,
+ * and the completed group by when each task was completed, the latest first; otherwise the order
+ * of `tasks` is kept. Empty groups are left out.
  *
  * @param today the current day on the user's clock, `YYYY-MM-DD`.
  * @param tomorrow the next day, `YYYY-MM-DD`.
@@ -37,7 +38,14 @@ export function groupTasksByDueDate(
     }
 
     return TASK_GROUPS
-        .map((id) => ({ id, title: t(`tasks_view.group-${id}`), tasks: sortByDueDate(groups.get(id) ?? []) }))
+        .map((id) => {
+            const groupTasks = groups.get(id) ?? [];
+            return {
+                id,
+                title: t(`tasks_view.group-${id}`),
+                tasks: id === "completed" ? sortByCompletedDate(groupTasks) : sortByDueDate(groupTasks)
+            };
+        })
         .filter((group) => group.tasks.length > 0);
 }
 
@@ -65,6 +73,22 @@ function sortByDueDate(tasks: FNote[]) {
         const keyA = keys.get(a) ?? "";
         const keyB = keys.get(b) ?? "";
         return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
+    });
+}
+
+/**
+ * `tasks` by `#taskCompletedDate`, the latest first, then the tasks without a valid one. A stable
+ * sort, so tasks completed alike keep their order.
+ */
+function sortByCompletedDate(tasks: FNote[]) {
+    const keys = new Map(tasks.map((task) => {
+        const completed = readCompletedDate(task.getLabelValue("taskCompletedDate"));
+        return [ task, completed ? `${completed.date}T${completed.time ?? "00:00"}` : "" ];
+    }));
+    return tasks.toSorted((a, b) => {
+        const keyA = keys.get(a) ?? "";
+        const keyB = keys.get(b) ?? "";
+        return keyA > keyB ? -1 : keyA < keyB ? 1 : 0;
     });
 }
 

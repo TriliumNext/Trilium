@@ -274,7 +274,7 @@ async function duplicateTask(task: FNote, branch: FBranch) {
 }
 
 /** The labels whose change can move a task to another group or another place in its group. */
-const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime", "priority" ];
+const GROUPING_LABELS = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "priority" ];
 
 /**
  * `tasks` grouped by due date relative to `today` (`YYYY-MM-DD`), or `undefined` while they load.

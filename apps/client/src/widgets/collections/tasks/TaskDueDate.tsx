@@ -1,6 +1,8 @@
 import "./TaskDueDate.css";
 
+import type { TaskStateDef } from "@triliumnext/commons";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
+import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
 import type { RefObject } from "preact";
 import { useRef, useState } from "preact/hooks";
@@ -13,7 +15,7 @@ import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
 import { joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
-import { BadgeWithDropdown } from "../../react/Badge";
+import { Badge, BadgeWithDropdown } from "../../react/Badge";
 import DateInput from "../../react/DateInput";
 import DatePicker from "../../react/DatePicker";
 import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
@@ -30,13 +32,15 @@ export interface DueDate {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
+const COMPLETED_DATE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
 
 /** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
 const PICKER_SUBMENU = "tn-picker-submenu";
 
 /**
  * The due date of `task` as a chip that opens a date picker, or nothing while it has none. `now`,
- * `YYYY-MM-DDTHH:mm`, decides whether the task is overdue.
+ * `YYYY-MM-DDTHH:mm`, decides whether the task is overdue. A completed task with a
+ * `#taskCompletedDate` shows when it was completed instead, on a chip that opens nothing.
  */
 export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
     task: FNote;
@@ -46,6 +50,21 @@ export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
 }) {
     const [ dueDate ] = useNoteLabel(task, "dueDate");
     const [ dueTime ] = useNoteLabel(task, "dueTime");
+    const [ completedDate ] = useNoteLabel(task, "taskCompletedDate");
+    const completed = isDone ? readCompletedDate(completedDate) : undefined;
+
+    if (completed && completedDate) {
+        return (
+            <span className="task-due-date task-completed-date done">
+                <Badge
+                    className="task-due-date-badge"
+                    icon="bx bx-check"
+                    text={formatDueDate(completed.date, completed.time, now.slice(0, 10))}
+                    tooltip={getCompletedTooltip(completedDate, dueDate, dueTime)}
+                />
+            </span>
+        );
+    }
 
     if (!dueDate) return null;
 
@@ -116,6 +135,63 @@ export function TaskDueDateField({ task, isReadOnly }: { task: FNote; isReadOnly
             />
         </EventRow>
     );
+}
+
+/**
+ * The field of the details pane that edits when `task` was completed, shown only while its state is
+ * one of the completed `states`. Emptying it removes `#taskCompletedDate` and keeps the state.
+ */
+export function TaskCompletedDateField({ task, states, isReadOnly }: {
+    task: FNote;
+    states: TaskStateDef[];
+    isReadOnly: boolean;
+}) {
+    const [ taskState ] = useNoteLabel(task, "taskState");
+    const [ completedDate ] = useNoteLabel(task, "taskCompletedDate");
+    const completed = readCompletedDate(completedDate);
+
+    if (!isCompletedTaskState(states, taskState)) return null;
+
+    return (
+        <EventRow icon="bx-calendar-check" title={t("tasks_view.completed-date")} className="task-completed-date-row">
+            <DateInput
+                value={(completed && joinDateValue(completed)) ?? ""}
+                hasTime
+                disabled={isReadOnly}
+                onChange={(value) => void (value
+                    ? attributes.setLabel(task.noteId, "taskCompletedDate", value)
+                    : clearTaskLabel(task, "taskCompletedDate"))}
+                inputProps={{ "aria-label": t("tasks_view.completed-date") }}
+            />
+        </EventRow>
+    );
+}
+
+/**
+ * The day and time of a `#taskCompletedDate`, `YYYY-MM-DDTHH:mm` (a space or seconds also read), or
+ * `undefined` when `value` does not start with a date.
+ */
+export function readCompletedDate(value: string | null | undefined): { date: string; time: string | undefined } | undefined {
+    const match = value?.match(COMPLETED_DATE_PATTERN);
+    return match ? { date: match[1], time: match[2] } : undefined;
+}
+
+/**
+ * The tooltip of a completed task's chip: when it was completed, `completedDate`, and on a second line
+ * when it was due, if it had a due date.
+ */
+export function getCompletedTooltip(completedDate: string, dueDate?: string | null, dueTime?: string | null) {
+    const completed = readCompletedDate(completedDate);
+    if (!completed) return undefined;
+    const lines = [ t("tasks_view.completed-tooltip", { date: formatDayTime(completed.date, completed.time) }) ];
+    const due = readDueDate(dueDate, dueTime);
+    if (due.date) lines.push(t("tasks_view.due-tooltip", { date: formatDayTime(due.date, due.time) }));
+    return lines.join("\n");
+}
+
+function formatDayTime(date: string, time: string | undefined) {
+    const day = formatDayName(date);
+    return time ? t("tasks_view.due-with-time", { date: day, time: formatTimeText(time) }) : day;
 }
 
 /** The menu item of a task that sets its due date in a submenu holding the date picker. */

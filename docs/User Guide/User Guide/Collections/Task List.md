@@ -39,13 +39,13 @@ To hide the completed tasks, click the _Completed_ heading. The group folds unde
 
 To delete all the completed tasks at once, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading and select _Delete completed tasks..._. The usual confirmation for deleting notes opens first, listing the tasks; it can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered. The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
 
-Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority.
+Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority. The _Completed_ group is sorted differently: by when each task was completed, the most recent first.
 
 A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
 *   The priority, unless the task is completed: a <span class="tn-icon bx bxs-down-arrow"></span> blue triangle for _Low_, an orange bar for _Medium_ and a <span class="tn-icon bx bxs-up-arrow"></span> red triangle for _High_.
-*   The due date, in red when the task is overdue.
+*   The due date, in red when the task is overdue. A completed task shows when it was completed instead, with a <span class="tn-icon bx bx-check"></span> icon; hovering over it also shows the due date.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 
 ## Task states
@@ -77,6 +77,7 @@ The pane shows:
 
 *   At the top, the buttons to open the task as a note, and the <span class="tn-icon bx bx-palette"></span> button to change its color.
 *   _Status_: the state of the task.
+*   _Completed_: when the task was completed, shown only for a completed task. It can be changed to correct the date, and emptying it removes the date without reopening the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
 *   _Priority_: _High_, _Medium_, _Low_ or _None_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.

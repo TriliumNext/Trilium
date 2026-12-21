@@ -7,6 +7,8 @@ vi.mock("../../../services/i18n", () => ({
         [ key, ...Object.values(opts ?? {}) ].join("|")
 }));
 
+import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
+
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
@@ -16,7 +18,8 @@ import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
-    buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, readNow, setTaskDueDate, TaskDueDateField
+    buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
+    setTaskDueDate, TaskCompletedDateField, TaskDueDateField
 } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
@@ -104,6 +107,64 @@ describe("TaskDueDate", () => {
         expect(chip?.classList.contains("overdue")).toBe(false);
         expect(chip?.textContent).toContain("tasks_view.due-with-time|tasks_view.due-today");
         expect(renderChip(undated, false).querySelector(".task-due-date")).toBeNull();
+    });
+
+    it("shows when a completed task was completed in place of its due date, as a chip that opens nothing", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        options.set("formattingLocale", "en");
+        const done = buildNote({
+            title: "Done", "#dueDate": "2026-12-28", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:05"
+        });
+
+        const chip = renderChip(done, true).querySelector(".task-due-date");
+        expect(chip?.className).toBe("task-due-date task-completed-date done");
+        expect(chip?.textContent).toBe("tasks_view.due-with-time|tasks_view.due-yesterday|6:05 PM");
+        expect(chip?.querySelector(".bx-check")).not.toBeNull();
+        expect(chip?.querySelector("button, .dropdown")).toBeNull();
+        // Reopened, a stale date no longer stands in for the due date.
+        expect(renderChip(done, false).querySelector(".task-due-date")?.className).toBe("task-due-date");
+
+        expect(getCompletedTooltip("2026-12-20T18:05", "2026-12-28"))
+            .toBe("tasks_view.completed-tooltip|tasks_view.due-with-time|Sunday, December 20, 2026|6:05 PM\n"
+                + "tasks_view.due-tooltip|Monday, December 28, 2026");
+        expect(getCompletedTooltip("2026-12-20", undefined))
+            .toBe("tasks_view.completed-tooltip|Sunday, December 20, 2026");
+        expect(readCompletedDate("lately")).toBeUndefined();
+    });
+
+    it("edits when a completed task was completed in a field shown only while it is completed", async () => {
+        options.set("formattingLocale", "en");
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const task = buildNote({
+            id: "completedField", title: "Task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:05"
+        });
+        const renderField = (note: FNote, isReadOnly: boolean) => renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <TaskCompletedDateField task={note} states={DEFAULT_TASK_STATES} isReadOnly={isReadOnly} />
+            </ParentComponent.Provider>
+        );
+        const container = renderField(task, false);
+        const input = container.querySelector<HTMLInputElement>(".task-completed-date-row input");
+        expect(input?.value).toBe("12/20/2026, 6:05 PM");
+        expect(input?.getAttribute("aria-label")).toBe("tasks_view.completed-date");
+        const commit = (text: string) => act(async () => {
+            if (!input) return;
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        });
+
+        await commit("12/19/2026, 9:00 AM");
+        expect(setLabel.mock.calls).toEqual([ [ "completedField", "taskCompletedDate", "2026-12-19T09:00" ] ]);
+        await commit("");
+        expect(removeLabel.mock.calls).toEqual([ [ task, "taskCompletedDate" ] ]);
+
+        expect(renderField(task, true).querySelector<HTMLInputElement>(".task-completed-date-row input")?.disabled)
+            .toBe(true);
+        const open = buildNote({ title: "Open", "#taskCompletedDate": "2026-12-20T18:05" });
+        expect(renderField(open, false).querySelector(".task-completed-date-row")).toBeNull();
     });
 
     it("offers a calendar button until a new task has a due date, then its chip", () => {

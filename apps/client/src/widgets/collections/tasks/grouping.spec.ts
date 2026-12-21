@@ -40,6 +40,21 @@ describe("groupTasksByDueDate", () => {
         expect(groupTasksByDueDate([], "2026-12-21", "2026-12-22", STATES)).toEqual([]);
     });
 
+    it("sorts the completed tasks by when they were completed, the latest first, then those without a date", () => {
+        const tasks = [
+            buildNote({ id: "cUndated", title: "No date", "#taskState": "done", "#dueDate": "2026-11-01" }),
+            buildNote({ id: "cOld", title: "Old", "#taskState": "done", "#taskCompletedDate": "2026-12-01T10:00" }),
+            buildNote({ id: "cInvalid", title: "Invalid", "#taskState": "done", "#taskCompletedDate": "lately" }),
+            buildNote({ id: "cRecent", title: "Recent", "#taskState": "shipped", "#taskCompletedDate": "2026-12-20T18:05" }),
+            buildNote({ id: "cMorning", title: "Morning", "#taskState": "done", "#taskCompletedDate": "2026-12-20T08:00" })
+        ];
+
+        const [ completed ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+
+        expect(completed.tasks.map((task) => task.noteId))
+            .toEqual([ "cRecent", "cMorning", "cOld", "cUndated", "cInvalid" ]);
+    });
+
     it("sorts a group by due date, the timed tasks of a day first, and otherwise keeps the order", () => {
         const tasks = [
             buildNote({ id: "sLate", title: "Late", "#dueDate": "2027-01-10" }),

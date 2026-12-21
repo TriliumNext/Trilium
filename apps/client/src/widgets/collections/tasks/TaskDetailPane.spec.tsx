@@ -163,6 +163,18 @@ describe("TaskDetailPane", () => {
         expect(pane()?.classList.contains("maximized")).toBe(false);
     });
 
+    it("shows when the task was completed under its status, only while it is completed", async () => {
+        const { task } = buildTasks();
+        const open = renderPane(task, () => {});
+        await waitForTask(open);
+        expect(open.querySelector(".task-completed-date-row")).toBeNull();
+
+        const done = buildNote({ title: "Done", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:05" });
+        const container = renderPane(done, () => {});
+        await vi.waitFor(() => expect(container.querySelector(".task-completed-date-row")).not.toBeNull());
+        expect(container.querySelector(".task-state-row + .task-completed-date-row")).not.toBeNull();
+    });
+
     it("shows nothing without a task", () => {
         const container = renderPane(undefined, () => {});
         expect(container.querySelector(".task-detail-pane")).toBeNull();
