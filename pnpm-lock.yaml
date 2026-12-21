@@ -83,6 +83,8 @@ overrides:
   '@hono/node-server@<1.19.13': '>=1.19.13'
   basic-ftp@=5.2.0: '>=5.2.1'
   extract-zip>yauzl: 3.4.0
+  '@anthropic-ai/claude-agent-sdk-*:optional': '-'
+  '@parcel/watcher:optional': '-'
 
 patchedDependencies:
   '@excalidraw/excalidraw@0.18.1': ab1f9211ffc9c7f65505b0f4f17f9a7879f35a67c4a87efcd98c54e41743618a
@@ -7386,7 +7388,7 @@ packages:
     resolution: {integrity: sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow==}
     engines: {node: '>=4.0'}
     peerDependencies:
-      debug: '*'
+      debug: '>=3.2.7'
     peerDependenciesMeta:
       debug:
         optional: true
@@ -11559,10 +11561,6 @@ packages:
 
   zwitch@2.0.4:
     resolution: {integrity: sha512-bXE4cR/kVZhKZX/RjPEflHaKVhUVl85noU3v6b8apfQEc1x4A+zBxjZ4lN8LqGd6WZ3dl98pY4o717VFmoPp+A==}
-
-ignoredOptionalDependencies:
-  - '@anthropic-ai/claude-agent-sdk-*'
-  - '@parcel/watcher'
 
 snapshots:
 
