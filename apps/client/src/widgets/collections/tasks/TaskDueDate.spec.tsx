@@ -16,7 +16,7 @@ import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
-    buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, setTaskDueDate, TaskDueDateField
+    buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, readNow, setTaskDueDate, TaskDueDateField
 } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
@@ -199,7 +199,7 @@ describe("TaskDueDate", () => {
 function renderChip(task: FNote, isDone: boolean) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskDueDate task={task} isDone={isDone} isReadOnly={false} />
+            <TaskDueDate task={task} isDone={isDone} isReadOnly={false} now={readNow()} />
         </ParentComponent.Provider>
     );
 }

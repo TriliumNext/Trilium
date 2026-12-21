@@ -15,6 +15,7 @@ import server from "../../../services/server";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
+import { readNow } from "./TaskDueDate";
 import TaskReminder, {
     readTaskReminder, ReminderButton, reminderAttributes, setTaskReminder, TaskReminderField
 } from "./TaskReminder";
@@ -166,7 +167,7 @@ function childOrThrow(note: FNote | undefined) {
 function renderChip(task: FNote, isDone: boolean) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskReminder task={task} isDone={isDone} isReadOnly={false} />
+            <TaskReminder task={task} isDone={isDone} isReadOnly={false} now={readNow()} />
         </ParentComponent.Provider>
     );
 }

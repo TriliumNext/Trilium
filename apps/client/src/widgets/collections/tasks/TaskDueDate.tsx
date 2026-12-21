@@ -34,8 +34,16 @@ const TIME_PATTERN = /^\d{2}:\d{2}$/;
 /** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
 const PICKER_SUBMENU = "tn-picker-submenu";
 
-/** The due date of `task` as a chip that opens a date picker, or nothing while it has none. */
-export default function TaskDueDate({ task, isDone, isReadOnly }: { task: FNote; isDone: boolean; isReadOnly: boolean }) {
+/**
+ * The due date of `task` as a chip that opens a date picker, or nothing while it has none. `now`,
+ * `YYYY-MM-DDTHH:mm`, decides whether the task is overdue.
+ */
+export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
+    task: FNote;
+    isDone: boolean;
+    isReadOnly: boolean;
+    now: string;
+}) {
     const [ dueDate ] = useNoteLabel(task, "dueDate");
     const [ dueTime ] = useNoteLabel(task, "dueTime");
 
@@ -47,6 +55,7 @@ export default function TaskDueDate({ task, isDone, isReadOnly }: { task: FNote;
             rawDate={dueDate}
             isDone={isDone}
             disabled={isReadOnly}
+            now={now}
             onPick={(value) => setTaskDueDate(task, value)}
         />
     );
@@ -181,21 +190,26 @@ export function isOverdue(dueDate: string, dueTime: string | undefined, now: str
     return dueTime ? `${dueDate}T${dueTime}` < now : dueDate < now.slice(0, 10);
 }
 
+/** The current time on the user's clock, `YYYY-MM-DDTHH:mm`, as `isOverdue()` takes it. */
+export function readNow() {
+    return dayjs().format("YYYY-MM-DDTHH:mm");
+}
+
 /**
  * A due date as a chip that opens a date picker. `rawDate` is shown as it is when `value` holds no
- * valid date.
+ * valid date. `now`, `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
  */
-function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
+function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick }: {
     value: DueDate;
     rawDate: string;
     isDone: boolean;
     disabled?: boolean;
+    now?: string;
     onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onPick);
-    const now = dayjs();
-    const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now.format("YYYY-MM-DDTHH:mm"));
+    const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now);
 
     return (
         <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
@@ -203,7 +217,7 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
                 panel
                 className="task-due-date-badge"
                 icon="bx bx-calendar"
-                text={value.date ? formatDueDate(value.date, value.time, now.format("YYYY-MM-DD")) : rawDate}
+                text={value.date ? formatDueDate(value.date, value.time, now.slice(0, 10)) : rawDate}
                 tooltip={value.date ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) }) : undefined}
                 dropdownProps={{ dropdownRef, disabled, onHidden }}
             >

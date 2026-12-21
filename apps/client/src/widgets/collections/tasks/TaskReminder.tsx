@@ -1,6 +1,5 @@
 import "./TaskReminder.css";
 
-import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     getReminderMode, parseReminderShorthand, replaceShorthandDates, type ShorthandReminder
@@ -18,13 +17,19 @@ import DateInput from "../../react/DateInput";
 import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { type DueDate, DueDatePicker, formatDueDate, useDraftOnDismiss } from "./TaskDueDate";
+import { type DueDate, DueDatePicker, formatDueDate, readNow, useDraftOnDismiss } from "./TaskDueDate";
 
 /**
  * The reminder of `task` as a bell chip that opens a date picker, or nothing while it has none. A
- * task's reminder is a `#reminder` shorthand that it owns, apart from its due date.
+ * task's reminder is a `#reminder` shorthand that it owns, apart from its due date. `now`,
+ * `YYYY-MM-DDTHH:mm`, decides whether the reminder has passed.
  */
-export default function TaskReminder({ task, isDone, isReadOnly }: { task: FNote; isDone: boolean; isReadOnly: boolean }) {
+export default function TaskReminder({ task, isDone, isReadOnly, now }: {
+    task: FNote;
+    isDone: boolean;
+    isReadOnly: boolean;
+    now: string;
+}) {
     // Read to draw the chip again when a reminder label changes.
     useNoteLabel(task, "reminder");
     const reminder = readTaskReminder(task);
@@ -35,6 +40,7 @@ export default function TaskReminder({ task, isDone, isReadOnly }: { task: FNote
             value={reminder}
             isDone={isDone}
             disabled={isReadOnly}
+            now={now}
             onPick={(value) => setTaskReminder(task, value)}
         />
     );
@@ -129,18 +135,21 @@ export function reminderAttributes({ date, time }: DueDate) {
     return [ { type: "label" as const, name: "reminder", value: `${date} ${time}` } ];
 }
 
-/** A reminder as a bell chip that opens a date picker with a required time. */
-function ReminderChip({ value, isDone, disabled, onPick }: {
+/**
+ * A reminder as a bell chip that opens a date picker with a required time. `now`,
+ * `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
+ */
+function ReminderChip({ value, isDone, disabled, now = readNow(), onPick }: {
     value: DueDate;
     isDone: boolean;
     disabled?: boolean;
+    now?: string;
     onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onPick, true);
-    const now = dayjs();
     const date = value.date ?? "";
-    const isPast = isDone || `${date}T${value.time ?? "00:00"}` < now.format("YYYY-MM-DDTHH:mm");
+    const isPast = isDone || `${date}T${value.time ?? "00:00"}` < now;
 
     return (
         <span className={clsx("task-reminder", { past: isPast })}>
@@ -148,7 +157,7 @@ function ReminderChip({ value, isDone, disabled, onPick }: {
                 panel
                 className="task-reminder-badge"
                 icon="bx bx-bell"
-                text={formatDueDate(date, value.time, now.format("YYYY-MM-DD"))}
+                text={formatDueDate(date, value.time, now.slice(0, 10))}
                 tooltip={t("tasks_view.reminder-tooltip", { date: formatDayName(date) })}
                 dropdownProps={{ dropdownRef, disabled, onHidden }}
             >

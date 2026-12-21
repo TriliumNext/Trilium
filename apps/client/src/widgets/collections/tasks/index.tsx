@@ -27,7 +27,7 @@ import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
 import { groupTasksByDueDate } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
-import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
+import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
 import TaskReminder from "./TaskReminder";
@@ -46,7 +46,8 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
     const taskStates = useTaskStates();
-    const groups = useTaskGroups(tasks, taskStates);
+    const now = useNow();
+    const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10));
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
@@ -81,6 +82,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                             task={task}
                                             parentNote={note}
                                             taskStates={taskStates}
+                                            now={now}
                                             isReadOnly={isReadOnly}
                                             isSelected={task.noteId === selectedNoteId}
                                             onSelect={() => setSelectedNoteId(task.noteId)}
@@ -104,10 +106,12 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     );
 }
 
-function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSelect }: {
+function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, onSelect }: {
     task: FNote;
     parentNote: FNote;
     taskStates: TaskStateDef[];
+    /** The current time, `YYYY-MM-DDTHH:mm`, from `useNow()`. */
+    now: string;
     isReadOnly: boolean;
     isSelected: boolean;
     onSelect(): void;
@@ -149,8 +153,8 @@ function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSele
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                 <TaskPriorityIcon task={task} isDone={isDone} />
-                <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
-                <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} />
+                <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
+                <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
                 <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
             </h5>
         </CardSection>
@@ -202,10 +206,10 @@ function openTaskMenu(task: FNote, notePath: string, e: MouseEvent, isReadOnly: 
 const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime", "priority" ];
 
 /**
- * `tasks` grouped by due date, or `undefined` while they load. Regrouped when the state, the due
- * date or the priority of a task changes.
+ * `tasks` grouped by due date relative to `today` (`YYYY-MM-DD`), or `undefined` while they load.
+ * Regrouped when `today` changes or when the state, the due date or the priority of a task changes.
  */
-function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[]) {
+function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[], today: string) {
     const [ version, setVersion ] = useState(0);
 
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
@@ -217,10 +221,36 @@ function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[]) {
 
     return useMemo(() => {
         if (!tasks) return undefined;
-        const today = dayjs();
-        const tomorrow = today.add(1, "day");
-        return groupTasksByDueDate(tasks, today.format("YYYY-MM-DD"), tomorrow.format("YYYY-MM-DD"), taskStates);
-    }, [ tasks, taskStates, version ]);
+        const tomorrow = dayjs(today).add(1, "day").format("YYYY-MM-DD");
+        return groupTasksByDueDate(tasks, today, tomorrow, taskStates);
+    }, [ tasks, taskStates, today, version ]);
+}
+
+/**
+ * The current time on the user's clock, `YYYY-MM-DDTHH:mm`. Updated as each minute starts, and when
+ * the page shows or gets the focus again, since timers do not run while the computer sleeps.
+ */
+function useNow() {
+    const [ now, setNow ] = useState(readNow);
+
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        function update() {
+            setNow(readNow());
+            clearTimeout(timer);
+            timer = setTimeout(update, 60_000 - Date.now() % 60_000);
+        }
+        update();
+        document.addEventListener("visibilitychange", update);
+        window.addEventListener("focus", update);
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener("visibilitychange", update);
+            window.removeEventListener("focus", update);
+        };
+    }, []);
+
+    return now;
 }
 
 /**

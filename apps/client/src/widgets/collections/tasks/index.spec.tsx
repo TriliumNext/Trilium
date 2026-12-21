@@ -190,6 +190,46 @@ describe("TasksView", () => {
         expect(order()).toEqual([ "Other", "High" ]);
     });
 
+    it("regroups the tasks and marks them overdue as the clock passes their time, and on waking", async () => {
+        vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 23, 59));
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "clockTonight", title: "Tonight", "#dueDate": "2026-12-21", "#dueTime": "23:59" },
+                { id: "clockTomorrow", title: "Tomorrow", "#dueDate": "2026-12-22" }
+            ]
+        });
+        const container = renderView(collection);
+        const state = () => [ ...container.querySelectorAll(".task-group") ].map((group) => [
+            group.className.replace(/.* task-group-/, ""),
+            [ ...group.querySelectorAll(".task-item") ].map((item) => [
+                item.querySelector(".note-book-title")?.textContent,
+                !!item.querySelector(".task-due-date.overdue")
+            ])
+        ]);
+        await vi.waitFor(() => expect(state()).toEqual([
+            [ "today", [ [ "Tonight", false ] ] ],
+            [ "tomorrow", [ [ "Tomorrow", false ] ] ]
+        ]));
+
+        // A row that moves to another group mounts again and loads its title anew.
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
+        await vi.waitFor(() => expect(state()).toEqual([
+            [ "overdue", [ [ "Tonight", true ] ] ],
+            [ "today", [ [ "Tomorrow", false ] ] ]
+        ]));
+
+        // A sleeping computer runs no timers: the page reads the clock again once it shows.
+        vi.setSystemTime(new Date(2026, 11, 23, 8, 0, 30));
+        await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+        await vi.waitFor(() => expect(state()).toEqual([
+            [ "overdue", [ [ "Tonight", true ], [ "Tomorrow", true ] ] ]
+        ]));
+    });
+
     it("regroups the tasks once a due date they inherit changes", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
