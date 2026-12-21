@@ -22,6 +22,8 @@ import ws from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection } from "../../react/Card";
+import Dropdown from "../../react/Dropdown";
+import { FormListItem } from "../../react/FormList";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
@@ -76,11 +78,13 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                 <Card
                                     key={group.id}
                                     className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
-                                    heading={groups.length > 1 ? group.title : undefined}
-                                    {...(group.id === "completed" && groups.length > 1 && {
+                                    heading={groups.length > 1 || group.id === "completed" ? group.title : undefined}
+                                    {...(group.id === "completed" && {
                                         count: group.tasks.length,
                                         isCollapsed: isCompletedCollapsed,
-                                        onCollapsedChange: setCompletedCollapsed
+                                        onCollapsedChange: setCompletedCollapsed,
+                                        actions: !isReadOnly && note.type !== "search"
+                                            && <CompletedTasksMenu parentNote={note} tasks={group.tasks} />
                                     })}
                                 >
                                     {group.tasks.map((task) => (
@@ -230,6 +234,35 @@ function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, i
         { kind: "separator" },
         { kind: "custom", componentFn: () => NoteColorPicker({ note: task }) }
     ]);
+}
+
+/** The ⋮ menu at the end of the _Completed_ heading, which acts on all of `tasks`. */
+function CompletedTasksMenu({ parentNote, tasks }: { parentNote: FNote; tasks: FNote[] }) {
+    return (
+        <Dropdown
+            className="task-group-menu"
+            buttonClassName="bx bx-dots-vertical-rounded"
+            title={t("tasks_view.completed-tasks-menu")}
+            iconAction
+            hideToggleArrow
+            placement="bottom-end"
+            mobileBottomSheet
+        >
+            <FormListItem icon="bx bx-trash" onClick={() => void deleteTasks(parentNote, tasks)}>
+                {t("tasks_view.delete-completed")}
+            </FormListItem>
+        </Dropdown>
+    );
+}
+
+/**
+ * Deletes `tasks` from `parentNote` after the confirmation of the delete dialog, which offers to
+ * delete their clones elsewhere too.
+ */
+function deleteTasks(parentNote: FNote, tasks: FNote[]) {
+    const branchIds = tasks.flatMap((task) => task.getParentBranches()
+        .find((branch) => branch.parentNoteId === parentNote.noteId)?.branchId ?? []);
+    return branches.deleteNotes(branchIds, false, false);
 }
 
 /** Copies `task` into the parent of `branch`, right after it, and leaves the copy closed. */

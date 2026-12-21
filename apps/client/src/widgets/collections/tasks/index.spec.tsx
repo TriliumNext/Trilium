@@ -1,6 +1,6 @@
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }));
 // The states come from notes under `_taskStates`, which the fixtures lack: the defaults stand in.
@@ -29,9 +29,12 @@ import server from "../../../services/server";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { preloadDropdownPopups } from "../../react/Dropdown";
 import { ParentComponent } from "../../react/react_utils";
 import type { ViewModeProps } from "../interface";
 import TasksView, { type TasksViewConfig } from "./index";
+
+beforeAll(() => preloadDropdownPopups());
 
 describe("TasksView", () => {
     afterEach(() => {
@@ -426,7 +429,61 @@ describe("TasksView", () => {
         expect(saveConfig).toHaveBeenCalledExactlyOnceWith({ completedCollapsed: false });
     });
 
-    it("folds the completed tasks of a read-only collection without storing it, and never folds a lone group", async () => {
+    it("deletes the completed tasks from the menu of their heading, through the delete dialog", async () => {
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(true);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "purgeOpen", title: "Open task" },
+                { id: "purgeDone", title: "Done task", "#taskState": "done" },
+                { id: "purgeDoneToo", title: "Another done task", "#taskState": "done" },
+                { id: "purgeCancelled", title: "Cancelled task", "#taskState": "cancelled" }
+            ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(2));
+        expect(container.querySelector(".task-group-undated .task-group-menu")).toBeNull();
+        const toggle = container.querySelector<HTMLButtonElement>(".task-group-completed .tn-card-heading-actions .task-group-menu > button");
+        expect(toggle).not.toBeNull();
+        act(() => toggle?.click());
+        const rows = [ ...document.querySelectorAll<HTMLElement>(".tn-dropdown-portal.task-group-menu li.dropdown-item") ];
+        expect(rows.map((row) => row.textContent)).toEqual([ "tasks_view.delete-completed" ]);
+
+        act(() => rows[0]?.click());
+        const branchIdOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()
+            .find((branch) => branch.parentNoteId === collection.noteId)?.branchId;
+        expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
+            [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo") ], false, false);
+        expect(deleteNotes.mock.calls[0]?.[0]).not.toContain(undefined);
+    });
+
+    it("offers no deleting of the completed tasks in a read-only collection or a saved search", async () => {
+        const locked = buildNote({
+            title: "Locked",
+            type: "book",
+            "#viewType": "tasks",
+            "#readOnly": "",
+            children: [ { title: "Done task", "#taskState": "done" } ]
+        });
+        const lockedView = renderView(locked);
+        await vi.waitFor(() => expect(lockedView.querySelector(".task-group-completed .tn-card-heading")).not.toBeNull());
+        expect(lockedView.querySelector(".task-group-menu")).toBeNull();
+
+        const found = buildNote({ title: "Done task", "#taskState": "done" });
+        const search = buildNote({ title: "Search", type: "search", "#viewType": "tasks" });
+        const searchView = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <TasksView {...viewProps(search)} noteIds={[ found.noteId ]} />
+            </ParentComponent.Provider>
+        );
+        await vi.waitFor(() => expect(searchView.querySelector(".task-group-completed .tn-card-heading")).not.toBeNull());
+        expect(searchView.querySelector(".task-group-menu")).toBeNull();
+    });
+
+    it("folds the completed tasks of a read-only collection without storing it, and keeps the heading of a lone group", async () => {
         const collection = buildNote({
             title: "Locked",
             type: "book",
@@ -455,8 +512,19 @@ describe("TasksView", () => {
             children: [ { id: "loneDone", title: "Done task", "#taskState": "done" } ]
         });
         const lone = renderView(onlyDone, undefined, { viewConfig: { completedCollapsed: true } });
-        await vi.waitFor(() => expect(lone.querySelector(".task-item")).not.toBeNull());
-        expect(lone.querySelector(".tn-card-heading")).toBeNull();
+        await vi.waitFor(() => expect(lone.querySelector(".tn-card-heading-toggle")).not.toBeNull());
+        expect(lone.querySelector(".tn-card-heading-toggle")?.getAttribute("aria-expanded")).toBe("false");
+        expect(lone.querySelector(".tn-card-heading-count")?.textContent).toBe("1");
+
+        const onlyOpen = buildNote({
+            title: "Fresh",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "loneOpen", title: "Open task" } ]
+        });
+        const fresh = renderView(onlyOpen);
+        await vi.waitFor(() => expect(fresh.querySelector(".task-item")).not.toBeNull());
+        expect(fresh.querySelector(".tn-card-heading")).toBeNull();
     });
 
     it("offers no input bar and no checking in a read-only collection", async () => {
