@@ -1,3 +1,4 @@
+import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key and the values it interpolates.
@@ -88,6 +89,38 @@ describe("TaskDueDate", () => {
         const dated = renderInto(<DueDateButton value={{ date: "2026-12-28" }} onChange={() => {}} />);
         expect(dated.querySelector(".task-due-date-button")).toBeNull();
         expect(dated.querySelector(".task-due-date")).not.toBeNull();
+    });
+
+    it("keeps the picked day when a click outside closes the picker, and drops it on Escape", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        options.load({ firstDayOfWeek: 1 } as Parameters<typeof options.load>[0]);
+        const onChange = vi.fn();
+        const container = renderInto(<DueDateButton value={{}} onChange={onChange} />);
+        const toggle = container.querySelector<HTMLElement>(".task-due-date-button button");
+        expect(toggle).not.toBeNull();
+        const pickDay = async () => {
+            toggle?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            toggle?.click();
+            const day = await vi.waitFor(() => {
+                const found = document.querySelector<HTMLElement>("[data-calendar-date='2026-12-28']");
+                expect(found).not.toBeNull();
+                return found;
+            });
+            await act(async () => day?.click());
+        };
+        const isOpen = () => !!document.querySelector(".tn-popup");
+
+        await pickDay();
+        document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        await vi.waitFor(() => expect(isOpen()).toBe(false));
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({ date: "2026-12-28" });
+
+        onChange.mockClear();
+        await pickDay();
+        document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        await vi.waitFor(() => expect(isOpen()).toBe(false));
+        expect(onChange).not.toHaveBeenCalled();
     });
 
     it("sets the due date from a menu item whose submenu holds the picker", () => {

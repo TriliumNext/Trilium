@@ -2,6 +2,7 @@ import "./TaskDueDate.css";
 
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { clsx } from "clsx";
+import type { RefObject } from "preact";
 import { useRef, useState } from "preact/hooks";
 
 import type { CommandNames } from "../../../components/app_context";
@@ -13,7 +14,7 @@ import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { BadgeWithDropdown } from "../../react/Badge";
 import DatePicker from "../../react/DatePicker";
-import { DropdownPanel, type DropdownHandle } from "../../react/Dropdown";
+import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 
@@ -53,6 +54,7 @@ export default function TaskDueDate({ task, isDone, isReadOnly }: { task: FNote;
  */
 export function DueDateButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
     const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onChange);
 
     if (value.date) {
         return <DueDateChip value={value} rawDate={value.date} isDone={false} onPick={onChange} />;
@@ -67,8 +69,14 @@ export function DueDateButton({ value, onChange }: { value: DueDate; onChange(va
             title={t("tasks_view.set-due-date")}
             autoClose="outside"
             dropdownRef={dropdownRef}
+            onHidden={onHidden}
         >
-            <DueDatePicker value={value} onPick={onChange} onClose={() => dropdownRef.current?.hide()} />
+            <DueDatePicker
+                value={value}
+                draftRef={draftRef}
+                onPick={onChange}
+                onClose={() => dropdownRef.current?.hide()}
+            />
         </DropdownPanel>
     );
 }
@@ -153,6 +161,7 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
     value: DueDate; rawDate: string; isDone: boolean; disabled?: boolean; onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onPick);
     const now = dayjs();
     const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now.format("YYYY-MM-DDTHH:mm"));
 
@@ -165,9 +174,14 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
                 icon="bx bx-calendar"
                 text={value.date ? formatDueDate(value.date, value.time, now.format("YYYY-MM-DD")) : rawDate}
                 tooltip={value.date ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) }) : undefined}
-                dropdownProps={{ dropdownRef, disabled }}
+                dropdownProps={{ dropdownRef, disabled, onHidden }}
             >
-                <DueDatePicker value={value} onPick={onPick} onClose={() => dropdownRef.current?.hide()} />
+                <DueDatePicker
+                    value={value}
+                    draftRef={draftRef}
+                    onPick={onPick}
+                    onClose={() => dropdownRef.current?.hide()}
+                />
             </BadgeWithDropdown>
         </span>
     );
@@ -175,13 +189,17 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
 
 /**
  * A {@link DatePicker} with an optional time. _Done_ passes the picked date to `onPick`, and _Clear_
- * passes none.
+ * passes none. `draftRef` receives the date picked so far.
  */
-function DueDatePicker({ value, onPick, onClose }: {
-    value: DueDate; onPick(value: DueDate): void; onClose(): void;
+function DueDatePicker({ value, draftRef, onPick, onClose }: {
+    value: DueDate;
+    draftRef?: RefObject<DueDate | undefined>;
+    onPick(value: DueDate): void;
+    onClose(): void;
 }) {
     const [ draft, setDraft ] = useState(value);
     const isNarrow = useMediaQuery(NARROW_LAYOUT);
+    if (draftRef) draftRef.current = draft;
 
     return (
         <DatePicker
@@ -204,6 +222,23 @@ function DueDatePicker({ value, onPick, onClose }: {
             enableScrollWheel
         />
     );
+}
+
+/**
+ * Keeps the date picked in a dropdown's {@link DueDatePicker} when a click outside or on the toggle
+ * closes it, as _Done_ would. Escape still drops it.
+ */
+function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => void) {
+    const draftRef = useRef<DueDate | undefined>(undefined);
+
+    function onHidden(reason: DropdownCloseReason) {
+        const draft = draftRef.current;
+        draftRef.current = undefined;
+        if (reason !== "outside" && reason !== "toggle") return;
+        if (draft?.date && (draft.date !== value.date || draft.time !== value.time)) onPick(draft);
+    }
+
+    return { draftRef, onHidden };
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */
