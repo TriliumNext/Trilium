@@ -359,6 +359,7 @@ export function NoteColorAction({ note, title }: { note: FNote; title: string })
         <DropdownPanel
             className="tn-embedded-note-color"
             buttonClassName="bx bx-palette"
+            buttonProps={{ "aria-label": title }}
             title={title}
             iconAction
             hideToggleArrow

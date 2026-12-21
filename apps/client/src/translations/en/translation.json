@@ -4145,7 +4145,7 @@
     "reminder": "Reminder",
     "set-reminder": "Remind me",
     "reminder-tooltip": "Reminder on {{date}}",
-    "color": "Color"
+    "task-color": "Task color"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",
