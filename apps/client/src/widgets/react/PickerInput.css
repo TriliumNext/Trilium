@@ -22,11 +22,18 @@
         flex-wrap: nowrap;
     }
 
-    .picker-input-frame .picker-input-button,
-    .picker-input-frame .picker-input-clear {
+    .picker-input-frame .picker-input-button {
         padding-inline: 5px;
         font-size: 1.3em;
         cursor: pointer;
+    }
+
+    .picker-input-frame .picker-input-clear {
+        align-self: center;
+
+        > button {
+            justify-content: center;
+        }
     }
 
     &.picker-input-mobile .picker-input-button {

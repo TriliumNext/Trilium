@@ -22,7 +22,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `value` | `string \| null \| undefined` | required. Empty for none. |
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
-| `hasClearButton` | `boolean` | adds an X after the text (`picker-input-clear`), which empties the field, commits and focuses the field. It shows while the field has text, and never in a required, read-only or disabled field, or in the mobile layout. |
+| `hasClearButton` | `boolean` | adds an X after the text, the `ActionButton` of the X of the time columns with its round hover, in a `picker-input-clear` wrapper that keeps Bootstrap's `.input-group` rules off its corners. It empties the field, commits and focuses the field. It shows while the field has text, and never in a required, read-only or disabled field, or in the mobile layout. |
 | `placeholderValue` | `string` | a value in the forms of `value` that an empty field shows, written as the field writes its value: the placeholder of the text field in place of the format, and on mobile the text of the button, dimmed (`picker-input-placeholder`). For example, the end that a reschedule keeps while its end field is empty. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
 | `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |

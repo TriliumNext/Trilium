@@ -637,8 +637,9 @@ describe("DateInput, clear button", () => {
     it("empties and commits the field from an X after its text, not in a required field", () => {
         const field = renderField({ value: "2026-12-17", hasClearButton: true });
         const clearButton = () => field.root()
-            .querySelector<HTMLButtonElement>(".picker-input-frame > .picker-input-clear");
-        expect(clearButton()?.title).toBe("date_picker.clear");
+            .querySelector<HTMLButtonElement>(".picker-input-frame > .picker-input-clear > button");
+        // The icon button of the X in the time columns, whose hover the theme draws.
+        expect(clearButton()?.matches(".icon-action.bx.bx-x")).toBe(true);
         // A press leaves the focus where it is.
         const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
         act(() => {

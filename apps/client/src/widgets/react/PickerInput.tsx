@@ -10,6 +10,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 import { t } from "../../services/i18n";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import { isMobile } from "../../services/utils";
+import ActionButton from "./ActionButton";
 import { DropdownPanel, type DropdownCloseReason, type DropdownHandle } from "./Dropdown";
 import FormTextBox from "./FormTextBox";
 import { useUniqueName } from "./hooks/dom";
@@ -318,19 +319,22 @@ export default function PickerInput({
                         onInvalid={field.mark}
                     />
                     {isClearShown && (
-                        <button
-                            type="button"
-                            className="input-group-text picker-input-clear bx bx-x"
-                            title={t("date_picker.clear")}
-                            tabIndex={-1}
-                            // The focus stays in the text field.
-                            onMouseDown={(e) => e.preventDefault()}
-                            onClick={() => {
-                                field.clear();
-                                field.commit();
-                                field.focus();
-                            }}
-                        />
+                        // Bootstrap squares the corners of each child of an `.input-group`, which
+                        // would cut the round hover of the X, so the X goes in a wrapper.
+                        <span className="picker-input-clear">
+                            <ActionButton
+                                icon="bx bx-x"
+                                text={t("date_picker.clear")}
+                                tabIndex={-1}
+                                // The focus stays in the text field.
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                    field.clear();
+                                    field.commit();
+                                    field.focus();
+                                }}
+                            />
+                        </span>
                     )}
                     {hasDropdown && (
                         <DropdownPanel

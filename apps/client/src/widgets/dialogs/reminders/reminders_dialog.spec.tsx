@@ -234,7 +234,7 @@ describe("RemindersDialog", () => {
         const container = await open(note);
         await click(editButton(container));
         const clearButtonOf = (field: HTMLInputElement) => field.closest(".picker-input")
-            ?.querySelector<HTMLButtonElement>(".picker-input-clear");
+            ?.querySelector<HTMLButtonElement>(".picker-input-clear > button");
         const end = dateField(container, END);
         expect(clearButtonOf(dateField(container, START))).toBeNull();
         await click(clearButtonOf(end));
