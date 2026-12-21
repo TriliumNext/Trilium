@@ -52,6 +52,38 @@
     margin-bottom: 4px;
 }
 
+.tn-card.collapsed .tn-card-heading {
+    margin-bottom: 0;
+}
+
+.tn-card-heading-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover-item-background-color);
+    }
+
+    .tn-card-heading-toggle-icon {
+        font-size: 1.5em;
+    }
+}
+
+body[dir=rtl] .tn-card-heading-toggle-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-description {
     margin-bottom: 10px;
     color: var(--muted-text-color);

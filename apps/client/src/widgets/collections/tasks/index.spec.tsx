@@ -27,7 +27,7 @@ import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
 import type { ViewModeProps } from "../interface";
-import TasksView from "./index";
+import TasksView, { type TasksViewConfig } from "./index";
 
 describe("TasksView", () => {
     afterEach(() => {
@@ -356,6 +356,63 @@ describe("TasksView", () => {
         ]);
     });
 
+    it("folds the completed tasks under their heading, stored in the view's config", async () => {
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "foldOpen", title: "Open task" },
+                { id: "foldDone", title: "Done task", "#taskState": "done" }
+            ]
+        });
+        const saveConfig = vi.fn();
+        const container = renderView(collection, undefined, { viewConfig: { completedCollapsed: true }, saveConfig });
+
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(2));
+        const completed = container.querySelector(".task-group-completed");
+        const toggle = completed?.querySelector<HTMLButtonElement>(".tn-card-heading-toggle");
+        expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(completed?.querySelector(".task-item")).toBeNull();
+        expect(container.querySelector(".task-group-undated .tn-card-heading-toggle")).toBeNull();
+
+        act(() => toggle?.click());
+        expect(saveConfig).toHaveBeenCalledExactlyOnceWith({ completedCollapsed: false });
+    });
+
+    it("folds the completed tasks of a read-only collection without storing it, and never folds a lone group", async () => {
+        const collection = buildNote({
+            title: "Locked",
+            type: "book",
+            "#viewType": "tasks",
+            "#readOnly": "",
+            children: [
+                { id: "lockedOpen", title: "Open task" },
+                { id: "lockedDone", title: "Done task", "#taskState": "done" }
+            ]
+        });
+        const saveConfig = vi.fn();
+        const container = renderView(collection, undefined, { saveConfig });
+
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(2));
+        const toggle = container.querySelector<HTMLButtonElement>(".task-group-completed .tn-card-heading-toggle");
+        expect(container.querySelector(".task-group-completed .task-item")).not.toBeNull();
+        act(() => toggle?.click());
+        expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(container.querySelector(".task-group-completed .task-item")).toBeNull();
+        expect(saveConfig).not.toHaveBeenCalled();
+
+        const onlyDone = buildNote({
+            title: "Finished",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "loneDone", title: "Done task", "#taskState": "done" } ]
+        });
+        const lone = renderView(onlyDone, undefined, { viewConfig: { completedCollapsed: true } });
+        await vi.waitFor(() => expect(lone.querySelector(".task-item")).not.toBeNull());
+        expect(lone.querySelector(".tn-card-heading")).toBeNull();
+    });
+
     it("offers no input bar and no checking in a read-only collection", async () => {
         const collection = buildNote({
             title: "Locked",
@@ -411,10 +468,10 @@ describe("TasksView", () => {
     });
 });
 
-function renderView(note: FNote, parent = new Component()) {
+function renderView(note: FNote, parent = new Component(), overrides: Partial<ViewModeProps<TasksViewConfig>> = {}) {
     return renderInto(
         <ParentComponent.Provider value={parent}>
-            <TasksView {...viewProps(note)} />
+            <TasksView {...viewProps(note)} {...overrides} />
         </ParentComponent.Provider>
     );
 }
@@ -429,5 +486,5 @@ function viewProps(note: FNote) {
         saveConfig: () => {},
         media: "screen",
         onReady: () => {}
-    } as ViewModeProps<object>;
+    } as ViewModeProps<TasksViewConfig>;
 }

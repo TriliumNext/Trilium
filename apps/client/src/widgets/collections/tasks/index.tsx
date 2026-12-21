@@ -36,13 +36,20 @@ import { TaskStateCheckbox, useTaskStates } from "./TaskState";
 /** Labels a task row shows in its own controls rather than as badges. */
 const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime", "color" ]);
 
-export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
+/** What a Task List stores in its `viewConfig` attachment. */
+export interface TasksViewConfig {
+    /** Whether the _Completed_ group is folded under its heading. */
+    completedCollapsed?: boolean;
+}
+
+export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig, saveConfig }: ViewModeProps<TasksViewConfig>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
     const taskStates = useTaskStates();
     const groups = useTaskGroups(tasks, taskStates);
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
     const [ selectedNoteId, setSelectedNoteId ] = useState<string>();
     const selectedTask = tasks?.find((task) => task.noteId === selectedNoteId);
 
@@ -63,6 +70,10 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                                     key={group.id}
                                     className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
                                     heading={groups.length > 1 ? group.title : undefined}
+                                    {...(group.id === "completed" && groups.length > 1 && {
+                                        isCollapsed: isCompletedCollapsed,
+                                        onCollapsedChange: setCompletedCollapsed
+                                    })}
                                 >
                                     {group.tasks.map((task) => (
                                         <TaskItem
@@ -210,6 +221,19 @@ function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[]) {
         const tomorrow = today.add(1, "day");
         return groupTasksByDueDate(tasks, today.format("YYYY-MM-DD"), tomorrow.format("YYYY-MM-DD"), taskStates);
     }, [ tasks, taskStates, version ]);
+}
+
+/**
+ * Whether the _Completed_ group is folded, and the function that folds or unfolds it. The state is
+ * stored in the view's config, except in a read-only collection, where it lasts as long as the view.
+ */
+function useCompletedCollapsed(
+    viewConfig: TasksViewConfig | undefined, saveConfig: (config: TasksViewConfig) => void, isReadOnly: boolean
+): [ boolean, (isCollapsed: boolean) => void ] {
+    const isStored = !!viewConfig?.completedCollapsed;
+    const [ viewed, setViewed ] = useState<boolean>();
+    if (isReadOnly) return [ viewed ?? isStored, setViewed ];
+    return [ isStored, (isCollapsed) => saveConfig({ ...viewConfig, completedCollapsed: isCollapsed }) ];
 }
 
 /** The notes of `noteIds`, or `undefined` until they first load. */

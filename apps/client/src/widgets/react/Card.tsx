@@ -60,6 +60,13 @@ export interface CardProps {
      * the page they are carried out on.
      */
     filterOnly?: boolean;
+    /** Hides the description and the sections, leaving the heading. Ignored without `onCollapsedChange`. */
+    isCollapsed?: boolean;
+    /**
+     * Turns the heading into a button that folds the card, calling this with the state it asks
+     * for. The host owns the state, so it decides where it is kept.
+     */
+    onCollapsedChange?: (isCollapsed: boolean) => void;
 }
 
 /**
@@ -73,19 +80,35 @@ export interface CardProps {
 export function Card(props: {children: ComponentChildren} & CardProps) {
     const matched = useFilterMatch(props.heading, props.description, props.filterExtraKeywords);
     const filtering = useIsFiltering();
+    const bodyId = useUniqueName("tn-card-body");
+    const { onCollapsedChange } = props;
+    const isCollapsed = !!onCollapsedChange && !!props.isCollapsed;
 
     if (props.filterOnly && !filtering) return null;
 
     return <div className={clsx("tn-card", props.className,
-                    filterRoleClass(filtering && (matched ? "match" : "scope")))}>
+                    filterRoleClass(filtering && (matched ? "match" : "scope")), { collapsed: isCollapsed })}>
         {(props.heading || props.actions) && <h5 class="tn-card-heading">
-            {props.heading}
+            {onCollapsedChange
+                ? <button
+                    type="button"
+                    className="tn-card-heading-toggle"
+                    aria-expanded={!isCollapsed}
+                    aria-controls={isCollapsed ? undefined : bodyId}
+                    onClick={() => onCollapsedChange(!isCollapsed)}
+                >
+                    <Icon icon={isCollapsed ? "bx bx-chevron-right" : "bx bx-chevron-down"} className="tn-card-heading-toggle-icon" />
+                    {props.heading}
+                </button>
+                : props.heading}
             {props.actions && <span className="tn-card-heading-actions">{props.actions}</span>}
         </h5>}
-        {props.description && <div className="tn-card-description">{props.description}</div>}
-        <div className="tn-card-body">
-            <FilterPassthrough when={matched}>{props.children}</FilterPassthrough>
-        </div>
+        {!isCollapsed && <>
+            {props.description && <div className="tn-card-description">{props.description}</div>}
+            <div className="tn-card-body" id={bodyId}>
+                <FilterPassthrough when={matched}>{props.children}</FilterPassthrough>
+            </div>
+        </>}
     </div>;
 }
 
