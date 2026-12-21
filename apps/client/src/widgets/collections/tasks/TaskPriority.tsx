@@ -77,7 +77,8 @@ export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
             title: option.title,
             uiIcon: option.icon,
             iconColorClass: option.iconClass,
-            checked: option.value === current,
+            // A `checked` row without an icon draws its check in the icon slot instead.
+            trailingIcon: option.value === current ? "bx bx-check" : undefined,
             handler: () => void setTaskPriority(task, parseTaskPriority(option.value))
         }))
     };
