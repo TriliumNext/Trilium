@@ -6,6 +6,7 @@ import type { CommandNames } from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
 import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
+import cssClassManager from "../../../services/css_class_manager";
 import { t } from "../../../services/i18n";
 import FormDropdownList from "../../react/FormDropdownList";
 import { useNoteLabel } from "../../react/hooks/note";
@@ -21,29 +22,36 @@ export type TaskPriority = typeof TASK_PRIORITIES[number];
 const NO_PRIORITY = "none";
 
 /**
- * The flag of a task's priority in its row, colored by the priority. Shown only for a medium or
- * high priority of an open task.
+ * The icon and the color of each priority. The shape tells the priorities apart on its own, so that
+ * they read without color, as on an E-ink screen. The colors are those of the default task states.
  */
-export function TaskPriorityFlag({ task, isDone }: { task: FNote; isDone: boolean }) {
+const PRIORITY_LOOKS: Record<TaskPriority, { icon: string; color: string }> = {
+    low: { icon: "bx bx-chevron-down", color: "#4d7ee6" },
+    medium: { icon: "bx bx-minus", color: "#e6a23c" },
+    high: { icon: "bx bx-chevrons-up", color: "#e64d4d" }
+};
+
+/** The icon of a task's priority in its row, in the color of the priority. Shown for an open task only. */
+export function TaskPriorityIcon({ task, isDone }: { task: FNote; isDone: boolean }) {
     const [ value ] = useNoteLabel(task, "priority");
     const priority = parseTaskPriority(value);
-    if (isDone || (priority !== "medium" && priority !== "high")) return null;
+    if (isDone || !priority) return null;
 
     return (
         <Icon
-            className={clsx("task-priority-flag", getPriorityClass(priority))}
-            icon={PRIORITY_ICON}
-            title={t(`tasks_view.priority-flag-${priority}`)}
+            className={getPriorityIconClass(priority)}
+            icon={PRIORITY_LOOKS[priority].icon}
+            title={t(`tasks_view.priority-tooltip-${priority}`)}
         />
     );
 }
 
-/** The priority of `task` as a list of the priorities with their flags, for the task pane. */
+/** The priority of `task` as a list of the priorities with their icons, for the task pane. */
 export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
     const [ value ] = useNoteLabel(task, "priority");
 
     return (
-        <EventRow icon="bx-flag" title={t("tasks_view.priority")} className="task-priority-row">
+        <EventRow icon="bx-sort" title={t("tasks_view.priority")} className="task-priority-row">
             <FormDropdownList
                 values={getPriorityOptions()}
                 keyProperty="value"
@@ -64,7 +72,7 @@ export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
     const current = parseTaskPriority(task.getLabelValue("priority")) ?? NO_PRIORITY;
     return {
         title: t("tasks_view.priority"),
-        uiIcon: "bx bx-flag",
+        uiIcon: "bx bx-sort",
         items: getPriorityOptions().map((option) => ({
             title: option.title,
             uiIcon: option.icon,
@@ -92,21 +100,23 @@ export function parseTaskPriority(value: string | null | undefined): TaskPriorit
     return TASK_PRIORITIES.find((priority) => priority === value);
 }
 
-const PRIORITY_ICON = "bx bxs-flag-alt";
-
-/** No priority and then the priorities, highest last, as the field and the menu list them. */
+/** No priority, without an icon, and then the priorities, highest last, as the field and the menu list them. */
 function getPriorityOptions() {
     return [
-        { value: NO_PRIORITY, title: t("tasks_view.priority-none"), icon: "bx bx-flag", iconClass: undefined },
+        { value: NO_PRIORITY, title: t("tasks_view.priority-none"), icon: undefined, iconClass: undefined },
         ...TASK_PRIORITIES.map((priority) => ({
             value: priority,
             title: t(`tasks_view.priority-${priority}`),
-            icon: PRIORITY_ICON,
-            iconClass: getPriorityClass(priority)
+            icon: PRIORITY_LOOKS[priority].icon,
+            iconClass: getPriorityIconClass(priority)
         }))
     ];
 }
 
-function getPriorityClass(priority: TaskPriority) {
-    return `task-priority-${priority}`;
+/**
+ * The classes that tint the icon of `priority`: `createClassForColor()` gives its color, adjusted to
+ * the light or dark theme, and `use-note-color`, which menus and dropdown lists apply to an icon.
+ */
+function getPriorityIconClass(priority: TaskPriority) {
+    return clsx("task-priority-icon", cssClassManager.createClassForColor(PRIORITY_LOOKS[priority].color));
 }

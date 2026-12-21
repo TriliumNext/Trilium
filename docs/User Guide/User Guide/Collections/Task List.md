@@ -40,7 +40,7 @@ Within a group, the tasks are sorted by their due date. On the same day, they ar
 A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
-*   A <span class="tn-icon bx bxs-flag-alt"></span> flag for a _Medium_ (orange) or _High_ (red) priority, unless the task is completed.
+*   The priority, unless the task is completed: <span class="tn-icon bx bx-chevron-down"></span> in blue for _Low_, <span class="tn-icon bx bx-minus"></span> in orange for _Medium_ and <span class="tn-icon bx bx-chevrons-up"></span> in red for _High_.
 *   The due date, in red when the task is overdue.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 
@@ -74,7 +74,7 @@ The pane shows:
 *   At the top, the buttons to open the task as a note, and the <span class="tn-icon bx bx-palette"></span> button to change its color.
 *   _Status_: the state of the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
-*   _Priority_: _None_, _Low_, _Medium_ or _High_.
+*   _Priority_: _None_, _Low_, _Medium_ or _High_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
 *   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
 
@@ -87,7 +87,7 @@ To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <k
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
 
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
-*   <span class="tn-icon bx bx-flag"></span>_Priority_, which picks the priority of the task.
+*   <span class="tn-icon bx bx-sort"></span>_Priority_, which picks the priority of the task.
 *   A palette to change the color of the task.
 
 Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
@@ -141,7 +141,7 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a flag, a reminder and a color. A `#priority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#priority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
 
 The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
 

@@ -4155,8 +4155,9 @@
     "priority-low": "Low",
     "priority-medium": "Medium",
     "priority-high": "High",
-    "priority-flag-medium": "Medium priority",
-    "priority-flag-high": "High priority"
+    "priority-tooltip-low": "Low priority",
+    "priority-tooltip-medium": "Medium priority",
+    "priority-tooltip-high": "High priority"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

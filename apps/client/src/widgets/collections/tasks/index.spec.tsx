@@ -155,7 +155,7 @@ describe("TasksView", () => {
         expect(row()?.className).not.toBe(redClass);
     });
 
-    it("flags a task by its priority instead of a badge, keeps the badge of another value, and reorders on a change", async () => {
+    it("marks a task by its priority instead of a badge, keeps the badge of another value, and reorders on a change", async () => {
         const collection = buildNote({
             title: "Tasks",
             type: "book",
@@ -171,9 +171,9 @@ describe("TasksView", () => {
         await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
         expect(order()).toEqual([ "High", "Other" ]);
         const [ high, other ] = container.querySelectorAll(".task-item");
-        expect(high?.querySelector(".task-priority-flag.task-priority-high")).not.toBeNull();
+        expect(high?.querySelector(".task-priority-icon.bx-chevrons-up")).not.toBeNull();
         expect(high?.querySelector(".attribute-badge")).toBeNull();
-        expect(other?.querySelector(".task-priority-flag")).toBeNull();
+        expect(other?.querySelector(".task-priority-icon")).toBeNull();
         expect(other?.querySelector(".attribute-badge")).not.toBeNull();
 
         const priority = froca.getNoteFromCache("rankHigh")?.getOwnedAttribute("label", "priority");
@@ -391,7 +391,7 @@ describe("TasksView", () => {
         const taskItems = [
             { kind: "separator" },
             expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
-            expect.objectContaining({ uiIcon: "bx bx-flag", title: "tasks_view.priority" }),
+            expect.objectContaining({ uiIcon: "bx bx-sort", title: "tasks_view.priority" }),
             { kind: "separator" },
             expect.objectContaining({ kind: "custom" })
         ];

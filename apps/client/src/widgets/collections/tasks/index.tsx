@@ -29,7 +29,7 @@ import { groupTasksByDueDate } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
-import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityFlag } from "./TaskPriority";
+import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
 import TaskReminder from "./TaskReminder";
 import { TaskStateCheckbox, useTaskStates } from "./TaskState";
 
@@ -137,7 +137,7 @@ function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSele
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
-                <TaskPriorityFlag task={task} isDone={isDone} />
+                <TaskPriorityIcon task={task} isDone={isDone} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />

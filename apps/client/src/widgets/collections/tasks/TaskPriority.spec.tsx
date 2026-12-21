@@ -13,7 +13,7 @@ import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import { buildPriorityMenuItem, setTaskPriority, TaskPriorityField, TaskPriorityFlag } from "./TaskPriority";
+import { buildPriorityMenuItem, setTaskPriority, TaskPriorityField, TaskPriorityIcon } from "./TaskPriority";
 
 describe("TaskPriority", () => {
     afterEach(() => {
@@ -43,31 +43,37 @@ describe("TaskPriority", () => {
         expect(removeLabel).not.toHaveBeenCalled();
     });
 
-    it("flags an open task of medium or high priority, and no other", () => {
-        const flag = (priority: string | undefined, isDone = false) => {
-            const task = buildNote({ title: "Flag", ...(priority !== undefined && { "#priority": priority }) });
+    it("marks every priority of an open task with its own chevron in its own color", () => {
+        const mark = (priority: string | undefined, isDone = false) => {
+            const task = buildNote({ title: "Mark", ...(priority !== undefined && { "#priority": priority }) });
             return renderInto(
                 <ParentComponent.Provider value={new Component()}>
-                    <div><TaskPriorityFlag task={task} isDone={isDone} /></div>
+                    <div><TaskPriorityIcon task={task} isDone={isDone} /></div>
                 </ParentComponent.Provider>
-            ).querySelector<HTMLElement>(".task-priority-flag");
+            ).querySelector<HTMLElement>(".task-priority-icon");
         };
 
-        const high = flag("high");
-        expect(high?.classList.contains("bxs-flag-alt")).toBe(true);
-        expect(high?.classList.contains("task-priority-high")).toBe(true);
-        expect(high?.getAttribute("title")).toBe("tasks_view.priority-flag-high");
-        expect(flag("medium")?.getAttribute("title")).toBe("tasks_view.priority-flag-medium");
-        expect([ flag("low"), flag(undefined), flag("5"), flag("high", true) ]).toEqual([ null, null, null, null ]);
+        const marks = [ mark("low"), mark("medium"), mark("high") ];
+        expect(marks.map((icon) => [
+            [ "bx-chevron-down", "bx-minus", "bx-chevrons-up" ].find((name) => icon?.classList.contains(name)),
+            icon?.classList.contains("use-note-color"),
+            icon?.getAttribute("title")
+        ])).toEqual([
+            [ "bx-chevron-down", true, "tasks_view.priority-tooltip-low" ],
+            [ "bx-minus", true, "tasks_view.priority-tooltip-medium" ],
+            [ "bx-chevrons-up", true, "tasks_view.priority-tooltip-high" ]
+        ]);
+        expect(new Set(marks.map((icon) => colorClassOf(icon))).size).toBe(3);
+        expect([ mark(undefined), mark("5"), mark("high", true) ]).toEqual([ null, null, null ]);
     });
 
-    it("shows the priority in the pane as a list of the levels, and writes the one picked", async () => {
+    it("shows the priority in the pane as a list of the levels in their colors, and writes the one picked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
         const task = buildNote({ id: "fieldPriority", title: "Field", "#priority": "medium" });
         const button = renderField(task, false);
         expect(button?.textContent).toContain("tasks_view.priority-medium");
         expect(button?.getAttribute("aria-label")).toBe("tasks_view.priority");
-        expect(button?.querySelector(".task-priority-medium")).not.toBeNull();
+        expect(button?.querySelector(".tn-icon.bx-minus.use-note-color")).not.toBeNull();
 
         button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         button?.click();
@@ -79,6 +85,10 @@ describe("TaskPriority", () => {
         expect(items.map((item) => item.textContent?.trim())).toEqual([
             "tasks_view.priority-none", "tasks_view.priority-low", "tasks_view.priority-medium", "tasks_view.priority-high"
         ]);
+        const colors = items.map((item) => colorClassOf(item.querySelector(".tn-icon.use-note-color")));
+        expect(colors[0]).toBeUndefined();
+        expect(new Set(colors.slice(1)).size).toBe(3);
+        expect(colors.slice(1)).not.toContain(undefined);
 
         await act(async () => items[3]?.click());
         expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "priority", "high" ] ]);
@@ -90,21 +100,23 @@ describe("TaskPriority", () => {
         expect(unknown?.disabled).toBe(true);
     });
 
-    it("offers the levels in a submenu of the task menu, with the current one checked", async () => {
+    it("offers the levels in their colors in a submenu of the task menu, with the current one checked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
         const task = buildNote({ id: "menuPriority", title: "Menu", "#priority": "low" });
 
         const item = buildPriorityMenuItem(task);
-        expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-flag" });
+        expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-sort" });
         const levels = ("items" in item ? item.items ?? [] : [])
             .filter((level): level is MenuCommandItem<CommandNames> => "handler" in level);
         expect(levels.map((level) => [ level.title, level.uiIcon, level.checked ])).toEqual([
-            [ "tasks_view.priority-none", "bx bx-flag", false ],
-            [ "tasks_view.priority-low", "bx bxs-flag-alt", true ],
-            [ "tasks_view.priority-medium", "bx bxs-flag-alt", false ],
-            [ "tasks_view.priority-high", "bx bxs-flag-alt", false ]
+            [ "tasks_view.priority-none", undefined, false ],
+            [ "tasks_view.priority-low", "bx bx-chevron-down", true ],
+            [ "tasks_view.priority-medium", "bx bx-minus", false ],
+            [ "tasks_view.priority-high", "bx bx-chevrons-up", false ]
         ]);
-        expect(levels[3]?.iconColorClass).toBe("task-priority-high");
+        expect(levels[0]?.iconColorClass).toBeUndefined();
+        expect(levels.slice(1).map((level) => level.iconColorClass?.includes("use-note-color"))).toEqual([ true, true, true ]);
+        expect(new Set(levels.slice(1).map((level) => level.iconColorClass)).size).toBe(3);
 
         const click = new MouseEvent("click");
         await act(async () => levels[2]?.handler?.(levels[2], click));
@@ -127,4 +139,9 @@ function spyOnLabels() {
         setLabel: vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined),
         removeLabel: vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false)
     };
+}
+
+/** The `color-*` class that `createClassForColor()` gives an icon, or `undefined` without one. */
+function colorClassOf(icon: Element | null | undefined) {
+    return [ ...icon?.classList ?? [] ].find((name) => name.startsWith("color-"));
 }
