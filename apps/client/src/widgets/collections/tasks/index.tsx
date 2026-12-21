@@ -37,10 +37,12 @@ import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
 import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskGrouping, type TaskSortOrder } from "./grouping";
 import { getTaskListHints, ROW_CONTROLS, useTaskListKeyboard } from "./keyboard";
+import { isTaskRecurrence } from "./recurrence";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 import { buildPriorityMenuItem, getOverdueColorClass, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
+import { TaskRecurrenceIcon } from "./TaskRecurrence";
 import TaskReminder from "./TaskReminder";
 import { buildStateMenuItem, setTaskState, TaskStateCheckbox, useTaskStates } from "./TaskState";
 
@@ -207,6 +209,7 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, i
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                 <TaskPriorityIcon task={task} isDone={isDone} />
+                <TaskRecurrenceIcon task={task} isDone={isDone} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
                 <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
                 <TaskMenuButton onOpen={openMenu} />
@@ -217,11 +220,13 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, i
 
 /**
  * Whether a task row leaves out the badge of the attribute `name`: its state, due date, color and
- * reminder labels, and a `#taskPriority` whose `value` is a priority.
+ * reminder labels, a `#taskPriority` whose `value` is a priority, and a `#taskRecurrence` that is empty
+ * or that the task can follow.
  */
 function isHiddenTaskAttribute(name: string, value: string | undefined) {
     return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name)
-        || (name === "taskPriority" && !!parseTaskPriority(value));
+        || (name === "taskPriority" && !!parseTaskPriority(value))
+        || (name === "taskRecurrence" && (!value || isTaskRecurrence(value)));
 }
 
 /** The button that opens the menu of a task. */

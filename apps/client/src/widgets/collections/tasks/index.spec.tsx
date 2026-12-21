@@ -290,6 +290,24 @@ describe("TasksView", () => {
         expect(order()).toEqual([ "Other", "High" ]);
     });
 
+    it("marks a repeating task by an icon instead of a badge, and keeps the badge of a rule it cannot follow", async () => {
+        const container = renderView(buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "repeatsWeekly", title: "Weekly", "#taskRecurrence": "RRULE:FREQ=WEEKLY" },
+                { id: "repeatsOddly", title: "Oddly", "#taskRecurrence": "second Tuesday" }
+            ]
+        }));
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
+        const [ weekly, oddly ] = container.querySelectorAll(".task-item");
+        expect(weekly?.querySelector(".task-recurrence-icon")).not.toBeNull();
+        expect(weekly?.querySelector(".attribute-badge")).toBeNull();
+        expect(oddly?.querySelector(".task-recurrence-icon")).toBeNull();
+        expect(oddly?.querySelector(".attribute-badge-name")?.textContent).toBe("taskRecurrence");
+    });
+
     it("regroups the tasks and marks them overdue as the clock passes their time, and on waking", async () => {
         vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 23, 59));

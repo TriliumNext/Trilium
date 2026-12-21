@@ -69,6 +69,7 @@ A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
 *   The priority, unless the task is completed: a <span class="tn-icon bx bxs-down-arrow"></span> blue triangle for _Low_, an orange bar for _Medium_ and a <span class="tn-icon bx bxs-up-arrow"></span> red triangle for _High_.
+*   A <span class="tn-icon bx bx-repeat"></span> icon if the task repeats, unless it is completed. Hovering over it shows how often.
 *   The due date, in red when the task is overdue. A completed task shows when it was completed instead, with a <span class="tn-icon bx bx-check"></span> icon; hovering over it also shows the due date.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 
@@ -91,7 +92,9 @@ To change the state of a task:
 *   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
 *   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
-A task in a completed state, such as _Done_ or _Cancelled_, moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+
+A task that repeats stays open when it is marked as done, and moves to its next date (see _Repeating tasks_ below).
 
 ## The task details
 
@@ -103,6 +106,7 @@ The pane shows:
 *   _Status_: the state of the task.
 *   _Completed_: when the task was completed, shown only for a completed task. It can be changed to correct the date, and emptying it removes the date without reopening the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
+*   _Repeats_: how often the task repeats (see _Repeating tasks_ below).
 *   _Priority_: _High_, _Medium_, _Low_ or _None_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
 *   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
@@ -133,6 +137,26 @@ Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
 A due date is a day, optionally with a time. Picking it in the bar, the pane or the menu opens a calendar with buttons for today, tomorrow and next week.
 
 A reminder is separate from the due date: it notifies at the day and time it names, whether or not the task has a due date, and needs a time. It is stored as a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> shorthand on the task, so it notifies, can be snoozed or dismissed, and shows in the list of reminders as any other reminder. Removing a task's reminder from the Task List keeps the rest of the label's value, such as a description, when another field of the reminder remains.
+
+## Repeating tasks
+
+To make a task repeat, select it and press the button next to the <span class="tn-icon bx bx-repeat"></span> icon in the details pane. A task can repeat every number of days, weeks, months or years, and a weekly task on several days of the week. It repeats without an end, until a date or for a number of times.
+
+Marking a repeating task as done, or moving it to any other completed state, does not complete it. Instead:
+
+*   The due date moves to the next date after today, or after the due date if the task is done early. An overdue task skips the dates it missed.
+*   The reminder moves by the same number of days.
+*   The task goes back to the _None_ state.
+*   If the task repeats for a number of times, one less is left. Missed dates do not count.
+
+A message shows the next date, with an _Undo_ button that puts everything back.
+
+The last repetition is completed as any other task. Moving a task to the _Cancelled_ state keeps its due date, even if that state is set to count as completed. No copy of the task is kept for the times it was done.
+
+A repeating task without a due date counts from the day of its reminder, or from today if it has none, and gets a due date the first time it is done. A task that repeats every month on the 31st skips the shorter months.
+
+> [!NOTE]
+> Only the Task List moves a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task.
 
 ## Showing the tasks in a calendar
 
@@ -199,11 +223,12 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm:ss` followed by the offset from UTC, such as `2026-12-21T09:30:00+02:00`. Without an offset, it is read in the time zone of the device. |
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
+| `#taskRecurrence` | How the task repeats, as an iCalendar rule, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,FR`. It is separate from the `#recurrence` of calendar events, so a calendar shows only the next date of the task. |
 | `#taskPriority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a repeat icon, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label. So is a `#taskRecurrence` that the task cannot follow, such as a rule for every second Tuesday of the month; such a task is completed normally.
 
 The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template or by switching the view of another collection.
 

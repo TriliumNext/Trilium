@@ -14,7 +14,7 @@ import { useNoteLabel } from "../../react/hooks/note";
 import Icon from "../../react/Icon";
 import { EventRow } from "../calendar/EventField";
 import { getComposerToggleProps } from "./composer_toggle";
-import { clearTaskLabel } from "./TaskState";
+import { clearTaskLabel } from "./task_labels";
 
 /** The priorities a task can take in `#taskPriority`, lowest first. A task without one has none. */
 export const TASK_PRIORITIES = [ "low", "medium", "high" ] as const;

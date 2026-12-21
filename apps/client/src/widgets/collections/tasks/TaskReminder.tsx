@@ -1,6 +1,7 @@
 import "./TaskReminder.css";
 
 import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { formatLocalDate, parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import {
     getReminderMode, parseReminderShorthand, replaceShorthandDates, type ShorthandReminder
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -122,13 +123,38 @@ export async function setTaskReminder(task: FNote, { date, time }: DueDate) {
 
     const start = { startDate: date, startTime: time };
     const dates = (own && moveEventDates(own.reminder.dates, start)) ?? { ...start, endDate: null, endTime: null };
+    await writeReminder(task, own?.attributeId,
+        own ? replaceShorthandDates(own.value, own.reminder, dates) : `${date} ${time}`);
+}
+
+/** Writes `value` into the `#reminder` label `attributeId` of `task`, or into a new one without it. */
+export async function writeReminder(task: FNote, attributeId: string | undefined, value: string) {
     await server.put(`notes/${task.noteId}/attribute`, {
-        attributeId: own?.attributeId,
+        attributeId,
         type: "label",
         name: "reminder",
-        value: own ? replaceShorthandDates(own.value, own.reminder, dates) : `${date} ${time}`,
+        value,
         isInheritable: false
     });
+}
+
+/**
+ * The value of the task's reminder before and after a move by `days`, or `undefined` without a
+ * reminder to move. One that repeats by a rule of its own stays.
+ */
+export function planReminderMove(task: FNote, days: number) {
+    const own = findOwnShorthand(task);
+    const day = own && parseExistingDate(own.reminder.dates.startDate);
+    if (!own || own.reminder.recurrence || typeof day !== "number") return undefined;
+
+    const { dates } = own.reminder;
+    const moved = moveEventDates(dates, { startDate: formatLocalDate(day + days), startTime: dates.startTime });
+    if (!moved) return undefined;
+    return {
+        attributeId: own.attributeId,
+        from: own.value,
+        to: replaceShorthandDates(own.value, own.reminder, moved)
+    };
 }
 
 /** The `#reminder` labels that a new task with the reminder `value` gets. */

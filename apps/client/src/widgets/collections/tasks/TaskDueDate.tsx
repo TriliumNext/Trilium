@@ -24,7 +24,7 @@ import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
 import { getComposerToggleProps } from "./composer_toggle";
 import { getOverdueColorClass } from "./TaskPriority";
-import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./TaskState";
+import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./task_labels";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -369,7 +369,7 @@ function isComplete(value: DueDate, isTimeRequired: boolean) {
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */
-function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
+export function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
     const date = dueDate && DATE_PATTERN.test(dueDate) ? dueDate : undefined;
     return {
         date,
