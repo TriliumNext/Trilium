@@ -337,11 +337,7 @@ async function initialize(): Promise<void> {
                 backup: new StandaloneBackupService(coreModule!.options),
                 translations: translationProvider,
                 schema: schemaModule.default,
-                getDemoArchive: async () => {
-                    const response = await fetch("/server-assets/db/demo.zip");
-                    if (!response.ok) return null;
-                    return new Uint8Array(await response.arrayBuffer());
-                },
+                getDemoArchive: (await import("./lightweight/demo_archive.js")).fetchDemoArchive,
                 inAppHelp: inAppHelpProvider,
                 image: (await import("./services/image_provider.js")).standaloneImageProvider,
                 // What `assertScriptingEnabled()` answers from. Read from a locked OPFS file rather

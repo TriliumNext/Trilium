@@ -208,16 +208,19 @@ describe("createInitialDatabase with demo content", () => {
         const { default: zipImportService } = await import("./import/zip.js");
         const importZip = vi.spyOn(zipImportService, "importZip").mockResolvedValue(undefined as never);
         const archive = new Uint8Array([ 1, 2, 3 ]);
-        const getDemoArchive = vi.fn<() => Promise<Uint8Array | null>>().mockResolvedValueOnce(null).mockResolvedValueOnce(archive);
+        const getDemoArchive = vi.fn<(locale?: string) => Promise<Uint8Array | null>>()
+            .mockResolvedValueOnce(null).mockResolvedValueOnce(archive);
         initDemoArchive(getDemoArchive);
 
         await createAgain("zz-not-a-locale");
         expect(getDemoArchive).toHaveBeenCalledOnce();
+        expect(getDemoArchive).toHaveBeenCalledWith("en");
         expect(importZip).not.toHaveBeenCalled();
         // A locale that cannot be displayed keeps the default.
         expect(getSql().getValue("SELECT value FROM options WHERE name = 'locale'")).toBe("en");
 
-        await createAgain("en");
+        await createAgain("ru");
+        expect(getDemoArchive).toHaveBeenLastCalledWith("ru");
         expect(importZip).toHaveBeenCalledOnce();
         const [ , file, parent, options ] = importZip.mock.calls[0];
         expect(file).toBe(archive);
