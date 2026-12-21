@@ -9,10 +9,12 @@ import { PassThrough } from "stream";
 import zip, { removeTriliumTags } from "./zip.js";
 import imageService from "../image.js";
 import becca from "../../becca/becca.js";
+import BAttribute from "../../becca/entities/battribute.js";
 import BNote from "../../becca/entities/bnote.js";
 import noteService from "../notes.js";
 import TaskContext from "../task_context.js";
 import sql_init from "../sql_init.js";
+import { getSql } from "../sql/index.js";
 import {
     CANVAS_ATTACHMENT_MIME, isLocalPreviewImageSrc, trimIndentation
 } from "@triliumnext/commons";
@@ -659,6 +661,50 @@ describe("processNoteContent", () => {
         expect(misc?.getParentNotes().map((n) => n.noteId)).toEqual(["root"]);
         // And no self-referential root branch.
         expect(becca.getBranchFromChildAndParent("root", "root")).toBeFalsy();
+    });
+
+    it("saves the attributes of the metadata in one transaction", async () => {
+        const attributes = Array.from({ length: 5 }, (_, i) => (
+            { type: "label", name: `importedInBatch${i}`, value: "", isInheritable: false, position: i * 10 }
+        ));
+        const metaFile = {
+            formatVersion: 2,
+            appVersion: "0.0.0",
+            files: [{
+                noteId: "batchAttrNote", title: "Batch attributes", type: "text", mime: "text/html",
+                format: "html", dataFileName: "Batch attributes.html", attributes, attachments: []
+            }]
+        };
+        const zipBuffer = await createZipBuffer({
+            "!!!meta.json": JSON.stringify(metaFile),
+            "Batch attributes.html": "<p>content</p>"
+        });
+
+        const sql = getSql();
+        const transactional = sql.transactional.bind(sql);
+        let depth = 0;
+        vi.spyOn(sql, "transactional").mockImplementation((fn) => {
+            depth++;
+            try {
+                return transactional(fn);
+            } finally {
+                depth--;
+            }
+        });
+        const saveOutsideTransaction: string[] = [];
+        const save = BAttribute.prototype.save;
+        vi.spyOn(BAttribute.prototype, "save").mockImplementation(function (this: BAttribute, ...args) {
+            if (this.name.startsWith("importedInBatch") && depth === 0) {
+                saveOutsideTransaction.push(this.name);
+            }
+            return save.apply(this, args);
+        });
+
+        const { importedNote } = await testImportBuffer(zipBuffer, "import-batch-attributes");
+
+        expect(importedNote.getOwnedAttributes("label").map((l) => l.name).filter((n) => n.startsWith("importedInBatch")))
+            .toHaveLength(5);
+        expect(saveOutsideTransaction).toEqual([]);
     });
 
     it("restoreAsRoot merges an archived root that has its own content into the destination root", async () => {
