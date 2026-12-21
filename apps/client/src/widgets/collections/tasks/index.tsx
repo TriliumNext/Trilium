@@ -118,9 +118,9 @@ function useTaskGroups(tasks: FNote[] | undefined) {
     const [ version, setVersion ] = useState(0);
 
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        const taskIds = new Set(tasks?.map((task) => task.noteId));
         const isAffected = loadResults.getAttributeRows().some((attr) =>
-            attr.noteId && taskIds.has(attr.noteId) && GROUPING_LABELS.includes(attr.name ?? ""));
+            GROUPING_LABELS.includes(attr.name ?? "")
+            && !!tasks?.some((task) => attributes.isAffecting(attr, task)));
         if (isAffected) setVersion((current) => current + 1);
     });
 

@@ -114,6 +114,40 @@ describe("TasksView", () => {
         ]);
     });
 
+    it("regroups the tasks once a due date they inherit changes", async () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const collection = buildNote({
+            id: "inheritRoot",
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#dueDate(inheritable)": "2026-12-21",
+            children: [ { id: "inheritTask", title: "Inherits" } ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        const groupIds = () => [ ...container.querySelectorAll(".task-group") ].map((group) => group.className);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(1));
+        expect(groupIds()).toEqual([ "tn-card nested-note-list task-group task-group-today" ]);
+
+        const dueDate = collection.getOwnedAttribute("label", "dueDate");
+        if (!dueDate) throw new Error("dueDate fixture missing");
+        dueDate.value = "2026-12-22";
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: dueDate.attributeId,
+            entity: {
+                attributeId: dueDate.attributeId, noteId: "inheritRoot", type: "label", name: "dueDate", isInheritable: true
+            }
+        } as never ]);
+        loadResults.addAttribute(dueDate.attributeId, "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+
+        expect(froca.getNoteFromCache("inheritTask")?.getLabelValue("dueDate")).toBe("2026-12-22");
+        expect(groupIds()).toEqual([ "tn-card nested-note-list task-group task-group-tomorrow" ]);
+    });
+
     it("lists the results of a saved search without offering to add a task to it", async () => {
         const search = buildNote({
             title: "Open errands",
