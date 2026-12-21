@@ -22,7 +22,8 @@
         flex-wrap: nowrap;
     }
 
-    .picker-input-frame .picker-input-button {
+    .picker-input-frame .picker-input-button,
+    .picker-input-frame .picker-input-clear {
         padding-inline: 5px;
         font-size: 1.3em;
         cursor: pointer;

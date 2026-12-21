@@ -24,6 +24,11 @@ export interface PickerFieldProps {
     /** Whether the field must have a value. Empty text is then not valid. */
     isRequired?: boolean;
     /**
+     * Adds an X after the text, which empties the field and commits. It shows while the field
+     * has text, and never in a required, read-only or disabled field, or on mobile.
+     */
+    hasClearButton?: boolean;
+    /**
      * A value that an empty field shows in place of its format, in the forms of `value`: on mobile,
      * dimmed on the button.
      */
@@ -120,6 +125,7 @@ export interface PickerField {
     startComposition(): void;
     endComposition(text: string): void;
     mark(): void;
+    clear(): void;
     commit(): FieldCommit;
     cancel(): void;
     focus(): void;
@@ -193,6 +199,7 @@ export default function PickerInput({
         isPlaceholderShown && "picker-input-placeholder");
     const buttonTitle = `${openLabel} (${joinShortcut(formatShortcut("F4"))})`;
     const buttonAttributes = getButtonAttributes(inputProps);
+    const isClearShown = !!props.hasClearButton && !props.isRequired && !isLocked && !!field.text;
 
     useLayoutEffect(() => {
         inputRef.current?.setCustomValidity(field.isValid ? "" : field.message);
@@ -310,6 +317,21 @@ export default function PickerInput({
                         onKeyDown={onKeyDown}
                         onInvalid={field.mark}
                     />
+                    {isClearShown && (
+                        <button
+                            type="button"
+                            className="input-group-text picker-input-clear bx bx-x"
+                            title={t("date_picker.clear")}
+                            tabIndex={-1}
+                            // The focus stays in the text field.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                                field.clear();
+                                field.commit();
+                                field.focus();
+                            }}
+                        />
+                    )}
                     {hasDropdown && (
                         <DropdownPanel
                             dropdownRef={dropdown.ref}

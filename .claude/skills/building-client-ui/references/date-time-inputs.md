@@ -22,6 +22,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `value` | `string \| null \| undefined` | required. Empty for none. |
 | `onChange` | `(value: string \| null) => void` | required. `null` for an emptied field. |
 | `isRequired` | `boolean` | empty text fails with a message, and the picker has no _Clear_. |
+| `hasClearButton` | `boolean` | adds an X after the text (`picker-input-clear`), which empties the field, commits and focuses the field. It shows while the field has text, and never in a required, read-only or disabled field, or in the mobile layout. |
 | `placeholderValue` | `string` | a value in the forms of `value` that an empty field shows, written as the field writes its value: the placeholder of the text field in place of the format, and on mobile the text of the button, dimmed (`picker-input-placeholder`). For example, the end that a reschedule keeps while its end field is empty. |
 | `disabled` / `readOnly` | `boolean` | also turn off the button, the keys of the dropdown and the picks. |
 | `id` | `string` | on the text field, or on mobile on the button, for a `<label for>`. `OptionCardSection` and `FormGroup` set it to bind their label. |
@@ -36,7 +37,7 @@ Files: `apps/client/src/widgets/react/` `DateInput.tsx`, `TimeInput.tsx`, `Picke
 | `hasTime` | `boolean` | off by default. The text can have a time, the picker shows the time columns, and its picks wait for _Done_. Without it, a value with a time shows its date alone, and an edit commits the date alone. |
 | `isTimeRequired` | `boolean` | with `hasTime`, on by default: a date without a time fails. Off: the time is optional, and the picker's hours and minutes show "--" without one, as in `DatePicker`. |
 | `minDate` / `maxDate` | `string` | either form of `value`. The calendar disables what is outside, and a commit outside fails. A limit without a time takes in its whole day; a limit with a time applies only to a value with a time. Without them, 1000-01-01 to 9999-12-31. |
-| `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | the end of a range that the field holds. In a range mode, the field and its calendar accept nothing past the other end, and the draft of the field stands in for its end of `startDate` and `endDate`. |
+| `mode` | `"single" \| "rangeStart" \| "rangeEnd"` | the end of a range that the field holds. In a range mode, the field and its calendar accept nothing past the other end, and the draft of the field stands in for its end of `startDate` and `endDate`. A time picked in an empty field takes the day of the other end, with the time moved into the limits. |
 | `startDate` / `endDate` | `string` | `YYYY-MM-DD`. The calendar marks the range in every mode. The `single` mode limits nothing by it, for a field whose new value moves the whole range, such as the start of a calendar event. |
 | `hasDropdown` | `boolean` | on by default. Off for a field that a calendar elsewhere edits (see "One calendar for several fields"). |
 | `isActive` | `boolean` | marks the field that the external calendar edits (`picker-input-active`). |

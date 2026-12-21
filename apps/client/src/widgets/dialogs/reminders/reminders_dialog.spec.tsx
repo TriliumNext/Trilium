@@ -42,7 +42,7 @@ vi.mock("../../react/hooks/dom", async (importOriginal) => ({
 
 /** The labels of the date fields of the desktop layout. */
 const START = "calendar.dates.start_date";
-const END = "calendar.dates.end_date";
+const END = "reminder_dialog.end_date_optional";
 
 const initialDevice = window.glob.device;
 let puts: [ string, unknown ][];
@@ -207,6 +207,42 @@ describe("RemindersDialog", () => {
         await click(buttonWithText(container, "reminder_dialog.save"));
         expect(puts.map(([ , body ]) => body)).toMatchObject([
             { value: "2020-01-01 09:00 | Talk" }
+        ]);
+    });
+
+    it("gives a time picked for an empty end the day of the start", async () => {
+        const note = buildNote({ title: "Errands", "#reminder": "2027-03-20 09:00 | Talk" });
+        const container = await open(note);
+        await click(editButton(container));
+        const end = dateField(container, END);
+        await activate(end);
+        await click(container.querySelector(
+            ".reminder-dates .calendar-time-hours [data-picker-offset='10']"));
+        await click(container.querySelector(
+            ".reminder-dates .calendar-time-minutes [data-picker-offset='30']"));
+        expect(textOf(end)).toBe("03/20/2027, 10:30 AM");
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2027-03-20 09:00 -> 10:30 | Talk" }
+        ]);
+    });
+
+    it("clears the end from the X after its text, which the start lacks", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": "2027-03-20 09:00 -> 12:00 | Talk"
+        });
+        const container = await open(note);
+        await click(editButton(container));
+        const clearButtonOf = (field: HTMLInputElement) => field.closest(".picker-input")
+            ?.querySelector<HTMLButtonElement>(".picker-input-clear");
+        const end = dateField(container, END);
+        expect(clearButtonOf(dateField(container, START))).toBeNull();
+        await click(clearButtonOf(end));
+        expect(textOf(end)).toBe("");
+        expect(clearButtonOf(end)).toBeNull();
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts.map(([ , body ]) => body)).toMatchObject([
+            { value: "2027-03-20 09:00 | Talk" }
         ]);
     });
 

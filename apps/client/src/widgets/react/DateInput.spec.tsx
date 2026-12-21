@@ -403,6 +403,28 @@ describe("DateInput, time picks", () => {
         expect(field.text()).toBe("12/17/2026, 9:15 AM");
     });
 
+    it("gives a time picked in an empty range field the day of the other end", () => {
+        // A time before the start moves to the start, as at a day pick.
+        const end = renderField({
+            value: null, hasTime: true, isTimeRequired: false, mode: "rangeEnd",
+            startDate: "2026-12-17", minDate: "2026-12-17T14:30"
+        });
+        act(() => end.handle.pickTime("09:00"));
+        expect(end.text()).toBe("12/17/2026, 2:30 PM");
+        end.press("Enter");
+        expect(end.onChange.mock.calls).toEqual([ [ "2026-12-17T14:30" ] ]);
+        // A pick of no time leaves an empty field empty.
+        end.type("");
+        act(() => end.handle.pickTime(undefined));
+        expect(end.text()).toBe("");
+
+        const begin = renderField({
+            value: null, hasTime: true, mode: "rangeStart", endDate: "2026-12-20"
+        });
+        act(() => begin.handle.pickTime("08:00"));
+        expect(begin.text()).toBe("12/20/2026, 8:00 AM");
+    });
+
     it("removes the time with a pick of no time", () => {
         const field = renderField({
             value: "2026-12-17T14:30", hasTime: true, isTimeRequired: false
@@ -608,6 +630,36 @@ describe("DateInput, contract", () => {
         const field = renderField({ value: null });
         act(() => field.handle.focus());
         expect(document.activeElement).toBe(field.input);
+    });
+});
+
+describe("DateInput, clear button", () => {
+    it("empties and commits the field from an X after its text, not in a required field", () => {
+        const field = renderField({ value: "2026-12-17", hasClearButton: true });
+        const clearButton = () => field.root()
+            .querySelector<HTMLButtonElement>(".picker-input-frame > .picker-input-clear");
+        expect(clearButton()?.title).toBe("date_picker.clear");
+        // A press leaves the focus where it is.
+        const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+        act(() => {
+            clearButton()?.dispatchEvent(press);
+        });
+        expect(press.defaultPrevented).toBe(true);
+        act(() => clearButton()?.click());
+        expect(field.text()).toBe("");
+        expect(field.onChange.mock.calls).toEqual([ [ null ] ]);
+        expect(document.activeElement).toBe(field.input);
+        // The button shows while the field has text, also text that is not a date.
+        expect(clearButton()).toBeNull();
+        field.type("soon");
+        expect(clearButton()).not.toBeNull();
+
+        for (const props of [ { isRequired: true }, { readOnly: true }, { disabled: true } ]) {
+            const locked = renderField({ value: "2026-12-17", hasClearButton: true, ...props });
+            expect(locked.root().querySelector(".picker-input-clear")).toBeNull();
+        }
+        const plain = renderField({ value: "2026-12-17" });
+        expect(plain.root().querySelector(".picker-input-clear")).toBeNull();
     });
 });
 

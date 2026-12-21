@@ -124,7 +124,7 @@ export default function ReminderForm({
                     <Card>
                         <OptionCardSection
                             name="reminder-form-end"
-                            label={t("calendar.dates.end_date")}
+                            label={t("reminder_dialog.end_date_optional")}
                         >
                             <DateInput {...fields.end} />
                         </OptionCardSection>
@@ -231,6 +231,7 @@ function getDateFields(
             // A reminder without a start time lasts whole days.
             hasTime: !!draft.startTime,
             isTimeRequired: false,
+            hasClearButton: true,
             mode: "rangeEnd",
             startDate: draft.startDate,
             minDate: start,

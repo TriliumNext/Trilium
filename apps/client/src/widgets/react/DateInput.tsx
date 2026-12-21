@@ -44,7 +44,8 @@ export interface DateInputProps extends PickerFieldProps {
     maxDate?: string;
     /**
      * The end of a range that the field holds, `rangeStart` or `rangeEnd`, as in `DatePicker`: the
-     * field and its calendar accept nothing past the other end. `single` by default.
+     * field and its calendar accept nothing past the other end, and a time picked in an empty
+     * field takes the day of the other end. `single` by default.
      */
     mode?: CalendarMode;
     /**
@@ -282,15 +283,24 @@ function createDatePicks(editor: FieldEditor<DateInputProps, DateInputDraft>) {
             if (time) time = limitTime(date, time, rules.limits);
             editor.setPick({ date, time });
         },
-        /** Sets the time, or removes it with `undefined`, as a time column does. */
+        /**
+         * Sets the time, or removes it with `undefined`, as a time column does. In a range mode, a
+         * time picked in an empty field takes the day of the other end, moved into the limits.
+         */
         pickTime(time: string | undefined) {
-            const rules = getRules(editor.getProps());
+            const props = editor.getProps();
+            const rules = getRules(props);
             const isTime = time === undefined || isTimeValue(time);
             if (editor.isLocked() || !rules.hasTime || !isTime) return;
             const text = editor.getText();
             const reading = readFieldText(text, rules);
             if (reading.date) {
                 editor.setPick({ date: reading.date, time });
+                return;
+            }
+            const otherEnd = getOtherEnd(props);
+            if (time && reading.problem === "empty" && otherEnd) {
+                editor.setPick({ date: otherEnd, time: limitTime(otherEnd, time, rules.limits) });
                 return;
             }
             // The time waits in the draft for a date. Text that is not a date gets the mark.
@@ -349,6 +359,14 @@ function getRange({ mode, startDate, endDate }: DateInputProps, draftDate: strin
     if (mode === "rangeStart") return { startDate: draftDate, endDate };
     if (mode === "rangeEnd") return { startDate, endDate: draftDate };
     return { startDate, endDate };
+}
+
+/** The day of the end of the range that a range mode does not hold, if it is a date. */
+function getOtherEnd({ mode, startDate, endDate }: DateInputProps) {
+    let date: string | undefined;
+    if (mode === "rangeEnd") date = startDate;
+    else if (mode === "rangeStart") date = endDate;
+    return date && isDateValue(date) ? date : undefined;
 }
 
 function readFieldText(text: string, rules: FieldRules): TextReading {
