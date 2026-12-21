@@ -38,6 +38,7 @@
         margin: 0;
         margin-inline-end: 8px;
         appearance: none;
+        background: transparent;
         cursor: pointer;
 
         &:disabled {
