@@ -134,7 +134,22 @@ A due date is a day, optionally with a time. Picking it in the bar, the pane or 
 
 A reminder is separate from the due date: it notifies at the day and time it names, whether or not the task has a due date, and needs a time. It is stored as a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> shorthand on the task, so it notifies, can be snoozed or dismissed, and shows in the list of reminders as any other reminder. Removing a task's reminder from the Task List keeps the rest of the label's value, such as a description, when another field of the reminder remains.
 
-Since the Task List is based on the <a class="reference-link" href="Calendar.md">Calendar</a> labels, the due date of a task also places it in a calendar view of the same notes.
+## Showing the tasks in a calendar
+
+A <a class="reference-link" href="Calendar.md">Calendar</a> looks for a start date, so it does not show the tasks of a Task List by default. To show each task on the day it is due, and at its time if it has one, add these labels to the Task List collection, not to each task:
+
+```
+#calendar:startDate(inheritable)=dueDate #calendar:startTime(inheritable)=dueTime
+```
+
+Moving a task in the calendar changes its due date. Completed tasks are shown as well, until they are archived.
+
+With the labels in place, there are two ways of showing the tasks:
+
+*   To see the tasks of one list, switch the view of the collection from _Task List_ to _Calendar_. Switch back to get the list again.
+*   To see the tasks next to other events, or those of several lists together, place the Task Lists, each with the labels, inside a calendar collection, by moving or [cloning](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) them there. The calendar also looks for events in the notes below its child notes, except when it is used for the Journal.
+
+The labels also let a `#reminder` label without a date, as used for calendar events, notify when the task is due. The reminders set from the Task List do not need them.
 
 ## Colors
 
@@ -190,7 +205,7 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 
 These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
 
-The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
+The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template or by switching the view of another collection.
 
 ## See also
 

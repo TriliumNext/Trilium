@@ -373,6 +373,16 @@ Based on the `#calendarRoot` (or `#workspaceCalendarRoot`) attribute, the calend
 
 <img src="4_Calendar_image.png" width="1217" height="724">
 
+### Displaying the tasks of a Task List
+
+The tasks of a <a class="reference-link" href="Task%20List.md">Task List</a> can be displayed on the day they are due, by adding these labels to the Task List:
+
+```
+#calendar:startDate(inheritable)=dueDate #calendar:startTime(inheritable)=dueTime
+```
+
+Then switch the Task List to the _Calendar_ view or place it inside a calendar. For more information, see [Showing the tasks in a calendar](Task%20List.md).
+
 ### Using a different attribute as event title
 
 <img class="image-style-align-right" src="1_Calendar_image.png" width="445" height="124">By default, events are displayed on the calendar by their note title. However, it is possible to configure a different attribute to be displayed instead.

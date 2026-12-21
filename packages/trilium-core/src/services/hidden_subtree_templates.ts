@@ -404,19 +404,6 @@ export default function buildHiddenSubtreeTemplates() {
                     {
                         name: "beta",
                         type: "label"
-                    },
-                    {
-                        // The calendar view and reminders take a task's start from its due date.
-                        name: "calendar:startDate",
-                        type: "label",
-                        value: "dueDate",
-                        isInheritable: true
-                    },
-                    {
-                        name: "calendar:startTime",
-                        type: "label",
-                        value: "dueTime",
-                        isInheritable: true
                     }
                 ]
             }
