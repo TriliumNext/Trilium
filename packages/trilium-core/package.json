@@ -10,7 +10,7 @@
   "dependencies": {
     "@ai-sdk/anthropic": "4.0.125",
     "@ai-sdk/deepseek": "3.0.102",
-    "@ai-sdk/google": "4.0.145",
+    "@ai-sdk/google": "4.0.146",
     "@ai-sdk/openai": "4.0.140",
     "@braintree/sanitize-url": "7.1.2",
     "@openrouter/ai-sdk-provider": "3.1.0",
@@ -19,7 +19,7 @@
     "@triliumnext/highlightjs": "workspace:*",
     "@triliumnext/share-theme": "workspace:*",
     "@triliumnext/turndown-plugin-gfm": "workspace:*",
-    "ai": "7.1.14",
+    "ai": "7.1.15",
     "chardet": "2.2.0",
     "color": "5.0.3",
     "docx": "9.17.0",
