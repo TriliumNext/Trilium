@@ -67,7 +67,7 @@ describe("TaskPriority", () => {
         expect([ mark(undefined), mark("5"), mark("high", true) ]).toEqual([ null, null, null ]);
     });
 
-    it("shows the priority in the pane as a list of the levels in their colors, and writes the one picked", async () => {
+    it("shows the priority in the pane as a list of the levels, highest first and none apart, and writes the one picked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
         const task = buildNote({ id: "fieldPriority", title: "Field", "#priority": "medium" });
         const button = renderField(task, false);
@@ -83,17 +83,19 @@ describe("TaskPriority", () => {
             return found;
         });
         expect(items.map((item) => item.textContent?.trim())).toEqual([
-            "tasks_view.priority-none", "tasks_view.priority-low", "tasks_view.priority-medium", "tasks_view.priority-high"
+            "tasks_view.priority-high", "tasks_view.priority-medium", "tasks_view.priority-low", "tasks_view.priority-none"
         ]);
-        expect(items[0]?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
+        const rows = [ ...document.querySelectorAll(".dropdown-item, .dropdown-divider") ];
+        expect(rows.map((row) => row.classList.contains("dropdown-divider"))).toEqual([ false, false, false, true, false ]);
+        expect(items[3]?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
         const colors = items.map((item) => colorClassOf(item.querySelector(".tn-icon.use-note-color")));
-        expect(colors[0]).toBeUndefined();
-        expect(new Set(colors.slice(1)).size).toBe(3);
-        expect(colors.slice(1)).not.toContain(undefined);
+        expect(colors[3]).toBeUndefined();
+        expect(new Set(colors.slice(0, 3)).size).toBe(3);
+        expect(colors.slice(0, 3)).not.toContain(undefined);
 
-        await act(async () => items[3]?.click());
-        expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "priority", "high" ] ]);
         await act(async () => items[0]?.click());
+        expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "priority", "high" ] ]);
+        await act(async () => items[3]?.click());
         expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
 
         const unknown = renderField(buildNote({ title: "Unknown", "#priority": "5" }), true);
@@ -102,30 +104,33 @@ describe("TaskPriority", () => {
         expect(unknown?.disabled).toBe(true);
     });
 
-    it("offers the levels in their colors in a submenu of the task menu, with the current one checked", async () => {
+    it("offers the levels in a submenu of the task menu, highest first and none apart, with the current one checked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
         const task = buildNote({ id: "menuPriority", title: "Menu", "#priority": "low" });
 
         const item = buildPriorityMenuItem(task);
         expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-sort" });
-        const levels = ("items" in item ? item.items ?? [] : [])
+        const entries = "items" in item ? item.items ?? [] : [];
+        expect(entries.map((entry) => "kind" in entry ? entry.kind : "level"))
+            .toEqual([ "level", "level", "level", "separator", "level" ]);
+        const levels = entries
             .filter((level): level is MenuCommandItem<CommandNames> => "handler" in level);
         // Every level has an icon, so the check of a checked one goes at the trailing edge.
         expect(levels.map((level) => [ level.title, level.uiIcon, level.checked ])).toEqual([
-            [ "tasks_view.priority-none", "bx bx-circle", false ],
-            [ "tasks_view.priority-low", "bx bxs-down-arrow", true ],
+            [ "tasks_view.priority-high", "bx bxs-up-arrow", false ],
             [ "tasks_view.priority-medium", "bx task-priority-bar", false ],
-            [ "tasks_view.priority-high", "bx bxs-up-arrow", false ]
+            [ "tasks_view.priority-low", "bx bxs-down-arrow", true ],
+            [ "tasks_view.priority-none", "bx bx-circle", false ]
         ]);
         const unprioritized = buildPriorityMenuItem(buildNote({ title: "No priority" }));
-        expect("items" in unprioritized && unprioritized.items?.[0]).toMatchObject({ title: "tasks_view.priority-none", checked: true });
-        expect(levels[0]?.iconColorClass).toBe("task-priority-icon task-priority-none");
-        expect(levels.slice(1).map((level) => level.iconColorClass?.includes("use-note-color"))).toEqual([ true, true, true ]);
-        expect(new Set(levels.slice(1).map((level) => level.iconColorClass)).size).toBe(3);
+        expect("items" in unprioritized && unprioritized.items?.at(-1)).toMatchObject({ title: "tasks_view.priority-none", checked: true });
+        expect(levels[3]?.iconColorClass).toBe("task-priority-icon task-priority-none");
+        expect(levels.slice(0, 3).map((level) => level.iconColorClass?.includes("use-note-color"))).toEqual([ true, true, true ]);
+        expect(new Set(levels.slice(0, 3).map((level) => level.iconColorClass)).size).toBe(3);
 
         const click = new MouseEvent("click");
-        await act(async () => levels[2]?.handler?.(levels[2], click));
-        await act(async () => levels[0]?.handler?.(levels[0], click));
+        await act(async () => levels[1]?.handler?.(levels[1], click));
+        await act(async () => levels[3]?.handler?.(levels[3], click));
         expect(setLabel.mock.calls).toEqual([ [ "menuPriority", "priority", "medium" ] ]);
         expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
     });

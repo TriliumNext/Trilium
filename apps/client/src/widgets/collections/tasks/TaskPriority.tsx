@@ -59,6 +59,7 @@ export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnl
                 titleProperty="title"
                 iconProperty="icon"
                 iconClassNameProperty="iconClass"
+                dividerBeforeProperty="dividerBefore"
                 currentValue={parseTaskPriority(value) ?? NO_PRIORITY}
                 onChange={(picked) => void setTaskPriority(task, parseTaskPriority(picked))}
                 disabled={isReadOnly}
@@ -74,13 +75,16 @@ export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
     return {
         title: t("tasks_view.priority"),
         uiIcon: "bx bx-sort",
-        items: getPriorityOptions().map((option) => ({
-            title: option.title,
-            uiIcon: option.icon,
-            iconColorClass: option.iconClass,
-            checked: option.value === current,
-            handler: () => void setTaskPriority(task, parseTaskPriority(option.value))
-        }))
+        items: getPriorityOptions().flatMap((option): MenuItem<CommandNames>[] => [
+            ...(option.dividerBefore ? [ { kind: "separator" as const } ] : []),
+            {
+                title: option.title,
+                uiIcon: option.icon,
+                iconColorClass: option.iconClass,
+                checked: option.value === current,
+                handler: () => void setTaskPriority(task, parseTaskPriority(option.value))
+            }
+        ])
     };
 }
 
@@ -102,23 +106,26 @@ export function parseTaskPriority(value: string | null | undefined): TaskPriorit
 }
 
 /**
- * No priority, as a gray circle, and then the priorities, highest last, as the field and the menu
- * list them. A task row shows no icon for no priority (`TaskPriorityIcon`).
+ * The priorities, highest first, so that each triangle points toward its end of the list, and then
+ * no priority, as a gray circle after a separator, as the field and the menu list them. The order is
+ * the one in which the task list sorts. A task row shows no icon for no priority (`TaskPriorityIcon`).
  */
 function getPriorityOptions() {
     return [
+        ...TASK_PRIORITIES.toReversed().map((priority) => ({
+            value: priority,
+            title: t(`tasks_view.priority-${priority}`),
+            icon: PRIORITY_LOOKS[priority].icon,
+            iconClass: getPriorityIconClass(priority),
+            dividerBefore: false
+        })),
         {
             value: NO_PRIORITY,
             title: t("tasks_view.priority-none"),
             icon: "bx bx-circle",
-            iconClass: "task-priority-icon task-priority-none"
-        },
-        ...TASK_PRIORITIES.map((priority) => ({
-            value: priority,
-            title: t(`tasks_view.priority-${priority}`),
-            icon: PRIORITY_LOOKS[priority].icon,
-            iconClass: getPriorityIconClass(priority)
-        }))
+            iconClass: "task-priority-icon task-priority-none",
+            dividerBefore: true
+        }
     ];
 }
 

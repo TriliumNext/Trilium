@@ -76,7 +76,7 @@ The pane shows:
 *   At the top, the buttons to open the task as a note, and the <span class="tn-icon bx bx-palette"></span> button to change its color.
 *   _Status_: the state of the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
-*   _Priority_: _None_, _Low_, _Medium_ or _High_, each with its icon and color.
+*   _Priority_: _High_, _Medium_, _Low_ or _None_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
 *   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
 
