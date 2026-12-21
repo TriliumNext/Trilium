@@ -262,5 +262,15 @@ describe("importOpml (real DB)", () => {
             </opml>`;
         const returnNote = (await runImport(attrlessOutlineXml, parent)) as BNote;
         expect(returnNote.getChildNotes().map((n) => n.title)).toEqual([ "Nested child" ]);
+
+        const attrlessV1Xml = `<?xml version="1.0"?>
+            <opml version="1.0">
+                <body>
+                    <outline />
+                </body>
+            </opml>`;
+        const v1Note = (await runImport(attrlessV1Xml, parent)) as BNote;
+        expect(v1Note.title).toBe("");
+        expect(decodeUtf8(v1Note.getContent())).toBe("");
     });
 }, 60_000);
