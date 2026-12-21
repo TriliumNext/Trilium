@@ -176,7 +176,7 @@ export const ATTR_HELP: AttrHelpMap = {
         taskCompletedDate: { description: t("attribute_detail.task_completed_date"), helpPage: TASK_LIST_HELP_PAGE },
         dueDate: { description: t("attribute_detail.due_date"), helpPage: TASK_LIST_HELP_PAGE },
         dueTime: { description: t("attribute_detail.due_time"), helpPage: TASK_LIST_HELP_PAGE },
-        priority: { description: t("attribute_detail.priority"), helpPage: TASK_LIST_HELP_PAGE },
+        taskPriority: { description: t("attribute_detail.task_priority"), helpPage: TASK_LIST_HELP_PAGE },
         "tasks:groupBy": { description: t("attribute_detail.tasks_group_by"), helpPage: TASK_LIST_HELP_PAGE },
         "tasks:sortBy": { description: t("attribute_detail.tasks_sort_by"), helpPage: TASK_LIST_HELP_PAGE },
         isCompleted: t("attribute_detail.is_completed"),

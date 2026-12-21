@@ -97,7 +97,7 @@ export function parseTaskGrouping(value: string | null | undefined): TaskGroupin
 
 function getOpenTaskGroup(task: FNote, groupBy: TaskGrouping, today: string, tomorrow: string): TaskGroupId {
     if (groupBy === "none") return "open";
-    if (groupBy === "priority") return parseTaskPriority(task.getLabelValue("priority")) ?? "no-priority";
+    if (groupBy === "priority") return parseTaskPriority(task.getLabelValue("taskPriority")) ?? "no-priority";
 
     const dueDate = getDueDate(task);
     if (!dueDate) return "undated";
@@ -178,7 +178,7 @@ function sortByCompletedDate(tasks: FNote[]) {
 
 /** 0 for a high priority, up to 3 for none. */
 function getPriorityRank(task: FNote) {
-    const priority = parseTaskPriority(task.getLabelValue("priority"));
+    const priority = parseTaskPriority(task.getLabelValue("taskPriority"));
     return priority ? TASK_PRIORITIES.length - 1 - TASK_PRIORITIES.indexOf(priority) : TASK_PRIORITIES.length;
 }
 

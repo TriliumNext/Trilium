@@ -187,11 +187,11 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, i
 
 /**
  * Whether a task row leaves out the badge of the attribute `name`: its state, due date, color and
- * reminder labels, and a `#priority` whose `value` is a priority.
+ * reminder labels, and a `#taskPriority` whose `value` is a priority.
  */
 function isHiddenTaskAttribute(name: string, value: string | undefined) {
     return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name)
-        || (name === "priority" && !!parseTaskPriority(value));
+        || (name === "taskPriority" && !!parseTaskPriority(value));
 }
 
 /** The controls of a task row, whose clicks act on their own instead of selecting the task. */
@@ -338,7 +338,7 @@ async function duplicateTask(task: FNote, branch: FBranch) {
 }
 
 /** The labels whose change can move a task to another group or another place in its group. */
-const GROUPING_LABELS = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "priority" ];
+const GROUPING_LABELS = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "taskPriority" ];
 
 /**
  * `tasks` grouped by `groupBy` and sorted by `sortBy`, with due dates read relative to `today`

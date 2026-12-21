@@ -75,14 +75,14 @@ describe("groupTasks", () => {
     it("sorts the tasks of a day by priority before their time, high to low, then those without one", () => {
         const tasks = [
             buildNote({ id: "pNone", title: "None", "#dueDate": "2027-01-05", "#dueTime": "08:00" }),
-            buildNote({ id: "pUnknown", title: "Unknown", "#dueDate": "2027-01-05", "#priority": "5" }),
-            buildNote({ id: "pLow", title: "Low", "#dueDate": "2027-01-05", "#priority": "low" }),
-            buildNote({ id: "pHighLate", title: "High late", "#dueDate": "2027-01-05", "#dueTime": "17:00", "#priority": "high" }),
-            buildNote({ id: "pMedium", title: "Medium", "#dueDate": "2027-01-05", "#priority": "medium" }),
-            buildNote({ id: "pHighEarly", title: "High early", "#dueDate": "2027-01-05", "#dueTime": "09:00", "#priority": "high" }),
-            buildNote({ id: "pEarlierDay", title: "Earlier day", "#dueDate": "2027-01-04", "#priority": "low" }),
-            buildNote({ id: "pUndatedLow", title: "Undated low", "#priority": "low" }),
-            buildNote({ id: "pUndatedHigh", title: "Undated high", "#priority": "high" })
+            buildNote({ id: "pUnknown", title: "Unknown", "#dueDate": "2027-01-05", "#taskPriority": "5" }),
+            buildNote({ id: "pLow", title: "Low", "#dueDate": "2027-01-05", "#taskPriority": "low" }),
+            buildNote({ id: "pHighLate", title: "High late", "#dueDate": "2027-01-05", "#dueTime": "17:00", "#taskPriority": "high" }),
+            buildNote({ id: "pMedium", title: "Medium", "#dueDate": "2027-01-05", "#taskPriority": "medium" }),
+            buildNote({ id: "pHighEarly", title: "High early", "#dueDate": "2027-01-05", "#dueTime": "09:00", "#taskPriority": "high" }),
+            buildNote({ id: "pEarlierDay", title: "Earlier day", "#dueDate": "2027-01-04", "#taskPriority": "low" }),
+            buildNote({ id: "pUndatedLow", title: "Undated low", "#taskPriority": "low" }),
+            buildNote({ id: "pUndatedHigh", title: "Undated high", "#taskPriority": "high" })
         ];
 
         const [ upcoming, undated ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
@@ -95,10 +95,10 @@ describe("groupTasks", () => {
 
     it("sorts the open groups by the chosen order, keeping the completed group by completion date", () => {
         const tasks = [
-            buildNote({ id: "oLowEarly", title: "Task 10", "#dueDate": "2027-01-04", "#priority": "low" }),
+            buildNote({ id: "oLowEarly", title: "Task 10", "#dueDate": "2027-01-04", "#taskPriority": "low" }),
             buildNote({ id: "oNoneLate", title: "éclair", "#dueDate": "2027-01-09" }),
-            buildNote({ id: "oHighLate", title: "Task 2", "#dueDate": "2027-01-09", "#dueTime": "18:00", "#priority": "high" }),
-            buildNote({ id: "oHighMorning", title: "apple", "#dueDate": "2027-01-09", "#dueTime": "08:00", "#priority": "high" }),
+            buildNote({ id: "oHighLate", title: "Task 2", "#dueDate": "2027-01-09", "#dueTime": "18:00", "#taskPriority": "high" }),
+            buildNote({ id: "oHighMorning", title: "apple", "#dueDate": "2027-01-09", "#dueTime": "08:00", "#taskPriority": "high" }),
             buildNote({ id: "oDoneA", title: "Zebra", "#taskState": "done", "#taskCompletedDate": "2026-12-01T10:00" }),
             buildNote({ id: "oDoneB", title: "Ant", "#taskState": "done", "#taskCompletedDate": "2026-12-20T10:00" })
         ];
@@ -139,12 +139,12 @@ describe("groupTasks", () => {
     it("groups the open tasks by priority, sorted by due date within each with the undated ones last", () => {
         const tasks = [
             buildNote({ id: "rNoneUndated", title: "None undated" }),
-            buildNote({ id: "rLowLater", title: "Low later", "#priority": "low", "#dueDate": "2027-01-09" }),
-            buildNote({ id: "rHighUndated", title: "High undated", "#priority": "high" }),
-            buildNote({ id: "rUnknown", title: "Unknown", "#priority": "5", "#dueDate": "2026-12-20" }),
-            buildNote({ id: "rHighOverdue", title: "High overdue", "#priority": "high", "#dueDate": "2026-12-01" }),
-            buildNote({ id: "rLowSooner", title: "Low sooner", "#priority": "low", "#dueDate": "2027-01-02" }),
-            buildNote({ id: "rDoneHigh", title: "Done high", "#priority": "high", "#taskState": "done" })
+            buildNote({ id: "rLowLater", title: "Low later", "#taskPriority": "low", "#dueDate": "2027-01-09" }),
+            buildNote({ id: "rHighUndated", title: "High undated", "#taskPriority": "high" }),
+            buildNote({ id: "rUnknown", title: "Unknown", "#taskPriority": "5", "#dueDate": "2026-12-20" }),
+            buildNote({ id: "rHighOverdue", title: "High overdue", "#taskPriority": "high", "#dueDate": "2026-12-01" }),
+            buildNote({ id: "rLowSooner", title: "Low sooner", "#taskPriority": "low", "#dueDate": "2027-01-02" }),
+            buildNote({ id: "rDoneHigh", title: "Done high", "#taskPriority": "high", "#taskState": "done" })
         ];
         const groupsOf = (sortBy: TaskSortOrder) => groupTasks(
             tasks, "2026-12-21", "2026-12-22", STATES, { groupBy: "priority", sortBy }
@@ -161,7 +161,7 @@ describe("groupTasks", () => {
 
     it("puts the open tasks in one untitled group when not grouped, the completed ones still apart", () => {
         const tasks = [
-            buildNote({ id: "nUndatedHigh", title: "Undated high", "#priority": "high" }),
+            buildNote({ id: "nUndatedHigh", title: "Undated high", "#taskPriority": "high" }),
             buildNote({ id: "nLater", title: "Later", "#dueDate": "2027-01-09" }),
             buildNote({ id: "nOverdue", title: "Overdue", "#dueDate": "2026-12-01" }),
             buildNote({ id: "nDone", title: "Done", "#taskState": "done" })

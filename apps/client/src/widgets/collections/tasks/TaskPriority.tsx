@@ -14,7 +14,7 @@ import Icon from "../../react/Icon";
 import { EventRow } from "../calendar/EventField";
 import { clearTaskLabel } from "./TaskState";
 
-/** The priorities a task can take in `#priority`, lowest first. A task without one has none. */
+/** The priorities a task can take in `#taskPriority`, lowest first. A task without one has none. */
 export const TASK_PRIORITIES = [ "low", "medium", "high" ] as const;
 export type TaskPriority = typeof TASK_PRIORITIES[number];
 
@@ -34,7 +34,7 @@ const PRIORITY_LOOKS: Record<TaskPriority, { icon: string; color: string }> = {
 
 /** The icon of a task's priority in its row, in the color of the priority. Shown for an open task only. */
 export function TaskPriorityIcon({ task, isDone }: { task: FNote; isDone: boolean }) {
-    const [ value ] = useNoteLabel(task, "priority");
+    const [ value ] = useNoteLabel(task, "taskPriority");
     const priority = parseTaskPriority(value);
     if (isDone || !priority) return null;
 
@@ -49,7 +49,7 @@ export function TaskPriorityIcon({ task, isDone }: { task: FNote; isDone: boolea
 
 /** The priority of `task` as a list of the priorities with their icons, for the task pane. */
 export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
-    const [ value ] = useNoteLabel(task, "priority");
+    const [ value ] = useNoteLabel(task, "taskPriority");
 
     return (
         <EventRow icon="bx-sort" title={t("tasks_view.priority")} className="task-priority-row">
@@ -71,7 +71,7 @@ export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnl
 
 /** The item of the task menu whose submenu picks the priority of `task`, with the current one checked. */
 export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
-    const current = parseTaskPriority(task.getLabelValue("priority")) ?? NO_PRIORITY;
+    const current = parseTaskPriority(task.getLabelValue("taskPriority")) ?? NO_PRIORITY;
     return {
         title: t("tasks_view.priority"),
         uiIcon: "bx bx-sort",
@@ -89,14 +89,14 @@ export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
 }
 
 /**
- * Writes `#priority` on `task`, or clears it for no priority (`clearTaskLabel()`), which leaves an
+ * Writes `#taskPriority` on `task`, or clears it for no priority (`clearTaskLabel()`), which leaves an
  * empty value where the task inherits one.
  */
 export async function setTaskPriority(task: FNote, priority: TaskPriority | undefined) {
     if (priority) {
-        await attributes.setLabel(task.noteId, "priority", priority);
+        await attributes.setLabel(task.noteId, "taskPriority", priority);
     } else {
-        await clearTaskLabel(task, "priority");
+        await clearTaskLabel(task, "taskPriority");
     }
 }
 

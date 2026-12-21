@@ -173,11 +173,11 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm`. |
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
-| `#priority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
+| `#taskPriority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#priority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
 
 The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
 

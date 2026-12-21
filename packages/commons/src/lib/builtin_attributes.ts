@@ -307,7 +307,7 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
     { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
     // The priority of a task in a task list; absent for none.
-    { type: "label", name: "priority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },
+    { type: "label", name: "taskPriority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },

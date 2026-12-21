@@ -143,7 +143,7 @@ describe("TasksView", () => {
             "#tasks:groupBy": "priority",
             children: [
                 { id: "groupedNone", title: "Plain" },
-                { id: "groupedHigh", title: "Urgent", "#priority": "high" }
+                { id: "groupedHigh", title: "Urgent", "#taskPriority": "high" }
             ]
         });
         const headings = (container: HTMLElement) => [ ...container.querySelectorAll(".task-group") ]
@@ -259,8 +259,8 @@ describe("TasksView", () => {
             type: "book",
             "#viewType": "tasks",
             children: [
-                { id: "rankOther", title: "Other", "#priority": "5" },
-                { id: "rankHigh", title: "High", "#priority": "high" }
+                { id: "rankOther", title: "Other", "#taskPriority": "5" },
+                { id: "rankHigh", title: "High", "#taskPriority": "high" }
             ]
         });
         const parent = new Component();
@@ -274,13 +274,13 @@ describe("TasksView", () => {
         expect(other?.querySelector(".task-priority-icon")).toBeNull();
         expect(other?.querySelector(".attribute-badge")).not.toBeNull();
 
-        const priority = froca.getNoteFromCache("rankHigh")?.getOwnedAttribute("label", "priority");
+        const priority = froca.getNoteFromCache("rankHigh")?.getOwnedAttribute("label", "taskPriority");
         if (!priority) throw new Error("priority fixture missing");
         priority.value = "";
         const loadResults = new LoadResults([ {
             entityName: "attributes",
             entityId: priority.attributeId,
-            entity: { attributeId: priority.attributeId, noteId: "rankHigh", type: "label", name: "priority" }
+            entity: { attributeId: priority.attributeId, noteId: "rankHigh", type: "label", name: "taskPriority" }
         } as never ]);
         loadResults.addAttribute(priority.attributeId, "other");
         await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });

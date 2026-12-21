@@ -22,30 +22,30 @@ describe("TaskPriority", () => {
 
     it("writes the priority, removes it for none, and overrides an inherited one", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
-        const task = buildNote({ id: "writePriority", title: "Write", "#priority": "low" });
+        const task = buildNote({ id: "writePriority", title: "Write", "#taskPriority": "low" });
 
         await setTaskPriority(task, "high");
         await setTaskPriority(task, undefined);
-        expect(setLabel.mock.calls).toEqual([ [ "writePriority", "priority", "high" ] ]);
-        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "writePriority", "taskPriority", "high" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "taskPriority" ] ]);
 
         setLabel.mockClear();
         removeLabel.mockClear();
         buildNote({
             title: "Urgent things",
-            "#priority(inheritable)": "high",
+            "#taskPriority(inheritable)": "high",
             children: [ { id: "inheritsPriority", title: "Inherits" } ]
         });
         const child = froca.getNoteFromCache("inheritsPriority");
         if (!child) throw new Error("expected the child task");
         await setTaskPriority(child, undefined);
-        expect(setLabel.mock.calls).toEqual([ [ "inheritsPriority", "priority", "" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "inheritsPriority", "taskPriority", "" ] ]);
         expect(removeLabel).not.toHaveBeenCalled();
     });
 
     it("marks every priority of an open task with its own shape in its own color", () => {
         const mark = (priority: string | undefined, isDone = false) => {
-            const task = buildNote({ title: "Mark", ...(priority !== undefined && { "#priority": priority }) });
+            const task = buildNote({ title: "Mark", ...(priority !== undefined && { "#taskPriority": priority }) });
             return renderInto(
                 <ParentComponent.Provider value={new Component()}>
                     <div><TaskPriorityIcon task={task} isDone={isDone} /></div>
@@ -69,7 +69,7 @@ describe("TaskPriority", () => {
 
     it("shows the priority in the pane as a list of the levels, highest first and none apart, and writes the one picked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
-        const task = buildNote({ id: "fieldPriority", title: "Field", "#priority": "medium" });
+        const task = buildNote({ id: "fieldPriority", title: "Field", "#taskPriority": "medium" });
         const button = renderField(task, false);
         expect(button?.textContent).toContain("tasks_view.priority-medium");
         expect(button?.getAttribute("aria-label")).toBe("tasks_view.priority");
@@ -94,11 +94,11 @@ describe("TaskPriority", () => {
         expect(colors.slice(0, 3)).not.toContain(undefined);
 
         await act(async () => items[0]?.click());
-        expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "priority", "high" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "taskPriority", "high" ] ]);
         await act(async () => items[3]?.click());
-        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "taskPriority" ] ]);
 
-        const unknown = renderField(buildNote({ title: "Unknown", "#priority": "5" }), true);
+        const unknown = renderField(buildNote({ title: "Unknown", "#taskPriority": "5" }), true);
         expect(unknown?.textContent).toContain("tasks_view.priority-none");
         expect(unknown?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
         expect(unknown?.disabled).toBe(true);
@@ -106,7 +106,7 @@ describe("TaskPriority", () => {
 
     it("offers the levels in a submenu of the task menu, highest first and none apart, with the current one checked", async () => {
         const { setLabel, removeLabel } = spyOnLabels();
-        const task = buildNote({ id: "menuPriority", title: "Menu", "#priority": "low" });
+        const task = buildNote({ id: "menuPriority", title: "Menu", "#taskPriority": "low" });
 
         const item = buildPriorityMenuItem(task);
         expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-sort" });
@@ -131,8 +131,8 @@ describe("TaskPriority", () => {
         const click = new MouseEvent("click");
         await act(async () => levels[1]?.handler?.(levels[1], click));
         await act(async () => levels[3]?.handler?.(levels[3], click));
-        expect(setLabel.mock.calls).toEqual([ [ "menuPriority", "priority", "medium" ] ]);
-        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "menuPriority", "taskPriority", "medium" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "taskPriority" ] ]);
     });
 });
 
