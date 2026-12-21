@@ -28,6 +28,14 @@ vi.mock("./TaskReminder", async (importOriginal) => ({
     )
 }));
 
+// Stands in for the list of priorities: a click picks the high one.
+vi.mock("./TaskPriority", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./TaskPriority")>(),
+    PriorityButton: ({ value, onChange }: { value?: string; onChange(value: string): void }) => (
+        <button type="button" className="stub-priority" onClick={() => onChange("high")}>{value ?? "none"}</button>
+    )
+}));
+
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import TaskInputBar from "./TaskInputBar";
@@ -80,22 +88,25 @@ describe("TaskInputBar", () => {
         expect(mocks.createNote).not.toHaveBeenCalled();
     });
 
-    it("gives the new task the picked due date and reminder, then forgets them", async () => {
+    it("gives the new task the picked due date, priority and reminder, then forgets them", async () => {
         mocks.createNote.mockClear();
         const parent = buildNote({ id: "dueParent", title: "Tasks", type: "book" });
         const container = renderInto(<TaskInputBar parentNote={parent} />);
         const input = container.querySelector<HTMLInputElement>("input.task-input");
         const dueDate = container.querySelector<HTMLButtonElement>(".stub-due-date");
+        const priority = container.querySelector<HTMLButtonElement>(".stub-priority");
         const reminder = container.querySelector<HTMLButtonElement>(".stub-reminder");
 
         await act(async () => {
             dueDate?.click();
+            priority?.click();
             reminder?.click();
             if (!input) return;
             input.value = "Dentist";
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
         expect(dueDate?.textContent).toBe("2026-12-28");
+        expect(priority?.textContent).toBe("high");
         expect(reminder?.textContent).toBe("2026-12-27");
 
         await act(async () => {
@@ -107,10 +118,12 @@ describe("TaskInputBar", () => {
             attributes: [
                 { type: "label", name: "dueDate", value: "2026-12-28" },
                 { type: "label", name: "dueTime", value: "14:00" },
+                { type: "label", name: "taskPriority", value: "high" },
                 { type: "label", name: "reminder", value: "2026-12-27 09:15" }
             ]
         }));
         expect(dueDate?.textContent).toBe("none");
+        expect(priority?.textContent).toBe("none");
         expect(reminder?.textContent).toBe("none");
     });
 
@@ -143,12 +156,15 @@ describe("TaskInputBar", () => {
         expect(input?.value).toBe("Second");
         expect(dueDate?.textContent).toBe("2026-12-28");
 
+        const priority = container.querySelector<HTMLButtonElement>(".stub-priority");
         await type("");
         await act(async () => dueDate?.click());
+        await act(async () => priority?.click());
         mocks.createNote.mockRejectedValueOnce(new Error("offline"));
         await type("Lost");
         await submit();
         expect(input?.value).toBe("Lost");
+        expect(priority?.textContent).toBe("high");
         expect(dueDate?.textContent).toBe("2026-12-28");
     });
 });

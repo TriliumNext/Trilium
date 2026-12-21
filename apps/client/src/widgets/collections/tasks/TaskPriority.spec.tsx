@@ -13,7 +13,7 @@ import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import { buildPriorityMenuItem, setTaskPriority, TaskPriorityField, TaskPriorityIcon } from "./TaskPriority";
+import { buildPriorityMenuItem, PriorityButton, setTaskPriority, TaskPriorityField, TaskPriorityIcon } from "./TaskPriority";
 
 describe("TaskPriority", () => {
     afterEach(() => {
@@ -102,6 +102,37 @@ describe("TaskPriority", () => {
         expect(unknown?.textContent).toContain("tasks_view.priority-none");
         expect(unknown?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
         expect(unknown?.disabled).toBe(true);
+    });
+
+    it("picks the priority of a new task from a button that takes the icon and the color of the picked one", async () => {
+        const onChange = vi.fn();
+        const render = (value?: "high") =>
+            renderInto(<PriorityButton value={value} onChange={onChange} />).querySelector<HTMLButtonElement>("button");
+
+        const empty = render();
+        expect(empty?.classList.contains("bx-sort")).toBe(true);
+        expect(empty?.getAttribute("aria-label")).toBe("tasks_view.set-priority");
+        expect(empty?.textContent).toBe("");
+        const pick = async (button: HTMLButtonElement | null, title: string) => {
+            button?.click();
+            const item = await vi.waitFor(() => {
+                const found = [ ...document.querySelectorAll<HTMLElement>(".task-priority-button .dropdown-item") ]
+                    .find((row) => row.textContent?.trim() === title);
+                if (!found) throw new Error(`no item ${title}`);
+                return found;
+            });
+            await act(async () => item.click());
+        };
+        await pick(empty, "tasks_view.priority-high");
+        expect(onChange.mock.calls).toEqual([ [ "high" ] ]);
+
+        const high = render("high");
+        expect(high?.classList.contains("bxs-up-arrow")).toBe(true);
+        expect(colorClassOf(high)).toBeDefined();
+        expect(high?.getAttribute("aria-label")).toBe("tasks_view.priority-tooltip-high");
+        await vi.waitFor(() => expect(document.querySelector(".task-priority-button .dropdown-item")).toBeNull());
+        await pick(high, "tasks_view.priority-none");
+        expect(onChange.mock.lastCall).toEqual([ undefined ]);
     });
 
     it("offers the levels in a submenu of the task menu, highest first and none apart, with the current one checked", async () => {

@@ -15,7 +15,7 @@ Each child note of the collection is a task. Only the direct children are shown:
 The bar at the bottom of the list adds a task:
 
 1.  Type the title of the task in the _Add a task_ field.
-2.  Optionally, press the <span class="tn-icon bx bx-calendar"></span> button to pick a due date, with or without a time, and the <span class="tn-icon bx bx-bell"></span> button to pick when to be reminded.
+2.  Optionally, press the <span class="tn-icon bx bx-calendar"></span> button to pick a due date, with or without a time, the <span class="tn-icon bx bx-sort"></span> button to pick a priority, and the <span class="tn-icon bx bx-bell"></span> button to pick when to be reminded.
 3.  Press <kbd>Enter</kbd> or the <span class="tn-icon bx bx-up-arrow-alt"></span> button.
 
 The field stays focused after a task is added, so several tasks can be typed one after the other.

@@ -4171,6 +4171,7 @@
     "move-up": "Move up",
     "move-down": "Move down",
     "priority": "Priority",
+    "set-priority": "Set priority",
     "priority-none": "None",
     "priority-low": "Low",
     "priority-medium": "Medium",

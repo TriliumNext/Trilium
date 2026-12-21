@@ -8,6 +8,7 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import cssClassManager from "../../../services/css_class_manager";
 import { t } from "../../../services/i18n";
+import type { DropdownProps } from "../../react/Dropdown";
 import FormDropdownList from "../../react/FormDropdownList";
 import { useNoteLabel } from "../../react/hooks/note";
 import Icon from "../../react/Icon";
@@ -47,25 +48,64 @@ export function TaskPriorityIcon({ task, isDone }: { task: FNote; isDone: boolea
     );
 }
 
+/**
+ * The priority of a task that is yet to be created, as a button that opens the list of the
+ * priorities. Its icon is that of the picked priority, in its color.
+ */
+export function PriorityButton({ value, onChange }: {
+    value: TaskPriority | undefined;
+    onChange(value: TaskPriority | undefined): void;
+}) {
+    const title = value ? t(`tasks_view.priority-tooltip-${value}`) : t("tasks_view.set-priority");
+
+    return (
+        <PriorityList
+            className="task-priority-button"
+            buttonClassName={value ? clsx(PRIORITY_LOOKS[value].icon, getPriorityIconClass(value)) : "bx bx-sort"}
+            buttonProps={{ "aria-label": title }}
+            title={title}
+            text=""
+            iconAction
+            hideToggleArrow
+            value={value}
+            onPick={onChange}
+        />
+    );
+}
+
 /** The priority of `task` as a list of the priorities with their icons, for the task pane. */
 export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
     const [ value ] = useNoteLabel(task, "taskPriority");
 
     return (
         <EventRow icon="bx-sort" title={t("tasks_view.priority")} className="task-priority-row">
-            <FormDropdownList
-                values={getPriorityOptions()}
-                keyProperty="value"
-                titleProperty="title"
-                iconProperty="icon"
-                iconClassNameProperty="iconClass"
-                dividerBeforeProperty="dividerBefore"
-                currentValue={parseTaskPriority(value) ?? NO_PRIORITY}
-                onChange={(picked) => void setTaskPriority(task, parseTaskPriority(picked))}
+            <PriorityList
+                value={parseTaskPriority(value)}
+                onPick={(picked) => void setTaskPriority(task, picked)}
                 disabled={isReadOnly}
                 buttonProps={{ "aria-label": t("tasks_view.priority") }}
             />
         </EventRow>
+    );
+}
+
+/** The list of the priorities with their icons, `value` highlighted, in a dropdown. */
+function PriorityList({ value, onPick, ...dropdownProps }: Omit<DropdownProps, "children"> & {
+    value: TaskPriority | undefined;
+    onPick(value: TaskPriority | undefined): void;
+}) {
+    return (
+        <FormDropdownList
+            values={getPriorityOptions()}
+            keyProperty="value"
+            titleProperty="title"
+            iconProperty="icon"
+            iconClassNameProperty="iconClass"
+            dividerBeforeProperty="dividerBefore"
+            currentValue={value ?? NO_PRIORITY}
+            onChange={(picked) => onPick(parseTaskPriority(picked))}
+            {...dropdownProps}
+        />
     );
 }
 
@@ -98,6 +138,11 @@ export async function setTaskPriority(task: FNote, priority: TaskPriority | unde
     } else {
         await clearTaskLabel(task, "taskPriority");
     }
+}
+
+/** The `#taskPriority` label that a new task with the priority `value` gets. */
+export function priorityAttributes(value: TaskPriority | undefined) {
+    return value ? [ { type: "label" as const, name: "taskPriority", value } ] : [];
 }
 
 /** `value` as a priority, or `undefined` for an empty value or one that is no priority, such as `5`. */

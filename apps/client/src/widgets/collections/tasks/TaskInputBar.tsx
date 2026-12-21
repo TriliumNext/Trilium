@@ -9,6 +9,7 @@ import note_create from "../../../services/note_create";
 import ActionButton from "../../react/ActionButton";
 import FormTextBox from "../../react/FormTextBox";
 import { type DueDate, DueDateButton } from "./TaskDueDate";
+import { PriorityButton, priorityAttributes, type TaskPriority } from "./TaskPriority";
 import { ReminderButton, reminderAttributes } from "./TaskReminder";
 
 /** A floating composer under the task list that adds a task, titled by the typed text, to `parentNote`. */
@@ -17,6 +18,7 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
     // Mirrors `title` at once, so a failed save sees typing that has not rendered yet.
     const titleRef = useRef("");
     const [ dueDate, setDueDate ] = useState<DueDate>({});
+    const [ priority, setPriority ] = useState<TaskPriority>();
     const [ reminder, setReminder ] = useState<DueDate>({});
     const [ isSaving, setSaving ] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -34,9 +36,11 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
         // The draft clears before the save so that typing the next task meanwhile is kept.
         const submittedTitle = title;
         const submittedDueDate = dueDate;
+        const submittedPriority = priority;
         const submittedReminder = reminder;
         setTitle("");
         setDueDate({});
+        setPriority(undefined);
         setReminder({});
         setSaving(true);
         try {
@@ -44,13 +48,18 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
                 title: trimmedTitle,
                 activate: false,
                 isProtected: parentNote.isProtected,
-                attributes: [ ...dueDateAttributes(submittedDueDate), ...reminderAttributes(submittedReminder) ]
+                attributes: [
+                    ...dueDateAttributes(submittedDueDate),
+                    ...priorityAttributes(submittedPriority),
+                    ...reminderAttributes(submittedReminder)
+                ]
             });
         } catch {
             // `server.post()` has already shown the error; the draft comes back unless replaced.
             if (!titleRef.current) {
                 setTitle(submittedTitle);
                 setDueDate(submittedDueDate);
+                setPriority(submittedPriority);
                 setReminder(submittedReminder);
             }
         } finally {
@@ -70,6 +79,7 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
                 aria-label={t("tasks_view.new-task-placeholder")}
             />
             <DueDateButton value={dueDate} onChange={setDueDate} />
+            <PriorityButton value={priority} onChange={setPriority} />
             <ReminderButton value={reminder} onChange={setReminder} />
             <ActionButton
                 className="task-input-submit"
