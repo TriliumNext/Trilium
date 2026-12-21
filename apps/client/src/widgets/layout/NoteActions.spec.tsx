@@ -29,7 +29,8 @@ vi.mock("../../services/utils", async (importOriginal) => ({
 // A dialog's focus trap would pull focus out of a menu portaled over it.
 vi.mock("../../plugins/plugins", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../plugins/plugins")>(),
-    isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc"
+    isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc",
+    isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc"
 }));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
@@ -218,6 +219,39 @@ describe("NoteContextMenu", () => {
             expect.objectContaining({ type: "label", name: "alwaysLight", value: "" }),
             undefined
         ));
+    });
+
+    it("offers Word wrap on the notes that edit their source in a code editor", async () => {
+        const hasWordWrap = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-wrap");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            // The Word wrap menu loads lazily, after the other rows.
+            const found = await vi.waitFor(() => {
+                const item = document.querySelector(".tn-popup li.dropdown-item:has(.bx-align-justify)");
+                if (!item) throw new Error("no Word wrap row yet");
+                return true;
+            }, { timeout: 300 }).catch(() => false);
+            render(null, host);
+            return found;
+        };
+
+        expect(await hasWordWrap(buildNote({ title: "Code", type: "code", mime: "text/javascript" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Diagram", type: "mermaid" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+
+        expect(await hasWordWrap(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("offers the properties dialog of the collections that have one", async () => {

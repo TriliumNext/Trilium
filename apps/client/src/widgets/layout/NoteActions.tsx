@@ -14,6 +14,7 @@ import NoteContext from "../../components/note_context";
 import FNote from "../../entities/fnote";
 import type { MenuCommandItem } from "../../menus/context_menu";
 import { buildExportMenuItems, isNotePrintable } from "../../menus/export_menu_items";
+import { isPluginNoteTypeDrawn } from "../../plugins/plugins";
 import branches from "../../services/branches";
 import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
@@ -173,8 +174,7 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             >
                 {isMobile && viewStrip}
 
-                {((note.type === "code" && !note.isHandwriting()) || note.noteId === "_backendLog")
-                    && <CodeProperties note={note} />}
+                {hasCodeEditor(note) && <CodeProperties note={note} />}
 
                 {isReadOnly && !isLocked && <>
                     <CommandItem icon="bx bx-pencil" text={t("read-only-info.edit-note")}
@@ -268,6 +268,14 @@ export function NoteContextMenu({ note, noteContext, leadingViewActions = [], tr
             </Dropdown>
         </>
     );
+}
+
+/** Whether the note edits its source in a code editor, which honours its `#wrapLines` label. */
+function hasCodeEditor(note: FNote) {
+    return (note.type === "code" && !note.isHandwriting())
+        || note.type === "mermaid"
+        || (note.type === "plugin" && isPluginNoteTypeDrawn(note.mime))
+        || note.noteId === "_backendLog";
 }
 
 function CodeProperties({ note }: { note: FNote }) {
