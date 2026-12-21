@@ -20,8 +20,11 @@ const STACKED_COMMA = /[,\u{060C}]\s*[,\u{060C}./-]|[/-]\s*[,\u{060C}]|\d\.\s*[,
 const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}t\d{2}:\d{2}$/;
 /** A date with the marks of Chinese, Japanese or Korean: `2026年12月17日`, `2026년 12월 17일`. */
 const CJK_DATE = /^(\d{4}) ?[年년] ?(\d{1,2}) ?[月월] ?(\d{1,2}) ?[日일]?$/u;
-/** A value: `YYYY-MM-DD`, or with a time, which can have seconds that the field drops. */
-const VALUE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?)?$/;
+/**
+ * A value: `YYYY-MM-DD`, or with a time, which can have seconds that the field drops, and `Z` or an
+ * offset such as `+02:00`.
+ */
+const VALUE = /^(\d{4}-\d{2}-\d{2})(?:T(\d{2}:\d{2})(:\d{2}(?:\.\d{1,3})?)?(?:(Z)|([+-]\d{2}):?(\d{2}))?)?$/;
 /** The value of a time field: `HH:mm`, which can have seconds that the field drops. */
 const TIME_VALUE = /^(\d{2}:\d{2})(?::\d{2}(?:\.\d{1,3})?)?$/;
 
@@ -195,7 +198,7 @@ export function createDateTextFormat(source: DateTextSource): DateTextFormat {
 
 /**
  * The date and the time of `value`, or neither when `value` is empty or not a value. Seconds are
- * dropped, and a value with `Z` or an offset is not a value.
+ * dropped, and a value with `Z` or an offset is converted to the local zone.
  */
 export function splitDateValue(value: string | null | undefined): DateInputDraft {
     const match = VALUE.exec(value ?? "");
@@ -204,7 +207,27 @@ export function splitDateValue(value: string | null | undefined): DateInputDraft
     if (!date || !isDateValue(date) || (time !== undefined && !isTimeValue(time))) {
         return { date: undefined, time: undefined };
     }
-    return { date, time };
+    if (!match?.[4] && !match?.[5]) return { date, time };
+
+    const timestamp = getDateValueTimestamp(value);
+    if (timestamp === undefined) return { date: undefined, time: undefined };
+    const local = new Date(timestamp);
+    return {
+        date: toDateValue(local.getFullYear(), local.getMonth() + 1, local.getDate()) ?? undefined,
+        time: formatTime(local.getHours() * MINUTES_PER_HOUR + local.getMinutes())
+    };
+}
+
+/**
+ * The moment of `value` in milliseconds, or `undefined` when it is empty or not a value. A value
+ * without `Z` or an offset is in the local zone, and one without a time is the start of its day.
+ */
+export function getDateValueTimestamp(value: string | null | undefined): number | undefined {
+    const [ , date, time = "00:00", seconds = "", utc = "", hours, minutes ] = VALUE.exec(value ?? "") ?? [];
+    if (!date || !isDateValue(date)) return undefined;
+    const offset = hours ? `${hours}:${minutes}` : utc;
+    const timestamp = Date.parse(`${date}T${time}${seconds}${offset}`);
+    return Number.isNaN(timestamp) ? undefined : timestamp;
 }
 
 /** The value of `draft`, or `undefined` without a date. */
