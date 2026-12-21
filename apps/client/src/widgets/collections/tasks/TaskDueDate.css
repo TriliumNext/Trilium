@@ -13,7 +13,18 @@
         opacity: 0.6;
     }
 
-    .task-due-date-badge .tn-icon {
-        margin-inline-end: 4px;
+    .ext-badge.task-due-date-badge {
+        border-radius: var(--badge-radius, 12px);
+        background-color: transparent;
+        color: var(--color);
+
+        &:hover,
+        .task-due-date:has([aria-expanded="true"]) & {
+            background-color: color-mix(in srgb, var(--color) 15%, transparent);
+        }
+
+        .tn-icon {
+            margin-inline-end: 4px;
+        }
     }
 }

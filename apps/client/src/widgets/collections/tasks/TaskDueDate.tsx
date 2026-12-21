@@ -169,7 +169,6 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
         <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
             <BadgeWithDropdown
                 panel
-                outline
                 className="task-due-date-badge"
                 icon="bx bx-calendar"
                 text={value.date ? formatDueDate(value.date, value.time, now.format("YYYY-MM-DD")) : rawDate}
