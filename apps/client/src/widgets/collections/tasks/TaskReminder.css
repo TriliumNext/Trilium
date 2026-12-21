@@ -22,5 +22,11 @@
         .tn-icon {
             margin-inline-end: 4px;
         }
+
+        /* Outweighs the note color of `.use-note-color` rows in ListOrGridView.css. */
+        span.tn-icon,
+        span.tn-icon + span.text {
+            color: inherit;
+        }
     }
 }
