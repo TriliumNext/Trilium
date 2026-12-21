@@ -33,6 +33,7 @@ interface Entry {
     title: string;
     shortcut?: string;
     icon?: string;
+    iconClass?: string;
     hint?: string;
     startsGroup?: boolean;
     unavailable?: string;
@@ -141,6 +142,24 @@ describe("FormDropdownList", () => {
         expect(items.map((item) => item.classList.contains("disabled"))).toEqual([ false, true ]);
         act(() => items[1].click());
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("gives the icon of each item, and the button's, the class that the item names", () => {
+        renderOpened(
+            <FormDropdownList
+                values={[ { ...ENTRIES[0], iconClass: "tinted" }, ENTRIES[1] ]}
+                keyProperty="value"
+                titleProperty="title"
+                iconProperty="icon"
+                iconClassNameProperty="iconClass"
+                currentValue="text"
+                onChange={() => {}}
+            />);
+
+        expect(container.querySelector("button .bx-text")?.classList.contains("tinted")).toBe(true);
+        const items = [ ...document.querySelectorAll(".dropdown-item") ];
+        expect(items[0].querySelector(".bx-text")?.classList.contains("tinted")).toBe(true);
+        expect(items[1].querySelector(".bx-hash")?.classList.contains("tinted")).toBe(false);
     });
 
     /** The menu only renders its items once Bootstrap reports it open, which nothing does here. */

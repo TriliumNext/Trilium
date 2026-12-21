@@ -1,0 +1,26 @@
+.tn-icon.task-priority-icon.use-note-color {
+    color: var(--custom-color, inherit);
+}
+
+.tasks-view .task-priority-icon {
+    flex-shrink: 0;
+}
+
+.bx.task-priority-bar::before {
+    content: "";
+    display: block;
+    width: 1em;
+    height: 1em;
+    background: linear-gradient(currentColor, currentColor) center / 0.6em 0.22em no-repeat;
+}
+
+.tn-icon.task-priority-icon:not(.task-priority-none)::before {
+    display: inline-block;
+    scale: 0.75;
+}
+
+.tn-icon.task-priority-none,
+.dropdown-item .tn-icon.task-priority-none {
+    --menu-item-icon-color: var(--muted-text-color);
+    color: var(--muted-text-color);
+}

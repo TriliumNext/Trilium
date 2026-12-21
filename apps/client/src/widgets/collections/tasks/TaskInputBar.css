@@ -1,0 +1,57 @@
+/* The card recipe and the send button follow `.llm-chat-input-form` in ChatInputBar.css. */
+.task-input-bar {
+    display: flex;
+    align-items: center;
+    gap: 0.375rem;
+    margin: 0 var(--content-margin-inline) 0.75em;
+    padding: 0.375rem 0.375rem 0.375rem 0.5rem;
+    border: 1px solid var(--card-border-color, var(--main-border-color));
+    border-radius: 10px;
+    background: var(--card-background-color, var(--accented-background-color));
+    box-shadow: var(--card-box-shadow, none);
+    outline: 2px solid transparent;
+    transition: outline-color 100ms linear;
+
+    &:has(.task-input:focus) {
+        outline-color: var(--input-focus-outline-color, var(--muted-text-color));
+    }
+
+    .task-input,
+    .task-input:hover,
+    .task-input:focus {
+        flex: 1;
+        min-width: 0;
+        border: none;
+        outline: none;
+        box-shadow: none;
+        background: transparent;
+        color: inherit;
+    }
+
+    .task-input-submit.icon-action {
+        --icon-button-size: 32px;
+        --icon-button-icon-ratio: 0.65;
+        --icon-button-color: var(--main-background-color);
+        --icon-button-hover-color: var(--main-background-color);
+        --icon-button-hover-background: var(--main-text-color);
+
+        flex-shrink: 0;
+        border-radius: 50%;
+        background: var(--main-text-color);
+
+        &:hover:not(.disabled) {
+            opacity: 0.85;
+        }
+
+        &.disabled {
+            --icon-button-color: var(--muted-text-color);
+
+            background: var(--accented-background-color);
+            opacity: 1;
+
+            &::before {
+                opacity: 1;
+            }
+        }
+    }
+}

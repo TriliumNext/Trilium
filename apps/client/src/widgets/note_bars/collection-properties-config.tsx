@@ -188,6 +188,36 @@ export const bookPropertiesConfig: Record<ViewTypeOptions, BookConfig> = {
     },
     dashboard: {
         properties: []
+    },
+    tasks: {
+        properties: [
+            {
+                label: t("book_properties_config.tasks-group-by"),
+                type: "combobox",
+                icon: "bx bx-category",
+                bindToLabel: "tasks:groupBy",
+                options: [
+                    // The default removes the label, as for the order below.
+                    { value: null, label: t("tasks_view.due-date") },
+                    { value: "priority", label: t("tasks_view.priority") },
+                    { value: "none", label: t("book_properties_config.tasks-group-none") }
+                ]
+            },
+            {
+                label: t("book_properties_config.tasks-sort-by"),
+                type: "combobox",
+                icon: "bx bx-sort-alt-2",
+                bindToLabel: "tasks:sortBy",
+                options: [
+                    // The default removes the label, so that a list keeps no setting it did not change.
+                    { value: null, label: t("tasks_view.due-date") },
+                    { value: "priority", label: t("tasks_view.priority") },
+                    { value: "title", label: t("sorting.title") },
+                    { value: "dateCreated", label: t("sorting.creation-date") },
+                    { value: "manual", label: t("book_properties_config.tasks-sort-manual") }
+                ]
+            }
+        ]
     }
 };
 

@@ -1,0 +1,379 @@
+import "./TaskDueDate.css";
+
+import type { TaskStateDef } from "@triliumnext/commons";
+import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
+import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
+import { clsx } from "clsx";
+import type { RefObject } from "preact";
+import { useRef, useState } from "preact/hooks";
+
+import type { CommandNames } from "../../../components/app_context";
+import FNote from "../../../entities/fnote";
+import type { MenuItem } from "../../../menus/context_menu";
+import attributes from "../../../services/attributes";
+import { t } from "../../../services/i18n";
+import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
+import { joinDateValue, splitDateValue } from "../../../utils/date_text";
+import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
+import { Badge, BadgeWithDropdown } from "../../react/Badge";
+import DateInput from "../../react/DateInput";
+import DatePicker from "../../react/DatePicker";
+import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
+import { useMediaQuery } from "../../react/hooks/dom";
+import { useNoteLabel } from "../../react/hooks/note";
+import { EventRow } from "../calendar/EventField";
+import { clearTaskLabel } from "./TaskState";
+
+/** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
+export interface DueDate {
+    date?: string;
+    time?: string;
+}
+
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+const TIME_PATTERN = /^\d{2}:\d{2}$/;
+const COMPLETED_DATE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
+
+/** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
+const PICKER_SUBMENU = "tn-picker-submenu";
+
+/**
+ * The due date of `task` as a chip that opens a date picker, or nothing while it has none. `now`,
+ * `YYYY-MM-DDTHH:mm`, decides whether the task is overdue. A completed task with a
+ * `#taskCompletedDate` shows when it was completed instead, on a chip that opens nothing.
+ */
+export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
+    task: FNote;
+    isDone: boolean;
+    isReadOnly: boolean;
+    now: string;
+}) {
+    const [ dueDate ] = useNoteLabel(task, "dueDate");
+    const [ dueTime ] = useNoteLabel(task, "dueTime");
+    const [ completedDate ] = useNoteLabel(task, "taskCompletedDate");
+    const completed = isDone ? readCompletedDate(completedDate) : undefined;
+
+    if (completed && completedDate) {
+        return (
+            <span className="task-due-date task-completed-date done">
+                <Badge
+                    className="task-due-date-badge"
+                    icon="bx bx-check"
+                    text={formatDueDate(completed.date, completed.time, now.slice(0, 10))}
+                    tooltip={getCompletedTooltip(completedDate, dueDate, dueTime)}
+                />
+            </span>
+        );
+    }
+
+    if (!dueDate) return null;
+
+    return (
+        <DueDateChip
+            value={readDueDate(dueDate, dueTime)}
+            rawDate={dueDate}
+            isDone={isDone}
+            disabled={isReadOnly}
+            now={now}
+            onPick={(value) => setTaskDueDate(task, value)}
+        />
+    );
+}
+
+/**
+ * The due date of a task that is yet to be created: a calendar button while there is none, and
+ * the chip of a task row once one is picked.
+ */
+export function DueDateButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onChange);
+
+    if (value.date) {
+        return <DueDateChip value={value} rawDate={value.date} isDone={false} onPick={onChange} />;
+    }
+
+    return (
+        <DropdownPanel
+            className="task-due-date-button"
+            buttonClassName="bx bx-calendar"
+            buttonProps={{ "aria-label": t("tasks_view.set-due-date") }}
+            iconAction
+            hideToggleArrow
+            title={t("tasks_view.set-due-date")}
+            autoClose="outside"
+            dropdownRef={dropdownRef}
+            onHidden={onHidden}
+        >
+            <DueDatePicker
+                value={value}
+                draftRef={draftRef}
+                onPick={onChange}
+                onClose={() => dropdownRef.current?.hide()}
+            />
+        </DropdownPanel>
+    );
+}
+
+/**
+ * The due date of `task` as a field with an optional time, for the task pane. Emptying the field
+ * removes the due date.
+ */
+export function TaskDueDateField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
+    const [ dueDate ] = useNoteLabel(task, "dueDate");
+    const [ dueTime ] = useNoteLabel(task, "dueTime");
+    const { date, time } = readDueDate(dueDate, dueTime);
+
+    return (
+        <EventRow icon="bx-calendar" title={t("tasks_view.due-date")} className="task-due-date-row">
+            <DateInput
+                value={joinDateValue({ date, time }) ?? ""}
+                hasTime
+                isTimeRequired={false}
+                disabled={isReadOnly}
+                onChange={(value) => void setTaskDueDate(task, splitDateValue(value))}
+                inputProps={{ "aria-label": t("tasks_view.due-date") }}
+            />
+        </EventRow>
+    );
+}
+
+/**
+ * The field of the details pane that edits when `task` was completed, shown only while its state is
+ * one of the completed `states`. Emptying it removes `#taskCompletedDate` and keeps the state.
+ */
+export function TaskCompletedDateField({ task, states, isReadOnly }: {
+    task: FNote;
+    states: TaskStateDef[];
+    isReadOnly: boolean;
+}) {
+    const [ taskState ] = useNoteLabel(task, "taskState");
+    const [ completedDate ] = useNoteLabel(task, "taskCompletedDate");
+    const completed = readCompletedDate(completedDate);
+
+    if (!isCompletedTaskState(states, taskState)) return null;
+
+    return (
+        <EventRow icon="bx-calendar-check" title={t("tasks_view.completed-date")} className="task-completed-date-row">
+            <DateInput
+                value={(completed && joinDateValue(completed)) ?? ""}
+                hasTime
+                disabled={isReadOnly}
+                onChange={(value) => void (value
+                    ? attributes.setLabel(task.noteId, "taskCompletedDate", value)
+                    : clearTaskLabel(task, "taskCompletedDate"))}
+                inputProps={{ "aria-label": t("tasks_view.completed-date") }}
+            />
+        </EventRow>
+    );
+}
+
+/**
+ * The day and time of a `#taskCompletedDate`, `YYYY-MM-DDTHH:mm` (a space or seconds also read), or
+ * `undefined` when `value` does not start with a date.
+ */
+export function readCompletedDate(value: string | null | undefined): { date: string; time: string | undefined } | undefined {
+    const match = value?.match(COMPLETED_DATE_PATTERN);
+    return match ? { date: match[1], time: match[2] } : undefined;
+}
+
+/**
+ * The tooltip of a completed task's chip: when it was completed, `completedDate`, and on a second line
+ * when it was due, if it had a due date.
+ */
+export function getCompletedTooltip(completedDate: string, dueDate?: string | null, dueTime?: string | null) {
+    const completed = readCompletedDate(completedDate);
+    if (!completed) return undefined;
+    const lines = [ t("tasks_view.completed-tooltip", { date: formatDayTime(completed.date, completed.time) }) ];
+    const due = readDueDate(dueDate, dueTime);
+    if (due.date) lines.push(t("tasks_view.due-tooltip", { date: formatDayTime(due.date, due.time) }));
+    return lines.join("\n");
+}
+
+function formatDayTime(date: string, time: string | undefined) {
+    const day = formatDayName(date);
+    return time ? t("tasks_view.due-with-time", { date: day, time: formatTimeText(time) }) : day;
+}
+
+/** The menu item of a task that sets its due date in a submenu holding the date picker. */
+export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
+    return {
+        title: t("tasks_view.due-date"),
+        uiIcon: "bx bx-calendar",
+        submenuClassName: PICKER_SUBMENU,
+        items: [ {
+            kind: "custom",
+            // A click on the picker's buttons closes the menu by itself.
+            componentFn: () => (
+                <DueDatePicker
+                    value={readDueDate(task.getLabelValue("dueDate"), task.getLabelValue("dueTime"))}
+                    onPick={(value) => setTaskDueDate(task, value)}
+                    onClose={() => {}}
+                />
+            )
+        } ]
+    };
+}
+
+/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`clearTaskLabel()`). */
+export async function setTaskDueDate(task: FNote, { date, time }: DueDate) {
+    if (date) {
+        await attributes.setLabel(task.noteId, "dueDate", date);
+    } else {
+        await clearTaskLabel(task, "dueDate");
+    }
+
+    if (date && time) {
+        await attributes.setLabel(task.noteId, "dueTime", time);
+    } else {
+        await clearTaskLabel(task, "dueTime");
+    }
+}
+
+/**
+ * The due date as a task row shows it: Today, Tomorrow or Yesterday, the weekday for the rest of
+ * the coming week, and otherwise the month and day, with the year outside the current one. A time
+ * follows the day.
+ *
+ * @param dueDate the due date, `YYYY-MM-DD`.
+ * @param dueTime the due time, `HH:mm`.
+ * @param today the current day on the user's clock, `YYYY-MM-DD`.
+ */
+export function formatDueDate(dueDate: string, dueTime: string | undefined, today: string) {
+    const days = dayjs(dueDate).diff(dayjs(today), "day");
+    let day: string;
+    if (days === 0) {
+        day = t("tasks_view.due-today");
+    } else if (days === 1) {
+        day = t("tasks_view.due-tomorrow");
+    } else if (days === -1) {
+        day = t("tasks_view.due-yesterday");
+    } else if (days > 1 && days < 7) {
+        day = formatWeekdayName(dueDate);
+    } else {
+        day = formatShortDate(dueDate, dueDate.slice(0, 4) !== today.slice(0, 4));
+    }
+
+    return dueTime ? t("tasks_view.due-with-time", { date: day, time: formatTimeText(dueTime) }) : day;
+}
+
+/**
+ * Whether a task due at `dueDate` (and `dueTime`) is past due at `now`. A task without a time is
+ * due until the end of its day.
+ *
+ * @param now the current time on the user's clock, `YYYY-MM-DDTHH:mm`.
+ */
+export function isOverdue(dueDate: string, dueTime: string | undefined, now: string) {
+    return dueTime ? `${dueDate}T${dueTime}` < now : dueDate < now.slice(0, 10);
+}
+
+/** The current time on the user's clock, `YYYY-MM-DDTHH:mm`, as `isOverdue()` takes it. */
+export function readNow() {
+    return dayjs().format("YYYY-MM-DDTHH:mm");
+}
+
+/**
+ * A due date as a chip that opens a date picker. `rawDate` is shown as it is when `value` holds no
+ * valid date. `now`, `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
+ */
+function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick }: {
+    value: DueDate;
+    rawDate: string;
+    isDone: boolean;
+    disabled?: boolean;
+    now?: string;
+    onPick(value: DueDate): void;
+}) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onPick);
+    const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now);
+
+    return (
+        <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
+            <BadgeWithDropdown
+                panel
+                className="task-due-date-badge"
+                icon="bx bx-calendar"
+                text={value.date ? formatDueDate(value.date, value.time, now.slice(0, 10)) : rawDate}
+                tooltip={value.date ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) }) : undefined}
+                dropdownProps={{ dropdownRef, disabled, onHidden }}
+            >
+                <DueDatePicker
+                    value={value}
+                    draftRef={draftRef}
+                    onPick={onPick}
+                    onClose={() => dropdownRef.current?.hide()}
+                />
+            </BadgeWithDropdown>
+        </span>
+    );
+}
+
+/**
+ * A {@link DatePicker} with an optional time, or a required one with `isTimeRequired`. _Done_ passes
+ * the picked date to `onPick`, and _Clear_ passes none. `draftRef` receives the date picked so far.
+ */
+export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick, onClose }: {
+    value: DueDate;
+    draftRef?: RefObject<DueDate | undefined>;
+    isTimeRequired?: boolean;
+    onPick(value: DueDate): void;
+    onClose(): void;
+}) {
+    const [ draft, setDraft ] = useState(value);
+    const isNarrow = useMediaQuery(NARROW_LAYOUT);
+    if (draftRef) draftRef.current = draft;
+
+    return (
+        <DatePicker
+            value={draft.date}
+            onChange={(date) => setDraft((current) => ({ ...current, date }))}
+            hasTime
+            isTimeRequired={isTimeRequired}
+            time={draft.time}
+            onTimeChange={(time) => setDraft((current) => ({ ...current, time }))}
+            isTimeSeparate={isMobile() && isNarrow}
+            onDone={() => {
+                if (isComplete(draft, isTimeRequired)) onPick(draft);
+                onClose();
+            }}
+            onClear={() => {
+                onPick({});
+                onClose();
+            }}
+            onCancel={onClose}
+            enableScrollWheel
+        />
+    );
+}
+
+/**
+ * Keeps the date picked in a dropdown's {@link DueDatePicker} when a click outside or on the toggle
+ * closes it, as _Done_ would. Escape still drops it.
+ */
+export function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => void, isTimeRequired = false) {
+    const draftRef = useRef<DueDate | undefined>(undefined);
+
+    function onHidden(reason: DropdownCloseReason) {
+        const draft = draftRef.current;
+        draftRef.current = undefined;
+        if (reason !== "outside" && reason !== "toggle") return;
+        if (draft && isComplete(draft, isTimeRequired)
+            && (draft.date !== value.date || draft.time !== value.time)) onPick(draft);
+    }
+
+    return { draftRef, onHidden };
+}
+
+/** Whether `value` has a date, and a time where `isTimeRequired`. */
+function isComplete(value: DueDate, isTimeRequired: boolean) {
+    return !!value.date && (!isTimeRequired || !!value.time);
+}
+
+/** The due date that the labels hold, leaving out a value that is not a date or a time. */
+function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
+    const date = dueDate && DATE_PATTERN.test(dueDate) ? dueDate : undefined;
+    return {
+        date,
+        time: date && dueTime && TIME_PATTERN.test(dueTime) ? dueTime : undefined
+    };
+}

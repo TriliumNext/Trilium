@@ -381,6 +381,44 @@ export default function buildHiddenSubtreeTemplates() {
                         type: "label"
                     }
                 ]
+            },
+            {
+                id: "_template_tasks",
+                type: "book",
+                title: t("hidden_subtree_templates.tasks"),
+                icon: "bx bx-task",
+                attributes: [
+                    {
+                        name: "template",
+                        type: "label"
+                    },
+                    {
+                        name: "collection",
+                        type: "label"
+                    },
+                    {
+                        name: "viewType",
+                        type: "label",
+                        value: "tasks"
+                    },
+                    {
+                        name: "beta",
+                        type: "label"
+                    },
+                    {
+                        // The calendar view and reminders take a task's start from its due date.
+                        name: "calendar:startDate",
+                        type: "label",
+                        value: "dueDate",
+                        isInheritable: true
+                    },
+                    {
+                        name: "calendar:startTime",
+                        type: "label",
+                        value: "dueTime",
+                        isInheritable: true
+                    }
+                ]
             }
         ]
     };

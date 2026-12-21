@@ -359,6 +359,7 @@ export function NoteColorAction({ note, title }: { note: FNote; title: string })
         <DropdownPanel
             className="tn-embedded-note-color"
             buttonClassName="bx bx-palette"
+            buttonProps={{ "aria-label": title }}
             title={title}
             iconAction
             hideToggleArrow
@@ -372,6 +373,11 @@ interface EmbeddedNoteSurfaceProps {
     note: FNote;
     /** Class of the desktop panel, which the host's CSS positions. */
     panelClassName: string;
+    /**
+     * Draws the desktop panel as a sidebar at the end of the host's flex row, the height of the row
+     * and parted from the view by a line, instead of as a card floating over it.
+     */
+    docked?: boolean;
     /** Class of the mobile dialog. */
     sheetClassName: string;
     /** Class of the element that holds the note, added next to `tn-embedded-note-pane`. */
@@ -402,7 +408,7 @@ export function EmbeddedNoteSurface(props: EmbeddedNoteSurfaceProps) {
     return isMobile() ? <EmbeddedNoteSheet {...props} /> : <EmbeddedNotePanel {...props} />;
 }
 
-function EmbeddedNotePanel({ note, panelClassName, bodyClassName, closeText, maximize, onClose, onFollowLink, children }: EmbeddedNoteSurfaceProps) {
+function EmbeddedNotePanel({ note, panelClassName, docked, bodyClassName, closeText, maximize, onClose, onFollowLink, children }: EmbeddedNoteSurfaceProps) {
     const paneRef = useRef<HTMLDivElement>(null);
     // Applies the note's color class, so the panel does not inherit the color of the host's split.
     const colorClass = useNoteColorClass(note);
@@ -414,7 +420,7 @@ function EmbeddedNotePanel({ note, panelClassName, bodyClassName, closeText, max
     return (
         <OverlayPanel
             containerRef={paneRef}
-            className={clsx("tn-embedded-note-panel", panelClassName, colorClass)}
+            className={clsx("tn-embedded-note-panel", docked && "tn-embedded-note-panel-docked", panelClassName, colorClass)}
             header={<TitleRow compact />}
             maximized={maximized}
             headerActions={maximize && (

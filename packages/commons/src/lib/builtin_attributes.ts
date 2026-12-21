@@ -148,7 +148,8 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "yearNote", valueType: "text", hasUserValue: true },
     { type: "label", name: "pageSize", valueType: "number" },
     { type: "label", name: "viewType", valueType: "select", selectOptions: [
-        "list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard"
+        "list", "searchPreview", "grid", "calendar", "table", "geoMap", "board", "presentation", "dashboard",
+        "tasks"
     ] },
     { type: "label", name: "mapRootNoteId", valueType: "text" },
     { type: "label", name: "mapExcludeRelation", valueType: "text" },
@@ -297,11 +298,28 @@ const BUILTIN_ATTRIBUTES = [
     // Carried by the task-state definition notes under `_taskStates`, which back the board columns.
     { type: "label", name: "stateId", valueType: "text", hasUserValue: true },
     { type: "label", name: "markdownSymbol", valueType: "text" },
+    // The state of a task in a task list, named by a task state's `stateId`; absent while open.
+    { type: "label", name: "taskState", valueType: "text" },
+    // When a task in a task list was completed, on the user's clock; absent while open.
+    { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
+    // When a task in a task list is due; the Task List template points `#calendar:startDate` and
+    // `#calendar:startTime` at them, so the calendar and reminders read them as the start.
+    { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
+    { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
+    // The priority of a task in a task list; absent for none.
+    { type: "label", name: "taskPriority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "isCompleted", valueType: "boolean" },
     { type: "label", name: "isHidden", valueType: "boolean" },
     { type: "label", name: "maxNestingDepth", valueType: "number", hasUserValue: true },
     { type: "label", name: "includeArchived", valueType: "boolean", hasUserValue: true },
     { type: "label", name: "board:showInbox", valueType: "boolean", hasUserValue: true },
+    // How the open tasks of a Task List are grouped and ordered; without them, by due date.
+    { type: "label", name: "tasks:groupBy", valueType: "select", hasUserValue: true, selectOptions: [
+        "dueDate", "priority", "none"
+    ] },
+    { type: "label", name: "tasks:sortBy", valueType: "select", hasUserValue: true, selectOptions: [
+        "dueDate", "priority", "title", "dateCreated", "manual"
+    ] },
     { type: "label", name: "board:hideAddColumn", valueType: "boolean", hasUserValue: true },
     // Carried by a card that stands in for another note: opening it navigates there instead.
     { type: "relation", name: "board:cardRedirectTo" },
