@@ -6,7 +6,7 @@ import { useRef, useState } from "preact/hooks";
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import note_create from "../../../services/note_create";
-import ActionButton from "../../react/ActionButton";
+import { ComposerSubmitButton } from "../../react/Composer";
 import FormTextBox from "../../react/FormTextBox";
 import { type DueDate, DueDateButton } from "./TaskDueDate";
 import { PriorityButton, priorityAttributes, type TaskPriority } from "./TaskPriority";
@@ -69,7 +69,7 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
     }
 
     return (
-        <form className="task-input-bar" onSubmit={addTask}>
+        <form className="task-input-bar composer-card" onSubmit={addTask}>
             <FormTextBox
                 className="task-input"
                 inputRef={inputRef}
@@ -81,9 +81,7 @@ export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
             <DueDateButton value={dueDate} onChange={setDueDate} />
             <PriorityButton value={priority} onChange={setPriority} />
             <ReminderButton value={reminder} onChange={setReminder} />
-            <ActionButton
-                className="task-input-submit"
-                icon="bx bx-up-arrow-alt"
+            <ComposerSubmitButton
                 text={t("tasks_view.add-task")}
                 onClick={() => addTask()}
                 disabled={!trimmedTitle || isSaving}

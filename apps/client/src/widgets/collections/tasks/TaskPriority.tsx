@@ -8,12 +8,12 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import cssClassManager from "../../../services/css_class_manager";
 import { t } from "../../../services/i18n";
+import { getComposerToggleProps } from "../../react/Composer";
 import type { DropdownProps } from "../../react/Dropdown";
 import FormDropdownList from "../../react/FormDropdownList";
 import { useNoteLabel } from "../../react/hooks/note";
 import Icon from "../../react/Icon";
 import { EventRow } from "../calendar/EventField";
-import { getComposerToggleProps } from "./composer_toggle";
 import { clearTaskLabel } from "./task_labels";
 
 /** The priorities a task can take in `#taskPriority`, lowest first. A task without one has none. */

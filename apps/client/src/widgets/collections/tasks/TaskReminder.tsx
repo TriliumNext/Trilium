@@ -14,11 +14,11 @@ import server from "../../../services/server";
 import { joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName } from "../../../utils/formatters";
 import { BadgeWithDropdown } from "../../react/Badge";
+import { getComposerToggleProps } from "../../react/Composer";
 import DateInput from "../../react/DateInput";
 import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { getComposerToggleProps } from "./composer_toggle";
 import { type DueDate, DueDatePicker, formatDueDate, readNow, useDraftOnDismiss } from "./TaskDueDate";
 
 /**

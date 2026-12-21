@@ -45,7 +45,7 @@ describe("TaskInputBar", () => {
         const parent = buildNote({ id: "taskParent", title: "Tasks", type: "book" });
         const container = renderInto(<TaskInputBar parentNote={parent} />);
         const input = container.querySelector<HTMLInputElement>("input.task-input");
-        const submit = container.querySelector<HTMLButtonElement>(".task-input-submit");
+        const submit = container.querySelector<HTMLButtonElement>(".composer-submit");
         expect(input).not.toBeNull();
         expect(submit?.disabled).toBe(true);
 

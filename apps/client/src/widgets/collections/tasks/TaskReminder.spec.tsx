@@ -99,10 +99,10 @@ describe("TaskReminder", () => {
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         const chip = (value: { date?: string; time?: string }) => {
             const button = renderInto(<ReminderButton value={value} onChange={() => {}} />)
-                .querySelector(".task-reminder-button button.task-composer-toggle.dropdown-toggle");
+                .querySelector(".task-reminder-button button.composer-toggle.dropdown-toggle");
             expect(button?.querySelector(".tn-icon.bx-bell")).not.toBeNull();
             return {
-                hasLabel: !!button?.querySelector(".task-composer-toggle-label")?.textContent,
+                hasLabel: !!button?.querySelector(".composer-toggle-label")?.textContent,
                 name: button?.getAttribute("aria-label"),
                 isPast: button?.classList.contains("past")
             };

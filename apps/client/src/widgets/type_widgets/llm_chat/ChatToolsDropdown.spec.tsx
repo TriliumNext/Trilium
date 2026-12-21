@@ -149,7 +149,7 @@ describe("ChatToolsDropdown", () => {
         const off = renderMenu();
         expect(off.toggle?.title).toBe("llm_chat.tools");
         // The compact combo box of the model picker, which draws the dropdown caret.
-        expect(off.toggle?.classList.contains("llm-chat-model-select")).toBe(true);
+        expect(off.toggle?.classList.contains("composer-toggle")).toBe(true);
         expect(off.isToggleOn()).toBe(false);
         expect(isOn(off.row("llm_chat.note_tools"))).toBe(false);
 

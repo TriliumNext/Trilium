@@ -168,10 +168,10 @@ describe("TaskDueDate", () => {
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         const chip = (date?: string) => {
             const button = renderInto(<DueDateButton value={{ date }} onChange={() => {}} />)
-                .querySelector(".task-due-date-button button.task-composer-toggle.dropdown-toggle");
+                .querySelector(".task-due-date-button button.composer-toggle.dropdown-toggle");
             expect(button?.querySelector(".tn-icon.bx-calendar")).not.toBeNull();
             return {
-                label: button?.querySelector(".task-composer-toggle-label")?.textContent,
+                label: button?.querySelector(".composer-toggle-label")?.textContent,
                 name: button?.getAttribute("aria-label"),
                 isOverdue: button?.classList.contains("overdue"),
                 isTinted: button?.classList.contains("use-note-color")

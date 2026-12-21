@@ -16,13 +16,13 @@ import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
 import { getDateValueTimestamp, joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { Badge, BadgeWithDropdown } from "../../react/Badge";
+import { getComposerToggleProps } from "../../react/Composer";
 import DateInput from "../../react/DateInput";
 import DatePicker from "../../react/DatePicker";
 import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { getComposerToggleProps } from "./composer_toggle";
 import { getOverdueColorClass } from "./TaskPriority";
 import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./task_labels";
 
