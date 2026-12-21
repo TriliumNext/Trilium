@@ -34,7 +34,7 @@ import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
-import { groupTasksByDueDate, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
+import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskGrouping, type TaskSortOrder } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
@@ -57,7 +57,8 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     const taskStates = useTaskStates();
     const now = useNow();
     const [ sortBy ] = useNoteLabel(note, "tasks:sortBy");
-    const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskSortOrder(sortBy));
+    const [ groupBy ] = useNoteLabel(note, "tasks:groupBy");
+    const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskGrouping(groupBy), parseTaskSortOrder(sortBy));
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
@@ -298,10 +299,13 @@ async function duplicateTask(task: FNote, branch: FBranch) {
 const GROUPING_LABELS = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "priority" ];
 
 /**
- * `tasks` grouped by due date relative to `today` (`YYYY-MM-DD`), or `undefined` while they load.
- * Regrouped when `today` changes or when the state, the due date or the priority of a task changes.
+ * `tasks` grouped by `groupBy` and sorted by `sortBy`, with due dates read relative to `today`
+ * (`YYYY-MM-DD`), or `undefined` while they load. Regrouped when one of these changes or when the
+ * state, the due date or the priority of a task changes.
  */
-function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[], today: string, sortBy: TaskSortOrder) {
+function useTaskGroups(
+    tasks: FNote[] | undefined, taskStates: TaskStateDef[], today: string, groupBy: TaskGrouping, sortBy: TaskSortOrder
+) {
     const [ version, setVersion ] = useState(0);
     const [ datesLoadedFor, setDatesLoadedFor ] = useState<FNote[]>();
 
@@ -336,8 +340,8 @@ function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[], t
     return useMemo(() => {
         if (!tasks || isWaitingForDates) return undefined;
         const tomorrow = dayjs(today).add(1, "day").format("YYYY-MM-DD");
-        return groupTasksByDueDate(tasks, today, tomorrow, taskStates, sortBy, getCreationDate);
-    }, [ tasks, taskStates, today, sortBy, isWaitingForDates, datesLoadedFor, version ]);
+        return groupTasks(tasks, today, tomorrow, taskStates, { groupBy, sortBy, creationDate: getCreationDate });
+    }, [ tasks, taskStates, today, groupBy, sortBy, isWaitingForDates, datesLoadedFor, version ]);
 }
 
 /**

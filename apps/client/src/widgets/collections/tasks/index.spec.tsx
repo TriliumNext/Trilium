@@ -134,6 +134,43 @@ describe("TasksView", () => {
         expect(taskOrder(container, "undated")).toEqual([ "titleBravo", "titleAlpha" ]);
     });
 
+    it("groups the open tasks by the collection's #tasks:groupBy, with no heading over an ungrouped list", async () => {
+        const byPriority = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#tasks:groupBy": "priority",
+            children: [
+                { id: "groupedNone", title: "Plain" },
+                { id: "groupedHigh", title: "Urgent", "#priority": "high" }
+            ]
+        });
+        const headings = (container: HTMLElement) => [ ...container.querySelectorAll(".task-group") ]
+            .map((group) => [ group.className.replace(/.* task-group-/, ""), group.querySelector(".tn-card-heading")?.textContent ]);
+
+        const prioritized = renderView(byPriority);
+        await vi.waitFor(() => expect(headings(prioritized)).toEqual([
+            [ "high", "tasks_view.group-high" ],
+            [ "no-priority", "tasks_view.group-no-priority" ]
+        ]));
+
+        const ungrouped = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#tasks:groupBy": "none",
+            children: [
+                { id: "flatOpen", title: "Open", "#dueDate": "2026-12-01" },
+                { id: "flatDone", title: "Done", "#taskState": "done" }
+            ]
+        });
+        const flat = renderView(ungrouped);
+        await vi.waitFor(() => expect(headings(flat)).toEqual([
+            [ "open", undefined ],
+            [ "completed", "tasks_view.group-completed1" ]
+        ]));
+    });
+
     it("waits for the creation dates before sorting by them, newest first", async () => {
         noteDates.creationDates = new Map([ [ "createdOld", 1000 ], [ "createdNew", 2000 ] ]);
         const collection = buildNote({

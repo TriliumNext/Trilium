@@ -5,7 +5,7 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import { buildNote } from "../../../test/easy-froca";
-import { groupTasksByDueDate, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
+import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
 
 /** The default states, with one more that counts as completed. */
 const STATES = [
@@ -13,7 +13,7 @@ const STATES = [
     { name: "shipped", title: "Shipped", markdownSymbol: "!", isCompleted: true, icon: "bx bx-rocket" }
 ];
 
-describe("groupTasksByDueDate", () => {
+describe("groupTasks", () => {
     it("groups open tasks by due day and the completed ones apart, in a fixed order without empty groups", () => {
         const tasks = [
             buildNote({ id: "gUndated", title: "Undated" }),
@@ -27,7 +27,7 @@ describe("groupTasksByDueDate", () => {
             buildNote({ id: "gInvalid", title: "Invalid", "#dueDate": "soon" })
         ];
 
-        const groups = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+        const groups = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
 
         expect(groups.map((group) => [ group.id, group.title, group.tasks.map((task) => task.noteId) ])).toEqual([
             [ "overdue", "tasks_view.group-overdue", [ "gOverdue" ] ],
@@ -37,7 +37,7 @@ describe("groupTasksByDueDate", () => {
             [ "undated", "tasks_view.group-undated", [ "gUndated", "gInvalid" ] ],
             [ "completed", "tasks_view.group-completed", [ "gDone", "gShipped" ] ]
         ]);
-        expect(groupTasksByDueDate([], "2026-12-21", "2026-12-22", STATES)).toEqual([]);
+        expect(groupTasks([], "2026-12-21", "2026-12-22", STATES)).toEqual([]);
     });
 
     it("sorts the completed tasks by when they were completed, the latest first, then those without a date", () => {
@@ -49,7 +49,7 @@ describe("groupTasksByDueDate", () => {
             buildNote({ id: "cMorning", title: "Morning", "#taskState": "done", "#taskCompletedDate": "2026-12-20T08:00" })
         ];
 
-        const [ completed ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+        const [ completed ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
 
         expect(completed.tasks.map((task) => task.noteId))
             .toEqual([ "cRecent", "cMorning", "cOld", "cUndated", "cInvalid" ]);
@@ -66,7 +66,7 @@ describe("groupTasksByDueDate", () => {
             buildNote({ id: "sEmptied", title: "Emptied time", "#dueDate": "2027-01-05", "#dueTime": "" })
         ];
 
-        const [ upcoming ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+        const [ upcoming ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
 
         expect(upcoming.tasks.map((task) => task.noteId))
             .toEqual([ "sMorning", "sAfternoon", "sUntimed", "sSameDayToo", "sEmptied", "sLate" ]);
@@ -85,7 +85,7 @@ describe("groupTasksByDueDate", () => {
             buildNote({ id: "pUndatedHigh", title: "Undated high", "#priority": "high" })
         ];
 
-        const [ upcoming, undated ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+        const [ upcoming, undated ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
 
         expect(upcoming.tasks.map((task) => task.noteId)).toEqual([
             "pEarlierDay", "pHighEarly", "pHighLate", "pMedium", "pLow", "pNone", "pUnknown"
@@ -104,8 +104,8 @@ describe("groupTasksByDueDate", () => {
         ];
         // oHighLate's creation date is not loaded yet.
         const created = new Map([ [ "oLowEarly", 3000 ], [ "oNoneLate", 1000 ], [ "oHighMorning", 2000 ], [ "oDoneA", 9000 ] ]);
-        const order = (sortBy: TaskSortOrder) => groupTasksByDueDate(
-            tasks, "2026-12-21", "2026-12-22", STATES, sortBy, (noteId) => created.get(noteId)
+        const order = (sortBy: TaskSortOrder) => groupTasks(
+            tasks, "2026-12-21", "2026-12-22", STATES, { sortBy, creationDate: (noteId) => created.get(noteId) }
         ).map((group) => [ group.id, group.tasks.map((task) => task.noteId) ]);
 
         expect(order("priority")).toEqual([
@@ -125,7 +125,7 @@ describe("groupTasksByDueDate", () => {
             [ "completed", [ "oDoneB", "oDoneA" ] ]
         ]);
         expect(order("dueDate")).toEqual(
-            groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES)
+            groupTasks(tasks, "2026-12-21", "2026-12-22", STATES)
                 .map((group) => [ group.id, group.tasks.map((task) => task.noteId) ]));
         expect(order("dueDate")[0]).toEqual([ "upcoming", [ "oLowEarly", "oHighMorning", "oHighLate", "oNoneLate" ] ]);
     });
@@ -134,5 +134,49 @@ describe("groupTasksByDueDate", () => {
         expect([ "priority", "title", "dateCreated", "manual", "dueDate", "dateModified", "", undefined, null ]
             .map(parseTaskSortOrder))
             .toEqual([ "priority", "title", "dateCreated", "manual", "dueDate", "dueDate", "dueDate", "dueDate", "dueDate" ]);
+    });
+
+    it("groups the open tasks by priority, sorted by due date within each with the undated ones last", () => {
+        const tasks = [
+            buildNote({ id: "rNoneUndated", title: "None undated" }),
+            buildNote({ id: "rLowLater", title: "Low later", "#priority": "low", "#dueDate": "2027-01-09" }),
+            buildNote({ id: "rHighUndated", title: "High undated", "#priority": "high" }),
+            buildNote({ id: "rUnknown", title: "Unknown", "#priority": "5", "#dueDate": "2026-12-20" }),
+            buildNote({ id: "rHighOverdue", title: "High overdue", "#priority": "high", "#dueDate": "2026-12-01" }),
+            buildNote({ id: "rLowSooner", title: "Low sooner", "#priority": "low", "#dueDate": "2027-01-02" }),
+            buildNote({ id: "rDoneHigh", title: "Done high", "#priority": "high", "#taskState": "done" })
+        ];
+        const groupsOf = (sortBy: TaskSortOrder) => groupTasks(
+            tasks, "2026-12-21", "2026-12-22", STATES, { groupBy: "priority", sortBy }
+        ).map((group) => [ group.id, group.title, group.tasks.map((task) => task.noteId) ]);
+
+        expect(groupsOf("dueDate")).toEqual([
+            [ "high", "tasks_view.group-high", [ "rHighOverdue", "rHighUndated" ] ],
+            [ "low", "tasks_view.group-low", [ "rLowSooner", "rLowLater" ] ],
+            [ "no-priority", "tasks_view.group-no-priority", [ "rUnknown", "rNoneUndated" ] ],
+            [ "completed", "tasks_view.group-completed", [ "rDoneHigh" ] ]
+        ]);
+        expect(groupsOf("priority")).toEqual(groupsOf("dueDate"));
+    });
+
+    it("puts the open tasks in one untitled group when not grouped, the completed ones still apart", () => {
+        const tasks = [
+            buildNote({ id: "nUndatedHigh", title: "Undated high", "#priority": "high" }),
+            buildNote({ id: "nLater", title: "Later", "#dueDate": "2027-01-09" }),
+            buildNote({ id: "nOverdue", title: "Overdue", "#dueDate": "2026-12-01" }),
+            buildNote({ id: "nDone", title: "Done", "#taskState": "done" })
+        ];
+
+        const groups = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES, { groupBy: "none" });
+
+        expect(groups.map((group) => [ group.id, group.title, group.tasks.map((task) => task.noteId) ])).toEqual([
+            [ "open", undefined, [ "nOverdue", "nLater", "nUndatedHigh" ] ],
+            [ "completed", "tasks_view.group-completed", [ "nDone" ] ]
+        ]);
+    });
+
+    it("reads the grouping from its label, falling back to the due date for a missing or unknown one", () => {
+        expect([ "priority", "none", "dueDate", "state", "", undefined, null ].map(parseTaskGrouping))
+            .toEqual([ "priority", "none", "dueDate", "dueDate", "dueDate", "dueDate", "dueDate" ]);
     });
 });

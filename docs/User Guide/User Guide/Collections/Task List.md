@@ -2,7 +2,7 @@
 > [!NOTE]
 > The Task List is currently considered beta. This means that it might face some changes in behavior until it is stabilized.
 
-The Task List is a collection that shows its child notes as a list of tasks, each with a checkbox, an optional due date, an optional priority and an optional reminder. The tasks are grouped by when they are due, and a pane beside the list shows the details of the selected task.
+The Task List is a collection that shows its child notes as a list of tasks, each with a checkbox, an optional due date, an optional priority and an optional reminder. The tasks are grouped by when they are due, or by priority, and a pane beside the list shows the details of the selected task.
 
 ## Creating a task list
 
@@ -24,16 +24,17 @@ The bar is not shown when the collection is a <a class="reference-link" href=".
 
 ## How the tasks are grouped
 
-The tasks are shown in the following groups, each under its own heading. A group without tasks is left out.
+The tasks are shown in groups, each under its own heading. A group without tasks is left out. How the open tasks are grouped is picked under <span class="tn-icon bx bx-cog"></span> _Collection options_ → _Group by_:
 
-| Group | Tasks |
+| Group by | Groups of the open tasks |
 | --- | --- |
-| _Overdue_ | Due before today. |
-| _Today_ | Due today. |
-| _Tomorrow_ | Due tomorrow. |
-| _Upcoming_ | Due after tomorrow. |
-| _No due date_ | Without a due date. |
-| _Completed_ | In a completed state, whatever their due date. |
+| _Due date_ (default) | _Overdue_ (due before today), _Today_, _Tomorrow_, _Upcoming_ (due after tomorrow) and _No due date_. |
+| _Priority_ | _High priority_, _Medium priority_, _Low priority_ and _No priority_. |
+| _None_ | A single list without a heading. Overdue tasks still show their due date in red. |
+
+Whatever the grouping, the tasks in a completed state are shown last, in the _Completed_ group.
+
+The grouping can also be set by the `#tasks:groupBy` label on the collection, with the value `priority` or `none`. Without the label, the tasks are grouped by due date.
 
 To hide the completed tasks, click the _Completed_ heading. The group folds under its heading, which still shows how many tasks are completed, and clicking the heading again shows the tasks. The collection remembers whether the group is folded, except in a read-only collection, where folding lasts only until the collection is opened again.
 
@@ -50,8 +51,8 @@ Within each group, the open tasks are sorted in the order picked under <span cla
 
 | Order | Tasks |
 | --- | --- |
-| _Due date_ (default) | By due date. On the same day, by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time before one without. In _No due date_, the tasks are therefore sorted by priority. |
-| _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. |
+| _Due date_ (default) | By due date, the tasks without one last. On the same day, by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time before one without. In _No due date_, the tasks are therefore sorted by priority. |
+| _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. When the tasks are grouped by priority, this is the same as _Due date_. |
 | _Title_ | Alphabetically, with numbers in their natural order, so that "Task 2" comes before "Task 10". |
 | _Creation date & time_ | The most recently created first. |
 | _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there. |
