@@ -7,6 +7,7 @@ import { clsx } from "clsx";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
+import NoteColorPicker from "../../../menus/custom-items/NoteColorPicker";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
@@ -114,6 +115,14 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
                 e.preventDefault();
                 onSelect();
             }}
+            onContextMenu={(e) => {
+                // Ctrl with a right-click opens the note in a popup, as on any link.
+                if (e.ctrlKey || e.metaKey) return;
+                e.preventDefault();
+                // The task's menu replaces the plain menu of the title link.
+                e.stopPropagation();
+                openTaskMenu(task, notePath, e, isReadOnly);
+            }}
         >
             <h5>
                 <FormCheckbox
@@ -141,7 +150,7 @@ function isHiddenTaskAttribute(name: string) {
 /** The controls of a task row, whose clicks act on their own instead of selecting the task. */
 const ROW_CONTROLS = "button, input, label, .dropdown";
 
-/** The note menu of a task, which adds setting its due date unless the collection is read-only. */
+/** The button that opens the menu of a task. */
 function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath: string; isReadOnly: boolean }) {
     return (
         <ActionButton
@@ -150,12 +159,23 @@ function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath:
             text=""
             onClick={(e) => {
                 e.stopPropagation();
-                void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly
-                    ? []
-                    : [ { kind: "separator" }, buildDueDateMenuItem(task) ]);
+                openTaskMenu(task, notePath, e, isReadOnly);
             }}
         />
     );
+}
+
+/**
+ * Opens the note menu of a task, which adds setting its due date and its color unless the
+ * collection is read-only.
+ */
+function openTaskMenu(task: FNote, notePath: string, e: MouseEvent, isReadOnly: boolean) {
+    void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly ? [] : [
+        { kind: "separator" },
+        buildDueDateMenuItem(task),
+        { kind: "separator" },
+        { kind: "custom", componentFn: () => NoteColorPicker({ note: task }) }
+    ]);
 }
 
 /** The labels whose change can move a task to another group. */

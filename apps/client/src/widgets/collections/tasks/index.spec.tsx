@@ -302,7 +302,7 @@ describe("TasksView", () => {
         expect(container.querySelector<HTMLInputElement>(".task-item input[type=checkbox]")?.disabled).toBe(true);
     });
 
-    it("adds the due date to a task's menu, except in a read-only collection", async () => {
+    it("adds the due date and the color to a task's menu, from ⋮ or a right-click, except when read-only", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
         const editable = renderView(buildNote({
             id: "menuTasks", title: "Tasks", type: "book", "#viewType": "tasks", children: [ { id: "menuTask", title: "Task" } ]
@@ -319,11 +319,25 @@ describe("TasksView", () => {
         expect(openMenu).toHaveBeenCalledTimes(2);
         const [ editableCall, lockedCall ] = openMenu.mock.calls;
         expect(editableCall[0]).toBe("menuTasks/menuTask");
-        expect(editableCall[4]).toEqual([
+        const taskItems = [
             { kind: "separator" },
-            expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" })
-        ]);
+            expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
+            { kind: "separator" },
+            expect.objectContaining({ kind: "custom" })
+        ];
+        expect(editableCall[4]).toEqual(taskItems);
         expect(lockedCall[4]).toEqual([]);
+
+        // A right-click on the title link opens the task's menu, not the plain menu of the link.
+        openMenu.mockClear();
+        const linkMenu = vi.fn();
+        document.addEventListener("contextmenu", linkMenu);
+        onTestFinished(() => document.removeEventListener("contextmenu", linkMenu));
+        const rightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 });
+        editable.querySelector(".task-item-title a")?.dispatchEvent(rightClick);
+        expect(rightClick.defaultPrevented).toBe(true);
+        expect(linkMenu).not.toHaveBeenCalled();
+        expect(openMenu).toHaveBeenCalledExactlyOnceWith("menuTasks/menuTask", rightClick, {}, null, taskItems);
     });
 });
 

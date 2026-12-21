@@ -100,6 +100,8 @@ export interface CardSectionProps {
     highlightOnHover?: boolean;
     /** Called when the section is pressed. Handed the event, which a link's handler may need. */
     onAction?: (event: MouseEvent) => void;
+    /** Called on a right-click on the section. */
+    onContextMenu?: (event: MouseEvent) => void;
     noPadding?: boolean;
     /**
      * Makes the section a segment that leads somewhere rather than one holding a control: it becomes
@@ -151,7 +153,8 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
                  title={props.title}
                  href={props.href}
                  data-no-contained-navigation={props.noContainedNavigation ? "" : undefined}
-                 onClick={props.onAction}>
+                 onClick={props.onAction}
+                 onContextMenu={props.onContextMenu}>
                 {props.children}
                 <span className="tn-card-section-chevron" />
             </a>
@@ -159,7 +162,8 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
                        ref={props.elementRef}
                        style={style}
                        title={props.title}
-                       onClick={props.onAction}>
+                       onClick={props.onAction}
+                       onContextMenu={props.onContextMenu}>
                 {props.children}
             </section>}
 

@@ -47,6 +47,14 @@ describe("TaskDetailPane", () => {
         expect(editor?.getAttribute("data-ntx-id")).toMatch(/^_tasks_/);
         expect(container.querySelector(".tn-embedded-note-actions")).not.toBeNull();
         expect(container.querySelector(".task-detail-pane-body .task-due-date-row input")).not.toBeNull();
+        expect(container.querySelector(".task-detail-pane-body .task-color-row .note-color-picker")).not.toBeNull();
+        const locked = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <TaskDetailPane task={task} taskIds={[]} isReadOnly onSelect={() => {}} />
+            </ParentComponent.Provider>
+        );
+        await waitForTask(locked);
+        expect(locked.querySelector(".task-color-row")).toBeNull();
         expect(container.querySelector(".task-detail-pane")?.classList.contains("tn-embedded-note-panel-docked"))
             .toBe(true);
 

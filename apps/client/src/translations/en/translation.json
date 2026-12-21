@@ -4144,7 +4144,8 @@
     "close-details": "Close task details",
     "reminder": "Reminder",
     "set-reminder": "Remind me",
-    "reminder-tooltip": "Reminder on {{date}}"
+    "reminder-tooltip": "Reminder on {{date}}",
+    "color": "Color"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",
