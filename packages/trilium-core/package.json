@@ -32,7 +32,7 @@
     "node-html-parser": "9.0.22",
     "officeparser": "8.9.1",
     "sanitize-filename": "1.6.5",
-    "sanitize-html": "2.18.2",
+    "sanitize-html": "2.19.0",
     "sax": "1.8.1",
     "sucrase": "3.35.1",
     "turnish": "1.13.0",
