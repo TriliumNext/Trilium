@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { isIMEComposing } from "../../../services/shortcuts";
 import {
     announceEmbeddedNoteClosing, EmbeddedNoteActions, EmbeddedNoteScope, EmbeddedNoteSurface,
     NoteColorAction, OpenNoteActions, useEmbeddedNoteContext
@@ -57,7 +58,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
 
         // Escape inside a field or a popup is that control's own to answer.
         const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key === "Escape" && !e.defaultPrevented) closePane();
+            if (e.key === "Escape" && !e.defaultPrevented && !isIMEComposing(e)) closePane();
         };
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);

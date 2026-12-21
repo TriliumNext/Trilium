@@ -72,7 +72,7 @@ describe("TaskDetailPane", () => {
         expect(editorAskedToSave).toHaveBeenCalledWith({ ntxIds: [ expect.stringMatching(/^_tasks_/) ] });
     });
 
-    it("closes on Escape, unless a control inside took it", async () => {
+    it("closes on Escape, unless a control inside or an IME composition took it", async () => {
         const { task } = buildTasks();
         const onSelect = vi.fn();
         const container = renderPane(task, onSelect);
@@ -81,6 +81,17 @@ describe("TaskDetailPane", () => {
         const taken = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
         taken.preventDefault();
         await act(async () => { window.dispatchEvent(taken); });
+        expect(onSelect).not.toHaveBeenCalled();
+
+        const composing = new KeyboardEvent("keydown", { key: "Escape", isComposing: true });
+        expect(composing.isComposing).toBe(true);
+        await act(async () => { window.dispatchEvent(composing); });
+        expect(onSelect).not.toHaveBeenCalled();
+
+        // Safari ends the composition before the keydown, which then carries only `keyCode` 229.
+        const afterComposition = new KeyboardEvent("keydown", { key: "Escape" });
+        Object.defineProperty(afterComposition, "keyCode", { value: 229 });
+        await act(async () => { window.dispatchEvent(afterComposition); });
         expect(onSelect).not.toHaveBeenCalled();
 
         await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
