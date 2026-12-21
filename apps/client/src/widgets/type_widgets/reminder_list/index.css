@@ -79,6 +79,7 @@
     .reminder-list-now-row {
         display: flex;
         justify-content: flex-end;
+        align-items: flex-end;
         position: sticky;
         bottom: 20px;
         height: 0;
@@ -86,12 +87,11 @@
         > .tn-overlay-control-group {
             --overlay-button-height: 32px;
             --overlay-button-border-radius: 50%;
+            --overlay-button-icon-size: 22px;
             --overlay-button-background: var(--opaque-icon-button-background);
             --overlay-button-color: var(--opaque-icon-button-color);
             --overlay-button-backdrop-filter: var(--opaque-icon-button-backdrop-filter);
             --overlay-button-shadow-color: transparent;
-
-            translate: 0 -100%;
         }
     }
 
@@ -127,7 +127,6 @@
         &.reminder-dot-overdue { --timeline-bullet-color: var(--tree-reminder-due-color); }
         &.reminder-dot-dismissed { --timeline-bullet-color: var(--tree-reminder-dismissed-color); }
         &.reminder-dot-off { --timeline-bullet-color: var(--reminder-list-off-color); }
-        &.reminder-dot-now { --timeline-bullet-color: var(--reminder-list-now-color); }
 
         &.reminder-dot-now::after {
             content: "";
@@ -135,7 +134,7 @@
             inset: 0;
             border-radius: 50%;
             background: inherit;
-            animation: reminder-list-now-pulse 2s ease-out infinite;
+            animation: reminder-list-now-pulse 1.33s ease-out infinite;
 
             @media (prefers-reduced-motion: reduce) {
                 animation: none;

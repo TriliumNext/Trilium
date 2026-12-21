@@ -839,6 +839,45 @@ describe("Timeline", () => {
             expect(scene.row("i1500")?.tabIndex).toBe(0);
             expect(scene.isWhollyInView("i1500")).toBe(true);
         });
+
+        it("scrolls smoothly to an item and then focuses it, stops for the user, and jumps "
+            + "without motion", () => {
+            const scene = mount({ groups: makeGroups([ 3000 ]) });
+            act(() => scene.timeline()?.scrollToItem("i2500",
+                { align: 0.15, focus: true, behavior: "smooth" }));
+            expect(scene.scroller.scrollTop).toBe(0);
+            const positions = runFrames(scene);
+            expect(positions.length).toBeGreaterThan(5);
+            expect(positions).toEqual([ ...positions ].sort((a, b) => a - b));
+            expect(scene.boxOf("i2500")?.top).toBe(60);
+            expect(focusedKey()).toBe("i2500");
+
+            // A scroll of the user stops it.
+            act(() => scene.timeline()?.scrollToItem("i100", { behavior: "smooth" }));
+            runFrames(scene, 2);
+            const position = scene.scroller.scrollTop;
+            expect(position).toBeLessThan(positions[positions.length - 1]);
+            scene.scrollUser(position + 500);
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(position + 500);
+
+            // So does a key.
+            act(() => scene.timeline()?.scrollToItem("i100", { behavior: "smooth" }));
+            runFrames(scene, 2);
+            scene.press("ArrowDown");
+            const afterKey = scene.scroller.scrollTop;
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(afterKey);
+            expect(scene.isWhollyInView("i100")).toBe(false);
+
+            document.body.classList.add("motion-disabled");
+            act(() => scene.timeline()?.scrollToItem("i100",
+                { align: 0.15, behavior: "smooth" }));
+            document.body.classList.remove("motion-disabled");
+            expect(frames).toHaveLength(0);
+            scene.measure();
+            expect(scene.boxOf("i100")?.top).toBe(60);
+        });
     });
 
     describe("the layout", () => {
@@ -853,6 +892,8 @@ describe("Timeline", () => {
 /** The current test's layout, read by the stubs of the prototypes. */
 let scene: Scene | null = null;
 const frames: FrameRequestCallback[] = [];
+/** The time that `runFrames()` gives the last frame, which only grows. */
+let frameTime = 0;
 
 class FakeResizeObserver {
     static instances: FakeResizeObserver[] = [];
@@ -1230,6 +1271,24 @@ function keyOf(element: Element) {
 function focusedKey() {
     const row = document.activeElement?.closest(".timeline-item");
     return row ? keyOf(row) : null;
+}
+
+/**
+ * Runs the queued animation frames 16 ms apart, with a `scroll` event and a layout after each,
+ * until none is queued or `limit` frames ran. Returns the scroll position after each frame.
+ */
+function runFrames(current: Scene, limit = 200) {
+    const positions: number[] = [];
+    for (let count = 0; count < limit && frames.length > 0; count++) {
+        frameTime += 16;
+        act(() => {
+            for (const frame of frames.splice(0)) frame(frameTime);
+        });
+        current.dispatchScroll();
+        current.measure();
+        positions.push(current.scroller.scrollTop);
+    }
+    return positions;
 }
 
 function focusRow(current: Scene, key: string) {

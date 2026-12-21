@@ -10,6 +10,7 @@ import type { RefObject } from "preact";
 import { flushSync } from "preact/compat";
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
+import { isMotionDisabled, stepSpring } from "./SwipePages";
 import type { TimelineRange } from "./Timeline";
 
 /** The px drawn past each edge of the view, so a scroll has rows ready. */
@@ -50,6 +51,18 @@ const ANCHOR_SLACK = 1;
 
 /** The steps of a 32-bit float that a reported position must be away to be the user's scroll. */
 const TOLERANCE_STEPS = 5;
+
+/** The longest smooth scroll, in ms. After it, the view jumps to the item. */
+const GLIDE_MAX_DURATION = 1500;
+
+/** The time step of the first frame of a smooth scroll, in ms. */
+const GLIDE_FIRST_STEP = 16;
+
+/** The longest time step of a smooth scroll, in ms, so a paused tab does not jump. */
+const GLIDE_MAX_STEP = 50;
+
+/** The speed, in px per ms, below which a smooth scroll that reached its item ends. */
+const GLIDE_SETTLE_VELOCITY = 0.02;
 
 /** A group of the timeline, as the row model needs it. */
 export interface RowGroup {
@@ -647,6 +660,12 @@ export interface ScrollToItemOptions {
      */
     align?: "start" | "center" | "nearest" | number;
     focus?: boolean;
+    /**
+     * `smooth` moves the view over a few frames, and gives the focus at the end. A scroll of the
+     * user or a key stops it. `instant` (the default) jumps, as does `smooth` with
+     * `motion-disabled`.
+     */
+    behavior?: "instant" | "smooth";
 }
 
 /**
@@ -667,6 +686,16 @@ export function useRowWindow(options: RowWindowOptions) {
 /** A scroll to an item that waits for the scroller to have a height. */
 interface PendingScroll extends ScrollToItemOptions {
     key: string;
+}
+
+/** A smooth scroll to an item, with the speed of its spring in px per ms. */
+interface Glide {
+    key: string;
+    align: ScrollToItemOptions["align"];
+    focus: boolean;
+    velocity: number;
+    startTime: number | null;
+    lastTime: number | null;
 }
 
 /** The focus before a change of the data, to check or give back after the commit. */
@@ -730,6 +759,8 @@ export class RowWindow {
     private endBoundKey: string | null = null;
 
     private pending: PendingScroll | null = null;
+    private glide: Glide | null = null;
+    private glideFrame: number | undefined;
     private focusKeyAfterCommit: string | null = null;
     private notedFocus: NotedFocus | null = null;
     /** The scroll position that keeps the view on its rows after a change of the data. */
@@ -797,6 +828,7 @@ export class RowWindow {
             window.removeEventListener("pointerdown", this.onPress, true);
             clearTimeout(this.estimateTimer);
             if (this.scrollerFrame !== undefined) cancelAnimationFrame(this.scrollerFrame);
+            this.stopGlide();
             if (isTabIndexOwned) scroller.removeAttribute("tabindex");
             this.resizeObserver = null;
             this.root = null;
@@ -894,6 +926,7 @@ export class RowWindow {
      * and the edges, draws its rows and follows it. `isEnd` makes the follow that of End.
      */
     moveTo(item: number, isEnd = false) {
+        this.stopGlide();
         const last = this.getLastReachableItem();
         if (last < 0) return;
         const target = Math.max(0, Math.min(last, item));
@@ -925,6 +958,7 @@ export class RowWindow {
      * scrolls by up to a page and returns `item`, while the browser moves the view that way.
      */
     pageStep(item: number, direction: 1 | -1) {
+        this.stopGlide();
         const viewTop = this.getViewTop();
         const viewHeight = this.getViewHeight();
         const distance = getPageScroll(this.model, this.index, item, viewTop, viewHeight,
@@ -940,6 +974,7 @@ export class RowWindow {
 
     /** Shows the stop that Tab focused, a control or the row, and follows it as a key's item. */
     revealStop(stop: HTMLElement, row: HTMLElement, item: number) {
+        this.stopGlide();
         if (stop === row) this.revealItem(item);
         else this.revealElement(stop, item);
         this.drawWindow(false);
@@ -957,6 +992,7 @@ export class RowWindow {
     focusFromGuard() {
         const scroller = this.scroller;
         if (!scroller || this.model.itemCount === 0) return;
+        this.stopGlide();
         const distance = Math.abs(scroller.scrollTop - this.lastScrolled);
         if (distance >= getScrollTolerance(this.lastScrolled)) this.setScrollTop(this.lastScrolled);
         const item = this.getActiveItem();
@@ -1000,6 +1036,7 @@ export class RowWindow {
      */
     scrollToItem(key: string, options: ScrollToItemOptions = {}) {
         if (!this.model.itemIndex.has(key)) return;
+        this.stopGlide();
         const pending = { key, ...options };
         if (!this.scroller || this.scroller.clientHeight === 0) {
             this.pending = pending;
@@ -1577,40 +1614,107 @@ export class RowWindow {
         this.scrollToItemNow(pending);
     }
 
-    private scrollToItemNow({ key, align = "nearest", focus = false }: PendingScroll) {
+    private scrollToItemNow({
+        key, align = "nearest", focus = false, behavior = "instant"
+    }: PendingScroll) {
         const item = this.model.itemIndex.get(key);
-        const scroller = this.scroller;
-        if (!scroller || item === undefined) return;
-        if (item > this.getLastReachableItem()) {
-            // For an item past the cap, the notice is shown instead.
-            this.setScrollTop(scroller.scrollHeight - scroller.clientHeight);
-        } else {
-            const row = this.model.itemRow[item];
-            const top = this.getBase() + this.index.offsetOf(row);
-            const bottom = top + this.index.heights[row];
-            const headerHeight = getHeaderHeight(this.model, this.index, row);
-            const viewHeight = this.getViewHeight();
-            let target: number | null;
-            if (typeof align === "number") {
-                target = top - Math.max(viewHeight * align, headerHeight + REVEAL_MARGIN);
-            } else if (align === "start") {
-                target = top - headerHeight - REVEAL_MARGIN;
-            } else if (align === "center") {
-                target = (top + bottom - viewHeight) / 2;
-            } else {
-                target = getRevealPosition(top, bottom, scroller.scrollTop, viewHeight,
-                    headerHeight);
-            }
-            if (target !== null) this.setScrollTop(target);
-            if (focus) {
-                this.activeKey = key;
-                this.focusKeyAfterCommit = key;
-                this.followedKey = key;
-                this.isFollowingEnd = false;
-                this.endBoundKey = null;
-            }
+        if (!this.scroller || item === undefined) return;
+        if (behavior === "smooth" && !isMotionDisabled()) {
+            // The current position becomes the timeline's own, so the first frame sees no scroll.
+            this.takeReportedPosition();
+            this.glide = { key, align, focus, velocity: 0, startTime: null, lastTime: null };
+            this.glideFrame = requestAnimationFrame(this.onGlideFrame);
+            return;
         }
+        const target = this.getScrollTarget(item, align);
+        if (target !== null) this.setScrollTop(target);
+        // For an item past the cap, the notice is shown instead, without the focus.
+        if (focus && item <= this.getLastReachableItem()) this.focusAfterScroll(key);
         this.drawWindowLater();
+    }
+
+    /**
+     * The scroll position that shows an item as `align` asks, or null for `nearest` while the item
+     * shows whole. For an item past the cap, the end of the range.
+     */
+    private getScrollTarget(item: number, align: ScrollToItemOptions["align"] = "nearest") {
+        const scroller = this.scroller;
+        if (!scroller) return null;
+        const rangeEnd = scroller.scrollHeight - scroller.clientHeight;
+        if (item > this.getLastReachableItem()) return rangeEnd;
+        const row = this.model.itemRow[item];
+        const top = this.getBase() + this.index.offsetOf(row);
+        const bottom = top + this.index.heights[row];
+        const headerHeight = getHeaderHeight(this.model, this.index, row);
+        const viewHeight = this.getViewHeight();
+        if (typeof align === "number") {
+            return top - Math.max(viewHeight * align, headerHeight + REVEAL_MARGIN);
+        }
+        if (align === "start") return top - headerHeight - REVEAL_MARGIN;
+        if (align === "center") return (top + bottom - viewHeight) / 2;
+        return getRevealPosition(top, bottom, scroller.scrollTop, viewHeight, headerHeight);
+    }
+
+    /** Makes an item the tab stop, focuses it after the next commit and follows it. */
+    private focusAfterScroll(key: string) {
+        this.activeKey = key;
+        this.focusKeyAfterCommit = key;
+        this.followedKey = key;
+        this.isFollowingEnd = false;
+        this.endBoundKey = null;
+    }
+
+    /**
+     * Moves the view one frame toward the item of the smooth scroll, on the spring of
+     * `stepSpring()`. The target is computed again each frame, as rows get measured on the way.
+     */
+    private onGlideFrame = (time: number) => {
+        this.glideFrame = undefined;
+        const glide = this.glide;
+        const scroller = this.scroller;
+        const item = glide ? this.model.itemIndex.get(glide.key) : undefined;
+        if (!glide || !scroller || item === undefined || this.hasUserScrolled()) {
+            this.glide = null;
+            return;
+        }
+        const target = this.getScrollTarget(item, glide.align);
+        if (target === null) {
+            this.finishGlide(glide, item);
+            return;
+        }
+        const end = Math.max(0, Math.min(scroller.scrollHeight - scroller.clientHeight, target));
+        glide.startTime ??= time;
+        const elapsed = Math.min(time - (glide.lastTime ?? time - GLIDE_FIRST_STEP),
+            GLIDE_MAX_STEP);
+        const step = stepSpring({ offset: this.getScrollTop() - end, velocity: glide.velocity },
+            elapsed);
+        glide.lastTime = time;
+        glide.velocity = step.velocity;
+        const isSettled = Math.abs(step.offset) < getScrollTolerance(end)
+            && Math.abs(step.velocity) < GLIDE_SETTLE_VELOCITY;
+        if (isSettled || time - glide.startTime >= GLIDE_MAX_DURATION) {
+            this.setScrollTop(end);
+            this.finishGlide(glide, item);
+            return;
+        }
+        this.setScrollTop(end + step.offset);
+        this.drawWindow(false);
+        this.glideFrame = requestAnimationFrame(this.onGlideFrame);
+    };
+
+    /** Ends a smooth scroll that reached its item, and gives the item the focus if asked. */
+    private finishGlide(glide: Glide, item: number) {
+        this.glide = null;
+        const isFocused = glide.focus && item <= this.getLastReachableItem();
+        if (isFocused) this.focusAfterScroll(glide.key);
+        // A forced draw commits, and the commit gives the focus.
+        this.drawWindow(isFocused);
+    }
+
+    private stopGlide() {
+        this.glide = null;
+        if (this.glideFrame !== undefined) cancelAnimationFrame(this.glideFrame);
+        this.glideFrame = undefined;
     }
 
     /**

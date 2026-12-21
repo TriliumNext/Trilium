@@ -37,7 +37,7 @@ import type { TypeWidgetProps } from "../type_widget";
 import ReminderEntry, { LastOccurrenceEnds, ReminderListContext } from "./entry";
 import { type LonghandSnapshot, openEntryMenu, takeLonghandSnapshot } from "./entry_menu";
 import {
-    buildReminderGroups, NOW_KEY, type ReminderRow, WallClockCache
+    buildReminderGroups, isNowBelow, NOW_KEY, type ReminderRow, WallClockCache
 } from "./timeline_model";
 import {
     type ReminderAnchor, type ReminderPages, type ReminderQuery, useReminderPages
@@ -143,7 +143,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
 
     function goToNow() {
         if (nowIndex >= 0) {
-            timelineRef.current?.scrollToItem(NOW_KEY, { align: NOW_ALIGN });
+            timelineRef.current?.scrollToItem(NOW_KEY, { align: NOW_ALIGN, behavior: "smooth" });
         } else {
             pages.reanchor(null);
         }
@@ -243,7 +243,9 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                             {!isNowShown && (
                                 <OverlayControlGroup>
                                     <OverlayControlButton
-                                        icon="bx-chevron-up"
+                                        icon={isNowBelow(nowIndex, range, entries, nowMs)
+                                            ? "bx-chevron-down"
+                                            : "bx-chevron-up"}
                                         title={t("reminder_list.go_to_now")}
                                         onClick={goToNow}
                                     />

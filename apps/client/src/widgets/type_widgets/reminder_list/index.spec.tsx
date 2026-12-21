@@ -228,15 +228,21 @@ describe("ReminderListPage", () => {
             expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
             expect(keysOf()).toEqual([ "a", NOW_KEY, "b" ]);
 
-            // Now in view hides the button; out of view shows it.
+            // Now in view hides the button; out of view shows it, pointing toward Now.
+            const button = () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-now-row button");
             await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
-            expect(page.querySelector(".reminder-list-now-row button")).toBeNull();
+            expect(button()).toBeNull();
             await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
-            const button = page.querySelector<HTMLButtonElement>(".reminder-list-now-row button");
-            expect(button?.classList.contains("bx-chevron-up")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-up")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-down")).toBe(false);
             mocks.scrollToItem.mockClear();
-            await act(async () => button?.click());
-            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+            await act(async () => button()?.click());
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY,
+                { align: NOW_ALIGN, behavior: "smooth" });
+            await range({ firstItem: 0, lastItem: 0, itemCount: 3, reachableCount: 3 });
+            expect(button()?.classList.contains("bx-chevron-down")).toBe(true);
+            expect(button()?.classList.contains("bx-chevron-up")).toBe(false);
 
             mocks.scrollToItem.mockClear();
             await type(page, "dentist");

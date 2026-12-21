@@ -42,7 +42,7 @@ The dot of each row has the color of the reminder icon in the note tree: green f
 
 ### Now
 
-The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you scroll away, the <span class="tn-icon bx bx-chevron-up"></span> button at the bottom right of the list goes back to _Now_.
+The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you scroll away, the <span class="tn-icon bx bx-chevron-up"></span> or <span class="tn-icon bx bx-chevron-down"></span> button at the bottom right of the list goes back to _Now_. Its arrow points in the direction of _Now_.
 
 ### The menu of a reminder
 
