@@ -18,6 +18,7 @@ import contextMenu, { type MenuCommandItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
+import { menuName } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
@@ -127,12 +128,12 @@ describe("TaskState", () => {
         // The last command edits the states.
         const states = commands.slice(0, -1);
         expect(states.map((item) => [ item.title, item.uiIcon, item.checked ])).toEqual([
-            [ "None", "bx bx-checkbox", false ],
-            [ "Doing", "bx bx-loader", true ],
-            [ "Done", "bx bx-check", false ],
-            [ "Maybe", "bx bx-question-mark", false ],
-            [ "Cancelled", "bx bx-block", false ],
-            [ "Shipped", "bx bx-rocket", false ]
+            [ menuName("None"), "bx bx-checkbox", false ],
+            [ menuName("Doing"), "bx bx-loader", true ],
+            [ menuName("Done"), "bx bx-check", false ],
+            [ menuName("Maybe"), "bx bx-question-mark", false ],
+            [ menuName("Cancelled"), "bx bx-block", false ],
+            [ menuName("Shipped"), "bx bx-rocket", false ]
         ]);
         expect(states[5]?.iconColorClass).toContain("use-note-color");
 
@@ -144,6 +145,14 @@ describe("TaskState", () => {
         expect(edit.title).toBe("tasks_view.edit-task-states");
         edit.handler?.(edit, rightClick);
         expect(mocks.openCustomTaskStateConfig).toHaveBeenCalledOnce();
+
+        // The menu reads titles as markup, and a state's title is the title of its note.
+        show.mockClear();
+        const unsafe = { name: "unsafe", title: `<img src=x onerror="alert(1)">`, markdownSymbol: "u", isCompleted: false, icon: "bx bx-bug" };
+        renderCheckbox(task, false, [ ...STATES, unsafe ])
+            ?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+        const titles = (show.mock.calls[0]?.[0].items ?? []).map((item) => "title" in item ? item.title : undefined);
+        expect(titles).toContain(`<span class="tn-menu-name">&lt;img src&#x3D;x onerror&#x3D;&quot;alert(1)&quot;&gt;</span>`);
     });
 
     it("shows the state in the pane as a list of the states with their icons, a hidden one included", async () => {
@@ -208,11 +217,11 @@ describe("TaskState", () => {
     });
 });
 
-function renderCheckbox(task: FNote, disabled = false) {
+function renderCheckbox(task: FNote, disabled = false, states = STATES) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
             <div>
-                <TaskStateCheckbox task={task} states={STATES} disabled={disabled} />
+                <TaskStateCheckbox task={task} states={states} disabled={disabled} />
             </div>
         </ParentComponent.Provider>
     ).querySelector<HTMLInputElement>("input.task-state-checkbox");

@@ -15,6 +15,7 @@ import cssClassManager from "../../../services/css_class_manager";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import { getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states";
+import { menuName } from "../../../services/utils";
 import FormDropdownList from "../../react/FormDropdownList";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
@@ -144,7 +145,7 @@ function openTaskStateMenu(e: MouseEvent, task: FNote, current: string, states: 
         y: e.pageY,
         items: [
             ...getActiveTaskStates(states).map((state) => ({
-                title: state.title,
+                title: menuName(state.title),
                 uiIcon: state.icon,
                 iconColorClass: getStateIconClass(state),
                 checked: state.name === current,
