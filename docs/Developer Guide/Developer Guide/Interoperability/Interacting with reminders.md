@@ -402,6 +402,66 @@ The search reads only the labels and the answers. Trilium can still raise no car
 *   Trilium raises nothing while no reminder time zone is set, or while the _Reminders_ category is off.
 *   A card can come late, after a sync or when more than 100 reminders wait, or when Trilium raises more than 20 cards in a minute.
 
+## Listing reminders
+
+`POST /api/reminders/list` returns the reminders of the list that Trilium shows on its _Reminders_ page, in the order of their notifications, a page at a time. Unlike a search, the list tells what Trilium does with each notification: whether it is ahead, waits for an answer or was dismissed, and which card waits. The route only reads, so it also answers on a read-only database. Every field of the body is optional:
+
+| Field | Description |
+| --- | --- |
+| `statuses` | The statuses to list, among `upcoming`, `overdue`, `dismissed` and `off`. Without it, all four. An empty array lists nothing, but still counts. |
+| `search` | Words that must each occur in the title of the note or in the description of the reminder. The case and the accents are ignored. At most 10 distinct words and 1,000 characters. |
+| `ancestorNoteId` | The subtree to list. Without it, the list reads the hoisted note, as the search does. |
+| `ignoreHoistedNote` | `true` lists the whole tree when `ancestorNoteId` is missing. |
+| `direction` | `forward`, the default, lists the later entries; `backward` lists the earlier ones. |
+| `cursor` | The `time` and the `id` of an entry. The page begins after this entry, or before it for `backward`. |
+| `anchor` | Where a page without a cursor begins, a UTC time such as `2027-03-16 07:00:00.000Z`. Without it, the clock of the instance. A forward page takes the entries at or after the anchor, and a backward page the entries before it. |
+| `anchorId` | With `anchor`, the `id` of an entry at that time. A forward page then begins with this entry, and a backward page ends just before it. |
+| `limit` | The largest number of entries, from 1 to 500. Without it, 100. |
+
+The answer has these fields:
+
+| Field | Description |
+| --- | --- |
+| `entries` | The entries of the page, from the earliest. |
+| `hasMore` | `true` if more entries follow the page in its direction. |
+| `anchor` | The anchor of the page. A page in the other direction from the same anchor continues it, with no entry in both pages or in neither. |
+| `counts` | The number of entries of each status in the subtree and the search, whatever `statuses` selects. |
+| `revision` | Changes each time the answer to the same request can change. Join two pages only if they have the same `revision`; otherwise, read both again. |
+| `validUntil` | When the clock alone can change the answer, in UTC. Without it, only a change of the data can. |
+| `evaluatedAt` | The clock of the instance when it read the page, in UTC. |
+| `zone` | The reminder time zone. While none is set, the field is missing and the list is empty. |
+| `isCategoryOff` | `true` while the _Reminders_ category is off. The list still shows the reminders. |
+
+Each entry is one notification of a reminder:
+
+| Field | Description |
+| --- | --- |
+| `id` | The `id` of the notification, as its cards have it. A reminder whose two notifications are off has `off:` followed by its `definition`. |
+| `noteId` | The note of the reminder. |
+| `status` | `upcoming`, `overdue`, `dismissed` or `off`, described below. |
+| `time` | The time of the entry, in UTC, described below. |
+| `occurrence` | The occurrence that the notification is about: `YYYY-MM-DD`, or `YYYY-MM-DDTHH:mm` for a reminder with a time, on the clock of the reminder time zone. |
+| `snoozedUntil` | The end of a snooze, when it is the time of the entry. |
+| `card` | The `id` and the `raisedAt` of the card that waits for an answer, only for an `overdue` entry. To answer it, see [Answering a card](#answering-a-card). |
+| `attributeId` | The `#reminder` label of a shorthand. Missing for the longhand. |
+| `group` | The `#notificationGroup` of the reminder. |
+| `hasBothNotifications` | `true` if the reminder notifies about the start and about the end of its event. |
+| `otherEdge` | The `id`, the `time` and the `status` of the entry about the other end of the same reminder, which can be about another occurrence. |
+| `reminder` | The reminder, with the fields of a search result, without `occurrence`. |
+
+The status of an entry and its time:
+
+*   `upcoming`: the notification is ahead. Its time is the due time of the next occurrence, or the end of a snooze that comes first, with `snoozedUntil`.
+*   `overdue`: the notification came and has no answer. Its time is the `raisedAt` of its card. The entry stays overdue until the user answers it or a later occurrence replaces it.
+*   `dismissed`: the last notification was dismissed and nothing is ahead. Its time is the `raisedAt` of the dismissed card.
+*   `off`: both notifications of the reminder are off. Its time is the start of its current occurrence, at the time of the all-day reminders for a reminder without a time. The labels of one value give one entry.
+
+The entries are ordered by their time, then by `id`. A cursor or an anchor with an `anchorId` is a place in this order, so a page continues exactly where the previous one stopped, even when many entries share one time.
+
+To read the list around a time, send two requests with the same `anchor`, one `forward` and one `backward`, and join them if their `revision` is the same. After `validUntil`, read the pages again. A request can wait while Trilium builds the list after its start, so it is recommended to allow it a few minutes.
+
+A refused request answers 400 `invalid-input`, 404 `note-not-found` for an `ancestorNoteId` that doesn't exist, or 409 `not-initialized`. Whenever the list can change, the instance sends the message `{ "type": "reminder-list-changed" }` to the WebSocket of every client. A program that shows the list then reads it again.
+
 ## Times
 
 All the dates of reminders are on the clock of the reminder time zone, the `reminderTimeZone` option, such as `Europe/Bucharest`. Trilium takes it from the first device on which the user opens Trilium, and the user can change it in the _Reminders_ card of the settings. Every device uses it. The occurrences, the notification times of the search results and the occurrences of the tags are written on this clock.
@@ -504,6 +564,7 @@ A refused `/api/` request of reminders answers with a `code` alone, such as `{"c
 | 400 | `invalid-input` | A field is missing, or it has a wrong type or format. |
 | 400 | `date-passed` | The new date of a reminder has passed. |
 | 400 | `date-unwritable` | The reminder can't be moved to this date. |
+| 404 | `note-not-found` | The `ancestorNoteId` of a list doesn't exist. |
 | 409 | `not-initialized` | The database isn't ready yet. |
 | 409 | `read-only` | The database is read-only, so an answer would be lost. |
 | 409 | `stale` | The card of a _Dismiss_ with a new date no longer waits: another answer replaced it, or the reminder changed. |

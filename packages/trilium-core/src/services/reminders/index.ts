@@ -24,6 +24,7 @@ import reminderHooks, { type StoredAttributeRow } from "./hooks.js";
 import {
     readAnnounced, readHeldSince, writeAnnounced, writeHeldSince
 } from "./local_records.js";
+import { findReminderIndex, ReminderIndex, setReminderIndexFactory } from "./reminder_index.js";
 import ReminderService from "./service.js";
 import { compareStates, parseReminderState, STATE_LABEL } from "./state.js";
 import { getSyncWait, SYNC_WAIT_RULES, subscribeSyncWait } from "./sync_wait.js";
@@ -39,11 +40,18 @@ let isSubscribed = false;
 export function initReminders() {
     reminderHooks.recordRemoval = recordRemoval;
     reminderHooks.mergeServiceLabel = mergeServiceLabel;
-    reminderHooks.takeAttributeWrite = (before, after) =>
+    reminderHooks.takeAttributeWrite = (before, after) => {
         service?.onLocalAttributeWrite(before, after);
+        findReminderIndex()?.onAttributeWrite(before, after);
+    };
     Object.assign(reminderHooks, SYNC_WAIT_RULES);
     subscribeSyncWait();
     subscribeService();
+    setReminderIndexFactory(() => new ReminderIndex({
+        notifications: getNotificationService(),
+        getSyncWait,
+        sendToClients: (message) => ws.sendMessageToAllClients(message)
+    }));
     getNotificationService().registerProducerGate(REMINDER_PRODUCER_NAME, {
         isHeld: (notification) => isCardHeld(notification),
         isAnnounced: (notification) => service?.isAnnounced(notification) ?? false,
@@ -111,31 +119,46 @@ export function mergeServiceLabel(
     return order > 0 ? "local" : order < 0 ? "incoming" : null;
 }
 
-/** Forwards the entity events and a converged sync to the service that runs. Subscribes once. */
+/**
+ * Forwards the entity events and a converged sync to the service that runs, and the events that
+ * change the list of reminders to its index. Subscribes once.
+ */
 function subscribeService() {
     if (isSubscribed) {
         return;
     }
     isSubscribed = true;
-    events.subscribe([ events.ENTITY_CREATED, events.ENTITY_CHANGED, events.ENTITY_DELETED ],
-        ({ entityName, entity }) => {
+    const forwardLocal = (event: "created" | "changed" | "deleted") =>
+        ({ entityName, entity }: { entityName: string; entity: { noteId?: string } }) => {
             // An attribute reaches the service with its stored row, through the rules above.
             if (entityName !== "attributes") {
                 service?.onLocalEntityChange(entityName, entity);
+                findReminderIndex()?.onEntityEvent(event, entityName, entity);
             }
-        });
+        };
+    events.subscribe(events.ENTITY_CREATED, forwardLocal("created"));
+    events.subscribe(events.ENTITY_CHANGED, forwardLocal("changed"));
+    events.subscribe(events.ENTITY_DELETED, forwardLocal("deleted"));
     events.subscribe(events.ENTITY_CHANGE_SYNCED, ({ entityName, entityRow }) => {
         if (entityName === "options") {
             service?.onSyncedEntityChange(entityName, entityRow);
         }
+        findReminderIndex()?.onSyncedChange(entityName, entityRow);
     });
     events.subscribe(events.ENTITY_DELETE_SYNCED, ({ entityName, entityId }) => {
         if (entityName === "notes") {
             service?.onSyncedEntityChange(entityName, { noteId: entityId });
         }
+        findReminderIndex()?.onSyncedDeletion(entityName, entityId);
     });
     events.subscribe(events.SYNC_CONVERGED, () => service?.onSyncConverged());
-    events.subscribe(events.ENTER_PROTECTED_SESSION, () => service?.onProtectedSessionOpened());
+    events.subscribe(events.ENTER_PROTECTED_SESSION, () => {
+        service?.onProtectedSessionOpened();
+        findReminderIndex()?.onProtectedSession(true);
+    });
+    events.subscribe(events.LEAVE_PROTECTED_SESSION,
+        () => findReminderIndex()?.onProtectedSession(false));
+    events.subscribe(events.BECCA_RELOADED, () => findReminderIndex()?.onBeccaReloaded());
 }
 
 /** Whether the user turned the category of reminders off. A value that does not parse: no. */

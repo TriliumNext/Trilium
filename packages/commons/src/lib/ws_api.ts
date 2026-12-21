@@ -289,6 +289,9 @@ export type WebSocketMessage = AllTaskDefinitions | {
     type: "reminder-status-changed";
     noteIds: string[];
 } | {
+    /** The reminders of the list can have changed: a window that shows the list reads it again. */
+    type: "reminder-list-changed";
+} | {
     /**
      * The transient notifications that changed or ended since the last such message. `seq` counts
      * the messages, so a client that misses one loads the list.

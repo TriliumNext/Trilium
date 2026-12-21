@@ -22,12 +22,17 @@ import {
     toUtcDate
 } from "../../test/reminder_fixtures.js";
 import {
+    type KeptLastOccurrences,
     LastOccurrenceMemo,
     lastOccurrences,
     MAX_REMINDERS_PER_KIND,
     readAllDayTime,
+    readLocatedReminders,
     readNoteReminders,
-    type ReminderDefinition
+    readSourceDefinitions,
+    type ReminderDefinition,
+    type ReminderLocator,
+    walkReminderNote
 } from "./definitions.js";
 import {
     type ActivationKind,
@@ -607,6 +612,210 @@ describe("the all-day time", () => {
     });
 });
 
+describe("the sources of the reminders", () => {
+    it("give each definition the label that gives it, by the first owner of each key", () => {
+        makeNote("n1");
+        const first = makeLabel("n1", "reminder", "2026-12-14 09:00 -> 10:00 notifyBeforeEnd=on",
+            T0);
+        const second = makeLabel("n1", "reminder", "2026-12-14 09:00 -> 11:00 notifyBeforeEnd=on",
+            T0);
+        expect(sourcesOf("n1")).toEqual([ `start ${first.attributeId}`, `end ${first.attributeId}`,
+            `end ${second.attributeId}` ]);
+        const startId = located("n1").reminders[0].definition.notificationId;
+
+        first.value = "2026-12-14 10:00 -> 11:00 notifyBeforeEnd=on";
+        const moved = located("n1").reminders;
+        expect(moved.find(({ sourceId, definition }) => sourceId === second.attributeId
+            && definition.edge === "start")?.definition.notificationId).toBe(startId);
+
+        // The longhand, read first, owns the key that a shorthand with its start shares.
+        makeNote("n2");
+        makeLabel("n2", "startDate", "2026-12-14", T0);
+        makeLabel("n2", "startTime", "09:00", T0);
+        makeLabel("n2", "reminder", "", T0);
+        makeLabel("n2", "reminder", "2026-12-14 09:00", T0);
+        expect(sourcesOf("n2")).toEqual([ "start null" ]);
+    });
+
+    it("give the longhand's notices by their labels, without an off or a repeated lead time",
+        () => {
+            makeNote("n1");
+            makeLabel("n1", "startDate", "2026-12-14", T0);
+            makeLabel("n1", "startTime", "09:00", T0);
+            makeLabel("n1", "endTime", "10:00", T0);
+            makeLabel("n1", "reminder", "", T0);
+            const ten = makeLabel("n1", "reminder:notifyBeforeStart", "10m", T0);
+            makeLabel("n1", "reminder:notifyBeforeStart", "10m", T0);
+            const end = makeLabel("n1", "reminder:notifyBeforeEnd", "on", T0);
+            expect(sourcesOf("n1"))
+                .toEqual([ `start ${ten.attributeId}`, `end ${end.attributeId}` ]);
+            const { definition } = located("n1").reminders[0];
+            expect([ definition.hasStartNotification, definition.hasEndNotification ])
+                .toEqual([ true, true ]);
+
+            makeLabel("n1", "reminder:notifyBeforeEnd", "off", T0);
+            expect(sourcesOf("n1")).toEqual([ `start ${ten.attributeId}` ]);
+            expect(located("n1").reminders[0].definition.hasEndNotification).toBe(false);
+        });
+
+    it("read a located source alone into the definition that the full read gives", () => {
+        makeNote("n1");
+        makeLabel("n1", "startDate", "2026-12-14", T0);
+        makeLabel("n1", "startTime", "09:00", T0);
+        makeLabel("n1", "endTime", "11:00", T0);
+        makeLabel("n1", "recurrence", "RRULE:FREQ=DAILY;COUNT=5", T0);
+        makeLabel("n1", "reminder", "", T0);
+        makeLabel("n1", "reminder:notifyBeforeStart", "1h", T0);
+        makeLabel("n1", "reminder:notifyBeforeStart", "10m", T0);
+        makeLabel("n1", "reminder:notifyBeforeEnd", "5m", T0);
+        makeLabel("n1", "reminder", "2026-12-15 09:00 -> 10:00 notifyBeforeEnd=on | Short", T0);
+        makeLabel("n1", "reminder", "2026-12-16 notifyBeforeStart=off | Off", T0);
+        const all = located("n1");
+        const list = walked("n1");
+        const locators = [ ...all.reminders.map(({ definition, sourceId }) => ({
+            id: definition.notificationId, sourceId,
+            isLonghand: definition.shorthandAttributeId === null, isOff: false
+        })), ...all.off.map(({ id, sourceId, definition }) => ({ id, sourceId,
+            isLonghand: definition.shorthandAttributeId === null, isOff: true })) ];
+        const found = readSourceDefinitions("n1", list, SETTINGS, locators);
+        expect(found.size).toBe(locators.length);
+        for (const { definition } of all.reminders) {
+            expect(describeDefinition(found.get(definition.notificationId)))
+                .toEqual(describeDefinition(definition));
+        }
+        expect(describeDefinition(found.get(all.off[0].id)))
+            .toEqual(describeDefinition(all.off[0].definition));
+
+        // A source that no longer gives the ID gives nothing.
+        const changed = readSourceDefinitions("n1", list, SETTINGS,
+            [ { ...locators[0], id: "trilium:reminders:aaaaaaaaaaaaaaaaaaaa" } ]);
+        expect(changed.size).toBe(0);
+    });
+
+    it("take a kept last occurrence by source, and across a change only from the same label",
+        () => {
+            makeNote("n1");
+            const label = makeLabel("n1", "reminder",
+                "2027-01-04 09:00 RRULE:FREQ=MONTHLY;COUNT=500 | Monthly", T0);
+            const [ { definition } ] = located("n1").reminders;
+            const keep = (isSameSource: boolean, id = definition.notificationId,
+                sourceId: string | null = label.attributeId, isLonghand = false) =>
+                ({
+                    isSameSource, entries: [ { id, sourceId, isLonghand, lastOccurrence: 12345 } ]
+                });
+
+            expect(lastOf("n1", keep(true))).toBe(12345);
+            expect(lastOf("n1", keep(true, "other"), { zone: "Europe/Paris", allDayTime: "09:00" }))
+                .toBe(12345);
+            label.value = "2027-01-04 09:00 RRULE:FREQ=MONTHLY;COUNT=500 | Edited";
+            expect(lastOf("n1", keep(false))).toBe(12345);
+            expect(lastOf("n1", keep(false, "other"))).not.toBe(12345);
+            expect(lastOf("n1", keep(false, definition.notificationId, "other label")))
+                .not.toBe(12345);
+            expect(lastOf("n1", keep(false, definition.notificationId, null, true)))
+                .not.toBe(12345);
+        });
+
+    it("take a kept last occurrence of the longhand by source alone", () => {
+        makeNote("n1");
+        makeLabel("n1", "startDate", "2027-03-16", T0);
+        makeLabel("n1", "startTime", "09:00", T0);
+        makeLabel("n1", "recurrence", "RRULE:FREQ=DAILY;COUNT=500", T0);
+        makeLabel("n1", "reminder", "", T0);
+        const keep = (isLonghand: boolean) => ({ isSameSource: true,
+            entries: [ { id: "other", sourceId: null, isLonghand, lastOccurrence: 12345 } ] });
+        expect(lastOf("n1", keep(true))).toBe(12345);
+        expect(lastOf("n1", keep(false))).not.toBe(12345);
+    });
+
+    it("read nothing from a source that no longer gives the located reminder", () => {
+        makeNote("n1");
+        makeLabel("n1", "startDate", "2026-12-14", T0);
+        makeLabel("n1", "reminder", "", T0);
+        const lead = makeLabel("n1", "reminder:notifyBeforeStart", "off", T0);
+        const short = makeLabel("n1", "reminder", "2026-12-16 notifyBeforeStart=off | Off", T0);
+        const [ longhandOff, shortOff ] = located("n1").off.map(({ id, sourceId }) =>
+            ({ id, sourceId, isLonghand: sourceId === null, isOff: true }));
+        expect([ longhandOff.isLonghand, shortOff.sourceId ]).toEqual([ true, short.attributeId ]);
+        lead.value = "1h";
+        short.value = "2026-12-16 | Off";
+        const read = (noteId: string, locator: ReminderLocator) =>
+            readSourceDefinitions(noteId, walked(noteId), SETTINGS, [ locator ]).size;
+        expect(read("n1", longhandOff)).toBe(0);
+        expect(read("n1", shortOff)).toBe(0);
+
+        makeNote("n2");
+        const gone = makeLabel("n2", "reminder", "2026-12-15 09:00 | Gone", T0);
+        const [ { definition } ] = located("n2").reminders;
+        const shorthand = { id: definition.notificationId, sourceId: gone.attributeId,
+            isLonghand: false, isOff: false };
+        expect(read("n2", { ...shorthand, sourceId: "goneLabel001" })).toBe(0);
+        expect(read("n2", { ...shorthand, sourceId: null, isLonghand: true })).toBe(0);
+
+        makeNote("n3");
+        makeLabel("n3", "startDate", "2026-12-14", T0);
+        makeLabel("n3", "reminder", "", T0);
+        const [ archived ] = located("n3").reminders;
+        makeLabel("n3", "archived", "", T0);
+        expect(read("n3", { id: archived.definition.notificationId, sourceId: null,
+            isLonghand: true, isOff: false })).toBe(0);
+    });
+
+    it("refuse a value that the longhand kept for the shorthand that takes its key (A.17)", () => {
+        makeNote("n1");
+        const startDate = makeLabel("n1", "startDate", "2027-03-16", T0);
+        makeLabel("n1", "startTime", "09:00", T0);
+        makeLabel("n1", "recurrence", "RRULE:FREQ=DAILY;COUNT=2", T0);
+        makeLabel("n1", "recurrenceException", "2027-03-17", T0);
+        makeLabel("n1", "reminder", "", T0);
+        makeLabel("n1", "reminder", "2027-03-16 09:00 RRULE:FREQ=DAILY;COUNT=2 | Short", T0);
+        const [ longhand ] = located("n1").reminders;
+        expect(longhand.sourceId).toBeNull();
+        const kept = longhand.definition.schedule.lastOccurrence;
+        expect(kept).toBe(local("2027-03-16T09:00"));
+
+        startDate.value = "";
+        const keptByLonghand = { isSameSource: false, entries: [ {
+            id: longhand.definition.notificationId, sourceId: null, isLonghand: true,
+            lastOccurrence: kept } ] };
+        const [ shorthand ] = located("n1", keptByLonghand).reminders;
+        expect(shorthand.definition.notificationId).toBe(longhand.definition.notificationId);
+        expect(shorthand.definition.schedule.lastOccurrence).toBe(local("2027-03-17T09:00"));
+    });
+
+    it("give a reminder whose notifications are off once per value, and its longhand", () => {
+        makeNote("n1");
+        const rent = makeLabel("n1", "reminder", "2026-12-20 notifyBeforeStart=off | Rent", T0);
+        makeLabel("n1", "reminder", "2026-12-20 notifyBeforeStart=off | Rent", T0);
+        makeLabel("n1", "reminder", "2026-12-20 10:00 -> 11:00 notifyBeforeStart=off "
+            + "notifyBeforeEnd=on", T0);
+        makeLabel("n1", "reminder", "2026-12-21 notifyBeforeStart=off notifyBeforeEnd=on", T0);
+        const { reminders, off } = located("n1");
+        expect(reminders.map(({ definition }) => definition.edge)).toEqual([ "end" ]);
+        expect(off.map(({ id, sourceId }) => [ id, sourceId ])).toEqual([
+            [ "off:reminder:n1@2026-12-20 notifyBeforeStart=off | Rent", rent.attributeId ],
+            [ "off:reminder:n1@2026-12-21 notifyBeforeStart=off notifyBeforeEnd=on",
+                expect.any(String) ]
+        ]);
+        expect(off[0].definition).toMatchObject({ edge: "start", hasStartNotification: false,
+            hasEndNotification: false, notices: { start: "off", end: "off" } });
+
+        makeNote("n2");
+        makeLabel("n2", "startDate", "2026-12-25", T0);
+        makeLabel("n2", "reminder", "", T0);
+        makeLabel("n2", "reminder:notifyBeforeStart", "off", T0);
+        expect(located("n2").off.map(({ id, sourceId }) => [ id, sourceId ]))
+            .toEqual([ [ "off:reminder:n2", null ] ]);
+
+        // A notice at fault is no reminder that is off.
+        makeNote("n3");
+        makeLabel("n3", "startDate", "2026-12-25", T0);
+        makeLabel("n3", "reminder", "", T0);
+        makeLabel("n3", "reminder:notifyBeforeStart", "soon", T0);
+        expect(located("n3")).toMatchObject({ reminders: [], off: [] });
+    });
+});
+
 describe("the last occurrence of a rule", () => {
     const start = local("2026-12-14T09:00");
 
@@ -684,6 +893,34 @@ describe("the last occurrence of a rule", () => {
         }
     });
 });
+
+function walked(noteId: string) {
+    const list = walkReminderNote(noteId);
+    if (typeof list === "string") {
+        throw new Error(`The note is not walked: ${list}`);
+    }
+    return list;
+}
+
+function located(noteId: string, kept?: KeptLastOccurrences, settings = SETTINGS) {
+    return readLocatedReminders(noteId, walked(noteId), settings, kept);
+}
+
+/** The edge and the source of each reminder of a note. */
+function sourcesOf(noteId: string) {
+    return located(noteId).reminders.map(({ definition, sourceId }) =>
+        `${definition.edge} ${sourceId}`);
+}
+
+/** The last occurrence of the first reminder of a note, read with a kept value. */
+function lastOf(noteId: string, kept: KeptLastOccurrences, settings = SETTINGS) {
+    return located(noteId, kept, settings).reminders[0].definition.schedule.lastOccurrence;
+}
+
+function describeDefinition(definition: ReminderDefinition | undefined) {
+    return definition && JSON.stringify({ ...definition,
+        schedule: { ...definition.schedule, lastOccurrence: definition.schedule.lastOccurrence } });
+}
 
 function read(noteId: string) {
     return readNoteReminders(noteId, SETTINGS);

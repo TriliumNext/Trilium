@@ -1320,7 +1320,8 @@
     "show-cheatsheet": "Keyboard shortcuts",
     "toggle-zen-mode": "Zen mode",
     "search_notes": "Search notes",
-    "theme": "Theme"
+    "theme": "Theme",
+    "reminders": "Reminders"
   },
   "zen_mode": {
     "button_exit": "Exit Zen Mode"
@@ -2782,7 +2783,9 @@
     "convert-to-attachment-confirm": "Are you sure you want to convert the selected notes into attachments of their parent notes? This operation only applies to Image notes, other notes will be skipped.",
     "open-in-popup": "Quick edit",
     "clone": "Copy",
-    "clone-tooltip": "Copy for pasting as a clone somewhere else in the tree, or as a link into a note"
+    "clone-tooltip": "Copy for pasting as a clone somewhere else in the tree, or as a link into a note",
+    "reminders": "Reminders",
+    "reminders-in-subtree": "Reminders in subtree"
   },
   "read-only-info": {
     "edit-note": "Edit note"
@@ -6420,7 +6423,9 @@
     "request_reschedule": "Request reschedule",
     "priority": "Priority",
     "off": "Off",
-    "snooze": "Snooze"
+    "snooze": "Snooze",
+    "delete_changed": "The reminder changed, so it was not deleted.",
+    "delete_failed": "The reminder could not be deleted."
   },
   "always_light_switch": {
     "title": "Always light"
@@ -6491,5 +6496,50 @@
     "months_other": "months",
     "open_picker": "Open duration picker",
     "choose_duration": "Choose a duration"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "{{count}} more items are too far down the list to be shown.",
+    "group_by": "Group by",
+    "group_by_day": "Day",
+    "group_by_month": "Month",
+    "group_by_year": "Year"
+  },
+  "reminder_list": {
+    "search_placeholder": "Search reminders",
+    "status_all": "All",
+    "status_upcoming": "Upcoming",
+    "status_overdue": "Overdue",
+    "status_dismissed": "Dismissed",
+    "now": "Now",
+    "start": "Start",
+    "end": "End",
+    "notifies_start": "Notifies the start on {{date}}",
+    "notifies_end": "Notifies the end on {{date}}",
+    "notified_start": "Notified the start on {{date}}",
+    "notified_end": "Notified the end on {{date}}",
+    "priority_low": "Low priority",
+    "priority_high": "High priority",
+    "dismiss": "Dismiss",
+    "dismiss_with_date": "Dismiss...",
+    "snooze": "Snooze...",
+    "edit": "Edit reminder...",
+    "delete": "Delete reminder...",
+    "delete_confirm": "Delete this reminder of \"{{title}}\"?",
+    "delete_repeating_confirm": "Delete this repeating reminder of \"{{title}}\", with all its occurrences?",
+    "delete_position": "Reminder {{position}} of {{count}} on this note",
+    "target_changed": "The other end of this reminder changed.",
+    "show_all": "Show all reminders",
+    "subtree_notice": "Showing reminders for the subtree of <note />.",
+    "go_to_now": "Go to now",
+    "no_zone": "Set a time zone for reminders to see the list.",
+    "open_settings": "Open settings",
+    "loading": "Reading the reminders...",
+    "failed": "The reminders could not be read.",
+    "retry": "Try again",
+    "empty": "No reminders",
+    "empty_search": "No reminders match the search.",
+    "search_too_long": "Search with at most 10 words and 1,000 characters.",
+    "category_off": "Reminder notifications are off. The list still shows the reminders."
   }
 }

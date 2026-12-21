@@ -1,0 +1,368 @@
+import type { ReminderListRequest } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { VNode } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+    calls: [] as {
+        request: ReminderListRequest;
+        signal: AbortSignal;
+        resolve(page: unknown): void;
+        reject(error: unknown): void;
+    }[],
+    timeline: null as null | Record<string, unknown>,
+    scrollToItem: vi.fn()
+}));
+
+vi.mock("../../../services/i18n", () => ({
+    t: (key: string, options?: Record<string, unknown>) =>
+        (options?.count === undefined ? key : `${key}:${String(options.count)}`)
+}));
+
+// Without an initialized i18n, `Trans` renders the bare key; the stub renders its components.
+vi.mock("react-i18next", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("react-i18next")>()),
+    Trans: ({ i18nKey, components }: { i18nKey: string, components: Record<string, VNode> }) =>
+        <span data-i18n-key={i18nKey}>{Object.values(components)}</span>
+}));
+
+vi.mock("../../../services/reminder_list", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/reminder_list")>()),
+    loadReminderList: (request: ReminderListRequest, signal: AbortSignal) =>
+        new Promise((resolve, reject) => {
+            mocks.calls.push({ request, signal, resolve, reject });
+        })
+}));
+
+vi.mock("../../react/Timeline", async (importOriginal) => {
+    const original = await importOriginal<typeof import("../../react/Timeline")>();
+    const { useImperativeHandle } = await import("preact/hooks");
+    return {
+        ...original,
+        default: (props: Record<string, unknown>) => {
+            mocks.timeline = props;
+            useImperativeHandle(props.timelineRef as { current: unknown },
+                () => ({ scrollToItem: mocks.scrollToItem }));
+            return <div className="timeline-stub" />;
+        }
+    };
+});
+
+import appContext from "../../../components/app_context";
+import Component from "../../../components/component";
+import type NoteContext from "../../../components/note_context";
+import link_context_menu from "../../../menus/link_context_menu";
+import options from "../../../services/options";
+import type { ReminderListItem, ReminderListPageInfo } from "../../../services/reminder_list";
+import { buildNote } from "../../../test/easy-froca";
+import { listItem, listPage } from "../../../test/reminder_list_fixtures";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
+import type { TimelineGroup, TimelineItem, TimelineRange } from "../../react/Timeline";
+import ReminderListPage, { NOW_ALIGN, SEARCH_DELAY_MS } from "./index";
+import { NOW_KEY, type ReminderRow } from "./timeline_model";
+
+const NOW = "2027-03-16T09:00";
+
+beforeEach(() => {
+    vi.useFakeTimers({
+        now: at(NOW), toFake: [ "Date", "setTimeout", "clearTimeout", "performance" ]
+    });
+    mocks.calls = [];
+    mocks.timeline = null;
+    mocks.scrollToItem.mockReset();
+    options.set("reminderListGrouping", "month");
+});
+
+afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+});
+
+describe("ReminderListPage", () => {
+    it("sends the search after its delay, nothing for a search the list refuses", async () => {
+        const page = await mount();
+        expect(requests().map(({ search }) => search)).toEqual([ undefined, undefined ]);
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ]);
+
+        await type(page, "dentist");
+        await advance(SEARCH_DELAY_MS - 1);
+        expect(mocks.calls).toHaveLength(2);
+        await advance(1);
+        expect(requests().slice(2).map(({ search, direction }) => [ search, direction ]))
+            .toEqual([ [ "dentist", "backward" ], [ "dentist", "forward" ] ]);
+        expect(mocks.calls[0].signal.aborted).toBe(false);
+
+        const words = Array.from({ length: 11 }, (_, index) => `w${index}`).join(" ");
+        await type(page, words);
+        await advance(SEARCH_DELAY_MS);
+        expect(mocks.calls).toHaveLength(4);
+        expect(mocks.calls[2].signal.aborted).toBe(true);
+        expect(page.querySelector(".no-items")?.textContent).toBe("reminder_list.search_too_long");
+
+        // Two spellings of one word count once, as the list counts them.
+        await type(page, `café cafe ${Array.from({ length: 9 }, (_, i) => `w${i}`).join(" ")}`);
+        await advance(SEARCH_DELAY_MS);
+        expect(mocks.calls).toHaveLength(6);
+    });
+
+    it("counts each status, All with the reminders that are off, and sends the chosen one",
+        async () => {
+            const page = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ], [], {
+                counts: { upcoming: 2, overdue: 1, dismissed: 3, off: 4 }
+            });
+            const buttons = [ ...page.querySelectorAll<HTMLButtonElement>(
+                ".tn-segmented-choice.reminder-list-statuses button") ];
+            expect(page.querySelector(".reminder-list-header .tn-segmented-choice-collapsed")
+                ?.textContent).toBe("reminder_list.status_all 10");
+            expect(buttons.map((button) => [ button.querySelector(".tn-segmented-choice-label")
+                ?.firstChild?.textContent, button.querySelector(".tn-segmented-choice-count")
+                ?.textContent ])).toEqual([
+                [ "reminder_list.status_all", "10" ], [ "reminder_list.status_upcoming", "2" ],
+                [ "reminder_list.status_overdue", "1" ], [ "reminder_list.status_dismissed", "3" ]
+            ]);
+            await act(async () => buttons[2].click());
+            expect(requests().slice(2).map(({ statuses }) => statuses))
+                .toEqual([ [ "overdue" ], [ "overdue" ] ]);
+            // The counts stay while the page loads.
+            expect(page.querySelector(".reminder-list-statuses .tn-segmented-choice-count")
+                ?.textContent).toBe("10");
+        });
+
+    it("writes the grouping to its option, and groups the timeline by it", async () => {
+        const save = vi.spyOn(options, "save").mockResolvedValue(undefined);
+        const page = await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], []);
+        expect(mocks.timeline?.grouping).toBe("month");
+        const toggle = page.querySelector<HTMLButtonElement>(".reminder-list-grouping button");
+        expect(toggle?.textContent).toContain("timeline.group_by_month");
+        await act(async () => {
+            toggle?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            toggle?.click();
+        });
+        const row = await vi.waitFor(() => {
+            const found = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li") ]
+                .find((item) => item.textContent === "timeline.group_by_year");
+            expect(found).toBeDefined();
+            return found;
+        });
+        await act(async () => row?.click());
+        expect(save).toHaveBeenCalledWith("reminderListGrouping", "year");
+        expect(mocks.timeline?.grouping).toBe("year");
+    });
+
+    it("names the subtree in a notice, whose chip's removal lists every reminder", async () => {
+        const note = buildNote({ title: "Projects" });
+        const setNote = vi.fn(async () => undefined);
+        const page = await mount({ ancestorNoteId: note.noteId }, { setNote });
+        expect(requests().map(({ ancestorNoteId }) => ancestorNoteId))
+            .toEqual([ note.noteId, note.noteId ]);
+        const header = page.querySelector(".reminder-list-header");
+        const notice = header?.lastElementChild;
+        expect(notice?.className).toBe("admonition note reminder-list-subtree");
+        expect(header?.firstElementChild?.classList).toContain("settings-search");
+        expect(notice?.querySelector("[data-i18n-key]")?.getAttribute("data-i18n-key"))
+            .toBe("reminder_list.subtree_notice");
+        const chip = notice?.querySelector(".tn-chip");
+        expect(chip).not.toBeNull();
+        await act(async () => chip?.querySelector<HTMLButtonElement>("button")?.click());
+        expect(setNote).toHaveBeenCalledWith("_hidden/_reminderList", { viewScope: {} });
+
+        // Without a subtree, the list reads the hoisted note of its own tab, as it changes.
+        const host = new Component();
+        const hoisted = await mount(undefined, { hoistedNoteId: "hoist1" }, host);
+        expect(hoisted.querySelector(".reminder-list-subtree")).toBeNull();
+        expect(requests().slice(-2).map(({ ancestorNoteId }) => ancestorNoteId))
+            .toEqual([ "hoist1", "hoist1" ]);
+        const callCount = mocks.calls.length;
+        await act(async () => {
+            await host.handleEventInChildren("hoistedNoteChanged",
+                { noteId: "other1", ntxId: "ntx2" });
+        });
+        expect(mocks.calls).toHaveLength(callCount);
+        await act(async () => {
+            await host.handleEventInChildren("hoistedNoteChanged",
+                { noteId: "hoist2", ntxId: "ntx1" });
+        });
+        expect(requests().slice(-2).map(({ ancestorNoteId }) => ancestorNoteId))
+            .toEqual([ "hoist2", "hoist2" ]);
+    });
+
+    it("shows what loads, a failure with Try again, a missing zone, an empty list and the notice",
+        async () => {
+            const page = await mount();
+            expect(stateOf(page)).toEqual([ "reminder_list.loading", undefined ]);
+            await act(async () => {
+                mocks.calls[0].reject(new Error("timeout"));
+                await flush();
+            });
+            expect(stateOf(page)).toEqual([ "reminder_list.failed", "reminder_list.retry" ]);
+            await act(async () => page.querySelector<HTMLButtonElement>(".no-items button")
+                ?.click());
+            expect(mocks.calls).toHaveLength(4);
+            await answer([], [], { zone: undefined });
+            expect(stateOf(page)).toEqual([ "reminder_list.no_zone", "reminder_list.open_settings" ]);
+            const trigger = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+            await act(async () => page.querySelector<HTMLButtonElement>(".no-items button")
+                ?.click());
+            expect(trigger).toHaveBeenCalledWith("showOptions",
+                { section: "_optionsNotifications" });
+
+            const empty = await mount();
+            await answer([], [], { isCategoryOff: true });
+            expect(stateOf(empty)).toEqual([ "reminder_list.empty", undefined ]);
+            expect(empty.querySelector(".reminder-list-notice")?.textContent)
+                .toBe("reminder_list.category_offreminder_list.open_settings");
+            await type(empty, "dentist");
+            await advance(SEARCH_DELAY_MS);
+            await answer([], []);
+            expect(stateOf(empty)).toEqual([ "reminder_list.empty_search", undefined ]);
+        });
+
+    it("scrolls Now to 15% of the view after each load from the clock, and offers to go back",
+        async () => {
+            const page = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ],
+                { hasMore: true });
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+            expect(keysOf()).toEqual([ "a", NOW_KEY, "b" ]);
+
+            // Now in view hides the button; out of view shows it.
+            await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
+            expect(page.querySelector(".reminder-list-now-row button")).toBeNull();
+            await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
+            const button = page.querySelector<HTMLButtonElement>(".reminder-list-now-row button");
+            expect(button?.classList.contains("bx-chevron-up")).toBe(true);
+            mocks.scrollToItem.mockClear();
+            await act(async () => button?.click());
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+
+            mocks.scrollToItem.mockClear();
+            await type(page, "dentist");
+            await advance(SEARCH_DELAY_MS);
+            await answer([ listItem("a", "2027-03-16T08:00") ], []);
+            expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+        });
+
+    it("opens an entry in quick edit on activation, and nothing for Now", async () => {
+        const note = buildNote({ title: "Dentist" });
+        const open = vi.spyOn(link_context_menu, "handleLinkContextMenuItem")
+            .mockReturnValue(true);
+        await mount();
+        await answer([ listItem("a", "2027-03-16T08:00", { noteId: note.noteId }) ], []);
+        const activate = mocks.timeline?.onActivate as
+            (item: TimelineItem<ReminderRow>, e: MouseEvent) => void;
+        const [ entry, now ] = itemsOf();
+        const click = new MouseEvent("click");
+        activate(now, click);
+        expect(open).not.toHaveBeenCalled();
+        activate(entry, click);
+        expect(open).toHaveBeenCalledExactlyOnceWith("openNoteInPopup", click,
+            expect.stringContaining(note.noteId));
+    });
+
+    it("places Now on the backend's clock when the browser's is ahead", async () => {
+        vi.setSystemTime(at(NOW) + 300_000);
+        await mount();
+        // Due 2 minutes after the backend's clock, which is 5 minutes behind the browser's.
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T09:02") ]);
+        expect(keysOf()).toEqual([ "a", NOW_KEY, "b" ]);
+        const now = itemsOf().find(({ key }) => key === NOW_KEY);
+        expect(now?.time?.replace(/\s/g, " ")).toContain("11:00 AM");
+        // The tick comes at the next whole minute of the backend's clock.
+        await advance(60_000);
+        expect(itemsOf().find(({ key }) => key === NOW_KEY)?.time?.replace(/\s/g, " "))
+            .toContain("11:01 AM");
+    });
+});
+
+async function mount(
+    viewScope?: { ancestorNoteId?: string },
+    context: Partial<Pick<NoteContext, "setNote" | "hoistedNoteId">> = {},
+    host?: Component
+) {
+    const note = buildNote({ id: "_reminderList", title: "Reminders" });
+    const noteContext = {
+        ntxId: "ntx1", hoistedNoteId: "root", notePath: "_hidden/_reminderList", setNote: vi.fn(),
+        ...context
+    } as unknown as NoteContext;
+    const page = <ReminderListPage note={note} noteContext={noteContext}
+        viewScope={viewScope} ntxId="ntx1" parentComponent={undefined} />;
+    let container: HTMLElement | undefined;
+    await act(async () => {
+        container = renderInto(host
+            ? <ParentComponent.Provider value={host}>{page}</ParentComponent.Provider>
+            : page);
+    });
+    if (!container) {
+        throw new Error("The page did not render.");
+    }
+    return container;
+}
+
+/** Answers the last two requests, a reading, with a backward and a forward page. */
+async function answer(
+    backward: ReminderListItem[], forward: ReminderListItem[],
+    overrides: Partial<ReminderListPageInfo> = {}
+) {
+    const [ back, front ] = mocks.calls.slice(-2);
+    await act(async () => {
+        back.resolve(listPage(backward, NOW, { receivedAtMs: performance.now(), ...overrides }));
+        front.resolve(listPage(forward, NOW, { receivedAtMs: performance.now(), ...overrides }));
+        await flush();
+    });
+}
+
+async function type(page: HTMLElement, text: string) {
+    const input = page.querySelector<HTMLInputElement>(".settings-search input");
+    await act(async () => {
+        if (input) {
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+    });
+}
+
+async function range(next: TimelineRange) {
+    await act(async () => (mocks.timeline?.onRangeChange as (range: TimelineRange) => void)(next));
+}
+
+async function advance(ms: number) {
+    await act(async () => {
+        vi.advanceTimersByTime(ms);
+        await flush();
+    });
+}
+
+async function flush() {
+    for (let i = 0; i < 5; i++) {
+        await Promise.resolve();
+    }
+}
+
+/** The text of the state that the scroller shows, and of its button. */
+function stateOf(page: HTMLElement) {
+    const state = page.querySelector(".no-items");
+    return [ state?.childNodes[1]?.textContent,
+        state?.querySelector("button")?.textContent?.trim() ];
+}
+
+function requests() {
+    return mocks.calls.map(({ request }) => request);
+}
+
+function itemsOf() {
+    const groups = (mocks.timeline?.groups ?? []) as TimelineGroup<ReminderRow>[];
+    return groups.flatMap(({ items }) => items);
+}
+
+function keysOf() {
+    return itemsOf().map(({ key }) => (key === NOW_KEY
+        ? key
+        : key.replace("trilium:reminders:", "").replace(/0+$/, "")));
+}
+
+function at(time: string) {
+    return Date.parse(`${time}Z`);
+}

@@ -23,7 +23,7 @@ import appContext from "../components/app_context.js";
 import type { ItemPickerOptions, PickerItem } from "../widgets/dialogs/item_picker.js";
 import type { RescheduleDialogOptions } from "../widgets/dialogs/reminders/reschedule_dialog.js";
 import type { SnoozeDialogOptions } from "../widgets/dialogs/reminders/snooze_dialog.js";
-import { handleReminderAction } from "./reminder_actions.js";
+import { answerReminderCard, handleReminderAction } from "./reminder_actions.js";
 import server from "./server.js";
 
 const CARD = {
@@ -277,6 +277,24 @@ describe("a refusal", () => {
             { ...CARD, duration: "10m" });
         expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
     });
+
+    it("of an answer outside a card is told the same way, with the picker below the anchor",
+        async () => {
+            pick("30m");
+            post.mockRejectedValueOnce(JSON.stringify({ code: "stale" }));
+            const anchor = document.createElement("button");
+            await answerReminderCard(CARD, "snooze", anchor);
+            expect(mocks.pickItemForAction.mock.calls[0]?.[0]).toBe(anchor);
+            expect(post).toHaveBeenCalledExactlyOnceWith("reminders/snooze",
+                { ...CARD, duration: "30m" });
+            expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.changed_elsewhere");
+
+            mocks.showError.mockClear();
+            post.mockRejectedValueOnce(JSON.stringify({ code: "read-only" }));
+            await answerReminderCard(CARD, "dismiss");
+            expect(post).toHaveBeenLastCalledWith("reminders/dismiss", CARD);
+            expect(mocks.showError).toHaveBeenCalledExactlyOnceWith("reminders.read_only");
+        });
 
     it("is no other failure, which reaches the store as the handler's own", async () => {
         mocks.pickItemForAction.mockRejectedValueOnce(new Error("The picker failed"));

@@ -3,6 +3,7 @@ import type {
     ReminderApiErrorBody,
     ReminderErrorBody,
     ReminderInfo,
+    ReminderListPage,
     ReminderNoteAnswer,
     ReminderStatuses
 } from "@triliumnext/commons/src/lib/reminders/api.js";
@@ -21,8 +22,10 @@ import { findReminders, listReminders } from "../../services/reminders/api";
 import { commitReminder } from "../../services/reminders/commit";
 import { readNoteReminders } from "../../services/reminders/definitions";
 import { setReminderService } from "../../services/reminders/index";
+import { ReminderIndex, setReminderIndex } from "../../services/reminders/reminder_index";
 import type ReminderService from "../../services/reminders/service";
 import { readState } from "../../services/reminders/state";
+import { getSyncWait } from "../../services/reminders/sync_wait";
 import { parseReminderTag } from "../../services/reminders/tags";
 import { getReminderZone } from "../../services/reminders/zone";
 import { getSql } from "../../services/sql/index";
@@ -253,6 +256,25 @@ describe("the routes of the methods of scripts", () => {
         }
     });
 
+    it("remove a longhand that gives no reminder only with isUnscheduledIncluded", async () => {
+        const entry = createNote("");
+        getContext().init(() => {
+            entry.setLabel("startDate", "2026-12-24");
+            entry.setLabel("reminder:notifyBeforeStart", "off");
+        });
+        const definition = `reminder:${entry.noteId}`;
+        expect(await api.post("/api/reminders/remove", { body: { definition } }))
+            .toMatchObject({ status: 200, body: { isRemoved: false } });
+        expect(await api.post("/api/reminders/remove",
+            { body: { definition, isUnscheduledIncluded: true, expectedLabels: [] } }))
+            .toMatchObject({ status: 200, body: { isRemoved: false } });
+        expect(await api.post("/api/reminders/remove",
+            { body: { definition, isUnscheduledIncluded: true } }))
+            .toMatchObject({ status: 200, body: { isRemoved: true } });
+        expect(entry.getOwnedLabels("reminder")).toEqual([]);
+        expect(entry.getLabelValue("startDate")).toBe("2026-12-24");
+    });
+
     it("answer each refusal with its status", async () => {
         const note = createNote("2026-12-20");
         const cases: [ string, unknown, number, string ][] = [
@@ -270,6 +292,8 @@ describe("the routes of the methods of scripts", () => {
             [ "search", { range: "2026-12-21 -> 2026-12-20" }, 400, "end-before-start" ],
             [ "search", undefined, 400, "invalid-input" ],
             [ "remove", { definition: "x" }, 400, "invalid-input" ],
+            [ "remove", { definition: `reminder:${note.noteId}`, isUnscheduledIncluded: "yes" },
+                400, "invalid-input" ],
             [ "remove", undefined, 400, "invalid-input" ]
         ];
         for (const [ route, body, status, code ] of cases) {
@@ -388,6 +412,74 @@ describe("the route of a note's answers", () => {
         expect(await api.get(url))
             .toMatchObject({ status: 409, body: { code: "not-initialized" } });
     });
+});
+
+describe("the route of the list", () => {
+    let index: ReminderIndex;
+
+    beforeEach(() => {
+        index = new ReminderIndex({
+            notifications: getNotificationService(),
+            getSyncWait,
+            sendToClients: () => {},
+            runTask: async (task) => getContext().init(task),
+            yieldTask: async () => {}
+        });
+        setReminderIndex(index);
+    });
+
+    afterEach(() => {
+        index.stop();
+        setReminderIndex(null);
+    });
+
+    it("answers a page, and refuses a body of another form", async () => {
+        const note = createNote("2026-12-14 09:00 | Visit");
+        const page = await api.post<ReminderListPage>("/api/reminders/list",
+            { body: { ancestorNoteId: note.noteId, direction: "backward" } });
+        expect(page).toMatchObject({ status: 200, body: { entries: [ {
+            noteId: note.noteId, status: "overdue", time: "2026-12-14 07:00:00.000Z"
+        } ], counts: { overdue: 1 }, evaluatedAt: "2026-12-14 07:20:00.000Z" } });
+
+        for (const body of [ { statuses: [ "snoozed" ] }, { search: "a b c d e f g h i j k" },
+            { search: "x".repeat(1001) }, { ancestorNoteId: 5 }, { ignoreHoistedNote: 1 },
+            { direction: "sideways" }, { cursor: { time: "x", id: "y" } }, { anchor: "now" },
+            { limit: 501 } ]) {
+            expect(await api.post<ReminderApiErrorBody>("/api/reminders/list", { body }),
+                JSON.stringify(body)).toMatchObject({ status: 400,
+                body: { code: "invalid-input" } });
+        }
+    });
+
+    it("refuses an ancestor that went away while the query waited for its turn", async () => {
+        const ancestor = createNote("2026-12-14 09:00");
+        const runTask = async <T>(task: () => T) => {
+            getContext().init(() => ancestor.deleteNote());
+            return getContext().init(task);
+        };
+        index.stop();
+        index = new ReminderIndex({ notifications: getNotificationService(), getSyncWait,
+            sendToClients: () => {}, runTask, yieldTask: async () => {} });
+        setReminderIndex(index);
+        expect(await api.post("/api/reminders/list",
+            { body: { ancestorNoteId: ancestor.noteId } }))
+            .toMatchObject({ status: 404, body: { code: "note-not-found" } });
+    });
+
+    it("answers an error that is no refusal without its message, and an unopened database",
+        async () => {
+            const logError = vi.spyOn(getLog(), "error");
+            vi.spyOn(index, "query").mockRejectedValue(new TypeError(`Unexpected ${MARKER}`));
+            const response = await api.post("/api/reminders/list", { body: {} });
+            expect(response.status).toBe(500);
+            expect(JSON.stringify(response.body)).not.toContain(MARKER);
+            expect(logError).toHaveBeenCalledWith(expect.stringContaining("failed: internal."));
+            expect(JSON.stringify(logError.mock.calls)).not.toContain(MARKER);
+
+            vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+            expect(await api.post("/api/reminders/list", { body: {} }))
+                .toMatchObject({ status: 409, body: { code: "not-initialized" } });
+        });
 });
 
 /** A note with a `#reminder` written before the due time. The clock moves on to `NOW` after. */

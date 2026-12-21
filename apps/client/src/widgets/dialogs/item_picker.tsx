@@ -6,6 +6,7 @@ import type { RefObject } from "preact";
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { hostItemPickers } from "../../services/notification_presses";
 import { escapeRegExp } from "../../services/utils";
 import { Card } from "../react/Card";
 import { PanelPopup } from "../react/DropdownPopups";
@@ -179,6 +180,59 @@ export function ItemPickerPopup({ anchor, options, onClose }: ItemPickerPopupPro
             </div>
         </PanelPopup>
     );
+}
+
+/**
+ * Registers the button of `buttonRef` with `hostItemPickers()` while it is mounted, and draws the
+ * item picker that its handler opened, below the button. A request while a picker is open closes
+ * it, as a second press of a dropdown's toggle closes the dropdown.
+ */
+export function useItemPickerHost(buttonRef: RefObject<HTMLElement | null>) {
+    const [ picker, setPicker ] = useState<HostedPicker | null>(null);
+    const pickerRef = useRef<HostedPicker | null>(null);
+
+    function close(item: PickerItem | null) {
+        pickerRef.current?.resolve(item);
+        pickerRef.current = null;
+        setPicker(null);
+    }
+
+    useLayoutEffect(() => {
+        const button = buttonRef.current;
+        /* v8 ignore if -- Preact sets the ref of the button before layout effects run */
+        if (!button) {
+            return;
+        }
+
+        const stopHosting = hostItemPickers(button, (options) => {
+            if (pickerRef.current) {
+                close(null);
+                return Promise.resolve(null);
+            }
+            return new Promise((resolve) => {
+                pickerRef.current = { options, resolve };
+                setPicker(pickerRef.current);
+            });
+        });
+        return () => {
+            stopHosting();
+            pickerRef.current?.resolve(null);
+        };
+    }, []);
+
+    const anchor = buttonRef.current;
+    return {
+        isOpen: !!picker,
+        popup: picker && anchor && (
+            <ItemPickerPopup anchor={anchor} options={picker.options} onClose={close} />
+        )
+    };
+}
+
+/** An item picker that a handler opened beside a button, and the answer that it waits for. */
+interface HostedPicker {
+    options: ItemPickerOptions;
+    resolve(item: PickerItem | null): void;
 }
 
 interface ItemPickerProps {

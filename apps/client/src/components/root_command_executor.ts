@@ -138,6 +138,12 @@ export default class RootCommandExecutor extends Component {
         await appContext.tabManager.openTabWithNoteWithHoisting("_spaceUsage", { activate: true });
     }
 
+    async showReminderListCommand({ ancestorNoteId }: CommandListenerData<"showReminderList">) {
+        await appContext.tabManager.openTabWithNoteWithHoisting("_reminderList", {
+            activate: true, viewScope: ancestorNoteId ? { ancestorNoteId } : null
+        });
+    }
+
     async showHelpCommand() {
         await this.showAndHoistSubtree("_help");
     }

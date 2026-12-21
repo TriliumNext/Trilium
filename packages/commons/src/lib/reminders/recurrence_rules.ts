@@ -30,8 +30,8 @@ export const RULE_MAX_COUNT = 10_000;
 
 const UNTIL_MIN_YEAR = 1900;
 const UNTIL_MAX_YEAR = 9999;
-/** The first local time after the year 9999. */
-const SERIES_END_BOUND = getDayNumber(UNTIL_MAX_YEAR + 1, 1, 1) * MINUTES_PER_DAY;
+/** The first local time after the year 9999, where a series without an end stops counting. */
+export const SERIES_END_BOUND = getDayNumber(UNTIL_MAX_YEAR + 1, 1, 1) * MINUTES_PER_DAY;
 const UNTIL_SHAPE = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})Z?)?$/;
 const DIGITS = /^\d+$/;
 

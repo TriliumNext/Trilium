@@ -472,7 +472,8 @@ export function getAnswer(state: ReminderAnswer | null, card: CardOfAnswer | nul
     return (compareAnswers(tagAnswer, state) ?? 0) > 0 ? tagAnswer : state;
 }
 
-function toScheduleAnswer(answer: ReminderAnswer | null): ScheduleAnswer | null {
+/** An answer as the schedule reads it, with its occurrence on the local clock. */
+export function toScheduleAnswer(answer: ReminderAnswer | null): ScheduleAnswer | null {
     const occurrence = answer ? parseLocalDateTime(answer.occurrence) : null;
     if (!answer || occurrence === null) {
         return null;

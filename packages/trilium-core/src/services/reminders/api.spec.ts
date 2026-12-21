@@ -1,4 +1,4 @@
-import { isReminderServiceLabel } from "@triliumnext/commons";
+import { isReminderServiceLabel, REMINDER_GRANT_LABELS } from "@triliumnext/commons";
 import type { ReminderInfo } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import * as shorthand from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -27,6 +27,7 @@ import {
     sharesNotification
 } from "./api.js";
 import { readNoteReminders } from "./definitions.js";
+import { walkNoteAttributes } from "./label_walk.js";
 import { getReminderSchedule } from "./schedule.js";
 import { readState, type ReminderState, writeState } from "./state.js";
 import { ReminderZone } from "./zone.js";
@@ -445,6 +446,27 @@ describe("removeReminder", () => {
         expect(run(() => removeReminder(`reminder:${noteId}`))).toBe(false);
     });
 
+    it("keeps a longhand whose reminder labels changed since the client saw them", () => {
+        const noteId = createNote([ [ "reminder", "" ], [ "startDate", "2027-03-16" ],
+            [ "reminder:notifyBeforeStart", "1h" ], [ "color", "red" ] ]);
+        const definition = `reminder:${noteId}`;
+        const seen = readSeenLabels(noteId);
+        expect(seen.map(({ name }) => name)).toEqual([ "reminder", "reminder:notifyBeforeStart" ]);
+        run(() => becca.getNoteOrThrow(noteId).setLabel("reminder:notifyBeforeStart", "1d"));
+
+        expect(run(() => removeReminder(definition, true, seen))).toBe(false);
+        expect(ownedLabels(noteId)).toContainEqual([ "reminder:notifyBeforeStart", "1d", false ]);
+        for (const labels of [ {}, [ { ...seen[0], isInheritable: "no" } ], [ null ] ]) {
+            expect(refusalOf(() => removeReminder(definition, true, labels)),
+                JSON.stringify(labels)).toBe("invalid-input");
+        }
+        const current = readSeenLabels(noteId);
+        run(() => becca.getNoteOrThrow(noteId).setLabel("color", "blue"));
+        expect(run(() => removeReminder(definition, true, current))).toBe(true);
+        expect(ownedLabels(noteId)).toEqual([ [ "startDate", "2027-03-16", false ],
+            [ "color", "blue", false ] ]);
+    });
+
     it("switches off a longhand that the flag of another note or an inheritable one gives", () => {
         const calendar = createNote([ [ "reminder", "", true ], [ "startDate", "2027-01-01" ] ]);
         const entry = createNote([ [ "startDate", "2027-03-16" ],
@@ -562,6 +584,94 @@ describe("removeReminder", () => {
         addRelation(noteId, "template", ring[0]);
         expect(refusalOf(() => removeReminder(`reminder:${noteId}@2027-03-16`)))
             .toBe("note-unreadable");
+    });
+
+    describe("with isUnscheduledIncluded", () => {
+        const entry: LabelSpec[] = [ [ "reminder", "" ], [ "startDate", "2027-03-16" ] ];
+
+        it("removes any longhand that the reminders dialog lists, which a script leaves", () => {
+            const cases: [ LabelSpec[], LabelSpec[] ][] = [
+                [ [ ...entry, [ "reminder:notifyBeforeStart", "off" ] ],
+                    [ [ "startDate", "2027-03-16", false ] ] ],
+                [ [ ...entry, [ "archived", "" ] ],
+                    [ [ "startDate", "2027-03-16", false ], [ "archived", "", false ] ] ],
+                [ [ ...entry, [ "template", "" ] ],
+                    [ [ "startDate", "2027-03-16", false ], [ "template", "", false ] ] ],
+                [ [ ...entry, [ "recurrence", "RRULE:FREQ=MONTHLY;BYSETPOS=1" ],
+                    [ "notificationGroup", "Work" ] ],
+                [ [ "startDate", "2027-03-16", false ],
+                    [ "recurrence", "RRULE:FREQ=MONTHLY;BYSETPOS=1", false ],
+                    [ "notificationGroup", "Work", false ] ] ],
+                [ [ [ "reminder", "" ], [ "startDate", "2027-02-30" ], [ "startTime", "10:00" ] ],
+                    [ [ "startDate", "2027-02-30", false ], [ "startTime", "10:00", false ] ] ]
+            ];
+            const hidden = createNote(entry, "_hidden");
+            try {
+                const all: [ string, LabelSpec[] ][] = [
+                    ...cases.map(([ labels, after ]): [ string, LabelSpec[] ] =>
+                        [ createNote(labels), after ]),
+                    [ hidden, [ [ "startDate", "2027-03-16", false ] ] ]
+                ];
+                for (const [ noteId, after ] of all) {
+                    const before = tableState();
+                    expect(run(() => removeReminder(`reminder:${noteId}`)), noteId).toBe(false);
+                    expect(tableState()).toEqual(before);
+                    expect(run(() => removeReminder(`reminder:${noteId}`, true)), noteId)
+                        .toBe(true);
+                    expect(userLabels(noteId), noteId).toEqual(after);
+                }
+            } finally {
+                run(() => getSql().transactional(() => becca.getNoteOrThrow(hidden).deleteNote()));
+            }
+        });
+
+        it("returns false for a note that the dialog lists no longhand of", () => {
+            const cases: LabelSpec[][] = [
+                [ [ "startDate", "2027-03-16" ], [ "reminder:notifyBeforeStart", "1h" ] ],
+                [ ...entry, [ "reminder", "off" ] ],
+                [ [ "reminder", "" ] ],
+                [ [ "reminder", "" ], [ "startDate", "" ] ]
+            ];
+            for (const noteId of cases.map((labels) => createNote(labels))) {
+                const before = tableState();
+                expect(run(() => removeReminder(`reminder:${noteId}`, true)), noteId).toBe(false);
+                expect(tableState()).toEqual(before);
+            }
+            expect(run(() => removeReminder("reminder:unknownNote1", true))).toBe(false);
+        });
+
+        it("refuses a note that the walk cannot read, an option that is no boolean, and a longhand "
+            + "that is off but shares its labels or moves a date", () => {
+            const ring = Array.from({ length: 51 }, () => createNote());
+            for (const [ index, noteId ] of ring.entries()) {
+                addRelation(noteId, "template", ring[(index + 1) % ring.length]);
+            }
+            const unreadable = createNote(entry);
+            addRelation(unreadable, "template", ring[0]);
+            expect(run(() => removeReminder(`reminder:${unreadable}`))).toBe(false);
+            expect(refusalOf(() => removeReminder(`reminder:${unreadable}`, true)))
+                .toBe("note-unreadable");
+
+            const off: LabelSpec = [ "reminder:notifyBeforeStart", "off" ];
+            const noteId = createNote([ ...entry, off ]);
+            for (const option of [ "yes", 1, null ]) {
+                expect(refusalOf(() => removeReminder(`reminder:${noteId}`, option)),
+                    String(option)).toBe("invalid-input");
+            }
+
+            const alias = createNote([ [ "calendar:startDate", "reminder:description" ],
+                [ "reminder:description", "2027-03-16" ], [ "reminder", "" ], off ]);
+            expect(refusalOf(() => removeReminder(`reminder:${alias}`, true)))
+                .toBe("calendar-labels");
+            expect(readStartDate(alias)).toBe("2027-03-16");
+
+            for (const relation of [ "inherit", "template" ]) {
+                const shared = createNote([ ...entry, off ]);
+                addRelation(createNote([ [ "startDate", "2027-03-20" ] ]), relation, shared);
+                expect(refusalOf(() => removeReminder(`reminder:${shared}`, true)), relation)
+                    .toBe("shared-labels");
+            }
+        });
     });
 
     it("lets a script clear a note by listing it again after each removal", () => {
@@ -1413,6 +1523,15 @@ function createNote(labels: readonly LabelSpec[] = [], parentNoteId = containerI
         }
         return note.noteId;
     }));
+}
+
+/** The reminder labels that reach a note, as the list of reminders sends them with a deletion. */
+function readSeenLabels(noteId: string) {
+    const names: readonly string[] = REMINDER_GRANT_LABELS;
+    return (walkNoteAttributes(noteId) ?? [])
+        .filter(({ attribute }) => attribute.type === "label" && names.includes(attribute.name))
+        .map(({ attribute: { attributeId, name, value, isInheritable } }) =>
+            ({ attributeId, name, value, isInheritable }));
 }
 
 function addRelation(noteId: string, name: string, targetNoteId: string) {

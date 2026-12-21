@@ -56,17 +56,11 @@ import {
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 
 import becca from "../../becca/becca.js";
-import type BNotification from "../../becca/entities/bnotification.js";
 import type {
     BackendActionHandler, BackendActionRequest
 } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
-import {
-    formatUtcDateTime,
-    getTimeOfNotificationId,
-    isShownRow,
-    parseUtcDateTime
-} from "../notifications/model.js";
+import { formatUtcDateTime, parseUtcDateTime } from "../notifications/model.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import { getSql } from "../sql/index.js";
@@ -74,7 +68,6 @@ import {
     getAnswer,
     readCardNote,
     readScheduleFacts,
-    type ScheduleFacts,
     toDemotedTag,
     writeEntry
 } from "./commit.js";
@@ -106,8 +99,17 @@ import {
     STATE_LABEL,
     writeState
 } from "./state.js";
+import {
+    findShownCard,
+    type NoteReminderStatus,
+    readStatus,
+    type ShownCard,
+    toTarget
+} from "./status.js";
 import { parseReminderTag, type ReminderTag } from "./tags.js";
 import { getReminderZone, ReminderZone } from "./zone.js";
+
+export { isReminderCardId } from "./status.js";
 
 /** A refusal of an answer that the caller can correct, which an adapter maps by its `code`. */
 export class ReminderAnswerError extends Error {
@@ -166,23 +168,6 @@ export interface PendingSnooze {
     description: string;
 }
 
-/** The status of a note's reminders that the reminder icon of the tree shows. */
-export interface NoteReminderStatus {
-    status: ReminderStatus;
-    /** When the notification of the status is due: the next one, or the one that came. */
-    timeMs: number;
-    /** When its snooze ends; `null` for every status but `snoozed`. */
-    untilMs: number | null;
-}
-
-/** A generation of a reminder's notification: the one that the view shows for its ID. */
-interface ShownCard {
-    row: BNotification;
-    noteId: string;
-    tag: ReminderTag;
-    raisedAtMs: number;
-}
-
 /** The reminder of a card on this instance, with every reminder of its note. */
 interface FoundReminder {
     definition: ReminderDefinition;
@@ -210,7 +195,6 @@ interface PlannedStart extends StartWrites {
 
 type NoAnswer = Exclude<AnswerOutcome, { outcome: "answered" }>;
 
-const ID = new RegExp(`^${REMINDER_PRODUCER_NAME}:[A-Za-z0-9]{20}$`, "u");
 const LIVE_FORMS = new Set<ReminderTag["form"]>([ "due", "return", "back" ]);
 const TEN_MINUTES: ReminderDuration = { days: 0, minutes: 10 };
 /** The statuses of a note's reminders, from the one that the icon shows first. */
@@ -220,11 +204,6 @@ const MS_PER_MINUTE = 60_000;
 
 /** The answers that the programs of this instance gave in the last minute. */
 const programAnswers = new AnswerBudget();
-
-/** Whether an ID has the form of the ID of a reminder's card. */
-export function isReminderCardId(id: string) {
-    return ID.test(id);
-}
 
 /** The generation of `raisedAt`; `invalid-input` for a value that is no UTC time. */
 export function toCardRef(id: string, raisedAt: string): CardRef {
@@ -592,30 +571,6 @@ export function readNoteAnswers(
     return answers;
 }
 
-/** The generation of an ID that the view shows, as `getCurrent()` takes it, when a reminder's. */
-function findShownCard(id: string, nowMs: number): ShownCard | null {
-    if (!ID.test(id)) {
-        return null;
-    }
-    const context = store.getViewContext(nowMs);
-    let shown: BNotification | null = null;
-    for (const row of store.getGenerations(id)) {
-        if (isShownRow(row, context) && (!shown || row.notificationId > shown.notificationId)) {
-            shown = row;
-        }
-    }
-    const tag = parseReminderTag(shown?.tag ?? "");
-    if (!shown?.noteId || !tag || shown.producer !== REMINDER_PRODUCER_NAME) {
-        return null;
-    }
-    return {
-        row: shown,
-        noteId: shown.noteId,
-        tag,
-        raisedAtMs: getTimeOfNotificationId(shown.notificationId)
-    };
-}
-
 /**
  * The card that an answer names: the generation that the view shows, when it is the named one and a
  * card. For a program, a card that the stored state covers is answered already.
@@ -883,41 +838,6 @@ function findReminder(noteId: string, id: string): FoundReminder | null {
     const note = readRemindersFrom(noteId, list, readDefinitionSettings());
     const definition = note.reminders.find(({ notificationId }) => notificationId === id);
     return definition ? { definition, note, list } : null;
-}
-
-/** The notification ID of a reminder, as `readScheduleFacts()` takes it. */
-function toTarget(definition: ReminderDefinition) {
-    return {
-        noteId: definition.noteId, id: definition.notificationId, key: definition.key, definition
-    };
-}
-
-/** The status of a reminder from the facts of its schedule; `null` when it has none. */
-function readStatus(
-    definition: ReminderDefinition,
-    { answer, schedule }: ScheduleFacts,
-    context: { zone: ReminderZone; allDayTime: number }
-): NoteReminderStatus | null {
-    /* v8 ignore next 3 -- the schedule is null only without a zone, which the caller checks */
-    if (!schedule) {
-        return null;
-    }
-    const dueOf = (occurrence: number) => getDueTime(definition.schedule, occurrence, context);
-    if (schedule.current) {
-        return { status: "due", timeMs: dueOf(schedule.current.occurrence), untilMs: null };
-    }
-    // Without a current occurrence, the snooze of the answer has not ended.
-    const answered = answer ? parseLocalDateTime(answer.occurrence) : null;
-    if (answer && answered !== null && answer.untilMs !== null) {
-        return { status: "snoozed", timeMs: dueOf(answered), untilMs: answer.untilMs };
-    }
-    if (schedule.nextWakeMs !== null) {
-        return { status: "scheduled", timeMs: schedule.nextWakeMs, untilMs: null };
-    }
-    if (answer && answered !== null) {
-        return { status: "dismissed", timeMs: dueOf(answered), untilMs: null };
-    }
-    return null;
 }
 
 /**

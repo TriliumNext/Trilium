@@ -1,5 +1,5 @@
 import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { Modal as BootstrapModal } from "bootstrap";
+import { Modal as BootstrapModal, Tooltip } from "bootstrap";
 import { useState } from "preact/hooks";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,19 +10,24 @@ import froca from "../../../services/froca";
 import options from "../../../services/options";
 import server from "../../../services/server";
 import { handleSystemBack } from "../../../services/system_back";
+import toast from "../../../services/toast";
 import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { useTimeZone } from "../../../test/time_zone";
 import { registerOpenPopup } from "../../react/open_popups";
 import { ParentComponent } from "../../react/react_utils";
 import ReminderForm from "./reminder_form";
-import { createNewDraft, type ReminderFormDraft, type RescheduleDates } from "./reminder_items";
+import {
+    createNewDraft, LONGHAND_ID, type ReminderFormDraft, type RescheduleDates
+} from "./reminder_items";
 import ReminderList from "./reminder_list";
 import RemindersDialog from "./reminders_dialog";
 import RescheduleReminderDialog, { type RescheduleDialogOptions } from "./reschedule_dialog";
 
 vi.mock("../../../services/i18n", () => ({
-    t: (key: string) => key
+    t: (key: string, options?: { time?: string }) =>
+        (options?.time === undefined ? key : `${key}|${options.time}`)
 }));
 
 const mocks = vi.hoisted(() => ({
@@ -314,6 +319,77 @@ describe("RemindersDialog", () => {
         expect(puts).toEqual([]);
     });
 
+    describe("in a browser in Bucharest", () => {
+        useTimeZone("Europe/Bucharest");
+
+        it("writes a time that the browser's clock skips as it is, a snooze in the reminder zone",
+            async () => {
+                expect(new Date(2027, 2, 28, 3, 30).getHours()).toBe(4);
+                options.set("reminderTimeZone", "Asia/Tokyo");
+                const note = buildNote({
+                    title: "Errands", "#reminder": "2027-03-28 03:30 | Skipped"
+                });
+                const [ label ] = note.getOwnedLabels("reminder");
+                answers = [ { attributeId: label.attributeId, notifyBefore: "start",
+                    answer: "snoozed", occurrence: "2027-03-28T03:30",
+                    until: "2027-03-28 03:40:00.000Z" } ];
+                const container = await open(note);
+                expect(container.querySelector(".reminder-list-dates")?.textContent
+                    ?.replace(/\s/g, " ")).toBe("Mar 28, 2027, 3:30 AM");
+                const badge = container.querySelector(".reminder-badge-snoozed");
+                const tooltip = await vi.waitFor(() => {
+                    const instance = badge && Tooltip.getInstance(badge);
+                    expect(instance).toBeTruthy();
+                    return instance;
+                });
+                act(() => tooltip?.show());
+                expect(document.querySelector(".tooltip-inner")?.textContent?.replace(/\s/g, " "))
+                    .toBe("reminder_dialog.snoozed_until|Mar 28, 2027, 12:40 PM");
+                act(() => tooltip?.hide());
+            });
+    });
+
+    it("opens on the form of a given reminder, and closes with the form", async () => {
+        const note = buildNote({
+            title: "Errands", "#reminder": [ "2099-01-01 09:00 | One", "2099-01-02 09:00 | Two" ]
+        });
+        const [ , two ] = note.getOwnedLabels("reminder");
+        const container = await open(note, two.attributeId);
+        expect(titleOf(container)).toBe("reminder_dialog.edit_title");
+        expect(container.querySelector("textarea")?.value).toBe("Two");
+        expect(container.querySelector(".reminders-dialog-title .icon-action")).toBeNull();
+
+        await type(container.querySelector("textarea"), "Second");
+        await click(buttonWithText(container, "reminder_dialog.save"));
+        expect(puts).toEqual([ [ `notes/${note.noteId}/attribute`, {
+            attributeId: two.attributeId, type: "label", name: "reminder",
+            value: "2099-01-02 09:00 | Second", isInheritable: false
+        } ] ]);
+        expect(container.querySelector(".reminder-form")).toBeNull();
+        expect(container.querySelector(".reminder-list")).toBeNull();
+
+        const event = buildNote({
+            title: "Meeting", "#reminder": "", "#startDate": "2099-01-01", "#startTime": "10:00"
+        });
+        const longhand = await open(event, LONGHAND_ID);
+        expect(titleOf(longhand)).toBe("reminder_dialog.edit_title");
+        expect(longhand.querySelector(".admonition")?.textContent)
+            .toBe("reminder_dialog.longhand_notice");
+    });
+
+    it("opens on the list for a reminder that it does not find, or that does not read",
+        async () => {
+            const note = buildNote({
+                title: "Errands", "#reminder": [ "2099-01-01 09:00 | One", "tomorrow" ]
+            });
+            const [ , unreadable ] = note.getOwnedLabels("reminder");
+            for (const reminderId of [ "missing", unreadable.attributeId ]) {
+                const container = await open(note, reminderId);
+                expect(titleOf(container), reminderId).toBe("reminder_dialog.title");
+                expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(2);
+            }
+        });
+
     it("turns the hands of the alarm clock to the start, or to the time of a whole day",
         async () => {
             options.set("reminderAllDayTime", "07:30");
@@ -336,6 +412,7 @@ describe("RemindersDialog", () => {
                 items={[]}
                 answers={[]}
                 now={0}
+                zone=""
                 isBusy={false}
                 onAdd={() => {}}
                 onEdit={() => {}}
@@ -410,6 +487,61 @@ describe("RemindersDialog", () => {
             ]);
             expect(container.querySelector(".reminder-list")).not.toBeNull();
         });
+
+    it("deletes a longhand through the route that removes it, whatever its notices and dates",
+        async () => {
+            const posts: [ string, unknown ][] = [];
+            vi.spyOn(server, "postWithSilentErrors").mockImplementation((async (
+                url: string, data?: unknown
+            ) => {
+                posts.push([ url, data ]);
+                return { isRemoved: true };
+            }) as typeof server.postWithSilentErrors);
+            const cases: Record<string, string>[] = [
+                {},
+                { "#reminder:notifyBeforeStart": "off" },
+                { "#archived": "" },
+                { "#recurrence": "RRULE:FREQ=MONTHLY;BYSETPOS=1" },
+                { "#startDate": "2099-02-30" }
+            ];
+            const noteIds: string[] = [];
+            for (const labels of cases) {
+                const event = buildNote({
+                    title: "Meeting", "#reminder": "", "#startDate": "2099-01-01", ...labels
+                });
+                noteIds.push(event.noteId);
+                const container = await open(event);
+                const rows = container.querySelectorAll(".reminder-list-item");
+                expect(rows, JSON.stringify(labels)).toHaveLength(1);
+                await click(deleteButton(rows[0]));
+            }
+            expect(posts).toEqual(noteIds.map((noteId) => [ "reminders/remove",
+                { definition: `reminder:${noteId}`, isUnscheduledIncluded: true } ]));
+            expect(puts).toEqual([]);
+            expect(removes).toEqual([]);
+        });
+
+    it("tells when a longhand was not deleted, and stays on its list", async () => {
+        const showError = vi.spyOn(toast, "showError").mockImplementation(() => {});
+        vi.spyOn(server, "postWithSilentErrors")
+            .mockResolvedValueOnce({ isRemoved: false })
+            .mockRejectedValueOnce(JSON.stringify({ code: "calendar-labels" }));
+        const event = buildNote({
+            title: "Meeting", "#reminder": "", "#calendar:startDate": "reminder:description",
+            "#reminder:description": "2099-01-01"
+        });
+        const container = await open(event);
+        await click(deleteButton(container));
+        expect(showError).toHaveBeenCalledExactlyOnceWith("reminders.delete_changed");
+        expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(1);
+
+        showError.mockClear();
+        await click(editButton(container));
+        await click(buttonWithText(container, "reminder_dialog.delete"));
+        expect(showError).toHaveBeenCalledExactlyOnceWith("reminders.delete_failed");
+        expect(titleOf(container)).toBe("reminder_dialog.title");
+        expect(container.querySelectorAll(".reminder-list-item")).toHaveLength(1);
+    });
 
     it("tells that the longhand's dates are the event's, and refuses dates that do not read",
         async () => {
@@ -923,7 +1055,7 @@ describe("RescheduleReminderDialog", () => {
         });
 });
 
-async function open(note: FNote) {
+async function open(note: FNote, reminderId?: string) {
     const host = new Component();
     const container = renderInto(
         <ParentComponent.Provider value={host}>
@@ -931,7 +1063,7 @@ async function open(note: FNote) {
         </ParentComponent.Provider>
     );
     await act(async () => {
-        await host.handleEventInChildren("showReminderDialog", { noteId: note.noteId });
+        await host.handleEventInChildren("showReminderDialog", { noteId: note.noteId, reminderId });
     });
     return container;
 }

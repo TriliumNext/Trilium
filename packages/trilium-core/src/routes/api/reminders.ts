@@ -13,6 +13,7 @@ import type {
     ReminderErrorBody,
     ReminderErrorCode,
     ReminderInfo,
+    ReminderListPage,
     ReminderNoteAnswer,
     ReminderPromptInfo,
     ReminderRemoveResponse,
@@ -41,6 +42,7 @@ import {
     toCardRef
 } from "../../services/reminders/answers.js";
 import { getReminderService } from "../../services/reminders/index.js";
+import { queryReminderList } from "../../services/reminders/list.js";
 import sqlInit from "../../services/sql_init.js";
 import { logRouteFailure } from "./notifications.js";
 
@@ -140,12 +142,23 @@ function getNoteAnswers(req: Request<{ noteId: string }>) {
     return runMethod((): ReminderNoteAnswer[] => readNoteAnswers(req.params.noteId));
 }
 
-/** `{ definition }`: `removeReminder()` of a frontend script. */
+/**
+ * `ReminderRemoveRequest`: `removeReminder()` of a frontend script, and the deletion of a reminder
+ * in the reminders dialog and the list, which pass `isUnscheduledIncluded`, and the list its
+ * `expectedLabels`.
+ */
 function remove(req: Request) {
     return runMethod((): ReminderRemoveResponse => {
-        const { definition } = (req.body ?? {}) as { definition?: unknown };
-        return { isRemoved: removeReminder(definition) };
+        const { definition, isUnscheduledIncluded, expectedLabels } = (req.body ?? {}) as {
+            definition?: unknown; isUnscheduledIncluded?: unknown; expectedLabels?: unknown;
+        };
+        return { isRemoved: removeReminder(definition, isUnscheduledIncluded, expectedLabels) };
     });
+}
+
+/** `ReminderListRequest`: a page of the list of reminders. It only reads. */
+function list(req: Request) {
+    return runAsyncMethod((): Promise<ReminderListPage> => queryReminderList(req.body));
 }
 
 /** `{ noteIds }`: the status of each note's reminders, for the reminder icon of the tree. */
@@ -179,6 +192,28 @@ function runMethod<T>(run: () => T): T | [ number, ReminderApiErrorBody ] {
 
     try {
         return run();
+    } catch (e) {
+        if (e instanceof ReminderApiError && e.code !== "internal") {
+            return [ STATUS_OF_API_CODE[e.code] ?? 400, { code: e.code } ];
+        }
+        logRouteFailure(e);
+        throw new Error("internal");
+    }
+}
+
+/**
+ * `runMethod()` for a method that waits: the refusal of its promise maps to its code, and another
+ * error is logged by its stack frames and thrown again without its message.
+ */
+async function runAsyncMethod<T>(
+    run: () => Promise<T>
+): Promise<T | [ number, ReminderApiErrorBody ]> {
+    if (!sqlInit.isDbInitialized()) {
+        return [ 409, { code: "not-initialized" } ];
+    }
+
+    try {
+        return await run();
     } catch (e) {
         if (e instanceof ReminderApiError && e.code !== "internal") {
             return [ STATUS_OF_API_CODE[e.code] ?? 400, { code: e.code } ];
@@ -235,5 +270,6 @@ export default {
     getNoteReminders,
     getNoteAnswers,
     remove,
+    list,
     getStatuses
 };

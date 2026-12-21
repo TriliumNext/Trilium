@@ -7,11 +7,7 @@
  * mark: the reading happens from the one timer, a second after the last mark, in slices.
  */
 
-import {
-    NOTIFICATION_LIVE_LIMIT,
-    REMINDER_PRODUCER_NAME,
-    type WebSocketMessage
-} from "@triliumnext/commons";
+import { NOTIFICATION_LIVE_LIMIT, type WebSocketMessage } from "@triliumnext/commons";
 
 import becca from "../../becca/becca.js";
 import type BNotification from "../../becca/entities/bnotification.js";
@@ -22,9 +18,11 @@ import type { ProducerGate } from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import {
     CandidateQueue,
+    type CardEntry,
     collectMarkedNotes,
     collectReminderNotes,
     LabelReach,
+    readCardEntry,
     WakeQueue
 } from "./candidates.js";
 import { commitReminder, type CommitSettings, type CommitTarget } from "./commit.js";
@@ -101,12 +99,12 @@ export interface ReminderServiceDependencies {
     getClientCount(): number;
 }
 
-/** The newest generation of an ID of the producer whose tag is a card's. */
-interface CardEntry {
-    id: string;
-    notificationId: string;
-    noteId: string;
-    key: string;
+/**
+ * Whether the clock is past the time that a timer was armed for, or before the time at which it
+ * was armed, by more than two minutes: the computer slept, or the clock was set.
+ */
+export function isClockJump(nowMs: number, armedAtMs: number, armedForMs: number) {
+    return nowMs > armedForMs + CLOCK_JUMP_MS || nowMs < armedAtMs - CLOCK_JUMP_MS;
 }
 
 /** A read of every note: the horizon when it began, and its cost, which the log gives. */
@@ -539,7 +537,7 @@ export default class ReminderService {
         this.timer = null;
         cls.init(() => {
             const nowMs = Date.now();
-            if (this.isClockJump(nowMs)) {
+            if (isClockJump(nowMs, this.timerArmedMs, this.timerAtMs)) {
                 getLog().info("Reminders: a tick found the clock moved by more than two minutes: "
                     + "wake.");
                 this.wake(nowMs);
@@ -547,14 +545,6 @@ export default class ReminderService {
             const hasMore = this.runSlice(nowMs, SLICE_MS);
             this.arm(hasMore ? 0 : undefined);
         });
-    }
-
-    /**
-     * Whether the clock is past the time that the timer was armed for, or before the time at which
-     * it was armed, by more than two minutes: the computer slept, or the clock was set.
-     */
-    private isClockJump(nowMs: number) {
-        return nowMs > this.timerAtMs + CLOCK_JUMP_MS || nowMs < this.timerArmedMs - CLOCK_JUMP_MS;
     }
 
     /**
@@ -1024,23 +1014,18 @@ export default class ReminderService {
         if (row.noteId && row.id.startsWith(FAULT_NOTICE_PREFIX)) {
             this.faultNotices.add(row.noteId);
         }
-        const tag = row.producer === REMINDER_PRODUCER_NAME
-            ? parseReminderTag(row.tag ?? "")
-            : null;
+        const card = readCardEntry(row);
         const known = this.cards.get(row.id);
-        if (!tag || !row.noteId || (known && known.notificationId > row.notificationId)) {
+        if (!card || (known && known.notificationId > card.notificationId)) {
             return;
         }
-        const card: CardEntry = {
-            id: row.id, notificationId: row.notificationId, noteId: row.noteId, key: tag.key
-        };
-        this.cards.set(row.id, card);
-        let cards = this.cardsByNote.get(row.noteId);
+        this.cards.set(card.id, card);
+        let cards = this.cardsByNote.get(card.noteId);
         if (!cards) {
             cards = new Map();
-            this.cardsByNote.set(row.noteId, cards);
+            this.cardsByNote.set(card.noteId, cards);
         }
-        cards.set(row.id, card);
+        cards.set(card.id, card);
     }
 
     private readSettings(): SliceSettings {

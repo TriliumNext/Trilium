@@ -58,7 +58,8 @@ interface FormState {
 
 /**
  * The reminders of a note, opened by `showReminderDialog`: their list, and the form that edits one
- * or adds a shorthand, with a slide between the two. A note without reminders opens on the form.
+ * or adds a shorthand, with a slide between the two. A note without reminders opens on the form,
+ * and so does a `reminderId` of an item that reads.
  */
 export default function RemindersDialog() {
     const [ shown, setShown ] = useState(false);
@@ -77,15 +78,21 @@ export default function RemindersDialog() {
         lastForm.current = form;
     }
 
-    useTriliumEvent("showReminderDialog", async ({ noteId }) => {
+    useTriliumEvent("showReminderDialog", async ({ noteId, reminderId }) => {
         const target = await froca.getNote(noteId);
         if (!target) {
             return;
         }
+        const items = readReminderItems(target);
+        const item = items.find(({ id }) => id === reminderId);
         setNote(target);
-        setForm(readReminderItems(target).length > 0 ? null : {
-            item: null, draft: createNewDraft(getWallClockNow(zone)), isFromList: false
-        });
+        if (item?.draft) {
+            setForm({ item, draft: item.draft, isFromList: false });
+        } else {
+            setForm(items.length > 0 ? null : {
+                item: null, draft: createNewDraft(getWallClockNow(zone)), isFromList: false
+            });
+        }
         setShown(true);
     });
 
@@ -122,7 +129,7 @@ export default function RemindersDialog() {
     }
 
     /** Runs a write, then `onDone`. A failed request shows its error, and the view stays. */
-    async function run(write: () => Promise<void>, onDone: () => void) {
+    async function run(write: () => Promise<unknown>, onDone: () => void) {
         setIsBusy(true);
         try {
             await write();
@@ -170,6 +177,7 @@ export default function RemindersDialog() {
                                     items={items}
                                     answers={answers}
                                     now={getWallClockNow(zone)}
+                                    zone={zone}
                                     isBusy={isBusy}
                                     onAdd={() => openForm(null)}
                                     onEdit={openForm}

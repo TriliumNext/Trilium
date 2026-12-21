@@ -23,6 +23,7 @@ import {
     MenuLevelContext, type OpenSubmenu, pointerMoved, shouldDropStart, useMenu
 } from "./menu_context";
 import type MenuSubmenuPage from "./MenuSubmenuPage";
+import { ACTING_ELEMENTS } from "./open_popups";
 import { placeFloating } from "./Popup";
 import { joinElements } from "./react_utils";
 import { renderShortcutKbds } from "./shortcut_kbd";
@@ -924,10 +925,6 @@ export function FormListCustomItem({ children }: { children: ComponentChildren }
         </li>
     );
 }
-
-/** What a custom row's content acts with: the elements a click on does something. */
-const ACTING_ELEMENTS = "button, a[href], input, select, textarea, [tabindex], "
-    + "[role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], [role='switch']";
 
 /** Whether a click on `target` inside `row` landed on an enabled element that acts. */
 function actsOnClick(target: EventTarget | null, row: HTMLElement) {

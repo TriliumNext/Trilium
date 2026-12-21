@@ -317,7 +317,6 @@
     --timeline-bullet-hover-color: white;
     --timeline-connector-color: #464646;
     --timeline-connector-active-color: #545454;
-    --timeline-connector-hover-blend-mode: exclusion;
 
     --tooltip-background-color: rgba(67, 67, 67, 0.86);
     --tooltip-foreground-color: #ffffffeb;
@@ -482,6 +481,7 @@ body .todo-list input[type="checkbox"]:not(:checked):before {
 .tn-embedded-note-sheet.with-hue,
 .nested-note-list-item.with-hue,
 .note-book-card.with-hue .note-book-header,
+.reminder-list-entry.with-hue,
 .ck-template-icon.with-hue,
 .board-column h3 {
     --note-icon-custom-background-color: hsl(var(--custom-color-hue), 15.8%, 30.9%);

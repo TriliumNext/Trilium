@@ -67,6 +67,31 @@ describe("calculateHash", () => {
         expect(calculateHash({ notePath: "root/abcd", splits: [ { notePath: "root/efgh" } ] }))
             .toBe("#root/abcd?splits=root%2Fefgh");
     });
+
+    it("writes popup for a link that opens in quick edit, which the parser reads back", () => {
+        expect(calculateHash({ notePath: "root/abcd", openInPopup: true }))
+            .toBe("#root/abcd?popup");
+        const hash = calculateHash({
+            notePath: "root/abcd", viewScope: { page: "3" }, openInPopup: true
+        });
+        expect(hash).toBe("#root/abcd?page=3&popup");
+        expect(parse(hash)).toMatchObject({
+            notePath: "root/abcd", openInPopup: true, viewScope: { page: "3" }
+        });
+        expect(calculateHash({ notePath: "root/abcd", openInPopup: false })).toBe("#root/abcd");
+    });
+
+    it("writes the subtree of the list of reminders, which the parser and the tab keep", () => {
+        const hash = calculateHash({
+            notePath: "_hidden/_reminderList", viewScope: { ancestorNoteId: "abcd" }
+        });
+        expect(hash).toBe("#_hidden/_reminderList?ancestorNoteId=abcd");
+        expect(parse(hash)).toMatchObject({
+            noteId: "_reminderList", viewScope: { viewMode: "default", ancestorNoteId: "abcd" }
+        });
+        expect(getNavigationTarget({ viewMode: "default", ancestorNoteId: "abcd" }))
+            .toEqual({ viewMode: "default", ancestorNoteId: "abcd" });
+    });
 });
 
 describe("calculateExtraWindowUrl", () => {
