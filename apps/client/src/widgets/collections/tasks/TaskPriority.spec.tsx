@@ -85,6 +85,7 @@ describe("TaskPriority", () => {
         expect(items.map((item) => item.textContent?.trim())).toEqual([
             "tasks_view.priority-none", "tasks_view.priority-low", "tasks_view.priority-medium", "tasks_view.priority-high"
         ]);
+        expect(items[0]?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
         const colors = items.map((item) => colorClassOf(item.querySelector(".tn-icon.use-note-color")));
         expect(colors[0]).toBeUndefined();
         expect(new Set(colors.slice(1)).size).toBe(3);
@@ -97,6 +98,7 @@ describe("TaskPriority", () => {
 
         const unknown = renderField(buildNote({ title: "Unknown", "#priority": "5" }), true);
         expect(unknown?.textContent).toContain("tasks_view.priority-none");
+        expect(unknown?.querySelector(".tn-icon.bx-circle.task-priority-none")).not.toBeNull();
         expect(unknown?.disabled).toBe(true);
     });
 
@@ -108,18 +110,16 @@ describe("TaskPriority", () => {
         expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-sort" });
         const levels = ("items" in item ? item.items ?? [] : [])
             .filter((level): level is MenuCommandItem<CommandNames> => "handler" in level);
-        // The check goes at the trailing edge, so that None, which has no icon, aligns with the rest.
-        expect(levels.map((level) => [ level.title, level.uiIcon, level.trailingIcon, "checked" in level ])).toEqual([
-            [ "tasks_view.priority-none", undefined, undefined, false ],
-            [ "tasks_view.priority-low", "bx bx-chevron-down", "bx bx-check", false ],
-            [ "tasks_view.priority-medium", "bx bx-minus", undefined, false ],
-            [ "tasks_view.priority-high", "bx bx-chevrons-up", undefined, false ]
+        // Every level has an icon, so the check of a checked one goes at the trailing edge.
+        expect(levels.map((level) => [ level.title, level.uiIcon, level.checked ])).toEqual([
+            [ "tasks_view.priority-none", "bx bx-circle", false ],
+            [ "tasks_view.priority-low", "bx bx-chevron-down", true ],
+            [ "tasks_view.priority-medium", "bx bx-minus", false ],
+            [ "tasks_view.priority-high", "bx bx-chevrons-up", false ]
         ]);
         const unprioritized = buildPriorityMenuItem(buildNote({ title: "No priority" }));
-        const noneLevel = "items" in unprioritized ? unprioritized.items?.[0] : undefined;
-        expect(noneLevel).toMatchObject({ title: "tasks_view.priority-none", trailingIcon: "bx bx-check" });
-        expect(noneLevel && "checked" in noneLevel).toBe(false);
-        expect(levels[0]?.iconColorClass).toBeUndefined();
+        expect("items" in unprioritized && unprioritized.items?.[0]).toMatchObject({ title: "tasks_view.priority-none", checked: true });
+        expect(levels[0]?.iconColorClass).toBe("task-priority-icon task-priority-none");
         expect(levels.slice(1).map((level) => level.iconColorClass?.includes("use-note-color"))).toEqual([ true, true, true ]);
         expect(new Set(levels.slice(1).map((level) => level.iconColorClass)).size).toBe(3);
 

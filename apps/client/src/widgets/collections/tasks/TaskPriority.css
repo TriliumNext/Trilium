@@ -5,3 +5,9 @@
 .tasks-view .task-priority-icon {
     flex-shrink: 0;
 }
+
+.tn-icon.task-priority-none,
+.dropdown-item .tn-icon.task-priority-none {
+    --menu-item-icon-color: var(--muted-text-color);
+    color: var(--muted-text-color);
+}

@@ -77,8 +77,7 @@ export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
             title: option.title,
             uiIcon: option.icon,
             iconColorClass: option.iconClass,
-            // A `checked` row without an icon draws its check in the icon slot instead.
-            trailingIcon: option.value === current ? "bx bx-check" : undefined,
+            checked: option.value === current,
             handler: () => void setTaskPriority(task, parseTaskPriority(option.value))
         }))
     };
@@ -101,10 +100,18 @@ export function parseTaskPriority(value: string | null | undefined): TaskPriorit
     return TASK_PRIORITIES.find((priority) => priority === value);
 }
 
-/** No priority, without an icon, and then the priorities, highest last, as the field and the menu list them. */
+/**
+ * No priority, as a gray circle, and then the priorities, highest last, as the field and the menu
+ * list them. A task row shows no icon for no priority (`TaskPriorityIcon`).
+ */
 function getPriorityOptions() {
     return [
-        { value: NO_PRIORITY, title: t("tasks_view.priority-none"), icon: undefined, iconClass: undefined },
+        {
+            value: NO_PRIORITY,
+            title: t("tasks_view.priority-none"),
+            icon: "bx bx-circle",
+            iconClass: "task-priority-icon task-priority-none"
+        },
         ...TASK_PRIORITIES.map((priority) => ({
             value: priority,
             title: t(`tasks_view.priority-${priority}`),
