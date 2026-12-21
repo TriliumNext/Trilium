@@ -8,8 +8,9 @@ import {
 } from "@triliumnext/commons/src/lib/task_states.js";
 import { useEffect, useState } from "preact/hooks";
 
+import type { CommandNames } from "../../../components/app_context";
 import FNote from "../../../entities/fnote";
-import contextMenu from "../../../menus/context_menu";
+import contextMenu, { type MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import cssClassManager from "../../../services/css_class_manager";
 import froca from "../../../services/froca";
@@ -150,24 +151,38 @@ export async function clearTaskLabel(task: FNote, name: string, emptyValue = "")
     }
 }
 
+/** The _Status_ item of a task's menu, whose submenu holds the states of the checkbox's menu. */
+export function buildStateMenuItem(task: FNote, states: TaskStateDef[]): MenuItem<CommandNames> {
+    return {
+        title: t("tasks_view.status"),
+        uiIcon: "bx bx-checkbox-checked",
+        items: getStateMenuItems(task, task.getLabelValue("taskState") || NONE_STATE_NAME, states)
+    };
+}
+
 /** Opens the menu of the states that a task can take, with the current one checked. */
 function openTaskStateMenu(e: MouseEvent, task: FNote, current: string, states: TaskStateDef[]) {
     void contextMenu.show({
         x: e.pageX,
         y: e.pageY,
-        items: [
-            ...getActiveTaskStates(states).map((state) => ({
-                title: menuName(state.title),
-                uiIcon: state.icon,
-                iconColorClass: getStateIconClass(state),
-                checked: state.name === current,
-                handler: () => void setTaskState(task, state.name, states)
-            })),
-            { kind: "separator" },
-            { title: t("tasks_view.edit-task-states"), uiIcon: "bx bx-pencil", handler: openCustomTaskStateConfig }
-        ],
+        items: getStateMenuItems(task, current, states),
         selectMenuItemHandler: () => {}
     });
+}
+
+/** The states that a task can take, with `current` checked, then the item that edits them. */
+function getStateMenuItems<T>(task: FNote, current: string, states: TaskStateDef[]): MenuItem<T>[] {
+    return [
+        ...getActiveTaskStates(states).map((state) => ({
+            title: menuName(state.title),
+            uiIcon: state.icon,
+            iconColorClass: getStateIconClass(state),
+            checked: state.name === current,
+            handler: () => void setTaskState(task, state.name, states)
+        })),
+        { kind: "separator" },
+        { title: t("tasks_view.edit-task-states"), uiIcon: "bx bx-pencil", handler: openCustomTaskStateConfig }
+    ];
 }
 
 /** The class that tints the icon of `state` in its color, or `undefined` for a state without one. */

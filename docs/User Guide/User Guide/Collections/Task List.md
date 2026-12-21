@@ -63,7 +63,7 @@ To change the state of a task:
 *   Click its checkbox to mark it as done, or to open it again.
 *   Middle-click its checkbox to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped.
 *   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
-*   Select the task and pick a state under _Status_ in the details pane.
+*   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
 A task in a completed state, such as _Done_ or _Cancelled_, moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
 
@@ -88,9 +88,15 @@ To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <k
 
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
 
+*   <span class="tn-icon bx bx-checkbox-checked"></span>_Status_, which picks the state of the task, as the menu of its checkbox does.
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
 *   <span class="tn-icon bx bx-sort"></span>_Priority_, which picks the priority of the task.
+*   <span class="tn-icon bx bx-outline"></span>_Duplicate_, which adds a copy of the task, with its content, right after it.
+*   <span class="tn-icon bx bx-archive"></span>_Archive note_, or _Unarchive note_ for an archived task.
+*   <span class="tn-icon bx bx-trash"></span>_Delete..._, which deletes the task after a confirmation.
 *   A palette to change the color of the task.
+
+These items, except the usual ones of a note link, are left out when the collection is read-only.
 
 Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
 

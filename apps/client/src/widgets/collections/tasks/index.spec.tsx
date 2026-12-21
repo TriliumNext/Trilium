@@ -19,10 +19,14 @@ vi.mock("./TaskDetailPane", () => ({
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
+import type { MenuCommandItem, MenuItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
+import branches from "../../../services/branches";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
+import server from "../../../services/server";
+import ws from "../../../services/ws";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
@@ -489,8 +493,13 @@ describe("TasksView", () => {
         expect(editableCall[0]).toBe("menuTasks/menuTask");
         const taskItems = [
             { kind: "separator" },
+            expect.objectContaining({ title: "tasks_view.status" }),
             expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
             expect.objectContaining({ uiIcon: "bx bx-sort", title: "tasks_view.priority" }),
+            { kind: "separator" },
+            expect.objectContaining({ title: "tasks_view.duplicate" }),
+            expect.objectContaining({ title: "board_view.archive-note" }),
+            expect.objectContaining({ title: "tasks_view.delete" }),
             { kind: "separator" },
             expect.objectContaining({ kind: "custom" })
         ];
@@ -507,6 +516,53 @@ describe("TasksView", () => {
         expect(rightClick.defaultPrevented).toBe(true);
         expect(linkMenu).not.toHaveBeenCalled();
         expect(openMenu).toHaveBeenCalledExactlyOnceWith("menuTasks/menuTask", rightClick, {}, null, taskItems);
+    });
+
+    it("sets the state, duplicates, archives and deletes a task from its menu", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
+        const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "actCopy" }, branch: { branchId: "actCopyBranch" } });
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const moveAfter = vi.spyOn(branches, "moveAfterBranch").mockResolvedValue(true);
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(false);
+        const container = renderView(buildNote({
+            id: "actTasks", title: "Tasks", type: "book", "#viewType": "tasks",
+            children: [ { id: "actTask", title: "Task", "#taskState": "doing" } ]
+        }));
+        await vi.waitFor(() => expect(container.querySelector(".note-book-item-menu")).not.toBeNull());
+        container.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+        const items = (openMenu.mock.calls[0]?.[4] ?? []) as MenuItem<string>[];
+        const item = (title: string): MenuCommandItem<string> => {
+            const found = items.find((candidate) => "title" in candidate && candidate.title === title);
+            if (!found || !("title" in found) || ("kind" in found && found.kind === "header")) {
+                throw new Error(`no item ${title}`);
+            }
+            return found;
+        };
+        const branchId = froca.getNoteFromCache("actTask")?.getParentBranches()
+            .find((branch) => branch.parentNoteId === "actTasks")?.branchId;
+        expect(branchId).toBeTruthy();
+
+        // The states of the task, the current one checked, then the item that edits them.
+        const states = item("tasks_view.status").items ?? [];
+        const checked = states.filter((state) => "checked" in state && state.checked);
+        expect(checked).toEqual([ expect.objectContaining({ title: expect.stringContaining(">Doing<") }) ]);
+        expect(states.at(-1)).toMatchObject({ title: "tasks_view.edit-task-states" });
+        const done = states.find((state) => "title" in state && state.title?.includes(">Done<"));
+        await act(async () => { if (done && "handler" in done) done.handler?.(done, new MouseEvent("click") as never); });
+        expect(setLabel).toHaveBeenCalledWith("actTask", "taskState", "done");
+
+        // The copy stays in the collection, beside the task, without opening it.
+        await act(async () => { item("tasks_view.duplicate").handler?.(item("tasks_view.duplicate"), new MouseEvent("click") as never); });
+        expect(post).toHaveBeenCalledWith("notes/actTask/duplicate/actTasks");
+        expect(moveAfter).toHaveBeenCalledWith([ "actCopyBranch" ], branchId);
+
+        await act(async () => { item("board_view.archive-note").handler?.(item("board_view.archive-note"), new MouseEvent("click") as never); });
+        expect(addLabel).toHaveBeenCalledWith("actTask", "archived");
+
+        await act(async () => { item("tasks_view.delete").handler?.(item("tasks_view.delete"), new MouseEvent("click") as never); });
+        expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ branchId ], false, false);
     });
 });
 

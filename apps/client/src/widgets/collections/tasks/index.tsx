@@ -7,12 +7,18 @@ import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.j
 import { clsx } from "clsx";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
+import type { CommandNames } from "../../../components/app_context";
+import type FBranch from "../../../entities/fbranch";
 import FNote from "../../../entities/fnote";
+import { getArchiveMenuItems } from "../../../menus/context_menu_utils";
 import NoteColorPicker from "../../../menus/custom-items/NoteColorPicker";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
+import branches from "../../../services/branches";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import server from "../../../services/server";
+import ws from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection } from "../../react/Card";
@@ -31,7 +37,7 @@ import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
 import TaskReminder from "./TaskReminder";
-import { TaskStateCheckbox, useTaskStates } from "./TaskState";
+import { buildStateMenuItem, TaskStateCheckbox, useTaskStates } from "./TaskState";
 
 /** Labels a task row shows in its own controls rather than as badges. */
 const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime", "color" ]);
@@ -123,6 +129,7 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, o
     // Read to paint the row again when the color changes.
     useNoteLabel(task, "color");
     const isDone = isCompletedTaskState(taskStates, taskState);
+    const openMenu = (e: MouseEvent) => openTaskMenu(e, { task, parentNote, notePath, taskStates, isReadOnly });
 
     return (
         <CardSection
@@ -145,7 +152,7 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, o
                 e.preventDefault();
                 // The task's menu replaces the plain menu of the title link.
                 e.stopPropagation();
-                openTaskMenu(task, notePath, e, isReadOnly);
+                openMenu(e);
             }}
         >
             <h5>
@@ -156,7 +163,7 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, o
                 <TaskPriorityIcon task={task} isDone={isDone} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
                 <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
-                <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
+                <TaskMenuButton onOpen={openMenu} />
             </h5>
         </CardSection>
     );
@@ -175,7 +182,7 @@ function isHiddenTaskAttribute(name: string, value: string | undefined) {
 const ROW_CONTROLS = "button, input, label, .dropdown";
 
 /** The button that opens the menu of a task. */
-function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath: string; isReadOnly: boolean }) {
+function TaskMenuButton({ onOpen }: { onOpen(e: MouseEvent): void }) {
     return (
         <ActionButton
             className="note-book-item-menu"
@@ -183,24 +190,54 @@ function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath:
             text=""
             onClick={(e) => {
                 e.stopPropagation();
-                openTaskMenu(task, notePath, e, isReadOnly);
+                onOpen(e);
             }}
         />
     );
 }
 
 /**
- * Opens the note menu of a task, which adds setting its due date, its priority and its color unless
- * the collection is read-only.
+ * Opens the note menu of a task, which adds its state, due date and priority, duplicating, archiving
+ * and deleting it, and its color, unless the collection is read-only.
  */
-function openTaskMenu(task: FNote, notePath: string, e: MouseEvent, isReadOnly: boolean) {
+function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, isReadOnly }: {
+    task: FNote;
+    parentNote: FNote;
+    notePath: string;
+    taskStates: TaskStateDef[];
+    isReadOnly: boolean;
+}) {
+    // A saved search is no parent of its results, so a result goes by the first of its places.
+    const branch = task.getParentBranches().find((candidate) => candidate.parentNoteId === parentNote.noteId)
+        ?? task.getParentBranches()[0];
     void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly ? [] : [
         { kind: "separator" },
+        buildStateMenuItem(task, taskStates),
         buildDueDateMenuItem(task),
         buildPriorityMenuItem(task),
         { kind: "separator" },
+        ...(branch ? [ {
+            title: t("tasks_view.duplicate"),
+            uiIcon: "bx bx-outline",
+            handler: () => void duplicateTask(task, branch)
+        } ] : []),
+        ...getArchiveMenuItems<CommandNames>([ task ]),
+        ...(branch ? [ {
+            title: t("tasks_view.delete"),
+            uiIcon: "bx bx-trash",
+            handler: () => void branches.deleteNotes([ branch.branchId ], false, false)
+        } ] : []),
+        { kind: "separator" },
         { kind: "custom", componentFn: () => NoteColorPicker({ note: task }) }
     ]);
+}
+
+/** Copies `task` into the parent of `branch`, right after it, and leaves the copy closed. */
+async function duplicateTask(task: FNote, branch: FBranch) {
+    const { branch: copy } = await server.post<{ branch: { branchId: string } }>(
+        `notes/${task.noteId}/duplicate/${branch.parentNoteId}`);
+    await ws.waitForMaxKnownEntityChangeId();
+    await branches.moveAfterBranch([ copy.branchId ], branch.branchId);
 }
 
 /** The labels whose change can move a task to another group or another place in its group. */
