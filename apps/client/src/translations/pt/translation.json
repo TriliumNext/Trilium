@@ -1198,7 +1198,6 @@
     "close": "Fechar"
   },
   "attachment_detail_2": {
-    "link_copied": "Ligação do anexo copiada para a área de transferência.",
     "unrecognized_role": "Regra desconhecida de anexo '{{role}}'."
   },
   "bookmark_switch": {

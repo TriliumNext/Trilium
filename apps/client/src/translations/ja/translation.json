@@ -139,7 +139,8 @@
     "show_deleted_notes": "削除されたノート",
     "show_space_usage": "スペース使用状況",
     "theme": "テーマ",
-    "fullscreen": "全画面表示"
+    "fullscreen": "全画面表示",
+    "reminders": "リマインダー"
   },
   "left_pane_toggle": {
     "hide_panel": "パネルを非表示",
@@ -629,7 +630,7 @@
     "collapse-subtree": "サブツリーを折りたたむ",
     "sort-by": "並べ替え...",
     "recent-changes-in-subtree": "サブツリー内の最近の変更",
-    "copy-note-path-to-clipboard": "ノートのパスをクリップボードにコピー",
+    "copy-note-path-to-clipboard": "ノートのパスをコピー",
     "protect-subtree": "サブツリーを保護",
     "unprotect-subtree": "サブツリーの保護を解除",
     "clone-to": "クローン...",
@@ -659,7 +660,10 @@
     "delete-short": "削除",
     "paste-into-tooltip_other": "このノート内に貼り付け\nノートはクローンとして貼り付けられます。これは（複製ではなく）全く同じノートであり、同時に複数の場所に存在することを意味します。",
     "paste-after-tooltip_other": "このノートの後ろに貼り付け\nノートはクローンとして貼り付けられます。これは（複製ではなく）全く同じノートであり、同時に複数の場所に存在することを意味します。",
-    "open": "開く"
+    "open": "開く",
+    "copy-link-to-note": "ノートへのリンクをコピー",
+    "reminders": "リマインダー",
+    "reminders-in-subtree": "サブツリー内のリマインダー"
   },
   "zen_mode": {
     "button_exit": "禅モードを退出"
@@ -1831,7 +1835,8 @@
     "display_as": "表示形式",
     "edit": "編集...",
     "include_size_default": "デフォルト",
-    "tab_width": "タブ幅"
+    "tab_width": "タブ幅",
+    "copy_link": "リンクをコピー"
   },
   "note_tooltip": {
     "quick-edit": "クイック編集",
@@ -2955,7 +2960,6 @@
     "oauth_connect_failed": "OpenID プロバイダーに接続できませんでした"
   },
   "attachment_detail_2": {
-    "link_copied": "添付ファイルのリンクをクリップボードにコピーしました。",
     "unrecognized_role": "添付ファイルのロール「{{role}}」は認識されません。",
     "deletion_badge": "{{time}} 後に削除",
     "deletion_badge_soon": "まもなく削除されます",
@@ -3475,8 +3479,8 @@
     "reminder_outlook_no_time_zone": "リマインダーのタイムゾーンが設定されるまで表示されません。",
     "reminder_at_end": "終了時",
     "reminder_before_end": "終了の {{duration}} 前",
-    "reminder_priority_low": "低 優先度",
-    "reminder_priority_high": "高 優先度"
+    "reminder_priority_low": "優先度: 低",
+    "reminder_priority_high": "優先度: 高"
   },
   "sidebar_chat": {
     "title": "AI チャット",
@@ -6286,7 +6290,9 @@
     "off": "オフ",
     "snooze_tomorrow": "明日",
     "snooze_next_week": "来週",
-    "snooze": "スヌーズ"
+    "snooze": "スヌーズ",
+    "delete_changed": "リマインダーが変更されたため、削除されませんでした。",
+    "delete_failed": "リマインダーを削除できませんでした。"
   },
   "always_light_switch": {
     "title": "常にライトテーマ"
@@ -6374,5 +6380,55 @@
     "months_other": "月",
     "open_picker": "期間選択を開く",
     "choose_duration": "期間を選択"
+  },
+  "app_links": {
+    "note_not_found": "リンク先のノートはこのデータベースに存在しません。",
+    "day_note_missing": "{{date}} のジャーナルノートはありません。",
+    "create_day_note": "作成"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "他にも {{count}} 件の項目がありますが、リストの下の方にあるため表示されていません。",
+    "group_by": "グループ化",
+    "group_by_day": "日",
+    "group_by_month": "月",
+    "group_by_year": "年"
+  },
+  "reminder_list": {
+    "search_placeholder": "リマインダーを検索",
+    "status_all": "すべて",
+    "status_upcoming": "今後の予定",
+    "status_overdue": "期限切れ",
+    "status_dismissed": "解除済み",
+    "now": "現在",
+    "start": "開始",
+    "end": "終了",
+    "notifies_start": "{{date}} に開始を通知",
+    "notifies_end": "{{date}} に終了を通知",
+    "notified_start": "{{date}} に開始を通知済み",
+    "notified_end": "{{date}} に終了を通知済み",
+    "priority_low": "優先度: 低",
+    "priority_high": "優先度: 高",
+    "dismiss": "解除",
+    "dismiss_with_date": "解除...",
+    "snooze": "スヌーズ...",
+    "edit": "リマインダーを編集...",
+    "delete": "リマインダーを削除...",
+    "delete_confirm": "\"{{title}}\" のリマインダーを削除しますか？",
+    "delete_repeating_confirm": "\"{{title}}\" の繰り返しリマインダーと、すべての繰り返し回を削除しますか？",
+    "delete_position": "このノートのリマインダー（{{position}} / {{count}} 件目）",
+    "target_changed": "このリマインダーのもう一方の日時が変更されました。",
+    "show_all": "すべてのリマインダーを表示",
+    "subtree_notice": "<note /> のサブツリー内のリマインダーを表示しています。",
+    "go_to_now": "現在時刻に移動",
+    "no_zone": "リマインダーのリストを表示するには、タイムゾーンを設定してください。",
+    "open_settings": "設定を開く",
+    "loading": "リマインダーを読み込み中…",
+    "failed": "リマインダーを読み込めませんでした。",
+    "retry": "再試行",
+    "empty": "リマインダーはありません",
+    "empty_search": "検索条件に一致するリマインダーはありません。",
+    "search_too_long": "検索は 10 単語以内、1,000 文字以内で入力してください。",
+    "category_off": "リマインダー通知はオフになっていますが、リストには引き続き表示されます。"
   }
 }

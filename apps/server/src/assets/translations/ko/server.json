@@ -80,7 +80,9 @@
     "focus-formatting-toolbar": "고정 서식 도구 모음과 편집기 사이에서 포커스를 이동합니다",
     "peek-left-pane": "콘텐츠 위에 떠 있는 임시 패널로 노트 트리 미리보기",
     "move-tab-left": "활성 탭을 왼쪽으로 한 칸 이동",
-    "move-tab-right": "활성 탭을 오른쪽으로 한 칸 이동"
+    "move-tab-right": "활성 탭을 오른쪽으로 한 칸 이동",
+    "copy-note-link": "다른 앱에서도 열 수 있는 현재 노트의 링크 복사",
+    "show-reminder-list": "\"미리 알림\" 페이지 열기"
   },
   "hidden-subtree": {
     "zen-mode": "젠 모드",
@@ -164,7 +166,8 @@
     "handwriting-title": "손글씨",
     "notifications-title": "알림",
     "resources-folder-title": "리소스",
-    "notification-sound-title": "알림 소리"
+    "notification-sound-title": "알림 소리",
+    "reminder-list-title": "미리 알림"
   },
   "keyboard_action_names": {
     "back-in-note-history": "노트 기록에서 뒤로 이동",
@@ -277,7 +280,9 @@
     "toggle-similar-notes": "유사한 노트 표시 전환",
     "peek-left-pane": "노트 트리 창 미리보기",
     "move-tab-left": "탭을 왼쪽으로 이동",
-    "move-tab-right": "탭을 오른쪽으로 이동"
+    "move-tab-right": "탭을 오른쪽으로 이동",
+    "copy-note-link": "노트 링크 복사",
+    "show-reminder-list": "미리 알림 표시"
   },
   "login": {
     "title": "로그인",

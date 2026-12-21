@@ -1272,7 +1272,8 @@
     "search_notes": "노트 검색",
     "show_space_usage": "공간 사용량",
     "theme": "테마",
-    "fullscreen": "전체 화면"
+    "fullscreen": "전체 화면",
+    "reminders": "미리 알림"
   },
   "zen_mode": {
     "button_exit": "젠 모드 종료"
@@ -2511,7 +2512,6 @@
     "close": "닫기"
   },
   "attachment_detail_2": {
-    "link_copied": "첨부 파일 참조를 클립보드에 복사했습니다.",
     "unrecognized_role": "인식되지 않은 첨부 파일 역할 '{{role}}'.",
     "deletion_badge": "{{time}} 후 삭제됨",
     "deletion_badge_soon": "곧 삭제됨",
@@ -2550,7 +2550,7 @@
     "sort-by": "정렬 순서...",
     "recent-changes-in-subtree": "하위 트리의 최근 변경 사항",
     "convert-to-attachment": "첨부 파일로 변환...",
-    "copy-note-path-to-clipboard": "노트 경로를 클립보드에 복사",
+    "copy-note-path-to-clipboard": "노트 경로 복사",
     "protect-subtree": "하위 트리 보호",
     "unprotect-subtree": "하위 트리 보호 해제",
     "clone-to": "다음 위치로 복제...",
@@ -2571,7 +2571,10 @@
     "delete-short": "삭제",
     "paste-into-tooltip_other": "이 노트에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
     "paste-after-tooltip_other": "이 노트 뒤에 붙여넣기\n노트가 복제본으로 붙여넣어집니다. 즉, 별도의 노트가 만들어지는 것이 아니라 동일한 노트가 여러 위치에 표시됩니다.",
-    "open": "열기"
+    "open": "열기",
+    "copy-link-to-note": "노트 링크 복사",
+    "reminders": "미리 알림",
+    "reminders-in-subtree": "하위 트리의 미리 알림"
   },
   "read-only-info": {
     "edit-note": "노트 편집"
@@ -3122,7 +3125,8 @@
     "display_as": "표시 형식",
     "edit": "편집...",
     "include_size_default": "기본값",
-    "tab_width": "탭 너비"
+    "tab_width": "탭 너비",
+    "copy_link": "링크 복사"
   },
   "electron_integration": {
     "desktop-application": "데스크톱 애플리케이션",
@@ -6286,7 +6290,9 @@
     "off": "끄기",
     "snooze_tomorrow": "내일",
     "snooze_next_week": "다음 주",
-    "snooze": "미루기"
+    "snooze": "미루기",
+    "delete_changed": "미리 알림이 변경되어 삭제하지 않았습니다.",
+    "delete_failed": "미리 알림을 삭제할 수 없습니다."
   },
   "always_light_switch": {
     "title": "항상 밝게"
@@ -6374,5 +6380,55 @@
     "months_other": "개월",
     "open_picker": "시간 간격 선택기 열기",
     "choose_duration": "시간 간격 선택"
+  },
+  "app_links": {
+    "note_not_found": "이 링크가 가리키는 노트가 이 데이터베이스에 없습니다.",
+    "day_note_missing": "일지에 {{date}} 날짜의 노트가 없습니다.",
+    "create_day_note": "만들기"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "목록 아래쪽에 항목 {{count}}개가 더 있어 표시되지 않습니다.",
+    "group_by": "그룹화 기준",
+    "group_by_day": "일",
+    "group_by_year": "연도",
+    "group_by_month": "월"
+  },
+  "reminder_list": {
+    "search_placeholder": "미리 알림 검색",
+    "status_all": "전체",
+    "status_upcoming": "예정",
+    "status_overdue": "기한 초과",
+    "status_dismissed": "해제됨",
+    "now": "지금",
+    "start": "시작",
+    "end": "종료",
+    "notifies_start": "{{date}}에 시작 알림",
+    "notifies_end": "{{date}}에 종료 알림",
+    "notified_start": "{{date}}에 시작 알림 전송됨",
+    "notified_end": "{{date}}에 종료 알림 전송됨",
+    "priority_low": "낮은 우선순위",
+    "priority_high": "높은 우선순위",
+    "dismiss": "해제",
+    "dismiss_with_date": "해제...",
+    "edit": "미리 알림 편집...",
+    "snooze": "미루기...",
+    "delete": "미리 알림 삭제...",
+    "delete_confirm": "\"{{title}}\"의 미리 알림을 삭제하시겠습니까?",
+    "delete_repeating_confirm": "\"{{title}}\"의 반복 미리 알림과 모든 반복 회차를 삭제하시겠습니까?",
+    "target_changed": "이 미리 알림의 반대쪽 시점이 변경되었습니다.",
+    "delete_position": "이 노트의 미리 알림 {{position}}/{{count}}",
+    "show_all": "모든 미리 알림 표시",
+    "subtree_notice": "다음 노트의 하위 트리에 대한 미리 알림을 표시하고 있습니다: <note />.",
+    "no_zone": "목록을 보려면 미리 알림의 시간대를 설정하세요.",
+    "go_to_now": "현재 시점으로 이동",
+    "open_settings": "설정 열기",
+    "loading": "미리 알림을 읽는 중...",
+    "failed": "미리 알림을 읽을 수 없습니다.",
+    "empty": "미리 알림 없음",
+    "retry": "다시 시도",
+    "search_too_long": "최대 10개 단어와 1,000자 이내로 검색하세요.",
+    "empty_search": "검색 조건에 맞는 미리 알림이 없습니다.",
+    "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다."
   }
 }

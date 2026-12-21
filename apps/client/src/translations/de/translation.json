@@ -1630,7 +1630,6 @@
     "close": "Schließen"
   },
   "attachment_detail_2": {
-    "link_copied": "Anhangsverweis in die Zwischenablage kopiert.",
     "unrecognized_role": "Unbekannte Anhangsrolle „{{role}}“."
   },
   "bookmark_switch": {

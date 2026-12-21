@@ -73,7 +73,6 @@
     "you_can_also_open": ", se poate deschide și "
   },
   "attachment_detail_2": {
-    "link_copied": "O legătură către atașament a fost copiată în clipboard.",
     "unrecognized_role": "Rol atașament necunoscut: „{{role}}”.",
     "deletion_badge": "Se șterge în {{time}}",
     "deletion_badge_soon": "Se șterge în curând",
