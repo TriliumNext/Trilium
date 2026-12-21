@@ -13,7 +13,7 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
-import { joinDateValue, splitDateValue } from "../../../utils/date_text";
+import { getDateValueTimestamp, joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { Badge, BadgeWithDropdown } from "../../react/Badge";
 import DateInput from "../../react/DateInput";
@@ -22,7 +22,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { buildClearChange, clearTaskLabel } from "./TaskState";
+import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./TaskState";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -32,8 +32,6 @@ export interface DueDate {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
-const COMPLETED_DATE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
-
 /** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
 const PICKER_SUBMENU = "tn-picker-submenu";
 
@@ -159,7 +157,7 @@ export function TaskCompletedDateField({ task, states, isReadOnly }: {
                 hasTime
                 disabled={isReadOnly}
                 onChange={(value) => void (value
-                    ? attributes.setLabel(task.noteId, "taskCompletedDate", value)
+                    ? attributes.setLabel(task.noteId, "taskCompletedDate", formatCompletedDate(value))
                     : clearTaskLabel(task, "taskCompletedDate"))}
                 inputProps={{ "aria-label": t("tasks_view.completed-date") }}
             />
@@ -168,12 +166,15 @@ export function TaskCompletedDateField({ task, states, isReadOnly }: {
 }
 
 /**
- * The day and time of a `#taskCompletedDate`, `YYYY-MM-DDTHH:mm` (a space or seconds also read), or
- * `undefined` when `value` does not start with a date.
+ * The local day and time of a `#taskCompletedDate` and its moment in milliseconds, or `undefined`
+ * when `value` is not a date. Reads what `formatCompletedDate()` writes, and also a value without the
+ * offset, which is in the local zone, without a time, or with a space in place of the `T`.
  */
-export function readCompletedDate(value: string | null | undefined): { date: string; time: string | undefined } | undefined {
-    const match = value?.match(COMPLETED_DATE_PATTERN);
-    return match ? { date: match[1], time: match[2] } : undefined;
+export function readCompletedDate(value: string | null | undefined) {
+    const isoValue = value?.replace(" ", "T");
+    const { date, time } = splitDateValue(isoValue);
+    const timestamp = getDateValueTimestamp(isoValue);
+    return date && timestamp !== undefined ? { date, time, timestamp } : undefined;
 }
 
 /**

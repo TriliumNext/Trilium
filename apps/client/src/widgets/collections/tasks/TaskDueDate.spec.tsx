@@ -16,6 +16,7 @@ import froca from "../../../services/froca";
 import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { useTimeZone } from "../../../test/time_zone";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
     buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
@@ -23,6 +24,8 @@ import TaskDueDate, {
 } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
+    useTimeZone("Europe/Bucharest");
+
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
@@ -104,7 +107,8 @@ describe("TaskDueDate", () => {
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         options.set("formattingLocale", "en");
         const done = buildNote({
-            title: "Done", "#dueDate": "2026-12-28", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:05"
+            title: "Done", "#dueDate": "2026-12-28", "#taskState": "done",
+            "#taskCompletedDate": "2026-12-20T11:05:30-05:00"
         });
 
         const chip = renderChip(done, true).querySelector(".task-due-date");
@@ -120,6 +124,7 @@ describe("TaskDueDate", () => {
                 + "tasks_view.due-tooltip|Monday, December 28, 2026");
         expect(getCompletedTooltip("2026-12-20", undefined))
             .toBe("tasks_view.completed-tooltip|Sunday, December 20, 2026");
+        expect(readCompletedDate("2026-12-20 18:05:33")).toMatchObject({ date: "2026-12-20", time: "18:05" });
         expect(readCompletedDate("lately")).toBeUndefined();
     });
 
@@ -147,7 +152,7 @@ describe("TaskDueDate", () => {
         });
 
         await commit("12/19/2026, 9:00 AM");
-        expect(setLabel.mock.calls).toEqual([ [ "completedField", "taskCompletedDate", "2026-12-19T09:00" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "completedField", "taskCompletedDate", "2026-12-19T09:00:00+02:00" ] ]);
         await commit("");
         expect(removeLabel.mock.calls).toEqual([ [ task, "taskCompletedDate" ] ]);
 

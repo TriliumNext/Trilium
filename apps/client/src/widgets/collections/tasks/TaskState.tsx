@@ -120,7 +120,7 @@ export function useTaskStates() {
 
 /**
  * Puts `task` in the state `name`: `#taskState`, removed for `none`. Entering a completed state
- * from an open one writes the local time as `#taskCompletedDate`, and an open state removes it. The
+ * from an open one writes the current time as `#taskCompletedDate`, and an open state removes it. The
  * state comes last, so that a `~runOnAttributeChange` script run for it finds the date up to date.
  */
 export async function setTaskState(task: FNote, name: string, states: TaskStateDef[]) {
@@ -129,7 +129,7 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
 
     const changes: AttributeChange[] = [];
     if (isCompleted && !wasCompleted) {
-        changes.push({ type: "label", name: "taskCompletedDate", value: dayjs().format("YYYY-MM-DDTHH:mm") });
+        changes.push({ type: "label", name: "taskCompletedDate", value: formatCompletedDate() });
     } else if (!isCompleted) {
         changes.push(buildClearChange(task, "taskCompletedDate"));
     }
@@ -138,6 +138,14 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
         : { type: "label", name: "taskState", value: name });
 
     await attributes.setAttributes(task.noteId, changes);
+}
+
+/**
+ * The `#taskCompletedDate` of the local time `date`, now by default. It has the offset of the local
+ * zone, so that the tasks completed on devices in different zones sort by the moment.
+ */
+export function formatCompletedDate(date?: string) {
+    return dayjs(date).format("YYYY-MM-DDTHH:mm:ssZ");
 }
 
 /** Clears the label `name` of `task` as `buildClearChange()` does, in a request of its own. */

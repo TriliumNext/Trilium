@@ -858,7 +858,7 @@
     "state_id": "The value a task state is stored as, which is what a note carries to be in that state.",
     "markdown_symbol": "The character a task state is written as in a Markdown task list, e.g. <code>x</code> for a completed one.",
     "task_state": "The identifier of the state of a task in a task list, such as <code>done</code> or a custom state. An open task has none.",
-    "task_completed_date": "When a task in a task list entered a completed state, e.g. <code>2026-12-21T09:30</code>. Removed when the task goes back to an open state.",
+    "task_completed_date": "When a task in a task list entered a completed state, with the offset from UTC, e.g. <code>2026-12-21T09:30:00+02:00</code>. Removed when the task goes back to an open state.",
     "due_date": "When a task in a task list is due, e.g. <code>2026-12-28</code>. A task list shows it on the task, and its calendar view places the task on that day.",
     "due_time": "The time of day a task in a task list is due, e.g. <code>14:00</code>, alongside <code>#dueDate</code>.",
     "task_priority": "The priority of a task in a task list: <code>low</code>, <code>medium</code> or <code>high</code>. Any other value counts as no priority.",

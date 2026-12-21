@@ -481,7 +481,7 @@ describe("TasksView", () => {
 
         await act(async () => boxes[0]?.click());
         expect(setAttributes.mock.calls).toEqual([ [ "taskOpen", [
-            { type: "label", name: "taskCompletedDate", value: "2026-12-21T09:30" },
+            { type: "label", name: "taskCompletedDate", value: expect.stringMatching(/^2026-12-21T09:30:00[+-]\d{2}:\d{2}$/) },
             { type: "label", name: "taskState", value: "done" }
         ] ] ]);
 

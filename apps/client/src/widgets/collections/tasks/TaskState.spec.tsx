@@ -21,6 +21,7 @@ import LoadResults from "../../../services/load_results";
 import { menuName } from "../../../services/utils";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { useTimeZone } from "../../../test/time_zone";
 import { ParentComponent } from "../../react/react_utils";
 import { setTaskState, TaskStateCheckbox, TaskStateField, useTaskStates } from "./TaskState";
 
@@ -32,6 +33,8 @@ const STATES: TaskStateDef[] = [
 ];
 
 describe("TaskState", () => {
+    useTimeZone("Europe/Bucharest");
+
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
@@ -54,7 +57,7 @@ describe("TaskState", () => {
         setAttributes.mockClear();
         await setTaskState(doing, "shipped", STATES);
         expect(setAttributes.mock.calls).toEqual([ [ "stateDoing", [
-            { type: "label", name: "taskCompletedDate", value: "2026-12-21T09:30" },
+            { type: "label", name: "taskCompletedDate", value: "2026-12-21T09:30:00+02:00" },
             { type: "label", name: "taskState", value: "shipped" }
         ] ] ]);
 

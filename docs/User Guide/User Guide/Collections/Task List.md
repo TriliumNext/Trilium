@@ -170,7 +170,7 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | Label | Description |
 | --- | --- |
 | `#taskState` | The identifier of the task's state, such as `done`. An open task has none. |
-| `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm`. |
+| `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm:ss` followed by the offset from UTC, such as `2026-12-21T09:30:00+02:00`. Without an offset, it is read in the time zone of the device. |
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
 | `#taskPriority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
