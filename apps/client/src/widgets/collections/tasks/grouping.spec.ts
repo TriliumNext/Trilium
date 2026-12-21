@@ -5,6 +5,7 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import { buildNote } from "../../../test/easy-froca";
+import { useTimeZone } from "../../../test/time_zone";
 import { groupTasks, parseTaskGrouping, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
 
 /** The default states, with one more that counts as completed. */
@@ -14,6 +15,8 @@ const STATES = [
 ];
 
 describe("groupTasks", () => {
+    useTimeZone("Europe/Bucharest");
+
     it("groups open tasks by due day and the completed ones apart, in a fixed order without empty groups", () => {
         const tasks = [
             buildNote({ id: "gUndated", title: "Undated" }),
@@ -53,6 +56,23 @@ describe("groupTasks", () => {
 
         expect(completed.tasks.map((task) => task.noteId))
             .toEqual([ "cRecent", "cMorning", "cOld", "cUndated", "cInvalid" ]);
+    });
+
+    it("sorts the completed tasks by the moment, across zones and within a minute", () => {
+        const done = (id: string, date: string) =>
+            buildNote({ id, title: id, "#taskState": "done", "#taskCompletedDate": date });
+        const tasks = [
+            done("zBucharest", "2026-12-21T18:00:05+02:00"),
+            done("zBucharestLater", "2026-12-21T18:00:40+02:00"),
+            // 19:00 in Bucharest, without an offset.
+            done("zLocal", "2026-12-21T19:00"),
+            done("zNewYork", "2026-12-21T13:00:00-05:00")
+        ];
+
+        const [ completed ] = groupTasks(tasks, "2026-12-21", "2026-12-22", STATES);
+
+        expect(completed.tasks.map((task) => task.noteId))
+            .toEqual([ "zNewYork", "zLocal", "zBucharestLater", "zBucharest" ]);
     });
 
     it("sorts a group by due date, the timed tasks of a day first, and otherwise keeps the order", () => {

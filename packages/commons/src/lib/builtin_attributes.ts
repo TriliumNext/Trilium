@@ -302,10 +302,11 @@ const BUILTIN_ATTRIBUTES = [
     { type: "label", name: "taskState", valueType: "text" },
     // When a task in a task list was completed, on the user's clock; absent while open.
     { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
-    // When a task in a task list is due; the Task List template points `#calendar:startDate` and
-    // `#calendar:startTime` at them, so the calendar and reminders read them as the start.
+    // When a task in a task list is due.
     { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
     { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
+    // How a task in a task list repeats, as an RRULE; its next date counts from `dueDate`.
+    { type: "label", name: "taskRecurrence", valueType: "text", hasUserValue: true },
     // The priority of a task in a task list; absent for none.
     { type: "label", name: "taskPriority", valueType: "select", hasUserValue: true, selectOptions: [ "low", "medium", "high" ] },
     { type: "label", name: "isCompleted", valueType: "boolean" },

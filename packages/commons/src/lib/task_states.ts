@@ -29,6 +29,8 @@ export interface TaskStateDef {
 export const NONE_STATE_NAME = "none";
 /** Reserved name of the built-in checked anchor state. */
 export const DONE_STATE_NAME = "done";
+/** Name of the default state of a task that is given up, which a user can change or delete. */
+export const CANCELLED_STATE_NAME = "cancelled";
 
 /** Hidden-subtree note that contains the task state definitions. */
 export const TASK_STATES_CONTAINER_ID = "_taskStates";
@@ -83,7 +85,7 @@ export const DONE_TASK_STATE: TaskStateDef = {
 export const DEFAULT_CUSTOM_TASK_STATES: TaskStateDef[] = [
     {id: "_taskStateDoing", name: "doing", title: "Doing", markdownSymbol: "/", isCompleted: false, color: "#e6a23c", icon: "bx bx-loader"},
     {id: "_taskStateMaybe", name: "maybe", title: "Maybe", markdownSymbol: "?", isCompleted: false, icon: "bx bx-question-mark"},
-    {id: "_taskStateCancelled", name: "cancelled", title: "Cancelled", markdownSymbol: "-", isCompleted: false, color: "#e64d4d", icon: "bx bx-block"}
+    {id: "_taskStateCancelled", name: CANCELLED_STATE_NAME, title: "Cancelled", markdownSymbol: "-", isCompleted: false, color: "#e64d4d", icon: "bx bx-block"}
 ];
 
 /**

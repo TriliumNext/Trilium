@@ -13,16 +13,18 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
-import { joinDateValue, splitDateValue } from "../../../utils/date_text";
+import { getDateValueTimestamp, joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { Badge, BadgeWithDropdown } from "../../react/Badge";
+import { getComposerToggleProps } from "../../react/Composer";
 import DateInput from "../../react/DateInput";
 import DatePicker from "../../react/DatePicker";
 import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { clearTaskLabel } from "./TaskState";
+import { getOverdueColorClass } from "./TaskPriority";
+import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./task_labels";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -32,8 +34,6 @@ export interface DueDate {
 
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_PATTERN = /^\d{2}:\d{2}$/;
-const COMPLETED_DATE_PATTERN = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?/;
-
 /** The class of a submenu with a picker; `menus.css` lifts the width cap for it. */
 const PICKER_SUBMENU = "tn-picker-submenu";
 
@@ -81,25 +81,28 @@ export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
 }
 
 /**
- * The due date of a task that is yet to be created: a calendar button while there is none, and
- * the chip of a task row once one is picked.
+ * The due date of a task that is yet to be created, as a chip that opens a date picker and shows
+ * the picked date, if any.
  */
 export function DueDateButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onChange);
 
-    if (value.date) {
-        return <DueDateChip value={value} rawDate={value.date} isDone={false} onPick={onChange} />;
-    }
+    const now = readNow();
 
     return (
         <DropdownPanel
             className="task-due-date-button"
-            buttonClassName="bx bx-calendar"
-            buttonProps={{ "aria-label": t("tasks_view.set-due-date") }}
-            iconAction
-            hideToggleArrow
-            title={t("tasks_view.set-due-date")}
+            {...getComposerToggleProps({
+                icon: "bx bx-calendar",
+                label: value.date && formatDueDate(value.date, value.time, now.slice(0, 10)),
+                title: value.date
+                    ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) })
+                    : t("tasks_view.set-due-date"),
+                className: value.date && isOverdue(value.date, value.time, now)
+                    ? clsx("overdue", getOverdueColorClass())
+                    : undefined
+            })}
             autoClose="outside"
             dropdownRef={dropdownRef}
             onHidden={onHidden}
@@ -159,7 +162,7 @@ export function TaskCompletedDateField({ task, states, isReadOnly }: {
                 hasTime
                 disabled={isReadOnly}
                 onChange={(value) => void (value
-                    ? attributes.setLabel(task.noteId, "taskCompletedDate", value)
+                    ? attributes.setLabel(task.noteId, "taskCompletedDate", formatCompletedDate(value))
                     : clearTaskLabel(task, "taskCompletedDate"))}
                 inputProps={{ "aria-label": t("tasks_view.completed-date") }}
             />
@@ -168,12 +171,15 @@ export function TaskCompletedDateField({ task, states, isReadOnly }: {
 }
 
 /**
- * The day and time of a `#taskCompletedDate`, `YYYY-MM-DDTHH:mm` (a space or seconds also read), or
- * `undefined` when `value` does not start with a date.
+ * The local day and time of a `#taskCompletedDate` and its moment in milliseconds, or `undefined`
+ * when `value` is not a date. Reads what `formatCompletedDate()` writes, and also a value without the
+ * offset, which is in the local zone, without a time, or with a space in place of the `T`.
  */
-export function readCompletedDate(value: string | null | undefined): { date: string; time: string | undefined } | undefined {
-    const match = value?.match(COMPLETED_DATE_PATTERN);
-    return match ? { date: match[1], time: match[2] } : undefined;
+export function readCompletedDate(value: string | null | undefined) {
+    const isoValue = value?.replace(" ", "T");
+    const { date, time } = splitDateValue(isoValue);
+    const timestamp = getDateValueTimestamp(isoValue);
+    return date && timestamp !== undefined ? { date, time, timestamp } : undefined;
 }
 
 /**
@@ -214,19 +220,12 @@ export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
     };
 }
 
-/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`clearTaskLabel()`). */
+/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`buildClearChange()`). */
 export async function setTaskDueDate(task: FNote, { date, time }: DueDate) {
-    if (date) {
-        await attributes.setLabel(task.noteId, "dueDate", date);
-    } else {
-        await clearTaskLabel(task, "dueDate");
-    }
-
-    if (date && time) {
-        await attributes.setLabel(task.noteId, "dueTime", time);
-    } else {
-        await clearTaskLabel(task, "dueTime");
-    }
+    await attributes.setAttributes(task.noteId, [
+        date ? { type: "label", name: "dueDate", value: date } : buildClearChange(task, "dueDate"),
+        date && time ? { type: "label", name: "dueTime", value: time } : buildClearChange(task, "dueTime")
+    ]);
 }
 
 /**
@@ -273,14 +272,14 @@ export function readNow() {
 
 /**
  * A due date as a chip that opens a date picker. `rawDate` is shown as it is when `value` holds no
- * valid date. `now`, `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
+ * valid date. `now` is `YYYY-MM-DDTHH:mm`.
  */
-function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick }: {
+function DueDateChip({ value, rawDate, isDone, disabled, now, onPick }: {
     value: DueDate;
     rawDate: string;
     isDone: boolean;
-    disabled?: boolean;
-    now?: string;
+    disabled: boolean;
+    now: string;
     onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
@@ -288,7 +287,7 @@ function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick
     const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now);
 
     return (
-        <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
+        <span className={clsx("task-due-date", isLate && [ "overdue", getOverdueColorClass() ], { done: isDone })}>
             <BadgeWithDropdown
                 panel
                 className="task-due-date-badge"
@@ -370,7 +369,7 @@ function isComplete(value: DueDate, isTimeRequired: boolean) {
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */
-function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
+export function readDueDate(dueDate: string | null | undefined, dueTime: string | null | undefined): DueDate {
     const date = dueDate && DATE_PATTERN.test(dueDate) ? dueDate : undefined;
     return {
         date,

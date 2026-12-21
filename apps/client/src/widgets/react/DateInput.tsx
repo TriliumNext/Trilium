@@ -22,8 +22,9 @@ import PickerInput, {
 
 export interface DateInputProps extends PickerFieldProps {
     /**
-     * The date as `YYYY-MM-DD`, or with a time as `YYYY-MM-DDTHH:mm`. Empty for no date. A new
-     * value ends an edit. To end an edit and show the same value, call `cancel()` on the handle.
+     * The date as `YYYY-MM-DD`, or with a time as `YYYY-MM-DDTHH:mm`. A time with `Z` or an offset
+     * is shown in the local zone, and an edit drops the offset. Empty for no date. A new value ends
+     * an edit. To end an edit and show the same value, call `cancel()` on the handle.
      */
     value: string | null | undefined;
     /**

@@ -15,7 +15,7 @@ Each child note of the collection is a task. Only the direct children are shown:
 The bar at the bottom of the list adds a task:
 
 1.  Type the title of the task in the _Add a task_ field.
-2.  Optionally, press the <span class="tn-icon bx bx-calendar"></span> button to pick a due date, with or without a time, and the <span class="tn-icon bx bx-bell"></span> button to pick when to be reminded.
+2.  Optionally, press the <span class="tn-icon bx bx-calendar"></span> button to pick a due date, with or without a time, the <span class="tn-icon bx bx-sort"></span> button to pick a priority, and the <span class="tn-icon bx bx-bell"></span> button to pick when to be reminded.
 3.  Press <kbd>Enter</kbd> or the <span class="tn-icon bx bx-up-arrow-alt"></span> button.
 
 The field stays focused after a task is added, so several tasks can be typed one after the other.
@@ -69,6 +69,7 @@ A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
 *   The priority, unless the task is completed: a <span class="tn-icon bx bxs-down-arrow"></span> blue triangle for _Low_, an orange bar for _Medium_ and a <span class="tn-icon bx bxs-up-arrow"></span> red triangle for _High_.
+*   A <span class="tn-icon bx bx-repeat"></span> icon if the task repeats, unless it is completed. Hovering over it shows how often.
 *   The due date, in red when the task is overdue. A completed task shows when it was completed instead, with a <span class="tn-icon bx bx-check"></span> icon; hovering over it also shows the due date.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 
@@ -91,7 +92,9 @@ To change the state of a task:
 *   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
 *   Pick a state under _Status_ in the task menu (see below), or select the task and pick it under _Status_ in the details pane.
 
-A task in a completed state, such as _Done_ or _Cancelled_, moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+A task in a completed state (by default only _Done_) moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+
+A task that repeats stays open when it is marked as done, and moves to its next date (see _Repeating tasks_ below).
 
 ## The task details
 
@@ -103,6 +106,7 @@ The pane shows:
 *   _Status_: the state of the task.
 *   _Completed_: when the task was completed, shown only for a completed task. It can be changed to correct the date, and emptying it removes the date without reopening the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
+*   _Repeats_: how often the task repeats (see _Repeating tasks_ below).
 *   _Priority_: _High_, _Medium_, _Low_ or _None_, each with its icon and color.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
 *   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
@@ -134,7 +138,42 @@ A due date is a day, optionally with a time. Picking it in the bar, the pane or 
 
 A reminder is separate from the due date: it notifies at the day and time it names, whether or not the task has a due date, and needs a time. It is stored as a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> shorthand on the task, so it notifies, can be snoozed or dismissed, and shows in the list of reminders as any other reminder. Removing a task's reminder from the Task List keeps the rest of the label's value, such as a description, when another field of the reminder remains.
 
-Since the Task List is based on the <a class="reference-link" href="Calendar.md">Calendar</a> labels, the due date of a task also places it in a calendar view of the same notes.
+## Repeating tasks
+
+To make a task repeat, select it and press the button next to the <span class="tn-icon bx bx-repeat"></span> icon in the details pane. A task can repeat every number of days, weeks, months or years, and a weekly task on several days of the week. It repeats without an end, until a date or for a number of times.
+
+Marking a repeating task as done, or moving it to any other completed state, does not complete it. Instead:
+
+*   The due date moves to the next date after today, or after the due date if the task is done early. An overdue task skips the dates it missed.
+*   The reminder moves by the same number of days.
+*   The task goes back to the _None_ state.
+*   If the task repeats for a number of times, one less is left. Missed dates do not count.
+
+A message shows the next date, with an _Undo_ button that puts everything back.
+
+The last repetition is completed as any other task. Moving a task to the _Cancelled_ state keeps its due date, even if that state is set to count as completed. No copy of the task is kept for the times it was done.
+
+A repeating task without a due date counts from the day of its reminder, or from today if it has none, and gets a due date the first time it is done. A task that repeats every month on the 31st skips the shorter months.
+
+> [!NOTE]
+> Only the Task List moves a task to its next date. Changing `#taskState` in another way (such as from a script or a <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>) completes the task.
+
+## Showing the tasks in a calendar
+
+A <a class="reference-link" href="Calendar.md">Calendar</a> looks for a start date, so it does not show the tasks of a Task List by default. To show each task on the day it is due, and at its time if it has one, add these labels to the Task List collection, not to each task:
+
+```
+#calendar:startDate(inheritable)=dueDate #calendar:startTime(inheritable)=dueTime
+```
+
+Moving a task in the calendar changes its due date. Completed tasks are shown as well, until they are archived.
+
+With the labels in place, there are two ways of showing the tasks:
+
+*   To see the tasks of one list, switch the view of the collection from _Task List_ to _Calendar_. Switch back to get the list again.
+*   To see the tasks next to other events, or those of several lists together, place the Task Lists, each with the labels, inside a calendar collection, by moving or [cloning](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) them there. The calendar also looks for events in the notes below its child notes, except when it is used for the Journal.
+
+The labels also let a `#reminder` label without a date, as used for calendar events, notify when the task is due. The reminders set from the Task List do not need them.
 
 ## Colors
 
@@ -151,15 +190,28 @@ A task's color tints its icon and title in the list. Its due date and reminder k
 | Click | A checkbox | Marks the task as done, or open again. |
 | Middle-click | A checkbox | Moves the task to the next state. |
 | Right-click | A checkbox | Opens the menu of states. |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | A task | Moves to the previous or next task. <kbd>↓</kbd> on the last task moves to the _Add a task_ field. |
+| <kbd>Home</kbd> / <kbd>End</kbd> | A task | Moves to the first or last task. |
+| <kbd>Enter</kbd> | A task | Selects the task and shows its details. |
+| <kbd>Space</kbd> | A task | Marks the task as done, or open again. |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | An open task | Moves the task up or down in its group, where the task menu offers _Move up_ and _Move down_. |
+| <kbd>Delete</kbd> | A task | Deletes the task after a confirmation. |
 | <kbd>Enter</kbd> | The _Add a task_ field | Adds the task. |
+| <kbd>↑</kbd> | The _Add a task_ field | Moves to the last task. |
 | <kbd>Esc</kbd> | The details pane | Closes the pane. |
 | <kbd>F4</kbd> or <kbd>↓</kbd> | A date field | Opens the date picker. |
 | <kbd>Enter</kbd> | A date field | Saves the typed date. |
 
+To start using the keyboard, click a task or press <kbd>Tab</kbd> until one is outlined. The arrow keys go through the tasks of all the groups, except those of a folded _Completed_ group. When a task leaves its group, such as when it is marked as done, the focus moves to the next task, so several tasks can be marked one after the other.
+
+In a read-only collection, the keys that change a task do nothing.
+
 > [!NOTE]
-> The Task List has no keyboard shortcuts of its own beyond these. In particular, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, which cycles the state of a to-do item in a text note, does not apply to the tasks of a Task List.
+> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, which cycles the state of a to-do item in a text note, does not apply to the tasks of a Task List.
 
 ## Mobile support
+
+On a narrow screen, the due date, the reminder and the labels of a task are shown on a second line, under its title.
 
 On a phone, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
 
@@ -170,16 +222,17 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | Label | Description |
 | --- | --- |
 | `#taskState` | The identifier of the task's state, such as `done`. An open task has none. |
-| `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm`. |
+| `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm:ss` followed by the offset from UTC, such as `2026-12-21T09:30:00+02:00`. Without an offset, it is read in the time zone of the device. |
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
+| `#taskRecurrence` | How the task repeats, as an iCalendar rule, such as `RRULE:FREQ=WEEKLY;BYDAY=MO,FR`. It is separate from the `#recurrence` of calendar events, so a calendar shows only the next date of the task. |
 | `#taskPriority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a repeat icon, a priority icon, a reminder and a color. A `#taskPriority` with any other value, such as `5`, counts as no priority and is shown as a regular label. So is a `#taskRecurrence` that the task cannot follow, such as a rule for every second Tuesday of the month; such a task is completed normally.
 
-The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
+The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template or by switching the view of another collection.
 
 ## See also
 

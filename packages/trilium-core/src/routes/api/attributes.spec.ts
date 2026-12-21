@@ -89,6 +89,56 @@ describe("Attributes API (core)", () => {
             expect(colors[0].value).toBe("blue");
         });
 
+        it("sets and removes several attributes in one request, leaving the others alone", async () => {
+            const { noteId } = await createTextNote(api);
+            const { noteId: targetNoteId } = await createTextNote(api);
+            for (const [ name, value ] of [ [ "kept", "k" ], [ "state", "open" ], [ "tag", "a" ], [ "tag", "b" ] ]) {
+                await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name, value } });
+            }
+            const stateId = labelRows(noteId).find((row) => row.name === "state")?.attributeId;
+            expect(stateId).toBeTruthy();
+
+            const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [
+                { type: "label", name: "completed", value: "2026-12-21T09:30" },
+                { type: "label", name: "state", value: "done" },
+                { type: "label", name: "tag", value: null },
+                { type: "label", name: "absent", value: null },
+                { type: "relation", name: "about", value: targetNoteId }
+            ] });
+
+            expect(res.status).toBe(204);
+            const owned = (await api.get<(AttrRow & { noteId: string })[]>(`/api/notes/${noteId}/attributes`)).body
+                .filter((attr) => attr.noteId === noteId);
+            expect(owned.map(({ type, name, value }) => `${type} ${name}=${value}`).sort()).toEqual([
+                "label completed=2026-12-21T09:30", "label kept=k", "label state=done", `relation about=${targetNoteId}`
+            ]);
+            expect(owned.find((attr) => attr.name === "state")?.attributeId).toBe(stateId);
+        });
+
+        it("writes none of the attributes when one of them is refused", async () => {
+            const { noteId } = await createTextNote(api);
+            const before = labelRows(noteId);
+            const valid = { type: "label", name: "color", value: "red" };
+            const refused = [
+                null,
+                { type: "other", name: "a", value: "" },
+                { type: "label", name: " ", value: "" },
+                { type: "label", name: "a" },
+                { type: "label", name: "a", value: 5 },
+                { type: "relation", name: "a", value: "noSuchNote" },
+                { type: "label", name: "reminder:state", value: "x" },
+                { type: "label", name: "reminder:state", value: null }
+            ];
+
+            for (const change of refused) {
+                const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [ valid, change ] });
+                expect(res.status, JSON.stringify(change)).toBe(400);
+            }
+            expect((await api.patch(`/api/notes/${noteId}/attributes`, { body: valid })).status).toBe(400);
+            expect((await api.patch("/api/notes/noSuchNote/attributes", { body: [ valid ] })).status).toBe(404);
+            expect(labelRows(noteId)).toEqual(before);
+        });
+
         it("creates a relation between two notes", async () => {
             const { noteId } = await createTextNote(api);
 

@@ -16,6 +16,7 @@ import froca from "../../../services/froca";
 import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
+import { useTimeZone } from "../../../test/time_zone";
 import { ParentComponent } from "../../react/react_utils";
 import TaskDueDate, {
     buildDueDateMenuItem, DueDateButton, formatDueDate, getCompletedTooltip, isOverdue, readCompletedDate, readNow,
@@ -23,6 +24,8 @@ import TaskDueDate, {
 } from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
+    useTimeZone("Europe/Bucharest");
+
     afterEach(() => {
         vi.restoreAllMocks();
         vi.useRealTimers();
@@ -52,28 +55,21 @@ describe("TaskDueDate", () => {
     });
 
     it("writes the due date and time, and removes what is not given", async () => {
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const task = buildNote({ id: "dueTask", title: "Task" });
 
         await setTaskDueDate(task, { date: "2026-12-28", time: "14:00" });
         await setTaskDueDate(task, { date: "2026-12-29" });
         await setTaskDueDate(task, { time: "14:00" });
 
-        expect(setLabel.mock.calls).toEqual([
-            [ "dueTask", "dueDate", "2026-12-28" ],
-            [ "dueTask", "dueTime", "14:00" ],
-            [ "dueTask", "dueDate", "2026-12-29" ]
-        ]);
-        expect(removeLabel.mock.calls).toEqual([
-            [ task, "dueTime" ],
-            [ task, "dueDate" ],
-            [ task, "dueTime" ]
+        expect(setAttributes.mock.calls).toEqual([
+            [ "dueTask", dueChanges("2026-12-28", "14:00") ],
+            [ "dueTask", dueChanges("2026-12-29", null) ],
+            [ "dueTask", dueChanges(null, null) ]
         ]);
 
         // An inherited due date or time is overridden by an empty label instead.
-        setLabel.mockClear();
-        removeLabel.mockClear();
+        setAttributes.mockClear();
         buildNote({
             title: "Dated",
             "#dueDate(inheritable)": "2026-12-01",
@@ -85,13 +81,10 @@ describe("TaskDueDate", () => {
         await setTaskDueDate(inheriting, { date: "2026-12-29" });
         await setTaskDueDate(inheriting, {});
 
-        expect(setLabel.mock.calls).toEqual([
-            [ "inheritsDue", "dueDate", "2026-12-29" ],
-            [ "inheritsDue", "dueTime", "" ],
-            [ "inheritsDue", "dueDate", "" ],
-            [ "inheritsDue", "dueTime", "" ]
+        expect(setAttributes.mock.calls).toEqual([
+            [ "inheritsDue", dueChanges("2026-12-29", "") ],
+            [ "inheritsDue", dueChanges("", "") ]
         ]);
-        expect(removeLabel).not.toHaveBeenCalled();
     });
 
     it("marks a past due date as overdue only while the task is open, and shows nothing without one", () => {
@@ -102,6 +95,7 @@ describe("TaskDueDate", () => {
         const undated = buildNote({ title: "Undated" });
 
         expect(renderChip(late, false).querySelector(".task-due-date")?.classList.contains("overdue")).toBe(true);
+        expect(renderChip(late, false).querySelector(".task-due-date")?.classList.contains("use-note-color")).toBe(true);
         expect(renderChip(late, true).querySelector(".task-due-date")?.className).toBe("task-due-date done");
         const chip = renderChip(upcoming, false).querySelector(".task-due-date");
         expect(chip?.classList.contains("overdue")).toBe(false);
@@ -114,7 +108,8 @@ describe("TaskDueDate", () => {
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
         options.set("formattingLocale", "en");
         const done = buildNote({
-            title: "Done", "#dueDate": "2026-12-28", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:05"
+            title: "Done", "#dueDate": "2026-12-28", "#taskState": "done",
+            "#taskCompletedDate": "2026-12-20T11:05:30-05:00"
         });
 
         const chip = renderChip(done, true).querySelector(".task-due-date");
@@ -130,6 +125,7 @@ describe("TaskDueDate", () => {
                 + "tasks_view.due-tooltip|Monday, December 28, 2026");
         expect(getCompletedTooltip("2026-12-20", undefined))
             .toBe("tasks_view.completed-tooltip|Sunday, December 20, 2026");
+        expect(readCompletedDate("2026-12-20 18:05:33")).toMatchObject({ date: "2026-12-20", time: "18:05" });
         expect(readCompletedDate("lately")).toBeUndefined();
     });
 
@@ -157,7 +153,7 @@ describe("TaskDueDate", () => {
         });
 
         await commit("12/19/2026, 9:00 AM");
-        expect(setLabel.mock.calls).toEqual([ [ "completedField", "taskCompletedDate", "2026-12-19T09:00" ] ]);
+        expect(setLabel.mock.calls).toEqual([ [ "completedField", "taskCompletedDate", "2026-12-19T09:00:00+02:00" ] ]);
         await commit("");
         expect(removeLabel.mock.calls).toEqual([ [ task, "taskCompletedDate" ] ]);
 
@@ -167,16 +163,24 @@ describe("TaskDueDate", () => {
         expect(renderField(open, false).querySelector(".task-completed-date-row")).toBeNull();
     });
 
-    it("offers a calendar button until a new task has a due date, then its chip", () => {
-        const empty = renderInto(<DueDateButton value={{}} onChange={() => {}} />);
-        const button = empty.querySelector(".task-due-date-button button.icon-action.bx.bx-calendar");
-        expect(button?.getAttribute("aria-label")).toBe("tasks_view.set-due-date");
-        expect(button?.querySelector(".bx")).toBeNull();
-        expect(empty.querySelector(".task-due-date")).toBeNull();
-
-        const dated = renderInto(<DueDateButton value={{ date: "2026-12-28" }} onChange={() => {}} />);
-        expect(dated.querySelector(".task-due-date-button")).toBeNull();
-        expect(dated.querySelector(".task-due-date")).not.toBeNull();
+    it("offers the due date of a new task as a chip with an arrow, which shows the picked date", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const chip = (date?: string) => {
+            const button = renderInto(<DueDateButton value={{ date }} onChange={() => {}} />)
+                .querySelector(".task-due-date-button button.composer-toggle.dropdown-toggle");
+            expect(button?.querySelector(".tn-icon.bx-calendar")).not.toBeNull();
+            return {
+                label: button?.querySelector(".composer-toggle-label")?.textContent,
+                name: button?.getAttribute("aria-label"),
+                isOverdue: button?.classList.contains("overdue"),
+                isTinted: button?.classList.contains("use-note-color")
+            };
+        };
+        expect(chip()).toEqual({ label: undefined, name: "tasks_view.set-due-date", isOverdue: false, isTinted: false });
+        // A picked date names the chip by its own text.
+        expect(chip("2026-12-22")).toEqual({ label: "tasks_view.due-tomorrow", name: null, isOverdue: false, isTinted: false });
+        expect(chip("2026-12-20")).toEqual({ label: "tasks_view.due-yesterday", name: null, isOverdue: true, isTinted: true });
     });
 
     it("keeps the picked day when a click outside closes the picker, and drops it on Escape", async () => {
@@ -213,8 +217,7 @@ describe("TaskDueDate", () => {
 
     it("edits the due date in a field that takes an optional time, and empties it to remove both", async () => {
         options.set("formattingLocale", "en");
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const task = buildNote({ id: "fieldTask", title: "Task", "#dueDate": "2026-12-28", "#dueTime": "14:00" });
         const container = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -232,14 +235,11 @@ describe("TaskDueDate", () => {
         });
 
         await commit("12/29/2026");
-        expect(setLabel.mock.calls).toEqual([ [ "fieldTask", "dueDate", "2026-12-29" ] ]);
-        expect(removeLabel.mock.calls).toEqual([ [ task, "dueTime" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "fieldTask", dueChanges("2026-12-29", null) ] ]);
 
-        setLabel.mockClear();
-        removeLabel.mockClear();
+        setAttributes.mockClear();
         await commit("");
-        expect(setLabel).not.toHaveBeenCalled();
-        expect(removeLabel.mock.calls).toEqual([ [ task, "dueDate" ], [ task, "dueTime" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "fieldTask", dueChanges(null, null) ] ]);
 
         const locked = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -256,6 +256,11 @@ describe("TaskDueDate", () => {
         expect("items" in item && item.items?.map((sub) => sub.kind)).toEqual([ "custom" ]);
     });
 });
+
+/** The changes that write `date` and `time` as a due date, `null` for a label to remove. */
+function dueChanges(date: string | null, time: string | null) {
+    return [ { type: "label", name: "dueDate", value: date }, { type: "label", name: "dueTime", value: time } ];
+}
 
 function renderChip(task: FNote, isDone: boolean) {
     return renderInto(

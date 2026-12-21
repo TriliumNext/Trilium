@@ -3027,6 +3027,48 @@ Note attributes and metadata
     </div>
     </div>
 
+### Set or remove several note attributes
+
+`PATCH /api/notes/{noteId}/attributes` · `patchNoteAttributes`
+
+Sets or removes the listed attributes that the note owns, in order and in one transaction. Attributes that are not listed stay as they are. When one change is refused, none is written.
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `noteId`  <br>_required_ | `string`  <br>12-character note ID |
+
+**Request body** (required)
+
+*   `application/json`: `array of object`
+
+```json
+[
+    {
+        "type": "label",
+        "name": "string",
+        "value": "string"
+    }
+]
+```
+
+**Responses**
+
+=== "204: Attributes changed"
+
+    No content.
+
+=== "400: One of the changes is not valid"
+
+    No content.
+
+=== "404: Note not found"
+
+    No content.
+
 ### Delete attribute
 
 `DELETE /api/notes/{noteId}/attributes/{attributeId}` · `deleteAttribute`

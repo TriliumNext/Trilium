@@ -28,11 +28,12 @@ import { render } from "preact";
 
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
+import type NoteContext from "../../../components/note_context";
 import type FNote from "../../../entities/fnote";
 import froca from "../../../services/froca";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
-import { ParentComponent } from "../../react/react_utils";
+import { NoteContextContext, ParentComponent } from "../../react/react_utils";
 import TaskDetailPane from "./TaskDetailPane";
 
 describe("TaskDetailPane", () => {
@@ -96,6 +97,50 @@ describe("TaskDetailPane", () => {
 
         await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
         expect(onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it("closes on an Escape pressed inside it, but not in a dialog or a popup over it", async () => {
+        const { task } = buildTasks();
+        const onSelect = vi.fn();
+        const container = renderPane(task, onSelect);
+        const editor = await waitForTask(container);
+        if (!editor) throw new Error("expected the pane's editor");
+
+        // One dialog on the body, and one rendered inside the pane by a control of it.
+        for (const host of [ document.body, editor ]) {
+            const dialog = document.createElement("div");
+            dialog.className = "modal";
+            const field = dialog.appendChild(document.createElement("input"));
+            host.appendChild(dialog);
+            await pressEscape(field);
+            expect(onSelect).not.toHaveBeenCalled();
+            dialog.remove();
+        }
+
+        await pressEscape(editor);
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it("answers an Escape only in its own split, or outside the splits while its split is active", async () => {
+        const { task } = buildTasks();
+        const splits = [ true, false ].map((isActive) => {
+            const onSelect = vi.fn();
+            const container = renderInto(paneVNode(task, onSelect, isActive));
+            container.classList.add("note-split");
+            return { container, onSelect };
+        });
+        const [ active, inactive ] = splits;
+        for (const { container } of splits) await waitForTask(container);
+
+        await pressEscape(document.body);
+        expect(active.onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(inactive.onSelect).not.toHaveBeenCalled();
+
+        // The keyboard can move the focus to a split without activating it.
+        active.onSelect.mockClear();
+        await pressEscape(inactive.container);
+        expect(inactive.onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(active.onSelect).not.toHaveBeenCalled();
     });
 
     it("selects a task of the list that a link inside points to, and leaves other links alone", async () => {
@@ -210,16 +255,26 @@ function waitForTask(container: HTMLElement) {
     });
 }
 
+/** Presses Escape on `target`, from where it bubbles as a real key press does. */
+function pressEscape(target: Element) {
+    return act(async () => {
+        target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    });
+}
+
 function renderPane(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
     return renderInto(paneVNode(task, onSelect));
 }
 
 const paneParent = new Component();
 
-function paneVNode(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
+function paneVNode(task: FNote | undefined, onSelect: (noteId: string | undefined) => void, isActive = true) {
+    const hostContext = { isActive: () => isActive } as NoteContext;
     return (
         <ParentComponent.Provider value={paneParent}>
-            <TaskDetailPane taskStates={DEFAULT_TASK_STATES} task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
+            <NoteContextContext.Provider value={hostContext}>
+                <TaskDetailPane taskStates={DEFAULT_TASK_STATES} task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
+            </NoteContextContext.Provider>
         </ParentComponent.Provider>
     );
 }

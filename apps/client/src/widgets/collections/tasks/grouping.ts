@@ -165,15 +165,10 @@ function getDueKey(task: FNote) {
  * sort, so tasks completed alike keep their order.
  */
 function sortByCompletedDate(tasks: FNote[]) {
-    const keys = new Map(tasks.map((task) => {
-        const completed = readCompletedDate(task.getLabelValue("taskCompletedDate"));
-        return [ task, completed ? `${completed.date}T${completed.time ?? "00:00"}` : "" ];
-    }));
-    return tasks.toSorted((a, b) => {
-        const keyA = keys.get(a) ?? "";
-        const keyB = keys.get(b) ?? "";
-        return keyA > keyB ? -1 : keyA < keyB ? 1 : 0;
-    });
+    const timestamps = new Map(tasks.map((task) =>
+        [ task, readCompletedDate(task.getLabelValue("taskCompletedDate"))?.timestamp ]));
+    return tasks.toSorted((a, b) =>
+        (timestamps.get(b) ?? -Infinity) - (timestamps.get(a) ?? -Infinity) || 0);
 }
 
 /** 0 for a high priority, up to 3 for none. */

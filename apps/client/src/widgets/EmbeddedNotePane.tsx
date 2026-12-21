@@ -17,6 +17,7 @@ import TitleRow from "./layout/TitleRow";
 import ActionButton from "./react/ActionButton";
 import Dropdown, { DropdownPanel } from "./react/Dropdown";
 import { FormListItem } from "./react/FormList";
+import { useSyncedRef } from "./react/hooks/dom";
 import { useNoteColorClass } from "./react/hooks/note";
 import { useDetachedNoteContext, useNoteContext } from "./react/hooks/note_context";
 import { useLegacyComponentElement } from "./react/hooks/legacy";
@@ -392,6 +393,8 @@ interface EmbeddedNoteSurfaceProps {
         expandText: string;
         restoreText: string;
     };
+    /** The desktop panel's own element. Not set on mobile. */
+    panelRef?: RefObject<HTMLDivElement | null>;
     onClose(): void;
     /** See {@link useFollowLinksWithin}. */
     onFollowLink(noteId: string): boolean;
@@ -408,8 +411,8 @@ export function EmbeddedNoteSurface(props: EmbeddedNoteSurfaceProps) {
     return isMobile() ? <EmbeddedNoteSheet {...props} /> : <EmbeddedNotePanel {...props} />;
 }
 
-function EmbeddedNotePanel({ note, panelClassName, docked, bodyClassName, closeText, maximize, onClose, onFollowLink, children }: EmbeddedNoteSurfaceProps) {
-    const paneRef = useRef<HTMLDivElement>(null);
+function EmbeddedNotePanel({ note, panelClassName, docked, bodyClassName, closeText, maximize, panelRef, onClose, onFollowLink, children }: EmbeddedNoteSurfaceProps) {
+    const paneRef = useSyncedRef(panelRef);
     // Applies the note's color class, so the panel does not inherit the color of the host's split.
     const colorClass = useNoteColorClass(note);
     // `appContext.getComponentByEl()` otherwise resolves the widget that contains the host view.

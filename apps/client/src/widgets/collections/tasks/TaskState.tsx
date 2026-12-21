@@ -1,9 +1,8 @@
 import "./TaskState.css";
 
-import type { TaskStateDef } from "@triliumnext/commons";
-import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
+import type { AttributeChange, TaskStateDef } from "@triliumnext/commons";
 import {
-    DEFAULT_TASK_STATES, DONE_STATE_NAME, getActiveTaskStates, getNextTaskState, isCompletedTaskState,
+    CANCELLED_STATE_NAME, DEFAULT_TASK_STATES, DONE_STATE_NAME, getActiveTaskStates, getNextTaskState, isCompletedTaskState,
     NONE_STATE_NAME, TASK_STATES_CONTAINER_ID
 } from "@triliumnext/commons/src/lib/task_states.js";
 import { useEffect, useState } from "preact/hooks";
@@ -21,6 +20,8 @@ import FormDropdownList from "../../react/FormDropdownList";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import { buildClearChange, formatCompletedDate } from "./task_labels";
+import { moveToNextOccurrence } from "./TaskRecurrence";
 
 /**
  * The checkbox of a task in its state, drawn as the checkboxes of text notes are. A click checks the
@@ -41,7 +42,7 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
             disabled={disabled}
             title={stateTitle}
             aria-label={task.title}
-            onChange={(e) => void setTaskState(task, e.currentTarget.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states)}
+            onChange={(e) => void toggleTask(e.currentTarget, task, states)}
             // A middle press would otherwise start the browser's scrolling by dragging.
             onMouseDown={(e) => e.button === 1 && e.preventDefault()}
             onAuxClick={(e) => {
@@ -57,6 +58,13 @@ export function TaskStateCheckbox({ task, states, disabled }: { task: FNote; sta
             }}
         />
     );
+}
+
+/** Checks `task` off or reopens it, as its checkbox `input` was just set. */
+async function toggleTask(input: HTMLInputElement, task: FNote, states: TaskStateDef[]) {
+    const hasMoved = await setTaskState(task, input.checked ? DONE_STATE_NAME : NONE_STATE_NAME, states);
+    // The state of an open task stays the same, so no render resets the checkbox.
+    if (hasMoved) input.checked = false;
 }
 
 /** The state of `task` as a list of the states with their icons, for the task pane. */
@@ -120,35 +128,31 @@ export function useTaskStates() {
 
 /**
  * Puts `task` in the state `name`: `#taskState`, removed for `none`. Entering a completed state
- * from an open one writes the local time as `#taskCompletedDate`, and an open state removes it.
+ * from an open one writes the current time as `#taskCompletedDate`, and an open state removes it. The
+ * state comes last, so that a `~runOnAttributeChange` script run for it finds the date up to date.
+ *
+ * A repeating task that would be completed moves to its next occurrence instead
+ * (`moveToNextOccurrence()`), and the result is `true`. Cancelling it does not.
  */
-export async function setTaskState(task: FNote, name: string, states: TaskStateDef[]) {
+export async function setTaskState(task: FNote, name: string, states: TaskStateDef[]): Promise<boolean> {
     const wasCompleted = isCompletedTaskState(states, task.getLabelValue("taskState"));
     const isCompleted = isCompletedTaskState(states, name);
-
-    if (name === NONE_STATE_NAME) {
-        await clearTaskLabel(task, "taskState", NONE_STATE_NAME);
-    } else {
-        await attributes.setLabel(task.noteId, "taskState", name);
+    if (isCompleted && !wasCompleted && name !== CANCELLED_STATE_NAME && await moveToNextOccurrence(task)) {
+        return true;
     }
 
+    const changes: AttributeChange[] = [];
     if (isCompleted && !wasCompleted) {
-        await attributes.setLabel(task.noteId, "taskCompletedDate", dayjs().format("YYYY-MM-DDTHH:mm"));
+        changes.push({ type: "label", name: "taskCompletedDate", value: formatCompletedDate() });
     } else if (!isCompleted) {
-        await clearTaskLabel(task, "taskCompletedDate");
+        changes.push(buildClearChange(task, "taskCompletedDate"));
     }
-}
+    changes.push(name === NONE_STATE_NAME
+        ? buildClearChange(task, "taskState", NONE_STATE_NAME)
+        : { type: "label", name: "taskState", value: name });
 
-/**
- * Removes the label `name` that `task` owns, or, where `task` also inherits one, sets it to
- * `emptyValue` so that the inherited value no longer applies.
- */
-export async function clearTaskLabel(task: FNote, name: string, emptyValue = "") {
-    if (task.getLabels(name).some((label) => label.noteId !== task.noteId)) {
-        await attributes.setLabel(task.noteId, name, emptyValue);
-    } else {
-        await attributes.removeOwnedLabelByName(task, name);
-    }
+    await attributes.setAttributes(task.noteId, changes);
+    return false;
 }
 
 /** The _Status_ item of a task's menu, whose submenu holds the states of the checkbox's menu. */

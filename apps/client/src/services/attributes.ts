@@ -1,5 +1,5 @@
 import type {
-    AttributeType, BuiltinLabel, DefinitionObject, LabelType
+    AttributeChange, AttributeType, BuiltinLabel, DefinitionObject, LabelType
 } from "@triliumnext/commons";
 import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
@@ -313,6 +313,15 @@ export async function setAttribute(note: FNote, type: "label" | "relation", name
 }
 
 /**
+ * Sets or removes several attributes that a note owns in one transaction, so that they reach the
+ * widgets in one `entitiesReloaded` event. The server applies `changes` in order, or none of them
+ * when it refuses one.
+ */
+export async function setAttributes(noteId: string, changes: AttributeChange[], componentId?: string) {
+    await server.patch(`notes/${noteId}/attributes`, changes, componentId);
+}
+
+/**
  * @returns - returns true if this attribute has the potential to influence the note in the argument.
  *         That can happen in multiple ways:
  *         1. attribute is owned by the note
@@ -443,6 +452,7 @@ export default {
     setLabel,
     setRelation,
     setAttribute,
+    setAttributes,
     setLabelValues,
     setRelationValues,
     addSelectOption,

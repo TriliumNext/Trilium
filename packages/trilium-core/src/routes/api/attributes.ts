@@ -1,4 +1,4 @@
-import { isReminderServiceLabel, UpdateAttributeResponse } from "@triliumnext/commons";
+import { type AttributeChange, isReminderServiceLabel, UpdateAttributeResponse } from "@triliumnext/commons";
 import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
@@ -186,6 +186,26 @@ function updateNoteAttributes(req: Request<{ noteId: string }>) {
     }
 }
 
+/**
+ * Sets or removes the listed attributes of a note, in order, and leaves its others as they are.
+ * Every change is checked before the first one is written.
+ */
+function patchNoteAttributes(req: Request<{ noteId: string }>) {
+    const note = becca.getNoteOrThrow(req.params.noteId);
+    const changes: unknown = req.body;
+    if (!Array.isArray(changes)) {
+        throw new ValidationError("The attribute changes must be an array.");
+    }
+
+    for (const { type, name, value } of changes.map(parseAttributeChange)) {
+        if (value === null) {
+            note.removeAttribute(type, name);
+        } else {
+            note.setAttribute(type, name, value);
+        }
+    }
+}
+
 function getAttributeNames(req: Request) {
     const type = req.query.type;
     const query = req.query.query;
@@ -254,6 +274,7 @@ function deleteRelation(req: Request) {
 
 export default {
     updateNoteAttributes,
+    patchNoteAttributes,
     updateNoteAttribute,
     setNoteAttribute,
     addNoteAttribute,
@@ -264,6 +285,25 @@ export default {
     createRelation,
     deleteRelation
 };
+
+/** Reads an entry of `patchNoteAttributes()`, or throws a `ValidationError` for one it cannot write. */
+function parseAttributeChange(change: Partial<AttributeChange> | null): AttributeChange {
+    const { type, name, value } = change ?? {};
+    if (type !== "label" && type !== "relation") {
+        throw new ValidationError(`Invalid attribute type '${type}'.`);
+    }
+    if (typeof name !== "string" || !name.trim()) {
+        throw new ValidationError("An attribute change must have a name.");
+    }
+    if (value !== null && typeof value !== "string") {
+        throw new ValidationError(`The value of the attribute '${name}' must be a string or null.`);
+    }
+    checkWritable(name);
+    if (type === "relation" && value !== null && !becca.getNote(value)) {
+        throw new ValidationError(`The relation '${name}' targets the missing note '${value}'.`);
+    }
+    return { type, name, value };
+}
 
 /** Refuses a label of the reminder service, which only the reminder code writes. */
 function checkWritable(name: unknown) {

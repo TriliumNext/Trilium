@@ -10,6 +10,7 @@ import { t } from "../../../services/i18n.js";
 import {
     readSearchProviders, resolveWebSearch, type SearchProviderOption, type WebSearchState
 } from "../../../services/llm_providers.js";
+import { getComposerToggleProps } from "../../react/Composer.js";
 import Dropdown from "../../react/Dropdown.js";
 import {
     FormDropdownDivider, FormDropdownSubmenu, FormListItem, FormListToggleableItem
@@ -48,11 +49,12 @@ export default function ChatToolsDropdown({ enableNoteTools, onNoteToolsChange, 
 
     return (
         <Dropdown
-            text={<Icon icon="bx bx-shield-quarter" className={clsx("llm-chat-tools-icon", anyActive && "llm-chat-tools-on")} />}
-            buttonClassName="llm-chat-model-select llm-chat-tools-button"
+            {...getComposerToggleProps({
+                icon: "bx bx-shield-quarter",
+                iconClassName: clsx("llm-chat-tools-icon", anyActive && "llm-chat-tools-on"),
+                title: t("llm_chat.tools")
+            })}
             className="llm-chat-tools"
-            title={t("llm_chat.tools")}
-            titlePosition="top"
             placement="top-start"
             disabled={disabled}
             mobileBottomSheet

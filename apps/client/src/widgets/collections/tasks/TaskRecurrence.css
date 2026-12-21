@@ -1,0 +1,5 @@
+.tasks-view .task-item .task-recurrence-icon {
+    flex-shrink: 0;
+    margin-inline: 8px 0;
+    color: var(--muted-text-color);
+}

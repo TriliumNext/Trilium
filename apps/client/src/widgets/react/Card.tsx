@@ -153,6 +153,8 @@ export interface CardSectionProps {
     elementRef?: (element: HTMLElement | null) => void;
     /** The tooltip of the whole section, such as why its control is disabled. */
     title?: string;
+    /** Makes the section focusable, for a host that handles its keys. Ignored with an `href`. */
+    tabIndex?: number;
 }
 
 interface CardSectionContextType {
@@ -189,6 +191,7 @@ export function CardSection(props: {children: ComponentChildren} & CardSectionPr
                        ref={props.elementRef}
                        style={style}
                        title={props.title}
+                       tabIndex={props.tabIndex}
                        onClick={props.onAction}
                        onContextMenu={props.onContextMenu}>
                 {props.children}

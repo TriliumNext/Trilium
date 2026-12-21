@@ -79,6 +79,7 @@ Form controls:
 Buttons and links:
 
 - `Button` — the general button (also carries the tooltip for a *disabled* control via a wrapper, since a disabled `<button>` emits no pointer events). `ActionButton` — icon button with consistent styling. `SplitButton` — a button with its related actions in a `Dropdown` menu on a toggle beside it; its rows are `FormListItem`s.
+- `Composer.tsx`: the pieces of a bar that the user types a new entry in, as the AI chat and the task list have: the `composer-card` class for its frame, `getComposerToggleProps()` for a `Dropdown` or `DropdownPanel` whose toggle is a compact combo box (icon, optional label, arrow), and `ComposerSubmitButton`, the round send button (`isStop` for the red stop). The bar keeps its own layout, its focus outline (`outline-color`) and the container query that collapses the labels.
 - `HelpButton`, `HelpTooltipButton`, `HelpDropdown` — open in-app help pages; don't invent a new "?" affordance.
 - A menu row's shortcut is `FormListItem`'s `keyboardShortcut` (an action's configured keys) or `shortcut` (literal text); never put keycaps into its label by hand.
 - **Everything at a menu row's trailing edge is a `FormListItem` prop, never a child.** Children render inside the row's label, not in the row's flex layout, so an `Icon` or badge placed there sits right after the text, and `margin-inline-start: auto` can't push it to the edge. Use:
