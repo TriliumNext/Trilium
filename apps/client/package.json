@@ -77,7 +77,7 @@
     "@types/bootstrap": "5.2.11",
     "@types/d3-hierarchy": "3.1.7",
     "@types/jquery": "4.0.1",
-    "@types/tabulator-tables": "6.3.6",
+    "@types/tabulator-tables": "6.3.7",
     "happy-dom": "21.0.4",
     "jsdom": "31.3.0",
     "lightningcss": "1.33.0",
