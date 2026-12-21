@@ -16,6 +16,29 @@
         flex-direction: column;
     }
 
+    /* The geometry and layers match `.tn-popover.maximized` and `.tn-popover-backdrop` in
+       Popover.css, so the task grows as a calendar event does. */
+    .task-detail-pane.maximized {
+        position: fixed;
+        inset-block: 5vh;
+        inset-inline: 0;
+        z-index: 998;
+        width: min(var(--preferred-max-content-width, 900px), calc(100vw - 4rem));
+        max-width: none;
+        margin-inline: auto;
+        border: 1px solid var(--dropdown-border-color);
+        border-radius: 8px;
+        box-shadow: 0 2px 8px #0003;
+    }
+
+    .task-detail-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 997;
+        background: var(--modal-backdrop-color, #000);
+        opacity: 0.5;
+    }
+
     .tasks-view-content {
         flex: 1;
         overflow-y: auto;

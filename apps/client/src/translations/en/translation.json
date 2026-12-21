@@ -4142,6 +4142,8 @@
     "group-undated": "No due date",
     "group-completed": "Completed",
     "close-details": "Close task details",
+    "expand-details": "Expand the task to fill the view",
+    "restore-details": "Put the task back beside the list",
     "reminder": "Reminder",
     "set-reminder": "Remind me",
     "reminder-tooltip": "Reminder on {{date}}",

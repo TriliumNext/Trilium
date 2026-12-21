@@ -24,6 +24,7 @@ vi.mock("../../NoteDetail", async () => {
 });
 
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
+import { render } from "preact";
 
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
@@ -117,6 +118,40 @@ describe("TaskDetailPane", () => {
         document.removeEventListener("click", appHandler);
     });
 
+    it("grows into a card over the list and back, and opens docked after a close", async () => {
+        const { task } = buildTasks();
+        const container = renderPane(task, () => {});
+        await waitForTask(container);
+        const pane = () => container.querySelector(".task-detail-pane");
+        const maximize = () => container.querySelector<HTMLElement>(".tn-embedded-note-maximize");
+
+        expect(maximize()?.classList.contains("bx-expand-alt")).toBe(true);
+        await act(async () => maximize()?.click());
+        expect(pane()?.classList.contains("maximized")).toBe(true);
+        expect(maximize()?.classList.contains("bx-collapse-alt")).toBe(true);
+        expect(container.querySelector(".task-detail-pane-body")?.classList.contains("tn-embedded-note-pane-wide"))
+            .toBe(true);
+
+        expect(document.body.classList.contains("backdrop-open")).toBe(true);
+        const backdrop = container.querySelector<HTMLElement>(".task-detail-backdrop");
+        expect(backdrop).not.toBeNull();
+
+        await act(async () => backdrop?.click());
+        expect(pane()?.classList.contains("maximized")).toBe(false);
+        expect(container.querySelector(".task-detail-backdrop")).toBeNull();
+        expect(document.body.classList.contains("backdrop-open")).toBe(false);
+
+        await act(async () => maximize()?.click());
+        await act(async () => maximize()?.click());
+        expect(pane()?.classList.contains("maximized")).toBe(false);
+
+        await act(async () => maximize()?.click());
+        act(() => render(paneVNode(undefined, () => {}), container));
+        act(() => render(paneVNode(task, () => {}), container));
+        await waitForTask(container);
+        expect(pane()?.classList.contains("maximized")).toBe(false);
+    });
+
     it("shows nothing without a task", () => {
         const container = renderPane(undefined, () => {});
         expect(container.querySelector(".task-detail-pane")).toBeNull();
@@ -153,8 +188,14 @@ function waitForTask(container: HTMLElement) {
 }
 
 function renderPane(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
-    return renderInto(
-        <ParentComponent.Provider value={new Component()}>
+    return renderInto(paneVNode(task, onSelect));
+}
+
+const paneParent = new Component();
+
+function paneVNode(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
+    return (
+        <ParentComponent.Provider value={paneParent}>
             <TaskDetailPane taskStates={DEFAULT_TASK_STATES} task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
         </ParentComponent.Provider>
     );

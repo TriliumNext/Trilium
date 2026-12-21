@@ -1,5 +1,5 @@
 import type { TaskStateDef } from "@triliumnext/commons";
-import { useCallback, useEffect } from "preact/hooks";
+import { useCallback, useEffect, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
@@ -8,6 +8,7 @@ import {
     NoteColorAction, OpenNoteActions, useEmbeddedNoteContext
 } from "../../EmbeddedNotePane";
 import NoteDetail from "../../NoteDetail";
+import { useBodyClass } from "../../react/hooks/dom";
 import { TaskDueDateField } from "./TaskDueDate";
 import { TaskReminderField } from "./TaskReminder";
 import { TaskStateField } from "./TaskState";
@@ -32,6 +33,13 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
 }) {
     const { noteContext, component, ntxId } = useEmbeddedNoteContext(task, PANE_NTX_ID_PREFIX);
 
+    const [ maximized, setMaximized ] = useState(false);
+    useBodyClass("backdrop-open", maximized);
+
+    // Resets the maximized state when the pane closes, so the pane reopens beside the list.
+    useEffect(() => {
+        if (!task) setMaximized(false);
+    }, [ task ]);
     const closePane = useCallback(() => {
         void announceEmbeddedNoteClosing(component, ntxId);
         onSelect(undefined);
@@ -59,6 +67,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
     return (
         <EmbeddedNoteScope component={component} noteContext={noteContext}>
             <EmbeddedNoteSurface
+            {maximized && <div className="task-detail-backdrop" onClick={() => setMaximized(false)} />}
                 note={task}
                 panelClassName="task-detail-pane"
                 docked
@@ -66,6 +75,12 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
                 bodyClassName="task-detail-pane-body"
                 closeText={t("tasks_view.close-details")}
                 onClose={closePane}
+                maximize={{
+                    maximized,
+                    onChange: setMaximized,
+                    expandText: t("tasks_view.expand-details"),
+                    restoreText: t("tasks_view.restore-details")
+                }}
                 onFollowLink={followLink}
             >
                 <EmbeddedNoteActions>

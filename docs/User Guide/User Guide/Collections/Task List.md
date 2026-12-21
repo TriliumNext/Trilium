@@ -78,6 +78,8 @@ The pane shows:
 
 To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <kbd>Esc</kbd>. <kbd>Esc</kbd> inside a field or a popup of the pane first closes that.
 
+To give the task more room, press the <span class="tn-icon bx bx-expand-alt"></span> button next to the close button. The pane grows into a large card over the list. Press <span class="tn-icon bx bx-collapse-alt"></span> or click outside the card to put the pane back beside the list.
+
 ## The task menu
 
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
