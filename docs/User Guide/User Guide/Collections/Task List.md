@@ -2,7 +2,7 @@
 > [!NOTE]
 > The Task List is currently considered beta. This means that it might face some changes in behavior until it is stabilized.
 
-The Task List is a collection that shows its child notes as a list of tasks, each with a checkbox, an optional due date and an optional reminder. The tasks are grouped by when they are due, and a pane beside the list shows the details of the selected task.
+The Task List is a collection that shows its child notes as a list of tasks, each with a checkbox, an optional due date, an optional priority and an optional reminder. The tasks are grouped by when they are due, and a pane beside the list shows the details of the selected task.
 
 ## Creating a task list
 
@@ -35,11 +35,12 @@ The tasks are shown in the following groups, each under its own heading. A group
 | _No due date_ | Without a due date. |
 | _Completed_ | In a completed state, whatever their due date. |
 
-Within a group, the tasks are sorted by their due date. On the same day, a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree.
+Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority.
 
 A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
+*   A <span class="tn-icon bx bxs-flag-alt"></span> flag for a _Medium_ (orange) or _High_ (red) priority, unless the task is completed.
 *   The due date, in red when the task is overdue.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 
@@ -73,18 +74,20 @@ The pane shows:
 *   At the top, the buttons to open the task as a note, and the <span class="tn-icon bx bx-palette"></span> button to change its color.
 *   _Status_: the state of the task.
 *   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
+*   _Priority_: _None_, _Low_, _Medium_ or _High_.
 *   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
 *   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
 
-To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <kbd>Esc</kbd>. <kbd>Esc</kbd> inside a field or a popup of the pane first closes that.
-
 To give the task more room, press the <span class="tn-icon bx bx-expand-alt"></span> button next to the close button. The pane grows into a large card over the list. Press <span class="tn-icon bx bx-collapse-alt"></span> or click outside the card to put the pane back beside the list.
+
+To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <kbd>Esc</kbd>. <kbd>Esc</kbd> inside a field or a popup of the pane first closes that.
 
 ## The task menu
 
 Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
 
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
+*   <span class="tn-icon bx bx-flag"></span>_Priority_, which picks the priority of the task.
 *   A palette to change the color of the task.
 
 Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
@@ -134,10 +137,11 @@ The Task List stores everything as <a class="reference-link" href="../Advanced%
 | `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm`. |
 | `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
 | `#dueTime` | The time the task is due, as `HH:mm`. |
+| `#priority` | The priority of the task: `low`, `medium` or `high`. A task without one has none. |
 | `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
 | `#color` | The color of the task. |
 
-These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a reminder and a color.
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a flag, a reminder and a color. A `#priority` with any other value, such as `5`, counts as no priority and is shown as a regular label.
 
 The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
 

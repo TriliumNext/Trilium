@@ -1,0 +1,112 @@
+import "./TaskPriority.css";
+
+import { clsx } from "clsx";
+
+import type { CommandNames } from "../../../components/app_context";
+import FNote from "../../../entities/fnote";
+import type { MenuItem } from "../../../menus/context_menu";
+import attributes from "../../../services/attributes";
+import { t } from "../../../services/i18n";
+import FormDropdownList from "../../react/FormDropdownList";
+import { useNoteLabel } from "../../react/hooks/note";
+import Icon from "../../react/Icon";
+import { EventRow } from "../calendar/EventField";
+import { clearTaskLabel } from "./TaskState";
+
+/** The priorities a task can take in `#priority`, lowest first. A task without one has none. */
+export const TASK_PRIORITIES = [ "low", "medium", "high" ] as const;
+export type TaskPriority = typeof TASK_PRIORITIES[number];
+
+/** The key of "no priority" in the lists of priorities. */
+const NO_PRIORITY = "none";
+
+/**
+ * The flag of a task's priority in its row, colored by the priority. Shown only for a medium or
+ * high priority of an open task.
+ */
+export function TaskPriorityFlag({ task, isDone }: { task: FNote; isDone: boolean }) {
+    const [ value ] = useNoteLabel(task, "priority");
+    const priority = parseTaskPriority(value);
+    if (isDone || (priority !== "medium" && priority !== "high")) return null;
+
+    return (
+        <Icon
+            className={clsx("task-priority-flag", getPriorityClass(priority))}
+            icon={PRIORITY_ICON}
+            title={t(`tasks_view.priority-flag-${priority}`)}
+        />
+    );
+}
+
+/** The priority of `task` as a list of the priorities with their flags, for the task pane. */
+export function TaskPriorityField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
+    const [ value ] = useNoteLabel(task, "priority");
+
+    return (
+        <EventRow icon="bx-flag" title={t("tasks_view.priority")} className="task-priority-row">
+            <FormDropdownList
+                values={getPriorityOptions()}
+                keyProperty="value"
+                titleProperty="title"
+                iconProperty="icon"
+                iconClassNameProperty="iconClass"
+                currentValue={parseTaskPriority(value) ?? NO_PRIORITY}
+                onChange={(picked) => void setTaskPriority(task, parseTaskPriority(picked))}
+                disabled={isReadOnly}
+                buttonProps={{ "aria-label": t("tasks_view.priority") }}
+            />
+        </EventRow>
+    );
+}
+
+/** The item of the task menu whose submenu picks the priority of `task`, with the current one checked. */
+export function buildPriorityMenuItem(task: FNote): MenuItem<CommandNames> {
+    const current = parseTaskPriority(task.getLabelValue("priority")) ?? NO_PRIORITY;
+    return {
+        title: t("tasks_view.priority"),
+        uiIcon: "bx bx-flag",
+        items: getPriorityOptions().map((option) => ({
+            title: option.title,
+            uiIcon: option.icon,
+            iconColorClass: option.iconClass,
+            checked: option.value === current,
+            handler: () => void setTaskPriority(task, parseTaskPriority(option.value))
+        }))
+    };
+}
+
+/**
+ * Writes `#priority` on `task`, or clears it for no priority (`clearTaskLabel()`), which leaves an
+ * empty value where the task inherits one.
+ */
+export async function setTaskPriority(task: FNote, priority: TaskPriority | undefined) {
+    if (priority) {
+        await attributes.setLabel(task.noteId, "priority", priority);
+    } else {
+        await clearTaskLabel(task, "priority");
+    }
+}
+
+/** `value` as a priority, or `undefined` for an empty value or one that is no priority, such as `5`. */
+export function parseTaskPriority(value: string | null | undefined): TaskPriority | undefined {
+    return TASK_PRIORITIES.find((priority) => priority === value);
+}
+
+const PRIORITY_ICON = "bx bxs-flag-alt";
+
+/** No priority and then the priorities, highest last, as the field and the menu list them. */
+function getPriorityOptions() {
+    return [
+        { value: NO_PRIORITY, title: t("tasks_view.priority-none"), icon: "bx bx-flag", iconClass: undefined },
+        ...TASK_PRIORITIES.map((priority) => ({
+            value: priority,
+            title: t(`tasks_view.priority-${priority}`),
+            icon: PRIORITY_ICON,
+            iconClass: getPriorityClass(priority)
+        }))
+    ];
+}
+
+function getPriorityClass(priority: TaskPriority) {
+    return `task-priority-${priority}`;
+}

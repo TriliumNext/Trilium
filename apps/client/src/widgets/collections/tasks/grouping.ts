@@ -3,6 +3,7 @@ import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.j
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
+import { parseTaskPriority, TASK_PRIORITIES } from "./TaskPriority";
 
 /** The groups of a task list, in the order they are shown. */
 export const TASK_GROUPS = [ "overdue", "today", "tomorrow", "upcoming", "undated", "completed" ] as const;
@@ -51,17 +52,26 @@ function getTaskGroup(task: FNote, today: string, tomorrow: string, states: Task
     return "upcoming";
 }
 
-/** `tasks` by due date and time, a stable sort so tasks due alike keep their order. */
+/**
+ * `tasks` by due date, then priority from high to low with the tasks without one last, then due
+ * time. A stable sort, so tasks due alike keep their order.
+ */
 function sortByDueDate(tasks: FNote[]) {
     // "~" sorts after every time, so an untimed task follows the timed ones of its day.
     const keys = new Map(tasks.map((task) => [
-        task, `${getDueDate(task) ?? ""} ${task.getLabelValue("dueTime") || "~"}`
+        task, `${getDueDate(task) ?? ""} ${getPriorityRank(task)} ${task.getLabelValue("dueTime") || "~"}`
     ]));
     return tasks.toSorted((a, b) => {
         const keyA = keys.get(a) ?? "";
         const keyB = keys.get(b) ?? "";
         return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
     });
+}
+
+/** 0 for a high priority, up to 3 for none. */
+function getPriorityRank(task: FNote) {
+    const priority = parseTaskPriority(task.getLabelValue("priority"));
+    return priority ? TASK_PRIORITIES.length - 1 - TASK_PRIORITIES.indexOf(priority) : TASK_PRIORITIES.length;
 }
 
 function getDueDate(task: FNote) {

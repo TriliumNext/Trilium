@@ -1,0 +1,130 @@
+import { act } from "preact/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// i18next is not initialised here, so t() echoes the key.
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
+import type { CommandNames } from "../../../components/app_context";
+import Component from "../../../components/component";
+import type FNote from "../../../entities/fnote";
+import type { MenuCommandItem } from "../../../menus/context_menu";
+import attributes from "../../../services/attributes";
+import froca from "../../../services/froca";
+import { buildNote } from "../../../test/easy-froca";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
+import { buildPriorityMenuItem, setTaskPriority, TaskPriorityField, TaskPriorityFlag } from "./TaskPriority";
+
+describe("TaskPriority", () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it("writes the priority, removes it for none, and overrides an inherited one", async () => {
+        const { setLabel, removeLabel } = spyOnLabels();
+        const task = buildNote({ id: "writePriority", title: "Write", "#priority": "low" });
+
+        await setTaskPriority(task, "high");
+        await setTaskPriority(task, undefined);
+        expect(setLabel.mock.calls).toEqual([ [ "writePriority", "priority", "high" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+
+        setLabel.mockClear();
+        removeLabel.mockClear();
+        buildNote({
+            title: "Urgent things",
+            "#priority(inheritable)": "high",
+            children: [ { id: "inheritsPriority", title: "Inherits" } ]
+        });
+        const child = froca.getNoteFromCache("inheritsPriority");
+        if (!child) throw new Error("expected the child task");
+        await setTaskPriority(child, undefined);
+        expect(setLabel.mock.calls).toEqual([ [ "inheritsPriority", "priority", "" ] ]);
+        expect(removeLabel).not.toHaveBeenCalled();
+    });
+
+    it("flags an open task of medium or high priority, and no other", () => {
+        const flag = (priority: string | undefined, isDone = false) => {
+            const task = buildNote({ title: "Flag", ...(priority !== undefined && { "#priority": priority }) });
+            return renderInto(
+                <ParentComponent.Provider value={new Component()}>
+                    <div><TaskPriorityFlag task={task} isDone={isDone} /></div>
+                </ParentComponent.Provider>
+            ).querySelector<HTMLElement>(".task-priority-flag");
+        };
+
+        const high = flag("high");
+        expect(high?.classList.contains("bxs-flag-alt")).toBe(true);
+        expect(high?.classList.contains("task-priority-high")).toBe(true);
+        expect(high?.getAttribute("title")).toBe("tasks_view.priority-flag-high");
+        expect(flag("medium")?.getAttribute("title")).toBe("tasks_view.priority-flag-medium");
+        expect([ flag("low"), flag(undefined), flag("5"), flag("high", true) ]).toEqual([ null, null, null, null ]);
+    });
+
+    it("shows the priority in the pane as a list of the levels, and writes the one picked", async () => {
+        const { setLabel, removeLabel } = spyOnLabels();
+        const task = buildNote({ id: "fieldPriority", title: "Field", "#priority": "medium" });
+        const button = renderField(task, false);
+        expect(button?.textContent).toContain("tasks_view.priority-medium");
+        expect(button?.getAttribute("aria-label")).toBe("tasks_view.priority");
+        expect(button?.querySelector(".task-priority-medium")).not.toBeNull();
+
+        button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        button?.click();
+        const items = await vi.waitFor(() => {
+            const found = [ ...document.querySelectorAll<HTMLElement>(".dropdown-item") ];
+            expect(found.length).toBeGreaterThan(0);
+            return found;
+        });
+        expect(items.map((item) => item.textContent?.trim())).toEqual([
+            "tasks_view.priority-none", "tasks_view.priority-low", "tasks_view.priority-medium", "tasks_view.priority-high"
+        ]);
+
+        await act(async () => items[3]?.click());
+        expect(setLabel.mock.calls).toEqual([ [ "fieldPriority", "priority", "high" ] ]);
+        await act(async () => items[0]?.click());
+        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+
+        const unknown = renderField(buildNote({ title: "Unknown", "#priority": "5" }), true);
+        expect(unknown?.textContent).toContain("tasks_view.priority-none");
+        expect(unknown?.disabled).toBe(true);
+    });
+
+    it("offers the levels in a submenu of the task menu, with the current one checked", async () => {
+        const { setLabel, removeLabel } = spyOnLabels();
+        const task = buildNote({ id: "menuPriority", title: "Menu", "#priority": "low" });
+
+        const item = buildPriorityMenuItem(task);
+        expect(item).toMatchObject({ title: "tasks_view.priority", uiIcon: "bx bx-flag" });
+        const levels = ("items" in item ? item.items ?? [] : [])
+            .filter((level): level is MenuCommandItem<CommandNames> => "handler" in level);
+        expect(levels.map((level) => [ level.title, level.uiIcon, level.checked ])).toEqual([
+            [ "tasks_view.priority-none", "bx bx-flag", false ],
+            [ "tasks_view.priority-low", "bx bxs-flag-alt", true ],
+            [ "tasks_view.priority-medium", "bx bxs-flag-alt", false ],
+            [ "tasks_view.priority-high", "bx bxs-flag-alt", false ]
+        ]);
+        expect(levels[3]?.iconColorClass).toBe("task-priority-high");
+
+        const click = new MouseEvent("click");
+        await act(async () => levels[2]?.handler?.(levels[2], click));
+        await act(async () => levels[0]?.handler?.(levels[0], click));
+        expect(setLabel.mock.calls).toEqual([ [ "menuPriority", "priority", "medium" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "priority" ] ]);
+    });
+});
+
+function renderField(task: FNote, isReadOnly: boolean) {
+    return renderInto(
+        <ParentComponent.Provider value={new Component()}>
+            <TaskPriorityField task={task} isReadOnly={isReadOnly} />
+        </ParentComponent.Provider>
+    ).querySelector<HTMLButtonElement>(".task-priority-row button");
+}
+
+function spyOnLabels() {
+    return {
+        setLabel: vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined),
+        removeLabel: vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false)
+    };
+}

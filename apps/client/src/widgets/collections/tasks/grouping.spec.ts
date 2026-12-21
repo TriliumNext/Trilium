@@ -56,4 +56,25 @@ describe("groupTasksByDueDate", () => {
         expect(upcoming.tasks.map((task) => task.noteId))
             .toEqual([ "sMorning", "sAfternoon", "sUntimed", "sSameDayToo", "sEmptied", "sLate" ]);
     });
+
+    it("sorts the tasks of a day by priority before their time, high to low, then those without one", () => {
+        const tasks = [
+            buildNote({ id: "pNone", title: "None", "#dueDate": "2027-01-05", "#dueTime": "08:00" }),
+            buildNote({ id: "pUnknown", title: "Unknown", "#dueDate": "2027-01-05", "#priority": "5" }),
+            buildNote({ id: "pLow", title: "Low", "#dueDate": "2027-01-05", "#priority": "low" }),
+            buildNote({ id: "pHighLate", title: "High late", "#dueDate": "2027-01-05", "#dueTime": "17:00", "#priority": "high" }),
+            buildNote({ id: "pMedium", title: "Medium", "#dueDate": "2027-01-05", "#priority": "medium" }),
+            buildNote({ id: "pHighEarly", title: "High early", "#dueDate": "2027-01-05", "#dueTime": "09:00", "#priority": "high" }),
+            buildNote({ id: "pEarlierDay", title: "Earlier day", "#dueDate": "2027-01-04", "#priority": "low" }),
+            buildNote({ id: "pUndatedLow", title: "Undated low", "#priority": "low" }),
+            buildNote({ id: "pUndatedHigh", title: "Undated high", "#priority": "high" })
+        ];
+
+        const [ upcoming, undated ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
+
+        expect(upcoming.tasks.map((task) => task.noteId)).toEqual([
+            "pEarlierDay", "pHighEarly", "pHighLate", "pMedium", "pLow", "pNone", "pUnknown"
+        ]);
+        expect(undated.tasks.map((task) => task.noteId)).toEqual([ "pUndatedHigh", "pUndatedLow" ]);
+    });
 });

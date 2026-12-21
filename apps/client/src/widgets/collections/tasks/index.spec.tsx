@@ -155,6 +155,41 @@ describe("TasksView", () => {
         expect(row()?.className).not.toBe(redClass);
     });
 
+    it("flags a task by its priority instead of a badge, keeps the badge of another value, and reorders on a change", async () => {
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [
+                { id: "rankOther", title: "Other", "#priority": "5" },
+                { id: "rankHigh", title: "High", "#priority": "high" }
+            ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        const order = () => [ ...container.querySelectorAll(".task-item .note-book-title") ].map((title) => title.textContent);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
+        expect(order()).toEqual([ "High", "Other" ]);
+        const [ high, other ] = container.querySelectorAll(".task-item");
+        expect(high?.querySelector(".task-priority-flag.task-priority-high")).not.toBeNull();
+        expect(high?.querySelector(".attribute-badge")).toBeNull();
+        expect(other?.querySelector(".task-priority-flag")).toBeNull();
+        expect(other?.querySelector(".attribute-badge")).not.toBeNull();
+
+        const priority = froca.getNoteFromCache("rankHigh")?.getOwnedAttribute("label", "priority");
+        if (!priority) throw new Error("priority fixture missing");
+        priority.value = "";
+        const loadResults = new LoadResults([ {
+            entityName: "attributes",
+            entityId: priority.attributeId,
+            entity: { attributeId: priority.attributeId, noteId: "rankHigh", type: "label", name: "priority" }
+        } as never ]);
+        loadResults.addAttribute(priority.attributeId, "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+
+        expect(order()).toEqual([ "Other", "High" ]);
+    });
+
     it("regroups the tasks once a due date they inherit changes", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
@@ -293,7 +328,7 @@ describe("TasksView", () => {
             "#viewType": "tasks",
             children: [
                 { id: "taskOpen", title: "Open task" },
-                { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#priority": "high",
+                { id: "taskDone", title: "Done task", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00", "#dueDate": "2026-12-19", "#context": "home",
                     "#reminder": "2026-12-19 09:00", "#reminder:notifyBeforeStart": "2d", "#reminder:priority": "high", "#reminder:state": "x", "#notificationGroup": "Work" }
             ]
         });
@@ -305,7 +340,7 @@ describe("TasksView", () => {
         expect(rows.map((row) => row.classList.contains("done"))).toEqual([ false, true ]);
         expect(boxes.map((box) => box?.checked)).toEqual([ false, true ]);
         expect(boxes.map((box) => box?.disabled)).toEqual([ false, false ]);
-        expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("priority");
+        expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("context");
 
         await act(async () => boxes[0]?.click());
         expect(setLabel.mock.calls).toEqual([
@@ -356,6 +391,7 @@ describe("TasksView", () => {
         const taskItems = [
             { kind: "separator" },
             expect.objectContaining({ uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu" }),
+            expect.objectContaining({ uiIcon: "bx bx-flag", title: "tasks_view.priority" }),
             { kind: "separator" },
             expect.objectContaining({ kind: "custom" })
         ];

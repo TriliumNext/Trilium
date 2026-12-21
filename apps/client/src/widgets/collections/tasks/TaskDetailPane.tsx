@@ -10,6 +10,7 @@ import {
 import NoteDetail from "../../NoteDetail";
 import { useBodyClass } from "../../react/hooks/dom";
 import { TaskDueDateField } from "./TaskDueDate";
+import { TaskPriorityField } from "./TaskPriority";
 import { TaskReminderField } from "./TaskReminder";
 import { TaskStateField } from "./TaskState";
 
@@ -18,7 +19,7 @@ const PANE_NTX_ID_PREFIX = "_tasks";
 
 /**
  * The selected task beside the list: its title, the ways of opening it and of coloring it, its
- * state, its due date, its reminder and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
+ * state, its due date, its priority, its reminder and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
  * switches the note in the standing pane, which saves the one being edited. A phone shows it as a
  * dialog.
  *
@@ -32,7 +33,6 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
     onSelect(noteId: string | undefined): void;
 }) {
     const { noteContext, component, ntxId } = useEmbeddedNoteContext(task, PANE_NTX_ID_PREFIX);
-
     const [ maximized, setMaximized ] = useState(false);
     useBodyClass("backdrop-open", maximized);
 
@@ -40,6 +40,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
     useEffect(() => {
         if (!task) setMaximized(false);
     }, [ task ]);
+
     const closePane = useCallback(() => {
         void announceEmbeddedNoteClosing(component, ntxId);
         onSelect(undefined);
@@ -66,21 +67,21 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
 
     return (
         <EmbeddedNoteScope component={component} noteContext={noteContext}>
-            <EmbeddedNoteSurface
             {maximized && <div className="task-detail-backdrop" onClick={() => setMaximized(false)} />}
+            <EmbeddedNoteSurface
                 note={task}
                 panelClassName="task-detail-pane"
                 docked
                 sheetClassName="task-detail-sheet"
                 bodyClassName="task-detail-pane-body"
                 closeText={t("tasks_view.close-details")}
-                onClose={closePane}
                 maximize={{
                     maximized,
                     onChange: setMaximized,
                     expandText: t("tasks_view.expand-details"),
                     restoreText: t("tasks_view.restore-details")
                 }}
+                onClose={closePane}
                 onFollowLink={followLink}
             >
                 <EmbeddedNoteActions>
@@ -89,6 +90,7 @@ export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, 
                 </EmbeddedNoteActions>
                 <TaskStateField task={task} states={taskStates} isReadOnly={isReadOnly} />
                 <TaskDueDateField task={task} isReadOnly={isReadOnly} />
+                <TaskPriorityField task={task} isReadOnly={isReadOnly} />
                 <TaskReminderField task={task} isReadOnly={isReadOnly} />
                 <NoteDetail />
             </EmbeddedNoteSurface>

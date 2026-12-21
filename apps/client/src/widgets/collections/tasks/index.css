@@ -90,7 +90,7 @@
 
     @media (max-width: 991px) {
         .task-item.nested-note-list-item h5 {
-            grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+            grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
 
             .task-state-checkbox {
                 grid-column: 1;
@@ -104,14 +104,19 @@
                 grid-column: 3;
             }
 
-            .task-due-date {
+            .task-priority-flag {
                 grid-row: 1;
                 grid-column: 4;
             }
 
-            .note-book-item-menu {
+            .task-due-date {
                 grid-row: 1;
                 grid-column: 5;
+            }
+
+            .note-book-item-menu {
+                grid-row: 1;
+                grid-column: 6;
             }
         }
     }

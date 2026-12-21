@@ -1,0 +1,15 @@
+.tn-icon.task-priority-low {
+    color: var(--admonition-note-accent-color, var(--bs-info));
+}
+
+.tn-icon.task-priority-medium {
+    color: var(--admonition-warning-accent-color, var(--bs-warning));
+}
+
+.tn-icon.task-priority-high {
+    color: var(--admonition-caution-accent-color, var(--bs-danger));
+}
+
+.tasks-view .task-priority-flag {
+    flex-shrink: 0;
+}

@@ -29,6 +29,7 @@ import { groupTasksByDueDate } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
+import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityFlag } from "./TaskPriority";
 import TaskReminder from "./TaskReminder";
 import { TaskStateCheckbox, useTaskStates } from "./TaskState";
 
@@ -136,6 +137,7 @@ function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSele
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
+                <TaskPriorityFlag task={task} isDone={isDone} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
@@ -144,9 +146,13 @@ function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSele
     );
 }
 
-/** Whether a task row leaves out the badge of the attribute `name`: its state, due date, color and reminder labels. */
-function isHiddenTaskAttribute(name: string) {
-    return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name);
+/**
+ * Whether a task row leaves out the badge of the attribute `name`: its state, due date, color and
+ * reminder labels, and a `#priority` whose `value` is a priority.
+ */
+function isHiddenTaskAttribute(name: string, value: string | undefined) {
+    return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name)
+        || (name === "priority" && !!parseTaskPriority(value));
 }
 
 /** The controls of a task row, whose clicks act on their own instead of selecting the task. */
@@ -168,24 +174,25 @@ function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath:
 }
 
 /**
- * Opens the note menu of a task, which adds setting its due date and its color unless the
- * collection is read-only.
+ * Opens the note menu of a task, which adds setting its due date, its priority and its color unless
+ * the collection is read-only.
  */
 function openTaskMenu(task: FNote, notePath: string, e: MouseEvent, isReadOnly: boolean) {
     void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly ? [] : [
         { kind: "separator" },
         buildDueDateMenuItem(task),
+        buildPriorityMenuItem(task),
         { kind: "separator" },
         { kind: "custom", componentFn: () => NoteColorPicker({ note: task }) }
     ]);
 }
 
-/** The labels whose change can move a task to another group. */
-const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime" ];
+/** The labels whose change can move a task to another group or another place in its group. */
+const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime", "priority" ];
 
 /**
- * `tasks` grouped by due date, or `undefined` while they load. Regrouped when the state or the due
- * date of a task changes.
+ * `tasks` grouped by due date, or `undefined` while they load. Regrouped when the state, the due
+ * date or the priority of a task changes.
  */
 function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[]) {
     const [ version, setVersion ] = useState(0);

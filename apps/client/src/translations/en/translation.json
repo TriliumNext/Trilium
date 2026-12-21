@@ -4149,7 +4149,14 @@
     "reminder-tooltip": "Reminder on {{date}}",
     "task-color": "Task color",
     "status": "Status",
-    "edit-task-states": "Edit task states"
+    "edit-task-states": "Edit task states",
+    "priority": "Priority",
+    "priority-none": "None",
+    "priority-low": "Low",
+    "priority-medium": "Medium",
+    "priority-high": "High",
+    "priority-flag-medium": "Medium priority",
+    "priority-flag-high": "High priority"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",
