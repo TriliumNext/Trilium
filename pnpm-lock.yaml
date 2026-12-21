@@ -789,8 +789,8 @@ importers:
         specifier: 2.5.0
         version: 2.5.0
       officeparser:
-        specifier: 8.9.0
-        version: 8.9.0(encoding@0.1.13)(supports-color@7.2.0)
+        specifier: 8.9.1
+        version: 8.9.1(encoding@0.1.13)(supports-color@7.2.0)
       openid-client:
         specifier: 6.9.1
         version: 6.9.1
@@ -1517,8 +1517,8 @@ importers:
         specifier: 9.0.22
         version: 9.0.22
       officeparser:
-        specifier: 8.9.0
-        version: 8.9.0(encoding@0.1.13)(supports-color@7.2.0)
+        specifier: 8.9.1
+        version: 8.9.1(encoding@0.1.13)(supports-color@7.2.0)
       sanitize-filename:
         specifier: 1.6.5
         version: 1.6.5
@@ -9202,8 +9202,8 @@ packages:
     resolution: {integrity: sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw==}
     engines: {node: '>=12.20.0'}
 
-  officeparser@8.9.0:
-    resolution: {integrity: sha512-xev/YU26lCoynqatHl50DVVyVz6KFBfkP0cP7p+VXSVzZUOnDgY24os7p8zPmnHpCHqRZgmIyHCuOd3j6OHW5w==}
+  officeparser@8.9.1:
+    resolution: {integrity: sha512-hkNIL7vMFfvQ0pC2VmH+jJYoLc3n79/+omNNu0vvRHk88b/8jyNpv8JxwfY5ZpQuAoT9ntNQjAQFkD/3Y+1YjQ==}
     engines: {node: '>=22.23.4 <23 || >=24.22.1 <25 || >=26.12.1'}
     hasBin: true
     peerDependencies:
@@ -18902,7 +18902,7 @@ snapshots:
     dependencies:
       '@tokenizer/inflate': 0.6.1(supports-color@7.2.0)
       strtok3: 10.8.0
-      token-types: 6.1.2
+      token-types: 6.2.0
       uint8array-extras: 1.6.0
     transitivePeerDependencies:
       - supports-color
@@ -21103,7 +21103,7 @@ snapshots:
 
   obug@3.0.0: {}
 
-  officeparser@8.9.0(encoding@0.1.13)(supports-color@7.2.0):
+  officeparser@8.9.1(encoding@0.1.13)(supports-color@7.2.0):
     dependencies:
       '@xmldom/xmldom': 0.9.12
       fflate: 0.8.4
