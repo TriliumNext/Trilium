@@ -714,7 +714,7 @@
     "reminder_notify_before_start": "開始通知的發送時機：<code>on</code> 表示在開始時通知，也可填入開始前的時間（例如 <code>1d</code> 或 <code>1h30m</code>），<code>off</code> 表示不通知。每個同名標籤都會新增一則通知。",
     "reminder_notify_before_end": "新增事件結束的通知：<code>on</code> 表示在結束時通知，也可填入結束前的時間（例如 <code>10m</code>）。<code>off</code> 會停用筆記所繼承的結束通知。",
     "reminder_priority": "提醒需要的關注程度：<code>low</code>、<code>medium</code> 或 <code>high</code>。未設定時，優先順序為 <code>medium</code>。",
-    "reminder_snooze": "「稍後提醒」首先提供的延遲時間，例如 <code>10m</code>。未設定時，將採用「通知」選項中設定的延遲時間。",
+    "reminder_snooze": "<i>自訂</i> 稍後提醒的起始延遲時間，例如 <code>10m</code> 。未設定時，預設延遲時間為 10 分鐘。",
     "reminder_ask_for_reschedule": "關閉提醒時詢問新的日期。對重複提醒無效，<code>false</code> 會關閉筆記所繼承的此設定。",
     "reminder_track_ongoing_progress": "用於顯示事件的進行程度，目前尚無作用。",
     "reminder_description": "提醒的文字內容。未設定時，提醒會顯示事件的日期。",
@@ -959,7 +959,9 @@
     "time_picker": {
       "hour": "時",
       "minute": "分",
-      "period": "上午或下午"
+      "period": "上午或下午",
+      "clear": "清除時間",
+      "not_set": "未設定"
     }
   },
   "close_pane_button": {
@@ -999,7 +1001,8 @@
     "show_deleted_notes": "顯示已刪除的筆記",
     "fullscreen": "全螢幕",
     "show_space_usage": "空間使用量",
-    "theme": "主題"
+    "theme": "主題",
+    "reminders": "提醒"
   },
   "sync_status": {
     "unknown": "<p>同步狀態將在下一次同步嘗試開始後顯示。</p><p>點擊以立即觸發同步。</p>",
@@ -1952,7 +1955,7 @@
     "sort-by": "排序方式…",
     "recent-changes-in-subtree": "子階層中的最近修改",
     "convert-to-attachment": "轉換為附件...",
-    "copy-note-path-to-clipboard": "複製筆記路徑至剪貼簿",
+    "copy-note-path-to-clipboard": "複製筆記路徑",
     "protect-subtree": "保護子階層",
     "unprotect-subtree": "取消保護子階層",
     "clone-to": "克隆至...",
@@ -1979,7 +1982,10 @@
     "clone": "複製",
     "clone-tooltip": "複製以便在樹中其他位置貼上為複本，或作為連結貼到筆記中",
     "paste-into-tooltip_one": "貼到此筆記中\n筆記將以複本形式貼上，也就是同一則筆記（而非副本）同時出現在多個位置。",
-    "paste-after-tooltip_one": "貼到此筆記之後\n筆記將以複本形式貼上，也就是同一則筆記（而非副本）同時出現在多個位置。"
+    "paste-after-tooltip_one": "貼到此筆記之後\n筆記將以複本形式貼上，也就是同一則筆記（而非副本）同時出現在多個位置。",
+    "copy-link-to-note": "複製筆記連結",
+    "reminders": "提醒",
+    "reminders-in-subtree": "子樹狀目錄中的提醒"
   },
   "note_types": {
     "text": "文字",
@@ -2320,7 +2326,8 @@
     "copy_url": "複製位址（URL）",
     "display_as": "顯示為",
     "delete": "刪除區塊",
-    "edit": "編輯..."
+    "edit": "編輯...",
+    "copy_link": "複製連結"
   },
   "zen_mode": {
     "button_exit": "退出禪模式"
@@ -2917,7 +2924,8 @@
   "modal": {
     "close": "關閉",
     "help_title": "顯示關於此畫面的更多資訊",
-    "cancel": "取消"
+    "cancel": "取消",
+    "back": "返回"
   },
   "call_to_action": {
     "background_effects_title": "背景特效已推出穩定版本",
@@ -5630,7 +5638,9 @@
     "today": "今天",
     "tomorrow": "明天",
     "next-week": "下週",
-    "clear": "清除"
+    "clear": "清除",
+    "done": "完成",
+    "no_date_available": "沒有可用的日期。"
   },
   "canvas": {
     "thin_stroke": "細筆畫",
@@ -6277,7 +6287,11 @@
     "request_reschedule": "要求重新排程",
     "priority": "優先順序",
     "off": "關閉",
-    "snooze": "鬧鐘"
+    "snooze": "鬧鐘",
+    "snooze_tomorrow": "明天",
+    "snooze_next_week": "下週",
+    "delete_changed": "提醒內容已變更，因此未刪除。",
+    "delete_failed": "無法刪除此提醒。"
   },
   "always_light_switch": {
     "title": "一律淺色"
@@ -6312,7 +6326,7 @@
     "edit": "編輯",
     "delete": "刪除",
     "description": "提醒說明（選填）",
-    "notify": "通知",
+    "notify": "開始時通知",
     "more_options": "更多選項",
     "next": "下次：{{time}}",
     "expired": "已過期",
@@ -6323,9 +6337,98 @@
     "invalid_hint": "無法讀取此提醒。請在筆記的屬性中變更其 #reminder 標籤，或將其刪除。",
     "notifications_off": "兩個通知皆已關閉。",
     "longhand_notice": "變更日期和時間也會將行事曆事件移至新的日期。",
-    "no_end_hint": "請先設定結束日期或結束時間。",
+    "no_end_hint": "請先設定結束時間。",
     "unsupported_rule": "提醒僅支援「重複」欄位可設定的規則。",
     "too_long": "此提醒過長。請縮短其說明。",
-    "date_range": "{{start}} → {{end}}"
+    "date_range": "{{start}} → {{end}}",
+    "create": "建立",
+    "save": "儲存",
+    "notify_at_end": "結束時通知",
+    "renew_schedule": "更新此提醒的排程"
+  },
+  "app_links": {
+    "note_not_found": "此連結指向的筆記不在此資料庫中。",
+    "day_note_missing": "日誌中沒有 {{date}} 的筆記。",
+    "create_day_note": "建立"
+  },
+  "date_input": {
+    "open_calendar": "開啟行事曆",
+    "choose_date": "選擇日期",
+    "invalid": "日期格式無效。範例：{{example}}",
+    "time_required": "請加入時間。範例：{{example}}",
+    "four_digit_year": "年份請使用四位數字。範例：{{example}}",
+    "date_required": "請輸入日期。",
+    "before_min": "請使用 {{date}} 或之後的日期。",
+    "after_max": "請使用 {{date}} 或之前的日期。",
+    "format_description": "格式：{{format}}。範例：{{example}}",
+    "format_day": "DD",
+    "format_month": "MM",
+    "format_year": "YYYY",
+    "format_hour": "HH",
+    "format_minute": "mm",
+    "format_day_period": "上午/下午"
+  },
+  "time_input": {
+    "open_picker": "開啟時間選擇器",
+    "choose_time": "選擇時間",
+    "invalid": "時間格式無效。範例：{{example}}",
+    "time_required": "請輸入時間。",
+    "before_min": "請使用 {{time}} 或之後的時間。",
+    "after_max": "請使用 {{time}} 或之前的時間。"
+  },
+  "duration_picker": {
+    "duration": "持續時間",
+    "amount": "數值",
+    "unit": "單位",
+    "minutes_one": "分鐘",
+    "hours_one": "小時",
+    "days_one": "天",
+    "months_one": "個月",
+    "open_picker": "開啟持續時間選擇器",
+    "choose_duration": "選擇持續時間"
+  },
+  "timeline": {
+    "hidden_items_one": "還有 {{count}} 個項目位於清單過下方而無法顯示。",
+    "group_by": "分組方式",
+    "group_by_day": "日",
+    "group_by_month": "月",
+    "group_by_year": "年"
+  },
+  "reminder_list": {
+    "search_placeholder": "搜尋提醒",
+    "status_all": "全部",
+    "status_upcoming": "即將到來",
+    "status_overdue": "已逾期",
+    "status_dismissed": "已略過",
+    "now": "現在",
+    "start": "開始",
+    "end": "結束",
+    "notifies_start": "將於 {{date}} 通知開始",
+    "notifies_end": "將於 {{date}} 通知結束",
+    "notified_start": "已於 {{date}} 通知開始",
+    "notified_end": "已於 {{date}} 通知結束",
+    "priority_low": "低優先權",
+    "priority_high": "高優先權",
+    "dismiss": "略過",
+    "dismiss_with_date": "略過...",
+    "snooze": "稍後提醒...",
+    "edit": "編輯提醒...",
+    "delete": "刪除提醒...",
+    "delete_confirm": "確定要刪除「{{title}}」的這個提醒嗎？",
+    "delete_repeating_confirm": "確定要刪除「{{title}}」的這個重複提醒及其所有項目嗎？",
+    "delete_position": "此筆記的第 {{position}} 個提醒（共 {{count}} 個）",
+    "target_changed": "此提醒的另一端點已變更。",
+    "show_all": "顯示所有提醒",
+    "subtree_notice": "正在顯示 <note /> 子樹狀目錄中的提醒。",
+    "go_to_now": "前往現在",
+    "no_zone": "請為提醒設定時區以檢視清單。",
+    "open_settings": "開啟設定",
+    "loading": "正在讀取提醒...",
+    "failed": "無法讀取提醒。",
+    "retry": "重試",
+    "empty": "沒有提醒",
+    "empty_search": "沒有符合搜尋條件的提醒。",
+    "search_too_long": "搜尋最多請勿超過 10 個字詞及 1,000 個字元。",
+    "category_off": "提醒通知已關閉，清單仍會顯示所有提醒。"
   }
 }
