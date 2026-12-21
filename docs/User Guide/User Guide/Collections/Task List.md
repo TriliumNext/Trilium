@@ -1,0 +1,147 @@
+# Task List
+> [!NOTE]
+> The Task List is currently considered beta. This means that it might face some changes in behavior until it is stabilized.
+
+The Task List is a collection that shows its child notes as a list of tasks, each with a checkbox, an optional due date and an optional reminder. The tasks are grouped by when they are due, and a pane beside the list shows the details of the selected task.
+
+## Creating a task list
+
+Right-click an existing note in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, select _Insert child note_ → _Collection_ → _Task List_.
+
+Each child note of the collection is a task. Only the direct children are shown: the children of a task are not tasks of the list. A task is a regular note, so its content can hold any notes, links or attachments that go with it.
+
+## Adding tasks
+
+The bar at the bottom of the list adds a task:
+
+1.  Type the title of the task in the _Add a task_ field.
+2.  Optionally, press the <span class="tn-icon bx bx-calendar"></span> button to pick a due date, with or without a time, and the <span class="tn-icon bx bx-bell"></span> button to pick when to be reminded.
+3.  Press <kbd>Enter</kbd> or the <span class="tn-icon bx bx-up-arrow-alt"></span> button.
+
+The field stays focused after a task is added, so several tasks can be typed one after the other.
+
+The bar is not shown when the collection is a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a> or is <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Read-Only%20Notes.md">read-only</a>.
+
+## How the tasks are grouped
+
+The tasks are shown in the following groups, each under its own heading. A group without tasks is left out.
+
+| Group | Tasks |
+| --- | --- |
+| _Overdue_ | Due before today. |
+| _Today_ | Due today. |
+| _Tomorrow_ | Due tomorrow. |
+| _Upcoming_ | Due after tomorrow. |
+| _No due date_ | Without a due date. |
+| _Completed_ | In a completed state, whatever their due date. |
+
+Within a group, the tasks are sorted by their due date. On the same day, a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree.
+
+A task's row shows, after its title:
+
+*   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
+*   The due date, in red when the task is overdue.
+*   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
+
+## Task states
+
+Tasks use the same states as the to-do lists of text notes. By default they are:
+
+*   _None_: an open task.
+*   _Doing_.
+*   _Done_.
+*   _Maybe_.
+*   _Cancelled_.
+
+The states, their icons and colors, and which of them count as completed can be changed; see <a class="reference-link" href="../Advanced%20Usage/Customizing%20to-do%20task%20states.md">Customizing to-do task states</a>.
+
+To change the state of a task:
+
+*   Click its checkbox to mark it as done, or to open it again.
+*   Middle-click its checkbox to move it to the next state, in the order of the states, coming back to _None_ after the last one. A state hidden from the toolbar is skipped.
+*   Right-click its checkbox to pick a state from a menu. The menu ends with _Edit task states_, which opens the configuration of the states.
+*   Select the task and pick a state under _Status_ in the details pane.
+
+A task in a completed state, such as _Done_ or _Cancelled_, moves to the _Completed_ group and its title is struck through. Trilium records when the task was completed in `#taskCompletedDate`. Moving the task to another completed state keeps that date, and moving it back to an open state removes it.
+
+## The task details
+
+Click a task to select it and show its details in a pane beside the list. A click with <kbd>Ctrl</kbd> (or another modifier) on the title opens the note as any link does, instead of selecting it.
+
+The pane shows:
+
+*   At the top, the buttons to open the task as a note, and the <span class="tn-icon bx bx-palette"></span> button to change its color.
+*   _Status_: the state of the task.
+*   _Due date_: the day the task is due, optionally with a time. Empty the field to remove the due date.
+*   _Reminder_: the day and time to be reminded of the task. Empty the field to remove the reminder.
+*   The content of the task's note, which can be edited in place. A link in it to another task of the list selects that task.
+
+To close the pane, press the <span class="tn-icon bx bx-x"></span> button or <kbd>Esc</kbd>. <kbd>Esc</kbd> inside a field or a popup of the pane first closes that.
+
+## The task menu
+
+Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of its row, to open its menu. Besides the usual items of a note link (such as opening it in a new tab), it holds:
+
+*   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
+*   A palette to change the color of the task.
+
+Right-click with <kbd>Ctrl</kbd> opens the task in a popup, as on any link.
+
+## Due dates and reminders
+
+A due date is a day, optionally with a time. Picking it in the bar, the pane or the menu opens a calendar with buttons for today, tomorrow and next week.
+
+A reminder is separate from the due date: it notifies at the day and time it names, whether or not the task has a due date, and needs a time. It is stored as a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a> shorthand on the task, so it notifies, can be snoozed or dismissed, and shows in the list of reminders as any other reminder. Removing a task's reminder from the Task List keeps the rest of the label's value, such as a description, when another field of the reminder remains.
+
+Since the Task List is based on the <a class="reference-link" href="Calendar.md">Calendar</a> labels, the due date of a task also places it in a calendar view of the same notes.
+
+## Colors
+
+A task's color tints its icon and title in the list. Its due date and reminder keep their own colors, so an overdue task still shows its date in red. To change the color, use the palette in the task's menu or the <span class="tn-icon bx bx-palette"></span> button in the details pane.
+
+## Keyboard and mouse
+
+| Action | Where | Result |
+| --- | --- | --- |
+| Click | A task | Selects the task and shows its details. |
+| <kbd>Ctrl</kbd>+Click | The title of a task | Opens the note, as a link does. |
+| Right-click | A task | Opens the task menu. |
+| <kbd>Ctrl</kbd>+Right-click | A task | Opens the note in a popup. |
+| Click | A checkbox | Marks the task as done, or open again. |
+| Middle-click | A checkbox | Moves the task to the next state. |
+| Right-click | A checkbox | Opens the menu of states. |
+| <kbd>Enter</kbd> | The _Add a task_ field | Adds the task. |
+| <kbd>Esc</kbd> | The details pane | Closes the pane. |
+| <kbd>F4</kbd> or <kbd>↓</kbd> | A date field | Opens the date picker. |
+| <kbd>Enter</kbd> | A date field | Saves the typed date. |
+
+> [!NOTE]
+> The Task List has no keyboard shortcuts of its own beyond these. In particular, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, which cycles the state of a to-do item in a text note, does not apply to the tasks of a Task List.
+
+## Mobile support
+
+On a phone, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
+
+## Under the hood
+
+The Task List stores everything as <a class="reference-link" href="../Advanced%20Usage/Attributes/Labels.md">Labels</a> on the task notes, so they can be searched, edited or set by scripts:
+
+| Label | Description |
+| --- | --- |
+| `#taskState` | The identifier of the task's state, such as `done`. An open task has none. |
+| `#taskCompletedDate` | When the task entered a completed state, as `YYYY-MM-DDTHH:mm`. |
+| `#dueDate` | The day the task is due, as `YYYY-MM-DD`. |
+| `#dueTime` | The time the task is due, as `HH:mm`. |
+| `#reminder` | The reminder of the task, as `YYYY-MM-DD HH:mm`. See <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>. |
+| `#color` | The color of the task. |
+
+These labels are not shown in the row of a task, as the row already displays them as a checkbox, a date, a reminder and a color.
+
+The collection itself is a note with `#viewType=tasks`, created from the _Task List_ template. The template also sets the inheritable `#calendar:startDate=dueDate` and `#calendar:startTime=dueTime`, so that the calendar and the reminders read a task's due date as its date.
+
+## See also
+
+*   <a class="reference-link" href="../Advanced%20Usage/Customizing%20to-do%20task%20states.md">Customizing to-do task states</a>
+*   <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">Reminders</a>
+*   <a class="reference-link" href="Calendar.md">Calendar</a>
+*   <a class="reference-link" href="Kanban%20Board.md">Kanban Board</a>

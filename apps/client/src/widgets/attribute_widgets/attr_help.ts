@@ -11,6 +11,9 @@ type AttrHelpMap = Record<string, Record<string, string | AttrHelpEntry>>;
 /** The help page that the labels of reminders open. */
 const REMINDERS_HELP_PAGE = "xhLVfLVOrFRw";
 
+/** The help page that the labels of task lists open. */
+const TASK_LIST_HELP_PAGE = "l5l4ga4e857F";
+
 export const ATTR_HELP: AttrHelpMap = {
     label: {
         disableVersioning: t("attribute_detail.disable_versioning"),
@@ -169,10 +172,10 @@ export const ATTR_HELP: AttrHelpMap = {
         "board:groupBy": t("attribute_detail.board_group_by"),
         stateId: t("attribute_detail.state_id"),
         markdownSymbol: t("attribute_detail.markdown_symbol"),
-        taskState: t("attribute_detail.task_state"),
-        taskCompletedDate: t("attribute_detail.task_completed_date"),
-        dueDate: t("attribute_detail.due_date"),
-        dueTime: t("attribute_detail.due_time"),
+        taskState: { description: t("attribute_detail.task_state"), helpPage: TASK_LIST_HELP_PAGE },
+        taskCompletedDate: { description: t("attribute_detail.task_completed_date"), helpPage: TASK_LIST_HELP_PAGE },
+        dueDate: { description: t("attribute_detail.due_date"), helpPage: TASK_LIST_HELP_PAGE },
+        dueTime: { description: t("attribute_detail.due_time"), helpPage: TASK_LIST_HELP_PAGE },
         isCompleted: t("attribute_detail.is_completed"),
         isHidden: t("attribute_detail.is_hidden"),
         maxNestingDepth: t("attribute_detail.max_nesting_depth"),
