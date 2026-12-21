@@ -4165,6 +4165,8 @@
     "edit-task-states": "Edit task states",
     "duplicate": "Duplicate",
     "delete": "Delete...",
+    "move-up": "Move up",
+    "move-down": "Move down",
     "priority": "Priority",
     "priority-none": "None",
     "priority-low": "Low",

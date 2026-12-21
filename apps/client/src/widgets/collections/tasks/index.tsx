@@ -26,7 +26,7 @@ import { Card, CardSection } from "../../react/Card";
 import Dropdown from "../../react/Dropdown";
 import { FormListItem } from "../../react/FormList";
 import { useTriliumEvent } from "../../react/hooks/events";
-import { useNoteLabel } from "../../react/hooks/note";
+import { useNoteLabel, useNoteLabelBoolean } from "../../react/hooks/note";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
 import Icon from "../../react/Icon";
 import NoItems from "../../react/NoItems";
@@ -58,9 +58,13 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     const now = useNow();
     const [ sortBy ] = useNoteLabel(note, "tasks:sortBy");
     const [ groupBy ] = useNoteLabel(note, "tasks:groupBy");
+    const [ hasTreeSort ] = useNoteLabelBoolean(note, "sorted");
     const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskGrouping(groupBy), parseTaskSortOrder(sortBy));
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    // `#sorted=off` is how the tree turns a sort off, which `useNoteLabelBoolean()` reads as on.
+    const canMoveTasks = !isReadOnly && note.type !== "search" && parseTaskSortOrder(sortBy) === "manual"
+        && !(hasTreeSort && note.getLabelValue("sorted") !== "off");
     const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
     const [ selectedNoteId, setSelectedNoteId ] = useState<string>();
     const selectedTask = tasks?.find((task) => task.noteId === selectedNoteId);
@@ -90,7 +94,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                             && <CompletedTasksMenu parentNote={note} tasks={group.tasks} />
                                     })}
                                 >
-                                    {group.tasks.map((task) => (
+                                    {group.tasks.map((task, index) => (
                                         <TaskItem
                                             key={task.noteId}
                                             task={task}
@@ -98,6 +102,9 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                             taskStates={taskStates}
                                             now={now}
                                             isReadOnly={isReadOnly}
+                                            neighbours={canMoveTasks && group.id !== "completed"
+                                                ? { previous: group.tasks[index - 1], next: group.tasks[index + 1] }
+                                                : undefined}
                                             isSelected={task.noteId === selectedNoteId}
                                             onSelect={() => setSelectedNoteId(task.noteId)}
                                         />
@@ -120,13 +127,15 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     );
 }
 
-function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, onSelect }: {
+function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, isSelected, onSelect }: {
     task: FNote;
     parentNote: FNote;
     taskStates: TaskStateDef[];
     /** The current time, `YYYY-MM-DDTHH:mm`, from `useNow()`. */
     now: string;
     isReadOnly: boolean;
+    /** The tasks before and after this one in its group, given only where tasks can be moved by hand. */
+    neighbours?: TaskNeighbours;
     isSelected: boolean;
     onSelect(): void;
 }) {
@@ -136,7 +145,7 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, isSelected, o
     // Read to paint the row again when the color changes.
     useNoteLabel(task, "color");
     const isDone = isCompletedTaskState(taskStates, taskState);
-    const openMenu = (e: MouseEvent) => openTaskMenu(e, { task, parentNote, notePath, taskStates, isReadOnly });
+    const openMenu = (e: MouseEvent) => openTaskMenu(e, { task, parentNote, notePath, taskStates, isReadOnly, neighbours });
 
     return (
         <CardSection
@@ -203,26 +212,50 @@ function TaskMenuButton({ onOpen }: { onOpen(e: MouseEvent): void }) {
     );
 }
 
+/** The tasks shown right before and after a task in its group. */
+interface TaskNeighbours {
+    previous: FNote | undefined;
+    next: FNote | undefined;
+}
+
 /**
- * Opens the note menu of a task, which adds its state, due date and priority, duplicating, archiving
- * and deleting it, and its color, unless the collection is read-only.
+ * Opens the note menu of a task, which adds its state, due date and priority, moving it past
+ * `neighbours` when given, duplicating, archiving and deleting it, and its color, unless the
+ * collection is read-only.
  */
-function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, isReadOnly }: {
+function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, isReadOnly, neighbours }: {
     task: FNote;
     parentNote: FNote;
     notePath: string;
     taskStates: TaskStateDef[];
     isReadOnly: boolean;
+    neighbours?: TaskNeighbours;
 }) {
-    // A saved search is no parent of its results, so a result goes by the first of its places.
-    const branch = task.getParentBranches().find((candidate) => candidate.parentNoteId === parentNote.noteId)
-        ?? task.getParentBranches()[0];
+    const branch = getTaskBranch(task, parentNote);
+    const moveItem = (title: string, uiIcon: string, neighbour: FNote | undefined, isBefore: boolean) => {
+        const neighbourBranchId = neighbour && getTaskBranch(neighbour, parentNote)?.branchId;
+        return {
+            title,
+            uiIcon,
+            enabled: !!branch && !!neighbourBranchId,
+            handler: () => {
+                if (!branch || !neighbourBranchId) return;
+                void (isBefore ? branches.moveBeforeBranch : branches.moveAfterBranch)(
+                    [ branch.branchId ], neighbourBranchId);
+            }
+        };
+    };
     void link_context_menu.openContextMenu(notePath, e, {}, null, isReadOnly ? [] : [
         { kind: "separator" },
         buildStateMenuItem(task, taskStates),
         buildDueDateMenuItem(task),
         buildPriorityMenuItem(task),
         { kind: "separator" },
+        ...(neighbours ? [
+            moveItem(t("tasks_view.move-up"), "bx bx-up-arrow-alt", neighbours.previous, true),
+            moveItem(t("tasks_view.move-down"), "bx bx-down-arrow-alt", neighbours.next, false),
+            { kind: "separator" as const }
+        ] : []),
         ...(branch ? [ {
             title: t("tasks_view.duplicate"),
             uiIcon: "bx bx-outline",
@@ -237,6 +270,15 @@ function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, i
         { kind: "separator" },
         { kind: "custom", componentFn: () => NoteColorPicker({ note: task }) }
     ]);
+}
+
+/**
+ * The branch of `task` under `parentNote`. A saved search is no parent of its results, so a result
+ * goes by the first of its places.
+ */
+function getTaskBranch(task: FNote, parentNote: FNote) {
+    return task.getParentBranches().find((candidate) => candidate.parentNoteId === parentNote.noteId)
+        ?? task.getParentBranches()[0];
 }
 
 /** The ⋮ menu at the end of the _Completed_ heading, which acts on all of `tasks`. */

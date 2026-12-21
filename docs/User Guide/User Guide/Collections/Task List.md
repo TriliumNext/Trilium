@@ -55,7 +55,7 @@ Within each group, the open tasks are sorted in the order picked under <span cla
 | _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. When the tasks are grouped by priority, this is the same as _Due date_. |
 | _Title_ | Alphabetically, with numbers in their natural order, so that "Task 2" comes before "Task 10". |
 | _Creation date & time_ | The most recently created first. |
-| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there. |
+| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there or with _Move up_ and _Move down_ in the menu of a task. |
 
 Tasks that tie keep the order of the notes in the tree. In a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>, the order of the search results takes the place of the tree's.
 
@@ -118,6 +118,7 @@ Right-click a task, or press the <span class="tn-icon bx bx-dots-vertical-round
 *   <span class="tn-icon bx bx-checkbox-checked"></span>_Status_, which picks the state of the task, as the menu of its checkbox does.
 *   <span class="tn-icon bx bx-calendar"></span>_Due date_, which picks the due date of the task.
 *   <span class="tn-icon bx bx-sort"></span>_Priority_, which picks the priority of the task.
+*   <span class="tn-icon bx bx-up-arrow-alt"></span>_Move up_ and <span class="tn-icon bx bx-down-arrow-alt"></span>_Move down_, which move an open task past the one before or after it in its group. They are offered only when the tasks are sorted by _Manual_ (see _Sorting_ above), and not in a Saved Search or in a collection whose children are sorted by `#sorted`.
 *   <span class="tn-icon bx bx-outline"></span>_Duplicate_, which adds a copy of the task, with its content, right after it.
 *   <span class="tn-icon bx bx-archive"></span>_Archive note_, or _Unarchive note_ for an archived task.
 *   <span class="tn-icon bx bx-trash"></span>_Delete..._, which deletes the task after a confirmation.

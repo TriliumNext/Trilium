@@ -708,6 +708,51 @@ describe("TasksView", () => {
         expect(openMenu).toHaveBeenCalledExactlyOnceWith("menuTasks/menuTask", rightClick, {}, null, taskItems);
     });
 
+    it("moves an open task within its group from its menu, only in a list sorted by hand", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const moveBefore = vi.spyOn(branches, "moveBeforeBranch").mockResolvedValue(true);
+        const moveAfter = vi.spyOn(branches, "moveAfterBranch").mockResolvedValue(true);
+        const manual = renderView(buildNote({
+            id: "manualTasks", title: "Tasks", type: "book", "#viewType": "tasks", "#tasks:sortBy": "manual",
+            children: [
+                { id: "manualFirst", title: "First" },
+                { id: "manualDated", title: "Dated", "#dueDate": "2030-01-01" },
+                { id: "manualMiddle", title: "Middle" },
+                { id: "manualLast", title: "Last" },
+                { id: "manualDone", title: "Done", "#taskState": "done" }
+            ]
+        }));
+        const treeSorted = renderView(buildNote({
+            title: "Sorted", type: "book", "#viewType": "tasks", "#tasks:sortBy": "manual", "#sorted": "title",
+            children: [ { id: "sortedA", title: "A" }, { id: "sortedB", title: "B" } ]
+        }));
+        await vi.waitFor(() => expect(manual.querySelectorAll(".task-item")).toHaveLength(5));
+        await vi.waitFor(() => expect(treeSorted.querySelectorAll(".task-item")).toHaveLength(2));
+        const branchOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()[0]?.branchId;
+        const moveItems = (container: HTMLElement, noteId: string) => {
+            openMenu.mockClear();
+            container.querySelector<HTMLAnchorElement>(`.task-item a[href$="/${noteId}"]`)
+                ?.closest(".task-item")?.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+            const items = (openMenu.mock.calls[0]?.[4] ?? []) as MenuCommandItem<never>[];
+            return items.filter((item) => "title" in item && item.title?.startsWith("tasks_view.move-"));
+        };
+
+        const [ up, down ] = moveItems(manual, "manualMiddle");
+        expect([ up?.title, up?.uiIcon, up?.enabled, down?.title, down?.uiIcon, down?.enabled ]).toEqual([
+            "tasks_view.move-up", "bx bx-up-arrow-alt", true, "tasks_view.move-down", "bx bx-down-arrow-alt", true
+        ]);
+        up?.handler?.(up, new MouseEvent("click") as never);
+        down?.handler?.(down, new MouseEvent("click") as never);
+        // The neighbours are those of the group, so the dated task between them in the tree is skipped.
+        expect(moveBefore).toHaveBeenCalledExactlyOnceWith([ branchOf("manualMiddle") ], branchOf("manualFirst"));
+        expect(moveAfter).toHaveBeenCalledExactlyOnceWith([ branchOf("manualMiddle") ], branchOf("manualLast"));
+
+        expect(moveItems(manual, "manualFirst").map((item) => item.enabled)).toEqual([ false, true ]);
+        expect(moveItems(manual, "manualLast").map((item) => item.enabled)).toEqual([ true, false ]);
+        expect(moveItems(manual, "manualDone")).toEqual([]);
+        expect(moveItems(treeSorted, "sortedA")).toEqual([]);
+    });
+
     it("sets the state, duplicates, archives and deletes a task from its menu", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
         const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
