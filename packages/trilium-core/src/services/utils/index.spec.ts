@@ -1101,6 +1101,57 @@ describe("#sanitizeSvg", () => {
         expect(performance.now() - started).toBeLessThan(200);
         expect(utils.sanitizeSvg('<svg on<script></script>load="alert(1)"></svg>')).toBe("<svg></svg>");
     });
+
+    it("should strip complete script openings exposed after deleting an inner script", () => {
+        expect(
+            utils.sanitizeSvg('<svg xmlns="http://www.w3.org/2000/svg"><script<script/> >alert(1)</script></svg>')
+        ).toBe('<svg xmlns="http://www.w3.org/2000/svg"></svg>');
+        expect(utils.sanitizeSvg("<svg><script<script/>>alert(1)</script></svg>")).toBe("<svg></svg>");
+        expect(utils.sanitizeSvg("<svg><scr<script></script>div></svg>")).toBe("<svg><scrdiv></svg>");
+    });
+
+    it("should sanitize attributes on tags with non-ASCII XML namespace prefixes", () => {
+        const maliciousSvg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:é="http://www.w3.org/2000/svg"><é:a href="javascript:alert(1)" onclick="alert(2)">Link</é:a></svg>';
+        expect(utils.sanitizeSvg(maliciousSvg))
+            .toBe('<svg xmlns="http://www.w3.org/2000/svg" xmlns:é="http://www.w3.org/2000/svg"><é:a href="#">Link</é:a></svg>');
+        expect(utils.sanitizeSvg('<svg><_x onclick="alert(1)"/><:y onclick="alert(2)"/></svg>'))
+            .toBe("<svg><_x/><:y/></svg>");
+    });
+
+    it("should handle malformed scripts, comments, CDATA, boolean/stray attributes, and out-of-range entities", () => {
+        // Malformed / unclosed script tags and false close tags inside script body
+        expect(utils.sanitizeSvg('<svg><script title="unclosed')).toBe("<svg>");
+        expect(utils.sanitizeSvg("<svg><script foo")).toBe("<svg>");
+        expect(utils.sanitizeSvg('<svg><script>if (a < b) { x = "</script_fake"; }</script></svg>')).toBe("<svg></svg>");
+        expect(utils.sanitizeSvg("<svg><script>unclosed</script")).toBe("<svg>");
+
+        // Comments, CDATA, trailing text, unclosed delimiters, and non-tag '<'
+        expect(utils.sanitizeSvg('<svg><!-- onclick="a" --><![CDATA[<a onclick="b">]]><text>1 < 2</text></svg>tail'))
+            .toBe('<svg><!-- onclick="a" --><![CDATA[<a onclick="b">]]><text>1 < 2</text></svg>tail');
+        expect(utils.sanitizeSvg("<svg><!-- unclosed")).toBe("<svg><!-- unclosed");
+        expect(utils.sanitizeSvg("<svg><![CDATA[unclosed")).toBe("<svg><![CDATA[unclosed");
+        expect(utils.sanitizeSvg("<svg></svg")).toBe("<svg></svg");
+        expect(utils.sanitizeSvg("<svg></svg><")).toBe("<svg></svg><");
+
+        // Opening-tag edge cases: trailing spaces, self-closing with space, stray '=', boolean attrs, unclosed quotes, slash-separated href
+        expect(utils.sanitizeSvg('<svg ><rect focusable onclick = "alert(1)" ="x" /></svg>'))
+            .toBe('<svg ><rect focusable ="x" /></svg>');
+        expect(utils.sanitizeSvg('<svg><rect onclick="alert(1)"width="10"/></svg>'))
+            .toBe('<svg><rect width="10"/></svg>');
+        expect(utils.sanitizeSvg('<svg><a/href="javascript:alert(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><rect on-custom="ok" width="10"/></svg>'))
+            .toBe('<svg><rect on-custom="ok" width="10"/></svg>');
+        expect(utils.sanitizeSvg('<svg><rect onclick="unclosed')).toBe("<svg><rect");
+        expect(utils.sanitizeSvg("<svg><rect width=")).toBe("<svg><rect width=");
+        expect(utils.sanitizeSvg("<svg><rect   ")).toBe("<svg><rect   ");
+
+        // Out-of-range numeric entities collapse safely without throwing
+        expect(utils.sanitizeSvg('<svg><a href="&#x110000;javascript:alert(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+        expect(utils.sanitizeSvg('<svg><a href="&#1114112;javascript:alert(1)">x</a></svg>'))
+            .toBe('<svg><a href="#">x</a></svg>');
+    });
 });
 
 describe("#isDev", () => {

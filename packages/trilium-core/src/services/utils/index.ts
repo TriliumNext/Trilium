@@ -253,13 +253,15 @@ function isAsciiWhitespaceCode(code: number): boolean {
     return code === 32 || code === 9 || code === 10 || code === 13 || code === 12;
 }
 
-function isTagNameCharCode(code: number): boolean {
-    return isAsciiLetterCode(code)
+function isXmlNameStartCode(code: number): boolean {
+    return isAsciiLetterCode(code) || code === 95 || code === 58 || code >= 128;
+}
+
+function isXmlNameCharCode(code: number): boolean {
+    return isXmlNameStartCode(code)
         || (code >= 48 && code <= 57)
         || code === 45
-        || code === 46
-        || code === 58
-        || code === 95;
+        || code === 46;
 }
 
 function isScriptTagBoundary(svg: string, index: number): boolean {
@@ -308,11 +310,7 @@ function skipScriptElement(svg: string, afterTagNamePos: number): number {
         return svg.length;
     }
 
-    let beforeClose = openEnd - 1;
-    while (beforeClose >= afterTagNamePos && isAsciiWhitespaceCode(svg.charCodeAt(beforeClose))) {
-        beforeClose--;
-    }
-    if (beforeClose >= afterTagNamePos && svg.charCodeAt(beforeClose) === 47) {
+    if (openEnd > afterTagNamePos && svg.charCodeAt(openEnd - 1) === 47) {
         return openEnd + 1;
     }
 
@@ -339,7 +337,7 @@ function skipScriptElement(svg: string, afterTagNamePos: number): number {
 }
 
 function matchSeamScriptPrefix(out: string[], svg: string, pos: number): number {
-    const maxPrefix = Math.min(SCRIPT_OPEN.length - 1, out.length);
+    const maxPrefix = Math.min(SCRIPT_OPEN.length, out.length);
     for (let prefixLen = maxPrefix; prefixLen >= 1; prefixLen--) {
         const suffixLen = SCRIPT_OPEN.length - prefixLen;
         if (pos + suffixLen > svg.length || !isScriptTagBoundary(svg, pos + suffixLen)) {
@@ -448,14 +446,14 @@ function sanitizeSvgOpeningTags(svg: string): string {
             continue;
         }
 
-        if (!isAsciiLetterCode(nextCode)) {
+        if (!isXmlNameStartCode(nextCode)) {
             out += "<";
             i = lt + 1;
             continue;
         }
 
         let p = lt + 1;
-        while (p < svg.length && isTagNameCharCode(svg.charCodeAt(p))) {
+        while (p < svg.length && isXmlNameCharCode(svg.charCodeAt(p))) {
             p++;
         }
         out += svg.slice(lt, p);
@@ -496,7 +494,7 @@ function sanitizeSvgOpeningTags(svg: string): string {
                 p++;
                 break;
             }
-            if (afterSep === 47 && p + 1 < svg.length && svg.charCodeAt(p + 1) === 62) {
+            if (afterSep === 47) {
                 out += `${sep}/>`;
                 p += 2;
                 break;
@@ -602,19 +600,7 @@ function sanitizeSvgOpeningTags(svg: string): string {
 }
 
 function isEventHandlerAttr(lowerAttrName: string): boolean {
-    if (lowerAttrName.length <= 2 || !lowerAttrName.startsWith("on")) {
-        return false;
-    }
-    for (let i = 2; i < lowerAttrName.length; i++) {
-        const code = lowerAttrName.charCodeAt(i);
-        const isWord = (code >= 97 && code <= 122)
-            || (code >= 48 && code <= 57)
-            || code === 95;
-        if (!isWord) {
-            return false;
-        }
-    }
-    return true;
+    return /^on[a-z0-9_]+$/.test(lowerAttrName);
 }
 
 function isUnsafeSvgHref(rawValue: string): boolean {
