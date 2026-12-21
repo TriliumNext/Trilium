@@ -16,20 +16,26 @@ export interface TaskGroup {
     tasks: FNote[];
 }
 
+/** The orders `#tasks:sortBy` can give the open groups of a task list. */
+export const TASK_SORT_ORDERS = [ "dueDate", "priority", "title", "dateCreated", "manual" ] as const;
+export type TaskSortOrder = typeof TASK_SORT_ORDERS[number];
+
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Groups `tasks` by their due date: overdue (due before today), today, tomorrow, upcoming and
  * undated, with the tasks in a completed state of `states` in a group of their own whatever their
- * date. Each open group is sorted by due date, a timed task before an untimed one on the same day,
- * and the completed group by when each task was completed, the latest first; otherwise the order
- * of `tasks` is kept. Empty groups are left out.
+ * date. The open groups are sorted by `sortBy`, and the completed group by when each task was
+ * completed, the latest first. Tasks that tie keep the order of `tasks`. Empty groups are left out.
  *
  * @param today the current day on the user's clock, `YYYY-MM-DD`.
  * @param tomorrow the next day, `YYYY-MM-DD`.
+ * @param creationDate the creation time of a task in milliseconds, or `undefined` while it is not
+ *        loaded, which sorts the task first under `dateCreated`.
  */
 export function groupTasksByDueDate(
-    tasks: FNote[], today: string, tomorrow: string, states: TaskStateDef[]
+    tasks: FNote[], today: string, tomorrow: string, states: TaskStateDef[],
+    sortBy: TaskSortOrder = "dueDate", creationDate: (noteId: string) => number | undefined = () => undefined
 ): TaskGroup[] {
     const groups = new Map<TaskGroupId, FNote[]>(TASK_GROUPS.map((id) => [ id, [] ]));
 
@@ -43,10 +49,17 @@ export function groupTasksByDueDate(
             return {
                 id,
                 title: t(`tasks_view.group-${id}`),
-                tasks: id === "completed" ? sortByCompletedDate(groupTasks) : sortByDueDate(groupTasks)
+                tasks: id === "completed"
+                    ? sortByCompletedDate(groupTasks)
+                    : sortOpenTasks(groupTasks, sortBy, creationDate)
             };
         })
         .filter((group) => group.tasks.length > 0);
+}
+
+/** The order `#tasks:sortBy` names, or `dueDate` for a missing or unknown value. */
+export function parseTaskSortOrder(value: string | null | undefined): TaskSortOrder {
+    return TASK_SORT_ORDERS.find((order) => order === value) ?? "dueDate";
 }
 
 function getTaskGroup(task: FNote, today: string, tomorrow: string, states: TaskStateDef[]): TaskGroupId {
@@ -61,19 +74,56 @@ function getTaskGroup(task: FNote, today: string, tomorrow: string, states: Task
 }
 
 /**
- * `tasks` by due date, then priority from high to low with the tasks without one last, then due
- * time. A stable sort, so tasks due alike keep their order.
+ * `tasks` in the order `sortBy` names, with a stable sort so that tasks alike keep their order:
+ *
+ * - `dueDate`: due date, then priority from high to low with the tasks without one last, then due
+ *   time, an untimed task after the timed ones of its day;
+ * - `priority`: priority, then due date and time;
+ * - `title`: title, with numbers in their natural order;
+ * - `dateCreated`: the newest first, a task whose creation date is not loaded counting as the
+ *   newest, since it is usually one just added;
+ * - `manual`: the order of `tasks`.
  */
-function sortByDueDate(tasks: FNote[]) {
-    // "~" sorts after every time, so an untimed task follows the timed ones of its day.
-    const keys = new Map(tasks.map((task) => [
-        task, `${getDueDate(task) ?? ""} ${getPriorityRank(task)} ${task.getLabelValue("dueTime") || "~"}`
-    ]));
+function sortOpenTasks(
+    tasks: FNote[], sortBy: TaskSortOrder, creationDate: (noteId: string) => number | undefined
+) {
+    switch (sortBy) {
+        case "manual":
+            return tasks;
+        case "title":
+            return tasks.toSorted((a, b) => TITLE_COLLATOR.compare(a.title, b.title));
+        case "dateCreated":
+            return tasks.toSorted((a, b) =>
+                (creationDate(b.noteId) ?? Infinity) - (creationDate(a.noteId) ?? Infinity) || 0);
+        case "priority":
+            return sortByKey(tasks, (task) => `${getPriorityRank(task)} ${getDueKey(task)}`);
+        case "dueDate":
+            return sortByKey(tasks, (task) => {
+                const dueDate = getDueDate(task) ?? "";
+                return `${dueDate} ${getPriorityRank(task)} ${task.getLabelValue("dueTime") || "~"}`;
+            });
+    }
+}
+
+/** Compares titles as the user reads them, so that "Task 10" sorts after "Task 2". */
+const TITLE_COLLATOR = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+/** `tasks` by the string `keyOf` gives each, in code-point order. */
+function sortByKey(tasks: FNote[], keyOf: (task: FNote) => string) {
+    const keys = new Map(tasks.map((task) => [ task, keyOf(task) ]));
     return tasks.toSorted((a, b) => {
         const keyA = keys.get(a) ?? "";
         const keyB = keys.get(b) ?? "";
         return keyA < keyB ? -1 : keyA > keyB ? 1 : 0;
     });
+}
+
+/**
+ * The due date and time of a task as one key: an undated task after the dated ones, and an untimed
+ * task after the timed ones of its day, as "~" sorts after every digit.
+ */
+function getDueKey(task: FNote) {
+    return `${getDueDate(task) ?? "~"} ${task.getLabelValue("dueTime") || "~"}`;
 }
 
 /**

@@ -44,7 +44,25 @@ The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end 
 
 The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
 
-Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority. The _Completed_ group is sorted differently: by when each task was completed, the most recent first.
+## Sorting
+
+Within each group, the open tasks are sorted in the order picked under <span class="tn-icon bx bx-cog"></span> _Collection options_ → _Sort by_:
+
+| Order | Tasks |
+| --- | --- |
+| _Due date_ (default) | By due date. On the same day, by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time before one without. In _No due date_, the tasks are therefore sorted by priority. |
+| _Priority_ | By priority, from _High_ to _Low_ and then the tasks without one, and then by due date and time. |
+| _Title_ | Alphabetically, with numbers in their natural order, so that "Task 2" comes before "Task 10". |
+| _Creation date & time_ | The most recently created first. |
+| _Manual_ | In the order of the notes in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a>, which can be changed by moving them there. |
+
+Tasks that tie keep the order of the notes in the tree. In a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>, the order of the search results takes the place of the tree's.
+
+Whatever the order, the _Completed_ group is sorted by when each task was completed, the most recent first.
+
+The order can also be set by the `#tasks:sortBy` label on the collection, with the value `priority`, `title`, `dateCreated` or `manual`. Without the label, the tasks are sorted by due date.
+
+## Task rows
 
 A task's row shows, after its title:
 

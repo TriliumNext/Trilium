@@ -1,3 +1,4 @@
+import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ import froca from "../../services/froca";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { TASK_SORT_ORDERS } from "../collections/tasks/grouping";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
@@ -20,6 +22,17 @@ describe("CollectionProperties", () => {
                 "bindToLabel" in property && property.bindToLabel === "maxNestingDepth");
             expect(bindsDepth).toBe(false);
         }
+    });
+
+    it("offers every order of a task list that its label accepts, the due date as no label", () => {
+        const [ sortBy ] = bookPropertiesConfig.tasks.properties;
+        if (sortBy?.type !== "combobox") throw new Error("expected the Sort by combobox of a task list");
+        const values = sortBy.options.map((option) => "value" in option ? option.value ?? "dueDate" : undefined);
+        const declared = BUILTIN_ATTRIBUTES.find((attr) => attr.name === "tasks:sortBy");
+
+        expect([ sortBy.bindToLabel, values, sortBy.options[0] && "value" in sortBy.options[0] && sortBy.options[0].value ])
+            .toEqual([ "tasks:sortBy", [ ...TASK_SORT_ORDERS ], null ]);
+        expect(declared && "selectOptions" in declared && declared.selectOptions).toEqual(TASK_SORT_ORDERS);
     });
 
     it("switches the reminder of a calendar's events with its inheritable labels", async () => {

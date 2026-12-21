@@ -5,7 +5,7 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import { buildNote } from "../../../test/easy-froca";
-import { groupTasksByDueDate } from "./grouping";
+import { groupTasksByDueDate, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
 
 /** The default states, with one more that counts as completed. */
 const STATES = [
@@ -91,5 +91,48 @@ describe("groupTasksByDueDate", () => {
             "pEarlierDay", "pHighEarly", "pHighLate", "pMedium", "pLow", "pNone", "pUnknown"
         ]);
         expect(undated.tasks.map((task) => task.noteId)).toEqual([ "pUndatedHigh", "pUndatedLow" ]);
+    });
+
+    it("sorts the open groups by the chosen order, keeping the completed group by completion date", () => {
+        const tasks = [
+            buildNote({ id: "oLowEarly", title: "Task 10", "#dueDate": "2027-01-04", "#priority": "low" }),
+            buildNote({ id: "oNoneLate", title: "éclair", "#dueDate": "2027-01-09" }),
+            buildNote({ id: "oHighLate", title: "Task 2", "#dueDate": "2027-01-09", "#dueTime": "18:00", "#priority": "high" }),
+            buildNote({ id: "oHighMorning", title: "apple", "#dueDate": "2027-01-09", "#dueTime": "08:00", "#priority": "high" }),
+            buildNote({ id: "oDoneA", title: "Zebra", "#taskState": "done", "#taskCompletedDate": "2026-12-01T10:00" }),
+            buildNote({ id: "oDoneB", title: "Ant", "#taskState": "done", "#taskCompletedDate": "2026-12-20T10:00" })
+        ];
+        // oHighLate's creation date is not loaded yet.
+        const created = new Map([ [ "oLowEarly", 3000 ], [ "oNoneLate", 1000 ], [ "oHighMorning", 2000 ], [ "oDoneA", 9000 ] ]);
+        const order = (sortBy: TaskSortOrder) => groupTasksByDueDate(
+            tasks, "2026-12-21", "2026-12-22", STATES, sortBy, (noteId) => created.get(noteId)
+        ).map((group) => [ group.id, group.tasks.map((task) => task.noteId) ]);
+
+        expect(order("priority")).toEqual([
+            [ "upcoming", [ "oHighMorning", "oHighLate", "oLowEarly", "oNoneLate" ] ],
+            [ "completed", [ "oDoneB", "oDoneA" ] ]
+        ]);
+        expect(order("title")).toEqual([
+            [ "upcoming", [ "oHighMorning", "oNoneLate", "oHighLate", "oLowEarly" ] ],
+            [ "completed", [ "oDoneB", "oDoneA" ] ]
+        ]);
+        expect(order("dateCreated")).toEqual([
+            [ "upcoming", [ "oHighLate", "oLowEarly", "oHighMorning", "oNoneLate" ] ],
+            [ "completed", [ "oDoneB", "oDoneA" ] ]
+        ]);
+        expect(order("manual")).toEqual([
+            [ "upcoming", [ "oLowEarly", "oNoneLate", "oHighLate", "oHighMorning" ] ],
+            [ "completed", [ "oDoneB", "oDoneA" ] ]
+        ]);
+        expect(order("dueDate")).toEqual(
+            groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES)
+                .map((group) => [ group.id, group.tasks.map((task) => task.noteId) ]));
+        expect(order("dueDate")[0]).toEqual([ "upcoming", [ "oLowEarly", "oHighMorning", "oHighLate", "oNoneLate" ] ]);
+    });
+
+    it("reads the sort order from its label, falling back to the due date for a missing or unknown one", () => {
+        expect([ "priority", "title", "dateCreated", "manual", "dueDate", "dateModified", "", undefined, null ]
+            .map(parseTaskSortOrder))
+            .toEqual([ "priority", "title", "dateCreated", "manual", "dueDate", "dueDate", "dueDate", "dueDate", "dueDate" ]);
     });
 });

@@ -9,6 +9,15 @@ vi.mock("../../../services/task_states", async () => {
     return { getTaskStateDefinitions: async () => DEFAULT_TASK_STATES, openCustomTaskStateConfig: vi.fn() };
 });
 vi.mock("../../../services/bulk_action", () => ({ executeBulkActions: vi.fn() }));
+// The creation dates come from the server; a spec fills `creationDates` and settles the load itself.
+const noteDates = vi.hoisted(() => ({
+    creationDates: new Map<string, number>(),
+    settle: undefined as (() => void) | undefined
+}));
+vi.mock("../../../services/note_dates", () => ({
+    loadCreationDates: () => new Promise<boolean>((resolve) => { noteDates.settle = () => resolve(true); }),
+    getCreationDate: (noteId: string) => noteDates.creationDates.get(noteId)
+}));
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // The pane has a spec of its own; the stand-in shows which task it holds and can close itself.
@@ -98,6 +107,48 @@ describe("TasksView", () => {
             [ "tasks_view.group-undated", [ "Undated" ] ],
             [ "tasks_view.group-completed1", [ "Done" ] ]
         ]);
+    });
+
+    it("sorts the open tasks by the collection's #tasks:sortBy, re-sorting on a rename", async () => {
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#tasks:sortBy": "title",
+            children: [
+                { id: "titleBravo", title: "Bravo" },
+                { id: "titleAlpha", title: "alpha" },
+                { id: "titleDone", title: "Aardvark", "#taskState": "done" }
+            ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        await vi.waitFor(() => expect(taskOrder(container, "undated")).toEqual([ "titleAlpha", "titleBravo" ]));
+
+        const renamed = froca.getNoteFromCache("titleBravo");
+        if (!renamed) throw new Error("titleBravo fixture missing");
+        renamed.title = "Aardvark";
+        const loadResults = new LoadResults([]);
+        loadResults.addNote("titleBravo", "other");
+        await act(async () => { await parent.handleEvent("entitiesReloaded", { loadResults }); });
+        expect(taskOrder(container, "undated")).toEqual([ "titleBravo", "titleAlpha" ]);
+    });
+
+    it("waits for the creation dates before sorting by them, newest first", async () => {
+        noteDates.creationDates = new Map([ [ "createdOld", 1000 ], [ "createdNew", 2000 ] ]);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#tasks:sortBy": "dateCreated",
+            children: [ { id: "createdOld", title: "Old" }, { id: "createdNew", title: "New" } ]
+        });
+        const container = renderView(collection);
+
+        await vi.waitFor(() => expect(noteDates.settle).toBeDefined());
+        expect(container.querySelector(".task-item")).toBeNull();
+        await act(async () => { noteDates.settle?.(); });
+        await vi.waitFor(() => expect(taskOrder(container, "undated")).toEqual([ "createdNew", "createdOld" ]));
     });
 
     it("moves a task to its new group once its due date changes", async () => {
@@ -667,6 +718,12 @@ describe("TasksView", () => {
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ branchId ], false, false);
     });
 });
+
+/** The IDs of the tasks in the group `groupId` of `container`, in the order they are shown. */
+function taskOrder(container: HTMLElement, groupId: string) {
+    return [ ...container.querySelectorAll(`.task-group-${groupId} .task-item .note-book-title`) ]
+        .map((link) => link.getAttribute("href")?.split("/").pop());
+}
 
 function renderView(note: FNote, parent = new Component(), overrides: Partial<ViewModeProps<TasksViewConfig>> = {}) {
     return renderInto(

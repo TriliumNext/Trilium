@@ -3926,6 +3926,8 @@
   "book_properties_config": {
     "board-inbox-column": "Show inbox column",
     "board-inbox-column-help": "Shows the inbox column, which lists the child notes that are not assigned to a column.",
+    "tasks-sort-by": "Sort by",
+    "tasks-sort-manual": "Manual",
     "hide-weekends": "Hide weekends",
     "display-week-numbers": "Display week numbers",
     "map-style": "Map style",

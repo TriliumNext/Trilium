@@ -17,6 +17,7 @@ import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
+import { getCreationDate, loadCreationDates } from "../../../services/note_dates";
 import server from "../../../services/server";
 import ws from "../../../services/ws";
 import CollectionProperties from "../../note_bars/CollectionProperties";
@@ -33,7 +34,7 @@ import NoteLink from "../../react/NoteLink";
 import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
-import { groupTasksByDueDate } from "./grouping";
+import { groupTasksByDueDate, parseTaskSortOrder, type TaskSortOrder } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
@@ -55,7 +56,8 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
     const tasks = useNotes(noteIds);
     const taskStates = useTaskStates();
     const now = useNow();
-    const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10));
+    const [ sortBy ] = useNoteLabel(note, "tasks:sortBy");
+    const groups = useTaskGroups(tasks, taskStates, now.slice(0, 10), parseTaskSortOrder(sortBy));
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const [ isCompletedCollapsed, setCompletedCollapsed ] = useCompletedCollapsed(viewConfig, saveConfig, isReadOnly);
@@ -299,21 +301,43 @@ const GROUPING_LABELS = [ "taskState", "taskCompletedDate", "dueDate", "dueTime"
  * `tasks` grouped by due date relative to `today` (`YYYY-MM-DD`), or `undefined` while they load.
  * Regrouped when `today` changes or when the state, the due date or the priority of a task changes.
  */
-function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[], today: string) {
+function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[], today: string, sortBy: TaskSortOrder) {
     const [ version, setVersion ] = useState(0);
+    const [ datesLoadedFor, setDatesLoadedFor ] = useState<FNote[]>();
 
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
         const isAffected = loadResults.getAttributeRows().some((attr) =>
             GROUPING_LABELS.includes(attr.name ?? "")
-            && !!tasks?.some((task) => attributes.isAffecting(attr, task)));
+            && !!tasks?.some((task) => attributes.isAffecting(attr, task)))
+            || (sortBy === "title" && !!tasks?.some((task) => loadResults.isNoteReloaded(task.noteId)));
         if (isAffected) setVersion((current) => current + 1);
     });
 
+    useEffect(() => {
+        if (sortBy !== "dateCreated" || !tasks) return;
+        let active = true;
+        const settle = () => {
+            if (active) setDatesLoadedFor(tasks);
+        };
+        loadCreationDates(tasks.map((task) => task.noteId))
+            .then(settle)
+            .catch((error: unknown) => {
+                console.error("Failed to load the task creation dates:", error);
+                settle();
+            });
+        return () => {
+            active = false;
+        };
+    }, [ tasks, sortBy ]);
+
+    // Only the first load waits: a task that arrives later sorts as the newest until its date loads.
+    const isWaitingForDates = sortBy === "dateCreated" && !datesLoadedFor;
+
     return useMemo(() => {
-        if (!tasks) return undefined;
+        if (!tasks || isWaitingForDates) return undefined;
         const tomorrow = dayjs(today).add(1, "day").format("YYYY-MM-DD");
-        return groupTasksByDueDate(tasks, today, tomorrow, taskStates);
-    }, [ tasks, taskStates, today, version ]);
+        return groupTasksByDueDate(tasks, today, tomorrow, taskStates, sortBy, getCreationDate);
+    }, [ tasks, taskStates, today, sortBy, isWaitingForDates, datesLoadedFor, version ]);
 }
 
 /**
