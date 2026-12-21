@@ -298,11 +298,11 @@ const BUILTIN_ATTRIBUTES = [
     // Carried by the task-state definition notes under `_taskStates`, which back the board columns.
     { type: "label", name: "stateId", valueType: "text", hasUserValue: true },
     { type: "label", name: "markdownSymbol", valueType: "text" },
-    // The state of a task in a Tasks collection, named by a task state's `stateId`; absent while open.
+    // The state of a task in a task list, named by a task state's `stateId`; absent while open.
     { type: "label", name: "taskState", valueType: "text" },
-    // When a task in a Tasks collection was completed, on the user's clock; absent while open.
+    // When a task in a task list was completed, on the user's clock; absent while open.
     { type: "label", name: "taskCompletedDate", valueType: "datetime", hasUserValue: true },
-    // When a task in a Tasks collection is due; the Tasks template points `#calendar:startDate` and
+    // When a task in a task list is due; the Task List template points `#calendar:startDate` and
     // `#calendar:startTime` at them, so the calendar and reminders read them as the start.
     { type: "label", name: "dueDate", valueType: "date", hasUserValue: true },
     { type: "label", name: "dueTime", valueType: "time", hasUserValue: true },
