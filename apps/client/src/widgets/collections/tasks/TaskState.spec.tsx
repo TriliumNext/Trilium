@@ -158,6 +158,7 @@ describe("TaskState", () => {
         expect(button?.textContent).toContain("Later");
         expect(button?.querySelector(".bx-time")).not.toBeNull();
         expect(button?.getAttribute("aria-label")).toBe("tasks_view.status");
+        expect(button?.querySelector(".bx-time")?.classList.contains("use-note-color")).toBe(false);
 
         button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         button?.click();
@@ -168,6 +169,9 @@ describe("TaskState", () => {
         });
         expect(items.map((item) => item.textContent?.trim()))
             .toEqual([ "None", "Doing", "Done", "Maybe", "Cancelled", "Shipped", "Later" ]);
+        // A state with a color tints its icon, as the right-click menu does.
+        expect(items.map((item) => !!item.querySelector(".tn-icon.use-note-color")))
+            .toEqual([ false, true, true, false, true, true, false ]);
 
         await act(async () => items[1]?.click());
         expect(setLabel.mock.calls[0]).toEqual([ "fieldState", "taskState", "doing" ]);

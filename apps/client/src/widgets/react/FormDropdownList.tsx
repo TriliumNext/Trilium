@@ -13,6 +13,8 @@ interface FormDropdownList<T> extends Omit<DropdownProps, "children"> {
     descriptionProperty?: keyof T;
     /** Property holding the icon of an item, e.g. `bx bx-calendar`. Shown on the items and on the button. */
     iconProperty?: keyof T;
+    /** Property holding a class for the icon of an item, on the items and on the button, e.g. to tint it. */
+    iconClassNameProperty?: keyof T;
     /**
      * Property marking an item as starting a group of its own, drawing a divider above it. For a list
      * whose entries are not all the same sort of choice, e.g. one that changes more than the others do.
@@ -27,8 +29,11 @@ interface FormDropdownList<T> extends Omit<DropdownProps, "children"> {
     onChange(newValue: string): void;
 }
 
-export default function FormDropdownList<T>({ values, keyProperty, titleProperty, titleSuffixProperty, descriptionProperty, iconProperty, dividerBeforeProperty, disabledProperty, currentValue, onChange, ...restProps }: FormDropdownList<T>) {
+export default function FormDropdownList<T>({ values, keyProperty, titleProperty, titleSuffixProperty, descriptionProperty, iconProperty, iconClassNameProperty, dividerBeforeProperty, disabledProperty, currentValue, onChange, ...restProps }: FormDropdownList<T>) {
     const currentValueData = values.find(value => value[keyProperty] === currentValue);
+
+    const getIconClassName = (item: T) =>
+        iconClassNameProperty ? item[iconClassNameProperty] as string | undefined : undefined;
 
     const renderTitle = (item: T) => {
         const title = item[titleProperty] as string;
@@ -41,7 +46,7 @@ export default function FormDropdownList<T>({ values, keyProperty, titleProperty
 
     const renderLabel = (item: T) => (
         iconProperty
-            ? <><Icon icon={item[iconProperty] as string} />&nbsp;{renderTitle(item)}</>
+            ? <><Icon icon={item[iconProperty] as string} className={getIconClassName(item)} />&nbsp;{renderTitle(item)}</>
             : renderTitle(item)
     );
 
@@ -58,6 +63,7 @@ export default function FormDropdownList<T>({ values, keyProperty, titleProperty
 
                         <FormListItem
                             icon={iconProperty ? item[iconProperty] as string : undefined}
+                            iconClassName={getIconClassName(item)}
                             onClick={() => onChange(item[keyProperty] as string)}
                             // The check mark takes the place of the item's icon, so where the items carry
                             // one the current value is marked by highlighting the item instead of by a mark.

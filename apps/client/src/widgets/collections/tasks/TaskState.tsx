@@ -1,3 +1,5 @@
+import "./TaskState.css";
+
 import type { TaskStateDef } from "@triliumnext/commons";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import {
@@ -61,9 +63,10 @@ export function TaskStateField({ task, states, isReadOnly }: { task: FNote; stat
     const state = taskState || NONE_STATE_NAME;
     const offered = getActiveTaskStates(states);
     // A hidden or unknown state is listed too, so the field can show it.
-    const values = offered.some((def) => def.name === state)
+    const listed = offered.some((def) => def.name === state)
         ? offered
         : [ ...offered, states.find((def) => def.name === state) ?? unknownState(state) ];
+    const values = listed.map((def) => ({ ...def, iconClass: getStateIconClass(def) }));
 
     return (
         <EventRow icon="bx-list-check" title={t("tasks_view.status")} className="task-state-row">
@@ -72,6 +75,7 @@ export function TaskStateField({ task, states, isReadOnly }: { task: FNote; stat
                 keyProperty="name"
                 titleProperty="title"
                 iconProperty="icon"
+                iconClassNameProperty="iconClass"
                 currentValue={state}
                 onChange={(name) => void setTaskState(task, name, states)}
                 disabled={isReadOnly}
@@ -142,7 +146,7 @@ function openTaskStateMenu(e: MouseEvent, task: FNote, current: string, states: 
             ...getActiveTaskStates(states).map((state) => ({
                 title: state.title,
                 uiIcon: state.icon,
-                iconColorClass: state.color ? cssClassManager.createClassForColor(state.color) : undefined,
+                iconColorClass: getStateIconClass(state),
                 checked: state.name === current,
                 handler: () => void setTaskState(task, state.name, states)
             })),
@@ -151,6 +155,11 @@ function openTaskStateMenu(e: MouseEvent, task: FNote, current: string, states: 
         ],
         selectMenuItemHandler: () => {}
     });
+}
+
+/** The class that tints the icon of `state` in its color, or `undefined` for a state without one. */
+function getStateIconClass(state: TaskStateDef) {
+    return state.color ? cssClassManager.createClassForColor(state.color) : undefined;
 }
 
 /** Stands in for a state that the definitions lack, as its name. */
