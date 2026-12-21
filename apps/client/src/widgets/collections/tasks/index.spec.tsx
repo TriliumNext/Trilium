@@ -114,6 +114,19 @@ describe("TasksView", () => {
         ]);
     });
 
+    it("lists the results of a saved search without offering to add a task to it", async () => {
+        const search = buildNote({
+            title: "Open errands",
+            type: "search",
+            "#viewType": "tasks",
+            children: [ { title: "Found task" } ]
+        });
+        const container = renderView(search);
+
+        await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
+        expect(container.querySelector(".task-input-bar")).toBeNull();
+    });
+
     it("shows a placeholder when the collection has no tasks", async () => {
         const collection = buildNote({ title: "Empty", type: "book", "#viewType": "tasks" });
         const container = renderView(collection);

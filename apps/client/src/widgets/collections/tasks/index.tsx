@@ -54,7 +54,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                     ))
                     : <NoItems icon="bx bx-task" text={t("tasks_view.no-tasks")} />)}
             </div>
-            {!isReadOnly && <TaskInputBar parentNote={note} />}
+            {!isReadOnly && note.type !== "search" && <TaskInputBar parentNote={note} />}
         </div>
     );
 }
