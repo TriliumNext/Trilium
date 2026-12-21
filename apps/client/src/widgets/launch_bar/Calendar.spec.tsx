@@ -1725,18 +1725,24 @@ describe("an optional time", () => {
             .toEqual([ "--", "--" ]);
         expect(clearButton()?.disabled).toBe(true);
 
-        act(() => timeRow("hours", 9)?.click());
-        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        act(() => timeRow("minutes", 30)?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         expect(clearButton()?.disabled).toBe(false);
         expect(onTimeChanged).not.toHaveBeenCalled();
-        act(() => timeRow("minutes", 30)?.click());
+        act(() => timeRow("hours", 9)?.click());
         expect(onTimeChanged).toHaveBeenLastCalledWith("09:30");
 
         // Either column back on "--" leaves no time.
         act(() => emptyTimeRow("hours")?.click());
         expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         act(() => timeRow("hours", 10)?.click());
-        expect(onTimeChanged.mock.calls).toEqual([ [ "09:30" ], [ undefined ], [ "10:30" ] ]);
+        act(() => emptyTimeRow("minutes")?.click());
+        expect(timeValues()).toEqual([ "10", NOT_SET ]);
+        act(() => emptyTimeRow("hours")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect(onTimeChanged.mock.calls).toEqual([
+            [ "09:30" ], [ undefined ], [ "10:30" ], [ undefined ]
+        ]);
 
         // A required time has neither.
         renderWithHeader({ ...OPTIONAL, isTimeRequired: true });
@@ -1778,9 +1784,9 @@ describe("an optional time", () => {
         expect(timeRow("hours", 1)?.previousElementSibling).toBe(emptyTimeRow("hours"));
         act(() => timeRow("period", 1)?.click());
         act(() => timeRow("hours", 2)?.click());
-        expect(onTimeChanged).not.toHaveBeenCalled();
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:00");
         act(() => timeRow("minutes", 15)?.click());
-        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:15");
+        expect(onTimeChanged).toHaveBeenLastCalledWith("14:15");
         expect(timeValues()).toEqual([ "2", "15", "PM" ]);
         // The last column is AM or PM, and the button clears back to AM.
         expect(clearButton()?.previousElementSibling?.classList.contains("calendar-time-period"))
@@ -1803,6 +1809,10 @@ describe("an optional time", () => {
         expect(timeValues()).toEqual([ "14", "30" ]);
         expect(timeLimits()[1]).toEqual([ "30", "59" ]);
         expect(timeRow("minutes", 30)?.previousElementSibling).toBe(emptyTimeRow("minutes"));
+        // The hours fill the minutes with the first minute of the limit.
+        act(() => clearButton()?.click());
+        act(() => timeRow("hours", 14)?.click());
+        expect(onTimeChanged.mock.calls).toEqual([ [ "14:30" ], [ undefined ], [ "14:30" ] ]);
 
         // Within one hour, the minutes without an hour are those of that hour.
         act(() => render(null, host));
@@ -1823,7 +1833,9 @@ describe("an optional time", () => {
         };
         const { onTimeChanged } = renderWithHeader(props);
         act(() => timeRow("hours", 9)?.click());
+        act(() => emptyTimeRow("minutes")?.click());
         act(() => day("2026-10-14")?.click());
+        // The hours that a new limit moves leave the minutes on "--".
         expect(timeValues()).toEqual([ "14", NOT_SET ]);
         expect(timeLimits()[1]).toEqual([ "30", "59" ]);
         // The hour stays on a day that allows the one picked first.
@@ -1831,7 +1843,7 @@ describe("an optional time", () => {
         expect(timeValues()).toEqual([ "14", NOT_SET ]);
         act(() => day("2026-10-14")?.click());
         act(() => timeRow("minutes", 45)?.click());
-        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:45");
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ undefined ], [ "14:45" ] ]);
 
         act(() => render(null, host));
         renderWithHeader({ ...props, is24HourClock: false });
@@ -1846,10 +1858,39 @@ describe("an optional time", () => {
             ...OPTIONAL, startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-20")
         };
         renderWithHeader({ ...range, mode: "rangeStart" });
-        act(() => timeRow("hours", 9)?.click());
-        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        act(() => timeRow("minutes", 30)?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         renderWithHeader({ ...range, mode: "rangeEnd" });
         expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+    });
+
+    it("slides the minutes from -- to 00 once the hours stop on a value", () => {
+        document.body.classList.remove("motion-disabled");
+        const frames = fakeFrames();
+        const minutes = () =>
+            host.querySelector<HTMLElement>(".calendar-time-minutes .picker-column-track")
+                ?.style.transform;
+        const { onTimeChanged } = renderWithHeader(OPTIONAL);
+        const atEmpty = minutes();
+
+        // The minutes wait on "--" while the hours move.
+        act(() => timeRow("hours", 9)?.click());
+        frames.step();
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        const hourSteps = settle(frames, () => [ timeValues()[1], minutes() ]);
+        const waiting = hourSteps.findIndex(([ value ]) => value !== NOT_SET);
+        expect(waiting).toBeGreaterThan(3);
+        expect(hourSteps.slice(0, waiting).every(([ , shift ]) => shift === atEmpty)).toBe(true);
+        expect(new Set(hourSteps.slice(waiting).map(([ , shift ]) => shift)).size)
+            .toBeGreaterThan(3);
+        expect(timeValues()).toEqual([ "09", "00" ]);
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("09:00");
+
+        // Minutes that have a value stay.
+        act(() => timeRow("minutes", 45)?.click());
+        act(() => timeRow("hours", 10)?.click());
+        settle(frames, minutes);
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ "09:45" ], [ "10:45" ] ]);
     });
 
     it("slides the columns from the time of one end of a range to that of the other", () => {

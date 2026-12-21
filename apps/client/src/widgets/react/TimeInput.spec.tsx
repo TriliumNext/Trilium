@@ -223,9 +223,9 @@ describe("TimeInput, dropdown", () => {
         const field = renderField({ value: null });
         await field.open();
         expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
-        field.clickTime("hours", 9);
-        expect(field.text()).toBe("");
         field.clickTime("minutes", 5);
+        expect(field.text()).toBe("");
+        field.clickTime("hours", 9);
         expect(field.text()).toBe("9:05 AM");
 
         // Either column back on "--" empties the field, and Done then confirms no time.

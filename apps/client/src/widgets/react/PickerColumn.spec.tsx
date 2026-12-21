@@ -544,13 +544,17 @@ describe("PickerColumn", () => {
         });
 
         it("picks the entry with a click or a key, and reports `undefined` for it", () => {
-            const onChange = renderColumn({ value: 5, emptyLabel: "--", isLooping: false, min: 3 });
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({
+                value: 5, emptyLabel: "--", isLooping: false, min: 3, onRest
+            });
             click(row(1));
             expect(onChange).not.toHaveBeenCalled();
             click(empty(0));
             expect(onChange).toHaveBeenLastCalledWith(undefined);
             settle();
             expect(position()).toBe(3);
+            expect(onRest).toHaveBeenCalledExactlyOnceWith(undefined);
             expect(arrows()).toEqual([ "disabled", "enabled" ]);
 
             column().focus();
@@ -826,13 +830,46 @@ describe("PickerColumn", () => {
         expect(isHoverOn()).toBe(false);
     });
 
-    it("moves at once with motion turned off", () => {
+    it("reports where a move of the user comes to rest, once, and not a new `value`", () => {
+        const onRest = vi.fn<(value: number | undefined) => void>();
+        renderColumn({ value: 4, onRest });
+        click(row(6));
+        frames.step();
+        expect(onRest).not.toHaveBeenCalled();
+        settle();
+        expect(onRest).toHaveBeenCalledExactlyOnceWith(6);
+
+        // A held arrow rests once released, and a flick where its glide stops.
+        pressArrow("down");
+        for (let count = 0; count < 60; count++) frames.step();
+        expect(onRest).toHaveBeenCalledTimes(1);
+        release();
+        settle();
+        expect(onRest.mock.calls).toEqual([ [ 6 ], [ wrap(position()) ] ]);
+        flick(5000);
+        expect(onRest).toHaveBeenCalledTimes(2);
+        settle();
+        expect(onRest).toHaveBeenCalledTimes(3);
+        expect(onRest).toHaveBeenLastCalledWith(wrap(position()));
+
+        // A new `value` that takes over a move reports nothing.
+        click(row(wrap(position() + 2)));
+        frames.step();
+        renderColumn({ value: 1, onRest });
+        settle();
+        expect(position()).toBe(1);
+        expect(onRest).toHaveBeenCalledTimes(3);
+    });
+
+    it("moves at once with motion turned off, and reports each rest once", () => {
         document.body.classList.add("motion-disabled");
-        const onChange = renderColumn({ value: 4 });
+        const onRest = vi.fn<(value: number | undefined) => void>();
+        const onChange = renderColumn({ value: 4, onRest });
 
         click(row(6));
         expect(position()).toBe(6);
         expect(frames.isPending).toBe(false);
+        expect(onRest).toHaveBeenCalledExactlyOnceWith(6);
 
         // A finger moves nothing until it lifts, and the values do not glide.
         send("pointerdown", 200, 0);
@@ -842,17 +879,28 @@ describe("PickerColumn", () => {
         send("pointerup", 80, 34);
         expect(position()).toBe(0);
         expect(onChange).toHaveBeenLastCalledWith(0);
+        expect(onRest).toHaveBeenLastCalledWith(0);
 
-        // A held arrow runs from value to value.
+        // A held arrow runs from value to value, and rests once released.
         pressArrow("down");
         expect(position()).toBe(1);
         for (let count = 0; count < 60; count++) frames.step();
         expect(Number.isInteger(position())).toBe(true);
         expect(position()).toBeGreaterThan(1);
+        expect(onRest).toHaveBeenCalledTimes(2);
         release();
         expect(frames.isPending).toBe(true);
         frames.step();
         expect(frames.isPending).toBe(false);
+        expect(onRest.mock.calls).toEqual([ [ 6 ], [ 0 ], [ position() ] ]);
+
+        // A new `value` while an arrow is held reports nothing.
+        pressArrow("down");
+        renderColumn({ value: 2, onRest });
+        expect(position()).toBe(2);
+        release();
+        frames.step();
+        expect(onRest).toHaveBeenCalledTimes(3);
     });
 
     it("stops moving when it is removed", () => {
