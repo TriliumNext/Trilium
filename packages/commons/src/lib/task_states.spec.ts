@@ -125,6 +125,9 @@ describe("task state cycle", () => {
         expect(getNextTaskState(states, "shipped")).toBe(NONE_STATE_NAME);
         expect(getNextTaskState(states, "later")).toBe(NONE_STATE_NAME);
         expect(getNextTaskState(states, "gone")).toBe(NONE_STATE_NAME);
+        // With no state offered, the cycle falls back on `none`.
+        expect(getNextTaskState([], "doing")).toBe(NONE_STATE_NAME);
+        expect(getNextTaskState([ customState({ name: "_later", isHidden: true }) ], undefined)).toBe(NONE_STATE_NAME);
     });
 
     it("counts a state as completed by its definition, and an unknown one only as done", () => {
