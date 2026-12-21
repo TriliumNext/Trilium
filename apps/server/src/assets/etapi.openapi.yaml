@@ -82,7 +82,9 @@ paths:
     /notes:
         get:
             summary: Search notes
-            description: Search notes
+            description: |
+                Search notes. Protected notes are left out, even while the protected session is open: a
+                query neither returns them nor matches against their title, content or attributes.
             tags: [Notes]
             operationId: searchNotes
             parameters:
@@ -2123,8 +2125,8 @@ components:
                 title:
                     type: string
                     description: |
-                        Title of the note. Returned as "[protected]" for protected notes, since ETAPI
-                        cannot open a protected session.
+                        Title of the note. Returned as "[protected]" for protected notes, even while
+                        the protected session is open.
                 type:
                     type: string
                     enum:
@@ -2229,7 +2231,7 @@ components:
                     type: string
                     description: |
                         Title of the attachment. Returned as "[protected]" for protected attachments,
-                        since ETAPI cannot open a protected session.
+                        even while the protected session is open.
                 position:
                     type: integer
                     format: int32
@@ -2458,10 +2460,10 @@ components:
                     readOnly: true
                 title:
                     type: string
-                    description: Title at the time of the change (may be "[protected]" for protected notes)
+                    description: Title at the time of the change, or "[protected]" for protected notes
                 current_title:
                     type: string
-                    description: Current title of the note (may be "[protected]" for protected notes)
+                    description: Current title of the note, or "[protected]" for protected notes
                 current_isDeleted:
                     type: boolean
                     description: Whether the note is currently deleted

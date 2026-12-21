@@ -336,7 +336,7 @@ function findResultsWithExpression(expression: Expression, searchContext: Search
 const RANK_SHORTLIST = 200;
 
 function performSearch(expression: Expression, searchContext: SearchContext, enableFuzzyMatching: boolean): SearchResult[] {
-    const allNoteSet = searchContext.noteFilter
+    const allNoteSet = searchContext.limitsReads
         ? new NoteSet(searchContext.readable(becca.getAllNoteSet().notes))
         : becca.getAllNoteSet();
 

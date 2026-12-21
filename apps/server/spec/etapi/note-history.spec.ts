@@ -112,7 +112,7 @@ describe("etapi/note-history", () => {
         }
     });
 
-    it("decrypts protected entries when a protected session is active", async () => {
+    it("masks protected entries while a protected session is open", async () => {
         const dataKey = await password_encryption.getDataKey("demo1234");
         if (!(dataKey instanceof Uint8Array)) {
             throw new Error("Expected a data key from the fixture password.");
@@ -132,17 +132,9 @@ describe("etapi/note-history", () => {
                 .auth(USER, token, { "type": "basic" })
                 .expect(200);
             const change = response.body.find((c: { noteId: string }) => c.noteId === noteId);
-            expect(change?.title).toStrictEqual("secret title");
-
-            // A title that decrypts to nothing is masked rather than shown empty.
-            cls.init(() => sql.execute("UPDATE notes SET title = ? WHERE noteId = ?",
-                [protected_session.default.encrypt(""), noteId]));
-            const emptied = await supertest(app)
-                .get("/etapi/notes/history")
-                .auth(USER, token, { "type": "basic" })
-                .expect(200);
-            const emptiedChange = emptied.body.find((c: { noteId: string }) => c.noteId === noteId);
-            expect([ emptiedChange?.title, emptiedChange?.current_title ]).toStrictEqual([ "[protected]", "[protected]" ]);
+            expect([ change?.title, change?.current_title ])
+                .toStrictEqual([ "[protected]", "[protected]" ]);
+            expect(JSON.stringify(response.body)).not.toContain("secret title");
         } finally {
             protected_session.resetDataKey();
             cls.init(() => sql.execute("UPDATE notes SET isProtected = 0 WHERE noteId = ?", [noteId]));
