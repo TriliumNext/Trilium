@@ -3,7 +3,14 @@ import { describe, expect, it, vi } from "vitest";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 
-vi.mock("../code/Code", () => ({ EditableCode: () => null, ReadOnlyCode: () => null }));
+const editableCodeProps = vi.hoisted(() => [] as Record<string, unknown>[]);
+vi.mock("../code/Code", () => ({
+    EditableCode: (props: Record<string, unknown>) => {
+        editableCodeProps.push(props);
+        return null;
+    },
+    ReadOnlyCode: () => null
+}));
 vi.mock("../../react/hooks/tooltip", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../react/hooks/tooltip")>()),
     useStaticTooltip: () => {}
@@ -35,6 +42,23 @@ describe("SplitEditor samples", () => {
         expect(switcherText({ samples })).toBe("split_editor.samples Reel, Jig");
         expect(switcherText({ samples: [] })).toBeUndefined();
         expect(switcherText({})).toBeUndefined();
+    });
+});
+
+describe("SplitEditor source editor", () => {
+    it("leaves line wrapping to the note's Word wrap and the global option", () => {
+        editableCodeProps.length = 0;
+        const note = buildNote({ title: "Diagram", type: "mermaid" });
+        renderInto(
+            <SplitEditor
+                note={note} ntxId="pane" noteContext={undefined} viewScope={undefined} parentComponent={undefined}
+                previewContent={null}
+            />
+        );
+        expect(editableCodeProps.length).toBeGreaterThan(0);
+        for (const props of editableCodeProps) {
+            expect(props).not.toHaveProperty("lineWrapping");
+        }
     });
 });
 
