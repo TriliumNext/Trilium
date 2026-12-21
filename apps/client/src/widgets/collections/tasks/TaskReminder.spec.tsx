@@ -53,9 +53,12 @@ describe("TaskReminder", () => {
         const fresh = buildNote({ id: "freshTask", title: "Fresh" });
         const kept = buildNote({ id: "keptTask", title: "Kept", "#reminder": "2026-12-27 09:15 priority=high | Call" });
         const attributeId = kept.getOwnedLabels("reminder")[0]?.attributeId;
+        const ranged = buildNote({ id: "rangedTask", title: "Ranged", "#reminder": "2026-12-27 09:00 -> 10:00 | Meeting" });
+        const rangedId = ranged.getOwnedLabels("reminder")[0]?.attributeId;
 
         await setTaskReminder(fresh, { date: "2026-12-28", time: "14:00" });
         await setTaskReminder(kept, { date: "2026-12-30", time: "08:00" });
+        await setTaskReminder(ranged, { date: "2026-12-30", time: "23:30" });
         await setTaskReminder(fresh, { date: "2026-12-28" });
         await setTaskReminder(kept, {});
 
@@ -65,6 +68,10 @@ describe("TaskReminder", () => {
             } ],
             [ "notes/keptTask/attribute", {
                 attributeId, type: "label", name: "reminder", value: "2026-12-30 08:00 priority=high | Call", isInheritable: false
+            } ],
+            // The end moves as far as the start, onto the next day here.
+            [ "notes/rangedTask/attribute", {
+                attributeId: rangedId, type: "label", name: "reminder", value: "2026-12-30 23:30 -> 2026-12-31 00:30 | Meeting", isInheritable: false
             } ]
         ]);
         expect(remove.mock.calls).toEqual([ [ `notes/keptTask/attributes/${attributeId}` ] ]);

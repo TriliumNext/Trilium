@@ -1,7 +1,7 @@
 import "./TaskReminder.css";
 
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
-import type { EventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import {
     getReminderMode, parseReminderShorthand, replaceShorthandDates, type ShorthandReminder
 } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
@@ -112,7 +112,8 @@ export async function setTaskReminder(task: FNote, { date, time }: DueDate) {
         return;
     }
 
-    const dates: EventDates = { startDate: date, startTime: time, endDate: null, endTime: null };
+    const start = { startDate: date, startTime: time };
+    const dates = (own && moveEventDates(own.reminder.dates, start)) ?? { ...start, endDate: null, endTime: null };
     await server.put(`notes/${task.noteId}/attribute`, {
         attributeId: own?.attributeId,
         type: "label",
