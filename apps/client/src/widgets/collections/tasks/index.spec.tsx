@@ -28,6 +28,7 @@ vi.mock("./TaskDetailPane", () => ({
 }));
 
 import Component from "../../../components/component";
+import FBranch from "../../../entities/fbranch";
 import type FNote from "../../../entities/fnote";
 import type { MenuCommandItem, MenuItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
@@ -798,6 +799,41 @@ describe("TasksView", () => {
 
         await act(async () => { item("tasks_view.delete").handler?.(item("tasks_view.delete"), new MouseEvent("click") as never); });
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ branchId ], false, false);
+    });
+
+    it("duplicates and deletes a saved search's task in its real parent, not in the search", async () => {
+        const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
+        const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "srchCopy" }, branch: { branchId: "srchCopyBranch" } });
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const moveAfter = vi.spyOn(branches, "moveAfterBranch").mockResolvedValue(true);
+        const deleteNotes = vi.spyOn(branches, "deleteNotes").mockResolvedValue(false);
+        buildNote({ id: "srchFolder", title: "Folder", children: [ { id: "srchTask", title: "Found" } ] });
+        const search = buildNote({ id: "srchSearch", title: "Search", type: "search", "#viewType": "tasks" });
+        const task = froca.getNoteFromCache("srchTask");
+        expect(task).toBeTruthy();
+        // A search result hangs under the search by a virtual branch, as `froca` builds it.
+        const virtualBranchId = "virt-srchSearch-srchTask";
+        froca.branches[virtualBranchId] = new FBranch(froca, {
+            branchId: virtualBranchId, noteId: "srchTask", parentNoteId: "srchSearch", notePosition: 0, fromSearchNote: true
+        });
+        search.addChild("srchTask", virtualBranchId, false);
+        task?.addParent("srchSearch", virtualBranchId, false);
+
+        const container = renderView(search, undefined, { noteIds: [ "srchTask" ] });
+        await vi.waitFor(() => expect(container.querySelector(".note-book-item-menu")).not.toBeNull());
+        container.querySelector<HTMLButtonElement>(".note-book-item-menu")?.click();
+        const items = (openMenu.mock.calls[0]?.[4] ?? []) as MenuCommandItem<string>[];
+        const duplicate = items.find((item) => "title" in item && item.title === "tasks_view.duplicate");
+        const remove = items.find((item) => "title" in item && item.title === "tasks_view.delete");
+        expect(duplicate).toBeTruthy();
+        expect(remove).toBeTruthy();
+
+        await act(async () => { duplicate?.handler?.(duplicate, new MouseEvent("click") as never); });
+        expect(post).toHaveBeenCalledExactlyOnceWith("notes/srchTask/duplicate/srchFolder");
+        expect(moveAfter).toHaveBeenCalledWith([ "srchCopyBranch" ], "srchFolder_srchTask");
+
+        await act(async () => { remove?.handler?.(remove, new MouseEvent("click") as never); });
+        expect(deleteNotes).toHaveBeenCalledExactlyOnceWith([ "srchFolder_srchTask" ], false, false);
     });
 });
 

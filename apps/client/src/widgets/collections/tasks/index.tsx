@@ -273,12 +273,12 @@ function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, i
 }
 
 /**
- * The branch of `task` under `parentNote`. A saved search is no parent of its results, so a result
- * goes by the first of its places.
+ * The branch of `task` under `parentNote`. A saved search holds its results by virtual branches
+ * that the server does not know, so a result goes by the first of its real places.
  */
 function getTaskBranch(task: FNote, parentNote: FNote) {
-    return task.getParentBranches().find((candidate) => candidate.parentNoteId === parentNote.noteId)
-        ?? task.getParentBranches()[0];
+    const realBranches = task.getParentBranches().filter((candidate) => !candidate.fromSearchNote);
+    return realBranches.find((candidate) => candidate.parentNoteId === parentNote.noteId) ?? realBranches[0];
 }
 
 /** The ⋮ menu at the end of the _Completed_ heading, which acts on all of `tasks`. */
