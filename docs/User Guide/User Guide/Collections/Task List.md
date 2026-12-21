@@ -151,13 +151,24 @@ A task's color tints its icon and title in the list. Its due date and reminder k
 | Click | A checkbox | Marks the task as done, or open again. |
 | Middle-click | A checkbox | Moves the task to the next state. |
 | Right-click | A checkbox | Opens the menu of states. |
+| <kbd>↑</kbd> / <kbd>↓</kbd> | A task | Moves to the previous or next task. <kbd>↓</kbd> on the last task moves to the _Add a task_ field. |
+| <kbd>Home</kbd> / <kbd>End</kbd> | A task | Moves to the first or last task. |
+| <kbd>Enter</kbd> | A task | Selects the task and shows its details. |
+| <kbd>Space</kbd> | A task | Marks the task as done, or open again. |
+| <kbd>Ctrl</kbd>+<kbd>↑</kbd> / <kbd>↓</kbd> | An open task | Moves the task up or down in its group, where the task menu offers _Move up_ and _Move down_. |
+| <kbd>Delete</kbd> | A task | Deletes the task after a confirmation. |
 | <kbd>Enter</kbd> | The _Add a task_ field | Adds the task. |
+| <kbd>↑</kbd> | The _Add a task_ field | Moves to the last task. |
 | <kbd>Esc</kbd> | The details pane | Closes the pane. |
 | <kbd>F4</kbd> or <kbd>↓</kbd> | A date field | Opens the date picker. |
 | <kbd>Enter</kbd> | A date field | Saves the typed date. |
 
+To start using the keyboard, click a task or press <kbd>Tab</kbd> until one is outlined. The arrow keys go through the tasks of all the groups, except those of a folded _Completed_ group. When a task leaves its group, such as when it is marked as done, the focus moves to the next task, so several tasks can be marked one after the other.
+
+In a read-only collection, the keys that change a task do nothing.
+
 > [!NOTE]
-> The Task List has no keyboard shortcuts of its own beyond these. In particular, <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, which cycles the state of a to-do item in a text note, does not apply to the tasks of a Task List.
+> <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>, which cycles the state of a to-do item in a text note, does not apply to the tasks of a Task List.
 
 ## Mobile support
 

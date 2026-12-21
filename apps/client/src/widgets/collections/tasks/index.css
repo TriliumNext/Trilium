@@ -79,6 +79,15 @@
         box-shadow: inset 0 0 0 2px var(--input-focus-outline-color);
     }
 
+    .task-item {
+        scroll-margin-block: var(--content-margin-inline);
+    }
+
+    .task-item:focus-visible {
+        outline: 2px solid var(--link-color);
+        outline-offset: -2px;
+    }
+
     .task-item.use-note-color .note-book-title {
         color: var(--custom-color);
     }

@@ -4177,7 +4177,16 @@
     "priority-high": "High",
     "priority-tooltip-low": "Low priority",
     "priority-tooltip-medium": "Medium priority",
-    "priority-tooltip-high": "High priority"
+    "priority-tooltip-high": "High priority",
+    "hints": {
+      "title": "Task list",
+      "navigate": "Previous / next task",
+      "first_last": "First / last task",
+      "open": "Show the task details",
+      "toggle": "Mark the task as done or open again",
+      "move": "Move the task up / down",
+      "delete": "Delete the task"
+    }
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",
