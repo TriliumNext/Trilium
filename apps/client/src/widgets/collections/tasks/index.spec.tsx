@@ -8,6 +8,7 @@ vi.mock("../../../services/task_states", async () => {
     const { DEFAULT_TASK_STATES } = await import("@triliumnext/commons/src/lib/task_states.js");
     return { getTaskStateDefinitions: async () => DEFAULT_TASK_STATES, openCustomTaskStateConfig: vi.fn() };
 });
+vi.mock("../../../services/bulk_action", () => ({ executeBulkActions: vi.fn() }));
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // The pane has a spec of its own; the stand-in shows which task it holds and can close itself.
@@ -23,6 +24,7 @@ import type { MenuCommandItem, MenuItem } from "../../../menus/context_menu";
 import link_context_menu from "../../../menus/link_context_menu";
 import attributes from "../../../services/attributes";
 import branches from "../../../services/branches";
+import { executeBulkActions } from "../../../services/bulk_action";
 import froca from "../../../services/froca";
 import LoadResults from "../../../services/load_results";
 import server from "../../../services/server";
@@ -446,18 +448,50 @@ describe("TasksView", () => {
 
         await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(2));
         expect(container.querySelector(".task-group-undated .task-group-menu")).toBeNull();
-        const toggle = container.querySelector<HTMLButtonElement>(".task-group-completed .tn-card-heading-actions .task-group-menu > button");
-        expect(toggle).not.toBeNull();
-        act(() => toggle?.click());
-        const rows = [ ...document.querySelectorAll<HTMLElement>(".tn-dropdown-portal.task-group-menu li.dropdown-item") ];
-        expect(rows.map((row) => row.textContent)).toEqual([ "tasks_view.delete-completed" ]);
+        const rows = openCompletedMenu(container);
+        expect(rows.map((row) => row.textContent)).toEqual([ "tasks_view.archive-completed", "tasks_view.delete-completed" ]);
 
-        act(() => rows[0]?.click());
+        act(() => rows[1]?.click());
         const branchIdOf = (noteId: string) => froca.getNoteFromCache(noteId)?.getParentBranches()
             .find((branch) => branch.parentNoteId === collection.noteId)?.branchId;
         expect(deleteNotes).toHaveBeenCalledExactlyOnceWith(
             [ branchIdOf("purgeDone"), branchIdOf("purgeDoneToo") ], false, false);
         expect(deleteNotes.mock.calls[0]?.[0]).not.toContain(undefined);
+    });
+
+    it("archives the completed tasks not archived yet in one bulk action, and offers it only while one is left", async () => {
+        vi.mocked(executeBulkActions).mockClear();
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            "#includeArchived": "",
+            children: [
+                { id: "shelveOpen", title: "Open task" },
+                { id: "shelveDone", title: "Done task", "#taskState": "done" },
+                { id: "shelveDoneToo", title: "Another done task", "#taskState": "done" },
+                { id: "shelveArchived", title: "Archived task", "#taskState": "done", "#archived": "" }
+            ]
+        });
+        const container = renderView(collection);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-group")).toHaveLength(2));
+        const [ archive ] = openCompletedMenu(container);
+        expect(archive?.classList.contains("disabled")).toBe(false);
+        act(() => archive?.click());
+        await vi.waitFor(() => expect(executeBulkActions).toHaveBeenCalled());
+        expect(executeBulkActions).toHaveBeenCalledExactlyOnceWith(
+            [ "shelveDone", "shelveDoneToo" ], [ { name: "addLabel", labelName: "archived" } ], { silent: true });
+
+        const shelved = buildNote({
+            title: "Shelved",
+            type: "book",
+            "#viewType": "tasks",
+            "#includeArchived": "",
+            children: [ { id: "shelvedDone", title: "Done task", "#taskState": "done", "#archived": "" } ]
+        });
+        const shelvedView = renderView(shelved);
+        await vi.waitFor(() => expect(shelvedView.querySelector(".task-group-menu")).not.toBeNull());
+        expect(openCompletedMenu(shelvedView)[0]?.classList.contains("disabled")).toBe(true);
     });
 
     it("offers no deleting of the completed tasks in a read-only collection or a saved search", async () => {
@@ -640,6 +674,15 @@ function renderView(note: FNote, parent = new Component(), overrides: Partial<Vi
             <TasksView {...viewProps(note)} {...overrides} />
         </ParentComponent.Provider>
     );
+}
+
+/** Opens the ⋮ menu of the _Completed_ heading in `container` and gives its rows. */
+function openCompletedMenu(container: HTMLElement) {
+    const toggle = container.querySelector<HTMLButtonElement>(".task-group-completed .tn-card-heading-actions .task-group-menu > button");
+    if (!toggle) throw new Error("expected the menu of the Completed heading");
+    act(() => toggle.click());
+    const portal = [ ...document.querySelectorAll<HTMLElement>(".tn-dropdown-portal.task-group-menu") ].at(-1);
+    return [ ...(portal?.querySelectorAll<HTMLElement>("li.dropdown-item") ?? []) ];
 }
 
 function viewProps(note: FNote) {

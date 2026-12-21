@@ -238,6 +238,7 @@ function openTaskMenu(e: MouseEvent, { task, parentNote, notePath, taskStates, i
 
 /** The ⋮ menu at the end of the _Completed_ heading, which acts on all of `tasks`. */
 function CompletedTasksMenu({ parentNote, tasks }: { parentNote: FNote; tasks: FNote[] }) {
+    const tasksToArchive = tasks.filter((task) => !task.isArchived);
     return (
         <Dropdown
             className="task-group-menu"
@@ -248,6 +249,13 @@ function CompletedTasksMenu({ parentNote, tasks }: { parentNote: FNote; tasks: F
             placement="bottom-end"
             mobileBottomSheet
         >
+            <FormListItem
+                icon="bx bx-archive"
+                disabled={tasksToArchive.length === 0}
+                onClick={() => void archiveTasks(tasksToArchive)}
+            >
+                {t("tasks_view.archive-completed")}
+            </FormListItem>
             <FormListItem icon="bx bx-trash" onClick={() => void deleteTasks(parentNote, tasks)}>
                 {t("tasks_view.delete-completed")}
             </FormListItem>
@@ -263,6 +271,17 @@ function deleteTasks(parentNote: FNote, tasks: FNote[]) {
     const branchIds = tasks.flatMap((task) => task.getParentBranches()
         .find((branch) => branch.parentNoteId === parentNote.noteId)?.branchId ?? []);
     return branches.deleteNotes(branchIds, false, false);
+}
+
+/**
+ * Adds `#archived` to `tasks` in one bulk action, which takes them out of a collection without
+ * `#includeArchived`. The bulk action service loads on the first use, as its dialogs are not needed
+ * before.
+ */
+async function archiveTasks(tasks: FNote[]) {
+    const { executeBulkActions } = await import("../../../services/bulk_action");
+    await executeBulkActions(
+        tasks.map((task) => task.noteId), [ { name: "addLabel", labelName: "archived" } ], { silent: true });
 }
 
 /** Copies `task` into the parent of `branch`, right after it, and leaves the copy closed. */

@@ -4144,6 +4144,7 @@
     "group-undated": "No due date",
     "group-completed": "Completed",
     "completed-tasks-menu": "Completed tasks",
+    "archive-completed": "Archive completed tasks",
     "delete-completed": "Delete completed tasks...",
     "close-details": "Close task details",
     "expand-details": "Expand the task to fill the view",

@@ -37,7 +37,12 @@ The tasks are shown in the following groups, each under its own heading. A group
 
 To hide the completed tasks, click the _Completed_ heading. The group folds under its heading, which still shows how many tasks are completed, and clicking the heading again shows the tasks. The collection remembers whether the group is folded, except in a read-only collection, where folding lasts only until the collection is opened again.
 
-To delete all the completed tasks at once, press the <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading and select _Delete completed tasks..._. The usual confirmation for deleting notes opens first, listing the tasks; it can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered. The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
+The <span class="tn-icon bx bx-dots-vertical-rounded"></span> button at the end of the _Completed_ heading acts on all the completed tasks at once:
+
+*   _Archive completed tasks_ marks them as <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Notes/Archived%20Notes.md">Archived Notes</a>. They leave the list but stay in the tree and in search results; removing the `#archived` label brings a task back. With `#includeArchived` on the collection, archived tasks stay in the list, and the item is unavailable once all of them are archived.
+*   _Delete completed tasks..._ opens the usual confirmation for deleting notes, listing the tasks. It can also delete their clones elsewhere in the tree, or erase the tasks so that they cannot be recovered.
+
+The button is not shown in a read-only collection or in a <a class="reference-link" href="../Note%20Types/Saved%20Search.md">Saved Search</a>.
 
 Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority. The _Completed_ group is sorted differently: by when each task was completed, the most recent first.
 
