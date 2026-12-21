@@ -280,8 +280,8 @@ function GridNoteCard(props: GridNoteCardProps) {
     );
 }
 
-/** The note's attributes as badges, leaving out the labels and relations named in `exclude`. */
-export function NoteAttributes({ note, exclude }: { note: FNote; exclude?: string[] }) {
+/** The note's attributes as badges, leaving out the labels and relations whose name `isExcluded` accepts. */
+export function NoteAttributes({ note, isExcluded }: { note: FNote; isExcluded?: (name: string) => boolean }) {
     const [ badges, setBadges ] = useState<AttributeBadgeData[]>([]);
     useEffect(() => {
         let cancelled = false;
@@ -295,7 +295,7 @@ export function NoteAttributes({ note, exclude }: { note: FNote; exclude?: strin
 
     return (
         <span className="note-list-attributes">
-            {badges.filter(({ name }) => !exclude?.includes(name)).map(({ attributeId, icon, name, value }) => (
+            {badges.filter(({ name }) => !isExcluded?.(name)).map(({ attributeId, icon, name, value }) => (
                 <AttributeBadge key={attributeId} icon={icon} name={name} value={value} />
             ))}
         </span>

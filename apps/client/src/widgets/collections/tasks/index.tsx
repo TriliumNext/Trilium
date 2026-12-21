@@ -1,5 +1,6 @@
 import "./index.css";
 
+import { isReminderGrantLabel, isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import { DONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
@@ -26,11 +27,11 @@ import { useFilteredNoteIds } from "../legacy/utils";
 import { groupTasksByDueDate } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
-import TaskReminder from "./TaskReminder";
 import TaskInputBar from "./TaskInputBar";
+import TaskReminder from "./TaskReminder";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "reminder" ];
+const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime" ]);
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
@@ -123,13 +124,18 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
                 />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
-                <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
+                <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
             </h5>
         </CardSection>
     );
+}
+
+/** Whether a task row leaves out the badge of the attribute `name`: its state, due date and reminder labels. */
+function isHiddenTaskAttribute(name: string) {
+    return HIDDEN_TASK_ATTRIBUTES.has(name) || isReminderGrantLabel(name) || isReminderServiceLabel(name);
 }
 
 /** The controls of a task row, whose clicks act on their own instead of selecting the task. */
