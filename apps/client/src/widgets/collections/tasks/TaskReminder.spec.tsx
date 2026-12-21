@@ -94,15 +94,22 @@ describe("TaskReminder", () => {
         expect(renderChip(dueOnly, false).querySelector(".task-reminder")).toBeNull();
     });
 
-    it("offers a bell button until a new task has a reminder, then its chip", () => {
-        const empty = renderInto(<ReminderButton value={{}} onChange={() => {}} />);
-        const button = empty.querySelector(".task-reminder-button button.icon-action.bx.bx-bell");
-        expect(button?.getAttribute("aria-label")).toBe("tasks_view.set-reminder");
-        expect(empty.querySelector(".task-reminder")).toBeNull();
-
-        const set = renderInto(<ReminderButton value={{ date: "2026-12-28", time: "14:00" }} onChange={() => {}} />);
-        expect(set.querySelector(".task-reminder-button")).toBeNull();
-        expect(set.querySelector(".task-reminder")).not.toBeNull();
+    it("offers the reminder of a new task as a chip with an arrow, which shows the picked time", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const chip = (value: { date?: string; time?: string }) => {
+            const button = renderInto(<ReminderButton value={value} onChange={() => {}} />)
+                .querySelector(".task-reminder-button button.task-composer-toggle.dropdown-toggle");
+            expect(button?.querySelector(".tn-icon.bx-bell")).not.toBeNull();
+            return {
+                hasLabel: !!button?.querySelector(".task-composer-toggle-label")?.textContent,
+                name: button?.getAttribute("aria-label"),
+                isPast: button?.classList.contains("past")
+            };
+        };
+        expect(chip({})).toEqual({ hasLabel: false, name: "tasks_view.set-reminder", isPast: false });
+        expect(chip({ date: "2026-12-21", time: "14:00" })).toEqual({ hasLabel: true, name: null, isPast: false });
+        expect(chip({ date: "2026-12-21", time: "09:00" })).toEqual({ hasLabel: true, name: null, isPast: true });
     });
 
     it("keeps a day picked without a time out of the reminder when a click outside closes the picker", async () => {

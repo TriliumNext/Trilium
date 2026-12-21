@@ -104,13 +104,14 @@ describe("TaskPriority", () => {
         expect(unknown?.disabled).toBe(true);
     });
 
-    it("picks the priority of a new task from a button that takes the icon and the color of the picked one", async () => {
+    it("picks the priority of a new task from a chip with an arrow, which shows the picked one in its color", async () => {
         const onChange = vi.fn();
         const render = (value?: "high") =>
             renderInto(<PriorityButton value={value} onChange={onChange} />).querySelector<HTMLButtonElement>("button");
 
         const empty = render();
-        expect(empty?.classList.contains("bx-sort")).toBe(true);
+        expect(empty?.classList.contains("dropdown-toggle")).toBe(true);
+        expect(empty?.querySelector(".tn-icon.bx-sort")).not.toBeNull();
         expect(empty?.getAttribute("aria-label")).toBe("tasks_view.set-priority");
         expect(empty?.textContent).toBe("");
         const pick = async (button: HTMLButtonElement | null, title: string) => {
@@ -127,9 +128,9 @@ describe("TaskPriority", () => {
         expect(onChange.mock.calls).toEqual([ [ "high" ] ]);
 
         const high = render("high");
-        expect(high?.classList.contains("bxs-up-arrow")).toBe(true);
-        expect(colorClassOf(high)).toBeDefined();
-        expect(high?.getAttribute("aria-label")).toBe("tasks_view.priority-tooltip-high");
+        expect(colorClassOf(high?.querySelector(".tn-icon.bxs-up-arrow"))).toBeDefined();
+        expect(high?.textContent).toBe("tasks_view.priority-high");
+        expect(high?.hasAttribute("aria-label")).toBe(false);
         await vi.waitFor(() => expect(document.querySelector(".task-priority-button .dropdown-item")).toBeNull());
         await pick(high, "tasks_view.priority-none");
         expect(onChange.mock.lastCall).toEqual([ undefined ]);

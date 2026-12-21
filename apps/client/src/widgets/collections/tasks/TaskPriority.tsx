@@ -13,6 +13,7 @@ import FormDropdownList from "../../react/FormDropdownList";
 import { useNoteLabel } from "../../react/hooks/note";
 import Icon from "../../react/Icon";
 import { EventRow } from "../calendar/EventField";
+import { getComposerToggleProps } from "./composer_toggle";
 import { clearTaskLabel } from "./TaskState";
 
 /** The priorities a task can take in `#taskPriority`, lowest first. A task without one has none. */
@@ -52,24 +53,25 @@ export function TaskPriorityIcon({ task, isDone }: { task: FNote; isDone: boolea
 }
 
 /**
- * The priority of a task that is yet to be created, as a button that opens the list of the
- * priorities. Its icon is that of the picked priority, in its color.
+ * The priority of a task that is yet to be created, as a chip that opens the list of the priorities
+ * and shows the picked one, if any, with its icon and color.
  */
 export function PriorityButton({ value, onChange }: {
     value: TaskPriority | undefined;
     onChange(value: TaskPriority | undefined): void;
 }) {
-    const title = value ? t(`tasks_view.priority-tooltip-${value}`) : t("tasks_view.set-priority");
-
     return (
         <PriorityList
             className="task-priority-button"
-            buttonClassName={value ? clsx(PRIORITY_LOOKS[value].icon, getPriorityIconClass(value)) : "bx bx-sort"}
-            buttonProps={{ "aria-label": title }}
-            title={title}
-            text=""
-            iconAction
-            hideToggleArrow
+            {...getComposerToggleProps(value
+                ? {
+                    icon: PRIORITY_LOOKS[value].icon,
+                    iconClassName: getPriorityIconClass(value),
+                    label: t(`tasks_view.priority-${value}`),
+                    title: t(`tasks_view.priority-tooltip-${value}`)
+                }
+                : { icon: "bx bx-sort", title: t("tasks_view.set-priority") })}
+            mobileBottomSheet
             value={value}
             onPick={onChange}
         />

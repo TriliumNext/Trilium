@@ -17,6 +17,7 @@ import DateInput from "../../react/DateInput";
 import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import { getComposerToggleProps } from "./composer_toggle";
 import { type DueDate, DueDatePicker, formatDueDate, readNow, useDraftOnDismiss } from "./TaskDueDate";
 
 /**
@@ -47,25 +48,26 @@ export default function TaskReminder({ task, isDone, isReadOnly, now }: {
 }
 
 /**
- * The reminder of a task that is yet to be created: a bell button while there is none, and the
- * chip of a task row once one is picked.
+ * The reminder of a task that is yet to be created, as a chip that opens a date picker and shows
+ * the picked reminder, if any.
  */
 export function ReminderButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onChange, true);
 
-    if (value.date) {
-        return <ReminderChip value={value} isDone={false} onPick={onChange} />;
-    }
+    const now = readNow();
 
     return (
         <DropdownPanel
             className="task-reminder-button"
-            buttonClassName="bx bx-bell"
-            buttonProps={{ "aria-label": t("tasks_view.set-reminder") }}
-            iconAction
-            hideToggleArrow
-            title={t("tasks_view.set-reminder")}
+            {...getComposerToggleProps({
+                icon: "bx bx-bell",
+                label: value.date && formatDueDate(value.date, value.time, now.slice(0, 10)),
+                title: value.date
+                    ? t("tasks_view.reminder-tooltip", { date: formatDayName(value.date) })
+                    : t("tasks_view.set-reminder"),
+                className: clsx({ past: value.date && isReminderPast(value, now) })
+            })}
             autoClose="outside"
             dropdownRef={dropdownRef}
             onHidden={onHidden}
@@ -136,20 +138,20 @@ export function reminderAttributes({ date, time }: DueDate) {
 }
 
 /**
- * A reminder as a bell chip that opens a date picker with a required time. `now`,
- * `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
+ * A reminder as a bell chip that opens a date picker with a required time. `now` is
+ * `YYYY-MM-DDTHH:mm`.
  */
-function ReminderChip({ value, isDone, disabled, now = readNow(), onPick }: {
+function ReminderChip({ value, isDone, disabled, now, onPick }: {
     value: DueDate;
     isDone: boolean;
-    disabled?: boolean;
-    now?: string;
+    disabled: boolean;
+    now: string;
     onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onPick, true);
     const date = value.date ?? "";
-    const isPast = isDone || `${date}T${value.time ?? "00:00"}` < now;
+    const isPast = isDone || isReminderPast(value, now);
 
     return (
         <span className={clsx("task-reminder", { past: isPast })}>
@@ -171,6 +173,11 @@ function ReminderChip({ value, isDone, disabled, now = readNow(), onPick }: {
             </BadgeWithDropdown>
         </span>
     );
+}
+
+/** Whether the time of a reminder is before `now`, `YYYY-MM-DDTHH:mm`. */
+function isReminderPast({ date, time }: DueDate, now: string) {
+    return `${date ?? ""}T${time ?? "00:00"}` < now;
 }
 
 /** The first `#reminder` label that `task` owns whose value is a shorthand that reads, with its reading. */

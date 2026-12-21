@@ -22,6 +22,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import { getComposerToggleProps } from "./composer_toggle";
 import { getOverdueColorClass } from "./TaskPriority";
 import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./TaskState";
 
@@ -80,25 +81,28 @@ export default function TaskDueDate({ task, isDone, isReadOnly, now }: {
 }
 
 /**
- * The due date of a task that is yet to be created: a calendar button while there is none, and
- * the chip of a task row once one is picked.
+ * The due date of a task that is yet to be created, as a chip that opens a date picker and shows
+ * the picked date, if any.
  */
 export function DueDateButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onChange);
 
-    if (value.date) {
-        return <DueDateChip value={value} rawDate={value.date} isDone={false} onPick={onChange} />;
-    }
+    const now = readNow();
 
     return (
         <DropdownPanel
             className="task-due-date-button"
-            buttonClassName="bx bx-calendar"
-            buttonProps={{ "aria-label": t("tasks_view.set-due-date") }}
-            iconAction
-            hideToggleArrow
-            title={t("tasks_view.set-due-date")}
+            {...getComposerToggleProps({
+                icon: "bx bx-calendar",
+                label: value.date && formatDueDate(value.date, value.time, now.slice(0, 10)),
+                title: value.date
+                    ? t("tasks_view.due-tooltip", { date: formatDayName(value.date) })
+                    : t("tasks_view.set-due-date"),
+                className: value.date && isOverdue(value.date, value.time, now)
+                    ? clsx("overdue", getOverdueColorClass())
+                    : undefined
+            })}
             autoClose="outside"
             dropdownRef={dropdownRef}
             onHidden={onHidden}
@@ -268,14 +272,14 @@ export function readNow() {
 
 /**
  * A due date as a chip that opens a date picker. `rawDate` is shown as it is when `value` holds no
- * valid date. `now`, `YYYY-MM-DDTHH:mm`, defaults to the time of the render.
+ * valid date. `now` is `YYYY-MM-DDTHH:mm`.
  */
-function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick }: {
+function DueDateChip({ value, rawDate, isDone, disabled, now, onPick }: {
     value: DueDate;
     rawDate: string;
     isDone: boolean;
-    disabled?: boolean;
-    now?: string;
+    disabled: boolean;
+    now: string;
     onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);

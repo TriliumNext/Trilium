@@ -1,5 +1,6 @@
 /* The card recipe and the send button follow `.llm-chat-input-form` in ChatInputBar.css. */
 .task-input-bar {
+    container: task-input-bar / inline-size;
     display: flex;
     align-items: center;
     gap: 0.375rem;

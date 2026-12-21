@@ -163,16 +163,24 @@ describe("TaskDueDate", () => {
         expect(renderField(open, false).querySelector(".task-completed-date-row")).toBeNull();
     });
 
-    it("offers a calendar button until a new task has a due date, then its chip", () => {
-        const empty = renderInto(<DueDateButton value={{}} onChange={() => {}} />);
-        const button = empty.querySelector(".task-due-date-button button.icon-action.bx.bx-calendar");
-        expect(button?.getAttribute("aria-label")).toBe("tasks_view.set-due-date");
-        expect(button?.querySelector(".bx")).toBeNull();
-        expect(empty.querySelector(".task-due-date")).toBeNull();
-
-        const dated = renderInto(<DueDateButton value={{ date: "2026-12-28" }} onChange={() => {}} />);
-        expect(dated.querySelector(".task-due-date-button")).toBeNull();
-        expect(dated.querySelector(".task-due-date")).not.toBeNull();
+    it("offers the due date of a new task as a chip with an arrow, which shows the picked date", () => {
+        vi.useFakeTimers({ toFake: [ "Date" ] });
+        vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
+        const chip = (date?: string) => {
+            const button = renderInto(<DueDateButton value={{ date }} onChange={() => {}} />)
+                .querySelector(".task-due-date-button button.task-composer-toggle.dropdown-toggle");
+            expect(button?.querySelector(".tn-icon.bx-calendar")).not.toBeNull();
+            return {
+                label: button?.querySelector(".task-composer-toggle-label")?.textContent,
+                name: button?.getAttribute("aria-label"),
+                isOverdue: button?.classList.contains("overdue"),
+                isTinted: button?.classList.contains("use-note-color")
+            };
+        };
+        expect(chip()).toEqual({ label: undefined, name: "tasks_view.set-due-date", isOverdue: false, isTinted: false });
+        // A picked date names the chip by its own text.
+        expect(chip("2026-12-22")).toEqual({ label: "tasks_view.due-tomorrow", name: null, isOverdue: false, isTinted: false });
+        expect(chip("2026-12-20")).toEqual({ label: "tasks_view.due-yesterday", name: null, isOverdue: true, isTinted: true });
     });
 
     it("keeps the picked day when a click outside closes the picker, and drops it on Escape", async () => {

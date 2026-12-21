@@ -10,18 +10,6 @@
     margin-inline: 8px 0;
 }
 
-.task-priority-button .icon-action.task-priority-icon {
-    &,
-    &:hover:not(.disabled) {
-        color: var(--custom-color);
-    }
-
-    &::before {
-        margin-inline: auto;
-        scale: 0.75;
-    }
-}
-
 .bx.task-priority-bar::before {
     content: "";
     display: block;

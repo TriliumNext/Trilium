@@ -1,0 +1,32 @@
+/* The compact combo box follows `.llm-chat-model-select` in ChatInputBar.css. */
+.task-input-bar .task-composer-toggle.select-button.dropdown-toggle.btn {
+    --dropdown-arrow: var(--select-arrow-svg) right 0.4em center/10px 14px no-repeat;
+
+    display: flex;
+    align-items: center;
+    gap: 0.35em;
+    height: 2em;
+    padding: 0 0.5em;
+    padding-inline-end: calc(10px + 0.8em);
+    font-family: inherit;
+    font-size: 0.85rem;
+    white-space: nowrap;
+
+    &.overdue > span {
+        color: var(--custom-color);
+    }
+
+    &.past > span {
+        opacity: 0.6;
+    }
+}
+
+body[dir=rtl] .task-input-bar .task-composer-toggle.select-button.dropdown-toggle.btn {
+    background-position: left 0.4em center;
+}
+
+@container task-input-bar (width < 32rem) {
+    .task-input-bar .task-priority-button .task-composer-toggle-label {
+        display: none;
+    }
+}
