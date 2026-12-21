@@ -1526,8 +1526,8 @@ importers:
         specifier: 2.18.2
         version: 2.18.2
       sax:
-        specifier: 1.6.1
-        version: 1.6.1
+        specifier: 1.8.1
+        version: 1.8.1
       sucrase:
         specifier: 3.35.1
         version: 3.35.1
@@ -10073,8 +10073,8 @@ packages:
   sax@1.1.4:
     resolution: {integrity: sha512-5f3k2PbGGp+YtKJjOItpg3P99IMD84E4HOvcfleTb5joCHNXYLsR9yWFPOYGgaeMPDubQILTCMdsFb2OMeOjtg==}
 
-  sax@1.6.1:
-    resolution: {integrity: sha512-42tBVwLWnaQvW5zc4HbZrTuWccECCZfBi92FDuwtqxasH+JbPB3/FOKb1m222K42R4WxuxzzMsTswfzgtSu64Q==}
+  sax@1.8.1:
+    resolution: {integrity: sha512-eeTfYeNqx5qwVmnVcjreqzKR0tI7o/eTIKSEUjD3Wwje1jnjM0tJSvt4uCgn3HuXbBe7gC58sGhMklF6uCSOpQ==}
     engines: {node: '>=11.0.0'}
 
   saxes@5.0.1:
@@ -13387,7 +13387,7 @@ snapshots:
 
   '@file-type/xml@0.4.4':
     dependencies:
-      sax: 1.6.1
+      sax: 1.8.1
       strtok3: 10.3.5
 
   '@flatten-js/interval-tree@1.1.3': {}
@@ -22054,7 +22054,7 @@ snapshots:
 
   sax@1.1.4: {}
 
-  sax@1.6.1: {}
+  sax@1.8.1: {}
 
   saxes@5.0.1:
     dependencies:
@@ -23548,7 +23548,7 @@ snapshots:
 
   xml2js@0.6.2:
     dependencies:
-      sax: 1.6.1
+      sax: 1.8.1
       xmlbuilder: 11.0.1
 
   xmlbuilder@11.0.1: {}
