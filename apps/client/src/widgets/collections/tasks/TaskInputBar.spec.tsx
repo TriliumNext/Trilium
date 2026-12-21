@@ -98,4 +98,42 @@ describe("TaskInputBar", () => {
         }));
         expect(dueDate?.textContent).toBe("none");
     });
+
+    it("keeps what is typed while the previous task saves, and gives a failed draft back", async () => {
+        const parent = buildNote({ title: "Tasks", type: "book" });
+        const container = renderInto(<TaskInputBar parentNote={parent} />);
+        const input = container.querySelector<HTMLInputElement>("input.task-input");
+        const dueDate = container.querySelector<HTMLButtonElement>(".stub-due-date");
+        const type = (text: string) => act(async () => {
+            if (!input) return;
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const submit = () => act(async () => {
+            container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+        });
+        expect(input).not.toBeNull();
+        expect(dueDate).not.toBeNull();
+
+        let finishSave = () => {};
+        mocks.createNote.mockImplementationOnce(() => new Promise((resolve) => {
+            finishSave = () => resolve({});
+        }));
+        await type("First");
+        await submit();
+        expect(input?.value).toBe("");
+        await type("Second");
+        await act(async () => dueDate?.click());
+        await act(async () => finishSave());
+        expect(input?.value).toBe("Second");
+        expect(dueDate?.textContent).toBe("2026-12-28");
+
+        await type("");
+        await act(async () => dueDate?.click());
+        mocks.createNote.mockRejectedValueOnce(new Error("offline"));
+        await type("Lost");
+        await submit();
+        expect(input?.value).toBe("Lost");
+        expect(dueDate?.textContent).toBe("2026-12-28");
+    });
 });

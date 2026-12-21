@@ -12,26 +12,42 @@ import { type DueDate, DueDateButton } from "./TaskDueDate";
 
 /** A floating composer under the task list that adds a task, titled by the typed text, to `parentNote`. */
 export default function TaskInputBar({ parentNote }: { parentNote: FNote }) {
-    const [ title, setTitle ] = useState("");
+    const [ title, setTitleState ] = useState("");
+    // Mirrors `title` at once, so a failed save sees typing that has not rendered yet.
+    const titleRef = useRef("");
     const [ dueDate, setDueDate ] = useState<DueDate>({});
     const [ isSaving, setSaving ] = useState(false);
     const inputRef = useRef<HTMLInputElement>(null);
     const trimmedTitle = title.trim();
 
+    function setTitle(value: string) {
+        titleRef.current = value;
+        setTitleState(value);
+    }
+
     async function addTask(event?: TargetedSubmitEvent<HTMLFormElement>) {
         event?.preventDefault();
         if (!trimmedTitle || isSaving) return;
 
+        // The draft clears before the save so that typing the next task meanwhile is kept.
+        const submittedTitle = title;
+        const submittedDueDate = dueDate;
+        setTitle("");
+        setDueDate({});
         setSaving(true);
         try {
             await note_create.createNote(parentNote.noteId, {
                 title: trimmedTitle,
                 activate: false,
                 isProtected: parentNote.isProtected,
-                attributes: dueDateAttributes(dueDate)
+                attributes: dueDateAttributes(submittedDueDate)
             });
-            setTitle("");
-            setDueDate({});
+        } catch {
+            // `server.post()` has already shown the error; the draft comes back unless replaced.
+            if (!titleRef.current) {
+                setTitle(submittedTitle);
+                setDueDate(submittedDueDate);
+            }
         } finally {
             setSaving(false);
             inputRef.current?.focus();
