@@ -185,7 +185,11 @@ export function isOverdue(dueDate: string, dueTime: string | undefined, now: str
  * valid date.
  */
 function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
-    value: DueDate; rawDate: string; isDone: boolean; disabled?: boolean; onPick(value: DueDate): void;
+    value: DueDate;
+    rawDate: string;
+    isDone: boolean;
+    disabled?: boolean;
+    onPick(value: DueDate): void;
 }) {
     const dropdownRef = useRef<DropdownHandle>(null);
     const { draftRef, onHidden } = useDraftOnDismiss(value, onPick);
@@ -214,12 +218,13 @@ function DueDateChip({ value, rawDate, isDone, disabled, onPick }: {
 }
 
 /**
- * A {@link DatePicker} with an optional time. _Done_ passes the picked date to `onPick`, and _Clear_
- * passes none. `draftRef` receives the date picked so far.
+ * A {@link DatePicker} with an optional time, or a required one with `isTimeRequired`. _Done_ passes
+ * the picked date to `onPick`, and _Clear_ passes none. `draftRef` receives the date picked so far.
  */
-function DueDatePicker({ value, draftRef, onPick, onClose }: {
+export function DueDatePicker({ value, draftRef, isTimeRequired = false, onPick, onClose }: {
     value: DueDate;
     draftRef?: RefObject<DueDate | undefined>;
+    isTimeRequired?: boolean;
     onPick(value: DueDate): void;
     onClose(): void;
 }) {
@@ -232,12 +237,12 @@ function DueDatePicker({ value, draftRef, onPick, onClose }: {
             value={draft.date}
             onChange={(date) => setDraft((current) => ({ ...current, date }))}
             hasTime
-            isTimeRequired={false}
+            isTimeRequired={isTimeRequired}
             time={draft.time}
             onTimeChange={(time) => setDraft((current) => ({ ...current, time }))}
             isTimeSeparate={isMobile() && isNarrow}
             onDone={() => {
-                if (draft.date) onPick(draft);
+                if (isComplete(draft, isTimeRequired)) onPick(draft);
                 onClose();
             }}
             onClear={() => {
@@ -254,17 +259,23 @@ function DueDatePicker({ value, draftRef, onPick, onClose }: {
  * Keeps the date picked in a dropdown's {@link DueDatePicker} when a click outside or on the toggle
  * closes it, as _Done_ would. Escape still drops it.
  */
-function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => void) {
+export function useDraftOnDismiss(value: DueDate, onPick: (value: DueDate) => void, isTimeRequired = false) {
     const draftRef = useRef<DueDate | undefined>(undefined);
 
     function onHidden(reason: DropdownCloseReason) {
         const draft = draftRef.current;
         draftRef.current = undefined;
         if (reason !== "outside" && reason !== "toggle") return;
-        if (draft?.date && (draft.date !== value.date || draft.time !== value.time)) onPick(draft);
+        if (draft && isComplete(draft, isTimeRequired)
+            && (draft.date !== value.date || draft.time !== value.time)) onPick(draft);
     }
 
     return { draftRef, onHidden };
+}
+
+/** Whether `value` has a date, and a time where `isTimeRequired`. */
+function isComplete(value: DueDate, isTimeRequired: boolean) {
+    return !!value.date && (!isTimeRequired || !!value.time);
 }
 
 /** The due date that the labels hold, leaving out a value that is not a date or a time. */

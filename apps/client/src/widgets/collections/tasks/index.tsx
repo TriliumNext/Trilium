@@ -26,10 +26,11 @@ import { useFilteredNoteIds } from "../legacy/utils";
 import { groupTasksByDueDate } from "./grouping";
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
+import TaskReminder from "./TaskReminder";
 import TaskInputBar from "./TaskInputBar";
 
 /** Labels a task row shows in its own controls rather than as badges. */
-const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "dueTime" ];
+const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "dueTime", "reminder" ];
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
@@ -124,6 +125,7 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} exclude={HIDDEN_TASK_ATTRIBUTES} />
                 <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} />
+                <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} />
                 <TaskMenuButton task={task} notePath={notePath} isReadOnly={isReadOnly} />
             </h5>
         </CardSection>

@@ -4141,7 +4141,10 @@
     "group-upcoming": "Upcoming",
     "group-undated": "No due date",
     "group-completed": "Completed",
-    "close-details": "Close task details"
+    "close-details": "Close task details",
+    "reminder": "Reminder",
+    "set-reminder": "Remind me",
+    "reminder-tooltip": "Reminder on {{date}}"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

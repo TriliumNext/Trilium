@@ -8,13 +8,14 @@ import {
 } from "../../EmbeddedNotePane";
 import NoteDetail from "../../NoteDetail";
 import { TaskDueDateField } from "./TaskDueDate";
+import { TaskReminderField } from "./TaskReminder";
 
 /** The start of the ntxId of the pane's note context. */
 const PANE_NTX_ID_PREFIX = "_tasks";
 
 /**
- * The selected task beside the list: its title, the ways of opening it, its due date and its
- * content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
+ * The selected task beside the list: its title, the ways of opening it, its due date, its reminder
+ * and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
  * switches the note in the standing pane, which saves the one being edited. A phone shows it as a
  * dialog.
  *
@@ -68,6 +69,7 @@ export default function TaskDetailPane({ task, taskIds, isReadOnly, onSelect }: 
                     <OpenNoteActions note={task} />
                 </EmbeddedNoteActions>
                 <TaskDueDateField task={task} isReadOnly={isReadOnly} />
+                <TaskReminderField task={task} isReadOnly={isReadOnly} />
                 <NoteDetail />
             </EmbeddedNoteSurface>
         </EmbeddedNoteScope>

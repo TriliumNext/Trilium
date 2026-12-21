@@ -18,6 +18,16 @@ vi.mock("./TaskDueDate", () => ({
     )
 }));
 
+// Stands in for the reminder picker: a click picks a reminder.
+vi.mock("./TaskReminder", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./TaskReminder")>(),
+    ReminderButton: ({ value, onChange }: { value: { date?: string }; onChange(value: object): void }) => (
+        <button type="button" className="stub-reminder" onClick={() => onChange({ date: "2026-12-27", time: "09:15" })}>
+            {value.date ?? "none"}
+        </button>
+    )
+}));
+
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import TaskInputBar from "./TaskInputBar";
@@ -70,20 +80,23 @@ describe("TaskInputBar", () => {
         expect(mocks.createNote).not.toHaveBeenCalled();
     });
 
-    it("gives the new task the picked due date, then forgets it", async () => {
+    it("gives the new task the picked due date and reminder, then forgets them", async () => {
         mocks.createNote.mockClear();
         const parent = buildNote({ id: "dueParent", title: "Tasks", type: "book" });
         const container = renderInto(<TaskInputBar parentNote={parent} />);
         const input = container.querySelector<HTMLInputElement>("input.task-input");
         const dueDate = container.querySelector<HTMLButtonElement>(".stub-due-date");
+        const reminder = container.querySelector<HTMLButtonElement>(".stub-reminder");
 
         await act(async () => {
             dueDate?.click();
+            reminder?.click();
             if (!input) return;
             input.value = "Dentist";
             input.dispatchEvent(new Event("input", { bubbles: true }));
         });
         expect(dueDate?.textContent).toBe("2026-12-28");
+        expect(reminder?.textContent).toBe("2026-12-27");
 
         await act(async () => {
             container.querySelector("form")?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
@@ -93,10 +106,12 @@ describe("TaskInputBar", () => {
             title: "Dentist",
             attributes: [
                 { type: "label", name: "dueDate", value: "2026-12-28" },
-                { type: "label", name: "dueTime", value: "14:00" }
+                { type: "label", name: "dueTime", value: "14:00" },
+                { type: "label", name: "reminder", value: "2026-12-27 09:15" }
             ]
         }));
         expect(dueDate?.textContent).toBe("none");
+        expect(reminder?.textContent).toBe("none");
     });
 
     it("keeps what is typed while the previous task saves, and gives a failed draft back", async () => {

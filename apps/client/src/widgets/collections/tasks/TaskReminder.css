@@ -1,0 +1,26 @@
+.task-reminder {
+    --color: var(--muted-text-color);
+
+    display: flex;
+    flex-shrink: 0;
+    margin-inline-start: 8px;
+
+    &.past {
+        opacity: 0.6;
+    }
+
+    .ext-badge.task-reminder-badge {
+        border-radius: var(--badge-radius, 12px);
+        background-color: transparent;
+        color: var(--color);
+
+        &:hover,
+        .task-reminder:has([aria-expanded="true"]) & {
+            background-color: color-mix(in srgb, var(--color) 15%, transparent);
+        }
+
+        .tn-icon {
+            margin-inline-end: 4px;
+        }
+    }
+}
