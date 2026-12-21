@@ -6,6 +6,10 @@
     flex-shrink: 0;
 }
 
+.tasks-view .task-item .task-priority-icon {
+    margin-inline: 8px 0;
+}
+
 .bx.task-priority-bar::before {
     content: "";
     display: block;
