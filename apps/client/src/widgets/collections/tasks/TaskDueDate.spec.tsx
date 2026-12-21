@@ -14,7 +14,9 @@ import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
 import { ParentComponent } from "../../react/react_utils";
-import TaskDueDate, { buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, setTaskDueDate } from "./TaskDueDate";
+import TaskDueDate, {
+    buildDueDateMenuItem, DueDateButton, formatDueDate, isOverdue, setTaskDueDate, TaskDueDateField
+} from "./TaskDueDate";
 
 describe("TaskDueDate", () => {
     afterEach(() => {
@@ -123,6 +125,44 @@ describe("TaskDueDate", () => {
         document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
         await vi.waitFor(() => expect(isOpen()).toBe(false));
         expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it("edits the due date in a field that takes an optional time, and empties it to remove both", async () => {
+        options.set("formattingLocale", "en");
+        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const task = buildNote({ id: "fieldTask", title: "Task", "#dueDate": "2026-12-28", "#dueTime": "14:00" });
+        const container = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <TaskDueDateField task={task} isReadOnly={false} />
+            </ParentComponent.Provider>
+        );
+        const input = container.querySelector<HTMLInputElement>(".task-due-date-row input");
+        expect(input?.value).toBe("12/28/2026, 2:00 PM");
+        expect(input?.getAttribute("aria-label")).toBe("tasks_view.due-date");
+        const commit = (text: string) => act(async () => {
+            if (!input) return;
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+        });
+
+        await commit("12/29/2026");
+        expect(setLabel.mock.calls).toEqual([ [ "fieldTask", "dueDate", "2026-12-29" ] ]);
+        expect(removeLabel.mock.calls).toEqual([ [ task, "dueTime" ] ]);
+
+        setLabel.mockClear();
+        removeLabel.mockClear();
+        await commit("");
+        expect(setLabel).not.toHaveBeenCalled();
+        expect(removeLabel.mock.calls).toEqual([ [ task, "dueDate" ], [ task, "dueTime" ] ]);
+
+        const locked = renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <TaskDueDateField task={task} isReadOnly />
+            </ParentComponent.Provider>
+        );
+        expect(locked.querySelector<HTMLInputElement>(".task-due-date-row input")?.disabled).toBe(true);
     });
 
     it("sets the due date from a menu item whose submenu holds the picker", () => {

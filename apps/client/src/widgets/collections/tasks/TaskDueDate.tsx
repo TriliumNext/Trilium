@@ -11,12 +11,15 @@ import type { MenuItem } from "../../../menus/context_menu";
 import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import { isMobile, NARROW_LAYOUT } from "../../../services/utils";
+import { joinDateValue, splitDateValue } from "../../../utils/date_text";
 import { formatDayName, formatShortDate, formatTimeText, formatWeekdayName } from "../../../utils/formatters";
 import { BadgeWithDropdown } from "../../react/Badge";
+import DateInput from "../../react/DateInput";
 import DatePicker from "../../react/DatePicker";
 import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
+import { EventRow } from "../calendar/EventField";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -79,6 +82,29 @@ export function DueDateButton({ value, onChange }: { value: DueDate; onChange(va
                 onClose={() => dropdownRef.current?.hide()}
             />
         </DropdownPanel>
+    );
+}
+
+/**
+ * The due date of `task` as a field with an optional time, for the task pane. Emptying the field
+ * removes the due date.
+ */
+export function TaskDueDateField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
+    const [ dueDate ] = useNoteLabel(task, "dueDate");
+    const [ dueTime ] = useNoteLabel(task, "dueTime");
+    const { date, time } = readDueDate(dueDate, dueTime);
+
+    return (
+        <EventRow icon="bx-calendar" title={t("tasks_view.due-date")} className="task-due-date-row">
+            <DateInput
+                value={joinDateValue({ date, time }) ?? ""}
+                hasTime
+                isTimeRequired={false}
+                disabled={isReadOnly}
+                onChange={(value) => void setTaskDueDate(task, splitDateValue(value))}
+                inputProps={{ "aria-label": t("tasks_view.due-date") }}
+            />
+        </EventRow>
     );
 }
 

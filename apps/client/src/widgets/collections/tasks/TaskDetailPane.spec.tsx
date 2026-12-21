@@ -46,6 +46,7 @@ describe("TaskDetailPane", () => {
         const editor = await waitForTask(container);
         expect(editor?.getAttribute("data-ntx-id")).toMatch(/^_tasks_/);
         expect(container.querySelector(".tn-embedded-note-actions")).not.toBeNull();
+        expect(container.querySelector(".task-detail-pane-body .task-due-date-row input")).not.toBeNull();
         expect(container.querySelector(".task-detail-pane")?.classList.contains("tn-embedded-note-panel-docked"))
             .toBe(true);
 
@@ -138,7 +139,7 @@ function waitForTask(container: HTMLElement) {
 function renderPane(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskDetailPane task={task} taskIds={[ "paneTask", "paneOther" ]} onSelect={onSelect} />
+            <TaskDetailPane task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
         </ParentComponent.Provider>
     );
 }

@@ -74,7 +74,12 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                     </div>
                     {!isReadOnly && note.type !== "search" && <TaskInputBar parentNote={note} />}
                 </div>
-                <TaskDetailPane task={selectedTask} taskIds={noteIds} onSelect={setSelectedNoteId} />
+                <TaskDetailPane
+                    task={selectedTask}
+                    taskIds={noteIds}
+                    isReadOnly={isReadOnly}
+                    onSelect={setSelectedNoteId}
+                />
             </div>
         </div>
     );
