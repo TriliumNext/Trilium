@@ -6,7 +6,7 @@
     margin-inline-start: 8px;
 
     &.overdue {
-        --color: var(--admonition-caution-accent-color, var(--bs-danger));
+        --color: var(--custom-color);
     }
 
     &.done {

@@ -22,6 +22,9 @@ export type TaskPriority = typeof TASK_PRIORITIES[number];
 /** The key of "no priority" in the lists of priorities. */
 const NO_PRIORITY = "none";
 
+/** The red of the high priority and of an overdue task. */
+const URGENT_COLOR = "#e64d4d";
+
 /**
  * The icon and the color of each priority. The shape tells the priorities apart on its own, so that
  * they read without color, as on an E-ink screen. The colors are those of the default task states.
@@ -30,7 +33,7 @@ const PRIORITY_LOOKS: Record<TaskPriority, { icon: string; color: string }> = {
     low: { icon: "bx bxs-down-arrow", color: "#4d7ee6" },
     // Boxicons has no solid bar as heavy as its triangles, so `TaskPriority.css` draws one.
     medium: { icon: "bx task-priority-bar", color: "#e6a23c" },
-    high: { icon: "bx bxs-up-arrow", color: "#e64d4d" }
+    high: { icon: "bx bxs-up-arrow", color: URGENT_COLOR }
 };
 
 /** The icon of a task's priority in its row, in the color of the priority. Shown for an open task only. */
@@ -172,6 +175,11 @@ function getPriorityOptions() {
             dividerBefore: true
         }
     ];
+}
+
+/** The classes that give an overdue task its red as `--custom-color`, adjusted to the theme. */
+export function getOverdueColorClass() {
+    return cssClassManager.createClassForColor(URGENT_COLOR);
 }
 
 /**

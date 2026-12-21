@@ -40,7 +40,7 @@ import { getTaskListHints, ROW_CONTROLS, useTaskListKeyboard } from "./keyboard"
 import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem, readNow } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
-import { buildPriorityMenuItem, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
+import { buildPriorityMenuItem, getOverdueColorClass, parseTaskPriority, TaskPriorityIcon } from "./TaskPriority";
 import TaskReminder from "./TaskReminder";
 import { buildStateMenuItem, setTaskState, TaskStateCheckbox, useTaskStates } from "./TaskState";
 
@@ -112,7 +112,8 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                             ? groups.map((group) => (
                                 <Card
                                     key={group.id}
-                                    className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
+                                    className={clsx(group.id === "overdue" && getOverdueColorClass(),
+                                        "nested-note-list", "task-group", `task-group-${group.id}`)}
                                     heading={groups.length > 1 || group.id === "completed" ? group.title : undefined}
                                     {...(group.id === "completed" && {
                                         count: group.tasks.length,

@@ -95,6 +95,7 @@ describe("TaskDueDate", () => {
         const undated = buildNote({ title: "Undated" });
 
         expect(renderChip(late, false).querySelector(".task-due-date")?.classList.contains("overdue")).toBe(true);
+        expect(renderChip(late, false).querySelector(".task-due-date")?.classList.contains("use-note-color")).toBe(true);
         expect(renderChip(late, true).querySelector(".task-due-date")?.className).toBe("task-due-date done");
         const chip = renderChip(upcoming, false).querySelector(".task-due-date");
         expect(chip?.classList.contains("overdue")).toBe(false);

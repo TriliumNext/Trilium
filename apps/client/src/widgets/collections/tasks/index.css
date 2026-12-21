@@ -53,7 +53,7 @@
     }
 
     .task-group-overdue .tn-card-heading {
-        color: var(--admonition-caution-accent-color, var(--bs-danger));
+        color: var(--custom-color);
     }
 
     .task-state-checkbox {

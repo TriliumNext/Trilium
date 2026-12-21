@@ -22,6 +22,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import { getOverdueColorClass } from "./TaskPriority";
 import { buildClearChange, clearTaskLabel, formatCompletedDate } from "./TaskState";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
@@ -282,7 +283,7 @@ function DueDateChip({ value, rawDate, isDone, disabled, now = readNow(), onPick
     const isLate = !isDone && !!value.date && isOverdue(value.date, value.time, now);
 
     return (
-        <span className={clsx("task-due-date", { overdue: isLate, done: isDone })}>
+        <span className={clsx("task-due-date", isLate && [ "overdue", getOverdueColorClass() ], { done: isDone })}>
             <BadgeWithDropdown
                 panel
                 className="task-due-date-badge"
