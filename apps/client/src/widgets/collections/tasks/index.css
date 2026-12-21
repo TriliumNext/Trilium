@@ -36,6 +36,7 @@
     .task-state-checkbox {
         flex-shrink: 0;
         margin: 0;
+        margin-inline-end: 8px;
         appearance: none;
         cursor: pointer;
 
