@@ -374,8 +374,8 @@ importers:
         specifier: 4.0.1
         version: 4.0.1
       '@types/tabulator-tables':
-        specifier: 6.3.6
-        version: 6.3.6
+        specifier: 6.3.7
+        version: 6.3.7
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
@@ -976,8 +976,8 @@ importers:
         specifier: 5.2.2
         version: 5.2.2
       '@types/tabulator-tables':
-        specifier: 6.3.6
-        version: 6.3.6
+        specifier: 6.3.7
+        version: 6.3.7
       cross-env:
         specifier: 10.1.0
         version: 10.1.0
@@ -4869,8 +4869,8 @@ packages:
   '@types/supertest@7.2.1':
     resolution: {integrity: sha512-4CbBvoYVLHL7+yhbYrZET0vsvuyXTC05aRe7dNQkwMzm56auceoy6Yu3K50uZmwfHna1os3CMSgM/3QVkUtPTw==}
 
-  '@types/tabulator-tables@6.3.6':
-    resolution: {integrity: sha512-H4xtYl8Dy/g4SrNnZx+oEK/N5+FLLEGTuU3MM7bpUUk3gtYy5aYqSjxQ1pqITnQ/PKHqV1aD4Zd5xels9AnPSA==}
+  '@types/tabulator-tables@6.3.7':
+    resolution: {integrity: sha512-Gml2iNF/s1VyCUunx+Fum03UJhBQvkvn8SNe0wuqrmg4st4Uk2Sfi9R8wd0GLnc/nqh1byWVb/3Ti1QAGlXYeQ==}
 
   '@types/trusted-types@2.0.7':
     resolution: {integrity: sha512-ScaPdn1dQczgbl0QFTeTOmVHFULt394XJgOQNoyVhZ6r2vLnMLJfBPd53SB52T/3G36VI1/g2MZaX0cwDuXsfw==}
@@ -15643,7 +15643,7 @@ snapshots:
       '@types/methods': 1.1.4
       '@types/superagent': 8.1.11
 
-  '@types/tabulator-tables@6.3.6': {}
+  '@types/tabulator-tables@6.3.7': {}
 
   '@types/trusted-types@2.0.7':
     optional: true
