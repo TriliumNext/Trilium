@@ -63,8 +63,9 @@ export function DueDateButton({ value, onChange }: { value: DueDate; onChange(va
     return (
         <DropdownPanel
             className="task-due-date-button"
+            buttonClassName="bx bx-calendar"
+            buttonProps={{ "aria-label": t("tasks_view.set-due-date") }}
             iconAction
-            icon="bx-calendar"
             hideToggleArrow
             title={t("tasks_view.set-due-date")}
             autoClose="outside"

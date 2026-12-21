@@ -83,7 +83,9 @@ describe("TaskDueDate", () => {
 
     it("offers a calendar button until a new task has a due date, then its chip", () => {
         const empty = renderInto(<DueDateButton value={{}} onChange={() => {}} />);
-        expect(empty.querySelector(".task-due-date-button")).not.toBeNull();
+        const button = empty.querySelector(".task-due-date-button button.icon-action.bx.bx-calendar");
+        expect(button?.getAttribute("aria-label")).toBe("tasks_view.set-due-date");
+        expect(button?.querySelector(".bx")).toBeNull();
         expect(empty.querySelector(".task-due-date")).toBeNull();
 
         const dated = renderInto(<DueDateButton value={{ date: "2026-12-28" }} onChange={() => {}} />);
