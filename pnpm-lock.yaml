@@ -457,8 +457,8 @@ importers:
         specifier: 8.1.2
         version: 8.1.2(@electron/fuses@2.1.3)(supports-color@7.2.0)
       '@electron/asar':
-        specifier: 4.3.1
-        version: 4.3.1
+        specifier: 4.3.4
+        version: 4.3.4
       '@electron/fuses':
         specifier: 2.1.3
         version: 2.1.3
@@ -2338,8 +2338,8 @@ packages:
     engines: {node: '>=10.12.0'}
     hasBin: true
 
-  '@electron/asar@4.3.1':
-    resolution: {integrity: sha512-6pI64z/tMSBkUTZLQFYhs2YiB7fS9sKA6gy7/2nH1Ju7GGwT32UPsj4Mxsws5NMmtR6C0zYdXVxEU/rGqJRCJA==}
+  '@electron/asar@4.3.4':
+    resolution: {integrity: sha512-wMqBW59rlXFknVi29koZopvKlHBEOy2m48kHagjOGV+oQ8rxMjHmPvfdRVb0J+5j6eRHsoU0WotaBNCaepVLIA==}
     engines: {node: '>=22.12.0'}
     hasBin: true
 
@@ -7573,6 +7573,10 @@ packages:
     engines: {node: 18 || 20 || >=22}
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
 
+  glob@14.0.9:
+    resolution: {integrity: sha512-b/6Wnp44YaDWEjgsUduPeOq2X/1/ZvhRpSOwKI5+QpCtLKGpCydMXuQDcmiqFOVosTOoI+g7vXwZrmpz9bU9Lw==}
+    engines: {node: 18 || 20 || >=22}
+
   glob@7.2.3:
     resolution: {integrity: sha512-nFR0zLpU2YCaRxwoCJvL6UvCH2JFyFVIvwTLsIf21AuHlMskA1hhTdk+LlYJtOlYt9v6dvszD2BGRqBL+iQK9Q==}
     deprecated: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting i@izs.me
@@ -9415,6 +9419,10 @@ packages:
 
   path-scurry@2.0.2:
     resolution: {integrity: sha512-3O/iVVsJAPsOnpwWIeD+d6z/7PmqApyQePUtCndjatj/9I5LylHvt5qluFaBT3I5h3r1ejfR056c+FCv+NnNXg==}
+    engines: {node: 18 || 20 || >=22}
+
+  path-scurry@3.0.3:
+    resolution: {integrity: sha512-Ie3c3F+7WJOUCr0r8V8uEunY5Sj4PGFDoBZvFw7JmHJs/+H5GZK+GsIM8tHMcZy7c27Zj+U1NOcVzqlC7tBJpg==}
     engines: {node: 18 || 20 || >=22}
 
   path-to-regexp@1.9.0:
@@ -13035,10 +13043,10 @@ snapshots:
       minimatch: 3.1.5
     optional: true
 
-  '@electron/asar@4.3.1':
+  '@electron/asar@4.3.4':
     dependencies:
-      glob: 13.0.6
-      minimatch: 10.2.6
+      glob: 14.0.9
+      minimatch: 11.0.9
 
   '@electron/fuses@2.1.3': {}
 
@@ -13074,7 +13082,7 @@ snapshots:
   '@electron/packager@20.3.0(supports-color@7.2.0)':
     dependencies:
       '@electron-internal/extract-zip': 1.0.5
-      '@electron/asar': 4.3.1
+      '@electron/asar': 4.3.4
       '@electron/get': 5.1.0(supports-color@7.2.0)
       '@electron/notarize': 3.1.1(supports-color@7.2.0)
       '@electron/osx-sign': 2.7.1(supports-color@7.2.0)
@@ -13106,7 +13114,7 @@ snapshots:
 
   '@electron/universal@3.0.6(supports-color@7.2.0)':
     dependencies:
-      '@electron/asar': 4.3.1
+      '@electron/asar': 4.3.4
       debug: 4.4.3(supports-color@7.2.0)
       plist: 3.1.1
     transitivePeerDependencies:
@@ -19190,6 +19198,12 @@ snapshots:
       minipass: 7.1.3
       path-scurry: 2.0.2
 
+  glob@14.0.9:
+    dependencies:
+      minimatch: 11.0.9
+      minipass: 7.1.3
+      path-scurry: 3.0.3
+
   glob@7.2.3:
     dependencies:
       fs.realpath: 1.0.0
@@ -21297,6 +21311,11 @@ snapshots:
   path-scurry@2.0.2:
     dependencies:
       lru-cache: 11.5.2
+      minipass: 7.1.3
+
+  path-scurry@3.0.3:
+    dependencies:
+      lru-cache: 11.6.0
       minipass: 7.1.3
 
   path-to-regexp@1.9.0:
