@@ -46,7 +46,7 @@ overrides:
   "mermaid": "12.4.1"
   "preact": "11.3.0"
   "roughjs": "4.6.6"
-  "@types/express-serve-static-core": "5.1.4"
+  "@types/express-serve-static-core": "5.1.5"
   "flat@<5.0.1": ">=5.0.1"
   "debug@>=3.2.0 <3.2.7": ">=3.2.7"
   "nanoid@<3.3.8": ">=3.3.8"
