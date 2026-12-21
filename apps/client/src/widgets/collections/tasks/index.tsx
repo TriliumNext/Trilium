@@ -1,8 +1,9 @@
 import "./index.css";
 
 import { isReminderGrantLabel, isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
+import type { TaskStateDef } from "@triliumnext/commons";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
-import { DONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
+import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
 import { clsx } from "clsx";
 import { useEffect, useMemo, useState } from "preact/hooks";
 
@@ -15,7 +16,6 @@ import { t } from "../../../services/i18n";
 import CollectionProperties from "../../note_bars/CollectionProperties";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection } from "../../react/Card";
-import FormCheckbox from "../../react/FormCheckbox";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useNoteLabel } from "../../react/hooks/note";
 import { useEffectiveReadOnly, useNoteContext } from "../../react/hooks/note_context";
@@ -30,6 +30,7 @@ import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 import TaskReminder from "./TaskReminder";
+import { TaskStateCheckbox, useTaskStates } from "./TaskState";
 
 /** Labels a task row shows in its own controls rather than as badges. */
 const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueDate", "dueTime", "color" ]);
@@ -37,7 +38,8 @@ const HIDDEN_TASK_ATTRIBUTES = new Set([ "taskState", "taskCompletedDate", "dueD
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
     const tasks = useNotes(noteIds);
-    const groups = useTaskGroups(tasks);
+    const taskStates = useTaskStates();
+    const groups = useTaskGroups(tasks, taskStates);
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
     const [ selectedNoteId, setSelectedNoteId ] = useState<string>();
@@ -66,6 +68,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                                             key={task.noteId}
                                             task={task}
                                             parentNote={note}
+                                            taskStates={taskStates}
                                             isReadOnly={isReadOnly}
                                             isSelected={task.noteId === selectedNoteId}
                                             onSelect={() => setSelectedNoteId(task.noteId)}
@@ -80,6 +83,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
                 <TaskDetailPane
                     task={selectedTask}
                     taskIds={noteIds}
+                    taskStates={taskStates}
                     isReadOnly={isReadOnly}
                     onSelect={setSelectedNoteId}
                 />
@@ -88,9 +92,10 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewMode
     );
 }
 
-function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
+function TaskItem({ task, parentNote, taskStates, isReadOnly, isSelected, onSelect }: {
     task: FNote;
     parentNote: FNote;
+    taskStates: TaskStateDef[];
     isReadOnly: boolean;
     isSelected: boolean;
     onSelect(): void;
@@ -100,7 +105,7 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
     const [ iconClass ] = useNoteLabel(task, "iconClass");
     // Read to paint the row again when the color changes.
     useNoteLabel(task, "color");
-    const isDone = taskState === DONE_STATE_NAME;
+    const isDone = isCompletedTaskState(taskStates, taskState);
 
     return (
         <CardSection
@@ -127,12 +132,7 @@ function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
             }}
         >
             <h5>
-                <FormCheckbox
-                    label={<span className="visually-hidden">{task.title}</span>}
-                    currentValue={isDone}
-                    disabled={isReadOnly}
-                    onChange={(checked) => setTaskCompleted(task, checked)}
-                />
+                <TaskStateCheckbox task={task} states={taskStates} disabled={isReadOnly} />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
                 <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
@@ -187,7 +187,7 @@ const GROUPING_LABELS = [ "taskState", "dueDate", "dueTime" ];
  * `tasks` grouped by due date, or `undefined` while they load. Regrouped when the state or the due
  * date of a task changes.
  */
-function useTaskGroups(tasks: FNote[] | undefined) {
+function useTaskGroups(tasks: FNote[] | undefined, taskStates: TaskStateDef[]) {
     const [ version, setVersion ] = useState(0);
 
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
@@ -201,8 +201,8 @@ function useTaskGroups(tasks: FNote[] | undefined) {
         if (!tasks) return undefined;
         const today = dayjs();
         const tomorrow = today.add(1, "day");
-        return groupTasksByDueDate(tasks, today.format("YYYY-MM-DD"), tomorrow.format("YYYY-MM-DD"));
-    }, [ tasks, version ]);
+        return groupTasksByDueDate(tasks, today.format("YYYY-MM-DD"), tomorrow.format("YYYY-MM-DD"), taskStates);
+    }, [ tasks, taskStates, version ]);
 }
 
 /** The notes of `noteIds`, or `undefined` until they first load. */
@@ -222,18 +222,4 @@ function useNotes(noteIds: string[]) {
     }, [ noteIds ]);
 
     return notes;
-}
-
-/**
- * Checks `task` off, writing `#taskState=done` and the local time as `#taskCompletedDate`, or
- * reopens it by removing both labels.
- */
-export async function setTaskCompleted(task: FNote, completed: boolean) {
-    if (completed) {
-        await attributes.setLabel(task.noteId, "taskState", DONE_STATE_NAME);
-        await attributes.setLabel(task.noteId, "taskCompletedDate", dayjs().format("YYYY-MM-DDTHH:mm"));
-    } else {
-        await attributes.removeOwnedLabelByName(task, "taskState");
-        await attributes.removeOwnedLabelByName(task, "taskCompletedDate");
-    }
 }

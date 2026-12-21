@@ -3,6 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// The states come from notes under `_taskStates`, which the fixtures lack: the defaults stand in.
+vi.mock("../../../services/task_states", async () => {
+    const { DEFAULT_TASK_STATES } = await import("@triliumnext/commons/src/lib/task_states.js");
+    return { getTaskStateDefinitions: async () => DEFAULT_TASK_STATES, openCustomTaskStateConfig: vi.fn() };
+});
 
 /** The note's editor, which drags the whole app in: a stand-in that listens as a real one does. */
 const editorAskedToSave = vi.fn();
@@ -17,6 +22,8 @@ vi.mock("../../NoteDetail", async () => {
         }
     };
 });
+
+import { DEFAULT_TASK_STATES } from "@triliumnext/commons/src/lib/task_states.js";
 
 import appContext from "../../../components/app_context";
 import Component from "../../../components/component";
@@ -51,7 +58,7 @@ describe("TaskDetailPane", () => {
             ?.getAttribute("aria-label")).toBe("tasks_view.task-color");
         const locked = renderInto(
             <ParentComponent.Provider value={new Component()}>
-                <TaskDetailPane task={task} taskIds={[]} isReadOnly onSelect={() => {}} />
+                <TaskDetailPane taskStates={DEFAULT_TASK_STATES} task={task} taskIds={[]} isReadOnly onSelect={() => {}} />
             </ParentComponent.Provider>
         );
         await waitForTask(locked);
@@ -148,7 +155,7 @@ function waitForTask(container: HTMLElement) {
 function renderPane(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
     return renderInto(
         <ParentComponent.Provider value={new Component()}>
-            <TaskDetailPane task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
+            <TaskDetailPane taskStates={DEFAULT_TASK_STATES} task={task} taskIds={[ "paneTask", "paneOther" ]} isReadOnly={false} onSelect={onSelect} />
         </ParentComponent.Provider>
     );
 }

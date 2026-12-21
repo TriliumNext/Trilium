@@ -1,4 +1,5 @@
-import { DONE_STATE_NAME } from "@triliumnext/commons/src/lib/task_states.js";
+import type { TaskStateDef } from "@triliumnext/commons";
+import { isCompletedTaskState } from "@triliumnext/commons/src/lib/task_states.js";
 
 import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
@@ -17,18 +18,21 @@ const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
  * Groups `tasks` by their due date: overdue (due before today), today, tomorrow, upcoming and
- * undated, with the done tasks in a group of their own whatever their date. Each group is sorted by
+ * undated, with the tasks in a completed state of `states` in a group of their own whatever their
+ * date. Each group is sorted by
  * due date, a timed task before an untimed one on the same day, and otherwise keeps the order of
  * `tasks`. Empty groups are left out.
  *
  * @param today the current day on the user's clock, `YYYY-MM-DD`.
  * @param tomorrow the next day, `YYYY-MM-DD`.
  */
-export function groupTasksByDueDate(tasks: FNote[], today: string, tomorrow: string): TaskGroup[] {
+export function groupTasksByDueDate(
+    tasks: FNote[], today: string, tomorrow: string, states: TaskStateDef[]
+): TaskGroup[] {
     const groups = new Map<TaskGroupId, FNote[]>(TASK_GROUPS.map((id) => [ id, [] ]));
 
     for (const task of tasks) {
-        groups.get(getTaskGroup(task, today, tomorrow))?.push(task);
+        groups.get(getTaskGroup(task, today, tomorrow, states))?.push(task);
     }
 
     return TASK_GROUPS
@@ -36,8 +40,8 @@ export function groupTasksByDueDate(tasks: FNote[], today: string, tomorrow: str
         .filter((group) => group.tasks.length > 0);
 }
 
-function getTaskGroup(task: FNote, today: string, tomorrow: string): TaskGroupId {
-    if (task.getLabelValue("taskState") === DONE_STATE_NAME) return "completed";
+function getTaskGroup(task: FNote, today: string, tomorrow: string, states: TaskStateDef[]): TaskGroupId {
+    if (isCompletedTaskState(states, task.getLabelValue("taskState"))) return "completed";
 
     const dueDate = getDueDate(task);
     if (!dueDate) return "undated";

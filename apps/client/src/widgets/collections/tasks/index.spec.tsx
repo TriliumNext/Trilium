@@ -3,6 +3,11 @@ import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }));
+// The states come from notes under `_taskStates`, which the fixtures lack: the defaults stand in.
+vi.mock("../../../services/task_states", async () => {
+    const { DEFAULT_TASK_STATES } = await import("@triliumnext/commons/src/lib/task_states.js");
+    return { getTaskStateDefinitions: async () => DEFAULT_TASK_STATES, openCustomTaskStateConfig: vi.fn() };
+});
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // The pane has a spec of its own; the stand-in shows which task it holds and can close itself.

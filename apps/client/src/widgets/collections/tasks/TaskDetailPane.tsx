@@ -1,3 +1,4 @@
+import type { TaskStateDef } from "@triliumnext/commons";
 import { useCallback, useEffect } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
@@ -9,21 +10,23 @@ import {
 import NoteDetail from "../../NoteDetail";
 import { TaskDueDateField } from "./TaskDueDate";
 import { TaskReminderField } from "./TaskReminder";
+import { TaskStateField } from "./TaskState";
 
 /** The start of the ntxId of the pane's note context. */
 const PANE_NTX_ID_PREFIX = "_tasks";
 
 /**
- * The selected task beside the list: its title, the ways of opening it and of coloring it, its due
- * date, its reminder and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
+ * The selected task beside the list: its title, the ways of opening it and of coloring it, its
+ * state, its due date, its reminder and its content, in a note context of its own (see `useEmbeddedNoteContext()`). Selecting another task
  * switches the note in the standing pane, which saves the one being edited. A phone shows it as a
  * dialog.
  *
  * @param taskIds the tasks of the list, which a link inside the pane selects instead of opening.
  */
-export default function TaskDetailPane({ task, taskIds, isReadOnly, onSelect }: {
+export default function TaskDetailPane({ task, taskIds, taskStates, isReadOnly, onSelect }: {
     task: FNote | undefined;
     taskIds: string[];
+    taskStates: TaskStateDef[];
     isReadOnly: boolean;
     onSelect(noteId: string | undefined): void;
 }) {
@@ -69,6 +72,7 @@ export default function TaskDetailPane({ task, taskIds, isReadOnly, onSelect }: 
                     <OpenNoteActions note={task} />
                     {!isReadOnly && <NoteColorAction note={task} title={t("tasks_view.task-color")} />}
                 </EmbeddedNoteActions>
+                <TaskStateField task={task} states={taskStates} isReadOnly={isReadOnly} />
                 <TaskDueDateField task={task} isReadOnly={isReadOnly} />
                 <TaskReminderField task={task} isReadOnly={isReadOnly} />
                 <NoteDetail />
