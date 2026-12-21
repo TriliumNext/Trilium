@@ -69,6 +69,26 @@ describe("TaskState", () => {
         expect(removeLabel.mock.calls).toEqual([ [ done, "taskState" ], [ done, "taskCompletedDate" ] ]);
     });
 
+    it("reopens a task that inherits a completed state by overriding the inherited labels", async () => {
+        const { setLabel, removeLabel } = spyOnLabels();
+        buildNote({
+            title: "Finished",
+            "#taskState(inheritable)": "done",
+            "#taskCompletedDate(inheritable)": "2026-12-20T18:00",
+            children: [ { id: "inheritsDone", title: "Inherits done" } ]
+        });
+        const task = froca.getNoteFromCache("inheritsDone");
+        if (!task) throw new Error("expected the child task");
+
+        await setTaskState(task, "none", STATES);
+
+        expect(setLabel.mock.calls).toEqual([
+            [ "inheritsDone", "taskState", "none" ],
+            [ "inheritsDone", "taskCompletedDate", "" ]
+        ]);
+        expect(removeLabel).not.toHaveBeenCalled();
+    });
+
     it("draws the checkbox in the task's state, checked for a completed one", () => {
         const doing = renderCheckbox(buildNote({ title: "Doing", "#taskState": "doing" }));
         expect(doing?.classList.contains("tn-task-checkbox")).toBe(true);

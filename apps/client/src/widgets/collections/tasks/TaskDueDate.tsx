@@ -20,6 +20,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
+import { clearTaskLabel } from "./TaskState";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -128,18 +129,18 @@ export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
     };
 }
 
-/** Writes `#dueDate` and `#dueTime` on `task`, removing each that is not given. */
+/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`clearTaskLabel()`). */
 export async function setTaskDueDate(task: FNote, { date, time }: DueDate) {
     if (date) {
         await attributes.setLabel(task.noteId, "dueDate", date);
     } else {
-        await attributes.removeOwnedLabelByName(task, "dueDate");
+        await clearTaskLabel(task, "dueDate");
     }
 
     if (date && time) {
         await attributes.setLabel(task.noteId, "dueTime", time);
     } else {
-        await attributes.removeOwnedLabelByName(task, "dueTime");
+        await clearTaskLabel(task, "dueTime");
     }
 }
 

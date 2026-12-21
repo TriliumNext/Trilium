@@ -10,6 +10,7 @@ vi.mock("../../../services/i18n", () => ({
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
 import attributes from "../../../services/attributes";
+import froca from "../../../services/froca";
 import options from "../../../services/options";
 import { buildNote } from "../../../test/easy-froca";
 import { renderInto } from "../../../test/render";
@@ -66,6 +67,28 @@ describe("TaskDueDate", () => {
             [ task, "dueDate" ],
             [ task, "dueTime" ]
         ]);
+
+        // An inherited due date or time is overridden by an empty label instead.
+        setLabel.mockClear();
+        removeLabel.mockClear();
+        buildNote({
+            title: "Dated",
+            "#dueDate(inheritable)": "2026-12-01",
+            "#dueTime(inheritable)": "09:00",
+            children: [ { id: "inheritsDue", title: "Inherits due" } ]
+        });
+        const inheriting = froca.getNoteFromCache("inheritsDue");
+        if (!inheriting) throw new Error("expected the child task");
+        await setTaskDueDate(inheriting, { date: "2026-12-29" });
+        await setTaskDueDate(inheriting, {});
+
+        expect(setLabel.mock.calls).toEqual([
+            [ "inheritsDue", "dueDate", "2026-12-29" ],
+            [ "inheritsDue", "dueTime", "" ],
+            [ "inheritsDue", "dueDate", "" ],
+            [ "inheritsDue", "dueTime", "" ]
+        ]);
+        expect(removeLabel).not.toHaveBeenCalled();
     });
 
     it("marks a past due date as overdue only while the task is open, and shows nothing without one", () => {

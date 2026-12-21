@@ -55,7 +55,7 @@ function getTaskGroup(task: FNote, today: string, tomorrow: string, states: Task
 function sortByDueDate(tasks: FNote[]) {
     // "~" sorts after every time, so an untimed task follows the timed ones of its day.
     const keys = new Map(tasks.map((task) => [
-        task, `${getDueDate(task) ?? ""} ${task.getLabelValue("dueTime") ?? "~"}`
+        task, `${getDueDate(task) ?? ""} ${task.getLabelValue("dueTime") || "~"}`
     ]));
     return tasks.toSorted((a, b) => {
         const keyA = keys.get(a) ?? "";

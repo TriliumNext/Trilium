@@ -126,7 +126,7 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
     const isCompleted = isCompletedTaskState(states, name);
 
     if (name === NONE_STATE_NAME) {
-        await attributes.removeOwnedLabelByName(task, "taskState");
+        await clearTaskLabel(task, "taskState", NONE_STATE_NAME);
     } else {
         await attributes.setLabel(task.noteId, "taskState", name);
     }
@@ -134,7 +134,19 @@ export async function setTaskState(task: FNote, name: string, states: TaskStateD
     if (isCompleted && !wasCompleted) {
         await attributes.setLabel(task.noteId, "taskCompletedDate", dayjs().format("YYYY-MM-DDTHH:mm"));
     } else if (!isCompleted) {
-        await attributes.removeOwnedLabelByName(task, "taskCompletedDate");
+        await clearTaskLabel(task, "taskCompletedDate");
+    }
+}
+
+/**
+ * Removes the label `name` that `task` owns, or, where `task` also inherits one, sets it to
+ * `emptyValue` so that the inherited value no longer applies.
+ */
+export async function clearTaskLabel(task: FNote, name: string, emptyValue = "") {
+    if (task.getLabels(name).some((label) => label.noteId !== task.noteId)) {
+        await attributes.setLabel(task.noteId, name, emptyValue);
+    } else {
+        await attributes.removeOwnedLabelByName(task, name);
     }
 }
 

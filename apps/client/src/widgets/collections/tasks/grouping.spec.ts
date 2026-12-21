@@ -46,12 +46,14 @@ describe("groupTasksByDueDate", () => {
             buildNote({ id: "sUntimed", title: "Untimed", "#dueDate": "2027-01-05" }),
             buildNote({ id: "sAfternoon", title: "Afternoon", "#dueDate": "2027-01-05", "#dueTime": "15:00" }),
             buildNote({ id: "sMorning", title: "Morning", "#dueDate": "2027-01-05", "#dueTime": "09:00" }),
-            buildNote({ id: "sSameDayToo", title: "Untimed too", "#dueDate": "2027-01-05" })
+            buildNote({ id: "sSameDayToo", title: "Untimed too", "#dueDate": "2027-01-05" }),
+            // An empty owned label overrides an inherited time.
+            buildNote({ id: "sEmptied", title: "Emptied time", "#dueDate": "2027-01-05", "#dueTime": "" })
         ];
 
         const [ upcoming ] = groupTasksByDueDate(tasks, "2026-12-21", "2026-12-22", STATES);
 
         expect(upcoming.tasks.map((task) => task.noteId))
-            .toEqual([ "sMorning", "sAfternoon", "sUntimed", "sSameDayToo", "sLate" ]);
+            .toEqual([ "sMorning", "sAfternoon", "sUntimed", "sSameDayToo", "sEmptied", "sLate" ]);
     });
 });
