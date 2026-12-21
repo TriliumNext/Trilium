@@ -42,7 +42,7 @@ Within a group, the tasks are sorted by their due date. On the same day, they ar
 A task's row shows, after its title:
 
 *   The other labels of the task, except the ones the Task List manages itself (see _Under the hood_ below).
-*   The priority, unless the task is completed: <span class="tn-icon bx bx-chevron-down"></span> in blue for _Low_, <span class="tn-icon bx bx-minus"></span> in orange for _Medium_ and <span class="tn-icon bx bx-chevrons-up"></span> in red for _High_.
+*   The priority, unless the task is completed: a <span class="tn-icon bx bxs-down-arrow"></span> blue triangle for _Low_, an orange bar for _Medium_ and a <span class="tn-icon bx bxs-up-arrow"></span> red triangle for _High_.
 *   The due date, in red when the task is overdue.
 *   The reminder, with a <span class="tn-icon bx bx-bell"></span> icon, faded once its time has passed.
 

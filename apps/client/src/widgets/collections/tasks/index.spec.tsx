@@ -175,7 +175,7 @@ describe("TasksView", () => {
         await vi.waitFor(() => expect(container.querySelectorAll(".task-item .attribute-badge")).toHaveLength(1));
         expect(order()).toEqual([ "High", "Other" ]);
         const [ high, other ] = container.querySelectorAll(".task-item");
-        expect(high?.querySelector(".task-priority-icon.bx-chevrons-up")).not.toBeNull();
+        expect(high?.querySelector(".task-priority-icon.bxs-up-arrow")).not.toBeNull();
         expect(high?.querySelector(".attribute-badge")).toBeNull();
         expect(other?.querySelector(".task-priority-icon")).toBeNull();
         expect(other?.querySelector(".attribute-badge")).not.toBeNull();

@@ -43,7 +43,7 @@ describe("TaskPriority", () => {
         expect(removeLabel).not.toHaveBeenCalled();
     });
 
-    it("marks every priority of an open task with its own chevron in its own color", () => {
+    it("marks every priority of an open task with its own shape in its own color", () => {
         const mark = (priority: string | undefined, isDone = false) => {
             const task = buildNote({ title: "Mark", ...(priority !== undefined && { "#priority": priority }) });
             return renderInto(
@@ -55,13 +55,13 @@ describe("TaskPriority", () => {
 
         const marks = [ mark("low"), mark("medium"), mark("high") ];
         expect(marks.map((icon) => [
-            [ "bx-chevron-down", "bx-minus", "bx-chevrons-up" ].find((name) => icon?.classList.contains(name)),
+            [ "bxs-down-arrow", "task-priority-bar", "bxs-up-arrow" ].find((name) => icon?.classList.contains(name)),
             icon?.classList.contains("use-note-color"),
             icon?.getAttribute("title")
         ])).toEqual([
-            [ "bx-chevron-down", true, "tasks_view.priority-tooltip-low" ],
-            [ "bx-minus", true, "tasks_view.priority-tooltip-medium" ],
-            [ "bx-chevrons-up", true, "tasks_view.priority-tooltip-high" ]
+            [ "bxs-down-arrow", true, "tasks_view.priority-tooltip-low" ],
+            [ "task-priority-bar", true, "tasks_view.priority-tooltip-medium" ],
+            [ "bxs-up-arrow", true, "tasks_view.priority-tooltip-high" ]
         ]);
         expect(new Set(marks.map((icon) => colorClassOf(icon))).size).toBe(3);
         expect([ mark(undefined), mark("5"), mark("high", true) ]).toEqual([ null, null, null ]);
@@ -73,7 +73,7 @@ describe("TaskPriority", () => {
         const button = renderField(task, false);
         expect(button?.textContent).toContain("tasks_view.priority-medium");
         expect(button?.getAttribute("aria-label")).toBe("tasks_view.priority");
-        expect(button?.querySelector(".tn-icon.bx-minus.use-note-color")).not.toBeNull();
+        expect(button?.querySelector(".tn-icon.task-priority-bar.use-note-color")).not.toBeNull();
 
         button?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
         button?.click();
@@ -113,9 +113,9 @@ describe("TaskPriority", () => {
         // Every level has an icon, so the check of a checked one goes at the trailing edge.
         expect(levels.map((level) => [ level.title, level.uiIcon, level.checked ])).toEqual([
             [ "tasks_view.priority-none", "bx bx-circle", false ],
-            [ "tasks_view.priority-low", "bx bx-chevron-down", true ],
-            [ "tasks_view.priority-medium", "bx bx-minus", false ],
-            [ "tasks_view.priority-high", "bx bx-chevrons-up", false ]
+            [ "tasks_view.priority-low", "bx bxs-down-arrow", true ],
+            [ "tasks_view.priority-medium", "bx task-priority-bar", false ],
+            [ "tasks_view.priority-high", "bx bxs-up-arrow", false ]
         ]);
         const unprioritized = buildPriorityMenuItem(buildNote({ title: "No priority" }));
         expect("items" in unprioritized && unprioritized.items?.[0]).toMatchObject({ title: "tasks_view.priority-none", checked: true });

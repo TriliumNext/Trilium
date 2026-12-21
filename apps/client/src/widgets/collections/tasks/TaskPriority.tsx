@@ -26,9 +26,10 @@ const NO_PRIORITY = "none";
  * they read without color, as on an E-ink screen. The colors are those of the default task states.
  */
 const PRIORITY_LOOKS: Record<TaskPriority, { icon: string; color: string }> = {
-    low: { icon: "bx bx-chevron-down", color: "#4d7ee6" },
-    medium: { icon: "bx bx-minus", color: "#e6a23c" },
-    high: { icon: "bx bx-chevrons-up", color: "#e64d4d" }
+    low: { icon: "bx bxs-down-arrow", color: "#4d7ee6" },
+    // Boxicons has no solid bar as heavy as its triangles, so `TaskPriority.css` draws one.
+    medium: { icon: "bx task-priority-bar", color: "#e6a23c" },
+    high: { icon: "bx bxs-up-arrow", color: "#e64d4d" }
 };
 
 /** The icon of a task's priority in its row, in the color of the priority. Shown for an open task only. */
