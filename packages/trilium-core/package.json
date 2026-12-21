@@ -33,7 +33,7 @@
     "officeparser": "8.9.0",
     "sanitize-filename": "1.6.5",
     "sanitize-html": "2.18.2",
-    "sax": "1.6.1",
+    "sax": "1.8.1",
     "sucrase": "3.35.1",
     "turnish": "1.13.0",
     "xml2js": "0.6.2",
