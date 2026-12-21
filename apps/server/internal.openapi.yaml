@@ -1773,6 +1773,42 @@ paths:
       responses:
         '204':
           description: Attributes updated
+
+    patch:
+      tags: [Attributes]
+      summary: Set or remove several note attributes
+      description: |
+        Sets or removes the listed attributes that the note owns, in order and in one transaction.
+        Attributes that are not listed stay as they are. When one change is refused, none is written.
+      operationId: patchNoteAttributes
+      parameters:
+        - $ref: '#/components/parameters/noteId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: array
+              items:
+                type: object
+                required: [type, name, value]
+                properties:
+                  type:
+                    type: string
+                    enum: [label, relation]
+                  name:
+                    type: string
+                  value:
+                    type: string
+                    nullable: true
+                    description: The value to set, or null to remove the attributes of this name
+      responses:
+        '204':
+          description: Attributes changed
+        '400':
+          description: One of the changes is not valid
+        '404':
+          description: Note not found
           
   /api/notes/{noteId}/attributes/{attributeId}:
     delete:
