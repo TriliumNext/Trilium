@@ -72,6 +72,7 @@ export default function TasksView({ note, noteIds: unfilteredNoteIds, viewConfig
                                     className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
                                     heading={groups.length > 1 ? group.title : undefined}
                                     {...(group.id === "completed" && groups.length > 1 && {
+                                        count: group.tasks.length,
                                         isCollapsed: isCompletedCollapsed,
                                         onCollapsedChange: setCompletedCollapsed
                                     })}

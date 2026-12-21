@@ -35,7 +35,7 @@ The tasks are shown in the following groups, each under its own heading. A group
 | _No due date_ | Without a due date. |
 | _Completed_ | In a completed state, whatever their due date. |
 
-To hide the completed tasks, click the _Completed_ heading. The group folds under its heading, and clicking the heading again shows the tasks. The collection remembers whether the group is folded, except in a read-only collection, where folding lasts only until the collection is opened again.
+To hide the completed tasks, click the _Completed_ heading. The group folds under its heading, which still shows how many tasks are completed, and clicking the heading again shows the tasks. The collection remembers whether the group is folded, except in a read-only collection, where folding lasts only until the collection is opened again.
 
 Within a group, the tasks are sorted by their due date. On the same day, they are sorted by priority, from _High_ to _Low_ and then the tasks without one, and then a task with a time comes before one without. Tasks due alike keep the order of the notes in the tree. In _No due date_, the tasks are therefore sorted by priority.
 

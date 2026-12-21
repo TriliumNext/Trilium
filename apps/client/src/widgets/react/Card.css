@@ -52,6 +52,19 @@
     margin-bottom: 4px;
 }
 
+.tn-card-heading-count {
+    min-width: 1.75em;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--badge-background-color, var(--hover-item-background-color));
+    color: var(--badge-text-color, var(--muted-text-color));
+    font-size: .9em;
+    letter-spacing: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
 .tn-card.collapsed .tn-card-heading {
     margin-bottom: 0;
 }

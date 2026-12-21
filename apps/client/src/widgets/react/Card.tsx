@@ -60,6 +60,8 @@ export interface CardProps {
      * the page they are carried out on.
      */
     filterOnly?: boolean;
+    /** How many items the card holds, shown after the heading, including while it is collapsed. */
+    count?: number;
     /** Hides the description and the sections, leaving the heading. Ignored without `onCollapsedChange`. */
     isCollapsed?: boolean;
     /**
@@ -83,6 +85,7 @@ export function Card(props: {children: ComponentChildren} & CardProps) {
     const bodyId = useUniqueName("tn-card-body");
     const { onCollapsedChange } = props;
     const isCollapsed = !!onCollapsedChange && !!props.isCollapsed;
+    const count = props.count !== undefined && <span className="tn-card-heading-count">{props.count}</span>;
 
     if (props.filterOnly && !filtering) return null;
 
@@ -99,8 +102,9 @@ export function Card(props: {children: ComponentChildren} & CardProps) {
                 >
                     <Icon icon={isCollapsed ? "bx bx-chevron-right" : "bx bx-chevron-down"} className="tn-card-heading-toggle-icon" />
                     {props.heading}
+                    {count}
                 </button>
-                : props.heading}
+                : <>{props.heading}{count}</>}
             {props.actions && <span className="tn-card-heading-actions">{props.actions}</span>}
         </h5>}
         {!isCollapsed && <>

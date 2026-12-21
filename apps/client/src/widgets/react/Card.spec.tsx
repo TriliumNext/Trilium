@@ -69,6 +69,21 @@ describe("Card", () => {
         const plain = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
         expect(plain.querySelector(".tn-card-heading button")).toBeNull();
     });
+
+    it("counts what it holds after its heading, inside the toggle when it folds", () => {
+        const plain = renderInto(<Card heading="Backups" count={3}><CardSection>body</CardSection></Card>);
+        expect(plain.querySelector(".tn-card-heading .tn-card-heading-count")?.textContent).toBe("3");
+
+        const folding = renderInto(
+            <Card heading="Completed" count={0} isCollapsed onCollapsedChange={() => {}}>
+                <CardSection>body</CardSection>
+            </Card>
+        );
+        expect(folding.querySelector(".tn-card-heading-toggle .tn-card-heading-count")?.textContent).toBe("0");
+
+        const uncounted = renderInto(<Card heading="Backups"><CardSection>body</CardSection></Card>);
+        expect(uncounted.querySelector(".tn-card-heading-count")).toBeNull();
+    });
 });
 
 describe("CardFrame", () => {

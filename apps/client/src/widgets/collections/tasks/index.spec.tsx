@@ -87,7 +87,7 @@ describe("TasksView", () => {
         expect(groups).toEqual([
             [ "tasks_view.group-today", [ "Due today" ] ],
             [ "tasks_view.group-undated", [ "Undated" ] ],
-            [ "tasks_view.group-completed", [ "Done" ] ]
+            [ "tasks_view.group-completed1", [ "Done" ] ]
         ]);
     });
 
@@ -413,8 +413,10 @@ describe("TasksView", () => {
         const completed = container.querySelector(".task-group-completed");
         const toggle = completed?.querySelector<HTMLButtonElement>(".tn-card-heading-toggle");
         expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(toggle?.querySelector(".tn-card-heading-count")?.textContent).toBe("1");
         expect(completed?.querySelector(".task-item")).toBeNull();
         expect(container.querySelector(".task-group-undated .tn-card-heading-toggle")).toBeNull();
+        expect(container.querySelector(".task-group-undated .tn-card-heading-count")).toBeNull();
 
         act(() => toggle?.click());
         expect(saveConfig).toHaveBeenCalledExactlyOnceWith({ completedCollapsed: false });
