@@ -83,6 +83,10 @@
         color: var(--custom-color);
     }
 
+    .task-item.archived > h5 {
+        opacity: .5;
+    }
+
     .task-item.done .note-book-title {
         color: var(--muted-text-color);
         text-decoration: line-through;
