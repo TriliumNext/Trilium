@@ -1,9 +1,16 @@
+import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("../../note_bars/CollectionProperties", () => ({ default: () => null }));
 // i18next is not initialised here, so t() echoes the key.
 vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+// The pane has a spec of its own; the stand-in shows which task it holds and can close itself.
+vi.mock("./TaskDetailPane", () => ({
+    default: ({ task, onSelect }: { task?: FNote; onSelect(noteId: string | undefined): void }) => task
+        ? <button type="button" className="task-pane-stub" onClick={() => onSelect(undefined)}>{task.noteId}</button>
+        : null
+}));
 
 import Component from "../../../components/component";
 import type FNote from "../../../entities/fnote";
@@ -159,6 +166,78 @@ describe("TasksView", () => {
 
         await vi.waitFor(() => expect(container.querySelector(".task-item")).not.toBeNull());
         expect(container.querySelector(".task-input-bar")).toBeNull();
+    });
+
+    it("selects a task with a plain click on its row, and leaves its controls and modified clicks alone", async () => {
+        vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "selectOne", title: "One" }, { id: "selectTwo", title: "Two" } ]
+        });
+        const container = renderView(collection);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        const rows = () => [ ...container.querySelectorAll<HTMLElement>(".task-item") ];
+        const selected = () => rows().map((row) => row.classList.contains("selected"));
+        const pane = () => container.querySelector(".task-pane-stub")?.textContent;
+        // Stands in for the app's link handler: records whether a click reached it untaken, and
+        // keeps happy-dom from navigating to the link's hash.
+        let reachedApp = false;
+        const appHandler = (e: Event) => {
+            reachedApp = !e.defaultPrevented;
+            e.preventDefault();
+        };
+        document.addEventListener("click", appHandler);
+        onTestFinished(() => document.removeEventListener("click", appHandler));
+        const click = (target: Element | null | undefined, init: MouseEventInit = {}) => {
+            reachedApp = false;
+            target?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, ...init }));
+            return !reachedApp;
+        };
+        expect(pane()).toBeUndefined();
+
+        let prevented = false;
+        await act(async () => { prevented = click(rows()[1].querySelector(".note-book-title")); });
+        expect(prevented).toBe(true);
+        expect(selected()).toEqual([ false, true ]);
+        expect(pane()).toBe("selectTwo");
+
+        await act(async () => { prevented = click(rows()[0].querySelector(".note-book-title"), { ctrlKey: true }); });
+        expect(prevented).toBe(false);
+        await act(async () => { rows()[0].querySelector<HTMLInputElement>("input[type=checkbox]")?.click(); });
+        expect(selected()).toEqual([ false, true ]);
+
+        await act(async () => { click(rows()[0]); });
+        expect(pane()).toBe("selectOne");
+
+        await act(async () => { container.querySelector<HTMLElement>(".task-pane-stub")?.click(); });
+        expect(pane()).toBeUndefined();
+        expect(selected()).toEqual([ false, false ]);
+    });
+
+    it("closes the pane once its task leaves the collection", async () => {
+        const collection = buildNote({
+            title: "Tasks",
+            type: "book",
+            "#viewType": "tasks",
+            children: [ { id: "leaveStays", title: "Stays" }, { id: "leaveGoes", title: "Goes" } ]
+        });
+        const parent = new Component();
+        const container = renderView(collection, parent);
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(2));
+        await act(async () => { container.querySelectorAll(".task-item")[1].dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+        expect(container.querySelector(".task-pane-stub")?.textContent).toBe("leaveGoes");
+
+        await act(async () => render(
+            <ParentComponent.Provider value={parent}>
+                <TasksView {...viewProps(collection)} noteIds={[ "leaveStays" ]} />
+            </ParentComponent.Provider>,
+            container
+        ));
+
+        await vi.waitFor(() => expect(container.querySelectorAll(".task-item")).toHaveLength(1));
+        expect(container.querySelector(".task-pane-stub")).toBeNull();
     });
 
     it("shows a placeholder when the collection has no tasks", async () => {

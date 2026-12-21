@@ -4140,7 +4140,8 @@
     "group-tomorrow": "Tomorrow",
     "group-upcoming": "Upcoming",
     "group-undated": "No due date",
-    "group-completed": "Completed"
+    "group-completed": "Completed",
+    "close-details": "Close task details"
   },
   "presentation_view": {
     "edit-slide": "Edit this slide",

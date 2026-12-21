@@ -1,0 +1,142 @@
+import { act } from "preact/test-utils";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// i18next is not initialised here, so t() echoes the key.
+vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
+
+/** The note's editor, which drags the whole app in: a stand-in that listens as a real one does. */
+const editorAskedToSave = vi.fn();
+vi.mock("../../NoteDetail", async () => {
+    const { useNoteContext } = await import("../../react/hooks/note_context");
+    const { useTriliumEvent } = await import("../../react/hooks/events");
+    return {
+        default: () => {
+            const { note, ntxId } = useNoteContext();
+            useTriliumEvent("beforeNoteContextRemove", editorAskedToSave);
+            return <div className="note-detail-stub" data-ntx-id={ntxId ?? ""}>{note?.title}</div>;
+        }
+    };
+});
+
+import appContext from "../../../components/app_context";
+import Component from "../../../components/component";
+import type FNote from "../../../entities/fnote";
+import froca from "../../../services/froca";
+import { buildNote } from "../../../test/easy-froca";
+import { renderInto } from "../../../test/render";
+import { ParentComponent } from "../../react/react_utils";
+import TaskDetailPane from "./TaskDetailPane";
+
+describe("TaskDetailPane", () => {
+    beforeEach(() => {
+        // `tabManager` is only built when the app starts; the pane registers its note context there.
+        (appContext as unknown as { tabManager: unknown }).tabManager = {
+            getActiveContext: () => undefined,
+            registerDetachedContext: () => undefined,
+            unregisterDetachedContext: () => undefined
+        };
+        editorAskedToSave.mockClear();
+    });
+
+    it("shows the task's content in a context of its own, and saves it when the close button closes it", async () => {
+        const { task } = buildTasks();
+        const onSelect = vi.fn();
+        const container = renderPane(task, onSelect);
+
+        const editor = await waitForTask(container);
+        expect(editor?.getAttribute("data-ntx-id")).toMatch(/^_tasks_/);
+        expect(container.querySelector(".tn-embedded-note-actions")).not.toBeNull();
+
+        await act(async () => container.querySelector<HTMLElement>(".tn-overlay-panel-close")?.click());
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+        expect(editorAskedToSave).toHaveBeenCalledWith({ ntxIds: [ expect.stringMatching(/^_tasks_/) ] });
+    });
+
+    it("closes on Escape, unless a control inside took it", async () => {
+        const { task } = buildTasks();
+        const onSelect = vi.fn();
+        const container = renderPane(task, onSelect);
+        await waitForTask(container);
+
+        const taken = new KeyboardEvent("keydown", { key: "Escape", cancelable: true });
+        taken.preventDefault();
+        await act(async () => { window.dispatchEvent(taken); });
+        expect(onSelect).not.toHaveBeenCalled();
+
+        await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith(undefined);
+    });
+
+    it("selects a task of the list that a link inside points to, and leaves other links alone", async () => {
+        const { task } = buildTasks();
+        const onSelect = vi.fn();
+        const container = renderPane(task, onSelect);
+        await waitForTask(container);
+        // Stands in for the app's link handler: records whether the click reached it untaken, and
+        // keeps happy-dom from navigating to the hash.
+        let reachedApp = false;
+        const appHandler = (e: Event) => {
+            reachedApp = !e.defaultPrevented;
+            e.preventDefault();
+        };
+        document.addEventListener("click", appHandler);
+        const clickLink = (noteId: string) => {
+            reachedApp = false;
+            const anchor = document.createElement("a");
+            anchor.setAttribute("href", `#root/paneTasks/${noteId}`);
+            container.querySelector(".task-detail-pane-body")?.appendChild(anchor);
+            anchor.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+            return reachedApp;
+        };
+
+        expect(clickLink("paneOther")).toBe(false);
+        expect(onSelect).toHaveBeenCalledExactlyOnceWith("paneOther");
+
+        onSelect.mockClear();
+        expect(clickLink("paneStray")).toBe(true);
+        expect(onSelect).not.toHaveBeenCalled();
+        document.removeEventListener("click", appHandler);
+    });
+
+    it("shows nothing without a task", () => {
+        const container = renderPane(undefined, () => {});
+        expect(container.querySelector(".task-detail-pane")).toBeNull();
+    });
+});
+
+function buildTasks() {
+    buildNote({
+        id: "root",
+        title: "root",
+        children: [ {
+            id: "paneTasks",
+            title: "Tasks",
+            type: "book",
+            children: [
+                { id: "paneTask", title: "Buy milk" },
+                { id: "paneOther", title: "Call the plumber" },
+                { id: "paneStray", title: "Elsewhere" }
+            ]
+        } ]
+    });
+    const task = froca.getNoteFromCache("paneTask");
+    if (!task) throw new Error("task fixture missing");
+    return { task };
+}
+
+/** Waits for the pane's editor to show the task, by when the pane's effects have run. */
+function waitForTask(container: HTMLElement) {
+    return vi.waitFor(() => {
+        const editor = container.querySelector(".task-detail-pane .note-detail-stub");
+        expect(editor?.textContent).toBe("Buy milk");
+        return editor;
+    });
+}
+
+function renderPane(task: FNote | undefined, onSelect: (noteId: string | undefined) => void) {
+    return renderInto(
+        <ParentComponent.Provider value={new Component()}>
+            <TaskDetailPane task={task} taskIds={[ "paneTask", "paneOther" ]} onSelect={onSelect} />
+        </ParentComponent.Provider>
+    );
+}

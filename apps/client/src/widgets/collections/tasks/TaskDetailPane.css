@@ -1,0 +1,7 @@
+.tasks-view .task-detail-pane {
+    flex-shrink: 0;
+    width: 380px;
+    max-width: 50%;
+    margin: var(--content-margin-inline);
+    margin-inline-start: 0;
+}

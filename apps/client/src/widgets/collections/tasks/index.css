@@ -3,6 +3,19 @@
     display: flex;
     flex-direction: column;
 
+    .tasks-view-body {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+    }
+
+    .tasks-view-list {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
     .tasks-view-content {
         flex: 1;
         overflow-y: auto;
@@ -32,6 +45,10 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+    }
+
+    .task-item.selected {
+        box-shadow: inset 0 0 0 2px var(--input-focus-outline-color);
     }
 
     .task-item.done .note-book-title {

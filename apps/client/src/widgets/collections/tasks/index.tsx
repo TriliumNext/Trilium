@@ -24,6 +24,7 @@ import { ViewModeProps } from "../interface";
 import { getNotePath, NoteAttributes } from "../legacy/ListOrGridView";
 import { useFilteredNoteIds } from "../legacy/utils";
 import { groupTasksByDueDate } from "./grouping";
+import TaskDetailPane from "./TaskDetailPane";
 import TaskDueDate, { buildDueDateMenuItem } from "./TaskDueDate";
 import TaskInputBar from "./TaskInputBar";
 
@@ -32,34 +33,60 @@ const HIDDEN_TASK_ATTRIBUTES = [ "taskState", "taskCompletedDate", "dueDate", "d
 
 export default function TasksView({ note, noteIds: unfilteredNoteIds }: ViewModeProps<object>) {
     const noteIds = useFilteredNoteIds(note, unfilteredNoteIds);
-    const groups = useTaskGroups(useNotes(noteIds));
+    const tasks = useNotes(noteIds);
+    const groups = useTaskGroups(tasks);
     const { noteContext } = useNoteContext();
     const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const [ selectedNoteId, setSelectedNoteId ] = useState<string>();
+    const selectedTask = tasks?.find((task) => task.noteId === selectedNoteId);
+
+    // A task taken out of the collection takes the pane with it.
+    useEffect(() => {
+        if (selectedNoteId && !noteIds.includes(selectedNoteId)) setSelectedNoteId(undefined);
+    }, [ selectedNoteId, noteIds ]);
 
     return (
         <div className="tasks-view">
             <CollectionProperties note={note} />
-            <div className="tasks-view-content">
-                {groups && (groups.length > 0
-                    ? groups.map((group) => (
-                        <Card
-                            key={group.id}
-                            className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
-                            heading={groups.length > 1 ? group.title : undefined}
-                        >
-                            {group.tasks.map((task) => (
-                                <TaskItem key={task.noteId} task={task} parentNote={note} isReadOnly={isReadOnly} />
-                            ))}
-                        </Card>
-                    ))
-                    : <NoItems icon="bx bx-task" text={t("tasks_view.no-tasks")} />)}
+            <div className="tasks-view-body">
+                <div className="tasks-view-list">
+                    <div className="tasks-view-content">
+                        {groups && (groups.length > 0
+                            ? groups.map((group) => (
+                                <Card
+                                    key={group.id}
+                                    className={clsx("nested-note-list", "task-group", `task-group-${group.id}`)}
+                                    heading={groups.length > 1 ? group.title : undefined}
+                                >
+                                    {group.tasks.map((task) => (
+                                        <TaskItem
+                                            key={task.noteId}
+                                            task={task}
+                                            parentNote={note}
+                                            isReadOnly={isReadOnly}
+                                            isSelected={task.noteId === selectedNoteId}
+                                            onSelect={() => setSelectedNoteId(task.noteId)}
+                                        />
+                                    ))}
+                                </Card>
+                            ))
+                            : <NoItems icon="bx bx-task" text={t("tasks_view.no-tasks")} />)}
+                    </div>
+                    {!isReadOnly && note.type !== "search" && <TaskInputBar parentNote={note} />}
+                </div>
+                <TaskDetailPane task={selectedTask} taskIds={noteIds} onSelect={setSelectedNoteId} />
             </div>
-            {!isReadOnly && note.type !== "search" && <TaskInputBar parentNote={note} />}
         </div>
     );
 }
 
-function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: FNote; isReadOnly: boolean }) {
+function TaskItem({ task, parentNote, isReadOnly, isSelected, onSelect }: {
+    task: FNote;
+    parentNote: FNote;
+    isReadOnly: boolean;
+    isSelected: boolean;
+    onSelect(): void;
+}) {
     const notePath = getNotePath(parentNote, task);
     const [ taskState ] = useNoteLabel(task, "taskState");
     const [ iconClass ] = useNoteLabel(task, "iconClass");
@@ -69,9 +96,17 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
         <CardSection
             className={clsx("nested-note-list-item", "task-item", "no-tooltip-preview", task.getColorClass(), {
                 archived: task.isArchived,
-                done: isDone
+                done: isDone,
+                selected: isSelected
             })}
             highlightOnHover
+            onAction={(e) => {
+                // A modified click on the title still opens the task as a link does elsewhere.
+                if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+                if (e.target instanceof Element && e.target.closest(ROW_CONTROLS)) return;
+                e.preventDefault();
+                onSelect();
+            }}
         >
             <h5>
                 <FormCheckbox
@@ -89,6 +124,9 @@ function TaskItem({ task, parentNote, isReadOnly }: { task: FNote; parentNote: F
         </CardSection>
     );
 }
+
+/** The controls of a task row, whose clicks act on their own instead of selecting the task. */
+const ROW_CONTROLS = "button, input, label, .dropdown";
 
 /** The note menu of a task, which adds setting its due date unless the collection is read-only. */
 function TaskMenuButton({ task, notePath, isReadOnly }: { task: FNote; notePath: string; isReadOnly: boolean }) {
