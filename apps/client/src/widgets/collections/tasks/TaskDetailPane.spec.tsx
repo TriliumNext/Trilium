@@ -46,6 +46,8 @@ describe("TaskDetailPane", () => {
         const editor = await waitForTask(container);
         expect(editor?.getAttribute("data-ntx-id")).toMatch(/^_tasks_/);
         expect(container.querySelector(".tn-embedded-note-actions")).not.toBeNull();
+        expect(container.querySelector(".task-detail-pane")?.classList.contains("tn-embedded-note-panel-docked"))
+            .toBe(true);
 
         await act(async () => container.querySelector<HTMLElement>(".tn-overlay-panel-close")?.click());
         expect(onSelect).toHaveBeenCalledExactlyOnceWith(undefined);

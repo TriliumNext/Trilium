@@ -1,5 +1,3 @@
-import "./TaskDetailPane.css";
-
 import { useCallback, useEffect } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
@@ -56,6 +54,7 @@ export default function TaskDetailPane({ task, taskIds, onSelect }: {
             <EmbeddedNoteSurface
                 note={task}
                 panelClassName="task-detail-pane"
+                docked
                 sheetClassName="task-detail-sheet"
                 bodyClassName="task-detail-pane-body"
                 closeText={t("tasks_view.close-details")}
