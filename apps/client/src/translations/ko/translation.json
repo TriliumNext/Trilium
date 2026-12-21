@@ -927,7 +927,15 @@
     "reminder_notify_before_start": "시작 알림을 받을 시점을 설정합니다. 시작 시점은 <code>on</code> 값을 사용합니다. 미리 받으려면 <code>1d</code> 또는 <code>1h30m</code>, 받지 않으려면 <code>off</code> 값으로 설정합니다. 이 이름의 라벨마다 알림이 하나씩 추가됩니다.",
     "reminder_priority": "미리 알림 우선순위는 <code>low</code>, <code>medium</code> 또는 <code>high</code>. 기본값은 <code>medium</code>.",
     "reminder_notify_before_end": "일정 종료 알림을 추가합니다. 종료 시점에 받으려면 <code>on</code> 값을 사용합니다. 미리 알릴 시간의 예는 <code>10m</code>. <code>off</code> 값은 노트가 상속한 알림을 끕니다.",
-    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다."
+    "recurrence_exception": "반복 이벤트에서 건너뛸 회차의 날짜입니다(예: <code>2026-12-25</code>). 건너뛸 날짜마다 라벨을 하나씩 추가하세요. 해당 날짜에는 미리 알림도 울리지 않습니다.",
+    "task_state": "할 일 목록에서 할 일의 상태를 나타내는 식별자입니다. 예: <code>done</code> 또는 사용자 지정 상태. 미완료 할 일에는 이 값이 없습니다.",
+    "task_completed_date": "할 일 목록의 할 일이 완료 상태가 된 시각입니다. UTC 오프셋을 포함합니다(예: <code>2026-12-21T09:30:00+02:00</code>). 할 일을 미완료 상태로 되돌리면 이 값이 제거됩니다.",
+    "due_date": "할 일 목록에 있는 할 일의 마감일입니다(예: <code>2026-12-28</code>). 목록의 해당 할 일에 표시됩니다.",
+    "due_time": "할 일 목록에서 할 일의 마감 시각을 지정합니다. 예: <code>14:00</code>, 함께 설정할 마감일 속성은 <code>#dueDate</code>.",
+    "task_recurrence": "할 일 목록에 있는 할 일의 반복 방식을 iCalendar 규칙으로 지정합니다. 예: <code>RRULE:FREQ=WEEKLY</code>. 할 일을 완료로 표시하면 <code>#dueDate</code> 값이 다음 반복 날짜로 바뀝니다.",
+    "tasks_group_by": "할 일 목록에서 미완료 할 일을 묶는 기준입니다: <code>priority</code> 또는 <code>none</code>. 지정하지 않으면 마감일별로 묶습니다.",
+    "task_priority": "할 일 목록에 있는 할 일의 우선순위입니다. <code>low</code>, <code>medium</code>, <code>high</code> 중 하나이며, 다른 값은 우선순위 없음으로 처리됩니다.",
+    "tasks_sort_by": "할 일 목록의 각 그룹에서 미완료 할 일을 정렬하는 기준입니다. <code>priority</code>, <code>title</code>, <code>dateCreated</code>, <code>manual</code> 중 하나를 사용합니다. 지정하지 않으면 마감일순으로 정렬합니다."
   },
   "attribute_editor": {
     "help_text_body1": "레이블을 추가하려면 예를 들어 <code>#rock</code> 값을 입력합니다. 값도 함께 추가하려면 예를 들어 <code>#year = 2020</code> 값을 입력합니다",
@@ -1444,7 +1452,8 @@
     "open_all_confirm_other": "노트 {{count}}개를 새 탭에서 엽니다. 계속하시겠습니까?",
     "open_all_limit_exceeded": "한 번에 열 수 있는 노트가 너무 많습니다({{count}}). 최대 {{max}}개까지 열 수 있으므로 먼저 결과 범위를 좁혀보세요.",
     "included_notes": "포함된 노트",
-    "search-preview": "검색 미리보기"
+    "search-preview": "검색 미리보기",
+    "tasks": "할 일 목록"
   },
   "edited_notes": {
     "no_edited_notes_found": "아직 이날 편집한 노트가 없습니다..."
@@ -3602,7 +3611,11 @@
     "remind-for": "미리 알림 기준",
     "remind-for-start": "일정 시작",
     "remind-for-end": "일정 종료",
-    "remind-for-off-elsewhere": "캘린더에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다."
+    "remind-for-off-elsewhere": "캘린더에 상속된 라벨로 인해 이 미리 알림이 꺼져 있습니다.",
+    "tasks-group-by": "그룹 기준",
+    "tasks-sort-by": "정렬 기준",
+    "tasks-group-none": "없음",
+    "tasks-sort-manual": "수동"
   },
   "table_context_menu": {
     "delete_row": "행 삭제...",
@@ -6430,5 +6443,66 @@
     "search_too_long": "최대 10개 단어와 1,000자 이내로 검색하세요.",
     "empty_search": "검색 조건에 맞는 미리 알림이 없습니다.",
     "category_off": "미리 알림의 알림 기능이 꺼져 있습니다. 목록에는 미리 알림이 계속 표시됩니다."
+  },
+  "tasks_view": {
+    "add-task": "할 일 추가",
+    "new-task-placeholder": "할 일 추가",
+    "no-tasks": "이 컬렉션에는 할 일이 없습니다.",
+    "due-tomorrow": "내일",
+    "due-yesterday": "어제",
+    "due-today": "오늘",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "마감: {{date}}",
+    "completed-tooltip": "완료: {{date}}",
+    "completed-date": "완료",
+    "set-due-date": "마감일 설정",
+    "due-date": "마감일",
+    "group-overdue": "기한 지남",
+    "group-today": "오늘",
+    "group-tomorrow": "내일",
+    "group-upcoming": "예정",
+    "group-high": "높은 우선순위",
+    "group-undated": "마감일 없음",
+    "group-medium": "보통 우선순위",
+    "group-no-priority": "우선순위 없음",
+    "completed-tasks-menu": "완료한 할 일",
+    "group-low": "낮은 우선순위",
+    "group-completed": "완료",
+    "archive-completed": "완료한 할 일 보관",
+    "delete-completed": "완료한 할 일 삭제…",
+    "close-details": "할 일 상세 닫기",
+    "restore-details": "할 일을 목록 옆에 다시 표시",
+    "set-reminder": "미리 알림 설정",
+    "reminder-tooltip": "미리 알림: {{date}}",
+    "reminder": "미리 알림",
+    "undo": "실행 취소",
+    "next-occurrence": "다음 일정: {{date}}",
+    "recurrence-custom-hint": "이 규칙으로는 할 일을 반복할 수 없습니다. 완료로 표시하면 반복하지 않고 완료됩니다. 다른 규칙을 선택하려면 이 규칙을 지우세요.",
+    "task-color": "할 일 색상",
+    "edit-task-states": "할 일 상태 편집",
+    "status": "상태",
+    "duplicate": "복제",
+    "delete": "삭제…",
+    "move-up": "위로 이동",
+    "move-down": "아래로 이동",
+    "set-priority": "우선순위 설정",
+    "priority-none": "없음",
+    "priority-low": "낮음",
+    "priority": "우선순위",
+    "priority-medium": "보통",
+    "priority-high": "높음",
+    "priority-tooltip-low": "낮은 우선순위",
+    "expand-details": "할 일을 화면 전체로 펼치기",
+    "priority-tooltip-medium": "보통 우선순위",
+    "priority-tooltip-high": "높은 우선순위",
+    "hints": {
+      "title": "할 일 목록",
+      "navigate": "이전 / 다음 할 일",
+      "first_last": "첫 번째 / 마지막 할 일",
+      "open": "할 일 상세 표시",
+      "toggle": "할 일을 완료하거나 미완료로 되돌리기",
+      "move": "할 일을 위 / 아래로 이동",
+      "delete": "할 일 삭제"
+    }
   }
 }
