@@ -101,9 +101,34 @@
         text-decoration: line-through;
     }
 
+    @media (min-width: 992px) {
+        .task-item-details {
+            display: contents;
+        }
+
+        .task-priority-icon {
+            order: 1;
+        }
+
+        .task-recurrence-icon,
+        .task-due-date,
+        .task-reminder {
+            order: 2;
+        }
+
+        .note-book-item-menu {
+            order: 3;
+        }
+    }
+
     @media (max-width: 991px) {
+        .task-item {
+            --card-padding-block: 8px;
+        }
+
         .task-item.nested-note-list-item h5 {
-            grid-template-columns: auto auto minmax(0, 1fr) auto auto auto auto;
+            display: grid;
+            grid-template-columns: auto auto minmax(0, 1fr) auto auto;
 
             .task-state-checkbox {
                 grid-column: 1;
@@ -122,19 +147,43 @@
                 grid-column: 4;
             }
 
-            .task-recurrence-icon {
-                grid-row: 1;
-                grid-column: 5;
-            }
-
-            .task-due-date {
-                grid-row: 1;
-                grid-column: 6;
-            }
-
             .note-book-item-menu {
                 grid-row: 1;
-                grid-column: 7;
+                grid-column: 5;
+                margin-block: -4px;
+            }
+
+            .task-item-details {
+                grid-row: 2;
+                grid-column: 3 / -1;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                column-gap: 8px;
+
+                > * {
+                    margin-block-start: 2px;
+                }
+            }
+
+            .task-recurrence-icon {
+                margin-inline: 0;
+            }
+
+            /* Offsets the padding of the badge, so its icon lines up with the title. */
+            .task-due-date,
+            .task-reminder {
+                margin-inline-start: -8px;
+            }
+
+            .note-list-attributes {
+                order: 1;
+                flex: 0 1 auto;
+                flex-wrap: wrap;
+
+                &:empty {
+                    display: none;
+                }
             }
         }
     }

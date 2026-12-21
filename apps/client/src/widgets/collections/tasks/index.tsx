@@ -207,11 +207,13 @@ function TaskItem({ task, parentNote, taskStates, now, isReadOnly, neighbours, i
                 <TaskStateCheckbox task={task} states={taskStates} disabled={isReadOnly} />
                 {iconClass && <Icon className="note-icon" icon={task.getIcon()} />}
                 <NoteLink className="note-book-title" containerClassName="task-item-title" notePath={notePath} />
-                <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
+                <span className="task-item-details">
+                    <NoteAttributes note={task} isExcluded={isHiddenTaskAttribute} />
+                    <TaskRecurrenceIcon task={task} isDone={isDone} />
+                    <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
+                    <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
+                </span>
                 <TaskPriorityIcon task={task} isDone={isDone} />
-                <TaskRecurrenceIcon task={task} isDone={isDone} />
-                <TaskDueDate task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
-                <TaskReminder task={task} isDone={isDone} isReadOnly={isReadOnly} now={now} />
                 <TaskMenuButton onOpen={openMenu} />
             </h5>
         </CardSection>

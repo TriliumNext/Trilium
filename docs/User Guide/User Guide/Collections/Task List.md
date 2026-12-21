@@ -211,6 +211,8 @@ In a read-only collection, the keys that change a task do nothing.
 
 ## Mobile support
 
+On a narrow screen, the due date, the reminder and the labels of a task are shown on a second line, under its title.
+
 On a phone, the details of a task open in a dialog instead of a pane beside the list. The due date and the reminder fields open their pickers as a sheet from the bottom of the screen, with the day and the time on separate pages.
 
 ## Under the hood
