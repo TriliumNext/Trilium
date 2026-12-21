@@ -376,7 +376,7 @@ describe("TasksView", () => {
     });
 
     it("selects a task with a plain click on its row, and leaves its controls and modified clicks alone", async () => {
-        vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const collection = buildNote({
             title: "Tasks",
             type: "book",
@@ -458,8 +458,7 @@ describe("TasksView", () => {
     it("checks a task with its state and completion date, and unchecks it by removing both", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const collection = buildNote({
             title: "Tasks",
             type: "book",
@@ -481,17 +480,17 @@ describe("TasksView", () => {
         expect(rows[1].querySelector(".attribute-badge-name")?.textContent).toBe("context");
 
         await act(async () => boxes[0]?.click());
-        expect(setLabel.mock.calls).toEqual([
-            [ "taskOpen", "taskState", "done" ],
-            [ "taskOpen", "taskCompletedDate", "2026-12-21T09:30" ]
-        ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "taskOpen", [
+            { type: "label", name: "taskCompletedDate", value: "2026-12-21T09:30" },
+            { type: "label", name: "taskState", value: "done" }
+        ] ] ]);
 
+        setAttributes.mockClear();
         await act(async () => boxes[1]?.click());
-        const doneTask = froca.getNoteFromCache("taskDone");
-        expect(removeLabel.mock.calls).toEqual([
-            [ doneTask, "taskState" ],
-            [ doneTask, "taskCompletedDate" ]
-        ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "taskDone", [
+            { type: "label", name: "taskCompletedDate", value: null },
+            { type: "label", name: "taskState", value: null }
+        ] ] ]);
     });
 
     it("folds the completed tasks under their heading, stored in the view's config", async () => {
@@ -756,7 +755,7 @@ describe("TasksView", () => {
 
     it("sets the state, duplicates, archives and deletes a task from its menu", async () => {
         const openMenu = vi.spyOn(link_context_menu, "openContextMenu").mockResolvedValue(undefined);
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const addLabel = vi.spyOn(attributes, "addLabel").mockResolvedValue(undefined);
         const post = vi.spyOn(server, "post").mockResolvedValue({ note: { noteId: "actCopy" }, branch: { branchId: "actCopyBranch" } });
         vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
@@ -787,7 +786,9 @@ describe("TasksView", () => {
         expect(states.at(-1)).toMatchObject({ title: "tasks_view.edit-task-states" });
         const done = states.find((state) => "title" in state && state.title?.includes(">Done<"));
         await act(async () => { if (done && "handler" in done) done.handler?.(done, new MouseEvent("click") as never); });
-        expect(setLabel).toHaveBeenCalledWith("actTask", "taskState", "done");
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("actTask", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "done" }
+        ]));
 
         // The copy stays in the collection, beside the task, without opening it.
         await act(async () => { item("tasks_view.duplicate").handler?.(item("tasks_view.duplicate"), new MouseEvent("click") as never); });

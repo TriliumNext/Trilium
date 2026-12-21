@@ -1,6 +1,6 @@
 import "./TaskState.css";
 
-import type { TaskStateDef } from "@triliumnext/commons";
+import type { AttributeChange, TaskStateDef } from "@triliumnext/commons";
 import { dayjs } from "@triliumnext/commons/src/lib/dayjs.js";
 import {
     DEFAULT_TASK_STATES, DONE_STATE_NAME, getActiveTaskStates, getNextTaskState, isCompletedTaskState,
@@ -120,35 +120,43 @@ export function useTaskStates() {
 
 /**
  * Puts `task` in the state `name`: `#taskState`, removed for `none`. Entering a completed state
- * from an open one writes the local time as `#taskCompletedDate`, and an open state removes it.
+ * from an open one writes the local time as `#taskCompletedDate`, and an open state removes it. The
+ * state comes last, so that a `~runOnAttributeChange` script run for it finds the date up to date.
  */
 export async function setTaskState(task: FNote, name: string, states: TaskStateDef[]) {
     const wasCompleted = isCompletedTaskState(states, task.getLabelValue("taskState"));
     const isCompleted = isCompletedTaskState(states, name);
 
-    if (name === NONE_STATE_NAME) {
-        await clearTaskLabel(task, "taskState", NONE_STATE_NAME);
-    } else {
-        await attributes.setLabel(task.noteId, "taskState", name);
-    }
-
+    const changes: AttributeChange[] = [];
     if (isCompleted && !wasCompleted) {
-        await attributes.setLabel(task.noteId, "taskCompletedDate", dayjs().format("YYYY-MM-DDTHH:mm"));
+        changes.push({ type: "label", name: "taskCompletedDate", value: dayjs().format("YYYY-MM-DDTHH:mm") });
     } else if (!isCompleted) {
-        await clearTaskLabel(task, "taskCompletedDate");
+        changes.push(buildClearChange(task, "taskCompletedDate"));
+    }
+    changes.push(name === NONE_STATE_NAME
+        ? buildClearChange(task, "taskState", NONE_STATE_NAME)
+        : { type: "label", name: "taskState", value: name });
+
+    await attributes.setAttributes(task.noteId, changes);
+}
+
+/** Clears the label `name` of `task` as `buildClearChange()` does, in a request of its own. */
+export async function clearTaskLabel(task: FNote, name: string) {
+    const { value } = buildClearChange(task, name);
+    if (value !== null) {
+        await attributes.setLabel(task.noteId, name, value);
+    } else {
+        await attributes.removeOwnedLabelByName(task, name);
     }
 }
 
 /**
- * Removes the label `name` that `task` owns, or, where `task` also inherits one, sets it to
- * `emptyValue` so that the inherited value no longer applies.
+ * The change that removes the label `name` that `task` owns, or, where `task` also inherits one,
+ * sets it to `emptyValue` so that the inherited value no longer applies.
  */
-export async function clearTaskLabel(task: FNote, name: string, emptyValue = "") {
-    if (task.getLabels(name).some((label) => label.noteId !== task.noteId)) {
-        await attributes.setLabel(task.noteId, name, emptyValue);
-    } else {
-        await attributes.removeOwnedLabelByName(task, name);
-    }
+export function buildClearChange(task: FNote, name: string, emptyValue = ""): AttributeChange {
+    const isInherited = task.getLabels(name).some((label) => label.noteId !== task.noteId);
+    return { type: "label", name, value: isInherited ? emptyValue : null };
 }
 
 /** The _Status_ item of a task's menu, whose submenu holds the states of the checkbox's menu. */

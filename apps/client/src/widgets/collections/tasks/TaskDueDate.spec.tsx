@@ -52,28 +52,21 @@ describe("TaskDueDate", () => {
     });
 
     it("writes the due date and time, and removes what is not given", async () => {
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const task = buildNote({ id: "dueTask", title: "Task" });
 
         await setTaskDueDate(task, { date: "2026-12-28", time: "14:00" });
         await setTaskDueDate(task, { date: "2026-12-29" });
         await setTaskDueDate(task, { time: "14:00" });
 
-        expect(setLabel.mock.calls).toEqual([
-            [ "dueTask", "dueDate", "2026-12-28" ],
-            [ "dueTask", "dueTime", "14:00" ],
-            [ "dueTask", "dueDate", "2026-12-29" ]
-        ]);
-        expect(removeLabel.mock.calls).toEqual([
-            [ task, "dueTime" ],
-            [ task, "dueDate" ],
-            [ task, "dueTime" ]
+        expect(setAttributes.mock.calls).toEqual([
+            [ "dueTask", dueChanges("2026-12-28", "14:00") ],
+            [ "dueTask", dueChanges("2026-12-29", null) ],
+            [ "dueTask", dueChanges(null, null) ]
         ]);
 
         // An inherited due date or time is overridden by an empty label instead.
-        setLabel.mockClear();
-        removeLabel.mockClear();
+        setAttributes.mockClear();
         buildNote({
             title: "Dated",
             "#dueDate(inheritable)": "2026-12-01",
@@ -85,13 +78,10 @@ describe("TaskDueDate", () => {
         await setTaskDueDate(inheriting, { date: "2026-12-29" });
         await setTaskDueDate(inheriting, {});
 
-        expect(setLabel.mock.calls).toEqual([
-            [ "inheritsDue", "dueDate", "2026-12-29" ],
-            [ "inheritsDue", "dueTime", "" ],
-            [ "inheritsDue", "dueDate", "" ],
-            [ "inheritsDue", "dueTime", "" ]
+        expect(setAttributes.mock.calls).toEqual([
+            [ "inheritsDue", dueChanges("2026-12-29", "") ],
+            [ "inheritsDue", dueChanges("", "") ]
         ]);
-        expect(removeLabel).not.toHaveBeenCalled();
     });
 
     it("marks a past due date as overdue only while the task is open, and shows nothing without one", () => {
@@ -213,8 +203,7 @@ describe("TaskDueDate", () => {
 
     it("edits the due date in a field that takes an optional time, and empties it to remove both", async () => {
         options.set("formattingLocale", "en");
-        const setLabel = vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined);
-        const removeLabel = vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false);
+        const setAttributes = vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
         const task = buildNote({ id: "fieldTask", title: "Task", "#dueDate": "2026-12-28", "#dueTime": "14:00" });
         const container = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -232,14 +221,11 @@ describe("TaskDueDate", () => {
         });
 
         await commit("12/29/2026");
-        expect(setLabel.mock.calls).toEqual([ [ "fieldTask", "dueDate", "2026-12-29" ] ]);
-        expect(removeLabel.mock.calls).toEqual([ [ task, "dueTime" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "fieldTask", dueChanges("2026-12-29", null) ] ]);
 
-        setLabel.mockClear();
-        removeLabel.mockClear();
+        setAttributes.mockClear();
         await commit("");
-        expect(setLabel).not.toHaveBeenCalled();
-        expect(removeLabel.mock.calls).toEqual([ [ task, "dueDate" ], [ task, "dueTime" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "fieldTask", dueChanges(null, null) ] ]);
 
         const locked = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -256,6 +242,11 @@ describe("TaskDueDate", () => {
         expect("items" in item && item.items?.map((sub) => sub.kind)).toEqual([ "custom" ]);
     });
 });
+
+/** The changes that write `date` and `time` as a due date, `null` for a label to remove. */
+function dueChanges(date: string | null, time: string | null) {
+    return [ { type: "label", name: "dueDate", value: date }, { type: "label", name: "dueTime", value: time } ];
+}
 
 function renderChip(task: FNote, isDone: boolean) {
     return renderInto(

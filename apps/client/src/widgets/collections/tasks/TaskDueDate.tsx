@@ -22,7 +22,7 @@ import { type DropdownCloseReason, type DropdownHandle, DropdownPanel } from "..
 import { useMediaQuery } from "../../react/hooks/dom";
 import { useNoteLabel } from "../../react/hooks/note";
 import { EventRow } from "../calendar/EventField";
-import { clearTaskLabel } from "./TaskState";
+import { buildClearChange, clearTaskLabel } from "./TaskState";
 
 /** A due date, `YYYY-MM-DD`, with an optional time, `HH:mm`. */
 export interface DueDate {
@@ -214,19 +214,12 @@ export function buildDueDateMenuItem(task: FNote): MenuItem<CommandNames> {
     };
 }
 
-/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`clearTaskLabel()`). */
+/** Writes `#dueDate` and `#dueTime` on `task`, clearing each that is not given (`buildClearChange()`). */
 export async function setTaskDueDate(task: FNote, { date, time }: DueDate) {
-    if (date) {
-        await attributes.setLabel(task.noteId, "dueDate", date);
-    } else {
-        await clearTaskLabel(task, "dueDate");
-    }
-
-    if (date && time) {
-        await attributes.setLabel(task.noteId, "dueTime", time);
-    } else {
-        await clearTaskLabel(task, "dueTime");
-    }
+    await attributes.setAttributes(task.noteId, [
+        date ? { type: "label", name: "dueDate", value: date } : buildClearChange(task, "dueDate"),
+        date && time ? { type: "label", name: "dueTime", value: time } : buildClearChange(task, "dueTime")
+    ]);
 }
 
 /**

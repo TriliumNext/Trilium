@@ -40,37 +40,36 @@ describe("TaskState", () => {
     it("writes the state, dates the entry into a completed state and clears the date on reopening", async () => {
         vi.useFakeTimers({ toFake: [ "Date" ] });
         vi.setSystemTime(new Date(2026, 11, 21, 9, 30));
-        const { setLabel, removeLabel } = spyOnLabels();
+        const setAttributes = spyOnAttributes();
         const open = buildNote({ id: "stateOpen", title: "Open" });
         const doing = buildNote({ id: "stateDoing", title: "Doing", "#taskState": "doing" });
         const done = buildNote({ id: "stateDone", title: "Done", "#taskState": "done", "#taskCompletedDate": "2026-12-20T18:00" });
 
         await setTaskState(open, "doing", STATES);
-        expect(setLabel.mock.calls).toEqual([ [ "stateOpen", "taskState", "doing" ] ]);
-        expect(removeLabel.mock.calls).toEqual([ [ open, "taskCompletedDate" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "stateOpen", [
+            { type: "label", name: "taskCompletedDate", value: null },
+            { type: "label", name: "taskState", value: "doing" }
+        ] ] ]);
 
-        setLabel.mockClear();
-        removeLabel.mockClear();
+        setAttributes.mockClear();
         await setTaskState(doing, "shipped", STATES);
-        expect(setLabel.mock.calls).toEqual([
-            [ "stateDoing", "taskState", "shipped" ],
-            [ "stateDoing", "taskCompletedDate", "2026-12-21T09:30" ]
-        ]);
-        expect(removeLabel).not.toHaveBeenCalled();
+        expect(setAttributes.mock.calls).toEqual([ [ "stateDoing", [
+            { type: "label", name: "taskCompletedDate", value: "2026-12-21T09:30" },
+            { type: "label", name: "taskState", value: "shipped" }
+        ] ] ]);
 
         // From one completed state to another, the task keeps the time it was completed.
-        setLabel.mockClear();
+        setAttributes.mockClear();
         await setTaskState(done, "shipped", STATES);
-        expect(setLabel.mock.calls).toEqual([ [ "stateDone", "taskState", "shipped" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "stateDone", [ { type: "label", name: "taskState", value: "shipped" } ] ] ]);
 
-        setLabel.mockClear();
+        setAttributes.mockClear();
         await setTaskState(done, "none", STATES);
-        expect(setLabel).not.toHaveBeenCalled();
-        expect(removeLabel.mock.calls).toEqual([ [ done, "taskState" ], [ done, "taskCompletedDate" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "stateDone", CLEARED ] ]);
     });
 
     it("reopens a task that inherits a completed state by overriding the inherited labels", async () => {
-        const { setLabel, removeLabel } = spyOnLabels();
+        const setAttributes = spyOnAttributes();
         buildNote({
             title: "Finished",
             "#taskState(inheritable)": "done",
@@ -82,11 +81,10 @@ describe("TaskState", () => {
 
         await setTaskState(task, "none", STATES);
 
-        expect(setLabel.mock.calls).toEqual([
-            [ "inheritsDone", "taskState", "none" ],
-            [ "inheritsDone", "taskCompletedDate", "" ]
-        ]);
-        expect(removeLabel).not.toHaveBeenCalled();
+        expect(setAttributes.mock.calls).toEqual([ [ "inheritsDone", [
+            { type: "label", name: "taskCompletedDate", value: "" },
+            { type: "label", name: "taskState", value: "none" }
+        ] ] ]);
     });
 
     it("draws the checkbox in the task's state, checked for a completed one", () => {
@@ -105,33 +103,36 @@ describe("TaskState", () => {
     });
 
     it("checks a task off with a click, steps to the next state with a middle click, and reopens it", async () => {
-        const { setLabel, removeLabel } = spyOnLabels();
+        const setAttributes = spyOnAttributes();
         const task = buildNote({ id: "cycleTask", title: "Cycle", "#taskState": "doing" });
         const box = renderCheckbox(task);
 
         await act(async () => box?.click());
-        expect(setLabel.mock.calls[0]).toEqual([ "cycleTask", "taskState", "done" ]);
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("cycleTask", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "done" }
+        ]));
 
-        setLabel.mockClear();
+        setAttributes.mockClear();
         const maybe = renderCheckbox(buildNote({ id: "cycleMaybe", title: "Maybe", "#taskState": "maybe" }));
         const middle = new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
         await act(async () => { maybe?.dispatchEvent(middle); });
         expect(middle.defaultPrevented).toBe(true);
-        expect(setLabel.mock.calls).toEqual([ [ "cycleMaybe", "taskState", "cancelled" ] ]);
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("cycleMaybe", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "cancelled" }
+        ]));
 
         // A right button's auxclick is left to the context menu.
-        setLabel.mockClear();
+        setAttributes.mockClear();
         await act(async () => { maybe?.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 2 })); });
-        expect(setLabel).not.toHaveBeenCalled();
+        expect(setAttributes).not.toHaveBeenCalled();
 
-        removeLabel.mockClear();
         const done = buildNote({ id: "cycleDone", title: "Done", "#taskState": "done" });
         await act(async () => renderCheckbox(done)?.click());
-        expect(removeLabel.mock.calls).toEqual([ [ done, "taskState" ], [ done, "taskCompletedDate" ] ]);
+        expect(setAttributes.mock.calls).toEqual([ [ "cycleDone", CLEARED ] ]);
     });
 
     it("opens a menu of the offered states on a right-click, with the current one checked", async () => {
-        const { setLabel } = spyOnLabels();
+        const setAttributes = spyOnAttributes();
         const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
         const task = buildNote({ id: "menuState", title: "Menu", "#taskState": "doing" });
         const box = renderCheckbox(task);
@@ -158,7 +159,9 @@ describe("TaskState", () => {
         expect(states[5]?.iconColorClass).toContain("use-note-color");
 
         await act(async () => states[3]?.handler?.(states[3], rightClick));
-        expect(setLabel.mock.calls[0]).toEqual([ "menuState", "taskState", "maybe" ]);
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("menuState", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "maybe" }
+        ]));
 
         const edit = items.at(-1);
         if (!edit || !("handler" in edit)) throw new Error("expected the item that edits the states");
@@ -176,7 +179,7 @@ describe("TaskState", () => {
     });
 
     it("shows the state in the pane as a list of the states with their icons, a hidden one included", async () => {
-        const { setLabel } = spyOnLabels();
+        const setAttributes = spyOnAttributes();
         const task = buildNote({ id: "fieldState", title: "Field", "#taskState": "later" });
         const container = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -203,7 +206,9 @@ describe("TaskState", () => {
             .toEqual([ false, true, true, false, true, true, false ]);
 
         await act(async () => items[1]?.click());
-        expect(setLabel.mock.calls[0]).toEqual([ "fieldState", "taskState", "doing" ]);
+        expect(setAttributes).toHaveBeenCalledExactlyOnceWith("fieldState", expect.arrayContaining([
+            { type: "label", name: "taskState", value: "doing" }
+        ]));
 
         const unknown = renderInto(
             <ParentComponent.Provider value={new Component()}>
@@ -247,9 +252,12 @@ function renderCheckbox(task: FNote, disabled = false, states = STATES) {
     ).querySelector<HTMLInputElement>("input.task-state-checkbox");
 }
 
-function spyOnLabels() {
-    return {
-        setLabel: vi.spyOn(attributes, "setLabel").mockResolvedValue(undefined),
-        removeLabel: vi.spyOn(attributes, "removeOwnedLabelByName").mockResolvedValue(false)
-    };
+/** The changes that reopen a task which inherits neither label. */
+const CLEARED = [
+    { type: "label", name: "taskCompletedDate", value: null },
+    { type: "label", name: "taskState", value: null }
+];
+
+function spyOnAttributes() {
+    return vi.spyOn(attributes, "setAttributes").mockResolvedValue(undefined);
 }
