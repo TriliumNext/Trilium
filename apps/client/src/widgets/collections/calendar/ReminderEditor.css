@@ -52,17 +52,19 @@
 
     .calendar-event-reminder-custom {
         display: flex;
+        flex-wrap: wrap;
         grid-column: 2 / 4;
+        justify-content: flex-end;
         align-items: center;
-        gap: 6px;
+        gap: 4px 6px;
         min-width: 0;
 
         > label {
-            flex: 1;
-            min-width: 0;
+            flex: 1 0 auto;
         }
 
-        > .form-select {
+        > .duration-input {
+            flex: 0 0 auto;
             width: auto;
         }
     }
@@ -72,9 +74,8 @@
         height: var(--calendar-event-control-height);
     }
 
-    .reminder-duration-amount {
+    .duration-input-amount {
         padding: 0.25rem 0.5rem;
-        width: 5em;
         height: var(--calendar-event-control-height);
     }
 }

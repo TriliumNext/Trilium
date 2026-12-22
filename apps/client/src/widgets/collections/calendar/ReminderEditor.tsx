@@ -1,10 +1,7 @@
 import "./ReminderEditor.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
-import {
-    formatReminderDuration,
-    type ReminderDuration
-} from "@triliumnext/commons/src/lib/reminders/durations.js";
+import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
 import { useRef, useState } from "preact/hooks";
@@ -18,8 +15,8 @@ import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
 import {
-    CUSTOM_KEY, CustomDuration, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    useIsCustom
+    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    ReminderDurationInput, useHeldEdit, useIsCustom
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -43,7 +40,7 @@ import { readEndLeadLimit } from "./utils";
  * `reminder_model.ts` plans them.
  */
 export default function ReminderEditor({ note }: { note: FNote }) {
-    const { reminder, draft, endLeadLimit, apply } = useEventReminder(note);
+    const { reminder, draft, endLeadLimit, apply, applyAtRest } = useEventReminder(note);
 
     return (
         <ReminderFields
@@ -51,6 +48,7 @@ export default function ReminderEditor({ note }: { note: FNote }) {
             draft={draft}
             endLeadLimit={endLeadLimit}
             onChange={apply}
+            onEdit={applyAtRest}
         />
     );
 }
@@ -82,6 +80,8 @@ export function NewEventReminderEditor({
             draft={shown}
             endLeadLimit={endLeadLimit}
             onChange={onChange}
+            // The event can be created at any time, so no step waits.
+            onEdit={onChange}
         />
     );
 }
@@ -92,10 +92,14 @@ interface ReminderFieldsProps {
     /** The longest lead time of the end, in minutes; `null` for an event without an end. */
     endLeadLimit: number | null;
     onChange(draft: ReminderDraft): void | Promise<void>;
+    /** Receives each step of an edit of a custom time. */
+    onEdit(draft: ReminderDraft): void;
 }
 
 /** The row itself: the switches and times of the start and the end, and the ⋮ menu. */
-function ReminderFields({ reminder, draft, endLeadLimit, onChange }: ReminderFieldsProps) {
+function ReminderFields({
+    reminder, draft, endLeadLimit, onChange, onEdit
+}: ReminderFieldsProps) {
     return (
         <EventRow
             className="calendar-event-reminder-row"
@@ -110,6 +114,7 @@ function ReminderFields({ reminder, draft, endLeadLimit, onChange }: ReminderFie
                     limit={getLeadTimeLimit("start", endLeadLimit)}
                     trailing={<ReminderMenu draft={draft} onChange={onChange} />}
                     onChange={(start) => void onChange({ ...draft, start })}
+                    onEdit={(start) => onEdit({ ...draft, start })}
                 />
                 <EdgeField
                     edge="end"
@@ -117,6 +122,7 @@ function ReminderFields({ reminder, draft, endLeadLimit, onChange }: ReminderFie
                     draft={draft.end}
                     limit={getLeadTimeLimit("end", endLeadLimit)}
                     onChange={(end) => void onChange({ ...draft, end })}
+                    onEdit={(end) => onEdit({ ...draft, end })}
                 />
             </div>
         </EventRow>
@@ -125,7 +131,8 @@ function ReminderFields({ reminder, draft, endLeadLimit, onChange }: ReminderFie
 
 /**
  * The reminder of `note` as its labels give it, the draft that the row shows, and `apply()`, which
- * writes a draft. While the writes run, the row shows the last draft asked for.
+ * writes a draft. While the writes run, the row shows the last draft asked for. `applyAtRest()`
+ * writes only the last draft of an edit, for a control that reports its every step.
  */
 function useEventReminder(note: FNote) {
     const [ , setRevision ] = useState(0);
@@ -143,8 +150,10 @@ function useEventReminder(note: FNote) {
     const [ pending, setPending ] = useState<ReminderDraft | null>(null);
     const queued = useRef<ReminderDraft | null>(null);
     const isWriting = useRef(false);
+    const { held, hold } = useHeldEdit((draft: ReminderDraft) => void apply(draft));
 
     async function apply(draft: ReminderDraft) {
+        held.current = null;
         setPending(draft);
         queued.current = draft;
         if (isWriting.current) {
@@ -164,11 +173,17 @@ function useEventReminder(note: FNote) {
             queued.current = null;
         } finally {
             isWriting.current = false;
-            setPending(null);
+            // An edit that began during the writes stays on the row.
+            setPending(held.current);
         }
     }
 
-    return { reminder, endLeadLimit, draft: pending ?? remembered.current, apply };
+    function applyAtRest(draft: ReminderDraft) {
+        setPending(draft);
+        hold(draft);
+    }
+
+    return { reminder, endLeadLimit, draft: pending ?? remembered.current, apply, applyAtRest };
 }
 
 interface ReminderMenuProps {
@@ -227,21 +242,21 @@ interface EdgeFieldProps {
     /** Shown at the end of the row, after the time. */
     trailing?: ComponentChildren;
     onChange(draft: EdgeDraft): void;
+    /** Receives each step of an edit of the custom time. */
+    onEdit(draft: EdgeDraft): void;
 }
 
 /**
  * The switch of the notification about the start or the end and its time, then a row with the
- * number and the unit of a custom time.
+ * duration field of a custom time.
  */
-function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFieldProps) {
+function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }: EdgeFieldProps) {
     const toggleId = useUniqueName(`reminder-${edge}`);
     const amountId = useUniqueName(`reminder-${edge}-amount`);
     const isBlocked = !draft.isOn && reminder.blocker !== null;
     const isLeadTimeDisabled = !draft.isOn || reminder.lock !== null;
     const hint = getEdgeHint(reminder, isBlocked);
     const [ isCustom, setIsCustom ] = useIsCustom(isPresetLeadTime(draft.leadTime));
-
-    const setLeadTime = (leadTime: ReminderDuration) => onChange({ ...draft, leadTime });
 
     return (
         <>
@@ -262,10 +277,13 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
                     lock={reminder.lock}
                     isDisabled={isLeadTimeDisabled}
                     limit={limit}
-                    onCustom={() => setIsCustom(true)}
+                    onCustom={() => {
+                        setIsCustom(true);
+                        onChange({ ...draft, leadTime: getCustomLeadTime(draft.leadTime) });
+                    }}
                     onChange={(leadTime) => {
                         setIsCustom(false);
-                        setLeadTime(leadTime);
+                        onChange({ ...draft, leadTime });
                     }}
                 />
             </div>
@@ -276,12 +294,13 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange }: EdgeFie
                     title={hint}
                 >
                     <label for={amountId}>{t("reminders.remind_before")}</label>
-                    <CustomDuration
-                        amountId={amountId}
+                    <ReminderDurationInput
+                        id={amountId}
                         duration={draft.leadTime}
                         isDisabled={isLeadTimeDisabled}
                         limit={limit}
-                        onChange={setLeadTime}
+                        label={t("reminders.remind_before")}
+                        onChange={(leadTime) => onEdit({ ...draft, leadTime })}
                     />
                 </div>
             )}

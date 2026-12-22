@@ -3937,8 +3937,8 @@
     "hide-routine-events": "Hide routine events",
     "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
     "remind-for": "Remind for",
-    "remind-for-start": "Start of an event",
-    "remind-for-end": "End of an event",
+    "remind-for-start": "Start of every event",
+    "remind-for-end": "End of every event",
     "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
   },
   "table_context_menu": {
@@ -6390,10 +6390,6 @@
     "custom": "Custom",
     "several": "Several times",
     "remind_before": "Remind before",
-    "custom_unit": "Unit",
-    "unit_minutes": "min",
-    "unit_hours": "hours",
-    "unit_days": "days",
     "priority_high": "High",
     "priority_medium": "Normal",
     "priority_low": "Low",
@@ -6411,15 +6407,16 @@
   "reminder_default_options": {
     "title": "Reminder defaults",
     "title_prefix": "Notification title prefix",
-    "remind_at_start": "Remind at the start of an event",
-    "remind_at_end": "Remind at the end of an event",
+    "remind_at_start": "Remind at the start of every event",
+    "remind_at_end": "Remind at the end of every event",
     "notify": "Notify",
     "snooze": "Snooze duration",
     "snooze_default": "Default",
     "snooze_for": "Snooze for",
     "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
     "inherited_hint": "This time is set by a label that the collection inherits.",
-    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
+    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note.",
+    "title_prefix_placeholder": "E.g.: Birthday, Appointment"
   },
   "reminder_dialog": {
     "set_reminder": "Set reminder...",

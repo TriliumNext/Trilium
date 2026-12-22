@@ -22,8 +22,8 @@ import DateInput, { type DateInputProps } from "../../react/DateInput";
 import FormTextArea from "../../react/FormTextArea";
 import FormToggle from "../../react/FormToggle";
 import {
-    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeInput, LeadTimeSelect, PRIORITIES,
-    PRIORITY_TITLES, useIsCustom
+    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeSelect, PRIORITIES,
+    PRIORITY_TITLES, ReminderDurationInput, useIsCustom
 } from "../../react/ReminderFields";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import ReminderDates from "./reminder_dates";
@@ -278,8 +278,8 @@ function NoticeField({
             subSectionsVisible={draft.isOn && isCustom && lock !== "several"}
             subSections={
                 <OptionCardSection label={t("reminders.remind_before")} title={hint} inline>
-                    <LeadTimeInput
-                        leadTime={draft.leadTime}
+                    <ReminderDurationInput
+                        duration={draft.leadTime}
                         limit={limit}
                         isDisabled={!!isDisabled || lock !== null}
                         label={t("reminders.remind_before")}

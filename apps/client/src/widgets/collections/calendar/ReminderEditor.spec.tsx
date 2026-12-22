@@ -36,6 +36,7 @@ describe("ReminderEditor", () => {
     });
 
     afterEach(() => {
+        vi.useRealTimers();
         act(() => render(null, container));
         container.remove();
     });
@@ -133,7 +134,7 @@ describe("ReminderEditor", () => {
         expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "15m" ] ]);
     });
 
-    it("shows a custom time in its unit, and writes a new number or a new unit", async () => {
+    it("shows a custom time in its unit, and writes an edit once it rests", async () => {
         open(buildNote({
             title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
             "#reminder": "", "#reminder:notifyBeforeStart": "45m"
@@ -154,26 +155,74 @@ describe("ReminderEditor", () => {
             : null).toEqual([ "reminders.remind_before", amount.id ]);
         expect(amount.id).not.toBe("");
 
-        await type(amount, "90");
-        await pick(selectOf(custom), "h");
-        expect(writes()).toEqual([
-            [ "reminder:notifyBeforeStart", "1h30m" ],
-            [ "reminder:notifyBeforeStart", "45h" ]
-        ]);
-        // The labels still give 45 minutes, which are no whole number of hours.
-        expect(amount.value).toBe("45");
+        expect(amount.getAttribute("aria-label")).toBe("reminders.remind_before");
+        const unit = selectOf(custom);
+        // A label of a lead time can't name a month.
+        expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
+
+        vi.useFakeTimers();
+        type(amount, "5");
+        await rest(200);
+        type(amount, "50");
+        await rest(400);
+        expect(writes()).toEqual([]);
+        expect(amount.value).toBe("50");
+        await rest(200);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "50m" ] ]);
+
+        // The labels still give 45 minutes. An edit outlives a popup closed before it rests.
+        put.mockClear();
+        act(() => {
+            unit.value = "days";
+            unit.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        act(() => render(null, container));
+        await rest(5000);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "31d" ] ]);
     });
+
+    it("writes an edit once with a change made before it rests, and keeps it while others end",
+        async () => {
+            open(buildNote({
+                title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+                "#endTime": "10:00", "#reminder": "", "#reminder:notifyBeforeStart": "45m"
+            }));
+            vi.useFakeTimers();
+            const start = groups()[0];
+            type(amountOf(start), "50");
+            flipNow(toggleOf(groups()[1]));
+            await rest(0);
+            const both = [
+                [ "reminder:notifyBeforeStart", "50m" ], [ "reminder:notifyBeforeEnd", "on" ]
+            ];
+            expect(writes()).toEqual(expect.arrayContaining(both));
+            await rest(5000);
+            expect(put).toHaveBeenCalledTimes(both.length);
+
+            let release = () => {};
+            put.mockImplementationOnce(() => new Promise((resolve) => {
+                release = () => resolve(undefined);
+            }));
+            flipNow(toggleOf(groups()[1]));
+            await rest(0);
+            type(amountOf(start), "55");
+            release();
+            await rest(100);
+            expect(amountOf(start).value).toBe("55");
+        });
 
     it("lowers a custom time of the end to the length of the event", async () => {
         open(buildNote({
             title: "Meeting", "#startDate": "2027-03-16", "#startTime": "09:00",
-            "#endTime": "10:30", "#reminder": "", "#reminder:notifyBeforeEnd": "45m"
+            "#endTime": "09:40", "#reminder": "", "#reminder:notifyBeforeEnd": "25m"
         }));
-        const amount = customOf(groups()[1])?.querySelector<HTMLInputElement>(
-            "input[type='number']");
-        if (!amount) throw new Error("expected the number of the custom time of the end");
-        await type(amount, "200");
-        expect(writes()).toEqual([ [ "reminder:notifyBeforeEnd", "1h30m" ] ]);
+        vi.useFakeTimers();
+        type(amountOf(groups()[1]), "200");
+        await rest(1000);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeEnd", "40m" ] ]);
+        expect(options(selectOf(customOf(groups()[1])))).toEqual([
+            [ "minutes", false ], [ "hours", true ], [ "days", true ]
+        ]);
     });
 
     it("follows the labels when they change elsewhere", async () => {
@@ -227,6 +276,15 @@ describe("ReminderEditor", () => {
         await pick(selectOf(start), "30m");
         expect(customOf(start)).toBeNull();
         expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "30m" ] ]);
+
+        // The field can't pick the time of the event itself.
+        act(() => render(null, container));
+        put.mockClear();
+        open(buildNote({
+            title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00", "#reminder": ""
+        }));
+        await pick(selectOf(groups()[0]), "custom");
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1m" ] ]);
     });
 
     it("locks the time that a calendar sets, and keeps the end off without an end", () => {
@@ -367,9 +425,15 @@ describe("ReminderEditor", () => {
         };
         const calendar = buildNote({ title: "Calendar" });
         const meeting = { startDate: "2027-03-16", startTime: "09:00", endTime: "10:00" };
-        openNew(calendar, meeting, draft);
+        const custom = { ...draft, start: { isOn: true, leadTime: { days: 0, minutes: 25 } } };
+        const onChange = openNew(calendar, meeting, custom);
         expect(groups().map((group) => toggleOf(group).checked)).toEqual([ true, true ]);
         expect(menuToggle().disabled).toBe(false);
+        // Each step goes to the form at once, as the event can be created at any time.
+        type(amountOf(groups()[0]), "50");
+        expect(onChange).toHaveBeenCalledExactlyOnceWith({
+            ...draft, start: { isOn: true, leadTime: { days: 0, minutes: 50 } }
+        });
 
         act(() => render(null, container));
         openNew(calendar, { startDate: "2027-03-16" }, draft);
@@ -421,6 +485,13 @@ function customOf(group: HTMLElement | undefined) {
     return null;
 }
 
+/** The number of the custom time of an edge. */
+function amountOf(group: HTMLElement | undefined) {
+    const amount = customOf(group)?.querySelector<HTMLInputElement>(".duration-input input");
+    if (!amount) throw new Error("expected the number of the custom time");
+    return amount;
+}
+
 /** The options of a select, as the value and whether it is disabled. */
 function options(select: HTMLSelectElement) {
     return [ ...select.options ].map(({ value, disabled }) => [ value, disabled ]);
@@ -446,12 +517,25 @@ async function flip(toggle: HTMLInputElement) {
     });
 }
 
-/** Types a number and commits it, as leaving the box does. */
-async function type(input: HTMLInputElement, value: string) {
-    await act(async () => {
+/** Operates a switch without waiting for the writes. */
+function flipNow(toggle: HTMLInputElement) {
+    act(() => {
+        toggle.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** Types a number into a box, which keeps the focus. */
+function type(input: HTMLInputElement, value: string) {
+    act(() => {
         input.value = value;
-        input.dispatchEvent(new Event("change"));
-        await settle();
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+/** Lets `ms` milliseconds of the fake clock pass, with the writes that they start. */
+async function rest(ms: number) {
+    await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
     });
 }
 
