@@ -4,7 +4,8 @@ import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 import { describe, expect, it, vi } from "vitest";
 
 import {
-    clampPan, panBounds, useZoomPanWheel, wheelTargetScale, zoomStep, zoomToPointPosition
+    clampPan, panBounds, useZoomPanWheel, useZoomSteps, wheelTargetScale, zoomStep,
+    zoomToPointPosition
 } from "./zoom_pan";
 
 describe("zoomStep", () => {
@@ -192,5 +193,69 @@ describe("useZoomPanWheel", () => {
             Reflect.deleteProperty(document, "fullscreenElement");
             unmount();
         }
+    });
+});
+
+describe("useZoomSteps", () => {
+    function mountSteps() {
+        const element = document.createElement("div");
+        document.body.appendChild(element);
+        const onStep = vi.fn();
+        const host = document.createElement("div");
+        function Harness() {
+            useZoomSteps(() => element, onStep);
+            return null;
+        }
+        act(() => render(h(Harness, null), host));
+        const unmount = () => {
+            act(() => render(null, host));
+            element.remove();
+        };
+        return { element, onStep, unmount };
+    }
+
+    function touch(element: HTMLElement, type: string, points: [ number, number ][]) {
+        const touches = points.map(([ clientX, clientY ], identifier) =>
+            new Touch({ identifier, target: element, clientX, clientY }));
+        element.dispatchEvent(new TouchEvent(type, { touches }));
+    }
+
+    it("steps at once and then per notch of a turn of the wheel with Ctrl", () => {
+        const { element, onStep, unmount } = mountSteps();
+        const wheel = (deltaY: number, timeStamp: number, ctrlKey = true) => {
+            const event = new WheelEvent("wheel", { deltaY, cancelable: true });
+            // happy-dom's WheelEvent extends UIEvent, without `ctrlKey`, `clientX` or `clientY`.
+            Object.defineProperties(event, {
+                timeStamp: { value: timeStamp }, ctrlKey: { value: ctrlKey },
+                clientX: { value: 5 }, clientY: { value: 7 }
+            });
+            element.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect(wheel(100, 0, false)).toBe(false);
+        expect([ wheel(30, 1000), wheel(30, 1010), wheel(30, 1020) ]).toEqual([ true, true, true ]);
+        expect(onStep.mock.calls).toEqual([ [ 1, 5, 7 ] ]);
+        // 110 px after the first event of the turn make a notch, and a turn up zooms in.
+        wheel(50, 1030);
+        wheel(-10, 1040);
+        expect(onStep.mock.calls).toEqual([ [ 1, 5, 7 ], [ 1, 5, 7 ], [ -1, 5, 7 ] ]);
+        unmount();
+    });
+
+    it("steps for each quarter that two fingers close or spread, and not for three", () => {
+        const { element, onStep, unmount } = mountSteps();
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 90 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 60 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 100 ] ]);
+        expect(onStep.mock.calls).toEqual([ [ 1, 0, 30 ], [ -1, 0, 50 ] ]);
+
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ], [ 50, 50 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 20 ] ]);
+        touch(element, "touchend", []);
+        unmount();
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ] ]);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 20 ] ]);
+        expect(onStep).toHaveBeenCalledTimes(2);
     });
 });

@@ -6481,7 +6481,9 @@
     "group_by": "Group by",
     "group_by_day": "Day",
     "group_by_month": "Month",
-    "group_by_year": "Year"
+    "group_by_year": "Year",
+    "collapse_groups": "Collapse all groups",
+    "expand_groups": "Expand all groups"
   },
   "reminder_list": {
     "search_placeholder": "Search reminders",

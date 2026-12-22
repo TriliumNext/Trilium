@@ -33,11 +33,15 @@
 .timeline {
     --timeline-axis: calc(var(--timeline-left-gap) + var(--timeline-bullet-size) / 2);
     --timeline-content-start: calc(var(--timeline-left-gap) + var(--timeline-right-gap));
+    --timeline-header-padding-top: 1.5em;
+    --timeline-header-padding-bottom: calc(4px + .33em);
+    --timeline-header-dot-top: calc(var(--timeline-header-padding-top) + .5lh);
 
     position: relative;
     isolation: isolate;
     outline: none;
     overflow-anchor: none;
+    touch-action: pan-x pan-y;
 
     .modal & {
         --timeline-surface-color: var(--modal-background-color);
@@ -75,7 +79,7 @@
         z-index: 1;
         margin: 0;
         /* The space below the rule is padding, as `row_window.ts` measures border boxes. */
-        padding-block: 1.5em calc(4px + .33em);
+        padding-block: var(--timeline-header-padding-top) var(--timeline-header-padding-bottom);
         padding-inline: var(--timeline-content-start) 0;
         background: var(--timeline-surface-color);
         /* Derived from the font of `.tn-card-heading` in Card.css. */
@@ -90,6 +94,48 @@
             inset-block-end: .33em;
             inset-inline: var(--timeline-content-start) 0;
             border-block-end: 2px solid var(--timeline-header-border-color);
+        }
+    }
+
+    /* `row_window.ts` measures the button of a collapsed header, which has the header's padding. */
+    &.timeline-collapsed .timeline-header {
+        padding: 0;
+
+        &::after {
+            pointer-events: none;
+        }
+    }
+
+    .timeline-header-button {
+        display: block;
+        position: relative;
+        margin: 0;
+        outline: none;
+        border: 0;
+        padding-block: var(--timeline-header-padding-top) var(--timeline-header-padding-bottom);
+        padding-inline: var(--timeline-content-start) 0;
+        width: 100%;
+        background: none;
+        color: inherit;
+        font: inherit;
+        letter-spacing: inherit;
+        text-align: start;
+        text-transform: inherit;
+        cursor: pointer;
+
+        &::before {
+            content: "";
+            position: absolute;
+            inset-block: calc(
+                var(--timeline-header-padding-top) - var(--timeline-header-padding-bottom)
+            ) 0;
+            inset-inline: 0;
+            z-index: -1;
+            border-radius: var(--timeline-item-border-radius);
+        }
+
+        > .timeline-dot {
+            inset-block-start: var(--timeline-header-dot-top);
         }
     }
 
@@ -127,6 +173,16 @@
         inset-block-start: 50%;
         border-start-start-radius: calc(var(--timeline-connector-size) / 2);
         border-start-end-radius: calc(var(--timeline-connector-size) / 2);
+    }
+
+    &.timeline-collapsed .timeline-header-first::before {
+        inset-block-start: var(--timeline-header-dot-top);
+    }
+
+    .timeline-header-last::before {
+        inset-block-end: calc(100% - var(--timeline-header-dot-top));
+        border-end-start-radius: calc(var(--timeline-connector-size) / 2);
+        border-end-end-radius: calc(var(--timeline-connector-size) / 2);
     }
 
     .timeline-item-last::before {
@@ -185,6 +241,26 @@
         }
 
         &:focus-visible {
+            outline: 2px solid var(--timeline-focus-outline-color);
+            outline-offset: -2px;
+        }
+    }
+
+    &:not(.timeline-keyboard) .timeline-header-button:hover,
+    .timeline-header-button:focus-visible {
+        color: var(--timeline-item-hover-text-color);
+
+        &::before {
+            outline: 1px solid var(--timeline-item-hover-border-color);
+            outline-offset: -1px;
+            background: var(--timeline-item-hover-background-color);
+        }
+
+        > .timeline-dot {
+            background: var(--timeline-bullet-hover-color);
+        }
+
+        &:focus-visible::before {
             outline: 2px solid var(--timeline-focus-outline-color);
             outline-offset: -2px;
         }

@@ -111,30 +111,150 @@ export function useZoomPanWheel(
  * each time they add up to a notch, as a trackpad sends many small ones.
  */
 export function useWheelSteps(onStep: (direction: 1 | -1) => void) {
-    const wheelRef = useRef({ time: -Infinity, direction: 0, pixels: 0 });
+    const turnRef = useRef<WheelTurn>({ time: -Infinity, direction: 0, pixels: 0 });
 
     return (e: WheelEvent) => {
         if (e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
         e.preventDefault();
+        const direction = takeWheelStep(turnRef.current, e);
+        if (direction !== 0) onStep(direction);
+    };
+}
 
-        const pixels = toWheelPixels(e.deltaY, e.deltaMode);
-        const direction = pixels > 0 ? 1 : -1;
-        const wheel = wheelRef.current;
-        const isNewTurn = e.timeStamp - wheel.time > WHEEL_PAUSE || direction !== wheel.direction;
-        wheel.time = e.timeStamp;
-        wheel.direction = direction;
-        if (isNewTurn) {
-            wheel.pixels = 0;
-            onStep(direction);
+/** A step of a zoom: 1 out and -1 in, at a point of the client area. */
+export type ZoomStep = (direction: 1 | -1, clientX: number, clientY: number) => void;
+
+/**
+ * Calls `onStep` for the zoom gestures over an element: per notch of the wheel with Ctrl, which is
+ * how browsers report a trackpad pinch, and per `PINCH_STEP` of a pinch of two fingers or of
+ * Safari. Cancels the browser's zoom for them. `getElement()` is read once, after the first render.
+ */
+export function useZoomSteps(getElement: () => HTMLElement | null, onStep: ZoomStep) {
+    const latest = useRef({ getElement, onStep });
+    latest.current = { getElement, onStep };
+
+    useEffect(() => {
+        const element = latest.current.getElement();
+        if (!element) return undefined;
+        const step: ZoomStep = (direction, x, y) => latest.current.onStep(direction, x, y);
+        const turn: WheelTurn = { time: -Infinity, direction: 0, pixels: 0 };
+        const onWheel = (e: WheelEvent) => {
+            if (!e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+            e.preventDefault();
+            const direction = takeWheelStep(turn, e);
+            if (direction !== 0) step(direction, e.clientX, e.clientY);
+        };
+        element.addEventListener("wheel", onWheel, { passive: false });
+        // Safari reports a pinch as gesture events, also on a trackpad, and zooms unless they are
+        // canceled; the other browsers report the fingers.
+        const stopPinch = "ongesturestart" in window
+            ? listenToGestures(element, step)
+            : listenToTouchPinch(element, step);
+        return () => {
+            element.removeEventListener("wheel", onWheel);
+            stopPinch();
+        };
+    }, []);
+}
+
+/** The turn of the wheel that a wheel event belongs to. */
+interface WheelTurn {
+    time: number;
+    direction: number;
+    pixels: number;
+}
+
+/**
+ * The step of a wheel event: its direction for the first event of a turn and for each notch that
+ * the turn adds up after it, else 0. A pause or a change of direction starts a new turn.
+ */
+function takeWheelStep(turn: WheelTurn, e: WheelEvent): 1 | -1 | 0 {
+    const pixels = toWheelPixels(e.deltaY, e.deltaMode);
+    const direction = pixels > 0 ? 1 : -1;
+    const isNewTurn = e.timeStamp - turn.time > WHEEL_PAUSE || direction !== turn.direction;
+    turn.time = e.timeStamp;
+    turn.direction = direction;
+    if (isNewTurn) {
+        turn.pixels = 0;
+        return direction;
+    }
+    turn.pixels += Math.abs(pixels);
+    if (turn.pixels < WHEEL_NOTCH_DELTA) return 0;
+    turn.pixels -= WHEEL_NOTCH_DELTA;
+    return direction;
+}
+
+/** A pinch event of Safari, which TypeScript's DOM types lack. */
+interface GestureEvent extends UIEvent {
+    /** The distance between the fingers as a share of the distance at the start. */
+    scale: number;
+    clientX: number;
+    clientY: number;
+}
+
+/** Steps for the pinch events of Safari. Returns the function that stops it. */
+function listenToGestures(element: HTMLElement, step: ZoomStep) {
+    let scale = 1;
+    const onStart = (e: Event) => {
+        e.preventDefault();
+        scale = 1;
+    };
+    const onChange = (e: Event) => {
+        e.preventDefault();
+        const gesture = e as GestureEvent;
+        const ratio = gesture.scale / scale;
+        if (ratio > 1 / PINCH_STEP && ratio < PINCH_STEP) return;
+        scale = gesture.scale;
+        step(ratio < 1 ? 1 : -1, gesture.clientX, gesture.clientY);
+    };
+    element.addEventListener("gesturestart", onStart);
+    element.addEventListener("gesturechange", onChange);
+    return () => {
+        element.removeEventListener("gesturestart", onStart);
+        element.removeEventListener("gesturechange", onChange);
+    };
+}
+
+/**
+ * Steps for a pinch of two fingers. The listeners are passive, so a scroll never waits for them,
+ * and `touchmove` is observed only while two fingers touch. Returns the function that stops it.
+ */
+function listenToTouchPinch(element: HTMLElement, step: ZoomStep) {
+    let distance = 0;
+    const onMove = (e: TouchEvent) => {
+        if (e.touches.length !== 2) return;
+        const next = getTouchDistance(e.touches);
+        // Two fingers that landed on one point give no distance to compare with.
+        if (distance === 0) {
+            distance = next;
             return;
         }
-
-        wheel.pixels += Math.abs(pixels);
-        if (wheel.pixels >= WHEEL_NOTCH_DELTA) {
-            wheel.pixels -= WHEEL_NOTCH_DELTA;
-            onStep(direction);
+        const ratio = next / distance;
+        if (ratio > 1 / PINCH_STEP && ratio < PINCH_STEP) return;
+        distance = next;
+        const [ a, b ] = [ e.touches[0], e.touches[1] ];
+        step(ratio < 1 ? 1 : -1, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+    };
+    const onTouches = (e: TouchEvent) => {
+        if (e.touches.length === 2) {
+            distance = getTouchDistance(e.touches);
+            element.addEventListener("touchmove", onMove, { passive: true });
+        } else {
+            element.removeEventListener("touchmove", onMove);
         }
     };
+    const types = [ "touchstart", "touchend", "touchcancel" ] as const;
+    for (const type of types) element.addEventListener(type, onTouches, { passive: true });
+    return () => {
+        for (const type of types) element.removeEventListener(type, onTouches);
+        element.removeEventListener("touchmove", onMove);
+    };
+}
+
+/** The distance between the first two fingers of a touch event. */
+function getTouchDistance(touches: TouchList) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX,
+        touches[0].clientY - touches[1].clientY);
 }
 
 /** What one press of a zoom step multiplies the scale by. */
@@ -145,6 +265,8 @@ const WHEEL_STEP = 1.1;
 export const WHEEL_NOTCH_DELTA = 100;
 /** How long, in ms, the wheel sends no event before its next event starts a new turn. */
 const WHEEL_PAUSE = 200;
+/** The change of the distance between two fingers, as a ratio, that makes a step of a pinch. */
+const PINCH_STEP = 1.25;
 /**
  * The pixels one unit of `deltaY` is worth, indexed by `WheelEvent.deltaMode`: pixels, lines, pages.
  *

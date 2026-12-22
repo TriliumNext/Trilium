@@ -9,6 +9,7 @@
     display: flex;
     flex: 1 1 auto;
     flex-direction: column;
+    position: relative;
     container: reminder-list / inline-size;
     min-height: 0;
 
@@ -78,7 +79,7 @@
 
     .reminder-list-now-row {
         display: flex;
-        justify-content: flex-end;
+        justify-content: center;
         align-items: flex-end;
         position: sticky;
         bottom: 20px;

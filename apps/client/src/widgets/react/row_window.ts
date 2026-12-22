@@ -650,6 +650,28 @@ export interface RowWindowOptions {
     /** At the start of the list too, items that arrive before the first one keep the view. */
     keepPositionAtStart?: boolean;
     onRangeChange?: (range: TimelineRange) => void;
+    /**
+     * Whether the timeline draws these rows. On without a value. Rows that become active go to the
+     * target of `setActivationTarget()`.
+     */
+    isActive?: boolean;
+    /** Whether the groups show their headers. Without them, a header is a row of 0 px. */
+    hasHeaders?: boolean;
+    /** The height of an item row while none is measured: `NOMINAL_ITEM_HEIGHT` without a value. */
+    itemHeight?: number;
+    /** Reports the items in view after each change of the data, also when no row changes size. */
+    isReportedOnChange?: boolean;
+}
+
+/** Where the view goes, and what takes the focus, when rows become active. */
+export interface RowTarget {
+    /** The key of an item, or with `isGroup` the key of a group, whose header goes to the top. */
+    key: string;
+    isGroup?: boolean;
+    /** Where an item lands, as in `ScrollToItemOptions`. `nearest` puts it in the center. */
+    align?: ScrollToItemOptions["align"];
+    /** Whether the item, or the first item of the group, takes the focus. */
+    focus?: boolean;
 }
 
 export interface ScrollToItemOptions {
@@ -668,19 +690,24 @@ export interface ScrollToItemOptions {
     behavior?: "instant" | "smooth";
 }
 
+/** Creates the state of a timeline's rows. A change of the state renders the component again. */
+export function useRowWindowState() {
+    const [ , setRevision ] = useState(0);
+    const rowsRef = useRef<RowWindow | null>(null);
+    rowsRef.current ??= new RowWindow(() => setRevision((revision) => revision + 1));
+    return rowsRef.current;
+}
+
 /**
  * Binds the rows of a timeline to its scroller: which rows to draw, the measurements and the
  * corrections of the scroll position, the cap, and where the focus goes as rows come and go.
  */
-export function useRowWindow(options: RowWindowOptions) {
-    const [ , setRevision ] = useState(0);
-    const rowsRef = useRef<RowWindow | null>(null);
-    rowsRef.current ??= new RowWindow(() => setRevision((revision) => revision + 1));
-    const rows = rowsRef.current;
+export function useRowWindow(rows: RowWindow, options: RowWindowOptions) {
     rows.update(options);
-    useLayoutEffect(() => rows.attach(), [ rows ]);
+    const isActive = options.isActive ?? true;
+    useLayoutEffect(() => rows.connect(), [ rows ]);
+    useLayoutEffect(() => (isActive ? rows.attach() : undefined), [ rows, isActive ]);
     useLayoutEffect(() => rows.afterCommit());
-    return rows;
 }
 
 /** A scroll to an item that waits for the scroller to have a height. */
@@ -766,6 +793,11 @@ export class RowWindow {
     /** The scroll position that keeps the view on its rows after a change of the data. */
     private shiftTarget: number | null = null;
     private lastReport: TimelineRange | null = null;
+    /** Whether a change of the data waits for its report, with `isReportedOnChange`. */
+    private isReportDue = false;
+
+    private isActive = true;
+    private activationTarget: RowTarget | null = null;
 
     private estimateTimer: ReturnType<typeof setTimeout> | undefined;
     private scrollerFrame: number | undefined;
@@ -775,18 +807,36 @@ export class RowWindow {
     /** Takes the options of a render, and builds the rows again when the data changed. */
     update(options: RowWindowOptions) {
         this.options = options;
+        if (options.hasHeaders === false) this.headerEstimate = 0;
+        const isActive = options.isActive ?? true;
+        const isActivated = isActive && !this.isActive;
+        if (!isActive && this.isActive) this.deactivate();
+        this.isActive = isActive;
         const isNewData = options.groups !== this.groups;
-        if (isNewData) this.rebuild(options.groups);
+        if (isNewData) {
+            if (options.itemHeight !== undefined && this.measuredCount === 0) {
+                this.itemEstimate = options.itemHeight;
+            }
+            this.rebuild(options.groups, isActive && !isActivated);
+        }
         const isWindowed = options.isWindowed ?? this.model.rowCount > WINDOW_THRESHOLD;
-        if (isNewData || isWindowed !== this.isWindowed) {
-            this.isWindowed = isWindowed;
+        const isWindowChanged = isNewData || isWindowed !== this.isWindowed;
+        this.isWindowed = isWindowed;
+        if (isActivated) {
+            this.activate();
+        } else if (isActive && isWindowChanged) {
             this.window = this.computeWindow(this.shiftTarget ?? this.getScrollTop());
             this.drawnReach = this.reachableRows;
         }
     }
 
-    /** Finds the scroller and starts to observe. Returns the function that stops it. */
-    attach() {
+    /** Sets where the view goes, and what takes the focus, when these rows become active. */
+    setActivationTarget(target: RowTarget | null) {
+        this.activationTarget = target;
+    }
+
+    /** Finds the root and the scroller. Returns the function that clears them. */
+    connect() {
         const root = this.options.rootRef.current;
         if (!root) return undefined;
         const namedScroller = this.options.scrollElementRef?.current ?? null;
@@ -796,8 +846,23 @@ export class RowWindow {
         // Firefox makes a scroller a tab stop of its own, before the timeline.
         const isTabIndexOwned = !!namedScroller && !namedScroller.hasAttribute("tabindex");
         if (isTabIndexOwned) scroller.tabIndex = -1;
+        return () => {
+            if (isTabIndexOwned) scroller.removeAttribute("tabindex");
+            this.root = null;
+            this.scroller = null;
+        };
+    }
 
+    /** Starts to observe the scroller and the rows. Returns the function that stops it. */
+    attach() {
+        const { root, scroller } = this;
+        if (!root || !scroller) return undefined;
         this.lastScrolled = scroller.scrollTop;
+        // The position of the target that `activate()` found.
+        if (this.shiftTarget !== null) {
+            this.setScrollTop(this.shiftTarget);
+            this.shiftTarget = null;
+        }
         this.checkScroller();
         const resizeObserver = new ResizeObserver(this.onResize);
         this.resizeObserver = resizeObserver;
@@ -828,16 +893,15 @@ export class RowWindow {
             window.removeEventListener("pointerdown", this.onPress, true);
             clearTimeout(this.estimateTimer);
             if (this.scrollerFrame !== undefined) cancelAnimationFrame(this.scrollerFrame);
+            this.scrollerFrame = undefined;
             this.stopGlide();
-            if (isTabIndexOwned) scroller.removeAttribute("tabindex");
             this.resizeObserver = null;
-            this.root = null;
-            this.scroller = null;
         };
     }
 
     /** Runs after each commit: the correction of a change of the data, and the focus. */
     afterCommit() {
+        if (!this.isActive) return;
         const target = this.shiftTarget;
         this.shiftTarget = null;
         if (target !== null) this.setScrollTop(target);
@@ -846,6 +910,13 @@ export class RowWindow {
         this.focusKeyAfterCommit = null;
         if (focusKey !== null) this.itemElements.get(focusKey)?.focus({ preventScroll: true });
         this.restoreParkedFocus();
+        if (this.isReportDue) {
+            this.isReportDue = false;
+            // After the layout effects of the consumer, which can scroll the list.
+            queueMicrotask(() => {
+                if (this.isActive) this.reportRange();
+            });
+        }
     }
 
     /** Registers the element of an item row. Returns the function that unregisters it. */
@@ -895,6 +966,46 @@ export class RowWindow {
     getItemOf(element: Element) {
         const info = this.rowElements.get(element);
         return info && !info.isHeader ? this.model.itemIndex.get(info.key) : undefined;
+    }
+
+    /** The height of a header: the last one measured, or the nominal height. */
+    getHeaderEstimate() {
+        return this.headerEstimate;
+    }
+
+    getScroller() {
+        return this.scroller;
+    }
+
+    /**
+     * The group under a client y, or without one the group at the top of the view, with its
+     * header's distance from the top as a share of the view. Null without rows.
+     */
+    getGroupAnchor(clientY?: number) {
+        const viewHeight = this.getViewHeight();
+        if (this.model.rowCount === 0 || viewHeight === 0) return null;
+        const viewTop = this.getViewTop();
+        const at = viewTop + (clientY === undefined ? 0 : this.toViewY(clientY));
+        const group = this.model.rowGroup[this.index.rowAt(Math.max(0, at))];
+        const headerTop = this.index.offsetOf(this.model.groupHeaderRow[group]);
+        return {
+            key: this.groups[group].key,
+            align: Math.max(0, headerTop - viewTop) / viewHeight
+        };
+    }
+
+    /** The key of the item under a client y, or without one of the first item seen whole. */
+    getItemKeyAt(clientY?: number) {
+        if (this.model.itemCount === 0 || !this.scroller) return null;
+        if (clientY === undefined) {
+            return getItemKey(this.model, this.groups, this.getFirstVisibleItem());
+        }
+        const at = this.getViewTop() + this.toViewY(clientY);
+        const row = Math.min(this.index.rowAt(Math.max(0, at)), this.reachableRows - 1);
+        const below = findItemRow(this.model, row, 1, this.reachableRows);
+        const itemRow = below >= 0 ? below : findItemRow(this.model, row, -1);
+        if (itemRow < 0) return null;
+        return getItemKey(this.model, this.groups, this.model.rowItem[itemRow]);
     }
 
     /** Makes an item the tab stop. */
@@ -1032,10 +1143,15 @@ export class RowWindow {
 
     /**
      * Scrolls to an item and can give it the focus. While the scroller has no height, as in a
-     * dialog that is not shown yet, the item waits for the first height.
+     * dialog that is not shown yet, the item waits for the first height. Rows that are not active
+     * go to the item when they become active.
      */
     scrollToItem(key: string, options: ScrollToItemOptions = {}) {
         if (!this.model.itemIndex.has(key)) return;
+        if (!this.isActive) {
+            this.activationTarget = { key, align: options.align, focus: options.focus };
+            return;
+        }
         this.stopGlide();
         const pending = { key, ...options };
         if (!this.scroller || this.scroller.clientHeight === 0) {
@@ -1058,12 +1174,15 @@ export class RowWindow {
         };
     }
 
-    private rebuild(groups: readonly RowGroup[]) {
+    /** Builds the rows of new data. With `isAnchored`, the rows in view keep their place. */
+    private rebuild(groups: readonly RowGroup[], isAnchored: boolean) {
         const old: MeasuredRows = {
             model: this.model, groups: this.groups, index: this.index, measured: this.measured
         };
         const model = buildRowModel(groups);
-        const start = this.scroller && old.model.rowCount > 0 ? this.getCorrectionStart() : null;
+        const start = isAnchored && this.scroller && old.model.rowCount > 0
+            ? this.getCorrectionStart()
+            : null;
         const anchor = start ? this.findAnchor(start.position, model) : null;
         this.noteFocus(old, model);
 
@@ -1075,6 +1194,7 @@ export class RowWindow {
         this.countMeasured();
         this.keepKeys(old);
         this.lastReport = null;
+        this.isReportDue = this.isActive && !!this.options.isReportedOnChange;
 
         this.shiftTarget = null;
         const row = anchor ? this.findRow(anchor) : undefined;
@@ -1120,6 +1240,65 @@ export class RowWindow {
         }
         const item = this.model.itemIndex.get(key);
         return item === undefined ? undefined : this.model.itemRow[item];
+    }
+
+    /**
+     * Prepares rows that become active: the window and the position of the activation target,
+     * which `attach()` scrolls to, and the item that becomes the tab stop or takes the focus.
+     */
+    private activate() {
+        const target = this.activationTarget;
+        this.activationTarget = null;
+        const found = target ? this.findTarget(target) : null;
+        this.shiftTarget = found?.position ?? null;
+        this.window = this.computeWindow(found?.position ?? this.getScrollTop());
+        this.drawnReach = this.reachableRows;
+        if (!target || found?.item === undefined) return;
+        const key = getItemKey(this.model, this.groups, found.item);
+        this.activeKey = key;
+        if (!target.focus) return;
+        this.focusKeyAfterCommit = key;
+        // The header of a group target stays at the top; an item target is kept in view.
+        if (!target.isGroup) this.followedKey = key;
+    }
+
+    /** Clears what only drawn rows use: the follow, the parked focus and the pending work. */
+    private deactivate() {
+        this.endFollow();
+        this.stopGlide();
+        this.pending = null;
+        this.parkedKey = null;
+        this.shiftTarget = null;
+        this.focusKeyAfterCommit = null;
+        this.notedFocus = null;
+        this.lastReport = null;
+        this.isReportDue = false;
+    }
+
+    /**
+     * The scroll position of an activation target, and the item that it focuses, if any. Null for
+     * a key that the data lacks.
+     */
+    private findTarget({ key, isGroup, align = "center" }: RowTarget) {
+        this.updateReach();
+        const { model, index } = this;
+        if (isGroup) {
+            const group = model.groupIndex.get(key);
+            if (group === undefined) return null;
+            const headerRow = model.groupHeaderRow[group];
+            const hasItems = getGroupEndRow(model, group) > headerRow + 1;
+            return {
+                position: this.getBase() + index.offsetOf(headerRow),
+                item: hasItems ? model.groupFirstItem[group] : undefined
+            };
+        }
+        const item = model.itemIndex.get(key);
+        if (item === undefined) return null;
+        if (item > this.getLastReachableItem()) {
+            return { position: this.getBase() + index.offsetOf(this.reachableRows) };
+        }
+        const position = this.getAlignedPosition(item, align === "nearest" ? "center" : align);
+        return { position, item };
     }
 
     /** Keeps the active, the parked and the followed item by key through a change of the data. */
@@ -1642,6 +1821,20 @@ export class RowWindow {
         if (!scroller) return null;
         const rangeEnd = scroller.scrollHeight - scroller.clientHeight;
         if (item > this.getLastReachableItem()) return rangeEnd;
+        if (align !== "nearest") return this.getAlignedPosition(item, align);
+        const row = this.model.itemRow[item];
+        const top = this.getBase() + this.index.offsetOf(row);
+        const bottom = top + this.index.heights[row];
+        const headerHeight = getHeaderHeight(this.model, this.index, row);
+        return getRevealPosition(top, bottom, scroller.scrollTop, this.getViewHeight(),
+            headerHeight);
+    }
+
+    /**
+     * The scroll position that puts an item at the top under the stuck header, in the center, or
+     * at a share of the view's height, but never under the stuck header.
+     */
+    private getAlignedPosition(item: number, align: "start" | "center" | number) {
         const row = this.model.itemRow[item];
         const top = this.getBase() + this.index.offsetOf(row);
         const bottom = top + this.index.heights[row];
@@ -1651,8 +1844,18 @@ export class RowWindow {
             return top - Math.max(viewHeight * align, headerHeight + REVEAL_MARGIN);
         }
         if (align === "start") return top - headerHeight - REVEAL_MARGIN;
-        if (align === "center") return (top + bottom - viewHeight) / 2;
-        return getRevealPosition(top, bottom, scroller.scrollTop, viewHeight, headerHeight);
+        return (top + bottom - viewHeight) / 2;
+    }
+
+    /** The distance from the top of the view to a client y, in the px of the scroll position. */
+    private toViewY(clientY: number) {
+        const scroller = this.scroller;
+        if (!scroller) return 0;
+        if (scroller === document.scrollingElement) return clientY;
+        const box = scroller.getBoundingClientRect();
+        // The px of a box and the px of the scroll position differ under a CSS zoom.
+        const scale = scroller.offsetHeight ? box.height / scroller.offsetHeight : 1;
+        return (clientY - box.top) / scale - scroller.clientTop;
     }
 
     /** Makes an item the tab stop, focuses it after the next commit and follows it. */

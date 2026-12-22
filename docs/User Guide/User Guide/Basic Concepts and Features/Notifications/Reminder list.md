@@ -42,7 +42,7 @@ The dot of each row has the color of the reminder icon in the note tree: green f
 
 ### Now
 
-The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you scroll away, the <span class="tn-icon bx bx-chevron-up"></span> or <span class="tn-icon bx bx-chevron-down"></span> button at the bottom right of the list goes back to _Now_. Its arrow points in the direction of _Now_.
+The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you scroll away, the <span class="tn-icon bx bx-chevron-up"></span> or <span class="tn-icon bx bx-chevron-down"></span> button at the bottom of the list goes back to _Now_. Its arrow points in the direction of _Now_.
 
 ### The menu of a reminder
 
@@ -54,6 +54,15 @@ To open the menu of a reminder, press the <span class="tn-icon bx bx-dots-vertic
 *   _Delete reminder…_ removes the reminder, after asking for confirmation. For a calendar event, only the reminder labels are removed, and the dates of the event stay.
 
 _Edit reminder…_ and _Delete reminder…_ are disabled when the reminder changed after the list was read. The list is updated a moment later.
+
+## Collapsing the groups
+
+To find a day, a month or a year quickly, the list can show only the headings of its groups.
+
+*   To collapse the groups, press the <span class="tn-icon bx bx-collapse-alt"></span> button at the bottom right of the list. Holding <kbd>Ctrl</kbd> and scrolling down with the mouse wheel, or pinching on a touchpad or a touch screen, also collapses them.
+*   To expand the groups again, click a heading. The reminders of that group are then shown at the top of the list. The <span class="tn-icon bx bx-expand-alt"></span> button, holding <kbd>Ctrl</kbd> and scrolling up, or spreading two fingers also expands the groups.
+
+On mobile, the button is not shown. Pinching collapses the groups, and spreading two fingers expands them.
 
 ## Keyboard navigation
 

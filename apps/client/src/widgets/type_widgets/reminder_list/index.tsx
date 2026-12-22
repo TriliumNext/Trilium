@@ -16,6 +16,7 @@ import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import type { ReminderListItem } from "../../../services/reminder_list";
 import toast from "../../../services/toast";
+import { isMobile } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
 import Chip from "../../react/Chip";
@@ -77,6 +78,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const { entries, zone } = state;
     const nowMs = usePageClock(pages, entries);
     const [ range, setRange ] = useState<TimelineRange | null>(null);
+    const [ isCollapsed, setIsCollapsed ] = useState(false);
     const [ targetId, setTargetId ] = useState<string | null>(null);
     const scrollerRef = useRef<HTMLDivElement>(null);
     const timelineRef = useRef<TimelineHandle | null>(null);
@@ -213,6 +215,8 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                                 scrollElementRef={scrollerRef}
                                 isWindowed
                                 keepPositionAtStart
+                                isCollapsed={isCollapsed}
+                                onCollapsedChange={setIsCollapsed}
                                 timelineRef={timelineRef}
                                 onRangeChange={(next) => {
                                     setRange(next);
@@ -255,6 +259,17 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                     )}
                 </div>
             </div>
+            {hasTimeline && !isMobile() && (
+                <OverlayControlGroup placement="bottom-end" className="reminder-list-collapse">
+                    <OverlayControlButton
+                        icon={isCollapsed ? "bx-expand-alt" : "bx-collapse-alt"}
+                        title={isCollapsed
+                            ? t("timeline.expand_groups")
+                            : t("timeline.collapse_groups")}
+                        onClick={() => setIsCollapsed(!isCollapsed)}
+                    />
+                </OverlayControlGroup>
+            )}
         </div>
     );
 }

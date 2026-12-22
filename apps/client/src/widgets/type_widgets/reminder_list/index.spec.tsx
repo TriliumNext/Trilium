@@ -11,7 +11,13 @@ const mocks = vi.hoisted(() => ({
         reject(error: unknown): void;
     }[],
     timeline: null as null | Record<string, unknown>,
-    scrollToItem: vi.fn()
+    scrollToItem: vi.fn(),
+    isMobile: false
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    isMobile: () => mocks.isMobile
 }));
 
 vi.mock("../../../services/i18n", () => ({
@@ -71,6 +77,7 @@ beforeEach(() => {
     mocks.calls = [];
     mocks.timeline = null;
     mocks.scrollToItem.mockReset();
+    mocks.isMobile = false;
     options.set("reminderListGrouping", "month");
 });
 
@@ -249,6 +256,35 @@ describe("ReminderListPage", () => {
             await advance(SEARCH_DELAY_MS);
             await answer([ listItem("a", "2027-03-16T08:00") ], []);
             expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
+        });
+
+    it("collapses and expands the groups with a button over the scroller, left out on mobile",
+        async () => {
+            const page = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ],
+                [ listItem("b", "2027-03-16T10:00") ]);
+            const group = page.querySelector(".reminder-list-page > .reminder-list-collapse");
+            expect(group?.getAttribute("data-placement")).toBe("bottom-end");
+            expect(page.querySelector(".reminder-list-scroller .reminder-list-collapse"))
+                .toBeNull();
+            const toggle = () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-collapse button");
+            const look = () => [ mocks.timeline?.isCollapsed, toggle()?.getAttribute("aria-label"),
+                toggle()?.classList.contains("bx-collapse-alt"),
+                toggle()?.classList.contains("bx-expand-alt") ];
+            expect(look()).toEqual([ false, "timeline.collapse_groups", true, false ]);
+            await act(async () => toggle()?.click());
+            expect(look()).toEqual([ true, "timeline.expand_groups", false, true ]);
+            // A click on a header expands the groups.
+            await act(async () =>
+                (mocks.timeline?.onCollapsedChange as (isCollapsed: boolean) => void)(false));
+            expect(look()).toEqual([ false, "timeline.collapse_groups", true, false ]);
+
+            mocks.isMobile = true;
+            const mobile = await mount();
+            await answer([ listItem("a", "2027-03-16T08:00") ], []);
+            expect(mobile.querySelector(".timeline-stub")).not.toBeNull();
+            expect(mobile.querySelector(".reminder-list-collapse")).toBeNull();
         });
 
     it("opens an entry in quick edit on activation, and nothing for Now", async () => {
