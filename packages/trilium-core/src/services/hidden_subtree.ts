@@ -12,6 +12,7 @@ import noteService from "./notes.js";
 import { getLog } from "./log.js";
 import { getSql } from "./sql/index.js";
 import { seedDefaultTaskStates } from "./task_states.js";
+import { isReplacedByPersonalNotes } from "./user_homes.js";
 
 export const LBTPL_ROOT = "_lbTplRoot";
 export const LBTPL_BASE = "_lbTplBase";
@@ -461,6 +462,10 @@ function checkHiddenSubtreeRecursively(
 
     if (item.enforceDeleted) {
         note?.deleteNote();
+        return;
+    }
+
+    if (!note && isReplacedByPersonalNotes(item.id)) {
         return;
     }
 

@@ -10,6 +10,7 @@ import type BNote from "../becca/entities/bnote.js";
 import { getUserId } from "./context.js";
 import eventService from "./events.js";
 import noteService from "./notes.js";
+import optionService from "./options.js";
 import { getSql } from "./sql/index.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
@@ -43,6 +44,20 @@ export function getPersonalNoteId(kind: keyof PersonalNoteIds, userId: string | 
     }
 
     return getOwnPersonalNoteId(kind, userId ?? adminUserId);
+}
+
+/**
+ * Whether every user has a note of their own in place of this system note, which then stays deleted
+ * instead of being restored with the hidden subtree.
+ */
+export function isReplacedByPersonalNotes(noteId: string): boolean {
+    if (!Object.values(SHARED_PERSONAL_NOTE_IDS).includes(noteId)) {
+        return false;
+    }
+
+    // The hidden subtree of a new database is built before its admin exists.
+    const adminUserId = optionService.getOptionOrNull("adminUserId");
+    return !!adminUserId && !!becca.getNote(getUserHiddenNoteId(adminUserId));
 }
 
 function getPersonalNoteIds(userId: string | undefined): PersonalNoteIds {

@@ -5,6 +5,7 @@ import becca from "../becca/becca.js";
 import { ForbiddenError } from "../errors.js";
 import cloningService from "./cloning.js";
 import * as cls from "./context.js";
+import hiddenSubtreeService from "./hidden_subtree.js";
 import noteService from "./notes.js";
 import permissionService from "./permission_service.js";
 import specialNotes from "./special_notes.js";
@@ -29,6 +30,13 @@ describe("user homes", () => {
             expect(cls.initAsSystem(() => userHomes.getPersonalNoteIds(userId)))
                 .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch" });
         }
+
+        // The only user keeps the system notes, so they come back when deleted.
+        cls.initAsSystem(() => {
+            deleteAndCheckHiddenSubtree([ "_llmChat", "_search" ]);
+            expect(becca.getNote("_llmChat")).not.toBeNull();
+            expect(becca.getNote("_search")).not.toBeNull();
+        });
     });
 
     it("gives every other user a home under the admin-owned Users note", () => {
@@ -107,6 +115,22 @@ describe("user homes", () => {
             }
             // Work without a user is the primary admin's.
             expect(getPersonalNoteId("llmChat", undefined)).toBe(`llmChat_${adminId}`);
+        });
+    });
+
+    it("lets the system notes that the users' own replaced stay deleted, but restores the others", () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("replaced-member-spec", null, false));
+
+        cls.initAsSystem(() => {
+            userHomes.ensureUserNotes(memberId, "replaced-member-spec");
+            // Nothing is deleted on its own, since the notes can hold older chats and searches.
+            hiddenSubtreeService.checkHiddenSubtree();
+            expect(becca.getNote("_llmChat")).not.toBeNull();
+
+            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction" ]);
+            expect(becca.getNote("_llmChat")).toBeNull();
+            expect(becca.getNote("_search")).toBeNull();
+            expect(becca.getNote("_bulkAction")).not.toBeNull();
         });
     });
 
@@ -408,6 +432,13 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         expect(live).toEqual([ `${child.noteId} in ${bobPrivate.noteId}` ]);
     });
 });
+
+function deleteAndCheckHiddenSubtree(noteIds: string[]) {
+    for (const noteId of noteIds) {
+        becca.getNoteOrThrow(noteId).deleteNote();
+    }
+    hiddenSubtreeService.checkHiddenSubtree();
+}
 
 function createOwnedNote(parentNoteId: string, ownerId: string, title: string) {
     return cls.initAsSystem(() => noteService.createNewNote({ parentNoteId, ownerId, title, content: "", type: "text" }).note);
