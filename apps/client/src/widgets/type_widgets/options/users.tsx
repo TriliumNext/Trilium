@@ -9,6 +9,7 @@ import dialog from "../../../services/dialog";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import toast from "../../../services/toast";
+import { reloadFrontendApp } from "../../../services/utils";
 import { formatDateTime } from "../../../utils/formatters";
 import { Badge } from "../../react/Badge";
 import Button from "../../react/Button";
@@ -81,6 +82,15 @@ export default function UserSettings() {
         }
     }, []);
 
+    const onSetupLinkHidden = useCallback(() => {
+        setShownSetupLink(null);
+        // The first other user gives the admin personal notes and a launch bar of their own, whose IDs
+        // come with the page. Reloading any earlier would close the link, which is shown only once.
+        if (!window.glob.launchBarUserId) {
+            reloadFrontendApp("the first other user was added");
+        }
+    }, []);
+
     const openCreateDialog = useCallback(() => setDialogTarget({ mode: "create" }), []);
 
     return (
@@ -124,7 +134,7 @@ export default function UserSettings() {
                         onClose={() => setDialogTarget(null)}
                         onHidden={onUserDialogHidden}
                     />
-                    <SetupLinkDialog shown={shownSetupLink} onHidden={() => setShownSetupLink(null)} />
+                    <SetupLinkDialog shown={shownSetupLink} onHidden={onSetupLinkHidden} />
                 </>,
                 document.body
             )}

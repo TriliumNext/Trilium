@@ -20,12 +20,18 @@ const mocks = vi.hoisted(() => {
         remove: vi.fn(async () => undefined),
         confirm: vi.fn(async () => true),
         copyText: vi.fn(() => true),
-        showMessage: vi.fn()
+        showMessage: vi.fn(),
+        reloadFrontendApp: vi.fn()
     };
 });
 
 vi.mock("../../../services/server", () => ({
     default: { get: mocks.get, post: mocks.post, patch: mocks.patch, remove: mocks.remove }
+}));
+
+vi.mock("../../../services/utils", async (importOriginal) => ({
+    ...(await importOriginal<typeof import("../../../services/utils")>()),
+    reloadFrontendApp: mocks.reloadFrontendApp
 }));
 
 vi.mock("../../../services/dialog", () => ({ default: { confirm: mocks.confirm } }));
@@ -245,6 +251,33 @@ describe("the user dialog", () => {
         expect(linkBox?.value).toBe("http://localhost:3000/?setupAccount=new-token");
         await act(async () => document.querySelector<HTMLButtonElement>(".setup-link-row .btn")?.click());
         expect(mocks.copyText).toHaveBeenCalledWith("http://localhost:3000/?setupAccount=new-token");
+    });
+
+    it("reloads once the link of the first other user is closed, for the notes the admin then has", async () => {
+        const originalGlob = window.glob;
+        const addUser = async () => {
+            await act(async () => host.querySelector<HTMLButtonElement>("button[name='create-user-button']")?.click());
+            await typeInto(textBoxes()[0], "bob");
+            await submit();
+            // The link can be seen only now, so nothing reloads while it shows.
+            expect(document.querySelector(".setup-link-dialog input")).not.toBeNull();
+            expect(mocks.reloadFrontendApp).not.toHaveBeenCalled();
+            await act(async () => document.querySelector<HTMLButtonElement>(".setup-link-dialog .modal-footer .btn")?.click());
+            expect(document.querySelector(".setup-link-dialog")).toBeNull();
+        };
+
+        try {
+            await open();
+            window.glob = { ...originalGlob, launchBarUserId: "admin" };
+            await addUser();
+            expect(mocks.reloadFrontendApp).not.toHaveBeenCalled();
+
+            window.glob = { ...originalGlob, launchBarUserId: undefined };
+            await addUser();
+            expect(mocks.reloadFrontendApp).toHaveBeenCalled();
+        } finally {
+            window.glob = originalGlob;
+        }
     });
 
     it("refuses a username another user already has, without asking the server", async () => {
