@@ -127,12 +127,12 @@ describe("SidebarChat", () => {
         viewAll?.click();
         expect(openInNewTab).toHaveBeenLastCalledWith("_llmChat", "_llmChat", true);
 
-        window.glob.llmChatNoteId = "llmChat_alice";
+        window.glob.personalNoteIds = { llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice" };
         try {
             viewAll?.click();
             expect(openInNewTab).toHaveBeenLastCalledWith("llmChat_alice", "llmChat_alice", true);
         } finally {
-            delete window.glob.llmChatNoteId;
+            delete window.glob.personalNoteIds;
         }
     });
 

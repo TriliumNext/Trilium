@@ -69,7 +69,7 @@ vi.mock("@triliumnext/core", () => ({
     task_states: { generateTaskStateCss: () => "" },
     user_homes: {
         getTopLevelHomeNoteId: (userId: string) => `home_${userId}`,
-        getLlmChatNoteId: (userId?: string) => `llmChat_${userId ?? "admin"}`
+        getPersonalNoteIds: (userId?: string) => ({ llmChat: `llmChat_${userId ?? "admin"}` })
     },
     user_service: {
         hasUsersWithOwnPassword: () => false,
@@ -157,12 +157,12 @@ describe("bootstrap auth gating (desktop build, #10589)", () => {
         expect(signedIn.body().currentUser).toEqual({
             username: "alice", isAdmin: false, avatarHue: 210, homeNoteId: "home_alice"
         });
-        expect(signedIn.body().llmChatNoteId).toBe("llmChat_alice");
+        expect(signedIn.body().personalNoteIds).toEqual({ llmChat: "llmChat_alice" });
 
         const renderer = makeRes();
         bootstrap(makeReq({ loggedIn: false, internal: true }), renderer.res);
         expect(renderer.body().currentUser).toBeUndefined();
-        expect(renderer.body().llmChatNoteId).toBe("llmChat_admin");
+        expect(renderer.body().personalNoteIds).toEqual({ llmChat: "llmChat_admin" });
     });
 
     it("serves a sync session, and a logged-in session without a kind, as logged out", () => {

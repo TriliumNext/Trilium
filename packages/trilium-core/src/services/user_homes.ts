@@ -1,5 +1,6 @@
 import {
-    HIDDEN_USERS_NOTE_ID, HOME_NOTE_ID_PREFIX, USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
+    HIDDEN_USERS_NOTE_ID, HOME_NOTE_ID_PREFIX, LINK_SEARCH_NOTE_ID, type PersonalNoteIds,
+    USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
@@ -23,24 +24,43 @@ export function getUserHiddenNoteId(userId: string) {
     return `${USER_HIDDEN_NOTE_ID_PREFIX}${userId}`;
 }
 
-/**
- * The ID of the note that holds the user's AI chats, in their hidden note. Work without a user is
- * the primary admin's, who has no hidden note while they are the only user and uses `_llmChat`.
- */
-export function getLlmChatNoteId(userId: string | undefined) {
-    const adminUserId = userService.getAdminUserId();
-    const noteId = getOwnLlmChatNoteId(userId ?? adminUserId);
-    const isPrimaryAdmin = !userId || userId === adminUserId;
+/** The system notes that the primary admin uses while they are the only user. */
+const SHARED_PERSONAL_NOTE_IDS: PersonalNoteIds = {
+    llmChat: "_llmChat",
+    search: "_search",
+    linkSearch: LINK_SEARCH_NOTE_ID
+};
 
-    return isPrimaryAdmin && !becca.getNote(noteId) ? "_llmChat" : noteId;
+/**
+ * The ID of a personal note of the user, kept in their hidden note. Work without a user is the
+ * primary admin's, who has no hidden note while they are the only user and uses the system notes.
+ */
+export function getPersonalNoteId(kind: keyof PersonalNoteIds, userId: string | undefined): string {
+    const adminUserId = userService.getAdminUserId();
+    const isPrimaryAdmin = !userId || userId === adminUserId;
+    if (isPrimaryAdmin && !becca.getNote(getUserHiddenNoteId(adminUserId))) {
+        return SHARED_PERSONAL_NOTE_IDS[kind];
+    }
+
+    return getOwnPersonalNoteId(kind, userId ?? adminUserId);
 }
 
-/** The ID of the note that holds the AI chats of the user in CLS, creating the note when missing. */
-export function ensureActingUserLlmChatNote(): string {
-    const noteId = getLlmChatNoteId(getUserId());
-    if (!becca.getNote(noteId)) {
-        const { userId, username } = userService.getCurrentUser();
-        ensureUserHiddenNotes(userId, username);
+function getPersonalNoteIds(userId: string | undefined): PersonalNoteIds {
+    return {
+        llmChat: getPersonalNoteId("llmChat", userId),
+        search: getPersonalNoteId("search", userId),
+        linkSearch: getPersonalNoteId("linkSearch", userId)
+    };
+}
+
+/** The ID of the note that holds the chats or searches of the user in CLS, creating it when missing. */
+export function ensureActingUserPersonalNote(kind: "llmChat" | "search"): string {
+    const noteId = getPersonalNoteId(kind, getUserId());
+    if (noteId !== SHARED_PERSONAL_NOTE_IDS[kind] && !becca.getNote(noteId)) {
+        const user = userService.getUserById(getUserId() ?? userService.getAdminUserId());
+        if (user) {
+            ensureUserHiddenNotes(user.userId, user.username);
+        }
     }
 
     return noteId;
@@ -152,11 +172,11 @@ function isUserNote(noteId: string): boolean {
 }
 
 export default {
-    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getLlmChatNoteId,
+    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getPersonalNoteIds,
     isUserOrUsersNote, isUserNote
 };
 
-/** Creates the user's hidden note and the note for their AI chats in it, where missing. */
+/** Creates the user's hidden note and the notes for their AI chats and searches in it, where missing. */
 function ensureUserHiddenNotes(userId: string, username: string) {
     getSql().transactional(() => {
         if (!becca.getNote(getUserHiddenNoteId(userId))) {
@@ -171,9 +191,20 @@ function ensureUserHiddenNotes(userId: string, username: string) {
             });
         }
 
-        if (!becca.getNote(getOwnLlmChatNoteId(userId))) {
+        if (!becca.getNote(getOwnPersonalNoteId("search", userId))) {
             noteService.createNewNote({
-                noteId: getOwnLlmChatNoteId(userId),
+                noteId: getOwnPersonalNoteId("search", userId),
+                parentNoteId: getUserHiddenNoteId(userId),
+                ownerId: userId,
+                title: t("hidden-subtree.search-history-title"),
+                type: "doc",
+                content: ""
+            });
+        }
+
+        if (!becca.getNote(getOwnPersonalNoteId("llmChat", userId))) {
+            noteService.createNewNote({
+                noteId: getOwnPersonalNoteId("llmChat", userId),
                 parentNoteId: getUserHiddenNoteId(userId),
                 ownerId: userId,
                 title: t("hidden-subtree.llm-chat-history-title"),
@@ -188,8 +219,8 @@ function ensureUserHiddenNotes(userId: string, username: string) {
     });
 }
 
-function getOwnLlmChatNoteId(userId: string) {
-    return `llmChat_${userId}`;
+function getOwnPersonalNoteId(kind: keyof PersonalNoteIds, userId: string) {
+    return `${kind}_${userId}`;
 }
 
 function getOrCreateHiddenUsersNote(): BNote {

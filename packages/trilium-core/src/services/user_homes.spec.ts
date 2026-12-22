@@ -10,7 +10,7 @@ import permissionService from "./permission_service.js";
 import specialNotes from "./special_notes.js";
 import { getSql } from "./sql/index.js";
 import treeService from "./tree.js";
-import userHomes, { getHomeNoteId, getLlmChatNoteId, getUserHiddenNoteId } from "./user_homes.js";
+import userHomes, { getHomeNoteId, getPersonalNoteId, getUserHiddenNoteId } from "./user_homes.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
 
@@ -25,8 +25,10 @@ describe("user homes", () => {
 
         expect(cls.initAsSystem(() => becca.getNote(USERS_NOTE_ID))).toBeNull();
         expect(cls.initAsSystem(() => becca.getNote(HIDDEN_USERS_NOTE_ID))).toBeNull();
-        expect(cls.initAsSystem(() => getLlmChatNoteId(adminId))).toBe("_llmChat");
-        expect(cls.initAsSystem(() => getLlmChatNoteId(undefined))).toBe("_llmChat");
+        for (const userId of [ adminId, undefined ]) {
+            expect(cls.initAsSystem(() => userHomes.getPersonalNoteIds(userId)))
+                .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch" });
+        }
     });
 
     it("gives every other user a home under the admin-owned Users note", () => {
@@ -83,7 +85,7 @@ describe("user homes", () => {
         });
     });
 
-    it("gives every user, the primary admin included, an AI chat history in their hidden note", () => {
+    it("gives every user, the primary admin included, an AI chat history and a search history in their hidden note", () => {
         const adminId = cls.initAsSystem(() => userService.getAdminUserId());
         const memberId = cls.initAsSystem(() => userService.createUser("chat-member-spec", null, false));
 
@@ -91,14 +93,20 @@ describe("user homes", () => {
             userHomes.ensureUserNotes(memberId, "chat-member-spec");
 
             for (const userId of [ memberId, adminId ]) {
-                expect(getLlmChatNoteId(userId)).toBe(`llmChat_${userId}`);
+                expect(userHomes.getPersonalNoteIds(userId)).toEqual({
+                    llmChat: `llmChat_${userId}`, search: `search_${userId}`, linkSearch: `linkSearch_${userId}`
+                });
                 const history = becca.getNoteOrThrow(`llmChat_${userId}`);
                 expect(history).toMatchObject({ type: "book", ownerId: userId });
                 expect(history.getLabelValue("viewType")).toBe("grid");
-                expect(history.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
+                const searches = becca.getNoteOrThrow(`search_${userId}`);
+                expect(searches.ownerId).toBe(userId);
+                for (const note of [ history, searches ]) {
+                    expect(note.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
+                }
             }
             // Work without a user is the primary admin's.
-            expect(getLlmChatNoteId(undefined)).toBe(`llmChat_${adminId}`);
+            expect(getPersonalNoteId("llmChat", undefined)).toBe(`llmChat_${adminId}`);
         });
     });
 
@@ -223,12 +231,59 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
             await asUser(userId, () => {
                 expect(specialNotes.getRecentLlmChats().map((chat) => chat.noteId)).toEqual([ chatIds[userId] ]);
                 expect(specialNotes.getMostRecentLlmChat()?.noteId).toBe(chatIds[userId]);
-                expect(becca.getNoteOrThrow(chatIds[userId]).hasAncestor(getLlmChatNoteId(userId))).toBe(true);
+                expect(becca.getNoteOrThrow(chatIds[userId]).hasAncestor(getPersonalNoteId("llmChat", userId))).toBe(true);
             });
         }
         await asUser(aliceId, () => {
             expect(becca.getNote(chatIds[adminId])).toBeNull();
             expect(becca.getNote(chatIds[bobId])).toBeNull();
+        });
+    });
+
+    it("keeps the search history and the link search of each user apart, the primary admin's included", async () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId()) ?? "";
+        const aliceId = cls.initAsSystem(() => userService.createUser("search-alice-spec", null, false));
+        const bobId = cls.initAsSystem(() => userService.createUser("search-bob-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserHomes());
+
+        const searchIds: Record<string, string> = {};
+        for (const userId of [ aliceId, adminId, bobId ]) {
+            searchIds[userId] = await asUser(userId, () => {
+                specialNotes.openLinkSearchNote(`link of ${userId}`, undefined);
+                return specialNotes.createSearchNote("secret query", "").noteId;
+            });
+        }
+
+        for (const userId of [ aliceId, adminId, bobId ]) {
+            await asUser(userId, () => {
+                const history = getPersonalNoteId("search", userId);
+                expect(becca.getNoteOrThrow(searchIds[userId]).hasAncestor(history)).toBe(true);
+
+                const linkSearch = becca.getNoteOrThrow(getPersonalNoteId("linkSearch", userId));
+                expect(linkSearch.getLabelValue("searchString")).toBe(`link of ${userId}`);
+                expect(linkSearch.getParentNotes().map((parent) => parent.noteId)).toEqual([ history ]);
+            });
+        }
+        await asUser(aliceId, () => {
+            for (const userId of [ adminId, bobId ]) {
+                expect(becca.getNote(searchIds[userId])).toBeNull();
+                expect(becca.getNote(getPersonalNoteId("linkSearch", userId))).toBeNull();
+            }
+        });
+    });
+
+    it("saves a copy of a member's link search and keeps the note for the next link", async () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("search-save-spec", null, false));
+        const home = cls.initAsSystem(() => userHomes.ensureUserNotes(memberId, "search-save-spec"));
+        cls.initAsSystem(() => home.addLabel("searchHome"));
+
+        await asUser(memberId, () => {
+            const linkSearch = specialNotes.openLinkSearchNote("kept query", undefined);
+            expect(specialNotes.saveSearchNote(linkSearch.noteId).success).toBe(true);
+
+            expect(home.getChildNotes().map((note) => note.getLabelValue("searchString"))).toEqual([ "kept query" ]);
+            expect(home.getChildNotes()).not.toContain(linkSearch);
+            expect(specialNotes.openLinkSearchNote("next query", undefined)).toBe(linkSearch);
         });
     });
 
@@ -238,11 +293,11 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         cls.initAsSystem(() => home.addLabel("llmChatHome"));
 
         await asUser(memberId, () => {
-            expect(becca.getNote(getLlmChatNoteId(memberId))).toBeNull();
+            expect(becca.getNote(getPersonalNoteId("llmChat", memberId))).toBeNull();
             expect(specialNotes.getRecentLlmChats()).toEqual([]);
 
             const chat = specialNotes.createLlmChat();
-            expect(chat.hasAncestor(getLlmChatNoteId(memberId))).toBe(true);
+            expect(chat.hasAncestor(getPersonalNoteId("llmChat", memberId))).toBe(true);
 
             expect(specialNotes.saveLlmChat(chat.noteId).success).toBe(true);
             expect(chat.getParentNotes().map((parent) => parent.noteId)).toEqual([ home.noteId ]);

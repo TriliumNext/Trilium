@@ -9,7 +9,7 @@ import hoistedNoteService from "./hoisted_note.js";
 import searchService from "./search/services/search.js";
 import SearchContext from "./search/search_context.js";
 import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } from "./hidden_subtree.js";
-import { ensureActingUserLlmChatNote, getLlmChatNoteId } from "./user_homes.js";
+import { ensureActingUserPersonalNote, getPersonalNoteId } from "./user_homes.js";
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
@@ -107,7 +107,7 @@ async function saveSqlConsole(sqlConsoleNoteId: string) {
 
 function createSearchNote(searchString: string, ancestorNoteId: string) {
     const { note } = noteService.createNewNote({
-        parentNoteId: getMonthlyParentNoteId("_search", "search"),
+        parentNoteId: getMonthlyParentNoteId(ensureActingUserPersonalNote("search"), "search"),
         title: `${t("special_notes.search_prefix")} ${searchString}`,
         content: "",
         type: "search",
@@ -128,20 +128,21 @@ function createSearchNote(searchString: string, ancestorNoteId: string) {
 const LINK_SEARCH_KEPT_ATTRIBUTES = new Set([ "searchString", "keepCurrentHoisting" ]);
 
 /**
- * Returns the one search note of links, created when missing, set to `searchString` alone. Text
+ * Returns the user's one search note of links, created when missing, set to `searchString` alone. Text
  * from outside the app reaches it, so a link replaces the previous search instead of adding a
  * note, and the options and actions added to it before do not apply to the new search.
  */
 function openLinkSearchNote(searchString: string, ancestorNoteId: string | undefined) {
     const title = `${t("special_notes.search_prefix")} ${searchString}`;
-    let note = becca.notes[LINK_SEARCH_NOTE_ID] as BNote | undefined;
+    const linkSearchNoteId = getPersonalNoteId("linkSearch", getUserId());
+    let note = becca.notes[linkSearchNoteId] as BNote | undefined;
     if (note) {
         note.title = title;
         note.save();
     } else {
         note = noteService.createNewNote({
-            noteId: LINK_SEARCH_NOTE_ID,
-            parentNoteId: "_search",
+            noteId: linkSearchNoteId,
+            parentNoteId: ensureActingUserPersonalNote("search"),
             title,
             content: "",
             type: "search",
@@ -187,7 +188,7 @@ function saveSearchNote(searchNoteId: string) {
 
     const searchHome = getSearchHome();
 
-    if (searchNote.noteId === LINK_SEARCH_NOTE_ID) {
+    if ([ LINK_SEARCH_NOTE_ID, getPersonalNoteId("linkSearch", getUserId()) ].includes(searchNote.noteId)) {
         return saveLinkSearchNote(searchNote, searchHome);
     }
 
@@ -384,7 +385,7 @@ function getMostRecentLlmChat() {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: getLlmChatNoteId(getUserId()),
+            ancestorNoteId: getPersonalNoteId("llmChat", getUserId()),
             limit: 1,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -402,7 +403,7 @@ function getRecentLlmChats(limit: number = 10) {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: getLlmChatNoteId(getUserId()),
+            ancestorNoteId: getPersonalNoteId("llmChat", getUserId()),
             limit,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -418,7 +419,7 @@ function getRecentLlmChats(limit: number = 10) {
 
 function createLlmChat() {
     const { note } = noteService.createNewNote({
-        parentNoteId: getMonthlyParentNoteId(ensureActingUserLlmChatNote(), "llmChat"),
+        parentNoteId: getMonthlyParentNoteId(ensureActingUserPersonalNote("llmChat"), "llmChat"),
         title: `${t("special_notes.llm_chat_prefix")} ${dateUtils.localNowDateTime()}`,
         content: JSON.stringify({
             version: 1,

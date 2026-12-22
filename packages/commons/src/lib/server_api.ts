@@ -196,6 +196,16 @@ export interface PostTokensResponse {
     authToken: string;
 }
 
+/** The IDs of the notes that hold what a user keeps out of their tree. */
+export interface PersonalNoteIds {
+    /** Holds the AI chats. */
+    llmChat: string;
+    /** Holds the search history. */
+    search: string;
+    /** The search note that links reuse, which exists once a link opened a search. */
+    linkSearch: string;
+}
+
 /** The signed-in user, as the global menu shows them. */
 export interface CurrentUser {
     userId: string;
@@ -1649,8 +1659,8 @@ export type BootstrapDefinition = {
     isMainWindow: boolean;
     /** Who is signed in, sent only once users other than the primary admin can sign in. */
     currentUser?: CurrentUser;
-    /** The note that holds the user's AI chats, or none on standalone, which keeps them in `_llmChat`. */
-    llmChatNoteId?: string;
+    /** The user's personal notes. Absent on standalone, which uses the system notes, such as `_search`. */
+    personalNoteIds?: PersonalNoteIds;
     isProtectedSessionAvailable: boolean;
     triliumVersion: string;
     appPath: string;
