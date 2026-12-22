@@ -5,6 +5,7 @@ import * as cls from "../../services/context.js";
 import dateNoteService from "../../services/date_notes.js";
 import specialNotesService, { type LauncherType } from "../../services/special_notes.js";
 import { getSql } from "../../services/sql/index.js";
+import userService from "../../services/user_service.js";
 
 function getInboxNote(req: Request<{ date: string }>) {
     return specialNotesService.getInboxNote(req.params.date);
@@ -72,10 +73,12 @@ function getDayNotesForMonth(req: Request) {
 }
 
 async function saveSqlConsole(req: Request) {
+    userService.ensureAdminAccess();
     return await specialNotesService.saveSqlConsole(req.body.sqlConsoleNoteId);
 }
 
 function createSqlConsole() {
+    userService.ensureAdminAccess();
     return specialNotesService.createSqlConsole();
 }
 

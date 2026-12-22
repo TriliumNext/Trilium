@@ -207,6 +207,9 @@ export default class Entrypoints extends Component {
                 return;
             }
         } else if (note.mime === "text/x-sqlite;schema=trilium") {
+            if (!note.isTriliumSqlite()) {
+                return;
+            }
             const response = await server.post<SqlExecuteResponse>(`sql/execute/${note.noteId}`);
             await appContext.triggerEvent("sqlQueryResults", { ntxId, response });
         }

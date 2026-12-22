@@ -1075,8 +1075,9 @@ export default class FNote {
         return this.noteId.startsWith("_options");
     }
 
+    /** Whether the note opens as an SQL console. For a user who is not an admin it is plain code. */
     isTriliumSqlite() {
-        return this.mime === "text/x-sqlite;schema=trilium";
+        return this.mime === "text/x-sqlite;schema=trilium" && window.glob?.currentUser?.isAdmin !== false;
     }
 
     isMarkdown() {

@@ -1,9 +1,10 @@
 import type { Request } from "../../http_interface";
 
 import becca from "../../becca/becca.js";
-import { getSql } from "../../services/sql/index.js";
 import { ValidationError } from "../../errors.js";
 import { assertSqlConsoleEnabled } from "../../services/scripting_guard.js";
+import { getSql } from "../../services/sql/index.js";
+import userService from "../../services/user_service.js";
 import { safeExtractMessageAndStackFromError } from "../../services/utils/index.js";
 
 interface Table {
@@ -12,6 +13,7 @@ interface Table {
 }
 
 function getSchema() {
+    userService.ensureAdminAccess();
     const sql = getSql();
     const tableNames = sql.getColumn<string>(/*sql*/`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name`);
     const tables: Table[] = [];
@@ -27,6 +29,7 @@ function getSchema() {
 }
 
 function execute(req: Request<{ noteId: string }>) {
+    userService.ensureAdminAccess();
     assertSqlConsoleEnabled();
     const sql = getSql();
     const note = becca.getNoteOrThrow(req.params.noteId);

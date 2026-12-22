@@ -105,6 +105,18 @@ function isUserAdmin(userId: string): boolean {
     );
 }
 
+/** Refuses a request of a member. Admins and the work of the instance itself pass. */
+function ensureAdminAccess() {
+    if (!hasAdminAccess()) {
+        throw new ForbiddenError("Admin access required.");
+    }
+}
+
+/** Whether the scope acts for an admin or for the instance, as on an installation without users. */
+function hasAdminAccess(): boolean {
+    return cls.isSystem() || !!getCurrentUser().isAdmin;
+}
+
 function listUsers(): User[] {
     return getSql().getRows<User>(
         `SELECT ${USER_COLUMNS}
@@ -274,7 +286,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, listUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

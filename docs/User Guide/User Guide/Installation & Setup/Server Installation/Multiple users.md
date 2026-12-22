@@ -5,14 +5,14 @@ A Trilium server can be used by several people, each signing in with their own u
 > Support for multiple users is under development. Read [Limitations](#limitations) before adding anyone to a server that holds notes you care about.
 
 > [!WARNING]
-> Every user can still reach features that affect the whole server, such as [scripts](../../Scripting.md), the SQL console, backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
+> Every user can still reach features that affect the whole server, such as [scripts](../../Scripting.md), backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
 
 Multiple users are available on a server installation only. The desktop application and the in-browser version have a single user.
 
 ## Users and roles
 
 *   The **primary admin** is the account the server creates on its own, named `admin`. It signs in with the instance password, together with the [second factor](Multi-factor%20authentication%20with%20TOTP.md) or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md) if those are set up. It can't be deleted or lose its admin rights.
-*   An **administrator** sees every note on the server and manages the users.
+*   An **administrator** sees every note on the server and manages the users. Only administrators can open the <a class="reference-link" href="../../Advanced%20Usage/Database/Manually%20altering%20the%20database/SQL%20Console.md">SQL Console</a> and the [backend log](../../Troubleshooting/Error%20logs/Backend%20\(server\)%20logs.md).
 *   A **user** sees their own notes (including what others add inside them) and the notes others have given them access to.
 
 A server that has never had a second user behaves as before: the login screen asks for the password alone, and the note tree is unchanged. To add users, see <a class="reference-link" href="Multiple%20users/Managing%20users.md">Managing users</a>; for what they do next, see <a class="reference-link" href="Multiple%20users/Signing%20in%20as%20a%20user.md">Signing in as a user</a>.

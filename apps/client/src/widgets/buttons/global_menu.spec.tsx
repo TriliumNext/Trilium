@@ -224,6 +224,26 @@ describe("GlobalMenu", () => {
         expect(advanced.slice(0, 2).map((row) => row?.split(/\s/)[0])).toEqual([ "global_menu.show_shared_notes_subtree", "global_menu.show_space_usage" ]);
     });
 
+    it("leaves the backend log and the SQL console out of a member's Advanced", async () => {
+        const adminKeys = [ "global_menu.show_backend_log", "global_menu.open_sql_console", "global_menu.open_sql_console_history" ];
+        const shownKeys = async () => {
+            const { advanced } = await openAdvanced();
+            render(null, container ?? document.body);
+            expect(advanced.some((row) => row?.startsWith("global_menu.reload_frontend"))).toBe(true);
+            return adminKeys.filter((key) => advanced.some((row) => row?.split(/\s/)[0] === key));
+        };
+
+        try {
+            for (const isAdmin of [ true, false ]) {
+                window.glob = { ...window.glob, currentUser: { userId: "u", username: "u", isAdmin, avatarHue: 0 } };
+                expect(await shownKeys()).toEqual(isAdmin ? adminKeys : []);
+            }
+        } finally {
+            window.glob = { ...window.glob, currentUser: undefined };
+        }
+        expect(await shownKeys()).toEqual(adminKeys);
+    });
+
     it("moves what a phone rarely needs into Advanced, and leaves out what it cannot use", async () => {
         ctrl.mobile = true;
         const { topLevel, advanced } = await openAdvanced();

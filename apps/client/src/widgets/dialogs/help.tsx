@@ -100,7 +100,8 @@ export default function HelpDialog() {
                     <ul>
                         <KeyboardShortcut commands="reloadFrontendApp" description={t("help.reloadFrontend")} />
                         <KeyboardShortcut commands="openDevTools" description={t("help.showDevTools")} />
-                        <KeyboardShortcut commands="showSQLConsole" description={t("help.showSQLConsole")} />
+                        {window.glob.currentUser?.isAdmin !== false
+                            && <KeyboardShortcut commands="showSQLConsole" description={t("help.showSQLConsole")} />}
                     </ul>
                 </Card>
 

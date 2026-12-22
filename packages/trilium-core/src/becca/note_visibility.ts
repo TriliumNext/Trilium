@@ -1,4 +1,4 @@
-import { HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer } from "@triliumnext/commons";
+import { getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import { getUserId, isSystem } from "../services/context.js";
@@ -18,12 +18,18 @@ import BNote from "./entities/bnote.js";
 export const SHARED_WITH_ME_NOTE_ID = "_sharedWithMe";
 
 /**
+ * The system notes of the tools that only admins can use, and the launcher of one of them, which
+ * also stands for its counterpart in each user's own launch bar. A member sees none of them.
+ */
+const ADMIN_ONLY_NOTE_IDS = new Set([ "_sqlConsole", "_backendLog", "_lbBackendLog" ]);
+
+/**
  * What one member sees of the Becca. Admins and system scopes have no view: they read the Becca
- * as it is. A member sees `root`, the `_` system notes, and every note at or below a note they own
+ * as it is. A member sees `root`, the `_` system notes except those of `ADMIN_ONLY_NOTE_IDS`, and every note at or below a note they own
  * or a note shared with them or with one of their groups, as in `permission_service`. The owner of
  * a note therefore sees what others add below it. Their launch bar is the exception: a note they
  * bookmark or drop there does not become theirs. A member writes the notes they own, every note at
- * or below a note they own or were granted write access to, and the `_` system notes.
+ * or below a note they own or were granted write access to, and the `_` system notes they see.
  */
 export class NoteView {
     readonly notes: Record<string, BNote>;
@@ -75,7 +81,11 @@ export class NoteView {
      * revisions, and the branches below it. A note they own counts before the view is rebuilt.
      */
     canWriteNote(noteId: string) {
-        return noteId.startsWith("_") || this.writableNoteIds.has(noteId)
+        if (noteId.startsWith("_")) {
+            return !ADMIN_ONLY_NOTE_IDS.has(noteId);
+        }
+
+        return this.writableNoteIds.has(noteId)
             || this.becca.allNotes[noteId]?.ownerId === this.userId;
     }
 
@@ -142,7 +152,7 @@ export class NoteView {
 
     /**
      * Visible notes none of whose parents the member can see, which their tree would otherwise not
-     * show.
+     * show. What a former admin left in an admin-only note is not listed.
      */
     private findUnreachableNotes() {
         const unreachable: BNote[] = [];
@@ -152,7 +162,8 @@ export class NoteView {
             }
 
             const note = this.becca.allNotes[noteId];
-            if (note && !note.allParentBranches.some((branch) => isPlaceInTree(branch) && this.visibleNoteIds.has(branch.parentNoteId))) {
+            if (note && !note.allParentBranches.some((branch) => isPlaceInTree(branch)
+                && (this.visibleNoteIds.has(branch.parentNoteId) || ADMIN_ONLY_NOTE_IDS.has(branch.parentNoteId)))) {
                 unreachable.push(note);
             }
         }
@@ -253,6 +264,11 @@ function collectNoteIds(becca: Becca, userId: string) {
     const writable = collectSubtrees(becca, [ ...owned, ...grants.filter((grant) => grant.canWrite).map((grant) => grant.noteId) ]);
     for (const noteId of collectSubtrees(becca, [ ...owned, ...grants.map((grant) => grant.noteId) ])) {
         visible.add(noteId);
+    }
+    for (const noteId of visible) {
+        if (ADMIN_ONLY_NOTE_IDS.has(getSystemLaunchBarNoteId(noteId))) {
+            visible.delete(noteId);
+        }
     }
 
     return { visible, writable };

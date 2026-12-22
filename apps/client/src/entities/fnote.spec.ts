@@ -1316,6 +1316,11 @@ describe("FNote system-note predicates", () => {
 
         expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumSqlite()).toBe(false);
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(isAdmin);
+        }
+        window.glob.currentUser = undefined;
 
         expect(makeNote({ mime: "application/javascript;env=backend" }).isTriliumScript()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumScript()).toBe(false);

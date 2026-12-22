@@ -97,6 +97,24 @@ describe("logoutCommand", () => {
 describe("runActiveNoteCommand", () => {
     const entrypoints = new Entrypoints();
 
+    it("does not run an SQL query for a user who is not an admin", async () => {
+        const note = buildNote({ title: "Query", type: "code", mime: "text/x-sqlite;schema=trilium" });
+        appContext.tabManager = {
+            getCommandContext: () => ({ ntxId: "tab", note } as unknown as NoteContext)
+        } as unknown as TabManager;
+        const post = vi.spyOn(server, "post").mockResolvedValue({ success: true, results: [] });
+        const showMessage = vi.spyOn(toastService, "showMessage").mockImplementation(() => {});
+
+        window.glob.currentUser = { userId: "u", username: "u", isAdmin: false, avatarHue: 0 };
+        try {
+            await entrypoints.runActiveNoteCommand();
+        } finally {
+            window.glob.currentUser = undefined;
+        }
+        expect(post).not.toHaveBeenCalled();
+        expect(showMessage).not.toHaveBeenCalled();
+    });
+
     beforeEach(() => {
         vi.restoreAllMocks();
     });

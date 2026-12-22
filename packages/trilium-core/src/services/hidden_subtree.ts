@@ -8,6 +8,7 @@ import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
+import { runAsSystem } from "./context.js";
 import buildLaunchBarConfig from "./hidden_subtree_launcherbar.js";
 import buildHiddenSubtreeTemplates from "./hidden_subtree_templates.js";
 import migrationService from "./migration.js";
@@ -433,7 +434,9 @@ function checkUserLaunchBar(userId: string, extraOpts: CheckHiddenExtraOpts = {}
 
     for (const item of hiddenSubtreeDefinition.children ?? []) {
         if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(item.id)) {
-            checkHiddenSubtreeRecursively(getUserHiddenNoteId(userId), toPersonalLaunchBarItem(item, userId), { ...extraOpts, ownerId: userId });
+            // The user does not see every launcher that the check finds or creates.
+            runAsSystem(() => checkHiddenSubtreeRecursively(
+                getUserHiddenNoteId(userId), toPersonalLaunchBarItem(item, userId), { ...extraOpts, ownerId: userId }));
         }
     }
 }

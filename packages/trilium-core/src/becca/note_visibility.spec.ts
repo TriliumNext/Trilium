@@ -1,9 +1,10 @@
-import { USERS_NOTE_ID } from "@triliumnext/commons";
+import { getPersonalLaunchBarNoteId, USERS_NOTE_ID } from "@triliumnext/commons";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { ForbiddenError, NotFoundError } from "../errors.js";
 import cloningService from "../services/cloning.js";
 import * as cls from "../services/context.js";
+import hiddenSubtreeService from "../services/hidden_subtree.js";
 import noteService from "../services/notes.js";
 import permissionService from "../services/permission_service.js";
 import searchService from "../services/search/services/search.js";
@@ -112,6 +113,29 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
             expect(becca.getNotes([ f.project.noteId, f.secret.noteId ], true).map((note) => note.noteId))
                 .toEqual([ f.project.noteId ]);
         });
+    });
+
+    it("hides the SQL consoles, the backend log and its launchers from members, and from nobody else", () => {
+        const { folder, launcherId } = cls.initAsSystem(() => {
+            userHomes.ensureUserNotes(f.aliceId, "vis-alice-tools");
+            // A folder left from when Alice was an admin.
+            const folder = createNote("_sqlConsole", f.aliceId, "vis consoles of alice");
+            return { folder, launcherId: getPersonalLaunchBarNoteId("_lbBackendLog", f.aliceId) };
+        });
+        const hiddenIds = [ "_sqlConsole", "_backendLog", launcherId ];
+        const seenIds = () => hiddenIds.filter((noteId) => becca.getNote(noteId));
+
+        expect(asUser(f.aliceId, seenIds)).toEqual([]);
+        expect(asUser(f.carolId, seenIds)).toEqual(hiddenIds);
+        expect(cls.initAsSystem(seenIds)).toEqual(hiddenIds);
+
+        asUser(f.aliceId, () => {
+            expect(becca.getNote(SHARED_WITH_ME_NOTE_ID)?.getChildNotes() ?? []).not.toContain(folder);
+            expect(() => createNote("_sqlConsole", f.aliceId, "vis console")).toThrow();
+            // The check of the launch bar finds the launcher that Alice cannot see.
+            expect(() => hiddenSubtreeService.checkUserLaunchBar(f.aliceId)).not.toThrow();
+        });
+        cls.initAsSystem(() => folder.deleteNote());
     });
 
     it("shows admins and system scopes every note", () => {
