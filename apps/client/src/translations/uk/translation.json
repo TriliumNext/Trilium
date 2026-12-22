@@ -1499,7 +1499,6 @@
     "close": "Закрити"
   },
   "attachment_detail_2": {
-    "link_copied": "Посилання на вкладення скопійовано в буфер обміну.",
     "unrecognized_role": "Нерозпізнана роль вкладення '{{role}}'."
   },
   "bookmark_switch": {

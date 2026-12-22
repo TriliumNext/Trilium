@@ -58,7 +58,7 @@ These entries manage the <a class="reference-link" href="../Notes/Note%20Revisi
 The following entries only appear on some notes:
 
 *   <span class="tn-icon bx bx-pencil"></span>_Edit note_ appears at the top of the menu when the note is currently read-only. It enables editing until the note is closed.
-*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, and sets whether long lines wrap in this note:
+*   <span class="tn-icon bx bx-align-justify"></span>_Word wrap_ appears at the top of the menu on <a class="reference-link" href="../../Note%20Types/Code.md">Code</a> notes, <a class="reference-link" href="../../Note%20Types/Mermaid%20Diagrams.md">Mermaid Diagrams</a> and the note types of plugins that show their source beside a preview, and sets whether long lines wrap in this note:
     *   _Auto_ (the default) follows <a class="reference-link" href="Options.md">Options</a> → _Code Notes_ → _Wrap lines in code notes_.
     *   _On_ and _Off_ override it for this note only, by setting the `#wrapLines` label.
 *   <span class="tn-icon bx bx-paperclip"></span>_Convert into attachment_ appears on an image note that has no children and a single parent which is a <a class="reference-link" href="../../Note%20Types/Text.md">Text</a> note. After a confirmation, it turns the image into an attachment of its parent note and opens it there. See <a class="reference-link" href="../Notes/Attachments.md">Attachments</a>.

@@ -11,6 +11,7 @@ vi.mock("../../services/i18n", async (importOriginal) => ({
 import options from "../../services/options";
 import { NARROW_LAYOUT } from "../../services/utils";
 import { renderInto } from "../../test/render";
+import { withTimeZone } from "../../test/time_zone";
 import type { DateInputDraft } from "../../utils/date_text";
 import DateInput, {
     type DateInputCommit, type DateInputHandle, type DateInputProps
@@ -46,6 +47,17 @@ describe("DateInput, text", () => {
         }
     });
 
+    it("shows a value with an offset in the local zone, and keeps it as it is until it is edited", () => {
+        withTimeZone("Europe/Bucharest", () => {
+            const value = "2026-12-17T14:30:15-05:00";
+            const field = renderField({ value, hasTime: true });
+            expect(field.text()).toBe("12/17/2026, 9:30 PM");
+            expect(field.message()).toBeUndefined();
+            expect(field.commit()).toEqual({ isValid: true, value });
+            expect(field.onChange).not.toHaveBeenCalled();
+        });
+    });
+
     it("shows a placeholder value in the format of the locale, in place of the format", () => {
         const format = renderField({ value: null, hasTime: true }).input.placeholder;
         const field = renderField({
@@ -65,7 +77,7 @@ describe("DateInput, text", () => {
     });
 
     it("shows a value that is not a date as it is, with the mark", () => {
-        for (const value of [ "17.12.2026", "2026-12-17T14:30Z" ]) {
+        for (const value of [ "17.12.2026", "2026-12-17T14:30+2" ]) {
             const field = renderField({ value, hasTime: true });
             expect(field.text()).toBe(value);
             expect(field.message()).toBe("date_input.invalid 12/17/2026, 2:30 PM");

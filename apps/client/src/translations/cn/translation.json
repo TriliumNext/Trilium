@@ -1017,7 +1017,8 @@
     "show_deleted_notes": "已删除笔记",
     "show_space_usage": "空间占用",
     "theme": "主题",
-    "fullscreen": "全屏"
+    "fullscreen": "全屏",
+    "reminders": "提醒"
   },
   "zen_mode": {
     "button_exit": "退出禅模式"
@@ -2030,7 +2031,6 @@
     "close": "关闭"
   },
   "attachment_detail_2": {
-    "link_copied": "附件引用已复制到剪贴板。",
     "unrecognized_role": "无法识别的附件角色 '{{role}}'。",
     "deletion_badge": "将在 {{time}} 后删除",
     "deletion_badge_soon": "即将删除",
@@ -2064,7 +2064,7 @@
     "sort-by": "排序方式...",
     "recent-changes-in-subtree": "子树中的最近更改",
     "convert-to-attachment": "转换为附件...",
-    "copy-note-path-to-clipboard": "复制笔记路径到剪贴板",
+    "copy-note-path-to-clipboard": "复制笔记路径",
     "protect-subtree": "保护子树",
     "unprotect-subtree": "取消保护子树",
     "clone-to": "克隆到...",
@@ -2090,7 +2090,10 @@
     "delete-short": "删除",
     "paste-into-tooltip_other": "粘贴到此笔记\n笔记将以克隆的方式粘贴：它是同一条笔记（不是副本），只是同时出现在多个位置。",
     "paste-after-tooltip_other": "粘贴到此后\n笔记将以克隆的方式粘贴：它是同一条笔记（不是副本），只是同时出现在多个位置。",
-    "open": "打开"
+    "open": "打开",
+    "copy-link-to-note": "复制笔记链接",
+    "reminders": "提醒",
+    "reminders-in-subtree": "子树中的提醒"
   },
   "note_types": {
     "text": "文本",
@@ -2428,7 +2431,8 @@
     "delete": "删除块",
     "edit": "编辑…",
     "include_size_default": "默认",
-    "tab_width": "Tab 宽度"
+    "tab_width": "Tab 宽度",
+    "copy_link": "复制链接"
   },
   "electron_integration": {
     "desktop-application": "桌面应用程序",
@@ -6286,7 +6290,9 @@
     "off": "关闭",
     "snooze_tomorrow": "明天",
     "snooze_next_week": "下周",
-    "snooze": "稍后提醒"
+    "snooze": "稍后提醒",
+    "delete_changed": "提醒已发生变化，因此未删除。",
+    "delete_failed": "无法删除该提醒。"
   },
   "always_light_switch": {
     "title": "始终浅色"
@@ -6374,5 +6380,55 @@
     "months_other": "月",
     "open_picker": "打开时长选择器",
     "choose_duration": "选择时长"
+  },
+  "app_links": {
+    "note_not_found": "此链接指向的笔记不在本数据库中。",
+    "day_note_missing": "日记中没有 {{date}} 的笔记。",
+    "create_day_note": "创建"
+  },
+  "timeline": {
+    "hidden_items_one": "{{count}} more item is too far down the list to be shown.",
+    "hidden_items_other": "另有 {{count}} 项在列表下方太靠后，未显示。",
+    "group_by": "分组依据",
+    "group_by_day": "日",
+    "group_by_month": "月",
+    "group_by_year": "年"
+  },
+  "reminder_list": {
+    "search_placeholder": "搜索提醒",
+    "status_all": "全部",
+    "status_upcoming": "即将到来",
+    "status_overdue": "已逾期",
+    "status_dismissed": "已忽略",
+    "now": "现在",
+    "start": "开始",
+    "end": "结束",
+    "notifies_start": "于 {{date}} 通知开始",
+    "notifies_end": "于 {{date}} 通知结束",
+    "notified_start": "已于 {{date}} 通知开始",
+    "notified_end": "已于 {{date}} 通知结束",
+    "priority_low": "低优先级",
+    "priority_high": "高优先级",
+    "dismiss": "忽略",
+    "dismiss_with_date": "忽略…",
+    "snooze": "稍后提醒…",
+    "edit": "编辑提醒…",
+    "delete": "删除提醒…",
+    "delete_confirm": "要删除「{{title}}」的这条提醒吗？",
+    "delete_repeating_confirm": "要删除「{{title}}」的这条重复提醒及其全部出现吗？",
+    "delete_position": "此笔记上的第 {{position}} 条提醒，共 {{count}} 条",
+    "target_changed": "此提醒的另一端已发生变化。",
+    "show_all": "显示全部提醒",
+    "subtree_notice": "正在显示以 <note /> 为根的子树的提醒。",
+    "go_to_now": "跳到当前时间",
+    "no_zone": "设置提醒的时区后，即可查看列表。",
+    "open_settings": "打开设置",
+    "loading": "正在读取提醒…",
+    "failed": "无法读取提醒。",
+    "retry": "重试",
+    "empty": "没有提醒",
+    "empty_search": "没有符合搜索条件的提醒。",
+    "search_too_long": "搜索最多使用 10 个词和 1,000 个字符。",
+    "category_off": "提醒通知已关闭，但列表仍会显示提醒。"
   }
 }

@@ -3,6 +3,8 @@
 // CSS, which loads ahead of the stylesheets `loadStylesheets()` appends.
 import "./content.css";
 
+import { StepTimer } from "@triliumnext/commons/src/lib/step_timer.js";
+
 import { requestCatalogues } from "./services/catalogue_requests";
 import { loadIconPackGlyphs } from "./services/icon_pack_glyphs";
 import { createFontPreloadLink, createFontStylesheet } from "./services/font";
@@ -29,12 +31,16 @@ const LOCAL_BOOTSTRAP_TIMEOUT_MS = 270_000;
 const USE_LOCAL_FETCH = import.meta.env.VITE_DISABLE_LOCAL_FETCH !== "true";
 
 async function bootstrap() {
+    // From the time origin, so the first step covers the navigation and loading this script.
+    const timer = new StepTimer("Client startup", "page load", 0);
     // Only iOS sets `navigator.standalone`, and only for a web app added to the home screen.
     const isIosWebApp = (navigator as Navigator & { standalone?: boolean }).standalone === true;
     document.documentElement.classList.toggle("ios-web-app", isIosWebApp && extendsUnderStatusBar());
+    timer.step("bootstrap");
     await setupGlob();
     requestStartupCatalogues();
     requestStartupApiData();
+    timer.step("styles");
     await Promise.all([
         initJQuery(),
         loadBootstrapCss()
@@ -53,8 +59,9 @@ async function bootstrap() {
     }
     // Standalone's splash covers the page until hideSplash(); server and desktop pages have none.
     reportSplashPhase("application");
-    await loadScripts();
+    await loadScripts(timer);
     hideSplash();
+    console.info(`[Startup] Client ready in ${timer.finish()}`);
 }
 
 /**
@@ -248,8 +255,10 @@ function setBodyAttributes() {
     document.body.dir = currentLocale.rtl ? "rtl" : "ltr";
 }
 
-async function loadScripts() {
+async function loadScripts(timer: StepTimer) {
+    timer.step("entry");
     const entry = await importEntry();
+    timer.step("entry ready");
 
     // The desktop and mobile entries render their layout while they evaluate. The other pages
     // render after it and export a `ready` that settles once they have.

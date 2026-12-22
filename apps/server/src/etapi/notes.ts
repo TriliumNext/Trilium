@@ -18,7 +18,7 @@ function register(router: Router) {
         }
 
         const searchParams = parseSearchParams(req);
-        const searchContext = new SearchContext(searchParams);
+        const searchContext = new SearchContext({ ...searchParams, excludeProtected: true });
 
         const searchResults = searchService.findResultsWithQuery(search, searchContext);
         const foundNotes = searchResults.map((sr) => becca.notes[sr.noteId]);

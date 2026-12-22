@@ -2397,7 +2397,6 @@
     "close": "Zamknij"
   },
   "attachment_detail_2": {
-    "link_copied": "Link do załącznika skopiowany do schowka.",
     "unrecognized_role": "Nierozpoznana rola załącznika '{{role}}'.",
     "deletion_badge": "Usunięto {{time}}",
     "deletion_badge_soon": "Wkrótce zostanie usunięty",

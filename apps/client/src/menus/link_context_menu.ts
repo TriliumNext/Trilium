@@ -98,11 +98,16 @@ const POSITION_TILE_ICONS: Record<PositionValue, string> = {
 
 let lastMenuRequest = 0;
 
+/**
+ * Opens the menu of a link to `notePath`. `extraItems` follow the note's own items, for a view that
+ * offers actions of its own on the note, such as setting a task's due date.
+ */
 async function openContextMenu(
     notePath: string,
     e: LinkMenuOrigin,
     viewScope: ViewScope = {},
-    hoistedNoteId: string | null = null
+    hoistedNoteId: string | null = null,
+    extraItems: MenuItem<CommandNames>[] = []
 ) {
     const request = ++lastMenuRequest;
     const noteId = getNoteId(notePath);
@@ -122,7 +127,7 @@ async function openContextMenu(
         y: e.pageY,
         items: [
             ...getItems(e), ...getReminderItems(noteId, viewScope), ...getCopyItems(notePath, viewScope),
-            ...ownItems
+            ...ownItems, ...extraItems
         ],
         selectMenuItemHandler: ({ command }) => handleLinkContextMenuItem(command, e, notePath, viewScope, hoistedNoteId),
         ...(editor ? keepEditorFocused(editor) : {})

@@ -1,3 +1,4 @@
+import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ import froca from "../../services/froca";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { TASK_GROUPINGS, TASK_SORT_ORDERS } from "../collections/tasks/grouping";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
@@ -19,6 +21,22 @@ describe("CollectionProperties", () => {
             const bindsDepth = properties.some((property) =>
                 "bindToLabel" in property && property.bindToLabel === "maxNestingDepth");
             expect(bindsDepth).toBe(false);
+        }
+    });
+
+    it("offers every grouping and order of a task list that its labels accept, the due date as no label", () => {
+        for (const [ label, accepted ] of [
+            [ "tasks:groupBy", TASK_GROUPINGS ], [ "tasks:sortBy", TASK_SORT_ORDERS ]
+        ] as const) {
+            const combobox = bookPropertiesConfig.tasks.properties.find((property) =>
+                property.type === "combobox" && property.bindToLabel === label);
+            if (combobox?.type !== "combobox") throw new Error(`expected the combobox of ${label}`);
+            const values = combobox.options.map((option) => "value" in option ? option.value : undefined);
+            const declared = BUILTIN_ATTRIBUTES.find((attr) => attr.name === label);
+
+            expect(values).toEqual([ null, ...accepted.slice(1) ]);
+            expect(accepted[0]).toBe("dueDate");
+            expect(declared && "selectOptions" in declared && declared.selectOptions).toEqual(accepted);
         }
     });
 

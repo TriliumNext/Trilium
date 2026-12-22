@@ -52,9 +52,9 @@ export async function executeBundleWithoutErrorHandling(
 ) {
     const apiContext = await ScriptContext(
         bundle.noteId, bundle.allNoteIds, originEntity, $container, params);
-    return await function () {
-        return eval(`const apiContext = this; (async function() { ${bundle.script}\r\n})()`);
-    }.call(apiContext);
+    return await new Function(
+        `"use strict"; const apiContext = this; return (async function() { ${bundle.script}\r\n})();`
+    ).call(apiContext);
 }
 
 export interface ExecuteBundleOpts {

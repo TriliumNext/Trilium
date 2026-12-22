@@ -6,6 +6,7 @@ import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
 import { getContext } from "../../services/context";
+import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
 import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
@@ -253,6 +254,19 @@ describe("Options API (core)", () => {
         expect(res.body.isOpenaiApiKeySet).toBe("true");
         // the other secret was never written
         expect(res.body.isAnthropicApiKeySet).toBe("false");
+    });
+
+    it("logs the name of an updated option but never its value", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        const providers = JSON.stringify([{ id: "a", provider: "anthropic", apiKey: "sk-ant-leak" }]);
+
+        expect((await api.put("/api/options", { body: { llmProviders: providers } })).status).toBe(204);
+        expect((await api.put(`/api/options/syncProxy/${encodeURIComponent("http://u:pw-leak@proxy")}`)).status).toBe(204);
+
+        const logged = info.mock.calls.map(([message]) => String(message));
+        expect(logged.join("\n")).not.toMatch(/sk-ant-leak|pw-leak/);
+        expect(logged).toContain("Updating option 'llmProviders'");
+        expect(logged).toContain("Updating option 'syncProxy'");
     });
 
     it("updates a single allowed option via PUT /api/options/:name/:value", async () => {

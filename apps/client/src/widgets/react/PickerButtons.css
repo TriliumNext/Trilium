@@ -33,3 +33,11 @@
         background: var(--picker-buttons-pressed-background);
     }
 }
+
+/* The 8px is the padding of `.date-picker` (DatePicker.css) and `.time-picker` (TimePicker.css). */
+.tn-picker-submenu .calendar-dropdown-widget .picker-buttons {
+    --picker-buttons-border-color: var(--menu-item-delimiter-color, var(--main-border-color));
+    --picker-buttons-bleed: calc(var(--tn-popup-padding, 0px) + 8px);
+    margin-inline: calc(0px - var(--picker-buttons-bleed));
+    padding-inline: var(--picker-buttons-bleed);
+}

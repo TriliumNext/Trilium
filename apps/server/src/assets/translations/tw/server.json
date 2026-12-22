@@ -80,7 +80,9 @@
     "move-split-right": "將目前選中的分割區與其右側的分割區互換位置，使筆記及焦點移動",
     "peek-left-pane": "將筆記樹以暫時性面板的形式顯示，使其懸浮於內容上方",
     "move-tab-left": "將活動分頁向左移動一個位置",
-    "move-tab-right": "將活動分頁向右移動一個位置"
+    "move-tab-right": "將活動分頁向右移動一個位置",
+    "copy-note-link": "複製目前筆記的連結，可供其他應用程式開啟",
+    "show-reminder-list": "開啟「提醒」頁面"
   },
   "login": {
     "title": "登入",
@@ -254,7 +256,9 @@
     "focus-split-right": "將焦點移至右側分割",
     "peek-left-pane": "預覽筆記樹面板",
     "move-tab-left": "將分頁左移",
-    "move-tab-right": "將分頁右移"
+    "move-tab-right": "將分頁右移",
+    "copy-note-link": "複製筆記連結",
+    "show-reminder-list": "顯示提醒"
   },
   "weekdayNumber": "第 {weekNumber} 週",
   "quarterNumber": "第 {quarterNumber} 季度",
@@ -340,7 +344,8 @@
     "handwriting-title": "手寫",
     "notifications-title": "通知",
     "resources-folder-title": "資源",
-    "notification-sound-title": "通知聲音"
+    "notification-sound-title": "通知聲音",
+    "reminder-list-title": "提醒"
   },
   "notes": {
     "new-note": "新增筆記",

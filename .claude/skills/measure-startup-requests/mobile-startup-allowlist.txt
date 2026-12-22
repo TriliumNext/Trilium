@@ -85,6 +85,7 @@
 /packages/commons/src/lib/scroll_fade.ts
 /packages/commons/src/lib/search_syntax.ts
 /packages/commons/src/lib/shared_constants.ts
+/packages/commons/src/lib/step_timer.ts
 /packages/commons/src/lib/utils.ts
 /packages/splitjs/src/split.js
 /src/assets/icon-color.svg?import&url

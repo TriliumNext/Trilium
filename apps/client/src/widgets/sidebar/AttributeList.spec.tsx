@@ -133,11 +133,11 @@ describe("splitIntoSections", () => {
 
     it("sorts the names Trilium reads for itself last, each group keeping its order", () => {
         const { owned } = splitIntoSections(
-            [ plain("cssClass"), plain("priority"), plain("archived"), plain("author") ],
+            [ plain("cssClass"), plain("rating"), plain("archived"), plain("author") ],
             []
         );
 
-        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "priority", "author", "cssClass", "archived" ]);
+        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "rating", "author", "cssClass", "archived" ]);
         expect(owned.map((entry) => entry.isSystem)).toEqual([ false, false, true, true ]);
     });
 });

@@ -528,6 +528,14 @@ describe("openContextMenu", () => {
         expect(download).toHaveBeenCalledOnce();
     });
 
+    it("appends the items a view adds after the note's own", async () => {
+        const extra = { title: "Due date", uiIcon: "bx bx-calendar" };
+        await linkContextMenu.openContextMenu("root/n1", contextMenuEvent(), {}, null, [ { kind: "separator" }, extra ]);
+
+        const { items } = mocks.show.mock.calls[0][0];
+        expect(items.slice(-2)).toEqual([ { kind: "separator" }, extra ]);
+    });
+
     it("asks for the actions of a read-only note in a pane showing one", async () => {
         const attachment = { attachmentId: "att-1" };
         mocks.getAttachmentOfNote.mockResolvedValue(attachment);

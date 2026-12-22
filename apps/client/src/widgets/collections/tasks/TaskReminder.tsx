@@ -1,0 +1,219 @@
+import "./TaskReminder.css";
+
+import { moveEventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
+import { formatLocalDate, parseExistingDate } from "@triliumnext/commons/src/lib/reminders/local_time.js";
+import {
+    getReminderMode, parseReminderShorthand, replaceShorthandDates, type ShorthandReminder
+} from "@triliumnext/commons/src/lib/reminders/shorthand.js";
+import { clsx } from "clsx";
+import { useRef } from "preact/hooks";
+
+import FNote from "../../../entities/fnote";
+import { t } from "../../../services/i18n";
+import server from "../../../services/server";
+import { joinDateValue, splitDateValue } from "../../../utils/date_text";
+import { formatDayName } from "../../../utils/formatters";
+import { BadgeWithDropdown } from "../../react/Badge";
+import { getComposerToggleProps } from "../../react/Composer";
+import DateInput from "../../react/DateInput";
+import { type DropdownHandle, DropdownPanel } from "../../react/Dropdown";
+import { useNoteLabel } from "../../react/hooks/note";
+import { EventRow } from "../calendar/EventField";
+import { type DueDate, DueDatePicker, formatDueDate, readNow, useDraftOnDismiss } from "./TaskDueDate";
+
+/**
+ * The reminder of `task` as a bell chip that opens a date picker, or nothing while it has none. A
+ * task's reminder is a `#reminder` shorthand that it owns, apart from its due date. `now`,
+ * `YYYY-MM-DDTHH:mm`, decides whether the reminder has passed.
+ */
+export default function TaskReminder({ task, isDone, isReadOnly, now }: {
+    task: FNote;
+    isDone: boolean;
+    isReadOnly: boolean;
+    now: string;
+}) {
+    // Read to draw the chip again when a reminder label changes.
+    useNoteLabel(task, "reminder");
+    const reminder = readTaskReminder(task);
+    if (!reminder) return null;
+
+    return (
+        <ReminderChip
+            value={reminder}
+            isDone={isDone}
+            disabled={isReadOnly}
+            now={now}
+            onPick={(value) => setTaskReminder(task, value)}
+        />
+    );
+}
+
+/**
+ * The reminder of a task that is yet to be created, as a chip that opens a date picker and shows
+ * the picked reminder, if any.
+ */
+export function ReminderButton({ value, onChange }: { value: DueDate; onChange(value: DueDate): void }) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onChange, true);
+
+    const now = readNow();
+
+    return (
+        <DropdownPanel
+            className="task-reminder-button"
+            {...getComposerToggleProps({
+                icon: "bx bx-bell",
+                label: value.date && formatDueDate(value.date, value.time, now.slice(0, 10)),
+                title: value.date
+                    ? t("tasks_view.reminder-tooltip", { date: formatDayName(value.date) })
+                    : t("tasks_view.set-reminder"),
+                className: clsx({ past: value.date && isReminderPast(value, now) })
+            })}
+            autoClose="outside"
+            dropdownRef={dropdownRef}
+            onHidden={onHidden}
+        >
+            <DueDatePicker
+                value={value}
+                draftRef={draftRef}
+                isTimeRequired
+                onPick={onChange}
+                onClose={() => dropdownRef.current?.hide()}
+            />
+        </DropdownPanel>
+    );
+}
+
+/** The reminder of `task` as a field with a date and a time, for the task pane. Emptying it removes the reminder. */
+export function TaskReminderField({ task, isReadOnly }: { task: FNote; isReadOnly: boolean }) {
+    useNoteLabel(task, "reminder");
+    const reminder = readTaskReminder(task);
+
+    return (
+        <EventRow icon="bx-bell" title={t("tasks_view.reminder")} className="task-reminder-row">
+            <DateInput
+                value={(reminder?.date && joinDateValue({ date: reminder.date, time: reminder.time })) ?? ""}
+                hasTime
+                disabled={isReadOnly}
+                onChange={(value) => void setTaskReminder(task, splitDateValue(value))}
+                inputProps={{ "aria-label": t("tasks_view.reminder") }}
+            />
+        </EventRow>
+    );
+}
+
+/** The date and time of the first `#reminder` shorthand that `task` owns, or `undefined` without one. */
+export function readTaskReminder(task: FNote): DueDate | undefined {
+    const own = findOwnShorthand(task);
+    if (!own) return undefined;
+    const { startDate, startTime } = own.reminder.dates;
+    return { date: startDate, time: startTime ?? undefined };
+}
+
+/**
+ * Writes the reminder of `task` at `date` and `time` into its first own shorthand, keeping the rest
+ * of that value, or as a new `#reminder`. Without both, the shorthand goes.
+ */
+export async function setTaskReminder(task: FNote, { date, time }: DueDate) {
+    const own = findOwnShorthand(task);
+    if (!date || !time) {
+        if (own) await server.remove(`notes/${task.noteId}/attributes/${own.attributeId}`);
+        return;
+    }
+
+    const start = { startDate: date, startTime: time };
+    const dates = (own && moveEventDates(own.reminder.dates, start)) ?? { ...start, endDate: null, endTime: null };
+    await writeReminder(task, own?.attributeId,
+        own ? replaceShorthandDates(own.value, own.reminder, dates) : `${date} ${time}`);
+}
+
+/** Writes `value` into the `#reminder` label `attributeId` of `task`, or into a new one without it. */
+export async function writeReminder(task: FNote, attributeId: string | undefined, value: string) {
+    await server.put(`notes/${task.noteId}/attribute`, {
+        attributeId,
+        type: "label",
+        name: "reminder",
+        value,
+        isInheritable: false
+    });
+}
+
+/**
+ * The value of the task's reminder before and after a move by `days`, or `undefined` without a
+ * reminder to move. One that repeats by a rule of its own stays.
+ */
+export function planReminderMove(task: FNote, days: number) {
+    const own = findOwnShorthand(task);
+    const day = own && parseExistingDate(own.reminder.dates.startDate);
+    if (!own || own.reminder.recurrence || typeof day !== "number") return undefined;
+
+    const { dates } = own.reminder;
+    const moved = moveEventDates(dates, { startDate: formatLocalDate(day + days), startTime: dates.startTime });
+    if (!moved) return undefined;
+    return {
+        attributeId: own.attributeId,
+        from: own.value,
+        to: replaceShorthandDates(own.value, own.reminder, moved)
+    };
+}
+
+/** The `#reminder` labels that a new task with the reminder `value` gets. */
+export function reminderAttributes({ date, time }: DueDate) {
+    if (!date || !time) return [];
+    return [ { type: "label" as const, name: "reminder", value: `${date} ${time}` } ];
+}
+
+/**
+ * A reminder as a bell chip that opens a date picker with a required time. `now` is
+ * `YYYY-MM-DDTHH:mm`.
+ */
+function ReminderChip({ value, isDone, disabled, now, onPick }: {
+    value: DueDate;
+    isDone: boolean;
+    disabled: boolean;
+    now: string;
+    onPick(value: DueDate): void;
+}) {
+    const dropdownRef = useRef<DropdownHandle>(null);
+    const { draftRef, onHidden } = useDraftOnDismiss(value, onPick, true);
+    const date = value.date ?? "";
+    const isPast = isDone || isReminderPast(value, now);
+
+    return (
+        <span className={clsx("task-reminder", { past: isPast })}>
+            <BadgeWithDropdown
+                panel
+                className="task-reminder-badge"
+                icon="bx bx-bell"
+                text={formatDueDate(date, value.time, now.slice(0, 10))}
+                tooltip={t("tasks_view.reminder-tooltip", { date: formatDayName(date) })}
+                dropdownProps={{ dropdownRef, disabled, onHidden }}
+            >
+                <DueDatePicker
+                    value={value}
+                    draftRef={draftRef}
+                    isTimeRequired
+                    onPick={onPick}
+                    onClose={() => dropdownRef.current?.hide()}
+                />
+            </BadgeWithDropdown>
+        </span>
+    );
+}
+
+/** Whether the time of a reminder is before `now`, `YYYY-MM-DDTHH:mm`. */
+function isReminderPast({ date, time }: DueDate, now: string) {
+    return `${date ?? ""}T${time ?? "00:00"}` < now;
+}
+
+/** The first `#reminder` label that `task` owns whose value is a shorthand that reads, with its reading. */
+function findOwnShorthand(task: FNote): { attributeId: string; value: string; reminder: ShorthandReminder } | undefined {
+    for (const label of task.getOwnedLabels("reminder")) {
+        if (getReminderMode(label.value) !== "shorthand") continue;
+        const result = parseReminderShorthand(label.value);
+        if ("reminder" in result) {
+            return { attributeId: label.attributeId, value: label.value, reminder: result.reminder };
+        }
+    }
+    return undefined;
+}

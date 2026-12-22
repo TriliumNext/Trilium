@@ -1180,16 +1180,20 @@ async function importZip(taskContext: TaskContext<"importNotes">, source: ZipSou
 
     // we're saving attributes and links only now so that all relation and link target notes
     // are already in the database (we don't want to have "broken" relations, not even transitionally)
+    // One transaction, as the notes are saved in batches: a commit per attribute waits for the disk
+    // each time.
     timingMark = Date.now();
-    for (const attr of attributes) {
-        if (attr.type !== "relation" || attr.value in becca.notes) {
-            // The metadata can name an attribute ID, which must not replace a row of this database.
-            const { noteId, type, name, value, position, isInheritable } = attr;
-            new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
-        } else {
-            getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);
+    getSql().transactional(() => {
+        for (const attr of attributes) {
+            if (attr.type !== "relation" || attr.value in becca.notes) {
+                // The metadata can name an attribute ID, which must not replace a row of this database.
+                const { noteId, type, name, value, position, isInheritable } = attr;
+                new BAttribute({ noteId, type, name, value, position, isInheritable }).save();
+            } else {
+                getLog().info(`Relation not imported since the target note doesn't exist: ${JSON.stringify(attr)}`);
+            }
         }
-    }
+    });
     timing.attributes = Date.now() - timingMark;
 
     getLog().info(

@@ -1,6 +1,6 @@
 import { ForbiddenError, password as passwordService, ValidationError } from "@triliumnext/core";
 import type { Request, Response } from 'express';
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 
 import { type LoginRefusal, verifyLoginCredentials } from "../services/auth.js";
 import { isInternalElectronRequest } from "../services/electron_request.js";

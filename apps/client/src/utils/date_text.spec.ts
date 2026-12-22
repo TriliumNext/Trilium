@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import options from "../services/options";
 import { withTimeZone } from "../test/time_zone";
 import {
-    createDateTextFormat, formatTime, getDateTextFormat, getDateValueLimits, getLimitProblem,
+    createDateTextFormat, formatTime, getDateTextFormat, getDateValueLimits, getDateValueTimestamp, getLimitProblem,
     getTimeLimitsOfDay, getTimeValueLimits, joinDateValue, limitTime, narrowLimits, parseDateText,
     parseTimeText, readTimeValue, splitDateValue
 } from "./date_text";
@@ -289,7 +289,7 @@ describe("date values", () => {
             .toEqual({ date: "2026-12-17", time: "14:30" });
         expect(splitDateValue("2026-12-17T14:30:15.123"))
             .toEqual({ date: "2026-12-17", time: "14:30" });
-        for (const value of [ "2026-12-17T14:30Z", "2026-12-17T14:30+02:00", "2026-02-30",
+        for (const value of [ "2026-12-17Z", "2026-12-17T14:30+2", "2026-02-30T14:30Z", "2026-02-30",
             "2026-12-17T24:00", "0999-12-31", "17.12.2026", "", null, undefined ]) {
             expect(splitDateValue(value), String(value))
                 .toEqual({ date: undefined, time: undefined });
@@ -297,6 +297,26 @@ describe("date values", () => {
         expect(joinDateValue({ date: "2026-12-17", time: "14:30" })).toBe("2026-12-17T14:30");
         expect(joinDateValue({ date: "2026-12-17", time: undefined })).toBe("2026-12-17");
         expect(joinDateValue({ date: undefined, time: "14:30" })).toBeUndefined();
+    });
+
+    it("reads a value with an offset in the local zone", () => {
+        withTimeZone("Europe/Bucharest", () => {
+            expect(splitDateValue("2026-12-17T14:30:15Z")).toEqual({ date: "2026-12-17", time: "16:30" });
+            expect(splitDateValue("2026-12-17T14:30+02:00")).toEqual({ date: "2026-12-17", time: "14:30" });
+            expect(splitDateValue("2026-12-17T18:30-0500")).toEqual({ date: "2026-12-18", time: "01:30" });
+        });
+    });
+
+    it("gives the moment of a value, in the local zone without an offset", () => {
+        withTimeZone("Europe/Bucharest", () => {
+            expect(getDateValueTimestamp("2026-12-17T14:30:15-05:00")).toBe(Date.UTC(2026, 11, 17, 19, 30, 15));
+            expect(getDateValueTimestamp("2026-12-17T14:30:15-0500")).toBe(Date.UTC(2026, 11, 17, 19, 30, 15));
+            expect(getDateValueTimestamp("2026-12-17T14:30")).toBe(Date.UTC(2026, 11, 17, 12, 30));
+            expect(getDateValueTimestamp("2026-12-17")).toBe(Date.UTC(2026, 11, 16, 22));
+        });
+        for (const value of [ "2026-02-30T10:00Z", "2026-12-17T10:00:75", "lately", "", null, undefined ]) {
+            expect(getDateValueTimestamp(value), String(value)).toBeUndefined();
+        }
     });
 
     it("fills in the default limits for a limit that is missing or not a value", () => {

@@ -240,6 +240,7 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/notes/:noteId/attributes", attributesRoute.getEffectiveNoteAttributes);
     apiRoute(PST, "/api/notes/:noteId/attributes", attributesRoute.addNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/attributes", attributesRoute.updateNoteAttributes);
+    apiRoute(PATCH, "/api/notes/:noteId/attributes", attributesRoute.patchNoteAttributes);
     apiRoute(PUT, "/api/notes/:noteId/attribute", attributesRoute.updateNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/set-attribute", attributesRoute.setNoteAttribute);
     apiRoute(PUT, "/api/notes/:noteId/relations/:name/to/:targetNoteId", attributesRoute.createRelation);

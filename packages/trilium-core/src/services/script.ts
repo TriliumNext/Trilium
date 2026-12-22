@@ -160,9 +160,7 @@ function executeScript(script: string, params: ScriptParams, startNoteId: string
 }
 
 function execute(ctx: ScriptContext, script: string) {
-    return function () {
-        return eval(`const apiContext = this;\r\n(${script}\r\n)()`);
-    }.call(ctx);
+    return new Function(`"use strict";\r\nconst apiContext = this;\r\nreturn (${script}\r\n)();`).call(ctx);
 }
 
 function getParams(params?: ScriptParams) {

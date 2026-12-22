@@ -200,7 +200,7 @@ Create a note and place it into the note tree
 
 `GET /notes` · `searchNotes`
 
-Search notes
+Search notes. Protected notes are left out, even while the protected session is open: a query neither returns them nor matches against their title, content or attributes.
 
 **Authorization**: `EtapiTokenAuth` or `EtapiBasicAuth`
 
@@ -335,7 +335,7 @@ Returns a note identified by its ID
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -493,7 +493,7 @@ patch a note identified by the noteId with changes in the body
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
 | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
 | `mime` | `string` |
 | `isProtected` | `boolean` |
@@ -538,7 +538,7 @@ patch a note identified by the noteId with changes in the body
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -2075,7 +2075,7 @@ create an attachment
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2161,7 +2161,7 @@ Returns an attachment identified by its ID
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2292,7 +2292,7 @@ patch an attachment identified by the attachmentId with changes in the body. Onl
 | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
 | `role` | `string` |
 | `mime` | `string` |
-| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
 | `position` | `integer (int32)` |
 | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
 | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2333,7 +2333,7 @@ patch an attachment identified by the attachmentId with changes in the body. Onl
     | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
     | `role` | `string` |
     | `mime` | `string` |
-    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
     | `position` | `integer (int32)` |
     | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
     | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -2737,7 +2737,7 @@ returns an "inbox" note, into which note can be created. Date will be used depen
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -2850,7 +2850,7 @@ returns a day note for a given date. Gets created if doesn't exist.
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -2963,7 +2963,7 @@ Returns the day note for the first day of the week containing the given date, ho
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3076,7 +3076,7 @@ Returns a week note for a given ISO week (format YYYY-Www, e.g., 2025-W01). The 
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3189,7 +3189,7 @@ Returns a month note for a given month (format YYYY-MM, e.g., 2022-02). The note
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -3302,7 +3302,7 @@ Returns a year note for a given year (format YYYY, e.g., 2022). The note is crea
     | Property | Description |
     | --- | --- |
     | `noteId` | [`EntityId`](#schema-EntityId) |
-    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+    | `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
     | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
     | `mime` | `string` |
     | `isProtected` | `boolean` |
@@ -6051,7 +6051,7 @@ The same data is served by GET /api/metrics to the web session.
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the note. Returned as "\[protected\]" for protected notes, even while the protected session is open. |
 | `type` | `string`  <br>One of `text`, `code`, `render`, `file`, `image`, `search`, `relationMap`, `book`, `noteMap`, `mermaid`, `webView`, `shortcut`, `doc`, `contentWidget`, `launcher`. |
 | `mime` | `string` |
 | `isProtected` | `boolean` |
@@ -6097,7 +6097,7 @@ Attachment is owned by a note, has title and content
 | `ownerId` | [`EntityId`](#schema-EntityId)  <br>identifies the owner of the attachment, is either noteId or revisionId |
 | `role` | `string` |
 | `mime` | `string` |
-| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, since ETAPI cannot open a protected session. |
+| `title` | `string`  <br>Title of the attachment. Returned as "\[protected\]" for protected attachments, even while the protected session is open. |
 | `position` | `integer (int32)` |
 | `blobId` | `string`  <br>ID of the blob object which effectively serves as a content hash |
 | `dateModified` | [`LocalDateTime`](#schema-LocalDateTime) |
@@ -6226,8 +6226,8 @@ Represents a recent change event (creation, modification, or deletion).
 | Property | Description |
 | --- | --- |
 | `noteId` | [`EntityId`](#schema-EntityId) |
-| `title` | `string`  <br>Title at the time of the change (may be "\[protected\]" for protected notes) |
-| `current_title` | `string`  <br>Current title of the note (may be "\[protected\]" for protected notes) |
+| `title` | `string`  <br>Title at the time of the change, or "\[protected\]" for protected notes |
+| `current_title` | `string`  <br>Current title of the note, or "\[protected\]" for protected notes |
 | `current_isDeleted` | `boolean`  <br>Whether the note is currently deleted |
 | `current_deleteId` | `string`  <br>Delete ID if the note is deleted |
 | `current_isProtected` | `boolean`  <br>Whether the note is protected |

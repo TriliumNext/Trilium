@@ -19,7 +19,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "0.18.1",
     "@floating-ui/dom": "1.8.0",
-    "@fullcalendar/rrule": "7.1.5",
+    "@fullcalendar/rrule": "7.2.0",
     "@popperjs/core": "2.11.8",
     "@preact/signals": "2.12.0",
     "@triliumnext/ckeditor5": "workspace:*",
@@ -47,7 +47,7 @@
     "dompurify": "3.5.1",
     "draggabilly": "3.0.0",
     "force-graph": "1.52.1",
-    "fullcalendar": "7.1.5",
+    "fullcalendar": "7.2.0",
     "gridstack": "14.1.1",
     "i18next": "27.2.13",
     "jquery": "4.1.0",
@@ -67,7 +67,7 @@
     "rrule": "2.8.1",
     "tabulator-tables": "6.7.1",
     "temporal-polyfill": "1.0.9",
-    "terra-draw": "1.40.0",
+    "terra-draw": "1.41.0",
     "terra-draw-maplibre-gl-adapter": "1.5.0"
   },
   "devDependencies": {
@@ -77,7 +77,7 @@
     "@types/bootstrap": "5.2.11",
     "@types/d3-hierarchy": "3.1.7",
     "@types/jquery": "4.0.1",
-    "@types/tabulator-tables": "6.3.6",
+    "@types/tabulator-tables": "6.3.7",
     "happy-dom": "21.0.4",
     "jsdom": "31.3.0",
     "lightningcss": "1.33.0",

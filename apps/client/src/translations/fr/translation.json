@@ -1425,7 +1425,6 @@
     "close": "Fermer"
   },
   "attachment_detail_2": {
-    "link_copied": "Référence de la pièce jointe copiée dans le presse-papiers.",
     "unrecognized_role": "Rôle de pièce jointe « {{role}} » non reconnu."
   },
   "bookmark_switch": {
