@@ -297,7 +297,7 @@ function ensureUserHiddenNotes(userId: string, username: string) {
                 ownerId: userId,
                 title: t("hidden-subtree.custom-dictionary-title"),
                 type: "code",
-                content: userId === userService.getAdminUserId() ? takeSharedDictionary() : "",
+                content: "",
                 attributes: [{ type: "label", name: "iconClass", value: "bx bx-book" }]
             });
         }
@@ -306,21 +306,6 @@ function ensureUserHiddenNotes(userId: string, username: string) {
             hiddenSubtreeService.checkUserLaunchBar(userId);
         }
     }));
-}
-
-/**
- * Empties the system dictionary note, which every member can read, and returns the words it held.
- * Words that cannot be read without a protected session stay in it.
- */
-function takeSharedDictionary() {
-    const note = becca.getNote(SHARED_PERSONAL_NOTE_IDS.customDictionary);
-    const words = note?.isContentAvailable() ? note.getContent() : "";
-    if (!note || !words || typeof words !== "string") {
-        return "";
-    }
-
-    note.setContent("");
-    return words;
 }
 
 function getOwnPersonalNoteId(kind: keyof PersonalNoteIds, userId: string) {

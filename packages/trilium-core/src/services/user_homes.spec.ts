@@ -130,27 +130,19 @@ describe("user homes", () => {
         });
     });
 
-    it("moves the words of the shared dictionary to the primary admin's own, and nobody else's", () => {
-        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
-        const memberId = cls.initAsSystem(() => userService.createUser("words-member-spec", null, false));
-
+    it("starts every user on an empty dictionary and leaves the words of the shared one in place", () => {
         cls.initAsSystem(() => {
+            const adminId = userService.getAdminUserId();
+            const memberId = userService.createUser("words-member-spec", null, false);
             const shared = becca.getNoteOrThrow("_customDictionary");
             becca.getNote(`customDictionary_${adminId}`)?.deleteNote();
             shared.setContent("Trilium\nBecca");
 
-            // Without a protected session the words cannot be read, so they stay where they are.
-            const isContentAvailable = vi.spyOn(shared, "isContentAvailable").mockReturnValue(false);
             userHomes.ensureUserNotes(memberId, "words-member-spec");
-            isContentAvailable.mockRestore();
+            for (const userId of [ adminId, memberId ]) {
+                expect(becca.getNoteOrThrow(`customDictionary_${userId}`).getContent()).toBe("");
+            }
             expect(shared.getContent()).toBe("Trilium\nBecca");
-            expect(becca.getNoteOrThrow(`customDictionary_${adminId}`).getContent()).toBe("");
-
-            becca.getNoteOrThrow(`customDictionary_${adminId}`).deleteNote();
-            userHomes.ensureUserNotes(memberId, "words-member-spec");
-            expect(becca.getNoteOrThrow(`customDictionary_${adminId}`).getContent()).toBe("Trilium\nBecca");
-            expect(becca.getNoteOrThrow(`customDictionary_${memberId}`).getContent()).toBe("");
-            expect(shared.getContent()).toBe("");
         });
     });
 
