@@ -663,6 +663,24 @@ describe("goToLinkExt", () => {
         return { type: "click", which: 1, preventDefault: vi.fn(), stopPropagation: vi.fn(), ...extra } as any;
     }
 
+    function editableTextLink() {
+        const split = $("<div data-ntx-id='ntx1'>"
+            + "<div class='ck-content note-detail-editable-text-editor'>"
+            + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
+        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+        return {
+            openSpy,
+            follow(evt: ReturnType<typeof leftClick>, href: string) {
+                goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
+            },
+            cleanup() {
+                openSpy.mockRestore();
+                split.remove();
+            }
+        };
+    }
+
     it("returns true immediately for data: links without navigating", () => {
         expect(goToLinkExt(null, "data:text/plain;base64,AAAA")).toBe(true);
         expect(triggerCommand).not.toHaveBeenCalled();
@@ -960,12 +978,7 @@ describe("goToLinkExt", () => {
     });
 
     it("follows a link in an editable text note on a double click", async () => {
-        const split = $("<div data-ntx-id='ntx1'>"
-            + "<div class='ck-content note-detail-editable-text-editor'>"
-            + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
-        const follow = (evt: ReturnType<typeof leftClick>, href: string) =>
-            goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
-        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+        const { follow, openSpy, cleanup } = editableTextLink();
 
         follow(leftClick({ type: "dblclick" }), "#root/aaaaaaaaaaaa");
         follow(leftClick({ type: "dblclick" }), "https://example.com");
@@ -988,17 +1001,11 @@ describe("goToLinkExt", () => {
             "root/aaaaaaaaaaaa", expect.objectContaining({ activate: true }));
         expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(2);
         expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("openInWindow", expect.anything());
-        openSpy.mockRestore();
-        split.remove();
+        cleanup();
     });
 
     it("opens a link in an editable text note in a new tab on a ctrl+click", async () => {
-        const split = $("<div data-ntx-id='ntx1'>"
-            + "<div class='ck-content note-detail-editable-text-editor'>"
-            + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
-        const follow = (evt: ReturnType<typeof leftClick>, href: string) =>
-            goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
-        const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+        const { follow, openSpy, cleanup } = editableTextLink();
 
         // A Ctrl+click opens a note link in a new tab and an external link in a new window.
         follow(leftClick({ ctrlKey: true }), "#root/aaaaaaaaaaaa");
@@ -1023,8 +1030,7 @@ describe("goToLinkExt", () => {
             }));
         expect(showBlockReference).not.toHaveBeenCalled();
         expect(openInCurrentNoteContext).not.toHaveBeenCalled();
-        openSpy.mockRestore();
-        split.remove();
+        cleanup();
     });
 
     it("opens a note in place from the preview button of the link toolbar", () => {
