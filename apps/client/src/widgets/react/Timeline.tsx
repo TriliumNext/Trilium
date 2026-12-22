@@ -24,7 +24,10 @@ export interface TimelineItem<T = unknown> {
     time?: string;
     /** The tooltip of the time, such as the full date. */
     timeTitle?: string;
-    /** Classes for the dot of the item. */
+    /**
+     * Classes for the dot of the item. A class that sets `--timeline-dot-color` colors the dot,
+     * which then gets lighter on hover and focus instead of taking the neutral hover color.
+     */
     dotClass?: string;
     /** Classes for the row of the item. */
     className?: string;

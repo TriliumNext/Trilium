@@ -41,7 +41,7 @@ export const CAP_CHECK_FROM = 1_000_000;
 export const NOMINAL_ITEM_HEIGHT = 44;
 
 /** The height of a header before a header is measured. */
-export const NOMINAL_HEADER_HEIGHT = 50;
+export const NOMINAL_HEADER_HEIGHT = 49;
 
 /** The px that a revealed row or control keeps from the stuck header and the bottom edge. */
 export const REVEAL_MARGIN = 3;

@@ -11,6 +11,7 @@
     --timeline-date-time-width: 175px;
 
     --timeline-surface-color: var(--main-background-color);
+    --timeline-header-border-color: var(--main-border-color);
     --timeline-time-color: var(--muted-text-color);
     --timeline-focus-outline-color: var(--input-focus-outline-color);
 
@@ -22,6 +23,7 @@
     --timeline-bullet-color:
         color-mix(in srgb, var(--main-text-color) 40%, var(--main-background-color));
     --timeline-bullet-hover-color: var(--main-text-color);
+    --timeline-dot-hover-lightening: 0.1;
     --timeline-connector-color:
         color-mix(in srgb, var(--main-text-color) 8%, var(--main-background-color));
     --timeline-connector-active-color:
@@ -72,12 +74,23 @@
         top: 0;
         z-index: 1;
         margin: 0;
-        padding-block: 10px;
+        /* The space below the rule is padding, as `row_window.ts` measures border boxes. */
+        padding-block: 1.5em calc(4px + .33em);
         padding-inline: var(--timeline-content-start) 0;
         background: var(--timeline-surface-color);
-        font-size: 1.25em;
-        font-weight: 300;
-        line-height: 1.5;
+        /* Derived from the font of `.tn-card-heading` in Card.css. */
+        font-size: calc(.75rem * 1.25);
+        font-weight: 500;
+        letter-spacing: .4pt;
+        text-transform: uppercase;
+
+        &::after {
+            content: "";
+            position: absolute;
+            inset-block-end: .33em;
+            inset-inline: var(--timeline-content-start) 0;
+            border-block-end: 2px solid var(--timeline-header-border-color);
+        }
     }
 
     .timeline-items {
@@ -122,6 +135,11 @@
     }
 
     .timeline-dot {
+        /* Invalid without `--timeline-dot-color`, so the hover rule uses its fallback. */
+        --timeline-dot-hover-color: oklch(
+            from var(--timeline-dot-color) calc(l + var(--timeline-dot-hover-lightening)) c h
+        );
+
         position: absolute;
         inset-block-start: calc(
             var(--timeline-item-top-padding) + var(--timeline-bullet-vertical-pos)
@@ -130,7 +148,7 @@
         border-radius: 50%;
         width: var(--timeline-bullet-size);
         height: var(--timeline-bullet-size);
-        background: var(--timeline-bullet-color);
+        background: var(--timeline-dot-color, var(--timeline-bullet-color));
         translate: 0 -50%;
     }
 
@@ -163,7 +181,7 @@
         color: var(--timeline-item-hover-text-color);
 
         > .timeline-dot {
-            background: var(--timeline-bullet-hover-color);
+            background: var(--timeline-dot-hover-color, var(--timeline-bullet-hover-color));
         }
 
         &:focus-visible {

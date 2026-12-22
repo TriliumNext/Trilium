@@ -122,11 +122,11 @@
     }
 
     .timeline-dot {
-        &.reminder-dot-upcoming { --timeline-bullet-color: var(--tree-reminder-scheduled-color); }
-        &.reminder-dot-snoozed { --timeline-bullet-color: var(--tree-reminder-snoozed-color); }
-        &.reminder-dot-overdue { --timeline-bullet-color: var(--tree-reminder-due-color); }
-        &.reminder-dot-dismissed { --timeline-bullet-color: var(--tree-reminder-dismissed-color); }
-        &.reminder-dot-off { --timeline-bullet-color: var(--reminder-list-off-color); }
+        &.reminder-dot-upcoming { --timeline-dot-color: var(--tree-reminder-scheduled-color); }
+        &.reminder-dot-snoozed { --timeline-dot-color: var(--tree-reminder-snoozed-color); }
+        &.reminder-dot-overdue { --timeline-dot-color: var(--tree-reminder-due-color); }
+        &.reminder-dot-dismissed { --timeline-dot-color: var(--tree-reminder-dismissed-color); }
+        &.reminder-dot-off { --timeline-dot-color: var(--reminder-list-off-color); }
 
         &.reminder-dot-now::after {
             content: "";
