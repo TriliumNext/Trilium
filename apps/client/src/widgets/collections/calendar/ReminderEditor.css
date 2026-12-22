@@ -20,6 +20,11 @@
 
     .calendar-event-reminder,
     .calendar-event-reminder-custom {
+        display: grid;
+        grid-template-columns: subgrid;
+        align-items: center;
+        min-height: var(--calendar-event-control-height);
+
         > label {
             margin: 0;
         }
@@ -30,11 +35,7 @@
     }
 
     .calendar-event-reminder {
-        display: grid;
         grid-column: 1 / 4;
-        grid-template-columns: subgrid;
-        align-items: center;
-        min-height: var(--calendar-event-control-height);
 
         > .form-select {
             min-width: 0;
@@ -51,21 +52,23 @@
     }
 
     .calendar-event-reminder-custom {
-        display: flex;
-        flex-wrap: wrap;
         grid-column: 2 / 4;
-        justify-content: flex-end;
-        align-items: center;
-        gap: 4px 6px;
-        min-width: 0;
 
-        > label {
-            flex: 1 0 auto;
+        @container calendar-event-row (max-width: 25em) {
+            grid-column: 1 / 4;
+            grid-template-columns: 1fr max-content;
         }
 
         > .duration-input {
-            flex: 0 0 auto;
-            width: auto;
+            min-width: 0;
+
+            > .form-control.duration-input-amount {
+                width: 3em;
+            }
+
+            > .form-select.duration-input-unit {
+                padding-inline-start: 0.25rem;
+            }
         }
     }
 
