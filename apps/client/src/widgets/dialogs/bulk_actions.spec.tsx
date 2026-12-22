@@ -163,7 +163,8 @@ describe("BulkActionsDialog", () => {
 
     it("shows and stores the actions of the signed-in user", async () => {
         window.glob.personalNoteIds = {
-            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice"
+            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice",
+            userHidden: "userHidden_alice", customDictionary: "customDictionary_alice"
         };
         const show = vi.spyOn(contextMenu, "show").mockResolvedValue();
         show.mockClear();

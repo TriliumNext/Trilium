@@ -1,4 +1,4 @@
-import { becca, becca_easy_mocking, cls } from "@triliumnext/core";
+import { becca, becca_easy_mocking, cls, user_homes } from "@triliumnext/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { buildNote } = becca_easy_mocking;
@@ -155,6 +155,18 @@ describe("custom_dictionary", () => {
             expect(session.addWordToSpellCheckerDictionary).toHaveBeenCalledTimes(2);
             expect(session.addWordToSpellCheckerDictionary).toHaveBeenCalledWith("apple");
             expect(session.addWordToSpellCheckerDictionary).toHaveBeenCalledWith("banana");
+        });
+
+        it("reads the primary admin's own dictionary once they have one", async () => {
+            const getPersonalNoteId = vi.spyOn(user_homes, "getPersonalNoteId").mockReturnValue("customDictionary_admin1");
+            buildNote({ id: "customDictionary_admin1", title: "Custom Dictionary", type: "code", content: "own" });
+            const session = mockSession();
+
+            await customDictionary.loadForSession(session);
+
+            expect(getPersonalNoteId).toHaveBeenCalledWith("customDictionary", undefined);
+            expect(session.addWordToSpellCheckerDictionary).toHaveBeenCalledExactlyOnceWith("own");
+            getPersonalNoteId.mockRestore();
         });
 
         it("does not re-add words removed from the note but present locally", async () => {

@@ -128,7 +128,8 @@ describe("SidebarChat", () => {
         expect(openInNewTab).toHaveBeenLastCalledWith("_llmChat", "_llmChat", true);
 
         window.glob.personalNoteIds = {
-            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice"
+            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice",
+            userHidden: "userHidden_alice", customDictionary: "customDictionary_alice"
         };
         try {
             viewAll?.click();

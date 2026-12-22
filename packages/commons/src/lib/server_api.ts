@@ -206,6 +206,10 @@ export interface PersonalNoteIds {
     linkSearch: string;
     /** Holds the actions last chosen in the bulk actions dialog. */
     bulkAction: string;
+    /** Holds notes that scripts keep out of the user's sight. Scripts that name `_userHidden` still get that note. */
+    userHidden: string;
+    /** Holds the words the user added to the spell checker of the desktop app. */
+    customDictionary: string;
 }
 
 /** The signed-in user, as the global menu shows them. */

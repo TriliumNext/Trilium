@@ -1,14 +1,18 @@
-import { becca, cls, getLog, options as optionService, sql_init } from "@triliumnext/core";
+import { becca, cls, getLog, options as optionService, sql_init, user_homes } from "@triliumnext/core";
 import electron, { type Session } from "electron";
 
-const DICTIONARY_NOTE_ID = "_customDictionary";
 const loadedSessions = new WeakSet<Session>();
+
+/** The desktop app has no signed-in user, so it uses the primary admin's dictionary. */
+function getDictionaryNote() {
+    return becca.getNote(user_homes.getPersonalNoteId("customDictionary", undefined));
+}
 
 /**
  * Reads the custom dictionary words from the hidden note.
  */
 function getWords(): Set<string> {
-    const note = becca.getNote(DICTIONARY_NOTE_ID);
+    const note = getDictionaryNote();
     if (!note) {
         return new Set();
     }
@@ -30,7 +34,7 @@ function getWords(): Set<string> {
  */
 function saveWords(words: Set<string>) {
     cls.initAsSystem(() => {
-        const note = becca.getNote(DICTIONARY_NOTE_ID);
+        const note = getDictionaryNote();
         if (!note) {
             getLog().error("Custom dictionary note not found.");
             return;
@@ -66,7 +70,7 @@ function clearFromLocalDictionary(session: Session, localWords: string[]) {
  * performing a one-time import of locally stored words on first use.
  */
 export async function loadForSession(session: Session) {
-    const note = becca.getNote(DICTIONARY_NOTE_ID);
+    const note = getDictionaryNote();
     if (!note) {
         getLog().error("Custom dictionary note not found.");
         return;

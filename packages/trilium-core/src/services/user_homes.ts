@@ -32,7 +32,9 @@ const SHARED_PERSONAL_NOTE_IDS: PersonalNoteIds = {
     llmChat: "_llmChat",
     search: "_search",
     linkSearch: LINK_SEARCH_NOTE_ID,
-    bulkAction: "_bulkAction"
+    bulkAction: "_bulkAction",
+    userHidden: "_userHidden",
+    customDictionary: "_customDictionary"
 };
 
 /** The ID of a personal note of the user, kept in their hidden note, or of the system note in its place. */
@@ -69,9 +71,14 @@ function getPersonalNotesOwnerId(userId: string | undefined): string | undefined
 
 /**
  * Whether every user has a note of their own in place of this system note, which then stays deleted
- * instead of being restored with the hidden subtree.
+ * instead of being restored with the hidden subtree. `_userHidden` is always restored, since scripts
+ * name it.
  */
 export function isReplacedByPersonalNotes(noteId: string): boolean {
+    if (noteId === SHARED_PERSONAL_NOTE_IDS.userHidden) {
+        return false;
+    }
+
     if (!Object.values(SHARED_PERSONAL_NOTE_IDS).includes(noteId) && !LAUNCH_BAR_ROOT_NOTE_IDS.includes(noteId)) {
         return false;
     }
@@ -86,7 +93,9 @@ function getPersonalNoteIds(userId: string | undefined): PersonalNoteIds {
         llmChat: getPersonalNoteId("llmChat", userId),
         search: getPersonalNoteId("search", userId),
         linkSearch: getPersonalNoteId("linkSearch", userId),
-        bulkAction: getPersonalNoteId("bulkAction", userId)
+        bulkAction: getPersonalNoteId("bulkAction", userId),
+        userHidden: getPersonalNoteId("userHidden", userId),
+        customDictionary: getPersonalNoteId("customDictionary", userId)
     };
 }
 
@@ -209,7 +218,7 @@ function isUserNote(noteId: string): boolean {
 }
 
 export default {
-    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getPersonalNoteIds,
+    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getPersonalNoteId, getPersonalNoteIds,
     getLaunchBarNoteId, getLaunchBarUserId: getPersonalNotesOwnerId,
     isUserOrUsersNote, isUserNote
 };
@@ -266,10 +275,49 @@ function ensureUserHiddenNotes(userId: string, username: string) {
             });
         }
 
+        if (!becca.getNote(getOwnPersonalNoteId("userHidden", userId))) {
+            noteService.createNewNote({
+                noteId: getOwnPersonalNoteId("userHidden", userId),
+                parentNoteId: getUserHiddenNoteId(userId),
+                ownerId: userId,
+                title: t("hidden-subtree.user-hidden-title"),
+                type: "doc",
+                content: "",
+                attributes: [{ type: "label", name: "docName", value: "user_hidden" }]
+            });
+        }
+
+        if (!becca.getNote(getOwnPersonalNoteId("customDictionary", userId))) {
+            noteService.createNewNote({
+                noteId: getOwnPersonalNoteId("customDictionary", userId),
+                parentNoteId: getUserHiddenNoteId(userId),
+                ownerId: userId,
+                title: t("hidden-subtree.custom-dictionary-title"),
+                type: "code",
+                content: userId === userService.getAdminUserId() ? takeSharedDictionary() : "",
+                attributes: [{ type: "label", name: "iconClass", value: "bx bx-book" }]
+            });
+        }
+
         if (!becca.getNote(getPersonalLaunchBarNoteId("_lbRoot", userId))) {
             hiddenSubtreeService.checkUserLaunchBar(userId);
         }
     });
+}
+
+/**
+ * Empties the system dictionary note, which every member can read, and returns the words it held.
+ * Words that cannot be read without a protected session stay in it.
+ */
+function takeSharedDictionary() {
+    const note = becca.getNote(SHARED_PERSONAL_NOTE_IDS.customDictionary);
+    const words = note?.isContentAvailable() ? note.getContent() : "";
+    if (!note || !words || typeof words !== "string") {
+        return "";
+    }
+
+    note.setContent("");
+    return words;
 }
 
 function getOwnPersonalNoteId(kind: keyof PersonalNoteIds, userId: string) {

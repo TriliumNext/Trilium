@@ -115,7 +115,8 @@ describe("search notes of the signed-in user", () => {
         expect(openContextWithNote).toHaveBeenLastCalledWith("_search", { activate: true, hoistedNoteId: "_search" });
 
         window.glob.personalNoteIds = {
-            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice"
+            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice",
+            userHidden: "userHidden_alice", customDictionary: "customDictionary_alice"
         };
         try {
             await executor.showSearchHistoryCommand();

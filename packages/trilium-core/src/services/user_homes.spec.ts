@@ -30,7 +30,8 @@ describe("user homes", () => {
         expect(cls.initAsSystem(() => becca.getNote(HIDDEN_USERS_NOTE_ID))).toBeNull();
         for (const userId of [ adminId, undefined ]) {
             expect(cls.initAsSystem(() => userHomes.getPersonalNoteIds(userId)))
-                .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch", bulkAction: "_bulkAction" });
+                .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch", bulkAction: "_bulkAction",
+                    userHidden: "_userHidden", customDictionary: "_customDictionary" });
         }
 
         // The only user keeps the system notes, so they come back when deleted.
@@ -105,7 +106,8 @@ describe("user homes", () => {
             for (const userId of [ memberId, adminId ]) {
                 expect(userHomes.getPersonalNoteIds(userId)).toEqual({
                     llmChat: `llmChat_${userId}`, search: `search_${userId}`, linkSearch: `linkSearch_${userId}`,
-                    bulkAction: `bulkAction_${userId}`
+                    bulkAction: `bulkAction_${userId}`,
+                    userHidden: `userHidden_${userId}`, customDictionary: `customDictionary_${userId}`
                 });
                 const history = becca.getNoteOrThrow(`llmChat_${userId}`);
                 expect(history).toMatchObject({ type: "book", ownerId: userId });
@@ -114,12 +116,41 @@ describe("user homes", () => {
                 expect(searches.ownerId).toBe(userId);
                 const bulkAction = becca.getNoteOrThrow(`bulkAction_${userId}`);
                 expect(bulkAction.ownerId).toBe(userId);
-                for (const note of [ history, searches, bulkAction ]) {
+                const userHidden = becca.getNoteOrThrow(`userHidden_${userId}`);
+                expect(userHidden).toMatchObject({ type: "doc", ownerId: userId });
+                expect(userHidden.getLabelValue("docName")).toBe("user_hidden");
+                const dictionary = becca.getNoteOrThrow(`customDictionary_${userId}`);
+                expect(dictionary).toMatchObject({ type: "code", mime: becca.getNoteOrThrow("_customDictionary").mime, ownerId: userId });
+                for (const note of [ history, searches, bulkAction, userHidden, dictionary ]) {
                     expect(note.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
                 }
             }
             // Work without a user is the primary admin's.
             expect(getPersonalNoteId("llmChat", undefined)).toBe(`llmChat_${adminId}`);
+        });
+    });
+
+    it("moves the words of the shared dictionary to the primary admin's own, and nobody else's", () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("words-member-spec", null, false));
+
+        cls.initAsSystem(() => {
+            const shared = becca.getNoteOrThrow("_customDictionary");
+            becca.getNote(`customDictionary_${adminId}`)?.deleteNote();
+            shared.setContent("Trilium\nBecca");
+
+            // Without a protected session the words cannot be read, so they stay where they are.
+            const isContentAvailable = vi.spyOn(shared, "isContentAvailable").mockReturnValue(false);
+            userHomes.ensureUserNotes(memberId, "words-member-spec");
+            isContentAvailable.mockRestore();
+            expect(shared.getContent()).toBe("Trilium\nBecca");
+            expect(becca.getNoteOrThrow(`customDictionary_${adminId}`).getContent()).toBe("");
+
+            becca.getNoteOrThrow(`customDictionary_${adminId}`).deleteNote();
+            userHomes.ensureUserNotes(memberId, "words-member-spec");
+            expect(becca.getNoteOrThrow(`customDictionary_${adminId}`).getContent()).toBe("Trilium\nBecca");
+            expect(becca.getNoteOrThrow(`customDictionary_${memberId}`).getContent()).toBe("");
+            expect(shared.getContent()).toBe("");
         });
     });
 
@@ -132,7 +163,10 @@ describe("user homes", () => {
             hiddenSubtreeService.checkHiddenSubtree();
             expect(becca.getNote("_llmChat")).not.toBeNull();
 
-            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction", "_lbMobileRoot", "_globalNoteMap" ]);
+            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction", "_customDictionary", "_userHidden", "_lbMobileRoot", "_globalNoteMap" ]);
+            expect(becca.getNote("_customDictionary")).toBeNull();
+            // Scripts name this one.
+            expect(becca.getNote("_userHidden")).not.toBeNull();
             expect(becca.getNote("_lbMobileRoot")).toBeNull();
             expect(becca.getNote("_lbMobileVisibleLaunchers")).toBeNull();
             expect(becca.getNote("_llmChat")).toBeNull();
