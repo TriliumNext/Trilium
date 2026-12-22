@@ -735,7 +735,15 @@
     "reminder_notify_before_start": "关于开始的通知何时到来，可用 <code>on</code> 表示就在开始时刻，也可写开始前的一段时间，例如 <code>1d</code> 或 <code>1h30m</code>，用 <code>off</code> 表示不发送。该名称的每个标签都会增加一条通知。",
     "reminder_notify_before_end": "增加一条关于事件结束的通知，可用 <code>on</code> 表示就在结束时刻，或写结束前的一段时间，例如 <code>10m</code>。用 <code>off</code> 会关闭笔记继承来的该项通知。",
     "reminder_priority": "提醒要求的关注程度由 <code>low</code> / <code>medium</code> / <code>high</code> 决定。未设置时，优先级为 <code>medium</code>。",
-    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。"
+    "recurrence_exception": "重复事件所跳过的那一次日期，例如 <code>2026-12-25</code> 这样的日期。每个跳过的日期添加一个标签。提醒也会跳过该日期。",
+    "task_state": "任务列表中任务状态的标识符，例如 <code>done</code> 或自定义状态。尚未完成的任务没有该标识符。",
+    "task_completed_date": "任务列表中的任务进入已完成状态的时间，带有相对 UTC 的偏移量，例如 <code>2026-12-21T09:30:00+02:00</code>。任务回到未完成状态时会被移除。",
+    "due_date": "任务列表中任务的截止日期，例如 <code>2026-12-28</code>。任务列表会把它显示在任务上。",
+    "due_time": "任务列表中任务在当天截止的时刻，例如 <code>14:00</code>，与 <code>#dueDate</code>.搭配使用。",
+    "task_recurrence": "任务列表中任务的重复方式，采用 iCalendar 规则，例如 <code>RRULE:FREQ=WEEKLY</code>。把任务标记为已完成时，会把 <code>#dueDate</code> 移到下一个日期。",
+    "task_priority": "任务列表中任务的优先级，取值为 <code>low</code>, <code>medium</code> 或 <code>high</code>。其他任意值都视为无优先级。",
+    "tasks_group_by": "任务列表按什么给尚未完成的任务分组，取值为 <code>priority</code> 或 <code>none</code>。未设置时按截止日期分组。",
+    "tasks_sort_by": "任务列表按什么给各组内尚未完成的任务排序，取值为 <code>priority</code>, <code>title</code>, <code>dateCreated</code> 或 <code>manual</code>。未设置时按截止日期排序。"
   },
   "attribute_editor": {
     "help_text_body1": "要添加标签，只需输入例如 <code>#rock</code> ；或者如果你还想同时添加数值，则可输入例如 <code>#year = 2020</code>",
@@ -1170,7 +1178,8 @@
     "dashboard": "仪表板",
     "open_all_limit_exceeded": "一次性打开的笔记过多（{{count}} 个）。上限为 {{max}} 个，请先缩小结果范围。",
     "included_notes": "包含的笔记",
-    "search-preview": "搜索预览"
+    "search-preview": "搜索预览",
+    "tasks": "任务列表"
   },
   "edited_notes": {
     "no_edited_notes_found": "今天还没有编辑过的笔记..."
@@ -2076,7 +2085,7 @@
     "apply-bulk-actions": "应用批量操作...",
     "converted-to-attachments_other": "{{count}} 个笔记已被转换为附件。",
     "convert-to-attachment-confirm": "确定要将选中的笔记转换为其父笔记的附件吗？此操作仅适用于图像笔记，其他笔记将被跳过。",
-    "duplicate": "创建子树副本",
+    "duplicate": "创建副本",
     "open-in-popup": "快速编辑",
     "archive": "归档",
     "unarchive": "取消归档",
@@ -2351,7 +2360,7 @@
     "reset": "重置...",
     "move-to-visible-launchers": "移动到可见启动器",
     "move-to-available-launchers": "移动到可用启动器",
-    "duplicate-launcher": "复制启动器 <kbd data-command=\"duplicateSubtree\">"
+    "duplicate-launcher": "生成启动器副本 <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
     "title": "代码块",
@@ -2738,7 +2747,11 @@
     "remind-for": "提醒时机",
     "remind-for-start": "事件开始",
     "remind-for-end": "事件结束",
-    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。"
+    "remind-for-off-elsewhere": "此提醒已被日历继承的某个标签关闭。",
+    "tasks-group-by": "分组依据",
+    "tasks-group-none": "无",
+    "tasks-sort-by": "排序依据",
+    "tasks-sort-manual": "手动"
   },
   "table_context_menu": {
     "delete_row": "删除行...",
@@ -6430,5 +6443,66 @@
     "empty_search": "没有符合搜索条件的提醒。",
     "search_too_long": "搜索最多使用 10 个词和 1,000 个字符。",
     "category_off": "提醒通知已关闭，但列表仍会显示提醒。"
+  },
+  "tasks_view": {
+    "no-tasks": "此集合还没有任何任务。",
+    "new-task-placeholder": "添加任务",
+    "add-task": "添加任务",
+    "due-today": "今天",
+    "due-tomorrow": "明天",
+    "due-yesterday": "昨天",
+    "due-with-time": "{{date}}, {{time}}",
+    "due-tooltip": "截止 {{date}}",
+    "completed-date": "已完成",
+    "completed-tooltip": "完成于 {{date}}",
+    "due-date": "截止日期",
+    "set-due-date": "设置截止日期",
+    "group-overdue": "已逾期",
+    "group-today": "今天",
+    "group-tomorrow": "明天",
+    "group-upcoming": "即将到来",
+    "group-undated": "无截止日期",
+    "group-high": "高优先级",
+    "group-medium": "中优先级",
+    "group-low": "低优先级",
+    "group-no-priority": "无优先级",
+    "group-completed": "已完成",
+    "completed-tasks-menu": "已完成的任务",
+    "archive-completed": "归档已完成的任务",
+    "delete-completed": "删除已完成的任务…",
+    "close-details": "关闭任务详情",
+    "expand-details": "展开任务以填满视图",
+    "restore-details": "将任务放回列表旁边",
+    "reminder": "提醒",
+    "set-reminder": "提醒我",
+    "reminder-tooltip": "提醒于 {{date}}",
+    "next-occurrence": "下一次：{{date}}",
+    "undo": "撤销",
+    "recurrence-custom-hint": "任务无法按此规则重复，因此标记为已完成时只会把任务完成。清除该规则后可另选一条。",
+    "task-color": "任务颜色",
+    "status": "状态",
+    "edit-task-states": "编辑任务状态",
+    "duplicate": "创建副本",
+    "delete": "删除…",
+    "move-up": "上移",
+    "move-down": "下移",
+    "priority": "优先级",
+    "set-priority": "设置优先级",
+    "priority-none": "无",
+    "priority-low": "低",
+    "priority-medium": "中",
+    "priority-high": "高",
+    "priority-tooltip-low": "低优先级",
+    "priority-tooltip-medium": "中优先级",
+    "priority-tooltip-high": "高优先级",
+    "hints": {
+      "title": "任务列表",
+      "navigate": "上一个 / 下一个任务",
+      "first_last": "第一个 / 最后一个任务",
+      "open": "显示任务详情",
+      "toggle": "将任务标记为已完成或重新打开",
+      "move": "上 / 下移动任务",
+      "delete": "删除任务"
+    }
   }
 }
