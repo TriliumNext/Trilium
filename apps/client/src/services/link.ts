@@ -241,7 +241,13 @@ export function goToLinkExt(evt: MouseEvent | JQuery.ClickEvent | JQuery.MouseDo
     const isPlainLeftClick = isLeftClick && !ctrlKey && !shiftKey && !isDoubleClick;
     const isInEditor = !!$link && isInEditableText($link);
     // In the text being edited, a double click follows the link as the first button of its toolbar does.
-    const isFollowClick = isInEditor && isDoubleClick && !shiftKey;
+    const isFollowClick = isInEditor && isDoubleClick && !shiftKey && !ctrlKey;
+    // Ctrl+click opens a note link in a new tab. The second click and the dblclick of a double
+    // click repeat that gesture, so ignore them.
+    const clickCount = evt && "detail" in evt ? evt.detail : 0;
+    if (isInEditor && isLeftClick && ctrlKey && (isDoubleClick || clickCount > 1)) {
+        return true;
+    }
     const openInNewTab = !isFollowClick
         && ((isLeftClick && (ctrlKey || targetIsBlank)) || isDoubleClick || isMiddleClick);
     const activate = (isLeftClick && ctrlKey && shiftKey) || (isMiddleClick && shiftKey);

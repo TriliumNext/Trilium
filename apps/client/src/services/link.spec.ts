@@ -1030,6 +1030,21 @@ describe("goToLinkExt", () => {
             }));
         expect(showBlockReference).not.toHaveBeenCalled();
         expect(openInCurrentNoteContext).not.toHaveBeenCalled();
+
+        // A Ctrl+double click is one gesture: only its first click opens a tab.
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true, detail: 1 }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ ctrlKey: true, detail: 2 }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ type: "dblclick", ctrlKey: true, detail: 2 }), "#root/aaaaaaaaaaaa");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledExactlyOnceWith(
+            "root/aaaaaaaaaaaa", expect.objectContaining({ activate: false, placement: "afterCurrent" }));
+        expect(openInCurrentNoteContext).not.toHaveBeenCalled();
+
+        vi.clearAllMocks();
+        follow(leftClick({ ctrlKey: true, detail: 1 }), "https://example.com");
+        follow(leftClick({ ctrlKey: true, detail: 2 }), "https://example.com");
+        follow(leftClick({ type: "dblclick", ctrlKey: true, detail: 2 }), "https://example.com");
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
         cleanup();
     });
 
