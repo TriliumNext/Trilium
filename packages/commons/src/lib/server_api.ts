@@ -1371,6 +1371,13 @@ export type SaveSqlConsoleResponse = CloneResponse;
 
 export type SaveLlmChatResponse = CloneResponse;
 
+/** Why a request got a 403, in the body beside its `message`, so that the client can explain it to the user. */
+export interface AccessRefusal {
+    reason: "read-only-note" | "admin-only";
+    /** The note that the user cannot write, left out when they cannot see it either. */
+    noteId?: string;
+}
+
 export interface BacklinkCountResponse {
     count: number;
 }

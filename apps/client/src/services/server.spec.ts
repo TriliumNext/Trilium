@@ -293,6 +293,34 @@ describe("ajax error handling", () => {
         expect((window as any).logError).toHaveBeenCalled();
     });
 
+    it("shows a refusal as one plain message that names the note, not as an error", async () => {
+        const refuseWith = (body: object) => {
+            (window as any).$.ajax = (opts: AjaxOptions) => {
+                opts.error({ status: 403, responseText: JSON.stringify({ message: "Refused", ...body }) });
+            };
+        };
+
+        refuseWith({ reason: "read-only-note", noteId: "abc" });
+        await expect(server.put("notes/abc/title", {})).rejects.toBeDefined();
+        refuseWith({ reason: "read-only-note" });
+        await expect(server.put("notes/abc/title", {})).rejects.toBeDefined();
+        refuseWith({ reason: "admin-only" });
+        await expect(server.get("backend-log")).rejects.toBeDefined();
+
+        expect(toastMock.showPersistent.mock.calls.map(([ { id, icon, message, notes } ]) => ({ id, icon, message, notes }))).toEqual([
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_read_only_note", notes: [ "abc" ] },
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_read_only_note", notes: undefined },
+            { id: "access-refused", icon: "bx bx-lock-alt", message: "server.refused_admin_only", notes: undefined }
+        ]);
+        expect(toastMock.showErrorTitleAndMessage).not.toHaveBeenCalled();
+        expect((window as any).logError).not.toHaveBeenCalled();
+
+        // Another 403 stays an error.
+        refuseWith({});
+        await expect(server.get("other")).rejects.toBeDefined();
+        expect(toastMock.showErrorTitleAndMessage).toHaveBeenCalledOnce();
+    });
+
     it("falls back to a JSON-stringified message when the response is not a string", async () => {
         (window as any).$.ajax = (opts: AjaxOptions) => {
             // object responseText with no message -> messageStr derives from JSON.stringify

@@ -15,7 +15,7 @@ import {
     getBlockRangeContent, replaceBlockRangeContent, replaceBlockRangeOnBase
 } from "../../services/block_ranges";
 import eraseService from "../../services/erase.js";
-import { DetailedConflictError, NotFoundError, ValidationError } from "../../errors.js";
+import { DetailedConflictError, ForbiddenError, NotFoundError, ValidationError } from "../../errors.js";
 import { answerConflict } from "../helpers.js";
 import becca from "../../becca/becca.js";
 import type BBranch from "../../becca/entities/bbranch.js";
@@ -593,7 +593,10 @@ function deleteNotes(req: Request) {
         // would commit a half-deleted selection.
         const message = e instanceof Error ? e.message : String(e);
         getLog().error(`Deleting notes failed: ${message}`);
-        taskContext.reportError(t("notes.delete-notes-failed", { message }));
+        taskContext.reportError(
+            t("notes.delete-notes-failed", { message }),
+            e instanceof ForbiddenError ? e.refusal : undefined
+        );
         throw e;
     }
 }

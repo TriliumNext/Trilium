@@ -588,6 +588,14 @@ describe("ws task-message subscribers", () => {
         expect(toastService.closePersistent).toHaveBeenCalledWith("e1");
         expect(toastService.showError).toHaveBeenCalledWith("boom");
 
+        // The answer to the request already explains a refusal, so only the progress toast closes.
+        await dispatchWs({
+            taskType: "deleteNotes", type: "taskError", taskId: "e2", message: "refused",
+            refusal: { reason: "read-only-note", noteId: "abc" }
+        });
+        expect(toastService.closePersistent).toHaveBeenCalledWith("e2");
+        expect(toastService.showError).toHaveBeenCalledTimes(1);
+
         await dispatchWs({ taskType: "deleteNotes", type: "taskProgressCount", taskId: "p1", progressCount: 3 });
         expect(toastService.showPersistent).toHaveBeenCalledTimes(1);
         expect((toastService.showPersistent as any).mock.calls[0][0].id).toBe("p1");

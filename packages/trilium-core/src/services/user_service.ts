@@ -108,7 +108,7 @@ function isUserAdmin(userId: string): boolean {
 /** Refuses a request of a member. Admins and the work of the instance itself pass. */
 function ensureAdminAccess() {
     if (!hasAdminAccess()) {
-        throw new ForbiddenError("Admin access required.");
+        throw new ForbiddenError("Admin access required.", { reason: "admin-only" });
     }
 }
 

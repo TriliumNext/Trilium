@@ -1,6 +1,6 @@
 "use strict";
 
-import type { ProgressPhase, TaskData, TaskResult, TaskType, WebSocketMessage } from "@triliumnext/commons";
+import type { AccessRefusal, ProgressPhase, TaskData, TaskResult, TaskType, WebSocketMessage } from "@triliumnext/commons";
 import ws from "./ws.js";
 
 // taskId => TaskContext
@@ -139,13 +139,14 @@ class TaskContext<T extends TaskType> {
         } as WebSocketMessage);
     }
 
-    reportError(message: string) {
+    reportError(message: string, refusal?: AccessRefusal) {
         ws.sendMessageToAllClients({
             type: "taskError",
             taskId: this.taskId,
             taskType: this.taskType,
             data: this.data,
-            message
+            message,
+            ...(refusal ? { refusal } : {})
         } as WebSocketMessage);
     }
 

@@ -1,5 +1,5 @@
 import { NOTIFICATION_SOUND_MAX_BYTES, type NotificationErrorBody } from "@triliumnext/commons";
-import { cls, entity_changes as entityChangesService, getLog, HttpError, MAX_BLOB_CONTENT_LENGTH, routes, utils as coreUtils } from "@triliumnext/core";
+import { cls, entity_changes as entityChangesService, ForbiddenError, getLog, HttpError, MAX_BLOB_CONTENT_LENGTH, routes, utils as coreUtils } from "@triliumnext/core";
 import express, { type RequestHandler } from "express";
 import type { ParamsDictionary } from "express-serve-static-core";
 import { mkdirSync } from "fs";
@@ -166,7 +166,8 @@ function handleException(e: unknown | Error, method: HttpMethod, path: string, r
     const resStatusCode = e instanceof HttpError ? e.statusCode : 500;
 
     res.status(resStatusCode).json({
-        message: errMessage
+        message: errMessage,
+        ...(e instanceof ForbiddenError ? e.refusal : undefined)
     });
 
 }

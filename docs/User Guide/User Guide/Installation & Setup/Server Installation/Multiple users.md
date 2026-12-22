@@ -32,7 +32,7 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 
 ## Limitations
 
-*   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows an error.
+*   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows a message that names the note.
 *   Only text, code, Markdown and Mermaid notes are edited together. For the other note types, the last save replaces the earlier ones.
 *   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> are shared by all users. The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> with its bookmarks, the search history and the conversations of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/AI%20chat%20tab.md">AI chat tab</a> are separate for each user, though an administrator can open those of other users.
 *   Every user, the primary admin included, starts with the default launch bar and without bookmarks once the server has a second user. What the primary admin had changed in the launch bar or bookmarked before then is not carried over. The earlier launch bar remains in the <a class="reference-link" href="../../Advanced%20Usage/Hidden%20Notes.md">Hidden Notes</a>.

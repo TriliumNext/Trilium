@@ -341,7 +341,10 @@ ws.subscribeToMessages(async (message) => {
 
     if (message.type === "taskError") {
         toastService.closePersistent(message.taskId);
-        toastService.showError(message.message);
+        // `reportError()` in `server.ts` shows the toast of a refusal.
+        if (!message.refusal) {
+            toastService.showError(message.message);
+        }
     } else if (message.type === "taskProgressCount") {
         toastService.showPersistent(makeDeleteProgressToast(
             message.taskId, message.progressCount, message.totalCount, message.phase

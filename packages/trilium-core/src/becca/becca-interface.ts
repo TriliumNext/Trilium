@@ -480,7 +480,10 @@ export default class Becca {
             // The caller has usually changed the cached entity already, and a refused write records no
             // entity change for the rollback hooks to act on, so `becca_loader` reloads the Becca.
             eventService.emit(eventService.WRITE_REFUSED);
-            throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`);
+            throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`, {
+                reason: "read-only-note",
+                noteId: this.canSeeNote(noteId) ? noteId : undefined
+            });
         }
     }
 

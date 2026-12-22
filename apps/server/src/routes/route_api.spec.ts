@@ -1,5 +1,5 @@
 import { NOTIFICATION_SOUND_MAX_BYTES } from "@triliumnext/commons";
-import { cls, getLog, NotFoundError } from "@triliumnext/core";
+import { cls, ForbiddenError, getLog, NotFoundError } from "@triliumnext/core";
 import express from "express";
 import { existsSync, rmSync } from "fs";
 import http, { type Server } from "http";
@@ -526,6 +526,10 @@ describe("internalRoute without a result handler", () => {
             throw new NotFoundError("missing");
         }, null);
 
+        asyncRoute("get", "/no-handler/refuse", [], async () => {
+            throw new ForbiddenError("read-only", { reason: "read-only-note", noteId: "abc" });
+        }, null);
+
         app = express();
         app.use(router);
     });
@@ -546,6 +550,11 @@ describe("internalRoute without a result handler", () => {
         expect(error).not.toHaveBeenCalled();
         expect(info).toHaveBeenCalledExactlyOnceWith("get /no-handler/reject-http rejected with 404: 'missing'");
         vi.restoreAllMocks();
+    });
+
+    it("answers a refusal with its reason and its note", async () => {
+        const res = await request(app).get("/no-handler/refuse").timeout(2000).expect(403);
+        expect(res.body).toEqual({ message: "read-only", reason: "read-only-note", noteId: "abc" });
     });
 
     it("still logs a failure that is not the client's as an error", async () => {
