@@ -201,8 +201,9 @@ export default function Dropdown(props: DropdownProps) {
 
 /**
  * A popup under a toggle for content other than a menu's rows, such as a picker, a form or a
- * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s,
- * except from an element that lists them in `data-menu-keys`, as a date grid does.
+ * list of links. Its fields keep their keys; Up and Down move between its `.dropdown-item`s
+ * and its elements with `data-list-item`, except from an element that lists the keys in
+ * `data-menu-keys`, as a date grid does.
  */
 export function DropdownPanel({
     scrollable, keepOpenSelector, hasPopup = "true", escapeDismisses, onPlaced, ...props

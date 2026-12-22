@@ -313,6 +313,20 @@ export function useFocusWithin(ref: RefObject<HTMLElement | null>) {
 }
 
 /**
+ * Calls `onLost` after a render that removed or moved the focused element, which leaves the focus
+ * on the page. `focused` tells what has the focus in this component, or is `undefined` while the
+ * focus is elsewhere. Read it from the DOM during the render, before the change reaches the page.
+ */
+export function useLostFocus<T>(focused: T | undefined, onLost: (focused: T) => void) {
+    useLayoutEffect(() => {
+        const active = document.activeElement;
+        if (focused !== undefined && (!active || active === document.body)) {
+            onLost(focused);
+        }
+    });
+}
+
+/**
  * `value`, held at true for `ms` after it turns false, for something that leaves the page with an
  * animation: what draws it keeps drawing it that long, and tells it that it is leaving.
  */

@@ -5,6 +5,7 @@
     --notification-card-high-icon-color: var(--admonition-caution-accent-color, #ff2e2e);
     --notification-card-progress-color: var(--main-text-color);
     --notification-card-open-action-background-color: var(--icon-button-hover-background);
+    --notification-card-focus-outline-color: var(--input-focus-outline-color);
 }
 
 @keyframes notification-progress-sweep {
@@ -39,8 +40,17 @@
     align-items: flex-start;
     border-radius: 6px;
 
-    &:hover {
+    &:is(:hover, :focus-visible) {
         background-color: var(--notification-card-hover-background-color);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--notification-card-focus-outline-color);
+        outline-offset: -2px;
+    }
+
+    .btn:focus-visible {
+        outline: 2px solid var(--notification-card-focus-outline-color);
     }
 
     &.attention-high .notification-card-icon {

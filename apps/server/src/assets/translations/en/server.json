@@ -82,7 +82,8 @@
     "move-split-left": "Swap the active split with the one on its left, so the note moves and the focus follows it",
     "move-split-right": "Swap the active split with the one on its right, so the note moves and the focus follows it",
     "peek-left-pane": "Peek the note tree as a temporary panel that floats over the content",
-    "show-reminder-list": "Open the \"Reminders\" page"
+    "show-reminder-list": "Open the \"Reminders\" page",
+    "toggle-notification-panel": "Open or close the notification panel"
   },
   "keyboard_action_names": {
     "back-in-note-history": "Back in Note History",
@@ -197,7 +198,8 @@
     "focus-split-left": "Focus Split to the Left",
     "focus-split-right": "Focus Split to the Right",
     "peek-left-pane": "Peek Tree Pane",
-    "show-reminder-list": "Show Reminders"
+    "show-reminder-list": "Show Reminders",
+    "toggle-notification-panel": "Toggle Notification Panel"
   },
   "login": {
     "title": "Login",

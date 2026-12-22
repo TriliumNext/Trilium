@@ -384,6 +384,8 @@ export type CommandMappings = {
     showSpaceUsage: CommandData;
     /** Opens the list of reminders in a new tab, of the subtree of `ancestorNoteId` if given. */
     showReminderList: CommandData & { ancestorNoteId?: string };
+    /** Opens or closes the panel of the notification bell. Does nothing while the bell is hidden. */
+    toggleNotificationPanel: CommandData;
     showCheatsheet: CommandData;
     showShortcutHints: CommandData;
     showHelp: CommandData;

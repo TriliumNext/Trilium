@@ -28,6 +28,9 @@ import { placeFloating } from "./Popup";
 import { joinElements } from "./react_utils";
 import { renderShortcutKbds } from "./shortcut_kbd";
 
+/** The elements that `focusListItem()` moves the focus between. */
+const LIST_ITEMS = ".dropdown-item, [data-list-item]";
+
 interface FormListOpts {
     children: ComponentChildren;
     onSelect?: (value: string) => void;
@@ -119,14 +122,16 @@ function onDropdownMenuKeyDown(e: KeyboardEvent) {
 
 /**
  * Focuses an enabled item that belongs to `list` itself, not to a nested submenu: the first, the
- * last, or the one after or before `from`, wrapping at either end.
+ * last, or the one after or before `from`, wrapping at either end. An item is a `.dropdown-item`,
+ * or an element with `data-list-item`, for a list that does not look like a menu.
  */
 export function focusListItem(list: HTMLElement, where: "first" | "last" | "next" | "previous", from?: Element) {
-    const items = [ ...list.querySelectorAll<HTMLElement>(".dropdown-item:not(.disabled):not(:disabled)") ]
-        .filter((item) => item.parentElement?.closest(".dropdown-menu") === list);
+    const items = [ ...list.querySelectorAll<HTMLElement>(LIST_ITEMS) ]
+        .filter((item) => !item.matches(".disabled, :disabled")
+            && item.parentElement?.closest(".dropdown-menu") === list);
     if (!items.length) return;
 
-    const current = from?.closest<HTMLElement>(".dropdown-item");
+    const current = from?.closest<HTMLElement>(LIST_ITEMS);
     const index = current ? items.indexOf(current) : -1;
     let target: HTMLElement | undefined;
     if (where === "first" || (where === "next" && index < 0)) target = items[0];

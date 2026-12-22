@@ -11,10 +11,12 @@ import {
 } from "../launch_bar/launch_bar_widgets";
 import { Badge } from "../react/Badge";
 import { type DropdownHandle, DropdownPanel } from "../react/Dropdown";
+import { useTriliumEvent } from "../react/hooks/events";
 import {
     useBellShakes, useNotificationCount, useNotificationProgress, useNotificationSilent
 } from "../react/hooks/notifications";
 import { preloadLazyModule } from "../react/LazyComponent";
+import { closeOpenPopups } from "../react/open_popups";
 import BellIcon from "./BellIcon";
 
 const loadPanel = () => import("./NotificationPanel");
@@ -75,7 +77,8 @@ export function NotificationLauncher({ launcherNote }: LauncherNoteProps) {
 }
 
 /**
- * The state that both bells show, and the props of the dropdown that opens their panel.
+ * The state that both bells show, and the props of the dropdown that opens their panel. The
+ * keyboard action `toggleNotificationPanel` opens the panel with the focus in it, or closes it.
  *
  * @param showMenu shows the context menu of the bell with the item that opens the settings.
  */
@@ -84,11 +87,26 @@ function useBell(showMenu: (e: MouseEvent, settingsItem: MenuCommandItem<never>)
     const { progress, hasIndeterminateProgress } = useNotificationProgress();
     const shakes = useBellShakes();
     const [ isSilent ] = useNotificationSilent();
+    const bellRef = useRef<HTMLDivElement>(null);
     const dropdownRef = useRef<DropdownHandle>(null);
+    const contentRef = useRef<HTMLDivElement>(null);
+    /** Whether the panel takes the focus once it is placed. */
+    const takesFocus = useRef(false);
     const [ panel, setPanel ] = useState<Awaited<ReturnType<typeof loadPanel>>>();
     const label = pending > 0
         ? t("notifications.bell-label-pending", { count: pending })
         : t("notifications.title");
+
+    useTriliumEvent("toggleNotificationPanel", () => {
+        // Zen mode hides the bell that the panel is placed beside.
+        if (!bellRef.current?.checkVisibility()) {
+            return;
+        }
+        takesFocus.current = true;
+        dropdownRef.current?.toggle();
+        // After the toggle, which reads whether the panel is open.
+        closeOpenPopups();
+    });
 
     return {
         icon: (
@@ -100,15 +118,24 @@ function useBell(showMenu: (e: MouseEvent, settingsItem: MenuCommandItem<never>)
             />
         ),
         marks: <BellMark pending={pending} unread={unread} />,
-        panel: panel && <panel.default dropdownRef={dropdownRef} />,
+        panel: panel && <panel.default dropdownRef={dropdownRef} contentRef={contentRef} />,
         dropdownProps: {
             title: label,
             dropdownContainerClassName: "notification-panel",
             autoClose: "outside" as const,
             keepOpenSelector: "#context-menu-container",
             onShown: () => void loadPanel().then(setPanel),
+            onPlaced: () => {
+                if (takesFocus.current) {
+                    contentRef.current?.focus();
+                }
+            },
+            onHidden: () => {
+                takesFocus.current = false;
+            },
             ready: !!panel,
             dropdownRef,
+            dropdownContainerRef: bellRef,
             buttonProps: {
                 ...PRELOAD_PANEL_PROPS,
                 "aria-label": label,

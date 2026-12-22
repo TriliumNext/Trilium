@@ -1,4 +1,5 @@
 import type { TriliumNotification } from "@triliumnext/commons";
+import type { RefObject } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -11,7 +12,9 @@ vi.mock("../../services/i18n", () => ({
         (values?.count === undefined ? key : `${key}:${values.count}`)
 }));
 vi.mock("./NotificationPanel", () => ({
-    default: () => <div className="notification-panel-content">Panel</div>
+    default: ({ contentRef }: { contentRef?: RefObject<HTMLDivElement | null> }) => (
+        <div ref={contentRef} className="notification-panel-content" tabIndex={-1}>Panel</div>
+    )
 }));
 vi.mock("../../menus/launcher_button_context_menu", () => ({
     showLauncherContextMenu: launcherMenu.show
@@ -26,11 +29,14 @@ vi.mock("../react/LazyComponent", async (importOriginal) => {
 });
 
 import appContext from "../../components/app_context";
+import Component from "../../components/component";
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
+import { registerOpenPopup } from "../react/open_popups";
+import { ParentComponent } from "../react/react_utils";
 import { preloadLazyModule } from "../react/LazyComponent";
 import BellIcon from "./BellIcon";
 import NotificationBell, { NotificationLauncher } from "./NotificationBell";
@@ -51,10 +57,14 @@ function withStates(...states: TriliumNotification["state"][]) {
     }));
 }
 
-async function renderBell() {
+async function renderBell(parent: Component | null = null) {
     let container: HTMLElement | undefined;
     await act(async () => {
-        container = renderInto(<NotificationBell />);
+        container = renderInto(
+            <ParentComponent.Provider value={parent}>
+                <NotificationBell />
+            </ParentComponent.Provider>
+        );
     });
     const button = container?.querySelector<HTMLButtonElement>("button.notification-bell-button");
     if (!button) {
@@ -62,6 +72,15 @@ async function renderBell() {
     }
     return button;
 }
+
+/** Sends the command of the keyboard action to the widgets under `parent`. */
+async function sendToggleCommand(parent: Component) {
+    await act(async () => {
+        parent.handleEvent("toggleNotificationPanel", {});
+    });
+}
+
+const getPanelContent = () => document.querySelector(".notification-panel-content");
 
 afterEach(() => {
     fakeHost.reset();
@@ -151,6 +170,59 @@ describe("NotificationBell", () => {
         expect(bell.getAttribute("aria-expanded")).toBe("true");
     });
 
+    it("toggles the panel on the keyboard action, and moves the focus into it", async () => {
+        const parent = new Component();
+        const bell = await renderBell(parent);
+        const closeOther = vi.fn();
+        const unregisterOther = registerOpenPopup(closeOther);
+
+        await sendToggleCommand(parent);
+        expect(bell.getAttribute("aria-expanded")).toBe("true");
+        expect(closeOther).toHaveBeenCalledOnce();
+        await vi.waitFor(() => {
+            expect(getPanelContent()).not.toBeNull();
+            expect(document.activeElement).toBe(getPanelContent());
+        });
+
+        await sendToggleCommand(parent);
+        expect(bell.getAttribute("aria-expanded")).toBe("false");
+        expect(document.activeElement).toBe(bell);
+        unregisterOther();
+    });
+
+    it("leaves the focus alone when a click opens the panel", async () => {
+        const parent = new Component();
+        const bell = await renderBell(parent);
+        // An earlier opening by the action does not count for the click.
+        await sendToggleCommand(parent);
+        await sendToggleCommand(parent);
+        bell.blur();
+
+        await act(async () => bell.click());
+        await vi.waitFor(() => expect(
+            document.querySelector<HTMLElement>(".notification-panel")?.style.visibility
+        ).toBe("visible"));
+        expect(getPanelContent()).not.toBeNull();
+        expect(document.activeElement).toBe(document.body);
+    });
+
+    it("ignores the keyboard action while the bell is hidden, as in Zen mode", async () => {
+        const parent = new Component();
+        const bell = await renderBell(parent);
+        const container = bell.closest<HTMLElement>(".notification-bell")?.parentElement;
+        if (!container) {
+            throw new Error("The bell has no container");
+        }
+
+        container.style.display = "none";
+        await sendToggleCommand(parent);
+        expect(bell.getAttribute("aria-expanded")).toBe("false");
+
+        container.style.display = "";
+        await sendToggleCommand(parent);
+        expect(bell.getAttribute("aria-expanded")).toBe("true");
+    });
+
     it("opens the notification settings from its context menu, and closes", async () => {
         const bell = await renderBell();
         await act(async () => bell.click());
@@ -206,7 +278,7 @@ describe("NotificationBell", () => {
 });
 
 describe("NotificationLauncher", () => {
-    async function renderLauncher() {
+    async function renderLauncher(parent: Component | null = null) {
         const launcherNote = buildNote({
             id: "_lbMobileNotifications",
             title: "Notifications",
@@ -217,9 +289,11 @@ describe("NotificationLauncher", () => {
         let container: HTMLElement | undefined;
         await act(async () => {
             container = renderInto(
-                <LaunchBarContext.Provider value={{ isHorizontalLayout: true }}>
-                    <NotificationLauncher launcherNote={launcherNote} />
-                </LaunchBarContext.Provider>
+                <ParentComponent.Provider value={parent}>
+                    <LaunchBarContext.Provider value={{ isHorizontalLayout: true }}>
+                        <NotificationLauncher launcherNote={launcherNote} />
+                    </LaunchBarContext.Provider>
+                </ParentComponent.Provider>
             );
         });
         const button = container?.querySelector<HTMLButtonElement>(
@@ -270,5 +344,20 @@ describe("NotificationLauncher", () => {
             document.querySelector(`${popup} .notification-panel-content`)
         ).not.toBeNull());
         expect(launcher.getAttribute("aria-expanded")).toBe("true");
+    });
+
+    it("toggles the panel on the keyboard action, and moves the focus into it", async () => {
+        const parent = new Component();
+        const launcher = await renderLauncher(parent);
+
+        await sendToggleCommand(parent);
+        expect(launcher.getAttribute("aria-expanded")).toBe("true");
+        await vi.waitFor(() => {
+            expect(getPanelContent()).not.toBeNull();
+            expect(document.activeElement).toBe(getPanelContent());
+        });
+
+        await sendToggleCommand(parent);
+        expect(launcher.getAttribute("aria-expanded")).toBe("false");
     });
 });

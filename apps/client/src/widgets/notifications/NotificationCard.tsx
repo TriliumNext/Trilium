@@ -7,7 +7,7 @@ import {
     isBuiltInNotificationProducer, isEtapiNotificationProducer
 } from "@triliumnext/commons/src/lib/notifications.js";
 import clsx from "clsx";
-import type { ComponentChild, ComponentChildren } from "preact";
+import type { ComponentChild, ComponentChildren, TargetedKeyboardEvent } from "preact";
 import { useRef, useState } from "preact/hooks";
 import { Trans } from "react-i18next";
 
@@ -16,7 +16,6 @@ import { copyTextWithToast } from "../../services/clipboard_ext";
 import { dayjs } from "../../services/dayjs";
 import froca from "../../services/froca";
 import { t } from "../../services/i18n";
-import type { FrontendNotificationPort } from "../../services/notification_core_channels";
 import {
     getActionCaption, getNotificationIcon, getNotificationMessage, getNotificationText,
     getReferencedNoteId, markBidiControls
@@ -25,10 +24,13 @@ import { formatDateTime } from "../../utils/formatters";
 import { useItemPickerHost } from "../dialogs/item_picker";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
+import { useLostFocus, useUniqueName } from "../react/hooks/dom";
 import { useNote, useNoteIcon, useNoteProperty } from "../react/hooks/note";
 import { useNotificationPort } from "../react/hooks/notifications";
 import Icon from "../react/Icon";
+import { isRightToLeft } from "../react/menu_context";
 import NoteLink from "../react/NoteLink";
+import { getTabStops } from "../react/open_popups";
 import ProgressBar from "../react/ProgressBar";
 import { joinElements } from "../react/react_utils";
 import { pressNotification } from "./panel_channel";
@@ -43,7 +45,7 @@ interface NotificationCardProps {
     nowMs: number;
     /** The card shakes and its buttons settle into place each time this count grows. */
     shakes?: number;
-    /** Called after a click on the card opened its link or its note. */
+    /** Called after a click on the card, or Enter, opened its link or its note. */
     onOpened?: () => void;
 }
 
@@ -52,6 +54,8 @@ interface NotificationCardProps {
  * its info line, and the dot of an unread one, which marks it read. Its context menu copies its
  * message, and removes a standard notification or dismisses a persistent one anyway, which the
  * card asks to confirm. A persistent one without a handler on this client offers that at once.
+ * Space marks it read, and Delete removes a standard one or settles the buttons of a persistent
+ * one, which has to be answered. For the other keys, see `useCardRoot()`.
  */
 export default function NotificationCard({
     notification, nowMs, shakes, onOpened
@@ -62,10 +66,23 @@ export default function NotificationCard({
     const [ shownShakes, setShownShakes ] = useState(shakes);
     const [ shakeDelayMs, setShakeDelayMs ] = useState(drawShakeDelay);
     const isShaking = shakes !== shownShakes;
-    const isWithoutHandler = notification.type === "persistent" && !port.hasHandler(notification);
+    /** How often Delete was pressed on a persistent notification. */
+    const [ refusals, setRefusals ] = useState(0);
+    const isPersistent = notification.type === "persistent";
+    const isWithoutHandler = isPersistent && !port.hasHandler(notification);
+
+    const markRead = () => void port.setState([ notification ], "read");
+    // The store reports a failure, so the card ignores the rejection.
+    const remove = () => void port.dismiss([ notification ], "user").catch(() => {});
+    const { titleId, rootProps } = useCardRoot(notification, {
+        onOpened,
+        onMarkRead: notification.state === "read" ? undefined : markRead,
+        onDelete: isPersistent ? () => setRefusals((count) => count + 1) : remove
+    });
 
     return (
         <div
+            {...rootProps}
             className={clsx(
                 "notification-card", `is-${notification.state}`,
                 `attention-${notification.attentionLevel}`, isShaking && "is-shaking"
@@ -74,7 +91,7 @@ export default function NotificationCard({
                 ? { "--notification-card-shake-delay": `${shakeDelayMs}ms` }
                 : undefined}
             data-notification-id={notification.notificationId}
-            onContextMenu={(e) => openCardMenu(e, notification, port,
+            onContextMenu={(e) => openCardMenu(e, notification, remove,
                 () => setConfirmingDismissal(true))}
             onAnimationEnd={(e) => {
                 if (e.animationName === "notification-card-shake") {
@@ -85,8 +102,9 @@ export default function NotificationCard({
         >
             <CardMain
                 notification={notification}
+                titleId={titleId}
                 time={<RaisedAt raisedAt={notification.raisedAt} nowMs={nowMs} />}
-                shakes={shakes}
+                settles={(shakes ?? 0) + refusals}
                 onOpened={onOpened}
             >
                 {isConfirmingDismissal
@@ -105,7 +123,7 @@ export default function NotificationCard({
                         />
                     )}
             </CardMain>
-            <ReadDot notification={notification} />
+            <ReadDot isRead={notification.state === "read"} onMarkRead={markRead} />
         </div>
     );
 }
@@ -114,26 +132,120 @@ export default function NotificationCard({
 export function TransientNotificationCard({ notification }: {
     notification: TransientNotification;
 }) {
+    const { titleId, rootProps } = useCardRoot(notification);
+
     return (
-        <div className="notification-card is-transient" data-transient-id={notification.id}>
-            <CardMain notification={notification} />
+        <div
+            {...rootProps}
+            className="notification-card is-transient"
+            data-transient-id={notification.id}
+        >
+            <CardMain notification={notification} titleId={titleId} />
             <span className="notification-read-dot-slot" />
         </div>
     );
 }
 
+/** Focuses a card, and scrolls to it only when its outline shows, not after a click. */
+export function focusCard(card: HTMLElement) {
+    card.focus({ preventScroll: true });
+    if (card.matches(":focus-visible")) {
+        card.scrollIntoView({ block: "nearest" });
+    }
+}
+
+interface CardKeyActions {
+    onOpened?: () => void;
+    onMarkRead?: () => void;
+    onDelete?: () => void;
+}
+
+/**
+ * The ID for the title of a card, and the props of its root element, which takes the focus as an
+ * item of the panel's list. Enter runs the default action of the notification, Space and Delete
+ * call `onMarkRead` and `onDelete`, and Left and Right move between the card and its controls. The
+ * card takes the focus when the control that has it goes away.
+ */
+function useCardRoot(
+    notification: ShownNotification,
+    { onOpened, onMarkRead, onDelete }: CardKeyActions = {}
+) {
+    const port = useNotificationPort();
+    const titleId = useUniqueName("notification-title");
+    const ref = useRef<HTMLDivElement>(null);
+    const card = ref.current;
+    useLostFocus(card?.contains(document.activeElement) ? card : undefined, focusCard);
+
+    function onKeyDown(e: TargetedKeyboardEvent<HTMLDivElement>) {
+        const isArrow = e.key === "ArrowLeft" || e.key === "ArrowRight";
+        // Enter and Space on a control inside the card press that control.
+        const isPress = (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget;
+        if ((!isArrow && !isPress && e.key !== "Delete") || e.defaultPrevented
+                || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) {
+            return;
+        }
+
+        e.preventDefault();
+        e.stopPropagation();
+        if (isArrow) {
+            moveFocus(e.currentTarget, (e.key === "ArrowRight") === isRightToLeft() ? -1 : 1);
+            return;
+        }
+        // Delete moves the focus to the next card, which the same held key must not remove.
+        if (e.repeat) {
+            return;
+        }
+        if (e.key === "Delete") {
+            onDelete?.();
+        } else if (e.key === " ") {
+            onMarkRead?.();
+        } else if (port.hasDefaultAction(notification)) {
+            void runDefaultAction(notification, onOpened);
+        }
+    }
+
+    return {
+        titleId,
+        rootProps: {
+            ref,
+            role: "article",
+            tabIndex: 0,
+            "data-list-item": "",
+            "aria-labelledby": titleId,
+            onKeyDown
+        } as const
+    };
+}
+
+/** Moves the focus one step forward (1) or back (-1) between a card and its controls. */
+function moveFocus(card: HTMLElement, step: number) {
+    const stops = [ card, ...getTabStops(card) ];
+    const index = stops.findIndex((stop) => stop === document.activeElement);
+    stops[index + step]?.focus();
+}
+
+/** Runs the handler of a notification or opens its place, as a click on its card does. */
+async function runDefaultAction(notification: ShownNotification, onOpened?: () => void) {
+    if ((await pressNotification(notification, null)).outcome === "opened") {
+        onOpened?.();
+    }
+}
+
 interface CardMainProps {
     notification: ShownNotification;
+    titleId: string;
     time?: ComponentChildren;
     /** The buttons settle into place each time this count grows. */
-    shakes?: number;
+    settles?: number;
     onOpened?: () => void;
     /** Shown after the actions. */
     children?: ComponentChildren;
 }
 
 /** What a stored and a transient card share: a click on it runs its handler or opens its place. */
-function CardMain({ notification, time, shakes, onOpened, children }: CardMainProps) {
+function CardMain({
+    notification, titleId, time, settles, onOpened, children
+}: CardMainProps) {
     const port = useNotificationPort();
     const note = useNote(getReferencedNoteId(notification), true);
     const noteTitle = useNoteProperty(note, "title");
@@ -141,28 +253,19 @@ function CardMain({ notification, time, shakes, onOpened, children }: CardMainPr
     const { title, description } = getNotificationText(notification, noteTitle);
     const canClick = port.hasDefaultAction(notification);
 
-    async function click(e: Event) {
+    function click(e: MouseEvent) {
         // Leaves a click on a link, a button or the confirmation inside the card to that element.
         if ((e.target as Element | null)?.closest("a, button, .notification-card-confirmation")) {
             return;
         }
         e.preventDefault();
-        if ((await pressNotification(notification, null)).outcome === "opened") {
-            onOpened?.();
-        }
+        void runDefaultAction(notification, onOpened);
     }
 
     return (
         <div
             className={clsx("notification-card-main", canClick && "is-clickable")}
-            role={canClick ? "button" : undefined}
-            tabIndex={canClick ? 0 : undefined}
             onClick={canClick ? click : undefined}
-            onKeyDown={canClick ? (e) => {
-                if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                    void click(e);
-                }
-            } : undefined}
         >
             <Icon
                 className="notification-card-icon"
@@ -170,7 +273,9 @@ function CardMain({ notification, time, shakes, onOpened, children }: CardMainPr
             />
             <div className="notification-card-body">
                 <div className="notification-card-heading">
-                    <span className="notification-card-title">{markBidiControls(title)}</span>
+                    <span id={titleId} className="notification-card-title">
+                        {markBidiControls(title)}
+                    </span>
                     {time}
                 </div>
                 {description && (
@@ -179,7 +284,7 @@ function CardMain({ notification, time, shakes, onOpened, children }: CardMainPr
                     </div>
                 )}
                 <NotificationProgress notification={notification} />
-                <NotificationActions notification={notification} shakes={shakes}>
+                <NotificationActions notification={notification} settles={settles}>
                     {children}
                 </NotificationActions>
                 <NotificationInfo notification={notification} />
@@ -219,9 +324,9 @@ function NotificationProgress({ notification }: { notification: ShownNotificatio
 }
 
 /** The buttons of the actions that a handler on this client runs, and what the card adds. */
-function NotificationActions({ notification, shakes, children }: {
+function NotificationActions({ notification, settles, children }: {
     notification: ShownNotification;
-    shakes?: number;
+    settles?: number;
     children?: ComponentChildren;
 }) {
     const actions = useNotificationPort().getActions(notification);
@@ -231,7 +336,7 @@ function NotificationActions({ notification, shakes, children }: {
 
     // Two actions can share an ID, so a button is named by its place.
     return (
-        <ActionRow shakes={shakes}>
+        <ActionRow settles={settles}>
             {actions.map((action, index) => (
                 <NotificationActionButton
                     key={`${index}:${action.id}`}
@@ -245,17 +350,17 @@ function NotificationActions({ notification, shakes, children }: {
     );
 }
 
-/** The row of the buttons of a card. The buttons settle into place each time `shakes` grows. */
-function ActionRow({ shakes, children }: { shakes?: number; children: ComponentChildren }) {
-    // The buttons settle until they have shown every shake since the row mounted.
-    const [ shownShakes, setShownShakes ] = useState(shakes);
+/** The row of the buttons of a card. The buttons settle into place each time `settles` grows. */
+function ActionRow({ settles, children }: { settles?: number; children: ComponentChildren }) {
+    // The animation runs until the row has shown every count since it mounted.
+    const [ shownSettles, setShownSettles ] = useState(settles);
 
     return (
         <div
-            className={clsx("notification-card-actions", shakes !== shownShakes && "is-settling")}
+            className={clsx("notification-card-actions", settles !== shownSettles && "is-settling")}
             onAnimationEnd={(e) => {
                 if (e.animationName === "notification-card-settle") {
-                    setShownShakes(shakes);
+                    setShownSettles(settles);
                 }
             }}
         >
@@ -371,9 +476,8 @@ function renderSource(notification: ShownNotification): ComponentChild {
 }
 
 /** The dot of an unread notification: a check on hover, focus or press, which marks it read. */
-function ReadDot({ notification }: { notification: TriliumNotification }) {
-    const port = useNotificationPort();
-    if (notification.state === "read") {
+function ReadDot({ isRead, onMarkRead }: { isRead: boolean; onMarkRead: () => void }) {
+    if (isRead) {
         return <span className="notification-read-dot-slot" />;
     }
 
@@ -383,7 +487,7 @@ function ReadDot({ notification }: { notification: TriliumNotification }) {
             icon="bx bx-check"
             text={t("notifications.mark-read")}
             titlePosition="left"
-            onClick={() => void port.setState([ notification ], "read")}
+            onClick={onMarkRead}
         />
     );
 }
@@ -411,7 +515,7 @@ function DismissalConfirmation({ onConfirm, onCancel }: {
 function openCardMenu(
     e: MouseEvent,
     notification: TriliumNotification,
-    port: FrontendNotificationPort,
+    remove: () => void,
     confirmDismissal: () => void
 ) {
     e.preventDefault();
@@ -433,7 +537,7 @@ function openCardMenu(
         : {
             title: t("notifications.remove"),
             uiIcon: "bx bx-trash",
-            handler: () => void port.dismiss([ notification ], "user").catch(() => {})
+            handler: remove
         };
     contextMenu.show({
         x: e.pageX,
