@@ -441,7 +441,8 @@
     "markdown-snippet": "マークダウンスニペット",
     "code-snippet": "コードスニペット",
     "dashboard": "ダッシュボード",
-    "ai-quick-action": "AI クイックアクション"
+    "ai-quick-action": "AI クイックアクション",
+    "tasks": "タスクリスト"
   },
   "share_404": {
     "title": "該当なし",
