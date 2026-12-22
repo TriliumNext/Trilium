@@ -308,7 +308,8 @@ interface Gesture {
 /**
  * Reports a finger that touches the element given the returned handlers and moves sideways,
  * once it has moved far enough, and twice as far sideways as up or down. A touch that moves up or
- * down first is left to scrolling. The click that ends a swipe is dropped, because it is not a tap.
+ * down first is left to scrolling, and a second finger ends the swipe. The click that ends a swipe
+ * is dropped, because it is not a tap.
  */
 function useSwipe(isEnabled: boolean, handlers: SwipeHandlers) {
     const handlersRef = useRef(handlers);
@@ -346,24 +347,32 @@ function useSwipe(isEnabled: boolean, handlers: SwipeHandlers) {
         const onPointerEnd = (e: PointerEvent) => {
             const gesture = gestureRef.current;
             if (!gesture || gesture.pointerId !== e.pointerId) return;
-            gestureRef.current = null;
-            if (!gesture.isSwiping) return;
 
             const isFlick = e.type === "pointerup"
                 && e.timeStamp - gesture.lastTime <= FLICK_WINDOW;
-            handlersRef.current.onEnd(isFlick ? gesture.velocity : 0);
+            endGesture(isFlick ? gesture.velocity : 0);
+        };
+        const onPointerDown = (e: PointerEvent) => {
+            // Two fingers pinch, so the second one ends the swipe of the first.
+            if (e.pointerType === "touch" && !e.isPrimary) endGesture(0);
+        };
+        const endGesture = (velocity: number) => {
+            const isSwiping = gestureRef.current?.isSwiping;
+            gestureRef.current = null;
+            if (isSwiping) handlersRef.current.onEnd(velocity);
         };
 
+        window.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("pointermove", onPointerMove);
         window.addEventListener("pointerup", onPointerEnd);
         window.addEventListener("pointercancel", onPointerEnd);
         return () => {
+            window.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("pointermove", onPointerMove);
             window.removeEventListener("pointerup", onPointerEnd);
             window.removeEventListener("pointercancel", onPointerEnd);
             // A swipe still running ends as if the finger lifted slowly.
-            if (gestureRef.current?.isSwiping) handlersRef.current.onEnd(0);
-            gestureRef.current = null;
+            endGesture(0);
         };
     }, [ isEnabled ]);
 

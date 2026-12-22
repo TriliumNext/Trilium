@@ -127,34 +127,65 @@ export type ZoomStep = (direction: 1 | -1, clientX: number, clientY: number) => 
 /**
  * Calls `onStep` for the zoom gestures over an element: per notch of the wheel with Ctrl, which is
  * how browsers report a trackpad pinch, and per `PINCH_STEP` of a pinch of two fingers or of
- * Safari. Cancels the browser's zoom for them. `getElement()` is read once, after the first render.
+ * Safari. Cancels the browser's zoom for them. `getElement()` is read after each render.
+ *
+ * With `getPinchDistance()`, read when two fingers touch, their pinch steps each time the distance
+ * between them changes by that many px instead.
  */
-export function useZoomSteps(getElement: () => HTMLElement | null, onStep: ZoomStep) {
-    const latest = useRef({ getElement, onStep });
-    latest.current = { getElement, onStep };
+export function useZoomSteps(
+    getElement: () => HTMLElement | null, onStep: ZoomStep, getPinchDistance?: () => number
+) {
+    const latest = useRef({ onStep, getPinchDistance });
+    latest.current = { onStep, getPinchDistance };
+    const listening = useRef<{ element: HTMLElement | null, stop?(): void }>({ element: null });
 
     useEffect(() => {
-        const element = latest.current.getElement();
-        if (!element) return undefined;
-        const step: ZoomStep = (direction, x, y) => latest.current.onStep(direction, x, y);
-        const turn: WheelTurn = { time: -Infinity, direction: 0, pixels: 0 };
-        const onWheel = (e: WheelEvent) => {
-            if (!e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
-            e.preventDefault();
-            const direction = takeWheelStep(turn, e);
-            if (direction !== 0) step(direction, e.clientX, e.clientY);
+        const element = getElement();
+        if (element === listening.current.element) return;
+        listening.current.stop?.();
+        listening.current = {
+            element,
+            stop: element ? listenToZoom(
+                element, (direction, x, y) => latest.current.onStep(direction, x, y),
+                () => latest.current.getPinchDistance?.() ?? 0
+            ) : undefined
         };
-        element.addEventListener("wheel", onWheel, { passive: false });
-        // Safari reports a pinch as gesture events, also on a trackpad, and zooms unless they are
-        // canceled; the other browsers report the fingers.
-        const stopPinch = "ongesturestart" in window
-            ? listenToGestures(element, step)
-            : listenToTouchPinch(element, step);
-        return () => {
-            element.removeEventListener("wheel", onWheel);
-            stopPinch();
-        };
-    }, []);
+    });
+
+    useEffect(() => () => listening.current.stop?.(), []);
+}
+
+/**
+ * The step of a zoom key: -1 (in) for Ctrl+Plus and 1 (out) for Ctrl+Minus, else 0. "=" counts as
+ * the plus key, which it shares on a US keyboard.
+ */
+export function getZoomKeyStep(e: KeyboardEvent): 1 | -1 | 0 {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return 0;
+    if (e.key === "+" || e.key === "=") return -1;
+    return e.key === "-" ? 1 : 0;
+}
+
+/** Listens to the zoom gestures over `element`. Returns the function that stops it. */
+function listenToZoom(element: HTMLElement, step: ZoomStep, getPinchDistance: () => number) {
+    const turn: WheelTurn = { time: -Infinity, direction: 0, pixels: 0 };
+    const onWheel = (e: WheelEvent) => {
+        if (!e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+        e.preventDefault();
+        const direction = takeWheelStep(turn, e);
+        if (direction !== 0) step(direction, e.clientX, e.clientY);
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    const touchPinch = listenToTouchPinch(element, step, getPinchDistance);
+    // Safari also reports a pinch as gesture events, and zooms unless they are canceled. A
+    // trackpad gives only these.
+    const stopGestures = "ongesturestart" in window
+        ? listenToGestures(element, step, touchPinch.isTouching)
+        : undefined;
+    return () => {
+        element.removeEventListener("wheel", onWheel);
+        touchPinch.stop();
+        stopGestures?.();
+    };
 }
 
 /** The turn of the wheel that a wheel event belongs to. */
@@ -192,8 +223,11 @@ interface GestureEvent extends UIEvent {
     clientY: number;
 }
 
-/** Steps for the pinch events of Safari. Returns the function that stops it. */
-function listenToGestures(element: HTMLElement, step: ZoomStep) {
+/**
+ * Cancels the pinch events of Safari, and steps for them unless `isTouching()`: the fingers on a
+ * touch screen are followed by `listenToTouchPinch()`. Returns the function that stops it.
+ */
+function listenToGestures(element: HTMLElement, step: ZoomStep, isTouching: () => boolean) {
     let scale = 1;
     const onStart = (e: Event) => {
         e.preventDefault();
@@ -201,6 +235,7 @@ function listenToGestures(element: HTMLElement, step: ZoomStep) {
     };
     const onChange = (e: Event) => {
         e.preventDefault();
+        if (isTouching()) return;
         const gesture = e as GestureEvent;
         const ratio = gesture.scale / scale;
         if (ratio > 1 / PINCH_STEP && ratio < PINCH_STEP) return;
@@ -216,12 +251,21 @@ function listenToGestures(element: HTMLElement, step: ZoomStep) {
 }
 
 /**
- * Steps for a pinch of two fingers. The listeners are passive, so a scroll never waits for them,
- * and `touchmove` is observed only while two fingers touch. Returns the function that stops it.
+ * Steps for a pinch of two fingers, per `getPinchDistance()` px or, when that is 0, per
+ * `PINCH_STEP`. The listeners are passive, so a scroll never waits for them, and `touchmove` is
+ * observed only while two fingers touch. Returns whether they do, and the function that stops it.
  */
-function listenToTouchPinch(element: HTMLElement, step: ZoomStep) {
+function listenToTouchPinch(
+    element: HTMLElement, step: ZoomStep, getPinchDistance: () => number
+) {
+    /** The distance between the fingers that the next step is measured from. */
     let distance = 0;
+    let pinchDistance = 0;
+    /** The elements that the fingers touch, while there are two or more fingers. */
+    let targets: EventTarget[] = [];
+
     const onMove = (e: TouchEvent) => {
+        // A third finger can touch outside `element`.
         if (e.touches.length !== 2) return;
         const next = getTouchDistance(e.touches);
         // Two fingers that landed on one point give no distance to compare with.
@@ -229,25 +273,50 @@ function listenToTouchPinch(element: HTMLElement, step: ZoomStep) {
             distance = next;
             return;
         }
-        const ratio = next / distance;
-        if (ratio > 1 / PINCH_STEP && ratio < PINCH_STEP) return;
-        distance = next;
+        const isClosing = next < distance;
+        if (pinchDistance > 0) {
+            if (Math.abs(next - distance) < pinchDistance) return;
+            // The rest of a move past the step counts for the next event.
+            distance += isClosing ? -pinchDistance : pinchDistance;
+        } else {
+            const ratio = next / distance;
+            if (ratio > 1 / PINCH_STEP && ratio < PINCH_STEP) return;
+            distance = next;
+        }
         const [ a, b ] = [ e.touches[0], e.touches[1] ];
-        step(ratio < 1 ? 1 : -1, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
+        step(isClosing ? 1 : -1, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2);
     };
     const onTouches = (e: TouchEvent) => {
-        if (e.touches.length === 2) {
-            distance = getTouchDistance(e.touches);
-            element.addEventListener("touchmove", onMove, { passive: true });
-        } else {
-            element.removeEventListener("touchmove", onMove);
+        unfollow();
+        if (e.touches.length < 2) return;
+        distance = getTouchDistance(e.touches);
+        pinchDistance = getPinchDistance();
+        // The events of a finger go to the element it touched, even after a step removed it.
+        targets = Array.from(e.touches, (touch) => touch.target);
+        for (const target of targets) {
+            if (targets.length === 2) {
+                target.addEventListener("touchmove", onMove as EventListener, { passive: true });
+            }
+            target.addEventListener("touchend", onTouches as EventListener, { passive: true });
+            target.addEventListener("touchcancel", onTouches as EventListener, { passive: true });
         }
     };
-    const types = [ "touchstart", "touchend", "touchcancel" ] as const;
-    for (const type of types) element.addEventListener(type, onTouches, { passive: true });
-    return () => {
-        for (const type of types) element.removeEventListener(type, onTouches);
-        element.removeEventListener("touchmove", onMove);
+    const unfollow = () => {
+        for (const target of targets) {
+            target.removeEventListener("touchmove", onMove as EventListener);
+            target.removeEventListener("touchend", onTouches as EventListener);
+            target.removeEventListener("touchcancel", onTouches as EventListener);
+        }
+        targets = [];
+    };
+
+    element.addEventListener("touchstart", onTouches, { passive: true });
+    return {
+        isTouching: () => targets.length > 0,
+        stop() {
+            element.removeEventListener("touchstart", onTouches);
+            unfollow();
+        }
     };
 }
 

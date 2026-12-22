@@ -7,6 +7,8 @@ Select an existing day note, and the menubar contains a calendar widget. Select 
 
 To reach a distant month quickly, click the month and the year above the days. The calendar then shows the months of that year, and clicking the year shows a list of years. Select a year to see its months, and a month to see its days. While the months are shown, the arrows, the mouse wheel and swiping move to the previous or the next year. Pressing <kbd>Backspace</kbd> does the same as clicking the month and the year: it goes from the days to the months, and from the months to the years. In every view, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> do the same as the arrows.
 
+Zooming also switches between the days, the months and the years, without changing the month. To zoom out from the days to the months, and then to the years, hold <kbd>Ctrl</kbd> and scroll down with the mouse wheel, press <kbd>Ctrl</kbd>+<kbd>-</kbd>, or pinch on a touchpad or a touch screen. To zoom back in, scroll up, press <kbd>Ctrl</kbd>+<kbd>+</kbd>, or spread two fingers. On a touch screen, a single pinch can go all the way from the days to the years.
+
 ![](Day%20Notes_image.jpg)
 
 This pattern works well also because of [Cloning Notes](../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) functionality - note can appear in multiple places in the note tree, so besides appearing under day note, it can also be categorized into other notes.

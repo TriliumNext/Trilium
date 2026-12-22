@@ -1,11 +1,11 @@
 import { h, render } from "preact";
 import { act } from "preact/test-utils";
 import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
-    clampPan, panBounds, useZoomPanWheel, useZoomSteps, wheelTargetScale, zoomStep,
-    zoomToPointPosition
+    clampPan, getZoomKeyStep, panBounds, useZoomPanWheel, useZoomSteps, wheelTargetScale,
+    zoomStep, zoomToPointPosition
 } from "./zoom_pan";
 
 describe("zoomStep", () => {
@@ -197,21 +197,23 @@ describe("useZoomPanWheel", () => {
 });
 
 describe("useZoomSteps", () => {
-    function mountSteps() {
+    function mountSteps(getPinchDistance?: () => number) {
         const element = document.createElement("div");
         document.body.appendChild(element);
         const onStep = vi.fn();
         const host = document.createElement("div");
-        function Harness() {
-            useZoomSteps(() => element, onStep);
+        function Harness({ target }: { target: HTMLElement }) {
+            useZoomSteps(() => target, onStep, getPinchDistance);
             return null;
         }
-        act(() => render(h(Harness, null), host));
+        const listenTo = (target: HTMLElement) =>
+            act(() => render(h(Harness, { target }), host));
+        listenTo(element);
         const unmount = () => {
             act(() => render(null, host));
             element.remove();
         };
-        return { element, onStep, unmount };
+        return { element, onStep, listenTo, unmount };
     }
 
     function touch(element: HTMLElement, type: string, points: [ number, number ][]) {
@@ -257,5 +259,114 @@ describe("useZoomSteps", () => {
         touch(element, "touchstart", [ [ 0, 0 ], [ 0, 100 ] ]);
         touch(element, "touchmove", [ [ 0, 0 ], [ 0, 20 ] ]);
         expect(onStep).toHaveBeenCalledTimes(2);
+    });
+
+    it("steps per distance that two fingers travel if given, one step per event", () => {
+        const { element, onStep, unmount } = mountSteps(() => 40);
+        const directions = () => onStep.mock.calls.map(([ direction ]) => direction);
+        const moveTo = (y: number) => touch(element, "touchmove", [ [ 0, 0 ], [ 0, y ] ]);
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 300 ] ]);
+        moveTo(261);
+        expect(directions()).toEqual([]);
+        moveTo(255);
+        expect(onStep.mock.calls).toEqual([ [ 1, 0, 127.5 ] ]);
+        // The second step is 40 px after the first one, not after the event that made it.
+        moveTo(220);
+        expect(directions()).toEqual([ 1, 1 ]);
+        // What a fast move leaves counts for the next event.
+        moveTo(140);
+        moveTo(139);
+        moveTo(138);
+        expect(directions()).toEqual([ 1, 1, 1, 1 ]);
+        moveTo(179);
+        moveTo(180);
+        expect(directions()).toEqual([ 1, 1, 1, 1, -1 ]);
+        unmount();
+    });
+
+    it("follows the fingers after the elements they touch are removed", () => {
+        const { element, onStep, unmount } = mountSteps(() => 40);
+        const cells = [ document.createElement("a"), document.createElement("a") ];
+        element.append(...cells);
+        const send = (type: string, target: HTMLElement, ...ys: number[]) => {
+            const touches = ys.map((clientY, identifier) => new Touch({
+                identifier, target: cells[identifier], clientX: 0, clientY
+            }));
+            target.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+        };
+        send("touchstart", cells[0], 0);
+        send("touchstart", cells[1], 0, 200);
+        element.replaceChildren();
+        // Each finger reports its moves to the element it touched, also the one that stays.
+        send("touchmove", cells[1], 0, 160);
+        send("touchmove", cells[0], 40, 160);
+        expect(onStep).toHaveBeenCalledTimes(2);
+
+        send("touchend", cells[1], 40);
+        send("touchmove", cells[0], 100, 110);
+        expect(onStep).toHaveBeenCalledTimes(2);
+        unmount();
+    });
+
+    it("cancels the pinch events of Safari, and steps for those of a trackpad", () => {
+        Object.defineProperty(window, "ongesturestart", { configurable: true, value: null });
+        onTestFinished(() => {
+            Reflect.deleteProperty(window, "ongesturestart");
+        });
+        const { element, onStep, unmount } = mountSteps(() => 40);
+        const gesture = (type: string, scale: number) => {
+            const event = new Event(type, { cancelable: true });
+            Object.assign(event, { scale, clientX: 3, clientY: 4 });
+            element.dispatchEvent(event);
+            return event.defaultPrevented;
+        };
+        expect([ gesture("gesturestart", 1), gesture("gesturechange", 0.9) ])
+            .toEqual([ true, true ]);
+        gesture("gesturechange", 0.7);
+        gesture("gesturechange", 1);
+        expect(onStep.mock.calls).toEqual([ [ 1, 3, 4 ], [ -1, 3, 4 ] ]);
+
+        // On a touch screen, the same pinch also reports the fingers, which count alone.
+        touch(element, "touchstart", [ [ 0, 0 ], [ 0, 200 ] ]);
+        gesture("gesturestart", 1);
+        touch(element, "touchmove", [ [ 0, 0 ], [ 0, 150 ] ]);
+        expect(gesture("gesturechange", 0.75)).toBe(true);
+        expect(onStep).toHaveBeenCalledTimes(3);
+        touch(element, "touchend", []);
+        gesture("gesturestart", 1);
+        gesture("gesturechange", 0.7);
+        expect(onStep).toHaveBeenCalledTimes(4);
+        unmount();
+        expect(gesture("gesturechange", 0.4)).toBe(false);
+    });
+
+    it("moves on to the element that the host renders next", () => {
+        const { element, onStep, listenTo, unmount } = mountSteps(() => 40);
+        const next = document.createElement("div");
+        const pinch = (target: HTMLElement) => {
+            touch(target, "touchstart", [ [ 0, 0 ], [ 0, 200 ] ]);
+            touch(target, "touchmove", [ [ 0, 0 ], [ 0, 150 ] ]);
+            touch(target, "touchend", []);
+        };
+        listenTo(next);
+        pinch(element);
+        expect(onStep).not.toHaveBeenCalled();
+        pinch(next);
+        expect(onStep).toHaveBeenCalledTimes(1);
+        unmount();
+        pinch(next);
+        expect(onStep).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("getZoomKeyStep", () => {
+    it("is a step in for Ctrl+Plus, out for Ctrl+Minus, and none for other keys", () => {
+        const stepOf = (key: string, init: KeyboardEventInit = { ctrlKey: true }) =>
+            getZoomKeyStep(new KeyboardEvent("keydown", { key, ...init }));
+        // "=" is the key of "+" on a US keyboard.
+        expect([ stepOf("+"), stepOf("="), stepOf("-") ]).toEqual([ -1, -1, 1 ]);
+        expect(stepOf("-", { metaKey: true })).toBe(1);
+        expect([ stepOf("0"), stepOf("-", {}), stepOf("-", { ctrlKey: true, altKey: true }) ])
+            .toEqual([ 0, 0, 0 ]);
     });
 });

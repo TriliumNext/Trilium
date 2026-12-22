@@ -681,6 +681,107 @@ describe("views", () => {
         expect(press("Backspace").defaultPrevented).toBe(false);
     });
 
+    it("goes up and down a view per notch of the wheel with Ctrl, with a tick for each", () => {
+        const vibrate = stubVibration();
+        const { onMonthChanged, onViewChanged } = renderWithHeader();
+        const zoom = (target: Element | null, deltaY: number, time: number) =>
+            wheel(target, deltaY, time, { ctrlKey: true }).defaultPrevented;
+
+        expect(zoom(day("2026-10-14"), 100, 1000)).toBe(true);
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+        expect(zoom(month("2026-03"), 100, 1050)).toBe(true);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+        // Past the years, the browser does not zoom the page either.
+        expect(zoom(year("2024"), 100, 1100)).toBe(true);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+
+        // Back to the month it came from, whatever cell the pointer is over.
+        zoom(year("2024"), -100, 1500);
+        expect(labelText()).toBe("2026");
+        zoom(host.querySelector(".calendar-header"), -100, 1550);
+        expect(views()).toEqual([ "days" ]);
+        expect(shownMonth()).toBe("2026-10");
+        expect(zoom(day("2026-10-14"), -100, 1600)).toBe(true);
+        expect(vibrate.mock.calls).toEqual(Array.from({ length: 4 }, () => [ 10 ]));
+        expect(onViewChanged.mock.calls).toEqual([
+            [ "months" ], [ "years" ], [ "months" ], [ "days" ]
+        ]);
+        expect(onMonthChanged).not.toHaveBeenCalled();
+    });
+
+    it("goes from the days to the years and back in one pinch each, by its height", () => {
+        stubRects();
+        const vibrate = stubVibration();
+        renderWithHeader();
+        /** Two fingers on `cells` that move apart or together, through each of the distances. */
+        const pinch = (cells: (HTMLElement | null)[], distances: number[]) => {
+            const send = (type: string, distance: number) => act(() => {
+                const touches = cells.map((target, identifier) => {
+                    if (!target) throw new Error("Nothing to pinch.");
+                    return new Touch({
+                        identifier, target, clientX: identifier * distance, clientY: 0
+                    });
+                });
+                cells[1]?.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+            });
+            send("touchstart", distances[0]);
+            return distances.slice(1).map((distance) => {
+                send("touchmove", distance);
+                return views().filter((name) => !name.includes("inert")).join();
+            });
+        };
+
+        // The views are 240 px tall: a switch each 36 px, 72 px in all.
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 165, 164, 129, 128, 20 ]))
+            .toEqual([ "days", "months", "months", "years", "years" ]);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+        // The cells touched go away with the years.
+        expect(pinch([ year("2026"), year("2027") ], [ 100, 135, 136, 171, 172 ]))
+            .toEqual([ "years", "months", "months", "days" ]);
+        expect(vibrate).toHaveBeenCalledTimes(4);
+        // A pinch that turns around goes back up.
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 160, 200 ]))
+            .toEqual([ "months", "days" ]);
+
+        // On mobile, the fingers travel 1.5 times as far: 54 px for a switch.
+        const { device } = window.glob;
+        onTestFinished(() => {
+            window.glob.device = device;
+        });
+        window.glob.device = "mobile";
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 147, 145, 93, 91 ]))
+            .toEqual([ "days", "months", "months", "years" ]);
+    });
+
+    it("goes up and down a view on Ctrl+Minus and Ctrl+Plus, and moves the focus along", () => {
+        const { onMonthChanged } = renderWithHeader();
+        const zoom = (key: string) => press(key, { ctrlKey: true }).defaultPrevented;
+        // Outside the calendar, the keys zoom the page.
+        expect(zoom("-")).toBe(false);
+        day("2026-10-01")?.focus();
+
+        expect(zoom("-")).toBe(true);
+        expect(focusedMonth()).toBe("2026-01");
+        zoom("-");
+        expect(focusedYear()).toBe("2022");
+        expect(zoom("-")).toBe(true);
+        zoom("+");
+        expect(labelText()).toBe("2026");
+        expect(focusedMonth()).toBe("2026-01");
+        zoom("=");
+        expect(focused()).toBe("2026-10-01");
+        expect(zoom("+")).toBe(true);
+        expect(views()).toEqual([ "days" ]);
+
+        // From the header, the focus stays there.
+        arrows().next?.focus();
+        expect(zoom("-")).toBe(true);
+        expect(labelText()).toBe("2026");
+        expect(document.activeElement).toBe(arrows().next);
+        expect(onMonthChanged).not.toHaveBeenCalled();
+    });
+
     it("moves by period on Page Up and Page Down in the header, as its arrows do", () => {
         const layout = stubYearsLayout();
         try {
@@ -814,9 +915,10 @@ describe("views", () => {
             wheel(overMonths(), -1, 1800);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
 
-            // A sideways or a zooming turn is left alone.
+            // A sideways turn is left alone, and a turn with Ctrl goes to another view.
             expect(wheel(overMonths(), 5, 2500, { deltaX: 50 }).defaultPrevented).toBe(false);
-            expect(wheel(overMonths(), 100, 3000, { ctrlKey: true }).defaultPrevented).toBe(false);
+            wheel(overMonths(), -100, 3000, { ctrlKey: true });
+            expect(views()).toEqual([ "days" ]);
             expect(onMonthChanged).toHaveBeenCalledTimes(6);
         });
 
@@ -1163,6 +1265,72 @@ describe("zooming between views", () => {
         frames.step();
         act(() => render(null, host));
         expect(frames.isPending).toBe(false);
+    });
+
+    it("goes on through the next views without a jump when the view changes again", () => {
+        renderWithHeader();
+        const names: CalendarView[] = [ "days", "months", "years" ];
+        /** How opaque each view is, 0 when it is not drawn. */
+        const opacities = () => names.map((name) => {
+            const element = host.querySelector<HTMLElement>(`.calendar-${name}-view`);
+            if (!element || element.classList.contains("calendar-view-hidden")) return 0;
+            return Number(element.style.opacity || 1);
+        });
+        /** Zooms by `deltaY` twice, 5 frames apart, and returns the opacities in each frame. */
+        const zoomTwice = (deltaY: number) => {
+            const turn = (time: number) => {
+                const area = host.querySelector(".calendar-views");
+                wheel(area, deltaY, time, { ctrlKey: true });
+                return opacities();
+            };
+            const start = [ opacities(), turn(1000) ];
+            for (let count = 0; count < 5; count++) {
+                frames.step();
+                start.push(opacities());
+            }
+            const second = turn(1080);
+            expect(second).toEqual(start.at(-1));
+            return [ ...start, second, ...settle(frames, opacities), opacities() ];
+        };
+        const getLargestStep = (steps: number[][]) => Math.max(...steps.slice(1)
+            .flatMap((step, index) => step.map((value, at) => Math.abs(value - steps[index][at]))));
+
+        const up = zoomTwice(100);
+        expect(up[0]).toEqual([ 1, 0, 0 ]);
+        expect(up.at(-1)).toEqual([ 0, 0, 1 ]);
+        expect(getLargestStep(up)).toBeLessThan(0.3);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        // The months come fully into view on the way.
+        expect(Math.max(...up.map(([ , months ]) => months))).toBeGreaterThan(0.8);
+
+        const down = zoomTwice(-100);
+        expect(down.at(-1)).toEqual([ 1, 0, 0 ]);
+        expect(getLargestStep(down)).toBeLessThan(0.3);
+        expect(views()).toEqual([ "days" ]);
+        expect(view("days").style.transform).toBe("");
+        expect(frames.isPending).toBe(false);
+    });
+
+    it("zooms from the days to the years through the months", () => {
+        const props = { month: "2026-10", markDayNotes: false };
+        renderCalendar(props);
+        renderCalendar({ ...props, view: "years" });
+        expect(views()).toEqual([ "days inert", "months inert", "years" ]);
+        expect([ view("days"), view("months"), view("years") ].map(({ style }) => style.opacity))
+            .toEqual([ "1", "0", "0" ]);
+
+        const steps = settle(frames,
+            () => ({ views: views().join(), months: view("months").style.transform }));
+        expect(steps[0]).toEqual({ views: "days inert,months inert,years", months: "" });
+        expect(steps.at(-1)?.views).toBe("days hidden inert,months inert,years");
+        // The months shrink into the cell of 2026, to a third in the middle of the years.
+        const [ x, y, scale ] = (steps.at(-1)?.months.match(/[\d.]+/g) ?? []).map(Number);
+        const level = (1 - scale) * 1.5;
+        expect(level).toBeGreaterThan(0.99);
+        expect(x / level).toBeCloseTo(100 / 3);
+        expect(y / level).toBeCloseTo(100 / 2.4);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        expect(view("years").style.opacity).toBe("");
     });
 });
 
@@ -2240,7 +2408,7 @@ function stubGetter(name: "clientHeight" | "scrollHeight", get: (element: HTMLEl
 function stubRects() {
     const getRect = vi.spyOn(Element.prototype, "getBoundingClientRect");
     getRect.mockImplementation(function (this: Element) {
-        if (this.classList.contains("calendar-views")) return new DOMRect(0, 0, 300, 240);
+        if (this.matches(".calendar-views, .calendar-pane")) return new DOMRect(0, 0, 300, 240);
         if (this.getAttribute("data-calendar-year") === "2026") {
             return new DOMRect(100, 100, 100, 80);
         }
