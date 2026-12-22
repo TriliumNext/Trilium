@@ -1,6 +1,7 @@
 import attributeService from "./attributes.js";
 import dateNoteService from "./date_notes.js";
 import becca from "../becca/becca.js";
+import { getUserId } from "./context.js";
 import noteService from "./notes.js";
 import dateUtils from "./utils/date.js";
 import { getLog } from "./log.js";
@@ -8,6 +9,7 @@ import hoistedNoteService from "./hoisted_note.js";
 import searchService from "./search/services/search.js";
 import SearchContext from "./search/search_context.js";
 import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } from "./hidden_subtree.js";
+import { ensureActingUserLlmChatNote, getLlmChatNoteId } from "./user_homes.js";
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
@@ -382,7 +384,7 @@ function getMostRecentLlmChat() {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: "_llmChat",
+            ancestorNoteId: getLlmChatNoteId(getUserId()),
             limit: 1,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -400,7 +402,7 @@ function getRecentLlmChats(limit: number = 10) {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: "_llmChat",
+            ancestorNoteId: getLlmChatNoteId(getUserId()),
             limit,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -416,7 +418,7 @@ function getRecentLlmChats(limit: number = 10) {
 
 function createLlmChat() {
     const { note } = noteService.createNewNote({
-        parentNoteId: getMonthlyParentNoteId("_llmChat", "llmChat"),
+        parentNoteId: getMonthlyParentNoteId(ensureActingUserLlmChatNote(), "llmChat"),
         title: `${t("special_notes.llm_chat_prefix")} ${dateUtils.localNowDateTime()}`,
         content: JSON.stringify({
             version: 1,

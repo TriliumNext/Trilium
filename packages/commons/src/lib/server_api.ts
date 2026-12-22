@@ -208,6 +208,8 @@ export interface CurrentUser {
      * none: they see the whole tree.
      */
     homeNoteId?: string;
+    /** The note that holds the user's AI chats. */
+    llmChatNoteId?: string;
 }
 
 /** A row of `GET /api/users`. */

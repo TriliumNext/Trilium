@@ -7,9 +7,10 @@ import cloningService from "./cloning.js";
 import * as cls from "./context.js";
 import noteService from "./notes.js";
 import permissionService from "./permission_service.js";
+import specialNotes from "./special_notes.js";
 import { getSql } from "./sql/index.js";
 import treeService from "./tree.js";
-import userHomes, { getHomeNoteId, getUserHiddenNoteId } from "./user_homes.js";
+import userHomes, { getHomeNoteId, getLlmChatNoteId, getUserHiddenNoteId } from "./user_homes.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
 
@@ -76,6 +77,20 @@ describe("user homes", () => {
 
             userHomes.renameUserNotes(memberId, "hidden-renamed-spec");
             expect(hidden.title).toBe("hidden-renamed-spec");
+        });
+    });
+
+    it("gives a user an AI chat history in their hidden note, but the primary admin the one in `_hidden`", () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("chat-member-spec", null, false));
+
+        cls.initAsSystem(() => {
+            userHomes.ensureUserHomes();
+
+            const history = becca.getNoteOrThrow(getLlmChatNoteId(memberId));
+            expect(history).toMatchObject({ type: "book", ownerId: memberId });
+            expect(history.getLabelValue("viewType")).toBe("grid");
+            expect(history.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(memberId) ]);
+            expect(getLlmChatNoteId(userService.getAdminUserId())).toBe("_llmChat");
         });
     });
 
@@ -181,6 +196,49 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
 
             const { note } = noteService.createNewNote({ parentNoteId: own, title: "hidden draft", content: "", type: "text" });
             expect(note.isHiddenCompletely()).toBe(true);
+        });
+    });
+
+    it("keeps the AI chats of each user apart, the primary admin's included", async () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId()) ?? "";
+        const aliceId = cls.initAsSystem(() => userService.createUser("chat-alice-spec", null, false));
+        const bobId = cls.initAsSystem(() => userService.createUser("chat-bob-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserHomes());
+
+        const chatIds: Record<string, string> = {};
+        // The admin comes after a member: they see the member's folder of the month, and must not use it.
+        for (const userId of [ aliceId, adminId, bobId ]) {
+            chatIds[userId] = await asUser(userId, () => specialNotes.createLlmChat().noteId);
+        }
+
+        for (const userId of [ aliceId, adminId, bobId ]) {
+            await asUser(userId, () => {
+                expect(specialNotes.getRecentLlmChats().map((chat) => chat.noteId)).toEqual([ chatIds[userId] ]);
+                expect(specialNotes.getMostRecentLlmChat()?.noteId).toBe(chatIds[userId]);
+                expect(becca.getNoteOrThrow(chatIds[userId]).hasAncestor(getLlmChatNoteId(userId))).toBe(true);
+            });
+        }
+        await asUser(aliceId, () => {
+            expect(becca.getNote(chatIds[adminId])).toBeNull();
+            expect(becca.getNote(chatIds[bobId])).toBeNull();
+        });
+    });
+
+    it("creates a missing AI chat history with the first chat, and saves a chat out of it", async () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("chat-first-spec", null, false));
+        const home = cls.initAsSystem(() => userHomes.ensureUserHome(memberId, "chat-first-spec"));
+        cls.initAsSystem(() => home.addLabel("llmChatHome"));
+
+        await asUser(memberId, () => {
+            expect(becca.getNote(getLlmChatNoteId(memberId))).toBeNull();
+            expect(specialNotes.getRecentLlmChats()).toEqual([]);
+
+            const chat = specialNotes.createLlmChat();
+            expect(chat.hasAncestor(getLlmChatNoteId(memberId))).toBe(true);
+
+            expect(specialNotes.saveLlmChat(chat.noteId).success).toBe(true);
+            expect(chat.getParentNotes().map((parent) => parent.noteId)).toEqual([ home.noteId ]);
+            expect(specialNotes.getRecentLlmChats()).toEqual([]);
         });
     });
 

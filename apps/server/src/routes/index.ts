@@ -207,7 +207,11 @@ export function bootstrap(req: Request, res: Response) {
 
 function getCurrentUser(userId: string | undefined): CurrentUser | undefined {
     const user = user_service.getSignedInUser(userId);
-    return user && userId ? { ...user, homeNoteId: user_homes.getTopLevelHomeNoteId(userId) } : user;
+    return user && userId ? {
+        ...user,
+        homeNoteId: user_homes.getTopLevelHomeNoteId(userId),
+        llmChatNoteId: user_homes.getLlmChatNoteId(userId)
+    } : user;
 }
 
 export function getView(req: Request): View {

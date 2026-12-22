@@ -24,6 +24,25 @@ export function getUserHiddenNoteId(userId: string) {
 }
 
 /**
+ * The ID of the note that holds the user's AI chats: a note of their own in their hidden note, or
+ * the system note `_llmChat` for the primary admin and for work without a user.
+ */
+export function getLlmChatNoteId(userId: string | undefined) {
+    return !userId || userId === userService.getAdminUserId() ? "_llmChat" : `llmChat_${userId}`;
+}
+
+/** The ID of the note that holds the AI chats of the user in CLS, creating the note when missing. */
+export function ensureActingUserLlmChatNote(): string {
+    const noteId = getLlmChatNoteId(getUserId());
+    if (!becca.getNote(noteId)) {
+        const { userId, username } = userService.getCurrentUser();
+        ensureUserHiddenNotes(userId, username);
+    }
+
+    return noteId;
+}
+
+/**
  * The home of the user in CLS, which stands in for `root` as the parent of their top-level notes.
  * Returns `null` for the primary admin and for work without a user in CLS, which both keep `root`.
  */
@@ -36,9 +55,9 @@ export function getActingUserHomeNoteId(): string | null {
     return becca.getNote(getHomeNoteId(userId))?.noteId ?? null;
 }
 
-/** Creates the user's home and their hidden note where missing, and returns the home. */
+/** Creates the user's home and their hidden notes where missing, and returns the home. */
 function ensureUserNotes(userId: string, username: string): BNote {
-    ensureUserHiddenNote(userId, username);
+    ensureUserHiddenNotes(userId, username);
     return ensureUserHome(userId, username);
 }
 
@@ -121,23 +140,40 @@ function isUserNote(noteId: string): boolean {
 }
 
 export default {
-    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, isUserOrUsersNote, isUserNote
+    ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getLlmChatNoteId,
+    isUserOrUsersNote, isUserNote
 };
 
-function ensureUserHiddenNote(userId: string, username: string) {
-    if (becca.getNote(getUserHiddenNoteId(userId))) {
-        return;
-    }
+/** Creates the user's hidden note and the note for their AI chats in it, where missing. */
+function ensureUserHiddenNotes(userId: string, username: string) {
+    getSql().transactional(() => {
+        if (!becca.getNote(getUserHiddenNoteId(userId))) {
+            noteService.createNewNote({
+                noteId: getUserHiddenNoteId(userId),
+                parentNoteId: getOrCreateHiddenUsersNote().noteId,
+                ownerId: userId,
+                title: username,
+                type: "book",
+                content: "",
+                attributes: [{ type: "label", name: "iconClass", value: "bx bx-user" }]
+            });
+        }
 
-    getSql().transactional(() => noteService.createNewNote({
-        noteId: getUserHiddenNoteId(userId),
-        parentNoteId: getOrCreateHiddenUsersNote().noteId,
-        ownerId: userId,
-        title: username,
-        type: "book",
-        content: "",
-        attributes: [{ type: "label", name: "iconClass", value: "bx bx-user" }]
-    }));
+        if (!becca.getNote(getLlmChatNoteId(userId))) {
+            noteService.createNewNote({
+                noteId: getLlmChatNoteId(userId),
+                parentNoteId: getUserHiddenNoteId(userId),
+                ownerId: userId,
+                title: t("hidden-subtree.llm-chat-history-title"),
+                type: "book",
+                content: "",
+                attributes: [
+                    { type: "label", name: "viewType", value: "grid" },
+                    { type: "label", name: "iconClass", value: "bx bx-message-square-dots" }
+                ]
+            });
+        }
+    });
 }
 
 function getOrCreateHiddenUsersNote(): BNote {

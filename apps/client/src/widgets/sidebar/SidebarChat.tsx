@@ -230,7 +230,8 @@ export default function SidebarChat() {
 
     const handleViewAllChats = useCallback(() => {
         historyDropdownRef.current?.hide();
-        appContext.tabManager.openInNewTab("_llmChat", "_llmChat", true);
+        const historyNoteId = window.glob.currentUser?.llmChatNoteId ?? "_llmChat";
+        appContext.tabManager.openInNewTab(historyNoteId, historyNoteId, true);
     }, []);
 
     const handleSelectChat = useCallback(async (noteId: string) => {

@@ -28,7 +28,8 @@ vi.mock("../../services/server.js", () => ({
 }));
 vi.mock("../../services/dialog.js", () => ({ default: { confirm: vi.fn(async () => true), prompt: vi.fn() } }));
 vi.mock("../../services/ws.js", () => ({ default: {} }));
-vi.mock("../../components/app_context.js", () => ({ default: {} }));
+const openInNewTab = vi.hoisted(() => vi.fn());
+vi.mock("../../components/app_context.js", () => ({ default: { tabManager: { openInNewTab } } }));
 
 const fakeChat = {
     messages: [],
@@ -115,6 +116,24 @@ describe("SidebarChat", () => {
 
         expect(fakeChat.submittedTo).toBe("chatNew1");
         expect(serverChats).toEqual([ "chatNew1", "chatOlder" ]);
+    });
+
+    it("opens the signed-in user's own chat history, or the shared one while nobody else can sign in", async () => {
+        const container = renderInto(<SidebarChat />);
+        await vi.waitFor(() => expect(fakeChat.chatNoteId).toBe("chatOpen"));
+        const viewAll = container.querySelector<HTMLLIElement>("li[data-icon='bx bx-folder-open']");
+        expect(viewAll).not.toBeNull();
+
+        viewAll?.click();
+        expect(openInNewTab).toHaveBeenLastCalledWith("_llmChat", "_llmChat", true);
+
+        window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, llmChatNoteId: "llmChat_alice" };
+        try {
+            viewAll?.click();
+            expect(openInNewTab).toHaveBeenLastCalledWith("llmChat_alice", "llmChat_alice", true);
+        } finally {
+            delete window.glob.currentUser;
+        }
     });
 
     it("puts its controls in the host's header slot when there is one, titled by the conversation", async () => {

@@ -67,7 +67,10 @@ vi.mock("@triliumnext/core", () => ({
     password: { isPasswordSet: () => state.current.isPasswordSet },
     sql_init: { isDbInitialized: () => state.current.isDbInitialized },
     task_states: { generateTaskStateCss: () => "" },
-    user_homes: { getTopLevelHomeNoteId: (userId: string) => `home_${userId}` },
+    user_homes: {
+        getTopLevelHomeNoteId: (userId: string) => `home_${userId}`,
+        getLlmChatNoteId: (userId: string) => `llmChat_${userId}`
+    },
     user_service: {
         hasUsersWithOwnPassword: () => false,
         getSignedInUser: (userId?: string) => (userId === "alice" ? { username: "alice", isAdmin: false, avatarHue: 210 } : undefined)
@@ -151,7 +154,9 @@ describe("bootstrap auth gating (desktop build, #10589)", () => {
     it("names the signed-in user for the global menu, and nobody without a session user", () => {
         const signedIn = makeRes();
         bootstrap(makeReq({ loggedIn: true, userId: "alice" }), signedIn.res);
-        expect(signedIn.body().currentUser).toEqual({ username: "alice", isAdmin: false, avatarHue: 210, homeNoteId: "home_alice" });
+        expect(signedIn.body().currentUser).toEqual({
+            username: "alice", isAdmin: false, avatarHue: 210, homeNoteId: "home_alice", llmChatNoteId: "llmChat_alice"
+        });
 
         const renderer = makeRes();
         bootstrap(makeReq({ loggedIn: false, internal: true }), renderer.res);

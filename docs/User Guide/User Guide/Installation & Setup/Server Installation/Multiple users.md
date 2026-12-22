@@ -34,7 +34,7 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 
 *   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows an error.
 *   Only text, code, Markdown and Mermaid notes are edited together. For the other note types, the last save replaces the earlier ones.
-*   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>, the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>, saved searches and AI chats are shared by all users.
+*   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>, the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> and saved searches are shared by all users. The conversations of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/AI%20chat%20tab.md">AI chat tab</a> are separate for each user, though an administrator can open those of other users.
 *   On a note shared with them, a user doesn't get the labels the owner set on the notes above it, such as an icon or a sort order, nor the definitions from a template they can't see.
 *   Changes made by one user don't always show for others right away.
 *   Only the primary admin can use a second factor or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md).
