@@ -159,10 +159,11 @@ describe("ReminderListPage", () => {
         expect(mocks.timeline?.grouping).toBe("year");
     });
 
-    it("names the subtree in a notice, whose chip's removal lists every reminder", async () => {
+    it("links the subtree's note in a notice, whose button lists every reminder", async () => {
         const note = buildNote({ title: "Projects" });
         const setNote = vi.fn(async () => undefined);
         const page = await mount({ ancestorNoteId: note.noteId }, { setNote });
+        await act(flush);
         expect(requests().map(({ ancestorNoteId }) => ancestorNoteId))
             .toEqual([ note.noteId, note.noteId ]);
         const header = page.querySelector(".reminder-list-header");
@@ -171,9 +172,15 @@ describe("ReminderListPage", () => {
         expect(header?.firstElementChild?.classList).toContain("settings-search");
         expect(notice?.querySelector("[data-i18n-key]")?.getAttribute("data-i18n-key"))
             .toBe("reminder_list.subtree_notice");
-        const chip = notice?.querySelector(".tn-chip");
-        expect(chip).not.toBeNull();
-        await act(async () => chip?.querySelector<HTMLButtonElement>("button")?.click());
+        const link = notice?.querySelector<HTMLAnchorElement>("a.tn-link");
+        expect(link?.getAttribute("href")).toBe(`#${note.noteId}`);
+        expect(link?.textContent).toBe("Projects");
+        expect(link?.querySelector(".note-link-icon")).not.toBeNull();
+        const buttons = [ ...notice?.querySelectorAll("button") ?? [] ];
+        expect(buttons.map(({ textContent }) => textContent?.trim()))
+            .toEqual([ "reminder_list.show_all" ]);
+        expect(notice?.lastElementChild).toBe(buttons[0]);
+        await act(async () => buttons[0]?.click());
         expect(setNote).toHaveBeenCalledWith("_hidden/_reminderList", { viewScope: {} });
 
         // Without a subtree, the list reads the hoisted note of its own tab, as it changes.

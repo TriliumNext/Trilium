@@ -19,7 +19,7 @@ The list opens in a new tab each time. If a note is [hoisted](../Navigation/Note
     *   _All_ lists all of them, and also the reminders whose two notifications are off.
 *   The <span class="tn-icon bx bx-calendar"></span> button groups the list by day, by month or by year. Trilium remembers the selected grouping.
 
-A list opened with _Reminders in subtree_ says so under the header, with the note whose subtree it lists. To list all the reminders again, press the <span class="tn-icon bx bx-x"></span> button of that note.
+A list opened with _Reminders in subtree_ says so under the header, with a link to the note whose subtree it lists. To list all the reminders again, press the _Show all reminders_ button at the right of this message.
 
 If reminder notifications are turned off in the settings, a message above the list says so. The list still shows the reminders.
 

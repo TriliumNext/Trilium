@@ -41,13 +41,27 @@
         }
 
         > .reminder-list-subtree {
+            display: flex;
             flex-basis: 100%;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
             margin: 0;
+            padding-inline-start: 1em;
 
-            > .tn-chip {
-                display: inline-flex;
-                max-width: 100%;
-                vertical-align: middle;
+            &::before {
+                position: static;
+            }
+
+            > .reminder-list-subtree-text {
+                flex: 1 1 200px;
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            > .btn {
+                flex: none;
+                margin-inline-start: auto;
             }
         }
     }

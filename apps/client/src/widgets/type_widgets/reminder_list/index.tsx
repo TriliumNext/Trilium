@@ -19,14 +19,13 @@ import toast from "../../../services/toast";
 import { isMobile } from "../../../services/utils";
 import Admonition from "../../react/Admonition";
 import Button from "../../react/Button";
-import Chip from "../../react/Chip";
 import Dropdown from "../../react/Dropdown";
 import { useDebouncedValue } from "../../react/hooks/dom";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useTriliumOption } from "../../react/hooks/options";
 import LinkButton from "../../react/LinkButton";
 import NoItems from "../../react/NoItems";
-import NoteLink from "../../react/NoteLink";
+import { NewNoteLink } from "../../react/NoteLink";
 import OverlayControlGroup, { OverlayControlButton } from "../../react/OverlayControlGroup";
 import SegmentedChoice from "../../react/SegmentedChoice";
 import Timeline, {
@@ -179,20 +178,19 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                 </Dropdown>
                 {ancestorNoteId && (
                     <Admonition type="note" className="reminder-list-subtree">
-                        <Trans
-                            i18nKey="reminder_list.subtree_notice"
-                            components={{
-                                note: (
-                                    <Chip
-                                        removeButtonText={t("reminder_list.show_all")}
-                                        onRemove={() => void noteContext?.setNote(
-                                            noteContext.notePath ?? note.noteId,
-                                            { viewScope: {} })}
-                                    >
-                                        <NoteLink notePath={ancestorNoteId} showNoteIcon />
-                                    </Chip>
-                                )
-                            }}
+                        <div className="reminder-list-subtree-text">
+                            <Trans
+                                i18nKey="reminder_list.subtree_notice"
+                                components={{
+                                    note: <NewNoteLink notePath={ancestorNoteId} showNoteIcon />
+                                }}
+                            />
+                        </div>
+                        <Button
+                            text={t("reminder_list.show_all")}
+                            size="small"
+                            onClick={() => void noteContext?.setNote(
+                                noteContext.notePath ?? note.noteId, { viewScope: {} })}
                         />
                     </Admonition>
                 )}
