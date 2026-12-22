@@ -341,8 +341,9 @@ too, so that they count as the commit counts:
   dialog (`snooze_dialog.tsx`, `showSnoozeReminderDialog`, `SnoozeDialogOptions`): `GET` the
   prompt info, then the dialog, which starts from the offered delay and reports a duration or
   `null`; then `POST` snooze. The dialog holds a number and a unit (`PickedDuration` of
-  `react/DurationPicker.tsx`): `DurationInput` on desktop, `DurationPicker` itself on mobile, a
-  bottom sheet on a phone. `toPickedDuration()` shows the offered delay in the largest unit that it
+  `react/DurationPicker.tsx`): `DurationInput` on desktop, whose picker opens with the dialog, as
+  the dialog focuses its number, and `DurationPicker` itself on mobile, a bottom sheet on a phone.
+  `toPickedDuration()` shows the offered delay in the largest unit that it
   fills exactly, else as the nearest amount of the first unit whose range is long enough (`90m`
   is 2 hours). `toSnoozeDuration()` writes `m`, `h` or `d`; months go as the days from today on the
   clock of the reminder zone (`getWallClockNow()`) to the same day of the month (`addMonths()`,

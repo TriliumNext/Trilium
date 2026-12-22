@@ -128,10 +128,20 @@ export interface PickerField {
     undoPicks(): void;
 }
 
+/**
+ * What `usePickerDropdown()` uses of a field. A field that reports each change at once has nothing
+ * to commit or to take back, and gives only `focus()`.
+ */
+export type PickerDropdownField = Pick<PickerField, "focus">
+    & Partial<Pick<PickerField, "commit" | "forgetPicks" | "undoPicks">>;
+
 /** What a picker input loads for its dropdown, and how it focuses the picker. */
 export interface PickerSource<M> {
-    /** Loads the code of the picker. The field calls it on each opening and hover of its button. */
-    load(): Promise<M>;
+    /**
+     * Loads the code of the picker. The field calls it on each opening and hover of its button. A
+     * picker whose code comes with its field has none.
+     */
+    load?(): Promise<M>;
     /** Focuses the picker in `popup`, for Down in the field. */
     focus(module: M, popup: HTMLElement): void;
 }
@@ -211,12 +221,7 @@ export default function PickerInput({
             dropdown.close(false);
             return false;
         }
-        if (e.key !== "Escape") return false;
-        if (dropdown.isOpen()) {
-            dropdown.undo();
-            return true;
-        }
-        if (!field.isEditing) return false;
+        if (e.key !== "Escape" || !field.isEditing) return false;
         field.cancel();
         return true;
     }
@@ -426,11 +431,12 @@ export function usePickerField<P extends PickerFieldProps, Draft, Picks extends 
 }
 
 /**
- * The dropdown of a picker input: whether it is open, its keys and its focus, and the loading of
- * the picker from `source`. The host wires the picks of the picker to the field.
+ * The dropdown of a field with a picker: whether it is open, its keys and its focus, and the
+ * loading of the picker from `source`. It opens when the field takes the focus from outside. The
+ * host wires the picks of the picker to the field.
  */
 export function usePickerDropdown<M>(
-    field: PickerField, rootRef: RefObject<HTMLDivElement | null>, source: PickerSource<M>
+    field: PickerDropdownField, rootRef: RefObject<HTMLDivElement | null>, source: PickerSource<M>
 ) {
     const ref = useRef<DropdownHandle | null>(null);
     const popupRef = useRef<HTMLDivElement | null>(null);
@@ -442,16 +448,17 @@ export function usePickerDropdown<M>(
     const hasFocus = useRef(false);
     const [ isShown, setShown ] = useState(false);
     const [ module, setModule ] = useState<M>();
+    const isLoaded = !source.load || module !== undefined;
 
     function load() {
         // An updater, as the module can be a function.
-        void source.load().then((loaded) => setModule(() => loaded));
+        void source.load?.().then((loaded) => setModule(() => loaded));
     }
 
     function focusPicker() {
         isFocusRequested.current = false;
         const popup = popupRef.current;
-        if (module !== undefined && popup) source.focus(module, popup);
+        if (isLoaded && popup) source.focus(module as M, popup);
     }
 
     /** Opens the dropdown, and with `isPickerFocused` focuses the picker, also in an open one. */
@@ -476,24 +483,33 @@ export function usePickerDropdown<M>(
         if (isFocusReturned) returnFocus();
     }
 
+    /** Takes back the picks and closes the dropdown, as Escape and _Cancel_ do. */
+    function undo() {
+        field.undoPicks?.();
+        close(true);
+    }
+
     return {
         ref,
         popupRef,
         module,
-        isLoaded: module !== undefined,
+        isLoaded,
         isShown,
         load,
         open,
         close,
+        undo,
         returnFocus,
-        isOpen: () => isOpenRef.current,
         /** Opens the dropdown when the focus comes from outside the field and its dropdown. */
         onFieldFocus() {
             if (hasFocus.current) return;
             hasFocus.current = true;
             open(false);
         },
-        /** Takes F4, Down, Alt+Down and Alt+Up, and returns whether it took the key. */
+        /**
+         * Takes F4, Down, Alt+Down, Alt+Up and, while the dropdown is open, Escape. Returns whether
+         * it took the key.
+         */
         handleKey(e: KeyboardEvent) {
             const isPlain = !e.ctrlKey && !e.metaKey && !e.shiftKey;
             if (e.key === "F4" && isPlain && !e.altKey) {
@@ -503,6 +519,8 @@ export function usePickerDropdown<M>(
                 open(true);
             } else if (e.key === "ArrowUp" && isPlain && e.altKey) {
                 close(true);
+            } else if (e.key === "Escape" && isOpenRef.current) {
+                undo();
             } else {
                 return false;
             }
@@ -510,12 +528,7 @@ export function usePickerDropdown<M>(
         },
         /** Commits, and closes the dropdown once the commit passes. */
         finish() {
-            if (field.commit().isValid) close(true);
-        },
-        /** Takes back the picks and closes the dropdown, as Escape and _Cancel_ do. */
-        undo() {
-            field.undoPicks();
-            close(true);
+            if (field.commit?.().isValid !== false) close(true);
         },
         onPlaced() {
             isPlaced.current = true;
@@ -525,7 +538,7 @@ export function usePickerDropdown<M>(
             isOpenRef.current = true;
             setShown(true);
             load();
-            field.forgetPicks();
+            field.forgetPicks?.();
             if (!rootRef.current?.contains(document.activeElement)) returnFocus();
         },
         onHidden(reason: DropdownCloseReason) {
@@ -537,11 +550,11 @@ export function usePickerDropdown<M>(
                 // With the focus on the page, no `focusout` follows the press.
                 hasFocus.current = !!rootRef.current?.contains(document.activeElement);
                 // A tap on the dimmed page of a phone takes back the picks.
-                if (isMobile()) field.undoPicks();
-                else field.commit();
+                if (isMobile()) field.undoPicks?.();
+                else field.commit?.();
                 return;
             }
-            if (reason === "escape") field.undoPicks();
+            if (reason === "escape") field.undoPicks?.();
             returnFocus();
         },
         /** Commits and closes once the focus has left the field and its dropdown. */
@@ -551,7 +564,7 @@ export function usePickerDropdown<M>(
             // A window that loses the focus keeps it in the field.
             if (!document.hasFocus()) return;
             hasFocus.current = false;
-            field.commit();
+            field.commit?.();
             close(false);
         },
         /** Takes Tab at the last stop of the popup, and Shift+Tab at the first, to the field. */
@@ -587,14 +600,14 @@ export function fail(message: string): FieldCheck {
 }
 
 interface PickerDialogProps {
-    id: string;
+    id?: string;
     label: string;
     dropdown: PickerDropdown;
     children?: ComponentChildren;
 }
 
 /** The content of the dropdown: a dialog around the picker. */
-function PickerDialog({ id, label, dropdown, children }: PickerDialogProps) {
+export function PickerDialog({ id, label, dropdown, children }: PickerDialogProps) {
     const elementRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
