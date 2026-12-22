@@ -204,6 +204,8 @@ export interface PersonalNoteIds {
     search: string;
     /** The search note that links reuse, which exists once a link opened a search. */
     linkSearch: string;
+    /** Holds the actions last chosen in the bulk actions dialog. */
+    bulkAction: string;
 }
 
 /** The signed-in user, as the global menu shows them. */

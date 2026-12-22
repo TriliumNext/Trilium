@@ -1,5 +1,5 @@
 import { act } from "preact/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import Component from "../../components/component";
 import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
@@ -159,6 +159,29 @@ describe("BulkActionsDialog", () => {
             name: "action",
             value: JSON.stringify({ name: "moveNote" })
         });
+    });
+
+    it("shows and stores the actions of the signed-in user", async () => {
+        window.glob.personalNoteIds = {
+            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice"
+        };
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue();
+        show.mockClear();
+        onTestFinished(() => { delete window.glob.personalNoteIds; });
+        buildNote({ id: "_bulkAction", title: "Bulk action", "#action": JSON.stringify({ name: "deleteNote" }) });
+        buildNote({ id: "bulkAction_alice", title: "Bulk action", "#action": [
+            JSON.stringify({ name: "moveNote" }), JSON.stringify({ name: "renameNote" })
+        ] });
+        await open([ "n1" ]);
+        expect(chosenActionRows()).toHaveLength(2);
+
+        const adder = container.querySelector<HTMLButtonElement>(".bulk-actions-chosen-actions .tn-card-adder");
+        await act(async () => adder?.click());
+        await vi.waitFor(() => expect(show).toHaveBeenCalledOnce());
+        const item = show.mock.calls[0][0].items.find((entry): entry is MenuCommandItem<unknown> =>
+            !("kind" in entry) && entry.title === "move_note.move_note");
+        await act(async () => item?.handler?.(item, new MouseEvent("click")));
+        expect(server.post).toHaveBeenCalledWith("notes/bulkAction_alice/attributes", expect.anything());
     });
 
     it("marks each chosen action with its icon", async () => {

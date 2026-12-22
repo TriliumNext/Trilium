@@ -29,7 +29,8 @@ export function getUserHiddenNoteId(userId: string) {
 const SHARED_PERSONAL_NOTE_IDS: PersonalNoteIds = {
     llmChat: "_llmChat",
     search: "_search",
-    linkSearch: LINK_SEARCH_NOTE_ID
+    linkSearch: LINK_SEARCH_NOTE_ID,
+    bulkAction: "_bulkAction"
 };
 
 /**
@@ -64,12 +65,13 @@ function getPersonalNoteIds(userId: string | undefined): PersonalNoteIds {
     return {
         llmChat: getPersonalNoteId("llmChat", userId),
         search: getPersonalNoteId("search", userId),
-        linkSearch: getPersonalNoteId("linkSearch", userId)
+        linkSearch: getPersonalNoteId("linkSearch", userId),
+        bulkAction: getPersonalNoteId("bulkAction", userId)
     };
 }
 
-/** The ID of the note that holds the chats or searches of the user in CLS, creating it when missing. */
-export function ensureActingUserPersonalNote(kind: "llmChat" | "search"): string {
+/** The ID of a personal note of the user in CLS, creating the note when missing. */
+export function ensureActingUserPersonalNote(kind: Exclude<keyof PersonalNoteIds, "linkSearch">): string {
     const noteId = getPersonalNoteId(kind, getUserId());
     if (noteId !== SHARED_PERSONAL_NOTE_IDS[kind] && !becca.getNote(noteId)) {
         const user = userService.getUserById(getUserId() ?? userService.getAdminUserId());
@@ -191,7 +193,7 @@ export default {
     isUserOrUsersNote, isUserNote
 };
 
-/** Creates the user's hidden note and the notes for their AI chats and searches in it, where missing. */
+/** Creates the user's hidden note and the personal notes in it, where missing. */
 function ensureUserHiddenNotes(userId: string, username: string) {
     getSql().transactional(() => {
         if (!becca.getNote(getUserHiddenNoteId(userId))) {
@@ -212,6 +214,17 @@ function ensureUserHiddenNotes(userId: string, username: string) {
                 parentNoteId: getUserHiddenNoteId(userId),
                 ownerId: userId,
                 title: t("hidden-subtree.search-history-title"),
+                type: "doc",
+                content: ""
+            });
+        }
+
+        if (!becca.getNote(getOwnPersonalNoteId("bulkAction", userId))) {
+            noteService.createNewNote({
+                noteId: getOwnPersonalNoteId("bulkAction", userId),
+                parentNoteId: getUserHiddenNoteId(userId),
+                ownerId: userId,
+                title: t("hidden-subtree.bulk-action-title"),
                 type: "doc",
                 content: ""
             });

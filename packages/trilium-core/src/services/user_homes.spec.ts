@@ -28,7 +28,7 @@ describe("user homes", () => {
         expect(cls.initAsSystem(() => becca.getNote(HIDDEN_USERS_NOTE_ID))).toBeNull();
         for (const userId of [ adminId, undefined ]) {
             expect(cls.initAsSystem(() => userHomes.getPersonalNoteIds(userId)))
-                .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch" });
+                .toEqual({ llmChat: "_llmChat", search: "_search", linkSearch: "_linkSearch", bulkAction: "_bulkAction" });
         }
 
         // The only user keeps the system notes, so they come back when deleted.
@@ -102,14 +102,17 @@ describe("user homes", () => {
 
             for (const userId of [ memberId, adminId ]) {
                 expect(userHomes.getPersonalNoteIds(userId)).toEqual({
-                    llmChat: `llmChat_${userId}`, search: `search_${userId}`, linkSearch: `linkSearch_${userId}`
+                    llmChat: `llmChat_${userId}`, search: `search_${userId}`, linkSearch: `linkSearch_${userId}`,
+                    bulkAction: `bulkAction_${userId}`
                 });
                 const history = becca.getNoteOrThrow(`llmChat_${userId}`);
                 expect(history).toMatchObject({ type: "book", ownerId: userId });
                 expect(history.getLabelValue("viewType")).toBe("grid");
                 const searches = becca.getNoteOrThrow(`search_${userId}`);
                 expect(searches.ownerId).toBe(userId);
-                for (const note of [ history, searches ]) {
+                const bulkAction = becca.getNoteOrThrow(`bulkAction_${userId}`);
+                expect(bulkAction.ownerId).toBe(userId);
+                for (const note of [ history, searches, bulkAction ]) {
                     expect(note.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
                 }
             }
@@ -127,10 +130,11 @@ describe("user homes", () => {
             hiddenSubtreeService.checkHiddenSubtree();
             expect(becca.getNote("_llmChat")).not.toBeNull();
 
-            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction" ]);
+            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction", "_globalNoteMap" ]);
             expect(becca.getNote("_llmChat")).toBeNull();
             expect(becca.getNote("_search")).toBeNull();
-            expect(becca.getNote("_bulkAction")).not.toBeNull();
+            expect(becca.getNote("_bulkAction")).toBeNull();
+            expect(becca.getNote("_globalNoteMap")).not.toBeNull();
         });
     });
 

@@ -1,7 +1,12 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, onTestFinished } from "vitest";
 
 import { createTextNote } from "../../test/api_fixtures";
+import becca from "../../becca/becca";
+import * as cls from "../../services/context";
+import userHomes from "../../services/user_homes";
+import userService from "../../services/user_service";
 import { CoreApiTester } from "../../test/api_tester";
+import bulkActionRoute from "./bulk_action";
 
 /**
  * Drives the shared core bulk-action routes through {@link CoreApiTester} (no
@@ -118,6 +123,28 @@ describe("Bulk action API (core)", () => {
             });
             expect(exec.status).toBe(204);
         });
+    });
+
+    it("runs the stored actions of the user themselves, not those of another user", async () => {
+        const { noteId } = await createTextNote(api, { title: "Own actions" });
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("bulk-member-spec", null, false));
+        onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(memberId)));
+        const addAction = (actionNoteId: string, labelName: string) => becca.getNoteOrThrow(actionNoteId)
+            .addLabel("action", JSON.stringify({ name: "addLabel", labelName }));
+        cls.initAsSystem(() => {
+            userHomes.ensureUserNotes(memberId, "bulk-member-spec");
+            addAction(`bulkAction_${adminId}`, "ofAdmin");
+            addAction(`bulkAction_${memberId}`, "ofMember");
+            addAction("_bulkAction", "ofNobody");
+        });
+
+        cls.init(() => {
+            cls.set("userId", adminId);
+            bulkActionRoute.execute({ body: { noteIds: [ noteId ] } } as Parameters<typeof bulkActionRoute.execute>[0]);
+        });
+        expect(cls.initAsSystem(() => becca.getNoteOrThrow(noteId).getOwnedAttributes().map((attribute) => attribute.name)))
+            .toEqual([ "ofAdmin" ]);
     });
 
     describe("error handling", () => {
