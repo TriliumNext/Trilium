@@ -1,6 +1,5 @@
 import "./reschedule_dialog.css";
 
-import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import type { EventDates } from "@triliumnext/commons/src/lib/reminders/event_dates.js";
 import { parseReminderDates } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
 import clsx from "clsx";
@@ -14,7 +13,7 @@ import FormToggle from "../../react/FormToggle";
 import { useTriliumEvent } from "../../react/hooks/events";
 import Modal from "../../react/Modal";
 import { closeOpenPopups } from "../../react/open_popups";
-import ReminderForm from "./reminder_form";
+import ReminderForm, { useFieldChecks } from "./reminder_form";
 import {
     createRescheduleDraft,
     getDraftFault,
@@ -66,9 +65,7 @@ export default function RescheduleReminderDialog() {
     const [ state, setState ] = useState<RescheduleState | null>(null);
     const [ shown, setShown ] = useState(false);
     const [ isBusy, setIsBusy ] = useState(false);
-    const [ fieldChecks, setFieldChecks ] =
-        useState<Record<ReminderEdge, boolean>>({ start: true, end: true });
-    const areFieldsValid = fieldChecks.start && fieldChecks.end;
+    const { areFieldsValid, onFieldCheck } = useFieldChecks();
     /** The options of the reschedule that the dialog shows, which a request checks when it ends. */
     const shownOptions = useRef<RescheduleDialogOptions | null>(null);
     const requestCount = useRef(0);
@@ -160,8 +157,7 @@ export default function RescheduleReminderDialog() {
                             endPlaceholder={getMovedEnd(state.offered, state.draft)}
                             onChange={(draft) =>
                                 setState((current) => current && { ...current, draft })}
-                            onFieldCheck={(edge, isValid) =>
-                                setFieldChecks((checks) => ({ ...checks, [edge]: isValid }))}
+                            onFieldCheck={onFieldCheck}
                         />
                     )}
                 </div>

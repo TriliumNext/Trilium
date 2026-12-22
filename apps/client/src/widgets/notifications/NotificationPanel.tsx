@@ -14,6 +14,7 @@ import Alert from "../react/Alert";
 import Button from "../react/Button";
 import type { DropdownHandle } from "../react/Dropdown";
 import FormToggle from "../react/FormToggle";
+import { useLostFocus, useSyncedRef } from "../react/hooks/dom";
 import {
     useNotificationPort, useNotifications, useNotificationSilent, useTransientNotifications
 } from "../react/hooks/notifications";
@@ -22,7 +23,7 @@ import NoItems from "../react/NoItems";
 import { useScrollFade } from "../react/scroll_fade";
 import BellIcon from "./BellIcon";
 import NotificationCard, {
-    renderScriptProducerText, TransientNotificationCard
+    focusCard, renderScriptProducerText, TransientNotificationCard
 } from "./NotificationCard";
 
 /** The cards drawn at first, and added by each click on "Show more". */
@@ -37,28 +38,51 @@ const VISIBILITY_THRESHOLDS = Array.from({ length: 11 }, (_, index) => index / 1
 interface NotificationPanelProps {
     /** The dropdown of the panel, which closes once a card has opened its note. */
     dropdownRef: RefObject<DropdownHandle | null>;
+    /** Set to the element that the host focuses to move the focus into the panel. */
+    contentRef?: RefObject<HTMLDivElement | null>;
 }
 
 /**
  * The panel of the bell: "Mark all as read", "Clear all" and "Silent", the notices of the limits,
  * the transient notifications pinned above the list, and the cards, newest first, 50 at a time.
+ * "Clear all" shakes the persistent cards, which it does not clear. The dropdown moves the focus
+ * between the cards and "Show more" with Up and Down, as they are `data-list-item` elements.
  */
-export default function NotificationPanel({ dropdownRef }: NotificationPanelProps) {
+export default function NotificationPanel({
+    dropdownRef, contentRef: externalContentRef
+}: NotificationPanelProps) {
     const { notifications, limits, isLoaded } = useNotifications();
     const transients = useTransientNotifications();
     const port = useNotificationPort();
     const [ shownCount, setShownCount ] = useState(CARDS_PER_STEP);
+    const [ clearCount, setClearCount ] = useState(0);
+    const contentRef = useSyncedRef(externalContentRef);
     const listRef = useRef<HTMLDivElement>(null);
     const listFade = useScrollFade(listRef);
     useTimeTick(TIME_TICK_MS);
     useSeenTracking(listRef, notifications, port);
     // A load that failed is tried again when the panel opens.
     useEffect(() => void port.whenComplete(), []);
+    // When the focused item goes away, the item in its place takes the focus, else the last one,
+    // else the panel.
+    useLostFocus(getFocusedItemIndex(contentRef.current), (index) => {
+        const items = getListItems(contentRef.current);
+        const item = items[index] ?? items.at(-1);
+        if (item) {
+            focusCard(item);
+        } else {
+            contentRef.current?.focus();
+        }
+    });
 
     const nowMs = Date.now();
     return (
-        <div className="notification-panel-content">
-            <PanelHeader notifications={notifications} port={port} />
+        <div ref={contentRef} className="notification-panel-content" tabIndex={-1}>
+            <PanelHeader
+                notifications={notifications}
+                port={port}
+                onClear={() => setClearCount((count) => count + 1)}
+            />
             <PanelNotices limits={limits} />
             {transients.length > 0 && (
                 <div className={clsx("notification-panel-transients",
@@ -78,11 +102,15 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
                         key={notification.notificationId}
                         notification={notification}
                         nowMs={nowMs}
+                        shakes={notification.type === "persistent" ? clearCount : undefined}
                         onOpened={() => dropdownRef.current?.hide()}
                     />
                 ))}
                 {notifications.length > shownCount && (
+                    // The key replaces a pressed button, so the first new card gets the focus.
                     <Button
+                        key={`more-${shownCount}`}
+                        data-list-item=""
                         className="notification-panel-more"
                         text={t("notifications.show-more")}
                         onClick={() => setShownCount((count) => count + CARDS_PER_STEP)}
@@ -99,13 +127,26 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
     );
 }
 
-function PanelHeader({ notifications, port }: {
+/** The cards and the "Show more" button, in the order of the panel. */
+function getListItems(content: HTMLElement | null) {
+    return [ ...content?.querySelectorAll<HTMLElement>("[data-list-item]") ?? [] ];
+}
+
+/** The index of the list item that has the focus, itself or in a control, or `undefined`. */
+function getFocusedItemIndex(content: HTMLElement | null) {
+    const index = getListItems(content)
+        .findIndex((item) => item.contains(document.activeElement));
+    return index === -1 ? undefined : index;
+}
+
+function PanelHeader({ notifications, port, onClear }: {
     notifications: readonly TriliumNotification[];
     port: FrontendNotificationPort;
+    /** Called at each click on "Clear all". */
+    onClear: () => void;
 }) {
     const [ isSilent, setIsSilent ] = useNotificationSilent();
     const hasUnread = notifications.some(({ state }) => state !== "read");
-    const hasStandard = notifications.some(({ type }) => type === "standard");
 
     // The store reports a failure of either button, so the panel ignores the rejection.
     return (
@@ -128,8 +169,11 @@ function PanelHeader({ notifications, port }: {
             <ActionButton
                 icon="bx bx-trash"
                 text={t("notifications.clear-all")}
-                disabled={!hasStandard}
-                onClick={() => void port.dismissMatching({}).catch(() => {})}
+                disabled={notifications.length === 0}
+                onClick={() => {
+                    onClear();
+                    void port.dismissMatching({}).catch(() => {});
+                }}
             />
         </div>
     );

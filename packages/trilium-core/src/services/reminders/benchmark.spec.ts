@@ -27,7 +27,7 @@ import optionService from "../options.js";
 import { getSql } from "../sql/index.js";
 import syncUpdateService from "../sync_update.js";
 import SearchContext from "../search/search_context.js";
-import { parseReminderRange, readProcessClock } from "../search/services/reminder_range.js";
+import { parseDateRange, readProcessClock } from "../search/services/date_range.js";
 import searchService from "../search/services/search.js";
 import { dismissCard } from "./answers.js";
 import { collectReminderNotes } from "./candidates.js";
@@ -356,9 +356,9 @@ class FakeWait {
 }
 
 /**
- * The workloads of the search by reminder date (`note.reminder`): the calendar of the first block,
- * counted rules within and past the reach of their counts, and nested folders that each pass a
- * relation on. Each prints one line that starts with "Reminder search benchmark".
+ * The workloads of the search by reminder date (`note.hasReminderFor()`): the calendar of the
+ * first block, counted rules within and past the reach of their counts, and nested folders that
+ * each pass a relation on. Each prints one line that starts with "Reminder search benchmark".
  */
 describe.skip("Reminder benchmarks of notifications about the start and the end", () => {
     const noteId = `${BOTH_PREFIX}Note`;
@@ -439,11 +439,11 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W1 and W2: the calendar, all of it and ten notes of it", () => {
         const day = "2026-12-15";
-        const all = timeQueries(`note.reminder = ${day}`, 3);
-        const years = timeQueries("note.reminder = 2026 -> 2027", 3);
+        const all = timeQueries(`note.hasReminderFor(${day})`, 3);
+        const years = timeQueries("note.hasReminderFor(2026 -> 2027)", 3);
         // Some rules of the other workloads fall on the same day.
         expect(all.count).toBeGreaterThanOrEqual(NOTE_COUNT);
-        const scoped = timeQueries(`#benchScope and note.reminder = ${day}`, 5);
+        const scoped = timeQueries(`#benchScope and note.hasReminderFor(${day})`, 5);
         expect(scoped.count).toBe(10);
         const parts = takeQueryApart(Object.keys(becca.notes), rangeOf(day));
         const scopedParts = takeQueryApart(scopedNoteIds(), rangeOf(day));
@@ -456,8 +456,9 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W3: counted rules, and the same series with UNTIL, for a range of one month", () => {
         const steps = spyOnSteps();
-        const counted = timeQueries("#benchCounted and note.reminder = 2026-12", 10, steps);
-        const until = timeQueries("#benchUntil and note.reminder = 2026-12", 10, steps);
+        const counted = timeQueries(
+            "#benchCounted and note.hasReminderFor(2026-12)", 10, steps);
+        const until = timeQueries("#benchUntil and note.hasReminderFor(2026-12)", 10, steps);
         console.log(`Reminder search benchmark W3, ${COUNTED_NOTES} monthly rules of 10,000 `
             + `occurrences: ${counted.text}; with UNTIL ${until.text}; within twice the `
             + `reference: ${counted.firstMs <= 2 * until.firstMs
@@ -467,7 +468,7 @@ describe.skip("Reminder search benchmarks", () => {
     }, 900_000);
 
     it("W4: the calendar queried ten times, each with a new context, as typing does", () => {
-        const typed = timeQueries("note.reminder = 2026-12-14 -> 2026-12-20", 10);
+        const typed = timeQueries("note.hasReminderFor(2026-12-14 -> 2026-12-20)", 10);
         console.log(`Reminder search benchmark W4, ${NOTE_COUNT} entries: ${typed.text}`);
         expect(typed.count).toBeGreaterThanOrEqual(NOTE_COUNT);
     }, 900_000);
@@ -475,7 +476,7 @@ describe.skip("Reminder search benchmarks", () => {
     it("W5 and W7: counted rules past the reach of their counts, before and after the service",
         () => {
                 const steps = spyOnSteps();
-            const query = "#benchCounted and note.reminder = 2900";
+            const query = "#benchCounted and note.hasReminderFor(2900)";
             const past = timeQueries(query, 10, steps);
             console.log(`Reminder search benchmark W5, ${COUNTED_NOTES} rules past their counts: `
                 + `${past.text}`);
@@ -492,9 +493,9 @@ describe.skip("Reminder search benchmarks", () => {
 
     it("W6: a sweep past the reach of 10,000 and of 10,001 counted rules", () => {
         const steps = spyOnSteps();
-        const fits = timeQueries("#benchSweep and note.reminder = 2900", 3, steps);
+        const fits = timeQueries("#benchSweep and note.hasReminderFor(2900)", 3, steps);
         const overflows = timeQueries(
-            "(#benchSweep or #benchSweepMore) and note.reminder = 2900", 3, steps);
+            "(#benchSweep or #benchSweepMore) and note.hasReminderFor(2900)", 3, steps);
         console.log(`Reminder search benchmark W6, ${SWEEP_NOTES} rules of 1,000 occurrences: `
             + `${fits.text}; ${SWEEP_NOTES + 1} rules: ${overflows.text}`);
     }, 900_000);
@@ -508,7 +509,7 @@ describe.skip("Reminder search benchmarks", () => {
         }
         const expanded = expansions.mock.calls.length;
         expansions.mockRestore();
-        const query = timeQueries("#benchNested and note.reminder = 2026-12-17", 3);
+        const query = timeQueries("#benchNested and note.hasReminderFor(2026-12-17)", 3);
         console.log(`Reminder search benchmark W8, ${NESTED_FOLDERS} nested folders of `
             + `${NESTED_FOLDERS} entries: collectReminderNotes() ${ms(collectMs)} ms over every `
             + `reminder of the database, ${expanded} expansions of ${counts.size} notes, at most `
@@ -671,7 +672,7 @@ function takeQueryApart(noteIds: string[], range: { from: number; to: number }) 
 }
 
 function rangeOf(operand: string) {
-    const parsed = parseReminderRange(operand, readProcessClock());
+    const parsed = parseDateRange(operand, readProcessClock());
     if (!("range" in parsed)) {
         throw new Error(`${operand} is no range.`);
     }

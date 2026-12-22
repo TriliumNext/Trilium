@@ -79,6 +79,11 @@ export interface ViewScope {
     heading?: string;
     /** The note whose subtree the list of reminders shows, from _Reminders in subtree_. */
     ancestorNoteId?: string;
+    /**
+     * The day (`YYYY-MM-DD`), month (`YYYY-MM`) or year (`YYYY`) that the list of reminders opens
+     * at, from the menu of the launch bar's calendar.
+     */
+    period?: string;
 }
 
 /**
@@ -103,7 +108,7 @@ const MAX_SPLIT_PANES_IN_HASH = 8;
 /** Hash parameters that belong to a pane's view scope rather than to the window as a whole. */
 const VIEW_SCOPE_PARAMS = [ "viewMode", "attachmentId", "bookmark", "block", "column",
     "columnTitle", "columnIcon", "columnColor", "card", "page", "annotation", "heading",
-    "ancestorNoteId" ];
+    "ancestorNoteId", "period" ];
 
 /** View scope keys that hold the context's own state rather than what a navigation asks for. */
 const VIEW_STATE_KEYS: string[] = [ "isReadOnly", "readOnlyTemporarilyDisabled" ];
@@ -131,6 +136,7 @@ export function calculateHash({
         viewScope.annotation ? { annotation: viewScope.annotation } : null,
         viewScope.heading ? { heading: viewScope.heading } : null,
         viewScope.ancestorNoteId ? { ancestorNoteId: viewScope.ancestorNoteId } : null,
+        viewScope.period ? { period: viewScope.period } : null,
         viewScope.searchTerms?.length
             ? { searchTerms: viewScope.searchTerms.map(encodeURIComponent).join(",") }
             : null,

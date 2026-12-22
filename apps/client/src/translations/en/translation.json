@@ -1276,7 +1276,14 @@
       "period": "AM or PM",
       "clear": "Clear time",
       "not_set": "Not set"
-    }
+    },
+    "edited_notes_month": "Notes edited in this month",
+    "edited_notes_year": "Notes edited in this year",
+    "reminders_day": "Reminders for this day",
+    "reminders_month": "Reminders for this month",
+    "reminders_year": "Reminders for this year",
+    "select_today": "Select today",
+    "jump_to_selected_date": "Jump to the selected date"
   },
   "close_pane_button": {
     "close_this_pane": "Close this pane"
@@ -3950,8 +3957,8 @@
     "hide-routine-events": "Hide routine events",
     "hide-routine-events-help": "Hides timed events that repeat on {{days}} or more days a week from the Month, Year and List views. The Day and Week views still show them.",
     "remind-for": "Remind for",
-    "remind-for-start": "Start of an event",
-    "remind-for-end": "End of an event",
+    "remind-for-start": "Start of every event",
+    "remind-for-end": "End of every event",
     "remind-for-off-elsewhere": "This reminder is turned off by a label that the calendar inherits."
   },
   "table_context_menu": {
@@ -5531,9 +5538,9 @@
     "relation_needs_property": "Relations point to a note, so they cannot be checked for equality. Use . instead to access its properties.",
     "text_needs_contains": "note.text searches the title and content together, so it can only be matched with *=*.",
     "content_not_ordered": "Note content is text, so it cannot be ordered. Use *=* to match it instead.",
-    "reminder_needs_equals": "note.reminder takes a date or a range of dates, so it can only be compared with =.",
     "compare_the_title": "Compare the title",
-    "use_operator": "Use {{operator}}"
+    "use_operator": "Use {{operator}}",
+    "function_needs_parentheses": "A search function takes its value in parentheses, for example note.isEditedOn(TODAY)."
   },
   "search_completion": {
     "note": "Note title, properties and related notes",
@@ -5585,7 +5592,8 @@
     "label_marker": "Refers to a label. Press Enter to see the list of labels",
     "label_marker_negated": "Excludes a label. Press Enter to see the list of labels",
     "relation_marker": "Refers to a relation. Press Enter to see the list of relations",
-    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations"
+    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations",
+    "function_is_edited_on": "Edited on a date or in a range of dates"
   },
   "split_button": {
     "more_actions": "More actions"
@@ -5955,7 +5963,8 @@
     "handler-failed": "The action of the notification failed. The browser console has the details.",
     "category-tooltip": "Notification category",
     "reminder-summary_one": "{{count}} reminder is waiting",
-    "reminder-summary_other": "{{count}} reminders are waiting"
+    "reminder-summary_other": "{{count}} reminders are waiting",
+    "settings": "Notification settings"
   },
   "notification_settings": {
     "alerts_title": "Alerts",
@@ -6463,10 +6472,6 @@
     "custom": "Custom",
     "several": "Several times",
     "remind_before": "Remind before",
-    "custom_unit": "Unit",
-    "unit_minutes": "min",
-    "unit_hours": "hours",
-    "unit_days": "days",
     "priority_high": "High",
     "priority_medium": "Normal",
     "priority_low": "Low",
@@ -6484,15 +6489,16 @@
   "reminder_default_options": {
     "title": "Reminder defaults",
     "title_prefix": "Notification title prefix",
-    "remind_at_start": "Remind at the start of an event",
-    "remind_at_end": "Remind at the end of an event",
+    "remind_at_start": "Remind at the start of every event",
+    "remind_at_end": "Remind at the end of every event",
     "notify": "Notify",
     "snooze": "Snooze duration",
     "snooze_default": "Default",
     "snooze_for": "Snooze for",
     "off_elsewhere": "This reminder is turned off by a label that the collection inherits.",
     "inherited_hint": "This time is set by a label that the collection inherits.",
-    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note."
+    "several_hint": "The collection has several reminder times. To change them, edit the attributes of the note.",
+    "title_prefix_placeholder": "E.g.: Birthday, Appointment"
   },
   "reminder_dialog": {
     "set_reminder": "Set reminder...",
@@ -6523,7 +6529,8 @@
     "too_long": "This reminder is too long. Shorten its description.",
     "date_range": "{{start}} → {{end}}",
     "notify_at_end": "Notify at end",
-    "renew_schedule": "Renew the schedule for this reminder"
+    "renew_schedule": "Renew the schedule for this reminder",
+    "end_date_optional": "End date (optional)"
   },
   "time_input": {
     "open_picker": "Open time picker",
@@ -6554,7 +6561,9 @@
     "group_by": "Group by",
     "group_by_day": "Day",
     "group_by_month": "Month",
-    "group_by_year": "Year"
+    "group_by_year": "Year",
+    "collapse_groups": "Collapse all groups",
+    "expand_groups": "Expand all groups"
   },
   "reminder_list": {
     "search_placeholder": "Search reminders",

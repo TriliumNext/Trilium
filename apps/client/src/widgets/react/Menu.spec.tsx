@@ -200,6 +200,36 @@ describe("Menu with declared rows", () => {
         expect(trailingText?.previousElementSibling?.textContent).toBe("Plan");
     });
 
+    it("adds the badges an item loads once they come, and stops the load as the menu closes",
+        async () => {
+            const loads: { signal: AbortSignal; resolve(titles: string[]): void }[] = [];
+            const loadBadges = (signal: AbortSignal) =>
+                new Promise<{ title: string }[]>((resolve) => {
+                    loads.push({
+                        signal, resolve: (titles) => resolve(titles.map((title) => ({ title })))
+                    });
+                });
+            const badges = () => [ ...document.querySelectorAll("li.dropdown-item") ]
+                .map((row) => [ ...row.querySelectorAll(".badge") ]
+                    .map(({ textContent }) => textContent));
+            const items = [
+                { title: "Reminders", badges: [ { title: "New" } ], loadBadges },
+                { title: "Tasks", loadBadges },
+                { title: "Notes", loadBadges: () => Promise.reject(new Error("timeout")) }
+            ];
+            await act(async () => render(
+                <Menu anchor={{ x: 10, y: 10 }} onClose={vi.fn()} items={items} />, host));
+            expect(badges()).toEqual([ [ "New" ], [], [] ]);
+
+            await act(async () => loads[0]?.resolve([ "3" ]));
+            expect(badges()).toEqual([ [ "New", "3" ], [], [] ]);
+            expect(loads).toHaveLength(2);
+
+            expect(loads[1]?.signal.aborted).toBe(false);
+            await act(async () => render(null, host));
+            expect(loads[1]?.signal.aborted).toBe(true);
+        });
+
     it("draws an item marked as a switch with a switch, on while it is checked", () => {
         const onSelect = vi.fn();
         const items: MenuItem<string>[] = [

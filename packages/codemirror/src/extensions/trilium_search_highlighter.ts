@@ -1,7 +1,7 @@
 import { type EditorState, type Extension, RangeSetBuilder, StateField } from "@codemirror/state";
 import { Decoration, type DecorationSet, EditorView } from "@codemirror/view";
 import {
-    blankSearchQuotes, readSearchPath
+    blankSearchQuotes, readSearchFunction
 } from "@triliumnext/commons/src/lib/search_syntax.js";
 
 /**
@@ -14,7 +14,8 @@ import {
  *
  * Recognised tokens:
  *  - `#label` and `~relation`, either optionally negated with `!`
- *  - `note` and the dotted path after it or after a relation (`~author.relations.son.title`)
+ *  - `note` and the dotted path after it or after a relation (`~author.relations.son.title`),
+ *    which can end at a search function (`note.isEditedOn(TODAY)`)
  *  - the comparison operators, including the fuzzy `~=` and `~*` that look like a relation prefix,
  *    and the arrows `->` and `→` of a range of dates
  *  - `and`, `or`, `not`, `orderBy`, `limit`, `asc`, `desc`
@@ -70,10 +71,8 @@ const LITERALS = [ DATE_LITERAL, MONTH_LITERAL, TIME_LITERAL, NUMBER ];
 const WORD = /[^\s#~().,=<>*!%+\-'"`]+/y;
 // Matches text that ends at the start of a word, or after grouping `(`s that open one.
 const WORD_START = /(?:^|\s)\(*$/;
-/** The segment `reminder` with an arrow written right after it, in place of the operator. */
-const REMINDER_SEGMENT = /\.reminder(?=→)/iy;
-/** A word of a reminder comparison, which ends before `→` as `parseReminderRange()` splits. */
-const REMINDER_WORD = /[^\s#~().,=<>*!%+\-'"`→]+/y;
+/** A word among the values of a search function. It ends before `→`, which splits a range. */
+const CALL_WORD = /[^\s#~().,=<>*!%+\-'"`→]+/y;
 const QUOTES = new Set([ "\"", "'", "`" ]);
 
 /** Splits a search query into the tokens worth colouring, skipping over everything else. */
@@ -86,8 +85,10 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
     let inPath = false;
     // The segments of the path being read, from `note` or the relation on.
     let segments: string[] = [];
-    // Set by a path that ends at `reminder`, until a keyword, an attribute, a path or a bracket.
-    let inReminder = false;
+    // Where the name of a search function ends, or -1 after a path that ends at something else.
+    let functionEnd = -1;
+    // The number of open brackets among the values of a search function.
+    let callDepth = 0;
     // Set by the first attribute or `note.`, which end the full-text part as they do in `lex()`.
     let fulltextEnded = false;
 
@@ -107,16 +108,10 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
         }
 
         if (inPath) {
-            if (match(REMINDER_SEGMENT) && isReminderPath([ ...segments, "reminder" ])) {
-                take("property", REMINDER_SEGMENT);
-                inPath = false;
-                inReminder = true;
-                continue;
-            }
             if (match(PATH_SEGMENT)) {
                 segments.push(text.slice(pos + 1, PATH_SEGMENT.lastIndex));
                 take("property", PATH_SEGMENT);
-                inReminder = isReminderPath(segments);
+                functionEnd = readSearchFunction(segments) ? pos : -1;
                 continue;
             }
             inPath = false;
@@ -145,7 +140,6 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
             segments = [ attribute[0] ];
             take(isLabel ? "label" : "relation", ATTRIBUTE);
             inPath = !isLabel;
-            inReminder = false;
             fulltextEnded = true;
             continue;
         }
@@ -154,7 +148,6 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
             segments = [ "note" ];
             take("property", NOTE_PREFIX);
             inPath = true;
-            inReminder = false;
             fulltextEnded = true;
             continue;
         }
@@ -165,8 +158,14 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
         }
 
         if (match(BRACKET)) {
+            // A bracket opens a call when only whitespace separates it from the function name.
+            const opensCall = functionEnd >= 0 && text.slice(functionEnd, pos).trim() === "";
+            if (text[pos] === ")") {
+                callDepth = Math.max(0, callDepth - 1);
+            } else if (callDepth > 0 || opensCall) {
+                callDepth++;
+            }
             take("bracket", BRACKET);
-            inReminder = false;
             continue;
         }
 
@@ -176,13 +175,12 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
             continue;
         }
 
-        const wordPattern = inReminder ? REMINDER_WORD : WORD;
+        const wordPattern = callDepth > 0 ? CALL_WORD : WORD;
         const word = match(wordPattern);
         if (word) {
             const lowerCased = word[0].toLowerCase();
             if (KEYWORDS.has(lowerCased)) {
                 take("keyword", wordPattern);
-                inReminder = false;
             } else if (DATE_VALUES.has(lowerCased)) {
                 take("literal", wordPattern);
             } else {
@@ -196,12 +194,6 @@ export function tokenizeSearchQuery(text: string): SearchToken[] {
     }
 
     return tokens;
-}
-
-/** Whether a path, from `note` or a relation on, ends at the property `reminder`. */
-function isReminderPath(segments: string[]) {
-    const end = readSearchPath(segments);
-    return end.kind === "property" && end.name === "reminder";
 }
 
 const MARKS: Record<SearchTokenKind, Decoration> = {

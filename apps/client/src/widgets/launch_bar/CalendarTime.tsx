@@ -36,8 +36,8 @@ export interface CalendarTimeProps {
     limits: TimeLimits;
     /**
      * Whether the columns always show a time. On by default. Off: the hours and the minutes have a
-     * "--" entry for no value, the time is reported once both have a value, and a button after the
-     * last column clears the time.
+     * "--" entry for no value, the minutes move from "--" to 00 once the hours stop on a value, the
+     * time is reported once both have a value, and a button after the last column clears the time.
      */
     isRequired?: boolean;
     /** Whether the hours run from 00 to 23. By default, the clock of the formatting locale. */
@@ -91,6 +91,16 @@ export default function CalendarTime({
         change({ ...base, hour, period: hour === undefined ? base.period : getPeriod(hour) });
     }
 
+    /**
+     * Moves the minutes from "--" to 00, or the nearest minute within `limits`, once the hours
+     * stop on a value.
+     */
+    function fillMinutes(index: number | undefined) {
+        if (index === undefined || parts.minute !== undefined) return;
+        const hour = toHour(index);
+        change({ hour, minute: 0, period: getPeriod(hour) });
+    }
+
     function movePeriod(period: number) {
         const hour = base.hour === undefined ? undefined : (base.hour % 12) + 12 * period;
         change({ ...base, hour, period });
@@ -126,6 +136,7 @@ export default function CalendarTime({
                 max={hourLimits.max}
                 enableScrollWheel={enableScrollWheel}
                 onChange={moveHour}
+                onRest={fillMinutes}
             />
             <span className="calendar-time-separator" aria-hidden="true">:</span>
             <PickerColumn

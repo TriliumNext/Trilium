@@ -16,7 +16,7 @@ body, its answer or its codes updates that section in the same change.
 | core `reminders/list.ts` | `queryReminderList()`: the body, the subtree, the search, the counts, a page in either direction, the page check |
 | core `routes/api/reminders.ts` | `list()` through `runAsyncMethod()`; `remove()` with `isUnscheduledIncluded` and `expectedLabels` |
 | commons `reminders/api.ts` | `ReminderListRequest`, `ReminderListEntry`, `ReminderListPage`, `readReminderSearch()` |
-| client `services/reminder_list.ts` | `loadReminderList()`: the request sent again after `LIST_WAIT_MS`, the notes loaded into froca, an abort; `getRefreshDelay()` |
+| client `services/reminder_list.ts` | `loadReminderList()`: the request sent again after `LIST_WAIT_MS`, the notes loaded into froca, an abort; `countReminders()` of a period, for the menu of the launch bar's calendar; `getRefreshDelay()` |
 | client `type_widgets/reminder_list/` | The page (`index.tsx`), `timeline_model.ts`, `use_reminder_pages.ts` (`ReminderPages` and its hook), `entry.tsx`, `entry_menu.tsx` |
 
 ## The index
@@ -45,8 +45,13 @@ body, its answer or its codes updates that section in the same change.
 
 - The subtree is the body's `ancestorNoteId`, else the hoisted note read before the first `await`,
   else the root with `ignoreHoistedNote`; `hasAncestor()` counts the note itself.
-- One pass counts every status of the subtree and the search, takes the earliest `validUntil`
-  (with the cards' `validUntilMs`) and keeps the `limit` nearest entries in a `NearestHeap`.
+- One pass counts every status of the subtree, the search and the period, takes the earliest
+  `validUntil` (with the cards' `validUntilMs`, also of the entries outside the period, as the
+  clock can move one into it) and keeps the `limit` nearest entries in a `NearestHeap`.
+- `period` and an `anchor` that is a period are `YYYY-MM-DD`, `YYYY-MM` or `YYYY`, read by
+  `parseDatePeriod()` of the search. The backend turns them into instants in the reminder zone
+  (`toInstants()`), so a client sends the text and never converts it. A period as the anchor stands
+  for its start and takes no `anchorId`.
 - The order is time, then ID. A cursor is exclusive; `anchorId` makes the anchor a place (forward
   takes it, backward stops before it); an anchor alone gives forward `>=`, backward `<`.
 - **The page check** reads the notes of the page again (`readWhole`) when a source hash, a locator
@@ -59,12 +64,17 @@ body, its answer or its codes updates that section in the same change.
   reminder zone (`WallClockCache`, one formatter read per time), one group per period. _Now_ (key
   `now`) goes after the entries at or before the clock, only where the loaded entries reach the
   clock on both sides (`findNowIndex()`).
-- `ReminderPages` loads two pages at once around an anchor (the clock plus 1 ms, a jump's time and
-  ID, or the first entry in view), joins them only under one revision, asks a page within 20 items
-  of an end, reads again at the message, at `validUntil` (1 s after a reading at least) and after a
-  write of the page, retries failures after 1 s doubling to 60 s, and aborts every load of an old
-  query. A load from the clock that misses _Now_ loads again at the backend's clock, twice at most.
-  `readClock()` is the last answer's `evaluatedAt` plus the time since it came.
+- `ReminderPages` loads two pages at once around an anchor (the clock plus 1 ms, a period, a jump's
+  time and ID, or the first entry in view), joins them only under one revision, asks a page within
+  20 items of an end, reads again at the message, at `validUntil` (1 s after a reading at least) and
+  after a write of the page, retries failures after 1 s doubling to 60 s, and aborts every load of
+  an old query. A load from the clock that misses _Now_ loads again at the backend's clock, twice
+  at most. `readClock()` is the last answer's `evaluatedAt` plus the time since it came.
+- `showReminderList` takes a `period`, which the view scope of the tab keeps (`?period=` in its
+  URL). The first load of the page is then around the start of that period (`firstReplacement`)
+  instead of the clock, and `useScrollAfterLoad()` puts the first entry at or after it at the top of
+  the view, or the end of the list after the last entry. The list still has every other entry; a new
+  query, a filter or _Now_ loads around the clock as usual.
 - The row reads its dates through `describeEntryDates()` (the occurrence at the reminder's length)
   and _Expired_ through `LastOccurrenceEnds`, kept per source. Its menu enables _Edit_ and _Delete_
   only while froca holds the source that the row was read from: the label with the definition's

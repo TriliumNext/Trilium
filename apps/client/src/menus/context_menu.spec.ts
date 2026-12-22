@@ -1637,6 +1637,25 @@ describe("contextMenu", () => {
             expect(menu?.style.maxHeight).not.toBe("");
         });
 
+        it("leaves the cover shown for a dropdown that dims the page under both", async () => {
+            layout.onMobile = true;
+            buildPage();
+            document.body.insertAdjacentHTML("beforeend", `<div id="context-menu-cover"></div>`);
+            const cover = document.getElementById("context-menu-cover");
+            const contextMenu = await buildContextMenu();
+            const openAndHide = async () => {
+                await contextMenu.show({ x: 10, y: 20, items, selectMenuItemHandler: () => {} });
+                expect(cover?.classList.contains("show")).toBe(true);
+                await contextMenu.hide();
+            };
+
+            await openAndHide();
+            expect(cover?.className).toBe("");
+            cover?.classList.add("show", "global-menu-cover");
+            await openAndHide();
+            expect(cover?.className).toBe("show global-menu-cover");
+        });
+
         it("closes as a tablet turns past the phone layout's width", async () => {
             layout.onMobile = true;
             buildPage();

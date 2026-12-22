@@ -234,6 +234,29 @@ describe("SwipePages", () => {
         expect(onSwipe).not.toHaveBeenCalled();
     });
 
+    it("cancels a swipe when a second finger touches, wherever it does", () => {
+        const onSwipe = showSwipeable();
+        send("pointerdown", 300, 0);
+        send("pointermove", 290, 16);
+        // Far enough to move to the page after, if the finger lifted here.
+        send("pointermove", 160, 32);
+        expect(offset()).toBeCloseTo(-35);
+        const second = { bubbles: true, pointerId: 2, pointerType: "touch", isPrimary: false };
+        act(() => {
+            document.body.dispatchEvent(new PointerEvent("pointerdown", second));
+        });
+        // The pages go back to rest, and the first finger no longer moves them.
+        expect(onSwipe).not.toHaveBeenCalled();
+        expect(frames.isPending).toBe(true);
+        settle();
+        expect(pages()).toEqual([ "0" ]);
+        send("pointermove", 100, 200);
+        expect(offset()).toBe(0);
+        send("pointerup", 100, 208);
+        expect(pages()).toEqual([ "0" ]);
+        expect(onSwipe).not.toHaveBeenCalled();
+    });
+
     it("moves to no page before the first or after the last", () => {
         const onSwipe = showSwipeable({ min: 0, max: 1 });
 
@@ -270,6 +293,23 @@ describe("SwipePages", () => {
         expect(onSwipe).toHaveBeenCalledExactlyOnceWith(-1);
         expect(pages()).toEqual([ "-1" ]);
         expect(frames.isPending).toBe(false);
+    });
+
+    it("shows a new page at once while instant, also during a slide", () => {
+        const showPage = (page: number, isInstant: boolean) => act(() => render(
+            <SwipePages page={page} isInstant={isInstant}>
+                {(shown) => <span>{shown}</span>}
+            </SwipePages>, host));
+        showPage(0, false);
+        showPage(1, false);
+        frames.step();
+        expect(pages()).toEqual([ "1", "0 before inert" ]);
+
+        showPage(5, true);
+        expect(pages()).toEqual([ "5" ]);
+        expect(offset()).toBe(0);
+        settle();
+        expect([ pages(), offset() ]).toEqual([ [ "5" ], 0 ]);
     });
 
     it("keeps every page drawn when stacked, the pages out of view hidden", () => {

@@ -231,6 +231,25 @@ describe("focusListItem", () => {
         root.remove();
     });
 
+    it("moves between elements marked as list items, from a control inside one too", () => {
+        const root = document.createElement("div");
+        root.className = "dropdown-menu";
+        root.innerHTML = `
+            <div data-list-item tabindex="0">One<button>Inside</button></div>
+            <button data-list-item disabled>Off</button>
+            <div tabindex="0">Unmarked</div>
+            <div data-list-item tabindex="0">Two</div>`;
+        document.body.append(root);
+
+        focusListItem(root, "first");
+        expect(focused()).toBe("One");
+        focusListItem(root, "next", root.querySelector("button") ?? undefined);
+        expect(focused()).toBe("Two");
+        focusListItem(root, "next", document.activeElement ?? undefined);
+        expect(focused()).toBe("One");
+        root.remove();
+    });
+
     it("leaves focus alone in a list with no enabled item", () => {
         const root = document.createElement("ul");
         root.innerHTML = `<li class="dropdown-item disabled" tabindex="0">B</li>`;

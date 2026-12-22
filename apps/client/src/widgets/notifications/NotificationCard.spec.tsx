@@ -95,6 +95,15 @@ function buttonsOf(card: HTMLElement) {
     return [ ...card.querySelectorAll<HTMLButtonElement>(".notification-card-actions button") ];
 }
 
+/** Presses a key on an element, and tells whether its default action was prevented. */
+async function press(target: Element | null, key: string, options: KeyboardEventInit = {}) {
+    const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...options });
+    await act(async () => {
+        target?.dispatchEvent(e);
+    });
+    return e.defaultPrevented;
+}
+
 /**
  * Asks for a pick beside `button`, as a handler does, and waits for the popup to show.
  *
@@ -177,20 +186,20 @@ describe("NotificationCard", () => {
         const notification = makeNotification({ link: `#root/${note.noteId}` });
         const card = await renderCard(notification, onOpened);
         const main = card.querySelector<HTMLElement>(".notification-card-main");
-        expect(main?.getAttribute("role")).toBe("button");
+        expect(main?.classList).toContain("is-clickable");
 
         await act(async () => main?.click());
         expect(fakePort.invoke).toHaveBeenCalledWith(notification, null);
         expect(onOpened).toHaveBeenCalledOnce();
 
-        await act(async () => {
-            main?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        });
+        await press(card, "Enter");
         expect(fakePort.invoke).toHaveBeenCalledTimes(2);
+        expect(onOpened).toHaveBeenCalledTimes(2);
 
         // A card whose place cannot be opened keeps the panel open.
         fakePort.invoke.mockResolvedValue({ outcome: "no-handler" });
         await act(async () => main?.click());
+        expect(fakePort.invoke).toHaveBeenCalledTimes(3);
         expect(onOpened).toHaveBeenCalledTimes(2);
 
         const dot = card.querySelector<HTMLButtonElement>("button.notification-read-dot");
@@ -200,32 +209,13 @@ describe("NotificationCard", () => {
         expect(fakePort.invoke).toHaveBeenCalledTimes(3);
     });
 
-    it("opens its place with Enter or Space on itself, not from a button it holds", async () => {
-        const note = buildNote({ title: "Linked" });
-        const notification = makeNotification({
-            type: "persistent", handler: "spec:missing", link: `#root/${note.noteId}`
-        });
-        const card = await renderCard(notification);
-        const main = card.querySelector<HTMLElement>(".notification-card-main");
-        const offer = card.querySelector<HTMLButtonElement>(
-            ".notification-card-main button.notification-card-dismiss-anyway");
-        expect(offer).not.toBeNull();
-
-        await act(async () => {
-            main?.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-            main?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
-            offer?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-        });
-        expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification, null);
-    });
-
     it("has no click and no dot when it has no place and is read", async () => {
         const card = await renderCard(makeNotification({ state: "read" }));
         const main = card.querySelector<HTMLElement>(".notification-card-main");
 
-        expect(main?.getAttribute("role")).toBeNull();
         expect(main?.classList).not.toContain("is-clickable");
         await act(async () => main?.click());
+        await press(card, "Enter");
         expect(fakePort.invoke).not.toHaveBeenCalled();
         expect(card.querySelector(".notification-read-dot")).toBeNull();
         expect(card.querySelector(".notification-read-dot-slot")).not.toBeNull();
@@ -284,7 +274,7 @@ describe("NotificationCard", () => {
         vi.spyOn(console, "warn").mockImplementation(() => {});
         const card = await renderCard(notification);
         expect(buttonsOf(card)).toEqual([]);
-        expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBeNull();
+        expect(card.querySelector(".notification-card-main.is-clickable")).toBeNull();
 
         await act(async () => fakeHost.registerHandler("spec:card"));
         const buttons = buttonsOf(card);
@@ -292,7 +282,7 @@ describe("NotificationCard", () => {
             .toEqual([ "Snooze", "notifications.action-generic" ]);
         expect(buttons.every((button) => button.classList.contains("tn-low-profile"))).toBe(true);
         // A handler makes the card itself clickable, for its default action.
-        expect(card.querySelector(".notification-card-main")?.getAttribute("role")).toBe("button");
+        expect(card.querySelector(".notification-card-main.is-clickable")).not.toBeNull();
         await act(async () => buttons[1].click());
         expect(fakePort.invoke).toHaveBeenCalledExactlyOnceWith(notification,
             { index: 1, id: "done" }, { actionButton: buttons[1] });
@@ -364,7 +354,7 @@ describe("NotificationCard", () => {
             actions
         }));
         expect(buttonsOf(foreign)).toEqual([]);
-        expect(foreign.querySelector(".notification-card-main")?.getAttribute("role")).toBeNull();
+        expect(foreign.querySelector(".notification-card-main.is-clickable")).toBeNull();
 
         const own = await renderCard(makeNotification({
             id: "trilium:update", producer: "trilium:spec", handler: "trilium:spec", actions
@@ -441,7 +431,162 @@ describe("NotificationCard", () => {
     });
 });
 
+describe("NotificationCard with the keyboard", () => {
+    it("is an item of the list that takes the focus, named by its title", async () => {
+        const card = await renderCard(makeNotification());
+
+        expect(card.dataset.listItem).toBeDefined();
+        expect(card.tabIndex).toBe(0);
+        expect(card.getAttribute("role")).toBe("article");
+        const titleId = card.getAttribute("aria-labelledby");
+        expect(titleId && document.getElementById(titleId)?.textContent).toBe("Backup finished");
+        expect(card.querySelector(".notification-card-main")?.hasAttribute("tabindex")).toBe(false);
+    });
+
+    it("marks itself read with Space, once", async () => {
+        const note = buildNote({ title: "Linked" });
+        const unread = makeNotification({ state: "seen", link: `#root/${note.noteId}` });
+        expect(await press(await renderCard(unread), " ")).toBe(true);
+        expect(fakePort.setState).toHaveBeenCalledExactlyOnceWith([ unread ], "read");
+        expect(fakePort.invoke).not.toHaveBeenCalled();
+
+        // On a read one, Space does nothing, not even scroll the list.
+        const read = await renderCard(makeNotification({ state: "read" }));
+        expect(await press(read, " ")).toBe(true);
+        expect(fakePort.setState).toHaveBeenCalledOnce();
+    });
+
+    it("removes itself with Delete, from a button too, but not with a held key", async () => {
+        fakeHost.registerHandler("spec:card");
+        const notification = makeNotification({
+            actions: [ { id: "open", caption: "Open" } ], handler: "spec:card"
+        });
+        const card = await renderCard(notification);
+
+        expect(await press(card, "Delete", { repeat: true })).toBe(true);
+        expect(fakePort.dismiss).not.toHaveBeenCalled();
+        // The card ignores a refusal, which the store reported.
+        fakePort.dismiss.mockRejectedValueOnce(new Error("not-found"));
+        await press(card, "Delete");
+        expect(fakePort.dismiss).toHaveBeenCalledExactlyOnceWith([ notification ], "user");
+        await press(buttonsOf(card)[0], "Delete");
+        expect(fakePort.dismiss).toHaveBeenCalledTimes(2);
+    });
+
+    it("settles the buttons of a persistent one at each Delete, and keeps it", async () => {
+        fakeHost.registerHandler("spec:card");
+        const card = await renderCard(makeNotification({
+            type: "persistent", actions: [ { id: "snooze", caption: "Snooze" } ],
+            handler: "spec:card"
+        }));
+        const row = card.querySelector(".notification-card-actions");
+        expect(row?.classList).not.toContain("is-settling");
+
+        for (let count = 0; count < 2; count++) {
+            await press(card, "Delete");
+            expect(row?.classList).toContain("is-settling");
+            expect(card.classList).not.toContain("is-shaking");
+            await act(async () => {
+                buttonsOf(card)[0].dispatchEvent(new AnimationEvent("animationend", {
+                    animationName: "notification-card-settle", bubbles: true
+                }));
+            });
+            expect(row?.classList).not.toContain("is-settling");
+        }
+        expect(fakePort.dismiss).not.toHaveBeenCalled();
+        expect(card.querySelector(".notification-card-confirmation")).toBeNull();
+    });
+
+    it("moves between itself, its buttons and its dot with Left and Right", async () => {
+        fakeHost.registerHandler("spec:card");
+        const card = await renderCard(makeNotification({
+            actions: [ { id: "snooze", caption: "Snooze" }, { id: "done", caption: "Done" } ],
+            handler: "spec:card"
+        }));
+        const [ snooze, done ] = buttonsOf(card);
+        const dot = card.querySelector(".notification-read-dot");
+        /** Presses the key where the focus is, and gives the element that has it afterwards. */
+        const move = async (key: string) => {
+            await press(document.activeElement, key);
+            return document.activeElement;
+        };
+
+        card.focus();
+        expect(await move("ArrowLeft")).toBe(card);
+        expect(await move("ArrowRight")).toBe(snooze);
+        expect(await move("ArrowRight")).toBe(done);
+        expect(await move("ArrowRight")).toBe(dot);
+        expect(await move("ArrowRight")).toBe(dot);
+        expect(await move("ArrowLeft")).toBe(done);
+        expect(await move("ArrowLeft")).toBe(snooze);
+        expect(await move("ArrowLeft")).toBe(card);
+
+        const isRtl = window.glob.isRtl;
+        window.glob.isRtl = true;
+        try {
+            expect(await move("ArrowRight")).toBe(card);
+            expect(await move("ArrowLeft")).toBe(snooze);
+        } finally {
+            window.glob.isRtl = isRtl;
+        }
+    });
+
+    it("leaves Enter and Space to its buttons, and other keys to the page", async () => {
+        const note = buildNote({ title: "Linked" });
+        const card = await renderCard(makeNotification({
+            type: "persistent", handler: "spec:missing", link: `#root/${note.noteId}`
+        }));
+        const [ offer ] = buttonsOf(card);
+
+        expect(await press(offer, "Enter")).toBe(false);
+        expect(await press(offer, " ")).toBe(false);
+        expect(await press(card, "Tab")).toBe(false);
+        for (const modifier of [ "ctrlKey", "altKey", "metaKey", "shiftKey" ]) {
+            expect(await press(card, "Enter", { [modifier]: true })).toBe(false);
+            expect(await press(card, "Delete", { [modifier]: true })).toBe(false);
+        }
+        expect(fakePort.invoke).not.toHaveBeenCalled();
+        expect(fakePort.setState).not.toHaveBeenCalled();
+        expect(card.querySelector(".is-settling")).toBeNull();
+    });
+
+    it("takes the focus back when the button that has it goes away", async () => {
+        const card = await renderCard(makeNotification({ type: "persistent" }));
+        const [ offer ] = buttonsOf(card);
+        offer.focus();
+        await act(async () => offer.click());
+        expect(offer.isConnected).toBe(false);
+        expect(document.activeElement).toBe(card);
+
+        const [ , cancel ] = buttonsOf(card);
+        cancel.focus();
+        await act(async () => cancel.click());
+        expect(cancel.isConnected).toBe(false);
+        expect(document.activeElement).toBe(card);
+
+        // The focus stays where it is outside the card.
+        card.blur();
+        await act(async () => buttonsOf(card)[0].click());
+        expect(document.activeElement).toBe(document.body);
+    });
+});
+
 describe("TransientNotificationCard", () => {
+    it("takes the focus and Enter, and has nothing to mark read or remove", async () => {
+        const note = buildNote({ title: "Linked" });
+        const card = await renderTransientCard({ noteId: note.noteId });
+        expect(card.dataset.listItem).toBeDefined();
+        expect(card.tabIndex).toBe(0);
+
+        expect(await press(card, " ")).toBe(true);
+        expect(await press(card, "Delete")).toBe(true);
+        expect(fakePort.setState).not.toHaveBeenCalled();
+        expect(fakePort.dismiss).not.toHaveBeenCalled();
+        expect(fakePort.invoke).not.toHaveBeenCalled();
+        await press(card, "Enter");
+        expect(fakePort.invoke).toHaveBeenCalledOnce();
+    });
+
     it("shows an operation with its progress, without a time or a dot", async () => {
         const card = await renderTransientCard();
         expect(card.dataset.transientId).toBe("spec-transient");

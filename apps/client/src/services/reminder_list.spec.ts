@@ -21,6 +21,7 @@ vi.mock("../components/app_context.js", () => ({
 import type FNote from "../entities/fnote.js";
 import froca from "./froca.js";
 import {
+    countReminders,
     getRefreshDelay,
     LIST_TIMEOUT_MS,
     LIST_WAIT_MS,
@@ -196,6 +197,21 @@ describe("loadReminderList", () => {
         expect(requests.map(({ body }) => body.ancestorNoteId)).toEqual([ "first", "first" ]);
         requests[1].resolve(page([]));
         expect((await load).ancestorNoteId).toBe("first");
+    });
+});
+
+describe("countReminders", () => {
+    it("counts the reminders of a period in every status, in the subtree of the tab", async () => {
+        context.hoistedNoteId = "hoisted";
+        const count = countReminders("2027-03", new AbortController().signal);
+        await flush();
+        expect(requests.map(({ body }) => body)).toEqual([
+            { period: "2027-03", statuses: [], ancestorNoteId: "hoisted" }
+        ]);
+        requests[0].resolve(page([], {
+            counts: { upcoming: 4, overdue: 3, dismissed: 2, off: 1 }
+        }));
+        expect(await count).toBe(10);
     });
 });
 

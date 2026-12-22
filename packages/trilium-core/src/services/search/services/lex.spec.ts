@@ -262,6 +262,32 @@ describe("Lexer expression", () => {
     it("order by multiple labels", () => {
         expect(lex(`# orderby #a,#b`).expressionTokens.map((t) => t.token)).toEqual(["#", "orderby", "#a", ",", "#b"]);
     });
+
+    it("every unquoted comma of the expression part is a token of its own", () => {
+        const tokens = (query: string) => lex(query).expressionTokens.map((t) => t.token);
+
+        expect(tokens("note.a(1,,\"works\")"))
+            .toEqual([ "note", ".", "a", "(", "1", ",", ",", "works", ")" ]);
+        expect(tokens("note.a(,x)")).toEqual([ "note", ".", "a", "(", ",", "x", ")" ]);
+        expect(tokens("note.a(x , )")).toEqual([ "note", ".", "a", "(", "x", ",", ")" ]);
+        expect(tokens("note.a(,,,)")).toEqual([ "note", ".", "a", "(", ",", ",", ",", ")" ]);
+        // A comma next to an operator character is a token of its own.
+        expect(tokens("note.a(today-1,-2)"))
+            .toEqual([ "note", ".", "a", "(", "today", "-", "1", ",", "-", "2", ")" ]);
+        expect(tokens("#a =,x")).toEqual([ "#a", "=", ",", "x" ]);
+
+        // A quoted comma is a character of its value, and a quote opens right after a comma.
+        const quoted = lex("note.a(\"x, y\",'z')").expressionTokens;
+        expect(quoted.map((t) => [ t.token, t.inQuotes ])).toEqual([
+            [ "note", false ], [ ".", false ], [ "a", false ], [ "(", false ], [ "x, y", true ],
+            [ ",", false ], [ "z", true ], [ ")", false ]
+        ]);
+        expect(lex("note.a(1,,2)").expressionTokens.slice(4, 7)).toEqual([
+            { token: "1", inQuotes: false, startIndex: 7, endIndex: 7 },
+            { token: ",", inQuotes: false, startIndex: 8, endIndex: 8 },
+            { token: ",", inQuotes: false, startIndex: 9, endIndex: 9 }
+        ]);
+    });
 });
 
 describe("Lexer whitespace", () => {
@@ -315,17 +341,19 @@ describe("blankSearchQuotes() of commons, which the search editor reads a query 
     // No query has an escape inside a quoted token or inside the first expression token, whose
     // start index the lexer counts one too far.
     const queries = [
-        "\"note.reminder = TODAY\"", "#x = \"note.reminder\"", "note.title = 'note.reminder'",
-        "d'Artagnan #book", "O'Connor note.reminder = today", "#x = \"a (b\"",
-        "#title *= \"(draft\"", "#scope = ')' orderBy note.reminder",
-        "note.reminder = \"2026-12-01\"->\"2026-12-09\"",
-        "note.reminder = \"2026-12-01\"→\"2026-12-09\"",
-        "note.reminder = \"2026-12-01\" → \"2026-12-09\"", "foo(\"x\") #a",
+        "\"note.isEditedOn(TODAY)\"", "#x = \"note.isEditedOn\"", "note.title = 'note.isEditedOn'",
+        "d'Artagnan #book", "O'Connor note.isEditedOn(today)", "#x = \"a (b\"",
+        "#title *= \"(draft\"", "#scope = ')' orderBy note.title",
+        "note.isEditedOn(\"2026-12-01\"->\"2026-12-09\")",
+        "note.isEditedOn(\"2026-12-01\"→\"2026-12-09\")",
+        "note.isEditedOn(\"2026-12-01\" → \"2026-12-09\")", "foo(\"x\") #a",
+        "note.a(1,,\"works\")", "note.a(\"x, y\",'z')", "#x and note.a(,\"b\")",
+        "note.a(x,-\"y\")", "note.a(x\"y\",\"z\")", "#!x,\"y\"",
         "(#a = \"x\") and note.title = 'y z'", "#x=\"a\"", "#x = 'it''s'",
         "note.title = \"a 'b' c\" #d", "#a = `x` or #b = \"y\"", "a,\"b\" #c", "#x = a\"b\"",
         "note.title *=* \"x y\" orderBy note.title", "#title = 'unclosed", "\"full text\" #x",
-        "note.reminder = \"today", "#x = \"(\"", "~rel.title = \"a\"", "#!x = \"y\"",
-        "not(note.reminder = x", "foo(note.title = x", "learn c# towers#book",
+        "note.isEditedOn(\"today", "#x = \"(\"", "~rel.title = \"a\"", "#!x = \"y\"",
+        "not(note.isEditedOn(x", "foo(note.title = x", "learn c# towers#book",
         "towers note.title = x", "towers (#a or #b)", "towers ~author.title = \"x\"",
         "#c a,\"b\"", "#c =,\"b\"", "=\"exact phrase\"", "=#book", "hello \\\"world\\\"",
         "\\#tolkien #book", "note.title = \"a\nb\"", "#x = 'a' #y = \"b\" #z = `c`",
@@ -353,7 +381,7 @@ describe("blankSearchQuotes() of commons, which the search editor reads a query 
                 });
             }
             expect(queries.filter((query) => blankSearchQuotes(query).isQuoteOpen))
-                .toEqual([ "#title = 'unclosed", "note.reminder = \"today" ]);
+                .toEqual([ "#title = 'unclosed", "note.isEditedOn(\"today" ]);
         });
 });
 

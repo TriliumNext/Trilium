@@ -101,10 +101,27 @@ describe("createSearchFieldEditor", () => {
     });
 
     it("reads a query laid out over several lines as the search does", async () => {
-        type("note.reminder = month\nand not(note.reminder = to");
+        type("note.hasReminderFor(month)\nand not(note.hasReminderFor(to");
         const rows = () => menuRows(".note-autocomplete-menu")
             .map((row) => row.split("search_completion.")[0]);
         await vi.waitFor(() => expect(rows()).toContain("today+7"));
+    });
+
+    it("completes a search function with its bracket, then offers its dates", async () => {
+        type("note.isE");
+        const rows = () => menuRows(".note-autocomplete-menu")
+            .map((row) => row.split("search_completion.")[0]);
+        await vi.waitFor(() => expect(rows()).toEqual([ "isEditedOn" ]));
+        await press("ArrowDown");
+        await press("Enter");
+        await vi.waitFor(() => expect(text()).toBe("note.isEditedOn("));
+
+        await vi.waitFor(() => expect(rows()).toContain("today-6 -> today"));
+        type("today-6");
+        await vi.waitFor(() => expect(rows()).toEqual([ "today-6 -> today" ]));
+        await press("ArrowDown");
+        await press("Enter");
+        await vi.waitFor(() => expect(text()).toBe("note.isEditedOn(today-6 -> today"));
     });
 
     function type(inserted: string) {

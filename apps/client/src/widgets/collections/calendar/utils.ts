@@ -20,6 +20,14 @@ import froca from "../../../services/froca";
 import { AttributeRow, BranchRow } from "../../../services/load_results";
 import { getEndLeadLimit, toWalkNote } from "../reminder_model";
 
+/** The dates of an event, as its date labels hold them. */
+export interface EventDates {
+    startDate: string;
+    endDate?: string | null;
+    startTime?: string | null;
+    endTime?: string | null;
+}
+
 export function parseStartEndDateFromEvent(e: DateSelectInfo | EventApi) {
     const startDate = formatDateToLocalISO(e.start);
     if (!startDate) {
@@ -236,17 +244,19 @@ export function isValidDuration(str: string | null | undefined): str is string {
  * one missing its end time. An end before the start runs into the next day, as `buildEvent()`
  * draws it.
  */
-export function getTimedDurationMinutes({ startDate, endDate, startTime, endTime }: {
-    startDate: string;
-    endDate?: string | null;
-    startTime?: string | null;
-    endTime?: string | null;
-}): number | null {
+export function getTimedDurationMinutes(
+    { startDate, endDate, startTime, endTime }: EventDates
+): number | null {
     if (!startTime || !endTime) return null;
 
-    const days = endDate && endDate > startDate ? (dayNumber(endDate) - dayNumber(startDate)) : 0;
+    const days = endDate && endDate > startDate ? daysBetween(startDate, endDate) : 0;
     const minutes = days * 24 * 60 + minuteOfDay(endTime) - minuteOfDay(startTime);
     return minutes < 0 ? minutes + 24 * 60 : minutes;
+}
+
+/** The calendar days from one ISO date to another. */
+export function daysBetween(from: string, to: string) {
+    return dayNumber(to) - dayNumber(from);
 }
 
 function dayNumber(isoDate: string) {
@@ -254,7 +264,8 @@ function dayNumber(isoDate: string) {
     return Date.UTC(year, month - 1, day) / (24 * 60 * 60 * 1000);
 }
 
-function minuteOfDay(time: string) {
+/** A time (`HH:mm`) in minutes from midnight. */
+export function minuteOfDay(time: string) {
     const [ hours, minutes ] = time.split(":").map(Number);
     return hours * 60 + minutes;
 }

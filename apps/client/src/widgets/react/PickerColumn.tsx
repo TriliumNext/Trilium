@@ -22,6 +22,11 @@ export interface PickerColumnProps {
      */
     onChange(value: number | undefined): void;
     /**
+     * Receives the index of the value in the center once a move of the user comes to rest there,
+     * or `undefined` for the entry of `emptyLabel`. A new `value` reports nothing.
+     */
+    onRest?(value: number | undefined): void;
+    /**
      * Adds an entry for no value with this label, such as "--", right before the value at
      * `loopStart` when that value and the one before it can be picked, or else right before the
      * first value that can be picked. `min` and `max` never disable it.
@@ -102,8 +107,8 @@ const FAST_SPEED = (HOLD_SLOW_SPEED + HOLD_FAST_SPEED) / 2;
  * Home and End to the first and the last value that can be picked, in the order the column reads.
  */
 export default function PickerColumn({
-    values, value, onChange, emptyLabel, emptyValueText, loopStart = 0, label, isLooping = false,
-    min, max, hasArrows = true, enableScrollWheel = false, className
+    values, value, onChange, onRest, emptyLabel, emptyValueText, loopStart = 0, label,
+    isLooping = false, min, max, hasArrows = true, enableScrollWheel = false, className
 }: PickerColumnProps) {
     const bounds = getBounds(values.length, isLooping, min, max, {
         hasEmpty: emptyLabel !== undefined, loopStart
@@ -135,6 +140,8 @@ export default function PickerColumn({
     const [ isScrolled, setIsScrolled ] = useState(false);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
+    const onRestRef = useRef(onRest);
+    onRestRef.current = onRest;
     const labels = useMemo(() => getRowLabels(values, emptyLabel, emptyRow),
         [ values, emptyLabel, emptyRow ]);
     const rowDeps = [ labels, copies, bounds.isTurning, bounds.min, bounds.max ];
@@ -164,6 +171,7 @@ export default function PickerColumn({
         motion.glide = undefined;
         motion.hold = undefined;
         motion.isUserMove = false;
+        motion.isRestPending = false;
         const row = getRowOf(value, emptyRow);
         motion.target = bounds.isTurning ? getNearestTurn(row, getHeading(), count) : row;
         run();
@@ -218,6 +226,7 @@ export default function PickerColumn({
         const motion = motionRef.current;
         motion.glide = undefined;
         motion.isUserMove = true;
+        motion.isRestPending = true;
         motion.target = constrain(target, bounds);
         report(motion.target);
         run();
@@ -231,13 +240,19 @@ export default function PickerColumn({
         onChangeRef.current(reported);
     }
 
-    /** Moves the values on each frame until they rest. */
+    /**
+     * Moves the values on each frame until they rest. With motion turned off, it puts them where
+     * they head to at once, and only a held arrow moves them on each frame.
+     */
     function run() {
         const motion = motionRef.current;
-        if (isMotionDisabled() && !motion.hold) {
+        if (isMotionDisabled()) {
             settleAtOnce(motion, bounds);
             paint();
-            return;
+            if (!motion.hold) {
+                reportRest();
+                return;
+            }
         }
         if (frameRef.current !== undefined) return;
 
@@ -248,8 +263,17 @@ export default function PickerColumn({
             const isAtRest = advance(motionRef.current, elapsed, boundsRef.current);
             paint();
             frameRef.current = isAtRest ? undefined : requestAnimationFrame(step);
+            if (isAtRest) reportRest();
         };
         frameRef.current = requestAnimationFrame(step);
+    }
+
+    /** Calls `onRest` with the value shown, once per move of the user that came to rest. */
+    function reportRest() {
+        const motion = motionRef.current;
+        if (!motion.isRestPending) return;
+        motion.isRestPending = false;
+        onRestRef.current?.(shownRef.current);
     }
 
     /** Stops the values where they are. */
@@ -356,6 +380,7 @@ export default function PickerColumn({
         }
         motion.target = undefined;
         motion.glide = glide;
+        motion.isRestPending = true;
         report(glide.target);
         run();
     }
@@ -365,9 +390,9 @@ export default function PickerColumn({
         // A touch on an arrow does not drag the values.
         e.stopPropagation();
         isClickDroppedRef.current = false;
-        moveTo(getHeading() + direction);
+        // Set before `moveTo()`, so that `run()` does not report the first step to `onRest`.
         motionRef.current.hold = { direction, elapsed: 0, pointerId: e.pointerId };
-        run();
+        moveTo(getHeading() + direction);
     }
 
     /** Stops the values of a held arrow on the next whole value. */
@@ -482,6 +507,8 @@ interface Motion {
     hold?: Hold;
     /** Whether the user moves the values, rather than a new `value`, which moves them silently. */
     isUserMove?: boolean;
+    /** Whether a move of the user has yet to come to rest, which `onRest` then reports. */
+    isRestPending?: boolean;
 }
 
 /** The values gliding on after a flick, slowing down by `rate` per ms to stop on `target`. */

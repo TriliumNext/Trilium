@@ -120,7 +120,7 @@ describe("TimeInput, text", () => {
 });
 
 describe("TimeInput, dropdown", () => {
-    it("opens with F4 on the time columns alone, from a clock button", async () => {
+    it("opens on focus with the time columns alone, and has a clock button", async () => {
         const field = renderField({ value: "14:30" });
         const button = field.root().querySelector<HTMLElement>(".picker-input-button");
         expect(button?.querySelector(".bx-time")).not.toBeNull();
@@ -134,7 +134,7 @@ describe("TimeInput, dropdown", () => {
         expect(dialog()).toBeNull();
     });
 
-    it("opens with Down on the hours, which Up from a button focuses again", async () => {
+    it("moves with Down to the hours, which Up from a button focuses again", async () => {
         const field = renderField({ value: "14:30" });
         act(() => field.input.focus());
         field.press("ArrowDown");
@@ -223,9 +223,9 @@ describe("TimeInput, dropdown", () => {
         const field = renderField({ value: null });
         await field.open();
         expect(shownTime()).toBe(`${NOT_SET}:${NOT_SET} AM`);
-        field.clickTime("hours", 9);
-        expect(field.text()).toBe("");
         field.clickTime("minutes", 5);
+        expect(field.text()).toBe("");
+        field.clickTime("hours", 9);
         expect(field.text()).toBe("9:05 AM");
 
         // Either column back on "--" empties the field, and Done then confirms no time.
@@ -292,6 +292,7 @@ describe("TimeInput, dropdown", () => {
             expect(field.root().querySelector<HTMLButtonElement>(".picker-input-button")
                 ?.disabled).toBe(true);
             expect(field.input.disabled || field.input.readOnly).toBe(true);
+            act(() => field.input.focus());
             field.press("F4");
             expect(field.input.getAttribute("aria-expanded")).toBe("false");
         }
@@ -307,12 +308,10 @@ describe("TimeInput, mobile", () => {
         window.glob.device = "desktop";
     });
 
-    it("shows a button with the name and the text of the field", () => {
-        const field = renderField({ value: "14:30", id: "start" });
-        expect(field.root().querySelector("input")).toBeNull();
-        expect(field.root().querySelector("button")?.id).toBe("start");
-        expect(field.buttonText()).toBe("2:30 PM");
-        expect(renderField({ value: null }).buttonText()).toBe("time_input.choose_time");
+    it("shows the field of the desktop layout, which takes no typing", () => {
+        const { input, root, text } = renderField({ value: "14:30", id: "start" });
+        expect([ input.readOnly, input.id, text() ]).toEqual([ true, "start", "2:30 PM" ]);
+        expect(root().querySelector(".picker-input-button .bx-time")).not.toBeNull();
     });
 
     it("reports once at Done, and nothing at Cancel or a tap on the dimmed page", async () => {
@@ -324,7 +323,7 @@ describe("TimeInput, mobile", () => {
         field.clickTime("hours", 10);
         pressOn(document.body);
         expect(field.onChange).not.toHaveBeenCalled();
-        expect(field.buttonText()).toBe("2:30 PM");
+        expect(field.text()).toBe("2:30 PM");
         await field.open();
         field.clickTime("hours", 11);
         field.clickButton("done");
@@ -411,8 +410,6 @@ function renderField(props: Partial<TimeInputProps>) {
         root,
         // US English can put a narrow no-break space before AM and PM.
         text: () => input.value.replace(/\s/g, " "),
-        /** The text of the button of the mobile form. */
-        buttonText: () => root().querySelector("button")?.textContent?.replace(/\s/g, " "),
         message: () => root().querySelector(".picker-input-message")?.textContent
             ?.replace(/\s/g, " "),
         type(text: string) {
@@ -436,14 +433,12 @@ function renderField(props: Partial<TimeInputProps>) {
             act(() => { input.dispatchEvent(event); });
             return event;
         },
-        /** Opens the dropdown with F4, or on mobile with the button, once the picker has loaded. */
+        /** Opens the dropdown with a click on the field, once the picker has loaded. */
         async open() {
-            if (input) {
-                act(() => input.focus());
-                this.press("F4");
-            } else {
-                act(() => root().querySelector("button")?.click());
-            }
+            act(() => {
+                input.focus();
+                input.click();
+            });
             await vi.waitFor(() => expect(dialog()).not.toBeNull());
         },
         clickButton: (key: string) => act(() => button(key)?.click()),

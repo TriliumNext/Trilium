@@ -681,6 +681,107 @@ describe("views", () => {
         expect(press("Backspace").defaultPrevented).toBe(false);
     });
 
+    it("goes up and down a view per notch of the wheel with Ctrl, with a tick for each", () => {
+        const vibrate = stubVibration();
+        const { onMonthChanged, onViewChanged } = renderWithHeader();
+        const zoom = (target: Element | null, deltaY: number, time: number) =>
+            wheel(target, deltaY, time, { ctrlKey: true }).defaultPrevented;
+
+        expect(zoom(day("2026-10-14"), 100, 1000)).toBe(true);
+        expect(views()).toEqual([ "days hidden inert", "months" ]);
+        expect(zoom(month("2026-03"), 100, 1050)).toBe(true);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+        // Past the years, the browser does not zoom the page either.
+        expect(zoom(year("2024"), 100, 1100)).toBe(true);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+
+        // Back to the month it came from, whatever cell the pointer is over.
+        zoom(year("2024"), -100, 1500);
+        expect(labelText()).toBe("2026");
+        zoom(host.querySelector(".calendar-header"), -100, 1550);
+        expect(views()).toEqual([ "days" ]);
+        expect(shownMonth()).toBe("2026-10");
+        expect(zoom(day("2026-10-14"), -100, 1600)).toBe(true);
+        expect(vibrate.mock.calls).toEqual(Array.from({ length: 4 }, () => [ 10 ]));
+        expect(onViewChanged.mock.calls).toEqual([
+            [ "months" ], [ "years" ], [ "months" ], [ "days" ]
+        ]);
+        expect(onMonthChanged).not.toHaveBeenCalled();
+    });
+
+    it("goes from the days to the years and back in one pinch each, by its height", () => {
+        stubRects();
+        const vibrate = stubVibration();
+        renderWithHeader();
+        /** Two fingers on `cells` that move apart or together, through each of the distances. */
+        const pinch = (cells: (HTMLElement | null)[], distances: number[]) => {
+            const send = (type: string, distance: number) => act(() => {
+                const touches = cells.map((target, identifier) => {
+                    if (!target) throw new Error("Nothing to pinch.");
+                    return new Touch({
+                        identifier, target, clientX: identifier * distance, clientY: 0
+                    });
+                });
+                cells[1]?.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+            });
+            send("touchstart", distances[0]);
+            return distances.slice(1).map((distance) => {
+                send("touchmove", distance);
+                return views().filter((name) => !name.includes("inert")).join();
+            });
+        };
+
+        // The views are 240 px tall: a switch each 36 px, 72 px in all.
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 165, 164, 129, 128, 20 ]))
+            .toEqual([ "days", "months", "months", "years", "years" ]);
+        expect(vibrate).toHaveBeenCalledTimes(2);
+        // The cells touched go away with the years.
+        expect(pinch([ year("2026"), year("2027") ], [ 100, 135, 136, 171, 172 ]))
+            .toEqual([ "years", "months", "months", "days" ]);
+        expect(vibrate).toHaveBeenCalledTimes(4);
+        // A pinch that turns around goes back up.
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 160, 200 ]))
+            .toEqual([ "months", "days" ]);
+
+        // On mobile, the fingers travel 1.5 times as far: 54 px for a switch.
+        const { device } = window.glob;
+        onTestFinished(() => {
+            window.glob.device = device;
+        });
+        window.glob.device = "mobile";
+        expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 147, 145, 93, 91 ]))
+            .toEqual([ "days", "months", "months", "years" ]);
+    });
+
+    it("goes up and down a view on Ctrl+Minus and Ctrl+Plus, and moves the focus along", () => {
+        const { onMonthChanged } = renderWithHeader();
+        const zoom = (key: string) => press(key, { ctrlKey: true }).defaultPrevented;
+        // Outside the calendar, the keys zoom the page.
+        expect(zoom("-")).toBe(false);
+        day("2026-10-01")?.focus();
+
+        expect(zoom("-")).toBe(true);
+        expect(focusedMonth()).toBe("2026-01");
+        zoom("-");
+        expect(focusedYear()).toBe("2022");
+        expect(zoom("-")).toBe(true);
+        zoom("+");
+        expect(labelText()).toBe("2026");
+        expect(focusedMonth()).toBe("2026-01");
+        zoom("=");
+        expect(focused()).toBe("2026-10-01");
+        expect(zoom("+")).toBe(true);
+        expect(views()).toEqual([ "days" ]);
+
+        // From the header, the focus stays there.
+        arrows().next?.focus();
+        expect(zoom("-")).toBe(true);
+        expect(labelText()).toBe("2026");
+        expect(document.activeElement).toBe(arrows().next);
+        expect(onMonthChanged).not.toHaveBeenCalled();
+    });
+
     it("moves by period on Page Up and Page Down in the header, as its arrows do", () => {
         const layout = stubYearsLayout();
         try {
@@ -814,9 +915,10 @@ describe("views", () => {
             wheel(overMonths(), -1, 1800);
             expect(onMonthChanged).toHaveBeenLastCalledWith("2026-10");
 
-            // A sideways or a zooming turn is left alone.
+            // A sideways turn is left alone, and a turn with Ctrl goes to another view.
             expect(wheel(overMonths(), 5, 2500, { deltaX: 50 }).defaultPrevented).toBe(false);
-            expect(wheel(overMonths(), 100, 3000, { ctrlKey: true }).defaultPrevented).toBe(false);
+            wheel(overMonths(), -100, 3000, { ctrlKey: true });
+            expect(views()).toEqual([ "days" ]);
             expect(onMonthChanged).toHaveBeenCalledTimes(6);
         });
 
@@ -1163,6 +1265,72 @@ describe("zooming between views", () => {
         frames.step();
         act(() => render(null, host));
         expect(frames.isPending).toBe(false);
+    });
+
+    it("goes on through the next views without a jump when the view changes again", () => {
+        renderWithHeader();
+        const names: CalendarView[] = [ "days", "months", "years" ];
+        /** How opaque each view is, 0 when it is not drawn. */
+        const opacities = () => names.map((name) => {
+            const element = host.querySelector<HTMLElement>(`.calendar-${name}-view`);
+            if (!element || element.classList.contains("calendar-view-hidden")) return 0;
+            return Number(element.style.opacity || 1);
+        });
+        /** Zooms by `deltaY` twice, 5 frames apart, and returns the opacities in each frame. */
+        const zoomTwice = (deltaY: number) => {
+            const turn = (time: number) => {
+                const area = host.querySelector(".calendar-views");
+                wheel(area, deltaY, time, { ctrlKey: true });
+                return opacities();
+            };
+            const start = [ opacities(), turn(1000) ];
+            for (let count = 0; count < 5; count++) {
+                frames.step();
+                start.push(opacities());
+            }
+            const second = turn(1080);
+            expect(second).toEqual(start.at(-1));
+            return [ ...start, second, ...settle(frames, opacities), opacities() ];
+        };
+        const getLargestStep = (steps: number[][]) => Math.max(...steps.slice(1)
+            .flatMap((step, index) => step.map((value, at) => Math.abs(value - steps[index][at]))));
+
+        const up = zoomTwice(100);
+        expect(up[0]).toEqual([ 1, 0, 0 ]);
+        expect(up.at(-1)).toEqual([ 0, 0, 1 ]);
+        expect(getLargestStep(up)).toBeLessThan(0.3);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        // The months come fully into view on the way.
+        expect(Math.max(...up.map(([ , months ]) => months))).toBeGreaterThan(0.8);
+
+        const down = zoomTwice(-100);
+        expect(down.at(-1)).toEqual([ 1, 0, 0 ]);
+        expect(getLargestStep(down)).toBeLessThan(0.3);
+        expect(views()).toEqual([ "days" ]);
+        expect(view("days").style.transform).toBe("");
+        expect(frames.isPending).toBe(false);
+    });
+
+    it("zooms from the days to the years through the months", () => {
+        const props = { month: "2026-10", markDayNotes: false };
+        renderCalendar(props);
+        renderCalendar({ ...props, view: "years" });
+        expect(views()).toEqual([ "days inert", "months inert", "years" ]);
+        expect([ view("days"), view("months"), view("years") ].map(({ style }) => style.opacity))
+            .toEqual([ "1", "0", "0" ]);
+
+        const steps = settle(frames,
+            () => ({ views: views().join(), months: view("months").style.transform }));
+        expect(steps[0]).toEqual({ views: "days inert,months inert,years", months: "" });
+        expect(steps.at(-1)?.views).toBe("days hidden inert,months inert,years");
+        // The months shrink into the cell of 2026, to a third in the middle of the years.
+        const [ x, y, scale ] = (steps.at(-1)?.months.match(/[\d.]+/g) ?? []).map(Number);
+        const level = (1 - scale) * 1.5;
+        expect(level).toBeGreaterThan(0.99);
+        expect(x / level).toBeCloseTo(100 / 3);
+        expect(y / level).toBeCloseTo(100 / 2.4);
+        expect(views()).toEqual([ "days hidden inert", "years" ]);
+        expect(view("years").style.opacity).toBe("");
     });
 });
 
@@ -1725,18 +1893,24 @@ describe("an optional time", () => {
             .toEqual([ "--", "--" ]);
         expect(clearButton()?.disabled).toBe(true);
 
-        act(() => timeRow("hours", 9)?.click());
-        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        act(() => timeRow("minutes", 30)?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         expect(clearButton()?.disabled).toBe(false);
         expect(onTimeChanged).not.toHaveBeenCalled();
-        act(() => timeRow("minutes", 30)?.click());
+        act(() => timeRow("hours", 9)?.click());
         expect(onTimeChanged).toHaveBeenLastCalledWith("09:30");
 
         // Either column back on "--" leaves no time.
         act(() => emptyTimeRow("hours")?.click());
         expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         act(() => timeRow("hours", 10)?.click());
-        expect(onTimeChanged.mock.calls).toEqual([ [ "09:30" ], [ undefined ], [ "10:30" ] ]);
+        act(() => emptyTimeRow("minutes")?.click());
+        expect(timeValues()).toEqual([ "10", NOT_SET ]);
+        act(() => emptyTimeRow("hours")?.click());
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect(onTimeChanged.mock.calls).toEqual([
+            [ "09:30" ], [ undefined ], [ "10:30" ], [ undefined ]
+        ]);
 
         // A required time has neither.
         renderWithHeader({ ...OPTIONAL, isTimeRequired: true });
@@ -1778,9 +1952,9 @@ describe("an optional time", () => {
         expect(timeRow("hours", 1)?.previousElementSibling).toBe(emptyTimeRow("hours"));
         act(() => timeRow("period", 1)?.click());
         act(() => timeRow("hours", 2)?.click());
-        expect(onTimeChanged).not.toHaveBeenCalled();
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:00");
         act(() => timeRow("minutes", 15)?.click());
-        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:15");
+        expect(onTimeChanged).toHaveBeenLastCalledWith("14:15");
         expect(timeValues()).toEqual([ "2", "15", "PM" ]);
         // The last column is AM or PM, and the button clears back to AM.
         expect(clearButton()?.previousElementSibling?.classList.contains("calendar-time-period"))
@@ -1803,6 +1977,10 @@ describe("an optional time", () => {
         expect(timeValues()).toEqual([ "14", "30" ]);
         expect(timeLimits()[1]).toEqual([ "30", "59" ]);
         expect(timeRow("minutes", 30)?.previousElementSibling).toBe(emptyTimeRow("minutes"));
+        // The hours fill the minutes with the first minute of the limit.
+        act(() => clearButton()?.click());
+        act(() => timeRow("hours", 14)?.click());
+        expect(onTimeChanged.mock.calls).toEqual([ [ "14:30" ], [ undefined ], [ "14:30" ] ]);
 
         // Within one hour, the minutes without an hour are those of that hour.
         act(() => render(null, host));
@@ -1823,7 +2001,9 @@ describe("an optional time", () => {
         };
         const { onTimeChanged } = renderWithHeader(props);
         act(() => timeRow("hours", 9)?.click());
+        act(() => emptyTimeRow("minutes")?.click());
         act(() => day("2026-10-14")?.click());
+        // The hours that a new limit moves leave the minutes on "--".
         expect(timeValues()).toEqual([ "14", NOT_SET ]);
         expect(timeLimits()[1]).toEqual([ "30", "59" ]);
         // The hour stays on a day that allows the one picked first.
@@ -1831,7 +2011,7 @@ describe("an optional time", () => {
         expect(timeValues()).toEqual([ "14", NOT_SET ]);
         act(() => day("2026-10-14")?.click());
         act(() => timeRow("minutes", 45)?.click());
-        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("14:45");
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ undefined ], [ "14:45" ] ]);
 
         act(() => render(null, host));
         renderWithHeader({ ...props, is24HourClock: false });
@@ -1846,10 +2026,39 @@ describe("an optional time", () => {
             ...OPTIONAL, startDate: dayjs.utc("2026-10-14"), endDate: dayjs.utc("2026-10-20")
         };
         renderWithHeader({ ...range, mode: "rangeStart" });
-        act(() => timeRow("hours", 9)?.click());
-        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        act(() => timeRow("minutes", 30)?.click());
+        expect(timeValues()).toEqual([ NOT_SET, "30" ]);
         renderWithHeader({ ...range, mode: "rangeEnd" });
         expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+    });
+
+    it("slides the minutes from -- to 00 once the hours stop on a value", () => {
+        document.body.classList.remove("motion-disabled");
+        const frames = fakeFrames();
+        const minutes = () =>
+            host.querySelector<HTMLElement>(".calendar-time-minutes .picker-column-track")
+                ?.style.transform;
+        const { onTimeChanged } = renderWithHeader(OPTIONAL);
+        const atEmpty = minutes();
+
+        // The minutes wait on "--" while the hours move.
+        act(() => timeRow("hours", 9)?.click());
+        frames.step();
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        const hourSteps = settle(frames, () => [ timeValues()[1], minutes() ]);
+        const waiting = hourSteps.findIndex(([ value ]) => value !== NOT_SET);
+        expect(waiting).toBeGreaterThan(3);
+        expect(hourSteps.slice(0, waiting).every(([ , shift ]) => shift === atEmpty)).toBe(true);
+        expect(new Set(hourSteps.slice(waiting).map(([ , shift ]) => shift)).size)
+            .toBeGreaterThan(3);
+        expect(timeValues()).toEqual([ "09", "00" ]);
+        expect(onTimeChanged).toHaveBeenCalledExactlyOnceWith("09:00");
+
+        // Minutes that have a value stay.
+        act(() => timeRow("minutes", 45)?.click());
+        act(() => timeRow("hours", 10)?.click());
+        settle(frames, minutes);
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ "09:45" ], [ "10:45" ] ]);
     });
 
     it("slides the columns from the time of one end of a range to that of the other", () => {
@@ -1909,6 +2118,110 @@ describe("findDay", () => {
         expect(findDay(root, dayjs("2026-10-31"))).toBeNull();
         expect(findDay(root, undefined)).toBeNull();
     });
+});
+
+describe("Calendar with onPeriodContextMenu", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+        vi.spyOn(server, "get").mockImplementation((url: string) => Promise.resolve(
+            url.endsWith("/2026-10") ? { "2026-10-05": "dayNote" } : {}) as never);
+    });
+
+    afterEach(() => document.body.classList.remove("motion-disabled"));
+
+    it("reports a right-click on a cell, and on the label for the period shown", async () => {
+        const onPeriodContextMenu = vi.fn();
+        const onDocument = listenOnDocument();
+        renderWithHeader({ markDayNotes: true, maxDate: "2030-11-30", onPeriodContextMenu });
+        await vi.waitFor(() => expect(day("2026-10-05")?.dataset.href).toBe("#root/dayNote"));
+        /** The period reported for a right-click on `target`, which goes no further then. */
+        const report = (target: Element | null | undefined, init: MouseEventInit = {}) => {
+            onPeriodContextMenu.mockClear();
+            onDocument.mockClear();
+            const event = rightClick(target, init);
+            const isReported = onPeriodContextMenu.mock.calls.length > 0;
+            expect([ event.defaultPrevented, onDocument.mock.calls.length ])
+                .toEqual([ isReported, isReported ? 0 : 1 ]);
+            if (isReported) expect(onPeriodContextMenu.mock.calls[0]?.[1]).toBe(event);
+            return onPeriodContextMenu.mock.calls[0]?.[0] ?? null;
+        };
+
+        expect(report(day("2026-10-14")?.firstElementChild))
+            .toEqual({ unit: "day", value: "2026-10-14" });
+        expect(report(day("2026-10-05")))
+            .toEqual({ unit: "day", value: "2026-10-05", notePath: "root/dayNote" });
+        // Ctrl with a right-click opens the day note in quick edit, as on any link.
+        expect(report(day("2026-10-05"), { ctrlKey: true, metaKey: true })).toBeNull();
+        expect(report(label()))
+            .toEqual({ unit: "month", value: "2026-10", isHeaderLabel: true });
+        expect(report(arrows().next)).toBeNull();
+        expect(report(shownWeekNumbers()[0])).toBeNull();
+
+        act(() => label()?.click());
+        expect(report(month("2026-12"))).toEqual({ unit: "month", value: "2026-12" });
+        expect(report(label()))
+            .toEqual({ unit: "year", value: "2026", isHeaderLabel: true });
+
+        act(() => label()?.click());
+        expect(report(year("2028"))).toEqual({ unit: "year", value: "2028" });
+        expect(report(year("2031"))).toBeNull();
+        expect(report(label())).toBeNull();
+    });
+
+    it("reports a press held on a cell, whose click then picks nothing", () => {
+        vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+        const onPeriodContextMenu = vi.fn();
+        const { onDateClicked, onMonthChanged } = renderWithHeader({ onPeriodContextMenu });
+        const hold = (target: HTMLElement | null | undefined, moveBy = 0) => {
+            const send = (type: string, clientX = 0) => act(() => {
+                target?.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX }));
+            });
+            send("pointerdown");
+            if (moveBy) send("pointermove", moveBy);
+            act(() => { vi.advanceTimersByTime(600); });
+            send("pointerup");
+            act(() => target?.click());
+            act(() => { vi.runOnlyPendingTimers(); });
+        };
+
+        hold(day("2026-10-14"));
+        expect(onPeriodContextMenu.mock.calls.map(([ period ]) => period))
+            .toEqual([ { unit: "day", value: "2026-10-14" } ]);
+        expect(onDateClicked).not.toHaveBeenCalled();
+        hold(label());
+        expect(onPeriodContextMenu).toHaveBeenCalledTimes(2);
+        expect(monthCells()).toEqual([]);
+
+        // A press that moves is a swipe, and a press held on an arrow is a click.
+        hold(day("2026-10-15"), 40);
+        hold(arrows().next);
+        expect(onPeriodContextMenu).toHaveBeenCalledTimes(2);
+        expect(onMonthChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a right-click alone without it", () => {
+        const onDocument = listenOnDocument();
+        renderWithHeader();
+        expect(rightClick(day("2026-10-14")).defaultPrevented).toBe(false);
+        expect(onDocument).toHaveBeenCalledTimes(1);
+    });
+
+    function listenOnDocument() {
+        const listener = vi.fn();
+        document.addEventListener("contextmenu", listener);
+        onTestFinished(() => document.removeEventListener("contextmenu", listener));
+        return listener;
+    }
+
+    function rightClick(target: Element | null | undefined, init: MouseEventInit = {}) {
+        if (!target) throw new Error("Nothing to right-click.");
+        const event = new MouseEvent("contextmenu",
+            { bubbles: true, cancelable: true, button: 2, ...init });
+        act(() => {
+            target.dispatchEvent(event);
+        });
+        return event;
+    }
 });
 
 function renderCalendar(props: MonthCalendarProps) {
@@ -2199,7 +2512,7 @@ function stubGetter(name: "clientHeight" | "scrollHeight", get: (element: HTMLEl
 function stubRects() {
     const getRect = vi.spyOn(Element.prototype, "getBoundingClientRect");
     getRect.mockImplementation(function (this: Element) {
-        if (this.classList.contains("calendar-views")) return new DOMRect(0, 0, 300, 240);
+        if (this.matches(".calendar-views, .calendar-pane")) return new DOMRect(0, 0, 300, 240);
         if (this.getAttribute("data-calendar-year") === "2026") {
             return new DOMRect(100, 100, 100, 80);
         }

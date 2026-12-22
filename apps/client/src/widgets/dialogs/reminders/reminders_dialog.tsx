@@ -1,23 +1,21 @@
 import "./reminders_dialog.css";
 
-import type {
-    ReminderEdge, ReminderNoteAnswer
-} from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderNoteAnswer } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { getWallClockNow } from "@triliumnext/commons/src/lib/reminders/local_time.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../../entities/fnote";
-import attributes from "../../../services/attributes";
 import froca from "../../../services/froca";
 import { t } from "../../../services/i18n";
 import server from "../../../services/server";
 import ActionButton from "../../react/ActionButton";
 import Button from "../../react/Button";
 import { useTriliumEvent } from "../../react/hooks/events";
+import { useAttributeRevision } from "../../react/hooks/note";
 import { useTriliumOption } from "../../react/hooks/options";
 import Modal, { type ModalProps } from "../../react/Modal";
 import SlidePages from "../../react/SlidePages";
-import ReminderForm from "./reminder_form";
+import ReminderForm, { useFieldChecks } from "./reminder_form";
 import {
     createNewDraft,
     deleteReminder,
@@ -67,9 +65,7 @@ export default function RemindersDialog() {
     const [ form, setForm ] = useState<FormState | null>(null);
     const [ isBusy, setIsBusy ] = useState(false);
     // Kept apart from `form`: a date field keeps its text across forms and reports only changes.
-    const [ fieldChecks, setFieldChecks ] =
-        useState<Record<ReminderEdge, boolean>>({ start: true, end: true });
-    const areFieldsValid = fieldChecks.start && fieldChecks.end;
+    const { areFieldsValid, onFieldCheck } = useFieldChecks();
     const [ zone ] = useTriliumOption("reminderTimeZone");
     const { items, answers } = useNoteReminders(note, shown);
     // The last form shown, drawn again while it slides out on the way back to the list.
@@ -197,8 +193,7 @@ export default function RemindersDialog() {
                                         setForm({ ...form, draft });
                                     }
                                 }}
-                                onFieldCheck={(edge, isValid) =>
-                                    setFieldChecks((checks) => ({ ...checks, [edge]: isValid }))}
+                                onFieldCheck={onFieldCheck}
                             />
                         );
                     }}
@@ -240,14 +235,8 @@ function DialogTitle({ form, onBack }: { form: FormState | null; onBack(): void 
  * their notifications, asked for while the dialog is shown.
  */
 function useNoteReminders(note: FNote | null, isShown: boolean) {
-    const [ revision, setRevision ] = useState(0);
+    const revision = useAttributeRevision(note);
     const [ answers, setAnswers ] = useState<ReminderNoteAnswer[]>([]);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        const rows = loadResults.getAttributeRows();
-        if (note && rows.some((row) => attributes.isAffecting(row, note))) {
-            setRevision((value) => value + 1);
-        }
-    });
 
     useEffect(() => {
         if (!note || !isShown) {

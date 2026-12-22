@@ -399,6 +399,51 @@ describe("Popup", () => {
         icon.remove();
     });
 
+    it("keeps the focus from what a dismissing press uncovered, as it keeps the click", async () => {
+        anchorAt(100, 50);
+        await open({ onDismiss: vi.fn() });
+        const cover = document.createElement("div");
+        const uncovered = document.createElement("input");
+        const heard = vi.fn();
+        uncovered.addEventListener("mousedown", heard);
+        document.body.append(cover, uncovered);
+        const press = (target: Element) =>
+            target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+        /** The mouse press that ends a tap, and whether it can move the focus. */
+        const mouseDown = (target: Element) =>
+            target.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+
+        press(cover);
+        expect(mouseDown(uncovered)).toBe(false);
+        expect(heard).not.toHaveBeenCalled();
+        uncovered.click();
+
+        // A press on the field itself focuses it.
+        press(uncovered);
+        expect(mouseDown(uncovered)).toBe(true);
+        uncovered.click();
+        expect(mouseDown(uncovered)).toBe(true);
+        expect(heard).toHaveBeenCalledTimes(2);
+        cover.remove();
+        uncovered.remove();
+    });
+
+    it("leaves an Escape that `escapeDismisses` refuses to what has the focus", async () => {
+        anchorAt(100, 50);
+        const onDismiss = vi.fn();
+        const popup = await open({ onDismiss, escapeDismisses: (e) => e.target !== anchor });
+        const heard = vi.fn();
+        document.addEventListener("keydown", heard);
+        const escape = () => new KeyboardEvent("keydown", { key: "Escape", bubbles: true });
+        anchor.dispatchEvent(escape());
+        expect(onDismiss).not.toHaveBeenCalled();
+        expect(heard).toHaveBeenCalledTimes(1);
+        popup.dispatchEvent(escape());
+        expect(onDismiss).toHaveBeenCalledExactlyOnceWith("escape");
+        expect(heard).toHaveBeenCalledTimes(1);
+        document.removeEventListener("keydown", heard);
+    });
+
     it("counts a popup opened inside it as inside, and leaves Escape to that popup", async () => {
         anchorAt(100, 50);
         const onOuterDismiss = vi.fn();

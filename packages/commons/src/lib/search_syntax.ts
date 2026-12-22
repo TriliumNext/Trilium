@@ -36,8 +36,8 @@ export const SEARCH_NOTE_PATH = {
     ],
     /** Matched against the note's text through a full-text expression rather than a property. */
     contentProperties: [ "content", "rawContent", "text" ],
-    /** Compared with `=` against a date or a range of dates: `note.reminder = TODAY`. */
-    reminderProperties: [ "reminder" ],
+    /** The search functions, called with their values in parentheses: `note.isEditedOn(TODAY)`. */
+    functions: [ "isEditedOn", "hasReminderFor" ],
     /** Step onto another note, so a further segment follows: `note.parents.title`. */
     traversals: [ "parents", "children", "ancestors", "links", "backlinks" ],
     /** Expect an attribute name next, which nothing can enumerate ahead of time. */
@@ -48,7 +48,7 @@ export const SEARCH_NOTE_PATH = {
 export const SEARCH_NOTE_PATH_SEGMENTS: readonly string[] = [
     ...SEARCH_NOTE_PATH.properties,
     ...SEARCH_NOTE_PATH.contentProperties,
-    ...SEARCH_NOTE_PATH.reminderProperties,
+    ...SEARCH_NOTE_PATH.functions,
     ...SEARCH_NOTE_PATH.traversals,
     ...SEARCH_NOTE_PATH.attributeSegments
 ];
@@ -66,15 +66,16 @@ export const TEXT_SEARCH_OPERATORS: ReadonlySet<string> = new Set([ "*=*" ]);
 export const CONTENT_SEARCH_OPERATORS: ReadonlySet<string> = new Set([
     "=", "!=", "*=*", "*=", "=*", "%=", "~=", "~*"
 ]);
-/** `parseNoteProperty()` reads a range after `note.reminder` and refuses every other operator. */
-export const REMINDER_SEARCH_OPERATORS: ReadonlySet<string> = new Set([ "=" ]);
+/** `parseNoteProperty()` reads a function with its parentheses, and refuses every operator. */
+export const FUNCTION_SEARCH_OPERATORS: ReadonlySet<string> = new Set();
 
 /** The properties that take only some operators, by their name in lower case. */
 const PROPERTY_OPERATORS = new Map<string, ReadonlySet<string>>([
     [ "text", TEXT_SEARCH_OPERATORS ],
     [ "content", CONTENT_SEARCH_OPERATORS ],
     [ "rawcontent", CONTENT_SEARCH_OPERATORS ],
-    [ "reminder", REMINDER_SEARCH_OPERATORS ]
+    ...SEARCH_NOTE_PATH.functions.map((name): [ string, ReadonlySet<string> ] =>
+        [ name.toLowerCase(), FUNCTION_SEARCH_OPERATORS ])
 ]);
 
 /** What a path ends at, read as `parseNoteProperty()` reads it. */
@@ -116,6 +117,18 @@ export function readSearchPath(segments: readonly string[]): SearchPathEnd {
     }
 }
 
+/** A function of the search, as the guide spells it. */
+export type SearchFunctionName = (typeof SEARCH_NOTE_PATH.functions)[number];
+
+/** The function that a path ends at, matched case-insensitively: `note.parents.isEditedOn`. */
+export function readSearchFunction(segments: readonly string[]): SearchFunctionName | undefined {
+    const end = readSearchPath(segments);
+    if (end.kind !== "property") {
+        return undefined;
+    }
+    return SEARCH_NOTE_PATH.functions.find((name) => name.toLowerCase() === end.name);
+}
+
 /**
  * The operators `operand` can be compared with, `undefined` standing for no restriction. Shared by
  * the completion, which offers only these, and the linter, which marks the ones outside them.
@@ -149,6 +162,8 @@ const OPERATOR_CHARS: ReadonlySet<string> = new Set([
     "=", "*", ">", "<", "!", "-", "+", "%", ","
 ]);
 const QUOTE_CHARS: ReadonlySet<string> = new Set([ "\"", "'", "`" ]);
+/** The characters that `lex()` makes a token of their own in the expression part. */
+const STRUCTURE_CHARS: ReadonlySet<string> = new Set([ "(", ")", ".", "," ]);
 /** Brackets that open a word starting with an attribute or `note.`, which start an expression. */
 const GROUP_START = /^\(+\s*(?:#|~|note\.)/i;
 const WHITESPACE = /\s/;
@@ -231,7 +246,7 @@ export function blankSearchQuotes(query: string): BlankedSearchQuery {
             append(char, at);
         } else if (WHITESPACE.test(char)) {
             word = "";
-        } else if (!isFulltext() && (char === "(" || char === ")" || char === ".")) {
+        } else if (!isFulltext() && STRUCTURE_CHARS.has(char)) {
             word = "";
         } else if (!isFulltext() && word !== "#!" && word !== "~!"
             && isOperatorChar(word.at(-1)) !== isOperatorChar(char)) {

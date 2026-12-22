@@ -34,7 +34,8 @@ green, and check every assertion of the red run (CLAUDE.md, "See the spec fail")
 | core `scenarios.spec.ts` | The cases of design 8.3 on several databases, numbered in each test's name |
 | core `sends.spec.ts` | One database with the real forwarder and a spec channel: what is held, what goes out, a pull in pages |
 | core `benchmark.spec.ts` | Skipped by default (below) |
-| core `search/services/reminder_range.spec.ts` | The range of every operand form and its faults, on a fixed clock and on one with a change of time; the keywords against `resolveConstantOperand()`; the operand joined back from the lexer's tokens; the detector `usesReminderProperty()` on every kind of path, value and sort key |
+| core `search/services/date_range.spec.ts` | The range of every form of a value and its faults, on a fixed clock and on one with a change of time; the keywords against `resolveConstantOperand()` |
+| core `search/services/search_functions.spec.ts` | The table of functions against `SEARCH_NOTE_PATH.functions`; the values read from the lexer's tokens (`readFunctionArguments()`); the detector `usesSearchFunction()` on every kind of path, value and sort key; each refusal of a call with its text |
 | core `reminders/api.spec.ts`, `api_query.spec.ts` | The methods of scripts: each field code, the builder against its read-back (a spy on `formatReminderShorthand()`), rewrite or add by key, the limits, `shared-labels` and `calendar-labels` with "the tables unchanged", the object of each end, both removals, a failure injected into a write; the query on in-memory notes, with the rows of the search plan's appendix B against the search; `createEventReminder()` with each step of its plan, the program context (`date-passed` by the service's schedule, `onlyIfNew`, `updates`) and the entry variants |
 | core `llm/tools/reminder_tools.spec.ts` | The nine AI tools through `toToolSet()`, as the chat runs them: each refusal with its sentence and the tables unchanged, excluded and protected notes, the cap of programs shared with ETAPI, an error that is no refusal thrown and rolled back |
 | server `spec/etapi/reminders.spec.ts` | `GET /etapi/reminders` against the primitive, its codes, a token without flags |
@@ -169,7 +170,7 @@ nothing for a finished reminder; a tick with nothing due in constant time; 100,0
 parsed in under 200 ms. Measure on one machine before and after a change, under both runners, and
 put the numbers in the commit body, not in the code or this skill.
 
-A third block, _Reminder search benchmarks_, times `note.reminder` queries (lines that start with
+A third block, _Reminder search benchmarks_, times `note.hasReminderFor()` queries (lines that start with
 `Reminder search benchmark`): W1 and W2, the calendar queried whole and through ten notes, each
 query also taken apart (the candidates, the walk, the definitions, the two hashes, the match);
 W3, counted rules for a range of one month beside the same series with `UNTIL`, which must stay

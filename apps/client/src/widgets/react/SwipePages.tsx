@@ -23,6 +23,8 @@ export interface SwipePagesProps {
      * height for all. The pages out of view are hidden and `inert`.
      */
     isStacked?: boolean;
+    /** Whether a new `page` shows at once, without a slide. */
+    isInstant?: boolean;
 }
 
 /** How far a finger moves sideways, in px, before it counts as a swipe. */
@@ -49,7 +51,7 @@ const TICK_DURATION = 10;
  * slide is `inert`.
  */
 export default function SwipePages({
-    page, children, onSwipe, min, max, isStacked
+    page, children, onSwipe, min, max, isStacked, isInstant
 }: SwipePagesProps) {
     const trackRef = useRef<HTMLDivElement>(null);
     const motionRef = useRef<Motion>({ page, offset: 0, velocity: 0 });
@@ -59,7 +61,9 @@ export default function SwipePages({
 
     // Done while rendering, so the first frame of the new page already shows the slide.
     if (motionRef.current.page !== page) {
-        motionRef.current = slideTo(motionRef.current, page);
+        motionRef.current = isInstant || isMotionDisabled()
+            ? { page, offset: 0, velocity: 0 }
+            : slideTo(motionRef.current, page);
     }
 
     useLayoutEffect(() => {
@@ -90,6 +94,10 @@ export default function SwipePages({
             motion.velocity = velocity / drag.width;
             const target = getSwipeTarget(motion, drag, velocity);
             if (target !== undefined && isInSequence(target, min, max)) onSwipe?.(target);
+            settle();
+        },
+        onCancel() {
+            dragRef.current = undefined;
             settle();
         }
     });
@@ -214,8 +222,6 @@ interface Drag {
  * and slides out: it is placed before a later page and after an earlier one.
  */
 function slideTo(motion: Motion, page: number): Motion {
-    if (isMotionDisabled()) return { page, offset: 0, velocity: 0 };
-
     const side = page > motion.page ? -1 : 1;
     return {
         page,
@@ -290,6 +296,8 @@ interface SwipeHandlers {
     onMove(dx: number): void;
     /** The finger lifted at `velocity` px/ms, which is 0 unless it flicked. */
     onEnd(velocity: number): void;
+    /** A second finger touched, so the swipe moves to no page. */
+    onCancel(): void;
 }
 
 /** A touch on the element. */
@@ -308,7 +316,8 @@ interface Gesture {
 /**
  * Reports a finger that touches the element given the returned handlers and moves sideways,
  * once it has moved far enough, and twice as far sideways as up or down. A touch that moves up or
- * down first is left to scrolling. The click that ends a swipe is dropped, because it is not a tap.
+ * down first is left to scrolling, and a second finger cancels the swipe. The click that ends a
+ * swipe is dropped, because it is not a tap.
  */
 function useSwipe(isEnabled: boolean, handlers: SwipeHandlers) {
     const handlersRef = useRef(handlers);
@@ -346,24 +355,34 @@ function useSwipe(isEnabled: boolean, handlers: SwipeHandlers) {
         const onPointerEnd = (e: PointerEvent) => {
             const gesture = gestureRef.current;
             if (!gesture || gesture.pointerId !== e.pointerId) return;
-            gestureRef.current = null;
-            if (!gesture.isSwiping) return;
 
             const isFlick = e.type === "pointerup"
                 && e.timeStamp - gesture.lastTime <= FLICK_WINDOW;
-            handlersRef.current.onEnd(isFlick ? gesture.velocity : 0);
+            if (endGesture()) handlersRef.current.onEnd(isFlick ? gesture.velocity : 0);
+        };
+        const onPointerDown = (e: PointerEvent) => {
+            // Two fingers pinch, so the second one cancels the swipe of the first.
+            const isSecondFinger = e.pointerType === "touch" && !e.isPrimary;
+            if (isSecondFinger && endGesture()) handlersRef.current.onCancel();
+        };
+        /** Stops following the finger, and returns whether it was swiping. */
+        const endGesture = () => {
+            const isSwiping = !!gestureRef.current?.isSwiping;
+            gestureRef.current = null;
+            return isSwiping;
         };
 
+        window.addEventListener("pointerdown", onPointerDown, true);
         window.addEventListener("pointermove", onPointerMove);
         window.addEventListener("pointerup", onPointerEnd);
         window.addEventListener("pointercancel", onPointerEnd);
         return () => {
+            window.removeEventListener("pointerdown", onPointerDown, true);
             window.removeEventListener("pointermove", onPointerMove);
             window.removeEventListener("pointerup", onPointerEnd);
             window.removeEventListener("pointercancel", onPointerEnd);
             // A swipe still running ends as if the finger lifted slowly.
-            if (gestureRef.current?.isSwiping) handlersRef.current.onEnd(0);
-            gestureRef.current = null;
+            if (endGesture()) handlersRef.current.onEnd(0);
         };
     }, [ isEnabled ]);
 

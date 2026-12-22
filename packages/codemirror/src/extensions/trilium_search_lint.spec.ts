@@ -9,7 +9,7 @@ const MESSAGES: SearchLintMessages = {
     relationNeedsProperty: "relation",
     textNeedsContains: "text",
     contentNotOrdered: "content",
-    reminderNeedsEquals: "reminder",
+    functionNeedsParentheses: "function",
     compareTheTitle: "fix-title",
     useOperator: (operator) => `fix-${operator}`
 };
@@ -52,22 +52,20 @@ describe("diagnoseSearchQuery", () => {
         expect(diagnostic.actions?.[0].name).toBe("fix-*=*");
     });
 
-    it("compares a reminder with = alone, and writes = in place of an operator or an arrow", () => {
+    it("marks an operator or an arrow after the name of a search function, without a fix", () => {
         for (const query of [
-            "note.reminder > TODAY", "note.reminder→TODAY", "note.reminder -> TODAY",
-            "~event.reminder *=* x", "note.relations.labels.reminder > TODAY"
+            "note.isEditedOn = TODAY", "note.hasReminderFor > TODAY", "note.isEditedOn -> TODAY",
+            "note.isEditedOn → TODAY", "~event.hasReminderFor *=* x", "NOTE.ISEDITEDON = today",
+            "note.parents.isEditedOn = TODAY", "note.relations.labels.isEditedOn = TODAY"
         ]) {
-            expect(messagesFor(query), query).toEqual([ "reminder" ]);
+            expect(messagesFor(query), query).toEqual([ "function" ]);
         }
 
-        const [ diagnostic ] = diagnoseSearchQuery("note.reminder > TODAY", MESSAGES);
-        expect([ diagnostic.from, diagnostic.to ]).toEqual([ 14, 15 ]);
-        expect(diagnostic.actions?.[0].name).toBe("fix-=");
-        expect(applyFirstFix("note.reminder > TODAY"))
-            .toEqual({ query: "note.reminder = TODAY", selected: "" });
-        expect(applyFirstFix("note.reminder→TODAY").query).toBe("note.reminder=TODAY");
-        expect(applyFirstFix("note.reminder -> TODAY").query).toBe("note.reminder = TODAY");
-        expect(applyFirstFix("~event.reminder *=* x").query).toBe("~event.reminder = x");
+        const [ diagnostic ] = diagnoseSearchQuery("note.isEditedOn = TODAY", MESSAGES);
+        expect([ diagnostic.from, diagnostic.to ]).toEqual([ 16, 17 ]);
+        expect(diagnostic.actions).toBeUndefined();
+        // The engine, not the linter, reports a comparison after the values.
+        expect(messagesFor("note.isEditedOn(TODAY) = true")).toEqual([]);
     });
 
     it("stays quiet on everything the parser accepts", () => {
@@ -82,13 +80,15 @@ describe("diagnoseSearchQuery", () => {
             "note.title >= 2019",
             // A name of the user's own after `labels.` restricts nothing.
             "note.labels.text = hello",
-            "note.labels.reminder > 1",
+            "note.labels.isEditedOn > 1",
             // A relation named `relations` is followed by a property of its target.
             "note.relations.relations.title = x",
-            // An arrow or a sign inside a range compares nothing.
-            "note.reminder = TODAY -> TODAY+6",
-            "note.reminder = TODAY→TODAY+6",
-            "note.reminder = 2026-12-01 12:00 -> 2026-12-09",
+            // An arrow or a sign among the values of a function is not a comparison.
+            "note.hasReminderFor(TODAY -> TODAY+6)",
+            "note.hasReminderFor(TODAY→TODAY+6)",
+            "note.isEditedOn(2026-12-01 12:00 -> 2026-12-09)",
+            "note.isEditedOn (TODAY-1)",
+            "not(note.parents.isEditedOn(-> TODAY))",
             "towers #book or #author",
             ""
         ]) {
@@ -114,7 +114,7 @@ describe("diagnoseSearchQuery", () => {
 
     it("reads past a quote inside a word, which opens no string", () => {
         expect(messagesFor("d'Artagnan ~author = x")).toEqual([ "relation" ]);
-        expect(messagesFor("O'Connor note.reminder > TODAY")).toEqual([ "reminder" ]);
+        expect(messagesFor("O'Connor note.isEditedOn > TODAY")).toEqual([ "function" ]);
     });
 });
 

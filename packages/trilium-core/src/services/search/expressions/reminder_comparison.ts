@@ -1,8 +1,8 @@
 /**
  * @module
  *
- * `note.reminder = <range>`: the notes with a reminder that has an occurrence in the range, by its
- * span or by an advance time. The reminders are those that the reminder service reads, through
+ * `note.hasReminderFor(<dates>)`: the notes with a reminder that has an occurrence in the range, by
+ * its span or by an advance time. The reminders are those that the reminder service reads, through
  * `collectReminderNotes()` and `readNoteReminders()`, without the answers and `effectiveSince`.
  * A query of reminders runs the same comparison with its own options, and keeps the occurrence
  * that it found for each reminder.
@@ -22,11 +22,7 @@ import { createLabelWalkPass, type LabelWalkPass } from "../../reminders/label_w
 import { findOccurrenceInRange, matchesRange } from "../../reminders/schedule.js";
 import { readState } from "../../reminders/state.js";
 import NoteSet from "../note_set.js";
-import {
-    type ProcessClock,
-    readProcessClock,
-    type ReminderRange
-} from "../services/reminder_range.js";
+import { type DateRange, type ProcessClock, readProcessClock } from "../services/date_range.js";
 import Expression from "./expression.js";
 
 /** What the reminders of notes are read with: the two options and one pass of the walk. */
@@ -98,7 +94,7 @@ export class ReminderQueryState {
 
 class ReminderComparisonExp extends Expression {
 
-    private readonly range: ReminderRange;
+    private readonly range: DateRange;
     private readonly state: ReminderQueryState;
     private readonly options: ReminderQueryOptions | null;
     /** Whether a note matches, by note ID, kept for a second pass and for several relations. */
@@ -107,7 +103,7 @@ class ReminderComparisonExp extends Expression {
     private readonly found = new Map<string, QueriedReminder[]>();
 
     constructor(
-        range: ReminderRange, state: ReminderQueryState, options: ReminderQueryOptions | null = null
+        range: DateRange, state: ReminderQueryState, options: ReminderQueryOptions | null = null
     ) {
         super();
         this.range = range;
@@ -158,7 +154,7 @@ class ReminderComparisonExp extends Expression {
  * it, or those before a snoozed one.
  */
 function queryReminders(
-    reminders: ReminderDefinition[], allDayTime: number, range: ReminderRange,
+    reminders: ReminderDefinition[], allDayTime: number, range: DateRange,
     { includeDismissed, includeAdvanceNotification, startsAfter }: ReminderQueryOptions
 ): QueriedReminder[] {
     const found: QueriedReminder[] = [];

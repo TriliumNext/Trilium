@@ -5,10 +5,9 @@ import {
     formatReminderDuration,
     type ReminderDuration
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
-import attributes from "../../services/attributes";
 import { t } from "../../services/i18n";
 import {
     type EdgeDraft,
@@ -18,16 +17,16 @@ import {
     readReminderDefaults,
     type ReminderDefaultsDraft,
     toReminderDefaultsDraft,
+    withLeadTime,
     writeReminderDefaults
 } from "../collections/reminder_model";
 import { Card, OptionCardSection } from "./Card";
 import FormSelect from "./FormSelect";
 import FormTextBox from "./FormTextBox";
 import FormToggle from "./FormToggle";
-import { useTriliumEvent } from "./hooks/events";
 import {
-    CUSTOM_KEY, CustomDuration, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    useIsCustom
+    CUSTOM_KEY, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    ReminderDurationInput, ReminderFlagSections, useIsCustom, useReminderDraft
 } from "./ReminderFields";
 
 /**
@@ -35,7 +34,11 @@ import {
  * labels so that they reach every child. Nothing for a search note.
  */
 export default function ReminderDefaultOptions({ note }: { note: FNote }) {
-    const { defaults, draft, apply } = useReminderDefaults(note);
+    const defaults = readReminderDefaults(readReminderDefaultLabels(note));
+    const { draft, apply, applyAtRest } = useReminderDraft<ReminderDefaultsDraft>(
+        note,
+        (previous) => toReminderDefaultsDraft(defaults, previous),
+        (next) => writeReminderDefaults(note, () => next));
 
     // Inheritable labels reach the children of a note, not the results of a search.
     if (note.type === "search") {
@@ -53,12 +56,16 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
                 reminder={defaults.start}
                 draft={draft.start}
                 onChange={(start) => apply({ ...draft, start })}
+                onEdit={(leadTime) => applyAtRest(
+                    (current) => withLeadTime(current, "start", leadTime))}
             />
             <EdgeOption
                 edge="end"
                 reminder={defaults.end}
                 draft={draft.end}
                 onChange={(end) => apply({ ...draft, end })}
+                onEdit={(leadTime) => applyAtRest(
+                    (current) => withLeadTime(current, "end", leadTime))}
             />
             <OptionCardSection name="reminder-default-priority" label={t("reminders.priority")}>
                 <FormSelect
@@ -76,63 +83,17 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
                     }}
                 />
             </OptionCardSection>
-            <OptionCardSection
-                name="reminder-default-track-progress"
-                label={t("reminders.track_progress")}
-            >
-                <FormToggle
-                    currentValue={draft.tracksOngoingProgress}
-                    onChange={(tracksOngoingProgress) => apply({ ...draft, tracksOngoingProgress })}
-                />
-            </OptionCardSection>
-            <OptionCardSection
-                name="reminder-default-reschedule"
-                label={t("reminders.request_reschedule")}
-            >
-                <FormToggle
-                    currentValue={draft.asksForReschedule}
-                    onChange={(asksForReschedule) => apply({ ...draft, asksForReschedule })}
-                />
-            </OptionCardSection>
+            <ReminderFlagSections
+                draft={draft}
+                onChange={(changes) => apply({ ...draft, ...changes })}
+            />
             <SnoozeOption
                 snooze={draft.snooze}
                 onChange={(snooze) => apply({ ...draft, snooze })}
+                onEdit={(snooze) => applyAtRest((current) => ({ ...current, snooze }))}
             />
         </Card>
     );
-}
-
-/**
- * The reminder defaults of `note` as its labels give them, the draft that the card shows, and
- * `apply()`, which writes a draft. While the writes run, the card shows the last draft asked for.
- */
-function useReminderDefaults(note: FNote) {
-    const [ , setRevision ] = useState(0);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
-            setRevision((revision) => revision + 1);
-        }
-    });
-
-    const defaults = readReminderDefaults(readReminderDefaultLabels(note));
-    const remembered = useRef<ReminderDefaultsDraft | null>(null);
-    remembered.current = toReminderDefaultsDraft(defaults, remembered.current);
-
-    const [ pending, setPending ] = useState<ReminderDefaultsDraft | null>(null);
-    const lastWrite = useRef<Promise<void> | null>(null);
-
-    function apply(draft: ReminderDefaultsDraft) {
-        setPending(draft);
-        const write = writeReminderDefaults(note, () => draft);
-        lastWrite.current = write;
-        void write.then(() => {
-            if (lastWrite.current === write) {
-                setPending(null);
-            }
-        });
-    }
-
-    return { defaults, draft: pending ?? remembered.current, apply };
 }
 
 interface TitlePrefixOptionProps {
@@ -152,6 +113,7 @@ function TitlePrefixOption({ group, onChange }: TitlePrefixOptionProps) {
         >
             <FormTextBox
                 currentValue={text}
+                placeholder={t("reminder_default_options.title_prefix_placeholder")}
                 onChange={setText}
                 onBlur={(value) => {
                     if (value !== group) {
@@ -168,13 +130,15 @@ interface EdgeOptionProps {
     reminder: EdgeReminder;
     draft: EdgeDraft;
     onChange(draft: EdgeDraft): void;
+    /** Receives each step of an edit of the custom time. */
+    onEdit(leadTime: ReminderDuration): void;
 }
 
 /**
  * The switch of the notification about the start or the end, with its time: always for the start,
  * and for the end only while it is on.
  */
-function EdgeOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
+function EdgeOption({ edge, reminder, draft, onChange, onEdit }: EdgeOptionProps) {
     const isBlocked = !draft.isOn && reminder.blocker !== null;
 
     return (
@@ -186,7 +150,13 @@ function EdgeOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
             // The end can't: core reads any `reminder:notifyBeforeEnd` as an end notification.
             subSectionsVisible={draft.isOn || edge === "start"}
             subSections={
-                <NotifyOption edge={edge} reminder={reminder} draft={draft} onChange={onChange} />
+                <NotifyOption
+                    edge={edge}
+                    reminder={reminder}
+                    draft={draft}
+                    onChange={onChange}
+                    onEdit={onEdit}
+                />
             }
         >
             <FormToggle
@@ -198,11 +168,10 @@ function EdgeOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
     );
 }
 
-/** The time of a notification: a preset, or a custom number and unit after the list. */
-function NotifyOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
+/** The time of a notification: a preset, or a custom one in the duration field after the list. */
+function NotifyOption({ edge, reminder, draft, onChange, onEdit }: EdgeOptionProps) {
     const [ isCustom, setIsCustom ] = useIsCustom(isPresetLeadTime(draft.leadTime));
     const isLocked = reminder.lock !== null;
-    const setLeadTime = (leadTime: ReminderDuration) => onChange({ ...draft, leadTime });
 
     return (
         <OptionCardSection
@@ -212,23 +181,21 @@ function NotifyOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
         >
             <LeadTimeSelect
                 edge={edge}
-                chosenKey={isCustom ? CUSTOM_KEY : formatReminderDuration(draft.leadTime)}
+                draft={draft}
                 lock={reminder.lock}
                 isDisabled={isLocked}
                 limit={MAX_LEAD_MINUTES}
-                onCustom={() => setIsCustom(true)}
-                onChange={(leadTime) => {
-                    setIsCustom(false);
-                    setLeadTime(leadTime);
-                }}
+                isCustom={isCustom}
+                onCustomChange={setIsCustom}
+                onChange={onChange}
             />
             {isCustom && reminder.lock !== "several" && (
-                <CustomDuration
+                <ReminderDurationInput
                     duration={draft.leadTime}
                     isDisabled={isLocked}
                     limit={MAX_LEAD_MINUTES}
-                    amountLabel={t("reminders.remind_before")}
-                    onChange={setLeadTime}
+                    label={t("reminders.remind_before")}
+                    onChange={onEdit}
                 />
             )}
         </OptionCardSection>
@@ -238,13 +205,16 @@ function NotifyOption({ edge, reminder, draft, onChange }: EdgeOptionProps) {
 interface SnoozeOptionProps {
     /** The snooze of the labels, or `null` for the default one. */
     snooze: ReminderDuration | null;
+    /** Receives the item picked in the list. */
     onChange(snooze: ReminderDuration | null): void;
+    /** Receives each step of an edit of the custom snooze. */
+    onEdit(snooze: ReminderDuration): void;
 }
 
 /**
  * The delay that the Snooze prompt offers: the default, a preset, or a custom one after the list.
  */
-function SnoozeOption({ snooze, onChange }: SnoozeOptionProps) {
+function SnoozeOption({ snooze, onChange, onEdit }: SnoozeOptionProps) {
     const key = snooze ? formatReminderDuration(snooze) : DEFAULT_SNOOZE_KEY;
     const isPreset = key === DEFAULT_SNOOZE_KEY || SNOOZE_PRESET_KEYS.has(key);
     const [ isCustom, setIsCustom ] = useIsCustom(isPreset);
@@ -288,13 +258,11 @@ function SnoozeOption({ snooze, onChange }: SnoozeOptionProps) {
                 onChange={onPick}
             />
             {isCustom && (
-                <CustomDuration
+                <ReminderDurationInput
                     duration={snooze ?? CUSTOM_SNOOZE_START}
-                    isDisabled={false}
-                    min={1}
                     limit={MAX_LEAD_MINUTES}
-                    amountLabel={t("reminder_default_options.snooze_for")}
-                    onChange={onChange}
+                    label={t("reminder_default_options.snooze_for")}
+                    onChange={onEdit}
                 />
             )}
         </OptionCardSection>
@@ -331,7 +299,7 @@ const SNOOZE_PRESETS: readonly ReminderDuration[] = [
 ];
 const SNOOZE_PRESET_KEYS = new Set(SNOOZE_PRESETS.map(formatReminderDuration));
 const DEFAULT_SNOOZE_KEY = "default";
-/** The custom snooze that the number and the unit show before a number is typed. */
+/** The custom snooze that the duration field shows for the default one. */
 const CUSTOM_SNOOZE_START: ReminderDuration = { days: 0, minutes: 10 };
 
 const EDGE_TITLES: Record<ReminderEdge, () => string> = {
