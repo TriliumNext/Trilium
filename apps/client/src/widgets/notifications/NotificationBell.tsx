@@ -90,6 +90,7 @@ function useBell(showMenu: (e: MouseEvent, settingsItem: MenuCommandItem<never>)
     const bellRef = useRef<HTMLDivElement>(null);
     const dropdownRef = useRef<DropdownHandle>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const isOpen = useRef(false);
     /** Whether the panel takes the focus once it is placed. */
     const takesFocus = useRef(false);
     const [ panel, setPanel ] = useState<Awaited<ReturnType<typeof loadPanel>>>();
@@ -102,10 +103,15 @@ function useBell(showMenu: (e: MouseEvent, settingsItem: MenuCommandItem<never>)
         if (!bellRef.current?.checkVisibility()) {
             return;
         }
-        takesFocus.current = true;
-        dropdownRef.current?.toggle();
-        // After the toggle, which reads whether the panel is open.
+        const wasOpen = isOpen.current;
+        // Before the panel opens, since a popup that closes turns the focus trap of its dialog on.
         closeOpenPopups();
+        if (wasOpen) {
+            dropdownRef.current?.hide();
+            return;
+        }
+        takesFocus.current = true;
+        dropdownRef.current?.show();
     });
 
     return {
@@ -124,13 +130,17 @@ function useBell(showMenu: (e: MouseEvent, settingsItem: MenuCommandItem<never>)
             dropdownContainerClassName: "notification-panel",
             autoClose: "outside" as const,
             keepOpenSelector: "#context-menu-container",
-            onShown: () => void loadPanel().then(setPanel),
+            onShown: () => {
+                isOpen.current = true;
+                void loadPanel().then(setPanel);
+            },
             onPlaced: () => {
                 if (takesFocus.current) {
                     contentRef.current?.focus();
                 }
             },
             onHidden: () => {
+                isOpen.current = false;
                 takesFocus.current = false;
             },
             ready: !!panel,

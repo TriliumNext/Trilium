@@ -1,5 +1,6 @@
 import type { TriliumNotification } from "@triliumnext/commons";
-import type { RefObject } from "preact";
+import { Modal } from "bootstrap";
+import { createRef, type RefObject } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -35,6 +36,8 @@ import { buildNote } from "../../test/easy-froca";
 import { fakeHost } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
 import { LaunchBarContext } from "../launch_bar/launch_bar_widgets";
+import { type DropdownHandle, DropdownPanel, preloadDropdownPopups } from "../react/Dropdown";
+import { setBootstrapModal } from "../react/modal_focustrap";
 import { registerOpenPopup } from "../react/open_popups";
 import { ParentComponent } from "../react/react_utils";
 import { preloadLazyModule } from "../react/LazyComponent";
@@ -188,6 +191,41 @@ describe("NotificationBell", () => {
         expect(bell.getAttribute("aria-expanded")).toBe("false");
         expect(document.activeElement).toBe(bell);
         unregisterOther();
+    });
+
+    it("takes the focus from a dropdown open over a dialog, and gives it back", async () => {
+        await preloadDropdownPopups();
+        setBootstrapModal(Modal);
+        const parent = new Component();
+        const bell = await renderBell(parent);
+        const picker = createRef<DropdownHandle>();
+        const dialog = renderInto(
+            <div className="modal" tabIndex={-1}>
+                <div className="modal-dialog">
+                    <DropdownPanel dropdownRef={picker}>Picker</DropdownPanel>
+                </div>
+            </div>
+        ).querySelector<HTMLElement>(".modal");
+        if (!dialog) {
+            throw new Error("The dialog was not rendered");
+        }
+        const modal = new Modal(dialog, { backdrop: false });
+        modal.show();
+        await act(async () => picker.current?.show());
+        const pickerToggle = dialog.querySelector("button");
+        expect(pickerToggle?.getAttribute("aria-expanded")).toBe("true");
+
+        await sendToggleCommand(parent);
+        await vi.waitFor(() => expect(
+            document.querySelector<HTMLElement>(".notification-panel")?.style.visibility
+        ).toBe("visible"));
+        expect(pickerToggle?.getAttribute("aria-expanded")).toBe("false");
+        expect(document.activeElement).toBe(getPanelContent());
+
+        await sendToggleCommand(parent);
+        expect(bell.getAttribute("aria-expanded")).toBe("false");
+        expect(dialog.contains(document.activeElement)).toBe(true);
+        modal.dispose();
     });
 
     it("leaves the focus alone when a click opens the panel", async () => {

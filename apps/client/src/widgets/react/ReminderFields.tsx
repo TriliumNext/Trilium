@@ -5,7 +5,7 @@ import {
     reminderDurationToMinutes
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import type { ReminderPriority } from "@triliumnext/commons/src/lib/reminders/shorthand.js";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
 import { t } from "../../services/i18n";
@@ -58,6 +58,9 @@ export function useIsCustom(isPreset: boolean): [ boolean, (isCustom: boolean) =
     return [ isCustom, setIsCustom ];
 }
 
+/** One step of an edit: gives `draft` with the edited value changed. */
+export type DraftChange<D extends ReminderDraft = ReminderDraft> = (draft: D) => D;
+
 /**
  * The draft that the controls of the reminder labels of `note` show, and the functions that write
  * another one. While the writes run, it is the last draft asked for, and else what `toDraft()`
@@ -66,29 +69,37 @@ export function useIsCustom(isPreset: boolean): [ boolean, (isCustom: boolean) =
  * - `apply()` writes a draft with `write()`. Of the drafts given during a write, only the last is
  *   written.
  * - `applyAtRest()` is for a control that reports every step of an edit, such as a typed digit. It
- *   writes only the last step, `EDIT_REST_MS` after it, also when the component is gone.
+ *   writes only once, `EDIT_REST_MS` after the last step or when the component goes. The change is
+ *   made to the draft of that moment, so that it keeps what changed elsewhere since the step.
  */
 export function useReminderDraft<D extends ReminderDraft>(
     note: FNote, toDraft: (previous: D | null) => D, write: (draft: D) => Promise<void>
 ) {
     useAttributeRevision(note);
     const remembered = useRef<D | null>(null);
-    remembered.current = toDraft(remembered.current);
+    const read = toDraft(remembered.current);
+    remembered.current = read;
 
-    const [ pending, setPending ] = useState<D | null>(null);
+    const [ , setRevision ] = useState(0);
+    const rerender = () => setRevision((revision) => revision + 1);
+    // Refs, as an edit can be written before the next render.
+    const pending = useRef<D | null>(null);
     const queued = useRef<(() => Promise<void>) | null>(null);
     const isWriting = useRef(false);
-    // The last step of an edit until it is written. A draft applied before that contains the step.
-    const held = useRef<D | null>(null);
+    // The steps of an edit until they are written. A draft applied before that contains them.
+    const held = useRef<DraftChange<D> | null>(null);
     const restedWrite = useSpacedUpdate(() => {
-        if (held.current !== null) {
-            void apply(held.current);
+        const base = pending.current ?? remembered.current;
+        if (held.current && base) {
+            void apply(held.current(base));
         }
     }, EDIT_REST_MS);
+    useLayoutEffect(() => () => void restedWrite.updateNowIfNecessary(), [ restedWrite ]);
 
     async function apply(draft: D) {
         held.current = null;
-        setPending(draft);
+        pending.current = draft;
+        rerender();
         queued.current = () => write(draft);
         if (isWriting.current) {
             return;
@@ -107,19 +118,21 @@ export function useReminderDraft<D extends ReminderDraft>(
             queued.current = null;
         } finally {
             isWriting.current = false;
-            // An edit that began during the writes stays.
-            setPending(held.current);
+            pending.current = null;
+            rerender();
         }
     }
 
-    function applyAtRest(draft: D) {
-        setPending(draft);
-        held.current = draft;
+    function applyAtRest(change: DraftChange<D>) {
+        const earlier = held.current;
+        held.current = (draft) => change(earlier ? earlier(draft) : draft);
+        rerender();
         restedWrite.resetUpdateTimer();
         restedWrite.scheduleUpdate();
     }
 
-    return { draft: pending ?? remembered.current, apply, applyAtRest };
+    const written = pending.current ?? read;
+    return { draft: held.current ? held.current(written) : written, apply, applyAtRest };
 }
 
 /** Whether the list of the times of a notification has an item for `leadTime`. */

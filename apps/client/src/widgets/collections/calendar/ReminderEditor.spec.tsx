@@ -50,6 +50,19 @@ describe("ReminderEditor", () => {
             container));
     }
 
+    /** Tells the row that `changed` came from elsewhere, as a sync does. */
+    async function reload(changed: FAttribute[]) {
+        const loadResults = new LoadResults(changed.map(({ attributeId, dto }) => ({
+            entityName: "attributes", entityId: attributeId, entity: dto
+        }) as unknown as EntityChange));
+        for (const { attributeId } of changed) {
+            loadResults.addAttribute(attributeId, "other");
+        }
+        await act(async () => {
+            await parent.handleEvent("entitiesReloaded", { loadResults });
+        });
+    }
+
     /** The rows of the two notifications: the start and the end. */
     function groups() {
         const found = [ ...container.querySelectorAll<HTMLElement>(".calendar-event-reminder") ];
@@ -170,16 +183,39 @@ describe("ReminderEditor", () => {
         await rest(200);
         expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1h30m" ] ]);
 
-        // The labels still give 45 minutes. An edit outlives a popup closed before it rests.
+        // The labels still give 45 minutes. A popup that closes writes the edit at once.
         put.mockClear();
         act(() => {
             unit.value = "days";
             unit.dispatchEvent(new Event("change", { bubbles: true }));
         });
         act(() => render(null, container));
+        await rest(0);
+        const written = [ [ "reminder:notifyBeforeStart", "45d" ] ];
+        expect(writes()).toEqual(written);
         await rest(5000);
-        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "45d" ] ]);
+        expect(writes()).toEqual(written);
     });
+
+    it("writes only the time of an edit, and keeps what changes elsewhere before it rests",
+        async () => {
+            const note = buildNote({
+                title: "Train", "#startDate": "2027-03-16", "#startTime": "08:00",
+                "#reminder": "", "#reminder:notifyBeforeStart": "45m", "#reminder:priority": "low"
+            });
+            open(note);
+            vi.useFakeTimers();
+            type(amountOf(groups()[0]), "50");
+
+            const priority = note.getOwnedLabel("reminder:priority");
+            if (!priority) throw new Error("expected the priority of the note");
+            priority.value = "high";
+            await reload([ priority ]);
+            expect(amountOf(groups()[0]).value).toBe("50");
+
+            await rest(5000);
+            expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "50m" ] ]);
+        });
 
     it("writes an edit once with a change made before it rests, and keeps it while others end",
         async () => {
@@ -244,15 +280,7 @@ describe("ReminderEditor", () => {
         froca.attributes[flag.attributeId] = flag;
         note.attributes.push(flag.attributeId);
         delete noteAttributeCache.attributes[note.noteId];
-        const loadResults = new LoadResults([ flag, notice ].map(({ attributeId, dto }) => ({
-            entityName: "attributes", entityId: attributeId, entity: dto
-        }) as unknown as EntityChange));
-        for (const { attributeId } of [ flag, notice ]) {
-            loadResults.addAttribute(attributeId, "other");
-        }
-        await act(async () => {
-            await parent.handleEvent("entitiesReloaded", { loadResults });
-        });
+        await reload([ flag, notice ]);
 
         expect(toggleOf(groups()[0]).checked).toBe(true);
         // A time that no preset gives shows as a custom one.

@@ -409,9 +409,10 @@ too, so that they count as the commit counts:
   `#notificationGroup` as _Notification title prefix_, _Priority_, the two flags, and
   `#reminder:snooze` (_Default_, a preset, or a custom duration). `ReminderDurationInput` reports
   every step of an edit, so the card and the event popup write a label only once the edit has rested
-  for half a second (`applyAtRest()` of `useReminderDraft()`). Of the changes made while a write
-  runs, `apply()` writes only the last. The form of a new event takes each step
-  at once, since the event can be created at any time.
+  for half a second, or when they close (`applyAtRest()` of `useReminderDraft()`). It takes a change
+  of the draft, not a draft, so that the write keeps what changed elsewhere since the step. Of the
+  changes made while a write runs, `apply()` writes only the last. The form of a new event takes
+  each step at once, since the event can be created at any time.
   `readReminderDefaults()` adds the group and the snooze to `readEventReminder()`.
   `toReminderDefaultsDraft()` reads the start's lead time and the other values from the labels,
   which keep them while the switches are off, and remembers the end's lead time, which the labels

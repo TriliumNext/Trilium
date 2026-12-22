@@ -1,6 +1,7 @@
 import "./ReminderEditor.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
+import type { ReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
 
@@ -11,8 +12,8 @@ import { FormListHeader, FormListItem, FormListToggleableItem } from "../../reac
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
 import {
-    isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES, ReminderDurationInput,
-    useIsCustom, useReminderDraft
+    type DraftChange, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    ReminderDurationInput, useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -24,7 +25,8 @@ import {
     readNewEventReminder,
     readReminderLabels,
     type ReminderDraft,
-    toReminderDraft
+    toReminderDraft,
+    withLeadTime
 } from "../reminder_model";
 import { writeEventReminder } from "./api";
 import { EventRow } from "./EventField";
@@ -82,7 +84,7 @@ export function NewEventReminderEditor({
             endLeadLimit={endLeadLimit}
             onChange={onChange}
             // The event can be created at any time, so no step waits.
-            onEdit={onChange}
+            onEdit={(change) => onChange(change(shown))}
         />
     );
 }
@@ -94,7 +96,7 @@ interface ReminderFieldsProps {
     endLeadLimit: number | null;
     onChange(draft: ReminderDraft): void | Promise<void>;
     /** Receives each step of an edit of a custom time. */
-    onEdit(draft: ReminderDraft): void;
+    onEdit(change: DraftChange): void;
 }
 
 /** The row itself: the switches and times of the start and the end, and the ⋮ menu. */
@@ -115,7 +117,8 @@ function ReminderFields({
                     limit={getLeadTimeLimit("start", endLeadLimit)}
                     trailing={<ReminderMenu draft={draft} onChange={onChange} />}
                     onChange={(start) => void onChange({ ...draft, start })}
-                    onEdit={(start) => onEdit({ ...draft, start })}
+                    onEdit={(leadTime) => onEdit(
+                        (current) => withLeadTime(current, "start", leadTime))}
                 />
                 <EdgeField
                     edge="end"
@@ -123,7 +126,8 @@ function ReminderFields({
                     draft={draft.end}
                     limit={getLeadTimeLimit("end", endLeadLimit)}
                     onChange={(end) => void onChange({ ...draft, end })}
-                    onEdit={(end) => onEdit({ ...draft, end })}
+                    onEdit={(leadTime) => onEdit(
+                        (current) => withLeadTime(current, "end", leadTime))}
                 />
             </div>
         </EventRow>
@@ -187,7 +191,7 @@ interface EdgeFieldProps {
     trailing?: ComponentChildren;
     onChange(draft: EdgeDraft): void;
     /** Receives each step of an edit of the custom time. */
-    onEdit(draft: EdgeDraft): void;
+    onEdit(leadTime: ReminderDuration): void;
 }
 
 /**
@@ -239,7 +243,7 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }:
                         isDisabled={isLeadTimeDisabled}
                         limit={limit}
                         label={t("reminders.remind_before")}
-                        onChange={(leadTime) => onEdit({ ...draft, leadTime })}
+                        onChange={onEdit}
                     />
                 </div>
             )}

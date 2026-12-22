@@ -279,6 +279,13 @@ export function toReminderDefaultsDraft(
     };
 }
 
+/** `draft` with the lead time of `edge` changed. */
+export function withLeadTime<D extends ReminderDraft>(
+    draft: D, edge: ReminderEdge, leadTime: ReminderDuration
+): D {
+    return { ...draft, [edge]: { ...draft[edge], leadTime } };
+}
+
 /**
  * The writes that give the note the reminder of `draft`, in order. Only labels that the note owns
  * change, and an edge whose lead time the row can't change (`EdgeReminder.lock`) keeps it. With

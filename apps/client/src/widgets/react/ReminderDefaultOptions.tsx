@@ -17,6 +17,7 @@ import {
     readReminderDefaults,
     type ReminderDefaultsDraft,
     toReminderDefaultsDraft,
+    withLeadTime,
     writeReminderDefaults
 } from "../collections/reminder_model";
 import { Card, OptionCardSection } from "./Card";
@@ -55,14 +56,16 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
                 reminder={defaults.start}
                 draft={draft.start}
                 onChange={(start) => apply({ ...draft, start })}
-                onEdit={(start) => applyAtRest({ ...draft, start })}
+                onEdit={(leadTime) => applyAtRest(
+                    (current) => withLeadTime(current, "start", leadTime))}
             />
             <EdgeOption
                 edge="end"
                 reminder={defaults.end}
                 draft={draft.end}
                 onChange={(end) => apply({ ...draft, end })}
-                onEdit={(end) => applyAtRest({ ...draft, end })}
+                onEdit={(leadTime) => applyAtRest(
+                    (current) => withLeadTime(current, "end", leadTime))}
             />
             <OptionCardSection name="reminder-default-priority" label={t("reminders.priority")}>
                 <FormSelect
@@ -87,7 +90,7 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
             <SnoozeOption
                 snooze={draft.snooze}
                 onChange={(snooze) => apply({ ...draft, snooze })}
-                onEdit={(snooze) => applyAtRest({ ...draft, snooze })}
+                onEdit={(snooze) => applyAtRest((current) => ({ ...current, snooze }))}
             />
         </Card>
     );
@@ -128,7 +131,7 @@ interface EdgeOptionProps {
     draft: EdgeDraft;
     onChange(draft: EdgeDraft): void;
     /** Receives each step of an edit of the custom time. */
-    onEdit(draft: EdgeDraft): void;
+    onEdit(leadTime: ReminderDuration): void;
 }
 
 /**
@@ -192,7 +195,7 @@ function NotifyOption({ edge, reminder, draft, onChange, onEdit }: EdgeOptionPro
                     isDisabled={isLocked}
                     limit={MAX_LEAD_MINUTES}
                     label={t("reminders.remind_before")}
-                    onChange={(leadTime) => onEdit({ ...draft, leadTime })}
+                    onChange={onEdit}
                 />
             )}
         </OptionCardSection>

@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import Component from "../../components/component";
 import type FNote from "../../entities/fnote";
+import type { EntityChange } from "../../server_types";
 import froca from "../../services/froca";
+import LoadResults from "../../services/load_results";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { ParentComponent } from "./react_utils";
@@ -22,6 +24,7 @@ const SNOOZE = "reminder_default_options.snooze";
 
 describe("ReminderDefaultOptions", () => {
     let container: HTMLElement;
+    let parent: Component;
     const put = vi.spyOn(server, "put");
     const remove = vi.spyOn(server, "remove");
 
@@ -39,8 +42,9 @@ describe("ReminderDefaultOptions", () => {
 
     function open(note: FNote | undefined) {
         if (!note) throw new Error("expected the note to be built");
+        parent = new Component();
         act(() => render(
-            <ParentComponent.Provider value={new Component()}>
+            <ParentComponent.Provider value={parent}>
                 <ReminderDefaultOptions note={note} />
             </ParentComponent.Provider>,
             container));
@@ -249,13 +253,17 @@ describe("ReminderDefaultOptions", () => {
     });
 
     describe("a custom duration", () => {
+        let calendar: FNote;
+
         beforeEach(() => {
-            open(buildNote({
+            calendar = buildNote({
                 title: "Calendar",
                 "#reminder(inheritable)": "",
                 "#reminder:notifyBeforeStart(inheritable)": "25m",
+                "#reminder:trackOngoingProgress(inheritable)": "false",
                 "#reminder:snooze(inheritable)": "25m"
-            }));
+            });
+            open(calendar);
             vi.useFakeTimers();
         });
 
@@ -295,8 +303,36 @@ describe("ReminderDefaultOptions", () => {
                 put.mockClear();
                 typeDuration(SNOOZE, "50");
                 act(() => render(null, container));
+                await rest(0);
+                const written = [ [ "reminder:snooze", "50m", true ] ];
+                expect(writes()).toEqual(written);
                 await rest(5000);
-                expect(writes()).toEqual([ [ "reminder:snooze", "50m", true ] ]);
+                expect(writes()).toEqual(written);
+            });
+
+        it("is written with an edit of another duration, over what changes elsewhere meanwhile",
+            async () => {
+                typeDuration(NOTIFY, "40");
+                typeDuration(SNOOZE, "50");
+                const flag = calendar.getOwnedLabel("reminder:trackOngoingProgress");
+                if (!flag) throw new Error("expected the progress flag of the calendar");
+                flag.value = "true";
+                const loadResults = new LoadResults([ {
+                    entityName: "attributes", entityId: flag.attributeId, entity: flag.dto
+                } as unknown as EntityChange ]);
+                loadResults.addAttribute(flag.attributeId, "other");
+                await act(async () => {
+                    await parent.handleEvent("entitiesReloaded", { loadResults });
+                });
+                expect([ NOTIFY, SNOOZE ].map((title) => durationField(title).amount.value))
+                    .toEqual([ "40", "50" ]);
+
+                await rest(5000);
+                expect(writes()).toHaveLength(2);
+                expect(writes()).toEqual(expect.arrayContaining([
+                    [ "reminder:notifyBeforeStart", "40m", true ],
+                    [ "reminder:snooze", "50m", true ]
+                ]));
             });
 
         it("stays on the card when an earlier write ends during the edit", async () => {
