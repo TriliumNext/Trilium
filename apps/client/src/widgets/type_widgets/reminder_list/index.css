@@ -62,15 +62,18 @@
     }
 
     .reminder-list-scroller {
+        display: flex;
         flex: 1 1 auto;
+        flex-direction: column;
         min-height: 0;
         overflow-y: auto;
     }
 
     .reminder-list-column {
+        display: flex;
+        flex: 1 0 auto;
+        flex-direction: column;
         position: relative;
-        padding-bottom: 72px;
-        min-height: 100%;
 
         > .no-items {
             position: absolute;
@@ -83,8 +86,11 @@
         justify-content: center;
         align-items: flex-end;
         position: sticky;
-        bottom: 20px;
-        height: 0;
+        bottom: 0;
+        margin-top: auto;
+        padding-bottom: 20px;
+        height: 72px;
+        pointer-events: none;
 
         .tn-overlay-control-group {
             --overlay-button-height: 32px;
@@ -94,18 +100,15 @@
             --overlay-button-color: var(--opaque-icon-button-color);
             --overlay-button-backdrop-filter: var(--opaque-icon-button-backdrop-filter);
             --overlay-button-shadow-color: transparent;
+
+            pointer-events: auto;
         }
     }
 
     body.mobile & {
-        --reminder-list-now-fade-height: 88px;
-
-        .reminder-list-column {
-            padding-bottom: var(--reminder-list-now-fade-height);
-        }
-
         .reminder-list-now-row {
-            bottom: var(--reminder-list-now-fade-height);
+            padding-bottom: 0;
+            height: 88px;
         }
 
         .reminder-list-now-fade {
@@ -115,13 +118,13 @@
             justify-content: center;
             align-items: flex-end;
             position: absolute;
-            top: 0;
+            inset-block: 0;
             inset-inline: calc(-1 * var(--content-margin-inline, 0px));
             padding-bottom: var(--reminder-list-now-button-inset);
-            height: var(--reminder-list-now-fade-height);
             background: linear-gradient(to top,
                 var(--reminder-list-now-fade-color) var(--reminder-list-now-button-inset),
                 transparent);
+            pointer-events: auto;
 
             > .tn-overlay-control-group {
                 --overlay-button-height: 48px;
