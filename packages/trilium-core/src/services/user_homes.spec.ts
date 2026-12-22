@@ -3,10 +3,12 @@ import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
 import { ForbiddenError } from "../errors.js";
+import branchService from "./branches.js";
 import cloningService from "./cloning.js";
 import * as cls from "./context.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import noteService from "./notes.js";
+import oneTimeTimer from "./one_time_timer.js";
 import permissionService from "./permission_service.js";
 import specialNotes from "./special_notes.js";
 import { getSql } from "./sql/index.js";
@@ -130,7 +132,9 @@ describe("user homes", () => {
             hiddenSubtreeService.checkHiddenSubtree();
             expect(becca.getNote("_llmChat")).not.toBeNull();
 
-            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction", "_globalNoteMap" ]);
+            deleteAndCheckHiddenSubtree([ "_llmChat", "_search", "_bulkAction", "_lbMobileRoot", "_globalNoteMap" ]);
+            expect(becca.getNote("_lbMobileRoot")).toBeNull();
+            expect(becca.getNote("_lbMobileVisibleLaunchers")).toBeNull();
             expect(becca.getNote("_llmChat")).toBeNull();
             expect(becca.getNote("_search")).toBeNull();
             expect(becca.getNote("_bulkAction")).toBeNull();
@@ -330,6 +334,108 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
             expect(specialNotes.saveLlmChat(chat.noteId).success).toBe(true);
             expect(chat.getParentNotes().map((parent) => parent.noteId)).toEqual([ home.noteId ]);
             expect(specialNotes.getRecentLlmChats()).toEqual([]);
+        });
+    });
+
+    it("gives every user, the primary admin included, a launch bar of their own in the default layout", async () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("bar-member-spec", null, false));
+        const systemLauncherId = cls.initAsSystem(() => {
+            const { note } = specialNotes.createLauncher({ parentNoteId: "_lbVisibleLaunchers", launcherType: "script" });
+            userHomes.ensureUserNotes(memberId, "bar-member-spec");
+            return note.noteId;
+        });
+
+        cls.initAsSystem(() => {
+            for (const userId of [ memberId, adminId ]) {
+                for (const root of [ "lbRoot", "lbMobileRoot" ]) {
+                    const bar = becca.getNoteOrThrow(`${root}_${userId}`);
+                    expect(bar.ownerId).toBe(userId);
+                    expect(bar.isLaunchBarConfig()).toBe(true);
+                    expect(bar.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
+                    expect(bar.getSubtreeNoteIds().every((noteId) => becca.getNoteOrThrow(noteId).ownerId === userId)).toBe(true);
+                }
+
+                const visible = becca.getNoteOrThrow(`lbVisibleLaunchers_${userId}`);
+                const noteIds = visible.getChildNotes().map((launcher) => launcher.noteId);
+                expect(noteIds).toContain(`lbBookmarks_${userId}`);
+                // What the primary admin added to the bar they used so far is not handed out.
+                expect(noteIds).not.toContain(systemLauncherId);
+
+                const search = becca.getNoteOrThrow(`lbSearch_${userId}`);
+                expect(search.type).toBe("launcher");
+                expect(search.getLabelValue("command")).toBe("searchNotes");
+                expect(search.getLabelValue("launcherType")).toBe("command");
+                expect(becca.getNote(`lbZenMode_${userId}`)?.getParentNotes()[0].noteId).toBe(`lbAvailableLaunchers_${userId}`);
+            }
+        });
+
+        await asUser(memberId, () => {
+            expect(becca.getNote(`lbVisibleLaunchers_${memberId}`)).not.toBeNull();
+            expect(becca.getNote(`lbVisibleLaunchers_${adminId}`)).toBeNull();
+            expect(() => noteService.createNewNote({
+                parentNoteId: `lbVisibleLaunchers_${memberId}`, title: "x", content: "", type: "text"
+            })).toThrow("Only 'launcher' notes");
+            expect(treeService.validateParentChild(getHomeNoteId(memberId), `lbRoot_${memberId}`).success).toBe(false);
+        });
+    });
+
+    it("keeps how a user arranged their launch bar, and rebuilds what they reset", async () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("bar-reset-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserNotes(memberId, "bar-reset-spec"));
+        const scheduleExecution = vi.spyOn(oneTimeTimer, "scheduleExecution").mockImplementation(() => {});
+        onTestFinished(() => scheduleExecution.mockRestore());
+        const calendarId = `lbCalendar_${memberId}`;
+
+        await asUser(memberId, () => {
+            const zenMode = becca.getNoteOrThrow(`lbZenMode_${memberId}`);
+            branchService.moveBranchToNote(zenMode.getParentBranches()[0], `lbVisibleLaunchers_${memberId}`);
+            specialNotes.resetLauncher(calendarId);
+            expect(becca.getNote(calendarId)).toBeNull();
+        });
+        expect(scheduleExecution).toHaveBeenCalledWith("hidden-subtree-check", expect.any(Number), expect.any(Function));
+
+        cls.initAsSystem(() => {
+            hiddenSubtreeService.checkHiddenSubtree();
+            expect(becca.getNote(calendarId)?.ownerId).toBe(memberId);
+            expect(becca.getNoteOrThrow(`lbZenMode_${memberId}`).getParentNotes().map((parent) => parent.noteId))
+                .toEqual([ `lbVisibleLaunchers_${memberId}` ]);
+        });
+
+        // The root itself stays, since it can be hoisted; only what is in it goes.
+        await asUser(memberId, () => specialNotes.resetLauncher(`lbRoot_${memberId}`));
+        cls.initAsSystem(() => {
+            expect(becca.getNote(`lbRoot_${memberId}`)?.getChildNotes()).toEqual([]);
+            hiddenSubtreeService.checkHiddenSubtree();
+            expect(becca.getNoteOrThrow(`lbZenMode_${memberId}`).getParentNotes().map((parent) => parent.noteId))
+                .toEqual([ `lbAvailableLaunchers_${memberId}` ]);
+        });
+    });
+
+    it("puts the launchers that a script adds in the launch bar of the user who runs it", async () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("bar-script-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserNotes(memberId, "bar-script-spec"));
+
+        const launchers: string[] = [];
+        for (const userId of [ memberId, adminId ]) {
+            await asUser(userId, () => {
+                for (const title of [ "First", "Second" ]) {
+                    const launcher = specialNotes.createOrUpdateScriptLauncherFromApi({ id: "sharedId", title, action: "() => 1" });
+                    expect(launcher).toMatchObject({ title, ownerId: userId });
+                    expect(launcher.getParentNotes().map((parent) => parent.noteId)).toEqual([ `lbVisibleLaunchers_${userId}` ]);
+                    launchers.push(launcher.noteId);
+                }
+            });
+        }
+        // Each user has one, which the second run updates.
+        expect(new Set(launchers).size).toBe(2);
+
+        // A launcher from when the primary admin was the only user moves to the launch bar they now see.
+        cls.initAsSystem(() => specialNotes.createLauncher({ parentNoteId: "_lbVisibleLaunchers", launcherType: "script", noteId: "earlierId" }));
+        await asUser(adminId, () => {
+            const launcher = specialNotes.createOrUpdateScriptLauncherFromApi({ id: "earlierId", title: "Earlier", action: "() => 1" });
+            expect(launcher.getParentNotes().map((parent) => parent.noteId)).toEqual([ `lbVisibleLaunchers_${adminId}` ]);
         });
     });
 

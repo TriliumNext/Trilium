@@ -5,6 +5,7 @@ import "jquery.fancytree/dist/modules/jquery.fancytree.filter.js";
 import "../stylesheets/tree.css";
 import "./note_tree.css";
 
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
     GEO_LOCATION_ATTRIBUTE, MAP_POSITION_ATTRIBUTE
 } from "@triliumnext/commons/src/lib/notes.js";
@@ -20,6 +21,7 @@ import froca from "../services/froca.js";
 import hoistedNoteService from "../services/hoisted_note.js";
 import { t } from "../services/i18n.js";
 import keyboardActionsService from "../services/keyboard_actions.js";
+import { getLaunchersRoot } from "../services/launch_bar.js";
 import linkService from "../services/link.js";
 import type LoadResults from "../services/load_results.js";
 import type { AttributeRow, BranchRow } from "../services/load_results.js";
@@ -489,7 +491,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                         return false;
                     } else if (node.data.noteType === "search") {
                         return false;
-                    } else if (node.data.noteId === "_lbRoot") {
+                    } else if (getSystemLaunchBarNoteId(node.data.noteId) === "_lbRoot") {
                         return false;
                     } else if (node.data.noteId.startsWith("_options") || node.data.noteId.startsWith("_help")) {
                         return false;
@@ -499,7 +501,7 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
                         return ["over"];
                     } else if (node.data.noteType === "launcher") {
                         return ["before", "after"];
-                    } else if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(node.data.noteId)) {
+                    } else if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(getSystemLaunchBarNoteId(node.data.noteId))) {
                         return ["over"];
                     }
                     return true;
@@ -1869,22 +1871,26 @@ export default class NoteTreeWidget extends NoteContextAwareWidget {
     }
 
     moveLauncherToVisibleCommand({ selectedOrActiveBranchIds }: CommandListenerData<"moveLauncherToVisible">) {
-        this.#moveLaunchers(selectedOrActiveBranchIds, "_lbVisibleLaunchers", "_lbMobileVisibleLaunchers");
+        this.#moveLaunchers(selectedOrActiveBranchIds, "Visible");
     }
 
     moveLauncherToAvailableCommand({ selectedOrActiveBranchIds }: CommandListenerData<"moveLauncherToAvailable">) {
-        this.#moveLaunchers(selectedOrActiveBranchIds, "_lbAvailableLaunchers", "_lbMobileAvailableLaunchers");
+        this.#moveLaunchers(selectedOrActiveBranchIds, "Available");
     }
 
-    #moveLaunchers(selectedOrActiveBranchIds: string[], desktopParent: string, mobileParent: string) {
-        const desktopLaunchersToMove = selectedOrActiveBranchIds.filter((branchId) => !branchId.startsWith("_lbMobile"));
-        if (desktopLaunchersToMove) {
-            branchService.moveToParentNote(desktopLaunchersToMove, `_lbRoot_${  desktopParent}`, this.componentId);
+    /** Moves each launcher within the launch bar it is in, which can be the desktop's or the mobile one. */
+    #moveLaunchers(selectedOrActiveBranchIds: string[], section: "Visible" | "Available") {
+        const branchIdsByTarget = new Map<string, string[]>();
+        for (const branchId of selectedOrActiveBranchIds) {
+            const parentNoteId = froca.getBranch(branchId)?.parentNoteId;
+            if (!parentNoteId) continue;
+
+            const targetBranchId = getLaunchersRoot(parentNoteId, section).branchId;
+            branchIdsByTarget.set(targetBranchId, [ ...branchIdsByTarget.get(targetBranchId) ?? [], branchId ]);
         }
 
-        const mobileLaunchersToMove = selectedOrActiveBranchIds.filter((branchId) => branchId.startsWith("_lbMobile"));
-        if (mobileLaunchersToMove) {
-            branchService.moveToParentNote(mobileLaunchersToMove, `_lbMobileRoot_${mobileParent}`, this.componentId);
+        for (const [ targetBranchId, branchIds ] of branchIdsByTarget) {
+            branchService.moveToParentNote(branchIds, targetBranchId, this.componentId);
         }
     }
 

@@ -246,6 +246,7 @@ describe("Permissions API", () => {
             expect(statusOf(setAccess(home.noteId, guestId, false, member))).toBe(400);
             expect(statusOf(setAccess(home.noteId, guestId, false, adminSession()))).toBe(400);
             expect(statusOf(setAccess(`hidden_${memberId}`, guestId, false, member))).toBe(400);
+            expect(statusOf(setAccess(`lbVisibleLaunchers_${memberId}`, guestId, false, member))).toBe(400);
             expect(statusOf(setAccess("users", guestId, false, adminSession()))).toBe(400);
             expect(statusOf(cls.init(() => permissionsRoute.createPermission(req({ noteId: home.noteId, userId: guestId }, {}, adminSession()))))).toBe(400);
             expect(cls.init(() => permission_service.canUserAccessNote(home.noteId, guestId))).toBe(false);

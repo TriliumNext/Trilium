@@ -1,14 +1,16 @@
 import {
-    HIDDEN_USERS_NOTE_ID, HOME_NOTE_ID_PREFIX, LINK_SEARCH_NOTE_ID, type PersonalNoteIds,
+    getPersonalLaunchBarNoteId, HIDDEN_USERS_NOTE_ID, HOME_NOTE_ID_PREFIX, LAUNCH_BAR_ROOT_NOTE_IDS, LINK_SEARCH_NOTE_ID, type PersonalNoteIds,
     USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
 } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
+import { isPlaceInTree } from "../becca/note_visibility.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
 import { getUserId } from "./context.js";
 import eventService from "./events.js";
+import hiddenSubtreeService from "./hidden_subtree.js";
 import noteService from "./notes.js";
 import optionService from "./options.js";
 import { getSql } from "./sql/index.js";
@@ -33,18 +35,36 @@ const SHARED_PERSONAL_NOTE_IDS: PersonalNoteIds = {
     bulkAction: "_bulkAction"
 };
 
-/**
- * The ID of a personal note of the user, kept in their hidden note. Work without a user is the
- * primary admin's, who has no hidden note while they are the only user and uses the system notes.
- */
+/** The ID of a personal note of the user, kept in their hidden note, or of the system note in its place. */
 export function getPersonalNoteId(kind: keyof PersonalNoteIds, userId: string | undefined): string {
-    const adminUserId = userService.getAdminUserId();
-    const isPrimaryAdmin = !userId || userId === adminUserId;
-    if (isPrimaryAdmin && !becca.getNote(getUserHiddenNoteId(adminUserId))) {
-        return SHARED_PERSONAL_NOTE_IDS[kind];
-    }
+    const ownerId = getPersonalNotesOwnerId(userId);
+    return ownerId ? getOwnPersonalNoteId(kind, ownerId) : SHARED_PERSONAL_NOTE_IDS[kind];
+}
 
-    return getOwnPersonalNoteId(kind, userId ?? adminUserId);
+/** The note that stands in for the launch bar's system note in the launch bar of the user in CLS. */
+export function getLaunchBarNoteId(systemNoteId: string): string {
+    const ownerId = getPersonalNotesOwnerId(getUserId());
+    return ownerId ? getPersonalLaunchBarNoteId(systemNoteId, ownerId) : systemNoteId;
+}
+
+/**
+ * The note ID for a launcher that a script names `launcherId`. The same script can run for several
+ * users, each with a launch bar of their own, so only the primary admin's launcher has the ID as given.
+ */
+export function getScriptedLauncherId(launcherId: string): string {
+    const userId = getUserId();
+    return !userId || userId === userService.getAdminUserId() ? launcherId : `${launcherId}_${userId}`;
+}
+
+/**
+ * The user whose hidden note holds the personal notes of `userId`, or `undefined` when they use the
+ * system notes. Work without a user is the primary admin's, who has no hidden note while they are
+ * the only user.
+ */
+function getPersonalNotesOwnerId(userId: string | undefined): string | undefined {
+    const adminUserId = userService.getAdminUserId();
+    const ownerId = userId || adminUserId;
+    return ownerId === adminUserId && !becca.getNote(getUserHiddenNoteId(adminUserId)) ? undefined : ownerId;
 }
 
 /**
@@ -52,7 +72,7 @@ export function getPersonalNoteId(kind: keyof PersonalNoteIds, userId: string | 
  * instead of being restored with the hidden subtree.
  */
 export function isReplacedByPersonalNotes(noteId: string): boolean {
-    if (!Object.values(SHARED_PERSONAL_NOTE_IDS).includes(noteId)) {
+    if (!Object.values(SHARED_PERSONAL_NOTE_IDS).includes(noteId) && !LAUNCH_BAR_ROOT_NOTE_IDS.includes(noteId)) {
         return false;
     }
 
@@ -190,6 +210,7 @@ function isUserNote(noteId: string): boolean {
 
 export default {
     ensureUserNotes, ensureUserHome, ensureUserHomes, renameUserNotes, getTopLevelHomeNoteId, getPersonalNoteIds,
+    getLaunchBarNoteId, getLaunchBarUserId: getPersonalNotesOwnerId,
     isUserOrUsersNote, isUserNote
 };
 
@@ -244,6 +265,10 @@ function ensureUserHiddenNotes(userId: string, username: string) {
                 ]
             });
         }
+
+        if (!becca.getNote(getPersonalLaunchBarNoteId("_lbRoot", userId))) {
+            hiddenSubtreeService.checkUserLaunchBar(userId);
+        }
     });
 }
 
@@ -294,17 +319,17 @@ for (const event of [ eventService.ENTITY_CREATED, eventService.ENTITY_DELETED ]
 
 /**
  * Whether adding or removing `branch` changes what Shared with me lists: the note keeps other
- * branches, and the member can see none of their parents. As in the list itself, a bookmark or a
- * public share does not count (`BBranch.isWeak`).
+ * branches, and the member can see none of their parents. As in the list itself, only a place in the
+ * tree counts.
  */
 function changesSharedWithMe(branch: BBranch, userId: string) {
     const view = becca.getView();
     const note = becca.allNotes[branch.noteId];
-    if (!view || !note || branch.isWeak || note.noteId.startsWith("_") || note.noteId === getHomeNoteId(userId)
+    if (!view || !note || !isPlaceInTree(branch) || note.noteId.startsWith("_") || note.noteId === getHomeNoteId(userId)
             || !view.canSeeNote(note.noteId) || !view.canSeeNote(branch.parentNoteId)) {
         return false;
     }
 
-    const others = note.allParentBranches.filter((other) => other.branchId !== branch.branchId && !other.isDeleted && !other.isWeak);
+    const others = note.allParentBranches.filter((other) => other.branchId !== branch.branchId && !other.isDeleted && isPlaceInTree(other));
     return others.length > 0 && !others.some((other) => view.canSeeNote(other.parentNoteId));
 }

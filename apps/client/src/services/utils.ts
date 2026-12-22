@@ -2,10 +2,12 @@ import {
     filterAttributeName, isValidAttributeName
 } from "@triliumnext/commons/src/lib/attribute_names.js";
 import { BLOCK_ID_ATTRIBUTE } from "@triliumnext/commons/src/lib/block_reference.js";
+import { isLaunchBarContainer } from "@triliumnext/commons/src/lib/launch_bar.js";
 import type { ViteHotContext } from "vite/types/hot.js";
 
 import FNote from "../entities/fnote";
 import { getNoteImageUrl } from "./image_urls.js";
+import { getLaunchBarNoteId } from "./launch_bar.js";
 import type { ViewMode, ViewScope } from "./link.js";
 
 const SVG_MIME = "image/svg+xml";
@@ -370,7 +372,7 @@ export function hasDesktopLaunchBar() {
 
 /** The note that holds the launchers of this device's launch bar, visible and available. */
 export function getLaunchBarRootId() {
-    return hasDesktopLaunchBar() ? "_lbRoot" : "_lbMobileRoot";
+    return getLaunchBarNoteId(hasDesktopLaunchBar() ? "_lbRoot" : "_lbMobileRoot");
 }
 
 /**
@@ -887,7 +889,7 @@ export function getSizeFromSvg(svgContent: string) {
 }
 
 export function isLaunchBarConfig(noteId: string) {
-    return ["_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers", "_lbMobileRoot", "_lbMobileAvailableLaunchers", "_lbMobileVisibleLaunchers"].includes(noteId);
+    return isLaunchBarContainer(noteId);
 }
 
 /**

@@ -1,4 +1,4 @@
-import { HOME_NOTE_ID_PREFIX } from "@triliumnext/commons";
+import { HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer } from "@triliumnext/commons";
 import { t } from "i18next";
 
 import { getUserId, isSystem } from "../services/context.js";
@@ -21,7 +21,8 @@ export const SHARED_WITH_ME_NOTE_ID = "_sharedWithMe";
  * What one member sees of the Becca. Admins and system scopes have no view: they read the Becca
  * as it is. A member sees `root`, the `_` system notes, and every note at or below a note they own
  * or a note shared with them or with one of their groups, as in `permission_service`. The owner of
- * a note therefore sees what others add below it. A member writes the notes they own, every note at
+ * a note therefore sees what others add below it. Their launch bar is the exception: a note they
+ * bookmark or drop there does not become theirs. A member writes the notes they own, every note at
  * or below a note they own or were granted write access to, and the `_` system notes.
  */
 export class NoteView {
@@ -141,7 +142,7 @@ export class NoteView {
 
     /**
      * Visible notes none of whose parents the member can see, which their tree would otherwise not
-     * show. A bookmark or a public share is no place in the tree (`BBranch.isWeak`).
+     * show.
      */
     private findUnreachableNotes() {
         const unreachable: BNote[] = [];
@@ -151,7 +152,7 @@ export class NoteView {
             }
 
             const note = this.becca.allNotes[noteId];
-            if (note && !note.allParentBranches.some((branch) => !branch.isWeak && this.visibleNoteIds.has(branch.parentNoteId))) {
+            if (note && !note.allParentBranches.some((branch) => isPlaceInTree(branch) && this.visibleNoteIds.has(branch.parentNoteId))) {
                 unreachable.push(note);
             }
         }
@@ -189,6 +190,15 @@ export function getNoteView(becca: Becca): NoteView | null {
  */
 export function isVisitorScope() {
     return hasMembers(version) && !isSystem() && !getUserId();
+}
+
+/**
+ * Whether the branch shows the note in the tree, unlike a bookmark or a public share
+ * (`BBranch.isWeak`) and a note dropped onto the user's launch bar.
+ */
+export function isPlaceInTree(branch: BBranch) {
+    return !branch.isWeak
+        && (branch.childNote.type === "launcher" || !isPersonalShortcutContainer(branch.parentNoteId));
 }
 
 /**
@@ -248,7 +258,10 @@ function collectNoteIds(becca: Becca, userId: string) {
     return { visible, writable };
 }
 
-/** The notes at or below `noteIds`, across every branch. */
+/**
+ * The notes at or below `noteIds`, across every branch except those out of a user's own launch bar,
+ * which `permission_service` leaves out as well.
+ */
 function collectSubtrees(becca: Becca, noteIds: string[]) {
     const pending = [ ...noteIds ];
     const collected = new Set<string>();
@@ -259,6 +272,10 @@ function collectSubtrees(becca: Becca, noteIds: string[]) {
         }
 
         collected.add(noteId);
+        if (isPersonalShortcutContainer(noteId)) {
+            continue;
+        }
+
         /* v8 ignore next -- every pending note ID comes from becca.allNotes or a note's allChildren. */
         for (const child of becca.allNotes[noteId]?.allChildren ?? []) {
             pending.push(child.noteId);

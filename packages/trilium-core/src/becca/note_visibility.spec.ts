@@ -244,6 +244,57 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
         }
     });
 
+    it("lets a member place a shared note in their launch bar without making it theirs", () => {
+        cls.initAsSystem(() => userHomes.ensureUserNotes(f.aliceId, "vis-alice"));
+        const bookmarksId = `lbBookmarks_${f.aliceId}`;
+        const visibleId = `lbVisibleLaunchers_${f.aliceId}`;
+        const expectAccess = (canWrite: boolean) => {
+            asUser(f.aliceId, () => {
+                for (const { noteId } of [ f.project, f.spec ]) {
+                    expect(becca.getView()?.canWriteNote(noteId)).toBe(canWrite);
+                    expect(permissionService.getEffectivePermission(noteId, f.aliceId)).toEqual({ canRead: true, canWrite });
+                }
+                // The launch bar is no place in the tree, so the note stays where they find it.
+                expect(becca.getNote(SHARED_WITH_ME_NOTE_ID)?.getChildNotes().map((note) => note.noteId)).toEqual([ f.project.noteId ]);
+            });
+        };
+        const isInLaunchBar = (parentNoteId: string) => asUser(f.aliceId, () =>
+            becca.getNoteOrThrow(parentNoteId).getChildNotes().some((note) => note.noteId === f.project.noteId));
+
+        try {
+            // A note they can only read can be bookmarked.
+            asUser(f.aliceId, () => {
+                expect(cloningService.toggleNoteInParent(true, f.project.noteId, bookmarksId)).toMatchObject({ success: true });
+                expect(becca.getBranchFromChildAndParent(f.project.noteId, bookmarksId)?.isWeak).toBe(true);
+                expect(cloningService.toggleNoteInParent(true, f.secret.noteId, bookmarksId)).toMatchObject({ success: false });
+            });
+            expect(isInLaunchBar(bookmarksId)).toBe(true);
+            expectAccess(false);
+
+            cls.initAsSystem(() => permissionService.setUserAccess(f.project.noteId, f.aliceId, true));
+            asUser(f.aliceId, () => {
+                expect(cloningService.cloneNoteToParentNote(f.project.noteId, visibleId).success).toBe(true);
+            });
+            expect(isInLaunchBar(visibleId)).toBe(true);
+            expectAccess(true);
+
+            cls.initAsSystem(() => permissionService.revokeUserAccess(f.project.noteId, f.aliceId));
+            asUser(f.aliceId, () => {
+                expect(becca.getNote(f.project.noteId)).toBeNull();
+                expect(permissionService.canUserAccessNote(f.project.noteId, f.aliceId)).toBe(false);
+            });
+            expect(isInLaunchBar(bookmarksId)).toBe(false);
+            expect(isInLaunchBar(visibleId)).toBe(false);
+        } finally {
+            cls.initAsSystem(() => {
+                permissionService.setUserAccess(f.project.noteId, f.aliceId, false);
+                for (const parentNoteId of [ bookmarksId, visibleId ]) {
+                    becca.getBranchFromChildAndParent(f.project.noteId, parentNoteId)?.markAsDeleted();
+                }
+            });
+        }
+    });
+
     it("follows changes to notes and grants at once", () => {
         const later = cls.initAsSystem(() => createNote(f.project.noteId, f.bobId, "vis added later"));
         expect(asUser(f.aliceId, () => f.project.getChildNotes().map((note) => note.noteId))).toContain(later.noteId);

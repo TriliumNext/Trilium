@@ -1,6 +1,6 @@
 "use strict";
 
-import { parseSortCriteria, type SortCriterion } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, parseSortCriteria, type SortCriterion } from "@triliumnext/commons";
 
 import { getLog } from "./log.js";
 import { compareSortValues } from "./utils/sort_values.js";
@@ -18,7 +18,8 @@ export interface ValidationResponse {
 }
 
 function validateParentChild(parentNoteId: string, childNoteId: string, branchId: string | null = null): ValidationResponse {
-    if (["root", "_hidden", "_share", "_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(childNoteId)) {
+    if (["root", "_hidden", "_share", "_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers"]
+        .includes(getSystemLaunchBarNoteId(childNoteId))) {
         return { branch: null, success: false, message: `Cannot change this note's location.` };
     }
 
@@ -62,7 +63,7 @@ function validateParentChild(parentNoteId: string, childNoteId: string, branchId
         };
     }
 
-    if (parentNoteId !== "_lbBookmarks" && becca.getNote(parentNoteId)?.type === "launcher") {
+    if (getSystemLaunchBarNoteId(parentNoteId) !== BOOKMARKS_NOTE_ID && becca.getNote(parentNoteId)?.type === "launcher") {
         return {
             branch: null,
             success: false,

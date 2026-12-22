@@ -4,6 +4,7 @@ import type { ElectronApi } from "@triliumnext/commons";
 import { useEffect, useState } from "preact/hooks";
 
 import { t } from "../services/i18n";
+import { getLaunchBarNoteId } from "../services/launch_bar";
 import { isElectron } from "../services/utils";
 import { useHistoryContextMenu } from "./launch_bar/HistoryNavigation";
 import ActionButton from "./react/ActionButton";
@@ -14,8 +15,8 @@ export default function TabHistoryNavigationButtons() {
     const backMenuProps = useHistoryContextMenu("back");
     const forwardMenuProps = useHistoryContextMenu("forward");
     const { canGoBack, canGoForward } = useBackForwardState(hasApi);
-    const legacyBackVisible = useLauncherVisibility("_lbBackInHistory");
-    const legacyForwardVisible = useLauncherVisibility("_lbForwardInHistory");
+    const legacyBackVisible = useLauncherVisibility(getLaunchBarNoteId("_lbBackInHistory"));
+    const legacyForwardVisible = useLauncherVisibility(getLaunchBarNoteId("_lbForwardInHistory"));
 
     return (
         <div className="tab-history-navigation-buttons">

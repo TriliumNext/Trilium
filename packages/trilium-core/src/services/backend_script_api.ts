@@ -57,6 +57,7 @@ import SpacedUpdate from "./spaced_update.js";
 import specialNotesService from "./special_notes.js";
 import { getSql } from "./sql/index";
 import treeService from "./tree.js";
+import { getLaunchBarNoteId, getScriptedLauncherId } from "./user_homes.js";
 import { escapeHtml, randomString, unescapeHtml } from "./utils/index";
 import ws from "./ws.js";
 import markdownExport from "./export/markdown.js";
@@ -514,8 +515,8 @@ function BackendScriptApi(
             throw new Error("widgetNoteId is mandatory for launchers of type 'customWidget'");
         }
 
-        const parentNoteId = opts.isVisible ? "_lbVisibleLaunchers" : "_lbAvailableLaunchers";
-        const noteId = `al_${opts.id}`;
+        const parentNoteId = getLaunchBarNoteId(opts.isVisible ? "_lbVisibleLaunchers" : "_lbAvailableLaunchers");
+        const noteId = getScriptedLauncherId(`al_${opts.id}`);
 
         const launcherNote =
             becca.getNote(noteId) ||

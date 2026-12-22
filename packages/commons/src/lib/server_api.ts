@@ -1663,6 +1663,11 @@ export type BootstrapDefinition = {
     currentUser?: CurrentUser;
     /** The user's personal notes. Absent on standalone, which uses the system notes, such as `_search`. */
     personalNoteIds?: PersonalNoteIds;
+    /**
+     * The user whose own launch bar the client shows. Absent while there is only one user, and on
+     * standalone, which both use the launch bar of the system notes.
+     */
+    launchBarUserId?: string;
     isProtectedSessionAvailable: boolean;
     triliumVersion: string;
     appPath: string;

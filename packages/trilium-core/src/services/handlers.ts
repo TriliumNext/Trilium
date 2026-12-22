@@ -1,4 +1,4 @@
-import { parseSortCriteria } from "@triliumnext/commons";
+import { isPersonalLaunchBarNoteId, parseSortCriteria } from "@triliumnext/commons";
 
 import eventService from "./events.js";
 import { isScriptingEnabled } from "./scripting_guard.js";
@@ -270,7 +270,7 @@ eventService.subscribe(eventService.ENTITY_DELETED, ({ entityName, entity }) => 
         sortParentsGroupingFolders(entity.parentNoteId, 0);
     }
 
-    if (entityName === "notes" && entity.noteId.startsWith("_")) {
+    if (entityName === "notes" && (entity.noteId.startsWith("_") || isPersonalLaunchBarNoteId(entity.noteId))) {
         // "named" note has been deleted, we will probably need to rebuild the hidden subtree
         // scheduling so that bulk deletes won't trigger so many checks
         oneTimeTimer.scheduleExecution("hidden-subtree-check", 1000, () => hiddenSubtreeService.checkHiddenSubtree());

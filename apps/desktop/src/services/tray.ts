@@ -1,5 +1,5 @@
-import type { KeyboardActionNames } from "@triliumnext/commons";
-import { becca, becca_service, type BNote, type BRecentNote, cls, date_notes, options as optionService, sql_init, utils as coreUtils } from "@triliumnext/core";
+import { BOOKMARKS_NOTE_ID, type KeyboardActionNames } from "@triliumnext/commons";
+import { becca, becca_service, type BNote, type BRecentNote, cls, date_notes, options as optionService, sql_init, user_homes, utils as coreUtils } from "@triliumnext/core";
 import { getResourceDir } from "@triliumnext/server/src/services/utils.js";
 import windowService from "./window.js";
 import type { BrowserWindow, Tray } from "electron";
@@ -138,7 +138,7 @@ function updateTrayMenu() {
     }
 
     function buildBookmarksMenu() {
-        const parentNote = becca.getNoteOrThrow("_lbBookmarks");
+        const parentNote = becca.getNoteOrThrow(user_homes.getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
         const menuItems: Electron.MenuItemConstructorOptions[] = [];
 
         /* v8 ignore next -- defensive: getNoteOrThrow never returns null and BNote.children is always an array */

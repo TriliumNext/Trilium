@@ -1,17 +1,17 @@
 import type { ToggleInParentResponse } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID } from "@triliumnext/commons/src/lib/launch_bar.js";
 
 import appContext from "../components/app_context.js";
 import type FNote from "../entities/fnote.js";
 import { setBooleanWithInheritance, setLabelValueWithInheritance } from "../services/attributes.js";
 import branchService from "../services/branches.js";
 import { t } from "../services/i18n.js";
+import { getLaunchBarNoteId, getLaunchersRoot, isVisibleLaunchersRoot } from "../services/launch_bar.js";
 import options from "../services/options.js";
 import server from "../services/server.js";
 import toast from "../services/toast.js";
 import { isMobile } from "../services/utils.js";
 import contextMenu, { type ContextMenuEvent, type MenuItem } from "./context_menu.js";
-
-const VISIBLE_LAUNCHER_PARENTS = ["_lbVisibleLaunchers", "_lbMobileVisibleLaunchers"];
 
 /**
  * The `#bookmarkOpenMode` values in menu order, each with the icon of the link menu item that opens
@@ -32,11 +32,11 @@ export const BOOKMARK_OPEN_MODES = [
 const DEFAULT_OPEN_MODE = "currentTab";
 
 function getVisibleLauncherBranch(launcherNote: FNote) {
-    return launcherNote.getParentBranches().find((b) => VISIBLE_LAUNCHER_PARENTS.includes(b.parentNoteId));
+    return launcherNote.getParentBranches().find((b) => isVisibleLaunchersRoot(b.parentNoteId));
 }
 
 function getBookmarkBranch(launcherNote: FNote) {
-    return launcherNote.getParentBranches().find((b) => b.parentNoteId === "_lbBookmarks");
+    return launcherNote.getParentBranches().find((b) => b.parentNoteId === getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
 }
 
 /**
@@ -55,11 +55,11 @@ async function removeFromLaunchBar(launcherNote: FNote, parentNoteId: string | u
     const launcherBranch = getLaunchBarBranch(launcherNote, parentNoteId);
     if (!launcherBranch) return;
 
-    if (launcherBranch.parentNoteId === "_lbBookmarks") {
-        // Individual bookmarks are represented via a branch under `_lbBookmarks`; removing them
+    if (launcherBranch.parentNoteId === getLaunchBarNoteId(BOOKMARKS_NOTE_ID)) {
+        // Individual bookmarks are represented via a branch under the bookmarks note; removing them
         // from the launch bar is the same as unbookmarking the note.
         const resp = await server.put<ToggleInParentResponse>(
-            `notes/${launcherNote.noteId}/toggle-in-parent/_lbBookmarks/false`
+            `notes/${launcherNote.noteId}/toggle-in-parent/${launcherBranch.parentNoteId}/false`
         );
         if (!resp.success && resp.message) {
             toast.showError(resp.message);
@@ -76,13 +76,10 @@ async function removeFromLaunchBar(launcherNote: FNote, parentNoteId: string | u
         if (resp.success) return;
     }
 
-    const isMobileLauncher = launcherBranch.parentNoteId === "_lbMobileVisibleLaunchers";
-    // Branch IDs in the hidden subtree follow the `${parentNoteId}_${noteId}` convention,
-    // so the branch linking `_lb(Mobile)?Root` to the "available" launchers root is predictable.
-    const targetBranchId = isMobileLauncher
-        ? "_lbMobileRoot__lbMobileAvailableLaunchers"
-        : "_lbRoot__lbAvailableLaunchers";
-    await branchService.moveToParentNote([launcherBranch.branchId], targetBranchId);
+    await branchService.moveToParentNote(
+        [launcherBranch.branchId],
+        getLaunchersRoot(launcherBranch.parentNoteId, "Available").branchId
+    );
 }
 
 export function canRemoveFromLaunchBar(
@@ -106,7 +103,7 @@ const REMOVE_COMMAND = "__removeFromLaunchBar__";
 
 /**
  * Displays the launch bar icon context menu. When the launcher can be removed (i.e. it is a direct
- * child of the visible launchers root or of `_lbBookmarks`), a "Remove from launch bar" entry is
+ * child of the visible launchers root or of the bookmarks note), a "Remove from launch bar" entry is
  * appended, after a "Show as a folder" toggle for a bookmark or a dropped note. Extra items can be
  * supplied to preserve launcher-specific actions (e.g. "Open in new tab").
  */

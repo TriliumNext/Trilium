@@ -1,10 +1,12 @@
 import type { CKTextEditor, TriliumVim } from "@triliumnext/ckeditor5";
 import type CodeMirror from "@triliumnext/codemirror";
 import type { CollabPeer } from "@triliumnext/commons";
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 import type { ComponentChildren } from "preact";
 
 import type FNote from "../entities/fnote.js";
 import froca from "../services/froca.js";
+import { getLaunchBarNoteId } from "../services/launch_bar.js";
 import hoistedNoteService from "../services/hoisted_note.js";
 import {
     getNavigationTarget, getNoteIdAndParentIdFromUrl, isSameViewScope, type ViewScope
@@ -312,7 +314,9 @@ class NoteContext extends Component implements EventListener<"entitiesReloaded">
             let hoistedNoteId = "_hidden";
 
             if (this.note?.isLaunchBarConfig()) {
-                hoistedNoteId = "_lbRoot";
+                // An admin can open the launch bar of another user.
+                hoistedNoteId = this.notePath.split("/").find((noteId) => getSystemLaunchBarNoteId(noteId) === "_lbRoot")
+                    ?? getLaunchBarNoteId("_lbRoot");
             } else if (this.note?.isOptions()) {
                 hoistedNoteId = "_options";
             }

@@ -1,6 +1,6 @@
 
 
-import type { BranchRow } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, type BranchRow, getSystemLaunchBarNoteId } from "@triliumnext/commons";
 
 import dateUtils from "../../services/utils/date";
 import handlers from "../../services/handlers.js";
@@ -70,7 +70,10 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         // a note they can only read would become writable. Checked before the branch joins the Becca,
         // where the view would already count the note as writable through it. A note outside the
         // Becca is a deleted note that `notes.undeleteNote()` restores after checking its owner.
-        if (!this.branchId && this.noteId in this.becca.allNotes) {
+        // A bookmark gives no access, so it only needs a note the member can see.
+        const isVisibleBookmark = getSystemLaunchBarNoteId(this.parentNoteId) === BOOKMARKS_NOTE_ID
+            && this.noteId in this.becca.notes;
+        if (!this.branchId && this.noteId in this.becca.allNotes && !isVisibleBookmark) {
             this.becca.ensureCanWriteNote(this.noteId);
         }
 
@@ -145,7 +148,7 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
      * of deletion should not act as a clone.
      */
     get isWeak() {
-        return ["_share", "_lbBookmarks"].includes(this.parentNoteId);
+        return this.parentNoteId === "_share" || getSystemLaunchBarNoteId(this.parentNoteId) === BOOKMARKS_NOTE_ID;
     }
 
     /**

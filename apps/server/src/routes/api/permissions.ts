@@ -1,4 +1,4 @@
-import { getAvatarHues, type NoteAccessGrant, type NoteAccessResponse, type NoteAccessUser } from "@triliumnext/commons";
+import { getAvatarHues, isPersonalLaunchBarNoteId, type NoteAccessGrant, type NoteAccessResponse, type NoteAccessUser } from "@triliumnext/commons";
 import { getSql, permission_service, user_homes, type UserRecord, user_service } from "@triliumnext/core";
 import type { Request } from "express";
 
@@ -116,7 +116,7 @@ export default {
 
 /**
  * Access to a note is managed by its owner and by admins; `root`, system notes, homes, users'
- * hidden notes and the Users note have none to manage.
+ * hidden notes, launch bars and the Users note have none to manage.
  */
 function checkCanManageAccess(req: Request<{ noteId: string }>):
     | { error: [number, { message: string }]; noteId?: undefined; ownerId?: undefined }
@@ -124,7 +124,7 @@ function checkCanManageAccess(req: Request<{ noteId: string }>):
     const caller = user_service.getCurrentUser();
 
     const { noteId } = req.params;
-    if (noteId === "root" || noteId.startsWith("_") || user_homes.isUserOrUsersNote(noteId)) {
+    if (noteId === "root" || noteId.startsWith("_") || isPersonalLaunchBarNoteId(noteId) || user_homes.isUserOrUsersNote(noteId)) {
         return { error: [400, { message: "Access to this note cannot be changed." }] };
     }
 

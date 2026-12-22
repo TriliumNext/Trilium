@@ -6,6 +6,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "preac
 import FNote from "../../entities/fnote";
 import { isExperimentalFeatureEnabled } from "../../services/experimental_features";
 import froca from "../../services/froca";
+import { getLaunchBarNoteId } from "../../services/launch_bar";
 import { hasDesktopLaunchBar, isElectron, isMobile, isTablet } from "../../services/utils";
 import { NotificationLauncher } from "../notifications/NotificationBell";
 import { useIsTablet } from "../react/hooks/dom";
@@ -269,7 +270,7 @@ export function useLauncherChildNotes() {
 
 /** The note whose children are the launchers shown in this layout's launch bar. */
 function getVisibleLaunchersRootId() {
-    return hasDesktopLaunchBar() ? "_lbVisibleLaunchers" : "_lbMobileVisibleLaunchers";
+    return getLaunchBarNoteId(hasDesktopLaunchBar() ? "_lbVisibleLaunchers" : "_lbMobileVisibleLaunchers");
 }
 
 // Measures the scrollbar's actual consumed size (which varies by browser and the OS "show scroll

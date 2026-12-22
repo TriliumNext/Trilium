@@ -7,13 +7,15 @@ import dateUtils from "./utils/date.js";
 import { getLog } from "./log.js";
 import hoistedNoteService from "./hoisted_note.js";
 import searchService from "./search/services/search.js";
+import branchService from "./branches.js";
 import SearchContext from "./search/search_context.js";
 import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } from "./hidden_subtree.js";
-import { ensureActingUserPersonalNote, getPersonalNoteId } from "./user_homes.js";
+import { ensureActingUserPersonalNote, getLaunchBarNoteId, getPersonalNoteId, getScriptedLauncherId } from "./user_homes.js";
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
-    InboxTargetKind, InboxTargetResponse, LINK_SEARCH_NOTE_ID, SaveLlmChatResponse,
+    getSystemLaunchBarNoteId, InboxTargetKind, InboxTargetResponse, LAUNCH_BAR_ROOT_NOTE_IDS,
+    LINK_SEARCH_NOTE_ID, SaveLlmChatResponse,
     SaveSearchNoteResponse, SaveSqlConsoleResponse
 } from "@triliumnext/commons";
 
@@ -318,7 +320,7 @@ function resetLauncher(noteId: string) {
     const note = becca.getNote(noteId);
 
     if (note?.isLaunchBarConfig()) {
-        if (noteId === "_lbRoot" || noteId === "_lbMobileRoot") {
+        if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(getSystemLaunchBarNoteId(noteId))) {
             // deleting hoisted notes are not allowed, so we just reset the children
             for (const childNote of note.getChildNotes()) {
                 childNote.deleteNote();
@@ -346,13 +348,20 @@ function createOrUpdateScriptLauncherFromApi(opts: { id: string; title: string; 
         throw new Error(`Launcher ID can be alphanumeric only, '${opts.id}' given`);
     }
 
-    const launcherId = opts.id || `tb_${opts.title.toLowerCase().replace(/[^[a-z0-9]/gi, "")}`;
+    const launcherId = getScriptedLauncherId(opts.id || `tb_${opts.title.toLowerCase().replace(/[^[a-z0-9]/gi, "")}`);
 
     if (!opts.title) {
         throw new Error("Title is mandatory property to create or update a launcher.");
     }
 
-    const launcherNote = becca.getNote(launcherId) || createScriptLauncher("_lbVisibleLaunchers", launcherId);
+    const visibleLaunchersId = getLaunchBarNoteId("_lbVisibleLaunchers");
+    const launcherNote = becca.getNote(launcherId) || createScriptLauncher(visibleLaunchersId, launcherId);
+
+    // The launch bar of the system notes is not shown to a user who has their own.
+    const systemBranch = launcherNote.getParentBranches().find((branch) => branch.parentNoteId.startsWith("_lb"));
+    if (systemBranch && !visibleLaunchersId.startsWith("_lb")) {
+        branchService.moveBranchToNote(systemBranch, visibleLaunchersId);
+    }
 
     launcherNote.title = opts.title;
     launcherNote.setContent(`(${opts.action})()`);

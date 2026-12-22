@@ -4,6 +4,7 @@ import type {
     ConvertNoteFormatResponse, ConvertToAttachmentResponse,
     ToggleInParentResponse
 } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID } from "@triliumnext/commons/src/lib/launch_bar.js";
 import { isAlwaysLightNoteType } from "@triliumnext/commons/src/lib/notes.js";
 import { isConvertibleToText } from "@triliumnext/commons/src/lib/office.js";
 import { ComponentChildren, RefObject } from "preact";
@@ -18,6 +19,7 @@ import { isPluginNoteTypeDrawn } from "../../plugins/plugins";
 import branches from "../../services/branches";
 import { copyNoteLinkWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
+import { getLaunchBarNoteId } from "../../services/launch_bar";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import { isElectron as getIsElectron, isMobile as getIsMobile } from "../../services/utils";
@@ -586,13 +588,13 @@ function ConvertDocumentToText({ note }: { note: FNote }) {
 export function useNoteBookmarkState(note: FNote | null | undefined) {
     const [ isBookmarked, setIsBookmarked ] = useState<boolean>(false);
     const refreshState = useCallback(() => {
-        const isBookmarked = note && !!note.getParentBranches().find((b) => b.parentNoteId === "_lbBookmarks");
+        const isBookmarked = note && !!note.getParentBranches().find((b) => b.parentNoteId === getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
         setIsBookmarked(!!isBookmarked);
     }, [ note ]);
 
     const changeHandler = useCallback(async (shouldBookmark: boolean) => {
         if (!note) return;
-        const resp = await server.put<ToggleInParentResponse>(`notes/${note.noteId}/toggle-in-parent/_lbBookmarks/${shouldBookmark}`);
+        const resp = await server.put<ToggleInParentResponse>(`notes/${note.noteId}/toggle-in-parent/${getLaunchBarNoteId(BOOKMARKS_NOTE_ID)}/${shouldBookmark}`);
 
         if (!resp.success && "message" in resp) {
             toast.showError(resp.message);

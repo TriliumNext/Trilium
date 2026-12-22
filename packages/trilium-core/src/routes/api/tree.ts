@@ -6,6 +6,7 @@ import { NotFoundError } from "../../errors.js";
 import { getLog } from "../../services/log.js";
 import optionService from "../../services/options.js";
 import permissionService from "../../services/permission_service.js";
+import { getLaunchBarNoteId } from "../../services/user_homes.js";
 import type BNote from "../../becca/entities/bnote.js";
 
 /**
@@ -177,7 +178,7 @@ function getTree(req: Request) {
     collect(becca.notes[subTreeNoteId]);
 
     if (subTreeNoteId === "root") {
-        for (const noteId of STARTUP_PARENT_NOTE_IDS) {
+        for (const noteId of STARTUP_PARENT_NOTE_IDS.map(toActingUserNoteId)) {
             const note = becca.notes[noteId];
             if (!note) continue;
 
@@ -186,7 +187,7 @@ function getTree(req: Request) {
                 collectedNoteIds.add(childNote.noteId);
             }
         }
-        for (const noteId of STARTUP_NOTE_IDS) {
+        for (const noteId of STARTUP_NOTE_IDS.map(toActingUserNoteId)) {
             if (noteId in becca.notes) collectedNoteIds.add(noteId);
         }
         for (const noteId of getSavedTabNoteIds()) {
@@ -195,6 +196,11 @@ function getTree(req: Request) {
     }
 
     return getNotesAndBranchesAndAttributes(collectedNoteIds);
+}
+
+/** The note of the user's own launch bar in place of the system one. */
+function toActingUserNoteId(noteId: string) {
+    return noteId.startsWith("_lb") ? getLaunchBarNoteId(noteId) : noteId;
 }
 
 /**

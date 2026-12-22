@@ -202,7 +202,8 @@ export function bootstrap(req: Request, res: Response) {
             && !nativeTitleBarVisible,
         isMainWindow: view === "mobile" ? true : !req.query.extraWindow,
         currentUser: getCurrentUser(req.session.userId),
-        personalNoteIds: user_homes.getPersonalNoteIds(req.session.userId)
+        personalNoteIds: user_homes.getPersonalNoteIds(req.session.userId),
+        launchBarUserId: user_homes.getLaunchBarUserId(req.session.userId)
     } satisfies BootstrapDefinition);
 }
 

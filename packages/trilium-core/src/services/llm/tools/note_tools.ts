@@ -9,6 +9,7 @@ import noteService from "../../../services/notes.js";
 import searchService from "../../../services/search/services/search.js";
 import SearchContext from "../../../services/search/search_context.js";
 import TaskContext from "../../../services/task_context.js";
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons";
 import { z } from "zod";
 import { getStructuredNoteAdapter } from "./structured_note_adapter.js";
 
@@ -421,7 +422,7 @@ export const noteTools = defineTools({
         }),
         mutates: true,
         execute: ({ noteId }) => {
-            if (PROTECTED_SYSTEM_NOTES.has(noteId)) {
+            if (PROTECTED_SYSTEM_NOTES.has(getSystemLaunchBarNoteId(noteId))) {
                 return { error: "Cannot delete system notes" };
             }
 

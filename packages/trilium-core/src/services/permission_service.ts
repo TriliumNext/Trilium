@@ -31,7 +31,8 @@ function cacheKey(noteId: string, userId: string) {
     return `${noteId}\0${userId}`;
 }
 
-// The note and all its ancestors across every branch (handles clones), bound to the note's ID.
+// The note and all its ancestors across every branch (handles clones), bound to the note's ID. The
+// parents that match `isPersonalShortcutContainer()` give no access to what is below them.
 const ANCESTORS_CTE = `WITH RECURSIVE ancestors(noteId) AS (
              SELECT ?
              UNION
@@ -39,6 +40,7 @@ const ANCESTORS_CTE = `WITH RECURSIVE ancestors(noteId) AS (
                FROM branches b
                JOIN ancestors a ON b.noteId = a.noteId
               WHERE b.isDeleted = 0 AND b.parentNoteId != 'none'
+                AND b.parentNoteId NOT GLOB 'lb*Launchers_*' AND b.parentNoteId NOT GLOB 'lbBookmarks_*'
          )`;
 
 function isOwnedByUserOrBelowOwned(noteId: string, userId: string): boolean {

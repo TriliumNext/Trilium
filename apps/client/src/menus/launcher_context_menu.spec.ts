@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { buildNote } from "../test/easy-froca";
 import type NoteTreeWidget from "../widgets/note_tree";
@@ -110,6 +110,44 @@ describe("LauncherContextMenu.getMenuItems", () => {
             "-",
             [ "resetLauncher", true ]
         ]);
+    });
+
+    it("treats the user's own launch bar like the system one, which an admin can delete once it is replaced", async () => {
+        const { currentUser } = window.glob;
+        onTestFinished(() => {
+            delete window.glob.launchBarUserId;
+            window.glob.currentUser = currentUser;
+        });
+        buildNote({
+            id: "lbRoot_alice1",
+            title: "Launch bar",
+            children: [ {
+                id: "lbVisibleLaunchers_alice1",
+                title: "Visible",
+                children: [ { id: "lbCalendar_alice1", title: "Calendar", type: "launcher" } ]
+            } ]
+        });
+        buildNote({ id: "_hidden", title: "Hidden", children: [ { id: "_lbRoot", title: "Launch bar" } ] });
+        const describeMenu = async (noteId: string, parentNoteId: string) =>
+            describeItems(await setUp(noteId, parentNoteId).menu.getMenuItems() as Item[]);
+
+        expect(await describeMenu("lbCalendar_alice1", "lbVisibleLaunchers_alice1")).toEqual([
+            [ "moveLauncherToAvailable", true ],
+            "-",
+            [ "duplicateSubtree", true ],
+            [ "deleteNotes", false ],
+            "-",
+            [ "resetLauncher", true ]
+        ]);
+        expect((await describeMenu("lbVisibleLaunchers_alice1", "lbRoot_alice1"))[0]).toEqual([ "addNoteLauncher", undefined ]);
+
+        for (const [ launchBarUserId, isAdmin, canBeDeleted ] of [
+            [ undefined, true, false ], [ "alice1", false, false ], [ "alice1", true, true ]
+        ] as const) {
+            window.glob.launchBarUserId = launchBarUserId;
+            window.glob.currentUser = { userId: "alice1", username: "alice", isAdmin, avatarHue: 0 } as typeof currentUser;
+            expect(await describeMenu("_lbRoot", "_hidden")).toContainEqual([ "deleteNotes", canBeDeleted ]);
+        }
     });
 
     it("offers only deletion outside the launcher sections", async () => {

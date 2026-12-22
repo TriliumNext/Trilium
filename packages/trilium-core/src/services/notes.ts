@@ -1,4 +1,4 @@
-import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
+import { type AttachmentRow, attachmentRoleTraits, type AttributeRow, BOOKMARKS_NOTE_ID, type BranchRow, CANVAS_ATTACHMENT_MIME, CONTENT_EMBED_KIND_ATTRIBUTE, dayjs, getDrawingPictureTitle, getSystemLaunchBarNoteId, isEmbeddedAttachmentRole, isImageAttachmentRole, isReminderServiceLabel, type NoteRow, NOTE_TYPE_IMAGE_ATTACHMENTS, type NoteType, parseMindMapNoteLink } from "@triliumnext/commons";
 import {
     getContentFormat, isNoteEmbed, type NoteSaveBase, type SaveConflictReason,
     type SaveConflictResponse, type SavedAttachmentBase, type SavedAttachmentRow,
@@ -259,16 +259,17 @@ function getAndValidateParent(params: GetValidateParams) {
     // reload the Becca.
     becca.ensureCanWriteNote(parentNote.noteId);
 
-    if (parentNote.type === "launcher" && parentNote.noteId !== "_lbBookmarks") {
+    const systemParentNoteId = getSystemLaunchBarNoteId(parentNote.noteId);
+    if (parentNote.type === "launcher" && systemParentNoteId !== BOOKMARKS_NOTE_ID) {
         throw new ValidationError(`Creating child notes into launcher notes is not allowed.`);
     }
 
-    if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(params.parentNoteId) && params.type !== "launcher") {
+    if (["_lbAvailableLaunchers", "_lbVisibleLaunchers"].includes(systemParentNoteId) && params.type !== "launcher") {
         throw new ValidationError(`Only 'launcher' notes can be created in parent '${params.parentNoteId}'`);
     }
 
     if (!params.ignoreForbiddenParents) {
-        if (["_lbRoot", "_hidden"].includes(parentNote.noteId)
+        if (["_lbRoot", "_hidden"].includes(systemParentNoteId)
                 || parentNote.noteId.startsWith("_lbTpl")
                 || parentNote.noteId.startsWith("_help")
                 || parentNote.isOptions()) {

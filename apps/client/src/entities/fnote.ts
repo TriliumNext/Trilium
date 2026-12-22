@@ -1,4 +1,5 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
     getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime,
     USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
@@ -122,7 +123,7 @@ export default class FNote {
     /**
      * Whether "Access..." is offered for the note. `currentUser` is set only once someone besides the
      * primary admin can sign in. Only admins and the note's owner manage its access, and `root`,
-     * system notes, homes, users' hidden notes and the Users note cannot be shared, as the server
+     * system notes, homes, users' hidden notes, launch bars and the Users note cannot be shared, as the server
      * refuses them. The server looks a home up among the users, while this only reads the ID: a note
      * given a `home_` or `hidden_` ID of its own just loses the menu entry.
      */
@@ -131,6 +132,7 @@ export default class FNote {
         return !!currentUser
             && this.noteId !== "root"
             && !this.noteId.startsWith("_")
+            && !isPersonalLaunchBarNoteId(this.noteId)
             && !isUserNoteId(this.noteId)
             && this.noteId !== USERS_NOTE_ID
             && (currentUser.isAdmin || this.ownerId === currentUser.userId);
@@ -268,7 +270,7 @@ export default class FNote {
      */
     getRealParentNotes() {
         return this.getParentNotes().filter((parent) =>
-            parent.noteId !== "_share" && parent.noteId !== "_lbBookmarks" && parent.type !== "search");
+            parent.noteId !== "_share" && getSystemLaunchBarNoteId(parent.noteId) !== BOOKMARKS_NOTE_ID && parent.type !== "search");
     }
 
     // will sort the parents so that non-search & non-archived are first and archived at the end

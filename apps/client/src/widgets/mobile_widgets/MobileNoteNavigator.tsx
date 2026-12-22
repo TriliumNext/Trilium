@@ -1,5 +1,6 @@
 import "./MobileNoteNavigator.css";
 
+import { BOOKMARKS_NOTE_ID } from "@triliumnext/commons/src/lib/launch_bar.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
 import {
@@ -14,6 +15,7 @@ import cssClassManager from "../../services/css_class_manager";
 import froca from "../../services/froca";
 import hoisted_note from "../../services/hoisted_note";
 import { t } from "../../services/i18n";
+import { getLaunchBarNoteId } from "../../services/launch_bar";
 import note_create from "../../services/note_create";
 import search from "../../services/search";
 import { onSystemBack, type SystemBackHandler } from "../../services/system_back";
@@ -626,7 +628,7 @@ export function WorkspaceCards({ onEnter }: { onEnter: (noteId: string) => void 
 
 interface Bookmark {
     note: FNote;
-    /** The note's best path in the tree, not the one through `_lbBookmarks`. */
+    /** The note's best path in the tree, not the one through the bookmarks note. */
     notePath: string;
     parentNoteId: string | undefined;
 }
@@ -636,9 +638,9 @@ interface Bookmark {
  * that is not hoisted: a heading and a list of rows that `renderRow` draws.
  */
 export function BookmarkList({ renderRow }: { renderRow: (bookmark: Bookmark) => ComponentChildren }) {
-    const bookmarkNotes = useChildNotes("_lbBookmarks");
+    const bookmarkNotes = useChildNotes(getLaunchBarNoteId(BOOKMARKS_NOTE_ID));
     const [ bookmarks, setBookmarks ] = useState<Bookmark[]>([]);
-    // A bookmarked note moved elsewhere in the tree changes no branch under `_lbBookmarks`.
+    // A bookmarked note moved elsewhere in the tree changes no branch under the bookmarks note.
     const [ treeVersion, setTreeVersion ] = useState(0);
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
         const bookmarkIds = new Set(bookmarkNotes.map((note) => note.noteId));
