@@ -57,7 +57,7 @@ import ReminderComparisonExp, {
 } from "../search/expressions/reminder_comparison.js";
 import SearchContext from "../search/search_context.js";
 import { applySearchContext } from "../search/services/parse.js";
-import { type ProcessClock, parseReminderRange } from "../search/services/reminder_range.js";
+import { parseDateRange, type ProcessClock } from "../search/services/date_range.js";
 import { loadNeededInfoFromDatabase } from "../search/services/search.js";
 import type { SearchParams } from "../search/services/types.js";
 import { getSql } from "../sql/index.js";
@@ -299,7 +299,7 @@ export function findReminderEntries(range: unknown, params: unknown = {}): Remin
     // One state for the call, so that `NOW` names one minute and each note is read once.
     const state = new ReminderQueryState();
     const clock = state.getClock();
-    const parsed = parseReminderRange(range, clock);
+    const parsed = parseDateRange(range, clock);
     if ("fault" in parsed) {
         throw new ReminderApiError(parsed.fault === "end-before-start"
             ? "end-before-start"
@@ -1182,7 +1182,7 @@ function readParam(
  * on the clock of the range.
  */
 function readStartsAfter(text: string, clock: ProcessClock) {
-    const parsed = ARROW.test(text) ? null : parseReminderRange(text, clock);
+    const parsed = ARROW.test(text) ? null : parseDateRange(text, clock);
     if (!parsed || "fault" in parsed) {
         throw new ReminderApiError("invalid-range");
     }

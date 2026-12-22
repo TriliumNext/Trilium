@@ -1520,8 +1520,8 @@ export interface FrontendApi {
      * notification.
      *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
-     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search. `TODAY` and
-     *     `NOW` follow the clock of the server.
+     *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search. `TODAY`
+     *     and `NOW` follow the clock of the server.
      * @throws Error `invalid-range` for a range that cannot be read.
      */
     searchForReminders(
@@ -3501,7 +3501,7 @@ export interface BackendApi {
      * notification.
      *
      * @param range a date such as `2027-03-16`, or two joined by an arrow, such as
-     *     `TODAY -> TODAY+6`: every form that `note.reminder` takes in the search.
+     *     `TODAY -> TODAY+6`: every form that `note.hasReminderFor()` takes in the search.
      * @throws Error `invalid-range` for a range that cannot be read.
      */
     searchForReminders(range: string, params?: ScriptReminderSearchParams): ScriptReminder[];

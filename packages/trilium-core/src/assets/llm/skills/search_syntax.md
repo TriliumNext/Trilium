@@ -33,12 +33,15 @@ Access via `note.` prefix: noteId, title, type, mime, content, rawContent, dateC
 - `note.ancestors.title = 'Books'` — any ancestor named "Books"
 - `note.children.title = 'sub-note'` — child named "sub-note"
 
-## Reminders
-- `note.reminder = 2027-03-16` — notes with a reminder on that day; also a date and time (`2027-03-16 14:30`), a time of today (`14:30`), a month (`2027-03`) or a year (`2027`), no quotes needed
-- `note.reminder = TODAY -> TODAY+6` — a range of dates, both ends included; `→` also works as the arrow, and both ends take NOW+-seconds, TODAY+-days, MONTH+-months, YEAR+-years
-- `note.reminder = 2027-03-16 22:00 -> 02:00` — an end with a time alone is on the date of the start, or on the next day when it comes before the start
-- `#todo and not(note.reminder = TODAY)` — to leave dates out, put `not()` AFTER another condition: a query that starts with `not(` is read as full text
-- Only `=` works with `note.reminder`; another operator or a date that cannot be read finds no notes and reports an error. A repeating reminder matches on each of its dates, and a reminder also matches at the calculated time of each of its notifications: its start minus `notifyBeforeStart`, and its end minus `notifyBeforeEnd`, on the clock
+## Search functions
+A function is written after `note.` or at the end of a path, with its value in parentheses. It is never compared with a value: `note.isEditedOn(TODAY) = true` is an error. A query that calls a function and has an error finds no notes and reports the error.
+- `note.isEditedOn(2027-03-16)` — notes that were edited on that day: created, last modified, or with a revision saved on it. These are the notes that a day note lists as edited on its day. `note.dateModified` knows only the last change
+- `note.hasReminderFor(2027-03-16)` — notes with a reminder on that day. A repeating reminder matches on each of its dates, and a reminder also matches at the calculated time of each of its notifications: its start minus `notifyBeforeStart`, and its end minus `notifyBeforeEnd`, on the clock
+- The value of both is a date, a date and time (`2027-03-16 14:30`), a time of today (`14:30`), a month (`2027-03`), a year (`2027`) or a date keyword (NOW+-seconds, TODAY+-days, MONTH+-months, YEAR+-years), no quotes needed
+- `note.isEditedOn(TODAY-6 -> TODAY)` — a range of dates, both ends included; `→` also works as the arrow. A comma between the two dates is an error
+- `note.hasReminderFor(2027-03-16 22:00 -> 02:00)` — an end with a time alone is on the date of the start, or on the next day when it comes before the start
+- `note.parents.isEditedOn(TODAY)`, `~author.isEditedOn(TODAY)` — the parent, or the target of the relation, was edited today
+- `#todo and not(note.hasReminderFor(TODAY))` — to leave dates out, put `not()` AFTER another condition: a query that starts with `not(` is read as full text
 
 ## Boolean logic
 - AND: `#book AND #fantasy` (implicit between adjacent expressions)

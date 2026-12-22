@@ -5531,9 +5531,9 @@
     "relation_needs_property": "Relations point to a note, so they cannot be checked for equality. Use . instead to access its properties.",
     "text_needs_contains": "note.text searches the title and content together, so it can only be matched with *=*.",
     "content_not_ordered": "Note content is text, so it cannot be ordered. Use *=* to match it instead.",
-    "reminder_needs_equals": "note.reminder takes a date or a range of dates, so it can only be compared with =.",
     "compare_the_title": "Compare the title",
-    "use_operator": "Use {{operator}}"
+    "use_operator": "Use {{operator}}",
+    "function_needs_parentheses": "A search function takes its value in parentheses, for example note.isEditedOn(TODAY)."
   },
   "search_completion": {
     "note": "Note title, properties and related notes",
@@ -5585,7 +5585,8 @@
     "label_marker": "Refers to a label. Press Enter to see the list of labels",
     "label_marker_negated": "Excludes a label. Press Enter to see the list of labels",
     "relation_marker": "Refers to a relation. Press Enter to see the list of relations",
-    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations"
+    "relation_marker_negated": "Excludes a relation. Press Enter to see the list of relations",
+    "function_is_edited_on": "Edited on a date or in a range of dates"
   },
   "split_button": {
     "more_actions": "More actions"

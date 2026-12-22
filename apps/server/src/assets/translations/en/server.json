@@ -572,12 +572,16 @@
       "fulltext-after-expression": "\"{{- token}}\" is not a valid expression. To search for text, place it before attribute filters (e.g., \"{{- token}} #label\" instead of \"#label {{- token}}\").",
       "unrecognized-expression": "Unrecognized expression \"{{- token}}\"",
       "regex-not-allowed": "The regular expression operator \"%=\" is not available here.",
-      "reminder-operator": "\"note.reminder\" can only be compared with \"=\". Example: note.reminder = TODAY",
-      "reminder-date-missing": "Add a date or a range of dates after \"note.reminder =\". Example: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" is not a date or a range of dates. Example: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "The range \"{{- value}}\" ends before it starts.",
       "reminder-not-available": "Reminders cannot be searched here.",
-      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)"
+      "not-empty": "\"not()\" needs a condition inside its parentheses. Example: #book and not(#read)",
+      "function-unknown": "\"{{- name}}\" is not a search function. The search functions are: {{- functions}}.",
+      "function-not-called": "\"{{- name}}\" is a search function, so its value goes in parentheses. Example: {{- example}}",
+      "function-compared": "A search function is not compared with a value. Remove \"{{- token}}\" after \"{{- name}}(...)\".",
+      "function-parentheses": "The value of \"{{- name}}\" cannot contain parentheses.",
+      "function-one-date": "\"{{- name}}\" takes one value. To search a range of dates, write an arrow between them. Example: {{- example}}",
+      "function-date-missing": "Add a date or a range of dates between the parentheses of \"{{- name}}\". Example: {{- example}}",
+      "function-dates": "\"{{- value}}\" is not a date or a range of dates. Example: {{- example}}"
     }
   },
   "backup-password-dialog": {

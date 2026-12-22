@@ -324,7 +324,7 @@ The same entry appears when you remove a reminder, archive its note, or change t
 
 To see the reminders of all your notes in one list, open the <a class="reference-link" href="Reminder%20list.md">Reminder list</a>.
 
-To find the notes that have a reminder on a date or in a range of dates, use `note.reminder` in the search. For example, `note.reminder = TODAY -> TODAY+6` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
+To find the notes that have a reminder on a date or in a range of dates, use `note.hasReminderFor()` in the search. For example, `note.hasReminderFor(TODAY -> TODAY+6)` finds the notes with a reminder in the next seven days. For more information, see <a class="reference-link" href="../Navigation/Search.md">Search</a>.
 
 In the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> on desktop, a <span class="tn-icon bx bx-alarm"></span> icon follows the title of a note that has a reminder. The color of the icon shows the state of the reminder:
 
@@ -390,7 +390,7 @@ for (const reminder of reminders) {
 }
 ```
 
-The range is written the same way as `note.reminder` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. A reminder that notifies about the start and about the end appears twice, once for each notification. The `notifyBefore` field of a result is `"start"` or `"end"`. The options are:
+The range is written the same way as the value of `note.hasReminderFor()` in the search. Each result has the fields of the reminder and an `occurrence`, the date that was found. A repeating reminder appears only once, with its first date in the range. A reminder that notifies about the start and about the end appears twice, once for each notification. The `notifyBefore` field of a result is `"start"` or `"end"`. The options are:
 
 *   `includeDismissed: true` also returns a date that was already dismissed.
 *   `includeAdvanceNotification: true` also finds a reminder at the calculated time of its notification: the start minus `notifyBeforeStartMinutes`, or the end minus `notifyBeforeEndMinutes`.

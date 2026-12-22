@@ -55,6 +55,7 @@ The autocomplete offers:
 
 *   Basic operators such as `*=` and keywords (`limit`, `not`).
 *   Fields for object-like fields such as `note` or `~relation`, triggered by typing `.`.
+*   Search functions after `note.`, such as `isEditedOn`. After a function is inserted, the list shows dates for its value, such as `today` and `today-6 -> today`.
 *   Contextual enumerations such as `note.type = "` or `note.mime = "`.
 *   [Label](../../Advanced%20Usage/Attributes/Labels.md) names by typing `#`.
     *   A small gear on the name's icon indicates a system attribute.
@@ -180,29 +181,31 @@ See also <a class="reference-link" href="Search/Under%20the%20hood.md">Under th
 
 ### Search with Note Properties
 
-Notes have properties that can be used in searches, such as `noteId`, `dateModified`, `dateCreated`, `isProtected`, `type`, `title`, `text`, `content`, `rawContent`, `reminder`, `ownedLabelCount`, `labelCount`, `ownedRelationCount`, `relationCount`, `ownedRelationCountIncludingLinks`, `relationCountIncludingLinks`, `ownedAttributeCount`, `attributeCount`, `targetRelationCount`, `targetRelationCountIncludingLinks`, `parentCount`, `childrenCount`, `isArchived`, `contentSize`, `contentAndAttachmentsSize`, `contentAndAttachmentsAndRevisionsSize`, and `revisionCount`.
+Notes have properties that can be used in searches, such as `noteId`, `dateModified`, `dateCreated`, `isProtected`, `type`, `title`, `text`, `content`, `rawContent`, `ownedLabelCount`, `labelCount`, `ownedRelationCount`, `relationCount`, `ownedRelationCountIncludingLinks`, `relationCountIncludingLinks`, `ownedAttributeCount`, `attributeCount`, `targetRelationCount`, `targetRelationCountIncludingLinks`, `parentCount`, `childrenCount`, `isArchived`, `contentSize`, `contentAndAttachmentsSize`, `contentAndAttachmentsAndRevisionsSize`, and `revisionCount`.
 
 These properties can be accessed via the `note.` prefix, e.g., `note.type = code AND note.mime = 'application/json'`.
 
-### Search by reminder date
+### Search functions
 
-`note.reminder` finds the notes that have a reminder on a date, at a time, or in a range of dates. For more information about reminders, see <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+A search function finds notes by a rule that a comparison with one property cannot express. A function is written after the `note.` prefix, as a name with a value in parentheses, for example `note.isEditedOn(TODAY)`.
 
-*   `note.reminder = 2027-03-16`: Find the notes with a reminder on 16 March 2027.
-*   `note.reminder = 2027-03-16 14:30`: Find the notes with a reminder at 14:30 on that day.
-*   `note.reminder = 2027-03-16 -> 2027-03-22`: Find the notes with a reminder from 16 to 22 March 2027. The arrow can also be written as `→`.
-*   `note.reminder = 2027-03-16 12:00 -> 18:00`: Find the notes with a reminder between 12:00 and 18:00 on that day.
-*   `note.reminder = TODAY`: Find the notes with a reminder today.
-*   `note.reminder = TODAY -> TODAY+6`: Find the notes with a reminder in the next seven days.
-*   `note.reminder = MONTH`: Find the notes with a reminder this month.
+| Function | Finds |
+| --- | --- |
+| `note.isEditedOn(...)` | The notes that were edited on a date or in a range of dates. |
+| `note.hasReminderFor(...)` | The notes that have a reminder on a date, at a time or in a range of dates. |
 
-The search also finds:
+A function can be used in the same places as a property:
 
-*   A repeating reminder, on every date on which it repeats.
-*   A reminder with `notifyBeforeStart` or `notifyBeforeEnd`, on its own date and at the calculated advance time of each of its notifications: the date and time of the start minus `notifyBeforeStart`, and the date and time of the end minus `notifyBeforeEnd`.
-*   An event that lasts several days, on each of its days.
+*   `note.isEditedOn(TODAY)`: Find the notes that were edited today.
+*   `note.parents.isEditedOn(TODAY)`: Find the notes with a parent that was edited today.
+*   `~author.isEditedOn(TODAY)`: Find the notes with an "author" relation to a note that was edited today.
+*   `#book and not(note.isEditedOn(YEAR))`: Find the notes with the label "book" that were not edited this year.
 
-A date can be written in these forms:
+A function is not compared with a value: `note.isEditedOn(TODAY) = true` is an error. To find the notes for which a function is not true, put the function in `not(...)` after another condition, as in the last example.
+
+If a search uses a function and has an error, the search finds no notes and shows the error.
+
+Both functions take one value, which is a date or a range of dates. A date can be written in these forms:
 
 | Form | Example | Meaning |
 | --- | --- | --- |
@@ -213,11 +216,60 @@ A date can be written in these forms:
 | Year | `2027` | The whole year. |
 | Date value | `TODAY+7`, `MONTH-1` | `NOW`, `TODAY`, `MONTH` and `YEAR`, as in the other searches. |
 
-`note.reminder` can only be compared with `=`. To leave out the notes with a reminder on a date, add `and not(...)` after another condition. For example, `note.reminder = TODAY -> TODAY+6 and not(note.reminder = TODAY)` finds the notes with a reminder in the next seven days, except those with a reminder today.
+A range is two dates with an arrow between them, for example `2027-03-16 -> 2027-03-22`. The arrow can also be written as `→`. The range includes both dates. A comma between the two dates is an error.
+
+`TODAY` and `NOW` use the clock of the device that runs the search. When you open Trilium in a browser from a server, that device is the server.
+
+### Search by edit date
+
+`note.isEditedOn()` finds the notes that were edited on a date or in a range of dates. For one day, the search finds the notes that the _Notes edited on this day_ list of a day note shows. For more information about day notes, see <a class="reference-link" href="../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md">Day Notes</a>.
+
+*   `note.isEditedOn(2027-03-16)`: Find the notes that were edited on 16 March 2027.
+*   `note.isEditedOn(TODAY-1)`: Find the notes that were edited yesterday.
+*   `note.isEditedOn(TODAY-6 -> TODAY)`: Find the notes that were edited in the last seven days.
+*   `note.isEditedOn(2027-03-16 -> 2027-03-22)`: Find the notes that were edited from 16 to 22 March 2027.
+*   `note.isEditedOn(2027-03-16 09:00 -> 12:00)`: Find the notes that were edited between 09:00 and 12:00 on that day.
+*   `note.isEditedOn(MONTH-1)`: Find the notes that were edited last month.
+
+A note was edited on a date if at least one of the following is true:
+
+*   The note was created on that date.
+*   The note was last modified on that date.
+*   A revision of the note was saved on that date. For more information, see <a class="reference-link" href="../Notes/Note%20Revisions.md">Note Revisions</a>.
+
+`note.dateModified` finds a note only on the day of its last change. `note.isEditedOn()` also finds the note on each earlier day on which a revision of it was saved, which happens while you edit the content of the note.
+
+A note that keeps no revisions, for example a note with the `#disableVersioning` label, is found only on the dates on which it was created and last modified. The same applies after the revisions of a note are erased.
+
+The search differs from the list of a day note in these points:
+
+*   The list shows at most 50 notes. The search has no such limit.
+*   The list does not show the day note itself. The search finds the day note if it was edited on that day.
+*   The search finds archived notes only when _Include archived_ is on.
+
+### Search by reminder date
+
+`note.hasReminderFor()` finds the notes that have a reminder on a date, at a time, or in a range of dates. For more information about reminders, see <a class="reference-link" href="../Notifications/Reminders.md">Reminders</a>.
+
+*   `note.hasReminderFor(2027-03-16)`: Find the notes with a reminder on 16 March 2027.
+*   `note.hasReminderFor(2027-03-16 14:30)`: Find the notes with a reminder at 14:30 on that day.
+*   `note.hasReminderFor(2027-03-16 -> 2027-03-22)`: Find the notes with a reminder from 16 to 22 March 2027.
+*   `note.hasReminderFor(2027-03-16 12:00 -> 18:00)`: Find the notes with a reminder between 12:00 and 18:00 on that day.
+*   `note.hasReminderFor(TODAY)`: Find the notes with a reminder today.
+*   `note.hasReminderFor(TODAY -> TODAY+6)`: Find the notes with a reminder in the next seven days.
+*   `note.hasReminderFor(MONTH)`: Find the notes with a reminder this month.
+
+The search also finds:
+
+*   A repeating reminder, on every date on which it repeats.
+*   A reminder with `notifyBeforeStart` or `notifyBeforeEnd`, on its own date and at the calculated advance time of each of its notifications: the date and time of the start minus `notifyBeforeStart`, and the date and time of the end minus `notifyBeforeEnd`.
+*   An event that lasts several days, on each of its days.
+
+To leave out the notes with a reminder on a date, add `and not(...)` after another condition. For example, `note.hasReminderFor(TODAY -> TODAY+6) and not(note.hasReminderFor(TODAY))` finds the notes with a reminder in the next seven days, except those with a reminder today.
 
 A reminder that you dismissed or snoozed is still found on its date.
 
-`TODAY` and `NOW` use the clock of the device that runs the search. When you open Trilium in a browser from a server, that device is the server, and its clock can differ from the time zone of the reminders.
+The clock of the device that runs the search can differ from the time zone of the reminders, which changes what `TODAY` and `NOW` mean.
 
 To keep the list of the coming reminders at hand, it is recommended to save the search as a note. For more information, see <a class="reference-link" href="../../Note%20Types/Saved%20Search.md">Saved Search</a>.
 

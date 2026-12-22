@@ -34,6 +34,8 @@ A day note can also have a [promoted attribute](../Attributes/Promoted%20Attribu
 
 When a day note is opened, a collapsible section will appear underneath the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notes/Title.md">Title</a> showing the notes edited on that day.
 
+To find the notes that were edited on another date or in a range of dates, use `note.isEditedOn()` in the search. For example, `note.isEditedOn(TODAY-6 -> TODAY)` finds the notes that were edited in the last seven days. For more information, see <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a>.
+
 ## Week Note and Quarter Note
 
 Week and quarter notes are disabled by default, since it might be too much for some people. To enable them, you need to set `#enableWeekNote` and `#enableQuarterNote` attributes on the root calendar note, which is identified by `#calendarRoot` label. Week note is affected by the first week of year option. Be careful when you already have some week notes created, it will not automatically change the existing week notes and might lead to some duplicates.

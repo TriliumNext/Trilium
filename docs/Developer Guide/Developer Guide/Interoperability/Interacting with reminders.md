@@ -301,7 +301,7 @@ The three requests run the same search, so their results are the same. The param
 
 | Parameter | Description |
 | --- | --- |
-| `range` | Required. The dates, written as in [Search by reminder date](https://docs.triliumnotes.org/user-guide/concepts/navigation/search#search-by-reminder-date), such as `2026-12-09 -> 2026-12-15`. |
+| `range` | Required. The dates, written as the value of a [search function](https://docs.triliumnotes.org/user-guide/concepts/navigation/search#search-functions), such as `2026-12-09 -> 2026-12-15`. |
 | `includeDismissed` | `true` also returns an occurrence that the last answer covers. |
 | `includeAdvanceNotification` | `true` also finds an occurrence by the time of its notification, not only by the time of its event. |
 | `startsAfter` | Returns, for each reminder, the first occurrence that starts after the last minute of this date or time. |

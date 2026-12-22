@@ -10,17 +10,8 @@ import becca from "../../../becca/becca.js";
 import { makeLabel, makeNote, resetTree } from "../../../test/reminder_fixtures.js";
 import { getReminderZone } from "../../reminders/zone.js";
 import SearchContext from "../search_context.js";
-import handleParens from "./handle_parens.js";
-import lex from "./lex.js";
-import {
-    joinOperandTokens,
-    parseReminderRange,
-    type ProcessClock,
-    readProcessClock,
-    usesReminderProperty
-} from "./reminder_range.js";
+import { parseDateRange, type ProcessClock, readProcessClock } from "./date_range.js";
 import searchService from "./search.js";
-import type { TokenStructure } from "./types.js";
 
 /** 2026-12-06 10:15:30 on a clock without a change of time. */
 const CLOCK: ProcessClock = {
@@ -28,7 +19,7 @@ const CLOCK: ProcessClock = {
     toLocalMinutes: (instantMs) => Math.floor(instantMs / 60_000)
 };
 
-describe("parseReminderRange", () => {
+describe("parseDateRange", () => {
     it("reads every side and range of appendix A", () => {
         const rows: [ string, string, string ][] = [
             [ "2026-12-01", "2026-12-01 00:00", "2026-12-01 23:59" ],
@@ -80,7 +71,7 @@ describe("parseReminderRange", () => {
                 "2026-02-30 12:00", "2026-12-01 24:00", "2026-12-01T12:60", "->",
                 "2026-12-01 ->", "-> 2026-12-01", "2026-12-01 -> 2026-12-05 -> 2026-12-09",
                 "2026-12-01 12:00 13:00", "TOMORROW", "TODAY+", "TODAY+1.5", "TODAY*2",
-                "TODAY+1234567890", "NOW+1234567890", "TODAY+4000000", ""
+                "TODAY+1234567890", "NOW+1234567890", "TODAY+4000000", "TODAY MEETING", ""
             ].map((operand): [ string, string ] => [ operand, "unreadable" ])
         ];
         for (const [ operand, fault ] of rows) {
@@ -206,7 +197,7 @@ describe("the keywords of a range", () => {
             )
         ];
         for (const [ index, [ keyword, format ] ] of cases.entries()) {
-            const parsed = parseReminderRange(keyword.toUpperCase(), readProcessClock());
+            const parsed = parseDateRange(keyword.toUpperCase(), readProcessClock());
             if (!("range" in parsed)) {
                 throw new Error(`${keyword} is a range.`);
             }
@@ -223,136 +214,9 @@ describe("the keywords of a range", () => {
     });
 });
 
-describe("joinOperandTokens", () => {
-    it("reads the forms of the request back from the tokens of the lexer", () => {
-        const rows: [ string, string, string ][] = [
-            [ "note.reminder = 2026-12-01", "2026-12-01", "end" ],
-            [ "note.reminder = 2026-12-01 -> 2026-12-09", "2026-12-01 -> 2026-12-09", "end" ],
-            [ "note.reminder = 2026-12-01 12:00 -> 2026-12-09", "2026-12-01 12:00 -> 2026-12-09",
-                "end" ],
-            [ "note.reminder = TODAY -> TODAY+6", "TODAY -> TODAY+6", "end" ],
-            [ "note.reminder = 2026-12-01->2026-12-09", "2026-12-01->2026-12-09", "end" ],
-            [ "note.reminder = 2026-12-01 12:00→2026-12-09", "2026-12-01 12:00→2026-12-09", "end" ],
-            [ "note.reminder = TODAY+7 -> TODAY+14 #calendar", "TODAY+7 -> TODAY+14", "#calendar" ],
-            [ "note.reminder = today -> today + 6 and #x", "TODAY -> TODAY + 6", "and" ],
-            [ "=note.reminder = 2026-12-01T12:00 #x", "2026-12-01T12:00", "#x" ]
-        ];
-        for (const [ query, text, next ] of rows) {
-            expect(operandOf(query), query).toEqual({ text, next });
-        }
-    });
-
-    it("ends the operand where a clause ends, as section 3.2 lists", () => {
-        const rows: [ string, string, string ][] = [
-            [ "note.reminder = TODAY #calendar", "TODAY", "#calendar" ],
-            [ "(note.reminder = TODAY) or #todo", "TODAY", "end" ],
-            [ "note.reminder = TODAY -> TODAY + 6 and #x", "TODAY -> TODAY + 6", "and" ],
-            [ "note.reminder = TODAY orderBy note.title", "TODAY", "orderby" ],
-            [ "note.reminder = TODAY note.type = text", "TODAY", "note" ],
-            [ "note.reminder = TODAY meeting", "TODAY MEETING", "end" ],
-            [ "note.reminder = TODAY or #x", "TODAY", "or" ],
-            [ "note.reminder = TODAY not(#x)", "TODAY", "not" ],
-            [ "note.reminder = TODAY limit 3", "TODAY", "limit" ],
-            [ "note.reminder = TODAY ~event", "TODAY", "~event" ],
-            [ "note.reminder = TODAY (#a or #b)", "TODAY", "group" ],
-            [ "note.reminder = #x", "", "#x" ],
-            [ "note.reminder = \"and\" -> \"#x\"", "AND -> #X", "end" ]
-        ];
-        for (const [ query, text, next ] of rows) {
-            expect(operandOf(query), query).toEqual({ text, next });
-        }
-        expect(parseReminderRange("TODAY MEETING", CLOCK)).toEqual({ fault: "unreadable" });
-    });
-
-    it("joins the quoting forms of section 3.2, and reads only those that the lexer keeps", () => {
-        const rows: [ string, string, boolean ][] = [
-            [ "\"2026-12-01 -> 2026-12-09\"", "2026-12-01 -> 2026-12-09", true ],
-            [ "\"2026-12-01 → 2026-12-09\"", "2026-12-01 → 2026-12-09", true ],
-            [ "\"2026-12-01\"->\"2026-12-09\"", "2026-12-01 -> 2026-12-09", true ],
-            [ "\"2026-12-01\" -> \"2026-12-09\"", "2026-12-01 -> 2026-12-09", true ],
-            [ "\"2026-12-01\" → \"2026-12-09\"", "2026-12-01 → 2026-12-09", true ],
-            [ "\"2026-12-01\"→ \"2026-12-09\"", "2026-12-01 → 2026-12-09", true ],
-            [ "\"2026-12-01\"->2026-12-09", "2026-12-01 ->2026-12-09", true ],
-            [ "\"2026-12-01\"→2026-12-09", "2026-12-01 →2026-12-09", true ],
-            [ "2026-12-01->\"2026-12-09\"", "2026-12-01-> 2026-12-09", true ],
-            [ "\"2026-12-01\"→\"2026-12-09\"", "2026-12-01 →\"2026-12-09\"", false ],
-            [ "\"2026-12-01\" →\"2026-12-09\"", "2026-12-01 →\"2026-12-09\"", false ],
-            [ "2026-12-01→\"2026-12-09\"", "2026-12-01→\"2026-12-09\"", false ]
-        ];
-        const expected = read("2026-12-01 -> 2026-12-09", CLOCK);
-        for (const [ operand, text, isRange ] of rows) {
-            const joined = operandOf(`note.reminder = ${operand}`);
-            expect(joined, operand).toEqual({ text, next: "end" });
-            expect(read(joined.text, CLOCK), operand).toEqual(isRange ? expected : "unreadable");
-        }
-    });
-
-    it("takes no token at the end of a level, and joins tokens without indices with spaces", () => {
-        const tokens: TokenStructure = [ { token: "today" }, { token: "->" }, { token: "today" } ];
-        expect(joinOperandTokens(tokens, 0)).toEqual({ text: "TODAY -> TODAY", last: 2 });
-        expect(joinOperandTokens(tokens, 3)).toEqual({ text: "", last: 2 });
-        expect(joinOperandTokens([ [ { token: "#a" } ] ], 0)).toEqual({ text: "", last: -1 });
-    });
-});
-
-describe("usesReminderProperty", () => {
-    it("finds a comparison of the property wherever the parser reads one", () => {
-        for (const query of [
-            "note.reminder = TODAY", "note.REMINDER = TODAY", "~event.reminder = TODAY",
-            "note.parents.reminder = TODAY", "note.children.children.reminder = TODAY",
-            "~event.parents.reminder = TODAY", "#scope and not(note.reminder = TODAY",
-            "#scope and (note.reminder = TODAY", "note.foo = 1 and note.reminder = TODAY",
-            "note.reminder = TODAY and note.foo = 1", "note.relations.labels.reminder = x",
-            "note.relations.relations.reminder = x", "~labels.reminder = x",
-            "~relations.reminder = x", "note.\"reminder\" = x", "note.'reminder' = x",
-            "#scope and note.reminder = TODAY orderBy note.reminder",
-            "#x = limit and note.reminder = TODAY", "#x = orderby and note.reminder = TODAY",
-            "note.labels.limit = x and note.foo = 1 and note.reminder = TODAY",
-            "note.labels.orderby = x and note.foo = 1 and note.reminder = TODAY",
-            "note.relations.limit.title = x and note.reminder = TODAY",
-            "note.relations.orderby.reminder = x", "#limit and note.reminder = TODAY",
-            "(#a orderBy #b) and note.reminder = TODAY", "note.reminder→TODAY",
-            "#scope and note.reminder→TODAY",
-            "#scope = ')' and note.reminder = TODAY orderBy note.reminder",
-            "#scope or note.reminder", "note.reminder",
-            // A stray operator or dot, and an operator after a relation, leave the next token a
-            // clause; the offset of a date keyword belongs to its value.
-            "note.foo = 1 and = note.reminder = TODAY", "note.foo = 1 and . note.reminder = TODAY",
-            "note.foo = 1 and ~rel = note.reminder = TODAY",
-            "note.relations.x = note.reminder = TODAY",
-            "#x = today - limit and note.foo = 1 and note.reminder = TODAY",
-            "#x = today - note.reminder = TODAY", "note.foo = 1 and # = note.reminder = TODAY"
-        ]) {
-            expect(uses(query), query).toBe(true);
-        }
-    });
-
-    it("finds none in a label, a relation, a value, full text or the sort keys", () => {
-        for (const query of [
-            "note.labels.reminder = off", "note.parents.labels.reminder = x",
-            "note.relations.reminder.title = x", "note.relations.labels.title = x",
-            "note.labels.labels = x", "~reminder.title = x", "\"note.reminder = TODAY\"",
-            "#x = \"note.reminder\"", "note.title = a.reminder", "note.title = 'note.reminder'",
-            "#x = labels", "#x = relations.reminder", "#x = 'relations.labels.reminder'",
-            "#x = note.reminder", "reminder", "#reminder", "#reminder and note.foo = 1",
-            "#reminder.x = 1", "#reminder = off", "#a→b", "#scope orderBy note.reminder",
-            "#scope orderBy note.title, note.reminder desc limit 10",
-            "#scope and note.labels.limit = x orderBy note.reminder",
-            "#scope = ')' orderBy note.reminder", "#scope = \")\" orderBy note.reminder",
-            "(#a) orderBy note.reminder", "(#a = ')' orderBy note.reminder",
-            "#a) orderBy note.reminder", "#scope limit 5", "note.title = x",
-            "#x = \"today\" - limit note.reminder", "#!x = note.reminder",
-            "note.labels.x = note.reminder", "~rel.title = note.reminder",
-            "note.content = today - limit note.reminder"
-        ]) {
-            expect(uses(query), query).toBe(false);
-        }
-    });
-});
-
 /** The range as two local times, `YYYY-MM-DD HH:mm`, or the fault. */
 function read(operand: string, clock: ProcessClock) {
-    const parsed = parseReminderRange(operand, clock);
+    const parsed = parseDateRange(operand, clock);
     if ("fault" in parsed) {
         return parsed.fault;
     }
@@ -362,33 +226,4 @@ function read(operand: string, clock: ProcessClock) {
 
 function formatDay(from: number) {
     return formatLocalDate(Math.floor(from / MINUTES_PER_DAY));
-}
-
-/** The operand of the comparison of `reminder` in a query, and what comes after it. */
-function operandOf(query: string) {
-    const level = findLevel(handleParens(lex(query).expressionTokens));
-    const operator = level.findIndex((token) => !Array.isArray(token) && token.token === "=");
-    const { text, last } = joinOperandTokens(level, operator + 1);
-    const next = level[last + 1];
-    if (next === undefined) {
-        return { text, next: "end" };
-    }
-    return { text, next: Array.isArray(next) ? "group" : next.token };
-}
-
-/** The level of nested tokens that contains the segment `reminder`. */
-function findLevel(tokens: TokenStructure): TokenStructure {
-    if (tokens.some((token) => !Array.isArray(token) && token.token === "reminder")) {
-        return tokens;
-    }
-    for (const token of tokens) {
-        if (Array.isArray(token)) {
-            return findLevel(token);
-        }
-    }
-    throw new Error("No level holds the segment reminder.");
-}
-
-function uses(query: string) {
-    return usesReminderProperty(lex(query).expressionTokens);
 }
