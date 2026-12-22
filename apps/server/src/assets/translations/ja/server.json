@@ -469,9 +469,6 @@
       "fulltext-after-expression": "\"{{- token}}\" は有効な式ではありません。テキストを検索するには、属性フィルターの前に記述してください（例: \"#label {{- token}}\" ではなく \"{{- token}} #label\"）。",
       "unrecognized-expression": "認識されない式 \"{{- token}}\"",
       "regex-not-allowed": "ここでは正規表現演算子 \"%=\" は使用できません。",
-      "reminder-operator": "\"note.reminder\" の比較には \"=\" のみ使用できます。例: note.reminder = TODAY",
-      "reminder-date-missing": "\"note.reminder =\" の後に日付または日付の範囲を入力してください。例: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" は有効な日付または日付の範囲ではありません。例: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "範囲 \"{{- value}}\" の終了日が開始日より前になっています。",
       "reminder-not-available": "ここではリマインダーを検索できません。",
       "not-empty": "\"not()\" の括弧内には条件を指定する必要があります。例: #book and not(#read)"

@@ -474,9 +474,6 @@
       "fulltext-after-expression": "\"{{- token}}\" no es una expresión válida. Para buscar texto, colóquelo antes de los filtros de atributos (por ejemplo, \"{{- token}} #label\" en lugar de \"#label {{- token}}\").",
       "unrecognized-expression": "Expresión no reconocida \"{{- token}}\"",
       "regex-not-allowed": "El operador de expresión regular \"%=\" no está disponible aquí.",
-      "reminder-operator": "\"note.reminder\" solo se puede comparar con \"=\". Ejemplo: note.reminder = TODAY",
-      "reminder-date-missing": "Añada una fecha o un intervalo de fechas después de \"note.reminder =\". Ejemplo: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "El intervalo \"{{- value}}\" termina antes de empezar.",
       "reminder-not-available": "Aquí no se pueden buscar recordatorios.",
       "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)"

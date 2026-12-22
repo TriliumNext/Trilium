@@ -469,9 +469,6 @@
       "fulltext-after-expression": "\"{{- token}}\" 不是有效的表達式。若要搜尋文字，請將其置於屬性篩選條件之前（例如：\"{{- token}} #label\"，而非 \"#label {{- token}}\"）。",
       "unrecognized-expression": "無法辨識的表達式 \"{{- token}}\"",
       "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。",
-      "reminder-operator": "「note.reminder」只能與「=」比較。範例：note.reminder = TODAY",
-      "reminder-date-missing": "在「note.reminder =」後面新增一個日期或一段日期範圍。範例：note.reminder = TODAY",
-      "reminder-range": "「{{- value}}」不是日期或日期範圍。範例：note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "範圍「{{- value}}」的結束日期早於開始日期。",
       "reminder-not-available": "無法在此處搜尋提醒。",
       "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)"
