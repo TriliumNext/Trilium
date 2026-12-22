@@ -6,9 +6,12 @@ import date_notes from "../../services/date_notes";
 import options from "../../services/options";
 import server from "../../services/server";
 import { useTimeZone } from "../../test/time_zone";
+import type { CalendarMenuHost } from "./calendar_context_menu";
 import CalendarDropdown from "./CalendarDropdown";
 
 const mocks = vi.hoisted(() => ({
+    /** The `#dateNote` of the active note. */
+    dateNote: null as string | null,
     calendarRoots: [] as unknown[],
     contextMenu: { dismissedByLastPress: false },
     openCalendarContextMenu: vi.fn()
@@ -17,7 +20,12 @@ const mocks = vi.hoisted(() => ({
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../components/app_context", () => ({
-    default: { tabManager: { getActiveContextNote: () => null, getActiveContext: () => null } }
+    default: {
+        tabManager: {
+            getActiveContextNote: () => ({ getOwnedLabelValue: () => mocks.dateNote }),
+            getActiveContext: () => null
+        }
+    }
 }));
 vi.mock("../../menus/context_menu", () => ({ default: mocks.contextMenu }));
 vi.mock("./calendar_context_menu", () => ({
@@ -47,6 +55,8 @@ afterEach(() => {
     act(() => render(null, host));
     vi.useRealTimers();
     vi.restoreAllMocks();
+    mocks.dateNote = null;
+    document.body.classList.remove("motion-disabled");
 });
 
 describe("CalendarDropdown", () => {
@@ -124,10 +134,61 @@ describe("CalendarDropdown", () => {
         });
 
         expect(mocks.openCalendarContextMenu).toHaveBeenCalledExactlyOnceWith(
-            { unit: "day", value: "2026-10-14" }, event, expect.any(Function));
+            { unit: "day", value: "2026-10-14" }, event, expect.objectContaining({
+                selectedDate: undefined, todaysDate: "2026-10-21"
+            }));
         expect(hide).not.toHaveBeenCalled();
-        mocks.openCalendarContextMenu.mock.lastCall?.[2]();
+        mocks.openCalendarContextMenu.mock.lastCall?.[2].close();
         expect(hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("opens the day note of a day that the menu selects, as a click on it does", async () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        vi.mocked(date_notes.getDayNote).mockClear();
+        const hide = vi.fn();
+        const dropdownRef = { current: { show: vi.fn(), hide, toggle: vi.fn() } };
+        act(() => render(<CalendarDropdown shownCount={1} dropdownRef={dropdownRef} />, host));
+        const calendar = openLabelMenu();
+        await act(() => calendar.selectDate(calendar.todaysDate));
+        expect(vi.mocked(date_notes.getDayNote).mock.calls).toEqual([ [ "2026-10-21" ] ]);
+        expect(hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("jumps from another month or view to the days around the selected day", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        mocks.dateNote = "2026-10-14";
+        act(() => render(
+            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+        const label = () => host.querySelector<HTMLElement>(".calendar-header-label");
+        const next = () => host.querySelector<HTMLElement>(".calendar-header .bx-chevron-right");
+        const shown = () => [
+            host.querySelector(".calendar-pane:not([inert])")?.classList[1],
+            label()?.textContent?.trim()
+        ];
+        const start = [ "calendar-days-view", "calendar.october 2026" ];
+        expect(shown()).toEqual(start);
+
+        act(() => next()?.click());
+        expect(shown()).toEqual([ "calendar-days-view", "calendar.november 2026" ]);
+        const calendar = openLabelMenu();
+        expect(calendar.selectedDate).toBe("2026-10-14");
+        act(() => calendar.showSelectedDate());
+        expect(shown()).toEqual(start);
+
+        // Without motion, the months view is at rest before the jump.
+        document.body.classList.add("motion-disabled");
+        act(() => label()?.click());
+        act(() => next()?.click());
+        expect(shown()).toEqual([ "calendar-months-view", "2027" ]);
+        document.body.classList.remove("motion-disabled");
+        act(() => openLabelMenu().showSelectedDate());
+        expect(shown()).toEqual(start);
+        expect(host.querySelector(".calendar-date-active")?.getAttribute("data-calendar-date"))
+            .toBe("2026-10-14");
+        // The days zoom out of the cell of their month, so its year does not slide in meanwhile.
+        const pages = host.querySelectorAll(".calendar-months-view .swipe-page");
+        expect(pages).toHaveLength(1);
+        expect(pages[0]?.querySelector("[data-calendar-month='2026-10']")).not.toBeNull();
     });
 
     it("picks nothing with a click that closed the menu", () => {
@@ -174,6 +235,18 @@ describe("CalendarDropdown", () => {
         });
     });
 });
+
+/** Right-clicks the header label, and returns the calendar that its menu gets. */
+function openLabelMenu(): CalendarMenuHost {
+    mocks.openCalendarContextMenu.mockClear();
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    act(() => {
+        host.querySelector(".calendar-header-label")?.dispatchEvent(event);
+    });
+    const [ period, , calendar ] = mocks.openCalendarContextMenu.mock.lastCall ?? [];
+    expect(period?.isHeaderLabel).toBe(true);
+    return calendar;
+}
 
 /**
  * Renders the dropdown with week notes enabled, once its week numbers can be clicked, with the

@@ -4,25 +4,65 @@ import { t } from "../../services/i18n";
 import { countReminders } from "../../services/reminder_list";
 import type { CalendarPeriod } from "./Calendar";
 
+/** The calendar that a context menu opens from. Its dates are `YYYY-MM-DD`. */
+export interface CalendarMenuHost {
+    /** The day selected, if any. */
+    selectedDate?: string;
+    todaysDate: string;
+    /** Selects a day, as a click on it does. */
+    selectDate(date: string): void;
+    /** Shows the days of the month of the day selected. */
+    showSelectedDate(): void;
+    close(): void;
+}
+
 /**
  * Opens the context menu of a period of the launch bar's calendar: the notes edited in it and its
- * reminders, with their count, after the items of the day note for a day that has one. `close`
- * closes the calendar once an item is picked.
+ * reminders, with their count. For a day that has a day note, they follow the items of the note,
+ * and for the header label, the items that select today and show the day selected. Any other item
+ * than these two closes the calendar once picked.
  */
 export async function openCalendarContextMenu(
-    period: CalendarPeriod, e: MouseEvent, close: () => void
+    period: CalendarPeriod, e: MouseEvent, calendar: CalendarMenuHost
 ) {
     const items = getPeriodItems(period);
     if (!period.notePath) {
+        const selectionItems = period.isHeaderLabel ? getSelectionItems(period, calendar) : [];
         await contextMenu.show({
-            x: e.pageX, y: e.pageY, items, selectMenuItemHandler: close
+            x: e.pageX, y: e.pageY,
+            items: [ ...selectionItems, ...items ],
+            selectMenuItemHandler: (item) => {
+                if (!selectionItems.includes(item)) calendar.close();
+            }
         });
         return;
     }
     // Loaded with the first menu of a day note: the menu of links imports the other context menus.
     const { default: linkContextMenu } = await import("../../menus/link_context_menu");
     await linkContextMenu.openContextMenu(
-        period.notePath, e, {}, null, [ { kind: "separator" }, ...items ], close);
+        period.notePath, e, {}, null, [ { kind: "separator" }, ...items ], calendar.close);
+}
+
+/** The items for the day selected, on the header label that names `period`. */
+function getSelectionItems(
+    period: CalendarPeriod, calendar: CalendarMenuHost
+): MenuItem<CommandNames>[] {
+    const { selectedDate, todaysDate } = calendar;
+    return [
+        {
+            title: t("calendar.select_today"),
+            uiIcon: "bx bx-calendar-star",
+            enabled: selectedDate !== todaysDate,
+            handler: () => calendar.selectDate(todaysDate)
+        },
+        {
+            title: t("calendar.jump_to_selected_date"),
+            uiIcon: "bx bx-calendar-event",
+            enabled: !!selectedDate && !selectedDate.startsWith(period.value),
+            handler: () => calendar.showSelectedDate()
+        },
+        { kind: "separator" }
+    ];
 }
 
 function getPeriodItems({ unit, value }: CalendarPeriod): MenuItem<CommandNames>[] {

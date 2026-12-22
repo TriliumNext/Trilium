@@ -2152,13 +2152,15 @@ describe("Calendar with onPeriodContextMenu", () => {
             .toEqual({ unit: "day", value: "2026-10-05", notePath: "root/dayNote" });
         // Ctrl with a right-click opens the day note in quick edit, as on any link.
         expect(report(day("2026-10-05"), { ctrlKey: true, metaKey: true })).toBeNull();
-        expect(report(label())).toEqual({ unit: "month", value: "2026-10" });
+        expect(report(label()))
+            .toEqual({ unit: "month", value: "2026-10", isHeaderLabel: true });
         expect(report(arrows().next)).toBeNull();
         expect(report(shownWeekNumbers()[0])).toBeNull();
 
         act(() => label()?.click());
         expect(report(month("2026-12"))).toEqual({ unit: "month", value: "2026-12" });
-        expect(report(label())).toEqual({ unit: "year", value: "2026" });
+        expect(report(label()))
+            .toEqual({ unit: "year", value: "2026", isHeaderLabel: true });
 
         act(() => label()?.click());
         expect(report(year("2028"))).toEqual({ unit: "year", value: "2028" });

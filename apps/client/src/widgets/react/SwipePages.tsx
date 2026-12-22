@@ -23,6 +23,8 @@ export interface SwipePagesProps {
      * height for all. The pages out of view are hidden and `inert`.
      */
     isStacked?: boolean;
+    /** Whether a new `page` shows at once, without a slide. */
+    isInstant?: boolean;
 }
 
 /** How far a finger moves sideways, in px, before it counts as a swipe. */
@@ -49,7 +51,7 @@ const TICK_DURATION = 10;
  * slide is `inert`.
  */
 export default function SwipePages({
-    page, children, onSwipe, min, max, isStacked
+    page, children, onSwipe, min, max, isStacked, isInstant
 }: SwipePagesProps) {
     const trackRef = useRef<HTMLDivElement>(null);
     const motionRef = useRef<Motion>({ page, offset: 0, velocity: 0 });
@@ -59,7 +61,9 @@ export default function SwipePages({
 
     // Done while rendering, so the first frame of the new page already shows the slide.
     if (motionRef.current.page !== page) {
-        motionRef.current = slideTo(motionRef.current, page);
+        motionRef.current = isInstant || isMotionDisabled()
+            ? { page, offset: 0, velocity: 0 }
+            : slideTo(motionRef.current, page);
     }
 
     useLayoutEffect(() => {
@@ -218,8 +222,6 @@ interface Drag {
  * and slides out: it is placed before a later page and after an earlier one.
  */
 function slideTo(motion: Motion, page: number): Motion {
-    if (isMotionDisabled()) return { page, offset: 0, velocity: 0 };
-
     const side = page > motion.page ? -1 : 1;
     return {
         page,

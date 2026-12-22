@@ -1281,7 +1281,9 @@
     "edited_notes_year": "Notes edited in this year",
     "reminders_day": "Reminders for this day",
     "reminders_month": "Reminders for this month",
-    "reminders_year": "Reminders for this year"
+    "reminders_year": "Reminders for this year",
+    "select_today": "Select today",
+    "jump_to_selected_date": "Jump to the selected date"
   },
   "close_pane_button": {
     "close_this_pane": "Close this pane"

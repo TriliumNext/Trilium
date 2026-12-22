@@ -74,6 +74,8 @@ export interface CalendarPeriod {
     value: string;
     /** The path of the day note of a day that has one, with `markDayNotes`. */
     notePath?: string;
+    /** Set for the period that the header label names, which is the one shown. */
+    isHeaderLabel?: boolean;
 }
 
 /** A part of a calendar with time columns: the views of the dates, or the time columns. */
@@ -778,9 +780,12 @@ function getCellPeriod(target: EventTarget | null): CalendarPeriod | null {
 /** The period that the header label names in `view`. */
 function getLabelPeriod(view: CalendarView, month: Dayjs): CalendarPeriod | null {
     switch (view) {
-        case "days": return { unit: "month", value: month.format("YYYY-MM") };
-        case "months": return { unit: "year", value: String(month.year()) };
-        case "years": return null;
+        case "days":
+            return { unit: "month", value: month.format("YYYY-MM"), isHeaderLabel: true };
+        case "months":
+            return { unit: "year", value: String(month.year()), isHeaderLabel: true };
+        case "years":
+            return null;
     }
 }
 

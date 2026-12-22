@@ -15,7 +15,9 @@ import toast from "../../services/toast";
 import { isDesktop } from "../../services/utils";
 import { isDateValue } from "../../utils/date_text";
 import type { DropdownHandle } from "../react/Dropdown";
-import Calendar, { CalendarArgs, focusShownView, getTodayDay } from "./Calendar";
+import Calendar, {
+    CalendarArgs, type CalendarView, focusShownView, getTodayDay
+} from "./Calendar";
 import { openCalendarContextMenu } from "./calendar_context_menu";
 
 /**
@@ -28,6 +30,7 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
 }) {
     const [ calendarArgs, setCalendarArgs ] = useState<Pick<CalendarArgs, "activeDate" | "todaysDate">>();
     const [ date, setDate ] = useState<Dayjs>();
+    const [ view, setView ] = useState<CalendarView>("days");
     const [ enableWeekNotes, setEnableWeekNotes ] = useState(false);
     const [ weekNotes, setWeekNotes ] = useState<string[]>([]);
     const calendarRootRef = useRef<FNote | undefined>(undefined);
@@ -66,6 +69,24 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
     if (!calendarArgs || !date) {
         return null;
     }
+    const { activeDate, todaysDate } = calendarArgs;
+
+    /** Opens the day note of `date` in the active tab and closes the calendar. */
+    async function openDayNote(date: string) {
+        const note = await date_notes.getDayNote(date);
+        if (note) {
+            appContext.tabManager.getActiveContext()?.setNote(note.noteId);
+            dropdownRef.current?.hide();
+        } else {
+            toast.showError(t("calendar.cannot_find_day_note"));
+        }
+    }
+
+    function showSelectedDate() {
+        if (!activeDate) return;
+        setDate(activeDate.startOf("month"));
+        setView("days");
+    }
 
     return (
         <div
@@ -87,15 +108,11 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
                 yearsGridSize={isDesktop() ? { columns: 5, rows: 5 } : undefined}
                 date={date}
                 onMonthChanged={setDate}
+                view={view}
+                onViewChanged={setView}
                 autoFocus
                 onDateClicked={async (date, e) => {
-                    const note = await date_notes.getDayNote(date);
-                    if (note) {
-                        appContext.tabManager.getActiveContext()?.setNote(note.noteId);
-                        dropdownRef.current?.hide();
-                    } else {
-                        toast.showError(t("calendar.cannot_find_day_note"));
-                    }
+                    await openDayNote(date);
                     e.stopPropagation();
                 }}
                 onWeekClicked={enableWeekNotes ? async (week, e) => {
@@ -108,8 +125,13 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
                     }
                     e.stopPropagation();
                 } : undefined}
-                onPeriodContextMenu={(period, e) => void openCalendarContextMenu(period, e,
-                    () => dropdownRef.current?.hide())}
+                onPeriodContextMenu={(period, e) => void openCalendarContextMenu(period, e, {
+                    selectedDate: activeDate?.format("YYYY-MM-DD"),
+                    todaysDate: todaysDate.format("YYYY-MM-DD"),
+                    selectDate: (selected) => void openDayNote(selected),
+                    showSelectedDate,
+                    close: () => dropdownRef.current?.hide()
+                })}
                 weekNotes={weekNotes}
                 {...calendarArgs}
             />

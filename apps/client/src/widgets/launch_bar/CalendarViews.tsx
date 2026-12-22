@@ -52,7 +52,7 @@ interface CellViewProps {
 }
 
 export interface MonthsViewProps extends CellViewProps {
-    /** A month of the year shown. */
+    /** A month of the year shown. While the view is leaving, a new year shows at once. */
     month: Dayjs;
     /** The day marked as picked, whose month is marked. The focus starts on that month. */
     activeDate?: Dayjs | null;
@@ -135,7 +135,7 @@ export function MonthsView({
             onWheel={enableScrollWheel ? onWheel : undefined}
         >
             <SwipePages
-                page={year} min={minYear} max={maxYear}
+                page={year} min={minYear} max={maxYear} isInstant={isInert}
                 onSwipe={onMonthChanged && ((page) => onMonthChanged(month.year(page)))}
             >
                 {(page) => (

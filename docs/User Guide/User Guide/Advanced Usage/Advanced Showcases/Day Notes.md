@@ -16,6 +16,11 @@ To check the edited notes or the reminders of a day, right-click it in the calen
 
 These items are also available for a whole month or a whole year: right-click it while the calendar shows the months or the years, or right-click the month and the year above the days.
 
+The menu of the month and the year above the days also has these items:
+
+*   _Select today_ opens the day note of today, the same as clicking today in the calendar. It is available if the selected date is not today.
+*   _Jump to the selected date_ shows the days of the month that contains the selected date, which is the date of the day note that is open. It is available if the calendar shows another month or year.
+
 ![](Day%20Notes_image.jpg)
 
 This pattern works well also because of [Cloning Notes](../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) functionality - note can appear in multiple places in the note tree, so besides appearing under day note, it can also be categorized into other notes.

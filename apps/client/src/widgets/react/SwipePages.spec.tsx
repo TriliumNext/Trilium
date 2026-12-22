@@ -295,6 +295,23 @@ describe("SwipePages", () => {
         expect(frames.isPending).toBe(false);
     });
 
+    it("shows a new page at once while instant, also during a slide", () => {
+        const showPage = (page: number, isInstant: boolean) => act(() => render(
+            <SwipePages page={page} isInstant={isInstant}>
+                {(shown) => <span>{shown}</span>}
+            </SwipePages>, host));
+        showPage(0, false);
+        showPage(1, false);
+        frames.step();
+        expect(pages()).toEqual([ "1", "0 before inert" ]);
+
+        showPage(5, true);
+        expect(pages()).toEqual([ "5" ]);
+        expect(offset()).toBe(0);
+        settle();
+        expect([ pages(), offset() ]).toEqual([ [ "5" ], 0 ]);
+    });
+
     it("keeps every page drawn when stacked, the pages out of view hidden", () => {
         const showStacked = (page: number) => {
             act(() => render(
