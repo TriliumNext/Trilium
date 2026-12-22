@@ -724,7 +724,7 @@
     "reminder_mark": "記住您在提醒變更前已看過該筆記的提醒，因此若提醒再次出現，不會重複通知您。由 Trilium 自動維護。",
     "always_light": "即使在深色主題下，筆記內容仍維持淺色，視窗其餘部分則保持深色。適用於畫布、試算表與手寫筆記。",
     "recurrence_exception": "重複事件要略過的發生日期，例如 <code>2026-12-25</code>。每個略過的日期請新增一個標籤。提醒也會略過該日期。",
-    "task_state": "任務清單中任務狀態的識別碼，例如<code>已完成</code>或自訂狀態。未完成的任務沒有狀態。"
+    "task_state": "任務清單中任務狀態的識別碼，例如 <code>已完成</code> 或自訂狀態。未完成的任務沒有狀態。"
   },
   "attribute_editor": {
     "help_text_body1": "要新增標籤，只需輸入例如 <code>#rock</code> 或者如果您還想新增值，則例如 <code>#year = 2020</code>",
@@ -1150,7 +1150,8 @@
     "dashboard": "控制台",
     "search-preview": "搜尋預覽",
     "open_all_limit_exceeded": "一次要開啟的筆記太多（{{count}}），上限為 {{max}}，請先縮小結果範圍。",
-    "included_notes": "包含的筆記"
+    "included_notes": "包含的筆記",
+    "tasks": "任務清單"
   },
   "edited_notes": {
     "no_edited_notes_found": "今天還沒有編輯過的筆記..."
@@ -2727,7 +2728,9 @@
     "remind-for": "提醒時機",
     "remind-for-start": "事件開始時",
     "remind-for-end": "事件結束時",
-    "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。"
+    "remind-for-off-elsewhere": "此提醒已被行事曆繼承的標籤關閉。",
+    "tasks-group-by": "分組方式",
+    "tasks-group-none": "沒有"
   },
   "table_context_menu": {
     "delete_row": "刪除列...",
