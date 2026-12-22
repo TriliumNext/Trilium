@@ -70,7 +70,6 @@
     "cancel": "Peruuta"
   },
   "export": {
-    "export_note_title": "Vie muistio",
     "close": "Sulje",
     "export": "Vie",
     "choose_export_type": "Valitse ensin viennin tyyppi",

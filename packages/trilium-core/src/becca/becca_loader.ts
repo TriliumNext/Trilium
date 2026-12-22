@@ -1,4 +1,13 @@
-import type { BranchRow, EtapiTokenRow, NoteRow, OptionRow } from "@triliumnext/commons";
+import type {
+    BranchRow,
+    EtapiTokenRow,
+    NoteRow,
+    NotificationChannelRecordRow,
+    NotificationMarkRow,
+    NotificationPrivateTextRow,
+    NotificationRow,
+    OptionRow
+} from "@triliumnext/commons";
 import eventService from "../services/events";
 
 import entityConstructor from "../becca/entity_constructor.js";
@@ -12,9 +21,18 @@ import BAttribute from "./entities/battribute.js";
 import BBranch from "./entities/bbranch.js";
 import BEtapiToken from "./entities/betapi_token.js";
 import BNote from "./entities/bnote.js";
+import BNotification from "./entities/bnotification.js";
+import BNotificationChannelRecord from "./entities/bnotification_channel_record.js";
+import BNotificationMark from "./entities/bnotification_mark.js";
+import BNotificationPrivateText from "./entities/bnotification_private_text.js";
 import BOption from "./entities/boption.js";
 import { getSql } from "../services/sql";
-import { initAsSystem } from "../services/context.js";
+import {
+    getAndClearEntityChangeIds,
+    initAsSystem,
+    setEntityChangeIds
+} from "../services/context.js";
+import entityChangesService from "../services/entity_changes.js";
 import dateUtils from "../services/utils/date.js";
 import { getVirtualNoteProviders, type VirtualNoteProvider, type VirtualSubtreeItem } from "../services/virtual_notes.js";
 
@@ -54,7 +72,7 @@ function load() {
         // an object per row, and in one bulk read rather than a column at a time. Both
         // matter here: the load happens every run and blocks the app until it finishes.
 
-        // ownerId was added in migration 239; during the migration chain from older DBs the column
+        // ownerId was added in migration 249; during the migration chain from older DBs the column
         // may not exist yet. Detect at runtime so old JS migration modules (like 0220) can still call
         // load() without crashing.
         const noteColumns = notesHasOwnerIdColumn() ? [...NOTE_COLUMNS, "ownerId"] : NOTE_COLUMNS;
@@ -86,6 +104,11 @@ function load() {
             new BEtapiToken(row);
         }
 
+        // The JS migrations before version 248 load becca before these tables exist.
+        if (sql.getValue(/*sql*/`SELECT 1 FROM sqlite_master
+                WHERE type = 'table' AND name = 'notifications'`)) {
+            loadNotifications();
+        }
     });
 
     injectVirtualSubtrees();
@@ -97,6 +120,27 @@ function load() {
     becca.loaded = true;
 
     getLog().info(`Becca (note cache) load took ${Date.now() - start}ms`);
+}
+
+function loadNotifications() {
+    const sql = getSql();
+    for (const row of sql.getRows<NotificationRow>(/*sql*/`SELECT * FROM notifications`)) {
+        new BNotification(row);
+    }
+
+    for (const row of sql.getRows<NotificationMarkRow>(/*sql*/`SELECT * FROM notification_marks`)) {
+        new BNotificationMark(row);
+    }
+
+    for (const row of sql.getRows<NotificationPrivateTextRow>(
+        /*sql*/`SELECT * FROM notification_private_texts`)) {
+        new BNotificationPrivateText(row);
+    }
+
+    for (const row of sql.getRows<NotificationChannelRecordRow>(
+        /*sql*/`SELECT * FROM notification_channel_records`)) {
+        new BNotificationChannelRecord(row);
+    }
 }
 
 // The order each entity's update() destructures its row in. None of these columns holds a
@@ -282,16 +326,47 @@ function backfillVirtualTargetRelations() {
 
 function reload(reason: string) {
     load();
+    eventService.emit(eventService.BECCA_RELOADED);
 
     ws.reloadFroca(reason || "becca reloaded");
 }
+
+/**
+ * Mends what a rolled-back transaction or savepoint left in memory. Of the entity changes that the
+ * context keeps for the clients, only those whose rows are still in the database stay, in their
+ * order. Becca loads again when the context had an entity change or when `isReloadForced` is set,
+ * since a write changes Becca before it records its change. Then the highest entity change ID is
+ * read again.
+ */
+function recoverFromRollback({ isReloadForced = false }: { isReloadForced?: boolean } = {}) {
+    const entityChangeIds: number[] = getAndClearEntityChangeIds();
+    if (entityChangeIds.length > 0) {
+        const stored = new Set(getSql()
+            .getManyRows<{ id: number }>("SELECT id FROM entity_changes WHERE id IN (???)",
+                entityChangeIds)
+            .map(({ id }) => id));
+        setEntityChangeIds(entityChangeIds.filter((id) => stored.has(id)));
+    }
+
+    if (entityChangeIds.length > 0 || isReloadForced) {
+        getLog().info("Transaction rollback dirtied the becca, forcing reload.");
+        initAsSystem(load);
+    }
+    entityChangesService.recalculateMaxEntityChangeId();
+}
+
+/** The entities that becca caches, which a synced row updates at once. */
+const BECCA_SYNCED_ENTITIES = new Set([
+    "notes", "branches", "attributes", "etapi_tokens", "options", "notifications",
+    "notification_marks", "notification_private_texts", "notification_channel_records"
+]);
 
 eventService.subscribeBeccaLoader([eventService.ENTITY_CHANGE_SYNCED], ({ entityName, entityRow }) => {
     if (!becca.loaded) {
         return;
     }
 
-    if (["notes", "branches", "attributes", "etapi_tokens", "options"].includes(entityName)) {
+    if (BECCA_SYNCED_ENTITIES.has(entityName)) {
         const EntityClass = entityConstructor.getEntityFromEntityName(entityName);
         const primaryKeyName = EntityClass.primaryKeyName;
 
@@ -349,6 +424,8 @@ eventService.subscribeBeccaLoader([eventService.ENTITY_DELETED, eventService.ENT
         attributeDeleted(entityId);
     } else if (entityName === "etapi_tokens") {
         etapiTokenDeleted(entityId);
+    } else if (entityName === "notifications") {
+        becca.removeNotification(entityId);
     }
 });
 
@@ -516,10 +593,14 @@ eventService.subscribeBeccaLoader(eventService.WRITE_REFUSED, () => {
     getSql().afterTransaction(() => initAsSystem(load));
 });
 
-export { load, reload };
+eventService.subscribeBeccaLoader(eventService.WRITE_ROLLED_BACK, () =>
+    recoverFromRollback({ isReloadForced: true }));
+
+export { load, recoverFromRollback, reload };
 
 export default {
     load,
     reload,
+    recoverFromRollback,
     beccaLoaded
 };

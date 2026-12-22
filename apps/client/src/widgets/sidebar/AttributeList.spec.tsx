@@ -133,11 +133,11 @@ describe("splitIntoSections", () => {
 
     it("sorts the names Trilium reads for itself last, each group keeping its order", () => {
         const { owned } = splitIntoSections(
-            [ plain("cssClass"), plain("priority"), plain("archived"), plain("author") ],
+            [ plain("cssClass"), plain("rating"), plain("archived"), plain("author") ],
             []
         );
 
-        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "priority", "author", "cssClass", "archived" ]);
+        expect(owned.map((entry) => entry.attribute.name)).toEqual([ "rating", "author", "cssClass", "archived" ]);
         expect(owned.map((entry) => entry.isSystem)).toEqual([ false, false, true, true ]);
     });
 });
@@ -851,6 +851,175 @@ describe("AttributeList", () => {
         expect(namesIn(container)).not.toContain("discarded");
     });
 
+    describe("date and time labels", () => {
+        beforeEach(() => {
+            options.set("formattingLocale", "en");
+            options.set("locale", "en");
+            options.set("firstDayOfWeek", "1");
+        });
+
+        it("edits a date, a date and time and a time in their own fields", async () => {
+            renderPanel(buildNote({
+                id: "dated", title: "Dated",
+                "#due": "2026-12-17", "#label:due": "promoted,single,date",
+                "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime",
+                "#alarm": "09:00", "#label:alarm": "promoted,single,time"
+            }));
+
+            const cases = [
+                [ "due", ".date-input:not(.has-time)", "12/17/2026", "12/20/2026", "2026-12-20" ],
+                [
+                    "meeting", ".date-input.has-time", "12/17/2026, 2:30 PM", "12/20/2026, 7:30 AM",
+                    "2026-12-20T07:30"
+                ],
+                [ "alarm", ".time-input", "9:00 AM", "7:30", "07:30" ]
+            ];
+            for (const [ index, [ name, kind, shown, typed, saved ] ] of cases.entries()) {
+                const field = openValueEditor(name);
+                expect(field.closest(kind), name).not.toBeNull();
+                expect(textOf(field), name).toBe(shown);
+
+                await typeInto(field, typed);
+                expect(put, name).toHaveBeenCalledTimes(index);
+                await pressKey(field, "Enter");
+                expect(container.querySelector(".attribute-value-editor"), name).toBeNull();
+                expect(put, name).toHaveBeenCalledTimes(index + 1);
+                expect(savedValue(index, name)).toBe(saved);
+            }
+
+            // One Escape closes the editor and keeps the stored value.
+            let field = openValueEditor("due");
+            await typeInto(field, "12/24/2026");
+            await pressKey(field, "Escape");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(valueOf("due")?.textContent).toBe("2026-12-20");
+
+            // Enter keeps text that is not a date in the editor, with its message.
+            field = openValueEditor("due");
+            await typeInto(field, "someday");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor .picker-input-message"))
+                .not.toBeNull();
+            expect(put).toHaveBeenCalledTimes(3);
+
+            // An emptied field leaves the label without a value.
+            await typeInto(field, "");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(put).toHaveBeenCalledTimes(4);
+            expect(savedValue(3, "due")).toBe("");
+        });
+
+        it("keeps the editor open while its calendar is used, until a press outside", async () => {
+            renderPanel(buildNote({
+                id: "planned", title: "Planned",
+                "#due": "2026-12-17", "#label:due": "promoted,single,date",
+                "#meeting": "2026-12-17T14:30", "#label:meeting": "promoted,single,datetime"
+            }));
+
+            // Enter with the calendar open commits the field and closes the calendar alone.
+            let field = openValueEditor("due");
+            await pressKey(field, "F4");
+            await openedCalendar();
+            await typeInto(field, "12/24/2026");
+            await pressKey(field, "Enter");
+            expect(document.querySelector(".picker-input-dialog[id]")).toBeNull();
+            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+            expect(textOf(field)).toBe("12/24/2026");
+            await pressKey(field, "Enter");
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(savedValue(0, "due")).toBe("2026-12-24");
+
+            field = openValueEditor("meeting");
+            await pressKey(field, "F4");
+            const dialog = await openedCalendar();
+            const day = dialog.querySelector<HTMLElement>("[data-calendar-date='2026-12-24']");
+            expect(day).not.toBeNull();
+
+            // The focus moves to a day, and back to the field.
+            act(() => day?.focus());
+            act(() => field.focus());
+            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+
+            // A press on a part of the calendar that takes no focus moves the focus to the body.
+            act(() => {
+                dialog.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+                field.blur();
+                dialog.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+            });
+            act(() => day?.click());
+            expect(container.querySelector(".attribute-value-editor")).not.toBeNull();
+            expect(textOf(field)).toBe("12/24/2026, 2:30 PM");
+            expect(put).toHaveBeenCalledOnce();
+
+            // A press outside closes the calendar, which commits the field, and ends the edit.
+            await act(async () => {
+                document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            });
+            expect(container.querySelector(".attribute-value-editor")).toBeNull();
+            expect(put).toHaveBeenCalledTimes(2);
+            expect(savedValue(1, "meeting")).toBe("2026-12-24T14:30");
+        });
+
+        it("creates a label with a date in the date field of its name's definition", async () => {
+            renderPanel(buildNote({
+                id: "undated", title: "Undated", "#label:due": "promoted,single,date"
+            }));
+            act(() => container.querySelector<HTMLElement>(".attribute-add-row")?.click());
+
+            const editor = container.querySelector<HTMLElement>(".attribute-creation-editor");
+            const name = editor?.querySelector<HTMLInputElement>(".attribute-creation-name input");
+            expect(name).not.toBeNull();
+            await typeInto(name as HTMLInputElement, "due");
+
+            const field = editor?.querySelector<HTMLInputElement>(
+                ".attribute-creation-value .date-input input");
+            expect(field).not.toBeNull();
+            await typeInto(field as HTMLInputElement, "12/20/2026");
+            await pressKey(field as HTMLInputElement, "Enter");
+
+            expect(container.querySelector(".attribute-creation-editor")).toBeNull();
+            expect(put).toHaveBeenCalledOnce();
+            const [ , saved ] = put.mock.calls[0] as [ string, { name: string; value: string }[] ];
+            expect(saved.at(-1)).toMatchObject({ type: "label", name: "due", value: "2026-12-20" });
+        });
+
+        /** Opens the value editor of the owned label `name`, and returns its text field. */
+        function openValueEditor(name: string) {
+            act(() => valueOf(name)?.click());
+            const field = container.querySelector<HTMLInputElement>(
+                ".attribute-value-editor .picker-input input");
+            expect(field, name).not.toBeNull();
+            return field as HTMLInputElement;
+        }
+
+        /** The value of the owned label `name`, which a press edits. */
+        function valueOf(name: string) {
+            const slots = container.querySelectorAll<HTMLElement>(".attribute-value.editable");
+            const value = [ ...slots ].find((slot) => {
+                const row = slot.closest(".attribute-row");
+                return row?.querySelector(".attribute-name")?.textContent === name;
+            });
+            expect(value, name).toBeDefined();
+            return value;
+        }
+
+        /** Waits for the calendar of the field that F4 opened, and returns it. */
+        async function openedCalendar() {
+            return await vi.waitFor(() => {
+                const found = document.querySelector<HTMLElement>(".picker-input-dialog[id]");
+                expect(found).not.toBeNull();
+                return found as HTMLElement;
+            });
+        }
+
+        /** The value of `name` in the save at `index`. */
+        function savedValue(index: number, name: string) {
+            const [ , saved ] = put.mock.calls[index] as [ string, Attribute[] ];
+            return saved.find((attribute) => attribute.name === name)?.value;
+        }
+    });
+
     it("skips the reloads it caused itself while an editor is open, and follows a foreign one", () => {
         const note = noteWithAttributes();
         renderPanel(note, true);
@@ -1549,6 +1718,25 @@ function setDevBuild(isDev: boolean) {
 
 function namesIn(root: Element) {
     return [ ...root.querySelectorAll(".attribute-name") ].map((name) => name.textContent);
+}
+
+async function typeInto(input: HTMLInputElement, text: string) {
+    await act(async () => {
+        input.value = text;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+}
+
+async function pressKey(target: HTMLElement, key: string) {
+    const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+    await act(async () => {
+        target.dispatchEvent(event);
+    });
+}
+
+/** The text of a date or time field, with the narrow no-break space before AM and PM as a space. */
+function textOf(input: HTMLInputElement) {
+    return input.value.replace(/\s/g, " ");
 }
 
 function iconsIn(root: Element) {

@@ -8,16 +8,16 @@ describe("CopyAnchorLinkButton", () => {
     let editor: ClassicEditor;
     let getNoteId: ReturnType<typeof vi.fn<() => string | undefined>>;
     let getReferenceLinkTitleSync: ReturnType<typeof vi.fn>;
-    let copyHtml: ReturnType<typeof vi.fn>;
+    let copyReference: ReturnType<typeof vi.fn>;
 
     beforeEach(async () => {
         getNoteId = vi.fn<() => string | undefined>(() => "noteAbc");
         getReferenceLinkTitleSync = vi.fn(() => "Some title");
-        copyHtml = vi.fn();
+        copyReference = vi.fn();
 
         editor = await createTestEditor([Essentials, Paragraph, Bold, Bookmark, CopyAnchorLinkButton], {
             getNoteId,
-            clipboard: { copy: vi.fn(), copyHtml },
+            clipboard: { copy: vi.fn(), copyReference },
             referenceLink: { getTitle: async () => "Some title", getTitleSync: getReferenceLinkTitleSync }
         });
     });
@@ -38,7 +38,7 @@ describe("CopyAnchorLinkButton", () => {
 
         const href = "#root/noteAbc?bookmark=my%20anchor";
         expect(getReferenceLinkTitleSync).toHaveBeenCalledWith(href, undefined, undefined);
-        expect(copyHtml).toHaveBeenCalledWith(`<a class="reference-link" href="${href}">Some title</a>`, href);
+        expect(copyReference).toHaveBeenCalledWith(href, "Some title");
     });
 
     it("links to the note the editor holds when the button is pressed", () => {
@@ -48,20 +48,7 @@ describe("CopyAnchorLinkButton", () => {
         getButton().fire("execute");
 
         const href = "#root/includedNote?bookmark=anchor";
-        expect(copyHtml).toHaveBeenCalledWith(`<a class="reference-link" href="${href}">Some title</a>`, href);
-    });
-
-    it("escapes HTML special characters in the generated link", () => {
-        getReferenceLinkTitleSync.mockReturnValue("a<b>&\"c");
-        setModelData(editor.model, "<paragraph>[<bookmark bookmarkId=\"anchor\"></bookmark>]</paragraph>");
-
-        getButton().fire("execute");
-
-        const html = copyHtml.mock.calls[0]?.[0] as string;
-        expect(html).toContain("&lt;b&gt;");
-        expect(html).toContain("&amp;");
-        expect(html).toContain("&quot;");
-        expect(html).not.toContain("<b>");
+        expect(copyReference).toHaveBeenCalledWith(href, "Some title");
     });
 
     it("does nothing when the selected element is not a bookmark", () => {
@@ -70,7 +57,7 @@ describe("CopyAnchorLinkButton", () => {
         getButton().fire("execute");
 
         expect(getNoteId).not.toHaveBeenCalled();
-        expect(copyHtml).not.toHaveBeenCalled();
+        expect(copyReference).not.toHaveBeenCalled();
     });
 
     it("does nothing when there is no selected element", () => {
@@ -79,7 +66,7 @@ describe("CopyAnchorLinkButton", () => {
         getButton().fire("execute");
 
         expect(getNoteId).not.toHaveBeenCalled();
-        expect(copyHtml).not.toHaveBeenCalled();
+        expect(copyReference).not.toHaveBeenCalled();
     });
 
     it("does nothing when the editor names no note", () => {
@@ -89,7 +76,7 @@ describe("CopyAnchorLinkButton", () => {
         getButton().fire("execute");
 
         expect(getReferenceLinkTitleSync).not.toHaveBeenCalled();
-        expect(copyHtml).not.toHaveBeenCalled();
+        expect(copyReference).not.toHaveBeenCalled();
     });
 
     it("does not throw when the host configures no clipboard bridge", async () => {

@@ -118,6 +118,25 @@ describe("live print", () => {
         expect(second.classList.contains("print-live-target")).toBe(false);
     });
 
+    it("prints without a printCss stylesheet that fails to load", async () => {
+        (window as any).happyDOM.settings.handleDisabledFileLoadingAsSuccess = false;
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const css = buildNote({ id: "live-broken-css", title: "CSS", type: "code" });
+        const note = buildNote({ id: "live-broken-host", title: "Host", type: "render" });
+        note.getRelationTargets = async () => [ css ];
+        const target = document.createElement("div");
+        document.body.appendChild(target);
+
+        try {
+            await start(note, target);
+
+            expect(warn).toHaveBeenCalledOnce();
+            expect(target.classList.contains("print-live-target")).toBe(true);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
     it("prints through the browser dialog and restores the window afterwards", async () => {
         const note = buildNote({ id: "live-browser", title: "Browser", type: "render" });
         const target = document.createElement("div");

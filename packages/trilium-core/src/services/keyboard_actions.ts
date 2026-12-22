@@ -323,6 +323,22 @@ function getDefaultKeyboardActions() {
             scope: "window"
         },
         {
+            actionName: "moveActiveTabLeft",
+            friendlyName: t("keyboard_action_names.move-tab-left"),
+            iconClass: "bx bx-chevrons-left",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageUp"] : [],
+            description: t("keyboard_actions.move-tab-left"),
+            scope: "window"
+        },
+        {
+            actionName: "moveActiveTabRight",
+            friendlyName: t("keyboard_action_names.move-tab-right"),
+            iconClass: "bx bx-chevrons-right",
+            defaultShortcuts: isElectron() ? ["CommandOrControl+Shift+PageDown"] : [],
+            description: t("keyboard_actions.move-tab-right"),
+            scope: "window"
+        },
+        {
             actionName: "openNewWindow",
             friendlyName: t("keyboard_action_names.open-new-window"),
             iconClass: "bx bx-window-open",
@@ -537,6 +553,14 @@ function getDefaultKeyboardActions() {
             iconClass: "bx bx-pie-chart-alt-2",
             defaultShortcuts: [],
             description: t("keyboard_actions.show-space-usage"),
+            scope: "window"
+        },
+        {
+            friendlyName: t("keyboard_action_names.show-reminder-list"),
+            actionName: "showReminderList",
+            iconClass: "bx bx-alarm-exclamation",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.show-reminder-list"),
             scope: "window"
         },
         {
@@ -769,6 +793,14 @@ function getDefaultKeyboardActions() {
             friendlyName: t("keyboard_action_names.export-active-note-as-pdf"),
             iconClass: "bx bxs-file-pdf",
             defaultShortcuts: [],
+            scope: "window"
+        },
+        {
+            actionName: "copyNoteLink",
+            friendlyName: t("keyboard_action_names.copy-note-link"),
+            iconClass: "bx bx-link",
+            defaultShortcuts: [],
+            description: t("keyboard_actions.copy-note-link"),
             scope: "window"
         },
         {

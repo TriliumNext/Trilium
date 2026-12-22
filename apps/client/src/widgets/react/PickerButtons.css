@@ -1,0 +1,43 @@
+:where(:root) {
+    --picker-buttons-border-color: var(--main-border-color);
+    --picker-buttons-color: var(--muted-text-color);
+    --picker-buttons-hover-color: var(--calendar-color);
+    --picker-buttons-pressed-background: var(--calendar-day-highlight-background);
+}
+
+.calendar-dropdown-widget .picker-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-evenly;
+    gap: 4px;
+    margin-top: 6px;
+    border-top: 1px solid var(--picker-buttons-border-color);
+    padding-top: 6px;
+
+    .btn {
+        padding: 2px 8px;
+        min-width: unset;
+        font-size: 0.85em;
+    }
+
+    .btn:not(.btn-primary) {
+        color: var(--picker-buttons-color);
+    }
+
+    .btn:not(.btn-primary):hover,
+    .btn.active {
+        color: var(--picker-buttons-hover-color);
+    }
+
+    .btn.active {
+        background: var(--picker-buttons-pressed-background);
+    }
+}
+
+/* The 8px is the padding of `.date-picker` (DatePicker.css) and `.time-picker` (TimePicker.css). */
+.tn-picker-submenu .calendar-dropdown-widget .picker-buttons {
+    --picker-buttons-border-color: var(--menu-item-delimiter-color, var(--main-border-color));
+    --picker-buttons-bleed: calc(var(--tn-popup-padding, 0px) + 8px);
+    margin-inline: calc(0px - var(--picker-buttons-bleed));
+    padding-inline: var(--picker-buttons-bleed);
+}

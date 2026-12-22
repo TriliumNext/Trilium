@@ -1,3 +1,4 @@
+import type { AppLinkTarget } from "@triliumnext/commons";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -9,13 +10,14 @@ const mocks = vi.hoisted(() => ({
     setBackgroundEffectsSuspended: vi.fn(),
     onEffectiveThemeStyleChange: vi.fn(),
     isElectron: vi.fn(() => false),
+    openAppLink: vi.fn(),
     noteTreeFirstRender: Promise.resolve()
 }));
 
 vi.mock("./components/app_startup.js", () => ({ startAppAroundLayout: mocks.startAppAroundLayout }));
 vi.mock("./services/note_tooltip.js", () => ({ default: { setupGlobalTooltip: mocks.setupGlobalTooltip } }));
 vi.mock("./menus/browser_context_menu.js", () => ({ setupContextMenu: mocks.setupBrowserContextMenu }));
-vi.mock("./menus/electron_context_menu.js", () => ({ default: { setupContextMenu: mocks.setupElectronContextMenu } }));
+vi.mock("./menus/electron_context_menu.js", () => ({ default: { setupContextMenu: mocks.setupElectronContextMenu, setupPlainTextPaste: vi.fn() } }));
 vi.mock("./services/native_window.js", () => ({ syncNativeWindowWithTheme: mocks.syncNativeWindowWithTheme }));
 vi.mock("./services/theme.js", () => ({
     onEffectiveThemeStyleChange: mocks.onEffectiveThemeStyleChange,
@@ -24,6 +26,7 @@ vi.mock("./services/theme.js", () => ({
 vi.mock("./widgets/containers/LeftPane.js", () => ({
     get noteTreeFirstRender() { return mocks.noteTreeFirstRender; }
 }));
+vi.mock("./services/app_links.js", () => ({ openAppLink: mocks.openAppLink }));
 vi.mock("./services/utils.js", async (importOriginal) => {
     const original = await importOriginal<typeof import("./services/utils.js")>();
     return { ...original, default: { ...original.default, isElectron: () => mocks.isElectron() } };
@@ -45,7 +48,7 @@ describe("startDesktop", () => {
     /** An Electron window API with the methods the startup calls, all spied. */
     function stubElectronWindow() {
         const win = {
-            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), isDevToolsDocked: vi.fn(() => false),
+            onGlobalShortcut: vi.fn(), onOpenInSameTab: vi.fn(), onOpenAppLink: vi.fn(), isDevToolsDocked: vi.fn(() => false),
             onDevToolsDockChanged: vi.fn(), reportStartupMetric: vi.fn(), releaseFirstPaint: vi.fn()
         };
         window.electronApi = { window: win, navigation: { clearNavigationHistory: vi.fn() } } as unknown as typeof window.electronApi;
@@ -120,16 +123,18 @@ describe("startDesktop", () => {
 
         await startDesktop(document.createElement("div"));
         expect(win.reportStartupMetric).not.toHaveBeenCalled();
+        expect(win.onOpenAppLink).not.toHaveBeenCalled();
         expect(win.releaseFirstPaint).toHaveBeenCalledTimes(1);
     });
 
     it("connects the Electron window, and reports the full render after a painted frame", async () => {
         mocks.isElectron.mockReturnValue(true);
         vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { callback(0); return 0; });
-        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, dock?: (docked: boolean) => void } = {};
+        const handlers: { shortcut?: (action: string) => void, sameTab?: (noteId: string) => void, appLink?: (target: AppLinkTarget) => void, dock?: (docked: boolean) => void } = {};
         const win = {
             onGlobalShortcut: vi.fn((callback: (action: string) => void) => { handlers.shortcut = callback; }),
             onOpenInSameTab: vi.fn((callback: (noteId: string) => void) => { handlers.sameTab = callback; }),
+            onOpenAppLink: vi.fn((callback: (target: AppLinkTarget) => void) => { handlers.appLink = callback; }),
             isDevToolsDocked: vi.fn(() => true),
             onDevToolsDockChanged: vi.fn((callback: (docked: boolean) => void) => { handlers.dock = callback; }),
             reportStartupMetric: vi.fn(),
@@ -163,6 +168,12 @@ describe("startDesktop", () => {
         appContext.tabManager = { openInSameTab } as unknown as typeof appContext.tabManager;
         handlers.sameTab?.("abc123");
         expect(openInSameTab).toHaveBeenCalledWith("abc123");
+
+        // An app link is handed to the module that opens it, loaded when the first one arrives.
+        expect(handlers.appLink).toBeDefined();
+        const target: AppLinkTarget = { kind: "search", query: "meeting notes" };
+        handlers.appLink?.(target);
+        await vi.waitFor(() => expect(mocks.openAppLink).toHaveBeenCalledExactlyOnceWith(target));
         appContext.tabManager = originalTabManager;
     });
 

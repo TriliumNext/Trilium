@@ -37,6 +37,9 @@ function answerWithCanvas(metrics: Partial<TextMetrics> = {}) {
         textAlign: "",
         textBaseline: "",
         scale: vi.fn(),
+        beginPath: vi.fn(),
+        arc: vi.fn(),
+        fill: vi.fn(),
         fillText: vi.fn(),
         measureText: vi.fn(() => ({
             actualBoundingBoxLeft: 0,
@@ -187,6 +190,21 @@ describe("drawIconGlyph", () => {
         expect(context.textBaseline).toBe("middle");
     });
 
+    it("draws the glyph smaller on a disc of the background", () => {
+        const { canvas, context } = answerWithCanvas();
+        const fills: string[] = [];
+        context.fill.mockImplementation(() => fills.push(context.fillStyle));
+
+        expect(drawIconGlyph(glyph, { size: 40, color: "white", scale: 2, background: "green" }))
+            .toBe("data:image/png;base64,DRAWN");
+        expect([ canvas.width, canvas.height ]).toEqual([ 80, 80 ]);
+        expect(context.arc).toHaveBeenCalledWith(20, 20, 20, 0, 2 * Math.PI);
+        expect(fills).toEqual([ "green" ]);
+        expect(context.font).toBe("22px boxicons");
+        expect(context.fillStyle).toBe("white");
+        expect(context.fillText).toHaveBeenCalledWith(FILE_GLYPH, 20, 20);
+    });
+
     it("says so where there is no canvas to draw on", () => {
         const createElement = document.createElement.bind(document);
         vi.spyOn(document, "createElement").mockImplementation((tagName: string) =>
@@ -214,6 +232,10 @@ describe("renderIconImage", () => {
         await renderIconImage("bx bx-kept", { size: 20, color: "red" });
         expect(resolve).toHaveBeenCalledTimes(4);
         expect(context.fillStyle).toBe("red");
+
+        await renderIconImage("bx bx-kept", { size: 20, color: "red", background: "blue" });
+        expect(resolve).toHaveBeenCalledTimes(5);
+        expect(context.fill).toHaveBeenCalledTimes(1);
     });
 
     it("reads an icon only once the glyph stylesheet has applied", async () => {
@@ -232,6 +254,24 @@ describe("renderIconImage", () => {
         release();
         await expect(image).resolves.toBe("data:image/png;base64,DRAWN");
         glyphStylesheet.loaded = Promise.resolve();
+    });
+
+    it("draws at the display's density, or at 1 where the window reports none", async () => {
+        answerWith({ "bx bx-dense": { content: `"${FILE_GLYPH}"`, fontFamily: "boxicons" } });
+        const { context } = answerWithCanvas();
+        answerWithFonts(() => Promise.resolve([]));
+        const originalRatio = window.devicePixelRatio;
+        try {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 3 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(3, 3);
+
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 0 });
+            await renderIconImage("bx bx-dense", { size: 20 });
+            expect(context.scale).toHaveBeenLastCalledWith(1, 1);
+        } finally {
+            Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: originalRatio });
+        }
     });
 
     it("keeps an icon it could not draw, rather than trying it again per frame", async () => {

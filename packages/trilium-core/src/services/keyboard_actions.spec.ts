@@ -68,7 +68,7 @@ describe("keyboard_actions service", () => {
         expect(shortcutsOf("zoomIn")).toEqual([ "Ctrl+=", "Ctrl+Plus" ]);
         // The other desktop-only bindings come with it.
         for (const actionName of [ "openNewTab", "closeActiveTab", "reopenLastTab", "activateNextTab",
-            "activatePreviousTab", "openDevTools", "findInText", "zoomOut", "zoomReset" ]) {
+            "activatePreviousTab", "moveActiveTabLeft", "moveActiveTabRight", "openDevTools", "findInText", "zoomOut", "zoomReset" ]) {
             expect(shortcutsOf(actionName).length, actionName).toBeGreaterThan(0);
         }
     });

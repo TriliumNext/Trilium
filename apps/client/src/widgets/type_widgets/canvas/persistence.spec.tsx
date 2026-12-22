@@ -31,7 +31,8 @@ import type { EmbedHostHistory } from "../text/embed_history";
 import { applyDrawingView, type DrawingView } from "./drawing_view";
 import { CANVAS_EXPORT_TITLE } from "./image_attachments";
 import useCanvasPersistence, {
-    roundStroke, saveDrawingFrame, saveDrawingPicture, useCanvasDrawingPersistence
+    renderSavedCanvasExport, roundStroke, saveDrawingFrame, saveDrawingPicture,
+    useCanvasDrawingPersistence
 } from "./persistence";
 
 interface FakeElement {
@@ -108,12 +109,12 @@ function Probe({ note, apiRef, isReadOnly = false }: {
     return null;
 }
 
-function buildCanvasNote(elementIds: string[]) {
+function buildCanvasNote(elementIds: string[], appState: Record<string, unknown> = {}) {
     const elements = elementIds.map((id, i) => ({ id, type: "rectangle", version: 10 + i }));
     const note = buildNote({
         title: "Canvas",
         type: "canvas",
-        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState: {} })
+        content: JSON.stringify({ type: "excalidraw", version: 2, elements, files: {}, appState })
     });
     note.getAttachmentsByRole = async () => [];
     return { note, elements };
@@ -271,6 +272,22 @@ describe("useCanvasPersistence content loading (#10279)", () => {
         expect(updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "NEVER" });
     });
 
+    it("shows the note through a canvas saved without a background, keeping a saved one", async () => {
+        const { note: blank } = buildCanvasNote([ "a1" ]);
+        const { note: white } = buildCanvasNote([ "b1" ], { viewBackgroundColor: "#ffffff" });
+        const { api, updateScene } = buildApi(() => []);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+
+        await mount(blank, apiRef);
+        expect((await resolvedInitialData())?.appState?.viewBackgroundColor).toBe("transparent");
+
+        // A note shown after another in the same editor replaces its background too.
+        await mount(white, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("#ffffff");
+        await mount(blank, apiRef);
+        expect(updateScene.mock.lastCall?.[0].appState.viewBackgroundColor).toBe("transparent");
+    });
+
     it("stashes a subsequent note's content while the API is unavailable and replays it on arrival", async () => {
         const { note: noteA } = buildCanvasNote([ "a1" ]);
         const { note: noteB } = buildCanvasNote([ "b1" ]);
@@ -290,6 +307,57 @@ describe("useCanvasPersistence content loading (#10279)", () => {
 
         expect(updateScene).toHaveBeenCalledTimes(1);
         expect(loadedElementIds(updateScene)).toEqual([ "b1" ]);
+    });
+});
+
+describe("canvas export", () => {
+    const downloadPicture = vi.fn(async (_title: string, getSvg: () => Promise<string | undefined>) => {
+        await getSvg();
+    });
+
+    beforeEach(() => {
+        vi.mocked(exportToSvg).mockClear();
+        vi.doMock("../../../menus/export_menu_items", () => ({ downloadPicture }));
+    });
+
+    afterEach(() => {
+        vi.doUnmock("../../../menus/export_menu_items");
+        downloadPicture.mockClear();
+    });
+
+    /** The background and the theme of each picture Excalidraw was asked for. */
+    const exportedLooks = () => vi.mocked(exportToSvg).mock.calls.map(([ { elements, appState } ]) =>
+        [ elements?.map(({ id }) => id), appState?.exportBackground, appState?.exportWithDarkMode ]);
+
+    it("draws a saved canvas on its background in the light theme, and none for an empty one", async () => {
+        const { note } = buildCanvasNote([ "a1" ]);
+        expect(await renderSavedCanvasExport(note)).toBe("<svg></svg>");
+        expect(exportedLooks()).toEqual([ [ [ "a1" ], true, false ] ]);
+
+        expect(await renderSavedCanvasExport(buildCanvasNote([]).note)).toBeUndefined();
+    });
+
+    it("exports the open canvas as its scene stands, for the tab that shows it only", async () => {
+        const { note } = buildCanvasNote([ "a1" ]);
+        const { api } = buildApi(() => [ { id: "unsaved", type: "rectangle", version: 1 } ]);
+        const apiRef = { current: api } as RefObject<ExcalidrawImperativeAPI | null>;
+        const parent = new Component();
+        const container = document.createElement("div");
+        function ExportProbe() {
+            useCanvasPersistence(note, { ntxId: "tab1", setContextData: vi.fn() } as never, apiRef, "light", false);
+            return null;
+        }
+        await act(async () => {
+            render(<ParentComponent.Provider value={parent}><ExportProbe /></ParentComponent.Provider>, container);
+        });
+
+        await act(async () => { await parent.handleEvent("exportPng", { ntxId: "tab2" }); });
+        expect(downloadPicture).not.toHaveBeenCalled();
+
+        await act(async () => { await parent.handleEvent("exportPng", { ntxId: "tab1" }); });
+        await vi.waitFor(() => expect(downloadPicture).toHaveBeenCalledWith("Canvas", expect.any(Function), "png"));
+        expect(exportedLooks()).toEqual([ [ [ "unsaved" ], true, false ] ]);
+        act(() => render(null, container));
     });
 });
 
@@ -379,6 +447,23 @@ describe("useCanvasPersistence saves", () => {
         const content = (post.mock.calls[0]?.[1] as { content: string }).content;
         expect(content).toContain("@media (prefers-color-scheme: dark)");
         expect(content).toContain(`<use href="#image-f1" class="trilium-drawing-bitmap"`);
+    });
+
+    it("saves no picture of a note that is no longer a canvas", async () => {
+        const { note, elements } = buildNoteWithPicture(PICTURE_TIME, PICTURE_TIME);
+        await mount(note);
+        sceneElements = elements;
+        change();
+        sceneElements = [ { ...elements[0], version: 99 } ];
+        change();
+        await waitFor(1500);
+        expect(puts).toHaveLength(1);
+
+        // The note is converted to a handwriting note while the picture waits.
+        note.type = "code";
+        await waitFor(5000);
+        expect(exportToSvg).not.toHaveBeenCalled();
+        expect(post).not.toHaveBeenCalled();
     });
 
     it("saves a pen stroke to 3 decimals", async () => {

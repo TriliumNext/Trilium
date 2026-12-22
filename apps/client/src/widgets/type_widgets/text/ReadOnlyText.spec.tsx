@@ -75,6 +75,10 @@ vi.mock("../../../services/syntax_highlight", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/syntax_highlight")>(),
     detectCodeLanguage
 }));
+// DOMPurify does not run on happy-dom, so the sanitizer passes content through here and
+// `sanitize_content.spec.ts` covers what it strips, under jsdom.
+const sanitizeNoteContentHtml = vi.hoisted(() => vi.fn((html: string) => html));
+vi.mock("../../../services/sanitize_content", () => ({ sanitizeNoteContentHtml }));
 
 const disposeStickyTableHeaders = vi.hoisted(() => vi.fn());
 const applyStickyTableHeaders = vi.hoisted(() => vi.fn(() => disposeStickyTableHeaders));
@@ -258,6 +262,21 @@ describe("ReadOnlyText reacting to content changes (#10575)", () => {
         } finally {
             globalThis.ResizeObserver = ResizeObserver;
         }
+    });
+
+    it("renders the note's content as the sanitizer returns it", async () => {
+        const dirty = "<p>dirty<img src=\"x\" onerror=\"window.__xss = 1\"></p>";
+        sanitizeNoteContentHtml.mockImplementation((html) => (html === dirty ? "<p>clean</p>" : html));
+        onTestFinished(() => {
+            sanitizeNoteContentHtml.mockImplementation((html) => html);
+        });
+        const harness = setupHarness({ isVisible: true, content: dirty });
+        cleanupContainer = harness.container;
+
+        await harness.mount();
+        const content = harness.container.querySelector(".ck-content");
+        expect(content?.textContent).toBe("clean");
+        expect(content?.querySelector("img")).toBeNull();
     });
 
     it("names the blob it renders on the content element", async () => {

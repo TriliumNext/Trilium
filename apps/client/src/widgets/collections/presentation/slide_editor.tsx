@@ -11,8 +11,6 @@ const READY_TIMEOUT = 3000;
 /** How long the editor can take to be shown after it is ready, after which it is not focused. */
 const FOCUS_TIMEOUT = 1000;
 
-let editorStyleSheet: CSSStyleSheet | undefined;
-
 interface SlideEditorProps {
     note: FNote;
     /** Called once the editor holds the slide's content and can replace the rendered slide. */
@@ -115,9 +113,10 @@ export function whenEditorHoldsContent(root: HTMLElement, note: FNote, onReady: 
 }
 
 /**
- * Adds the editor's styles to `root` and returns the function that removes them. The stylesheet
- * is built on the first edit and shared by every later one, so only the first edit collects and
- * parses it. This module imports the editor, so its stylesheets are in the document by then.
+ * Adds the editor's styles to `root` and returns the function that removes them. Each stylesheet
+ * of the document becomes one adopted stylesheet, built on the first edit that sees it and shared
+ * by every later one. Stylesheets that load while an editor is open, such as those of an embed's
+ * lazy component, are added to every open editor.
  *
  * The rules go in a cascade layer, which the theme's unlayered rules outrank whatever their
  * specificity, so the slide keeps the theme's spacing where both set it. The margins CKEditor
@@ -125,18 +124,101 @@ export function whenEditorHoldsContent(root: HTMLElement, note: FNote, onReady: 
  * as the rendered one.
  */
 export function adoptEditorStyleSheet(root: ShadowRoot) {
-    if (!editorStyleSheet) {
-        editorStyleSheet = new CSSStyleSheet();
-        editorStyleSheet.replaceSync(`@layer slide-editor {
-${collectEditorStylesheet()}
+    adoptedSheetsByRoot.set(root, []);
+    updateAdoptedSheets();
+    stopWatchingStyleSheets ??= watchDocumentStyleSheets(updateAdoptedSheets);
+
+    return () => {
+        const adopted = adoptedSheetsByRoot.get(root) ?? [];
+        adoptedSheetsByRoot.delete(root);
+        root.adoptedStyleSheets = root.adoptedStyleSheets.filter((sheet) => !adopted.includes(sheet));
+        if (!adoptedSheetsByRoot.size) {
+            stopWatchingStyleSheets?.();
+            stopWatchingStyleSheets = undefined;
+        }
+    };
+}
+
+/** The sheets each open editor's shadow root adopted from {@link adoptEditorStyleSheet}. */
+const adoptedSheetsByRoot = new Map<ShadowRoot, CSSStyleSheet[]>();
+/** The adopted stylesheet built from each stylesheet of the document, `null` for one with no rules to copy. */
+const convertedSheets = new WeakMap<CSSStyleSheet, CSSStyleSheet | null>();
+let edgeMarginSheet: CSSStyleSheet | undefined;
+let stopWatchingStyleSheets: (() => void) | undefined;
+
+function updateAdoptedSheets() {
+    const sheets = getEditorStyleSheets();
+    for (const [ root, adopted ] of adoptedSheetsByRoot) {
+        root.adoptedStyleSheets = [
+            ...root.adoptedStyleSheets.filter((sheet) => !adopted.includes(sheet)),
+            ...sheets
+        ];
+        adoptedSheetsByRoot.set(root, sheets);
+    }
+}
+
+function getEditorStyleSheets() {
+    const sheets: CSSStyleSheet[] = [];
+    for (const documentSheet of document.styleSheets) {
+        let sheet = convertedSheets.get(documentSheet);
+        if (sheet === undefined) {
+            const css = buildEditorCss(documentSheet);
+            sheet = css ? new CSSStyleSheet() : null;
+            sheet?.replaceSync(css);
+            convertedSheets.set(documentSheet, sheet);
+        }
+        if (sheet) sheets.push(sheet);
+    }
+
+    if (!edgeMarginSheet) {
+        edgeMarginSheet = new CSSStyleSheet();
+        edgeMarginSheet.replaceSync(`@layer slide-editor {
 .ck.ck-editor__editable_inline > :first-child { margin-top: revert-layer; }
 .ck.ck-editor__editable_inline > :last-child { margin-bottom: revert-layer; }
 }`);
     }
-    const sheet = editorStyleSheet;
-    root.adoptedStyleSheets = [ ...root.adoptedStyleSheets, sheet ];
+    sheets.push(edgeMarginSheet);
+    return sheets;
+}
+
+/**
+ * The CSS that styles the editor in a slide from `sheet`: the editor's UI rules, and every rule
+ * scoped to the boxes of embeds, whose title row, layout and controls are app UI rather than slide
+ * content.
+ */
+function buildEditorCss(sheet: CSSStyleSheet) {
+    const editorCss = collectEditorStylesheet([ sheet ]);
+    const embedCss = collectEmbedStylesheet([ sheet ]);
+    if (!editorCss && !embedCss) return "";
+
+    return `@layer slide-editor {
+${editorCss}
+${embedCss && `@scope (.include-note) {\n${embedCss}\n}`}
+}`;
+}
+
+/**
+ * Calls `onChange` when a stylesheet is added to or removed from the document, or one finishes
+ * loading. Returns the function that stops watching.
+ */
+function watchDocumentStyleSheets(onChange: () => void) {
+    let isPending = false;
+    const scheduleChange = () => {
+        if (isPending) return;
+        isPending = true;
+        queueMicrotask(() => {
+            isPending = false;
+            onChange();
+        });
+    };
+
+    const observer = new MutationObserver(scheduleChange);
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+    // A `load` event does not bubble, but reaches a listener in the capture phase.
+    document.head.addEventListener("load", scheduleChange, true);
     return () => {
-        root.adoptedStyleSheets = root.adoptedStyleSheets.filter((adopted) => adopted !== sheet);
+        observer.disconnect();
+        document.head.removeEventListener("load", scheduleChange, true);
     };
 }
 
@@ -148,6 +230,24 @@ ${collectEditorStylesheet()}
  * animations.
  */
 export function collectEditorStylesheet(styleSheets: Iterable<CSSStyleSheet> = document.styleSheets) {
+    return collectStylesheets(styleSheets, { isCopied: isEditorSelector, hasKeyframes: true });
+}
+
+/**
+ * Copies every style rule of the document, for the boxes of embeds in the slide, which
+ * {@link buildEditorCss} scopes to them.
+ */
+export function collectEmbedStylesheet(styleSheets: Iterable<CSSStyleSheet> = document.styleSheets) {
+    return collectStylesheets(styleSheets, { isCopied: () => true, hasKeyframes: false });
+}
+
+interface RuleFilter {
+    /** Whether a style rule with the given selector is copied. */
+    isCopied(selector: string): boolean;
+    hasKeyframes: boolean;
+}
+
+function collectStylesheets(styleSheets: Iterable<CSSStyleSheet>, filter: RuleFilter) {
     const css: string[] = [];
     for (const sheet of styleSheets) {
         let rules: CSSRuleList;
@@ -157,26 +257,44 @@ export function collectEditorStylesheet(styleSheets: Iterable<CSSStyleSheet> = d
             // A cross-origin stylesheet does not expose its rules.
             continue;
         }
-        collectRules(rules, css);
+        collectRules(rules, css, filter);
     }
     return css.join("\n");
 }
 
-function collectRules(rules: CSSRuleList, css: string[]) {
+function collectRules(rules: CSSRuleList, css: string[], filter: RuleFilter) {
     for (const rule of rules) {
         if (rule instanceof CSSStyleRule) {
-            if (isEditorSelector(rule.selectorText)) css.push(rule.cssText);
+            if (filter.isCopied(rule.selectorText)) css.push(rule.cssText);
         } else if (rule instanceof CSSKeyframesRule) {
-            css.push(rule.cssText);
-        } else if (rule instanceof CSSMediaRule || rule instanceof CSSSupportsRule) {
+            if (filter.hasKeyframes) css.push(rule.cssText);
+        } else if (isLayerBlockRule(rule)) {
+            // The copies already go in a layer of their own.
+            collectRules(rule.cssRules, css, filter);
+        } else {
+            const condition = getConditionPrelude(rule);
+            if (!condition) continue;
             const inner: string[] = [];
-            collectRules(rule.cssRules, inner);
+            collectRules((rule as CSSConditionRule).cssRules, inner, filter);
             if (inner.length) {
-                const condition = rule instanceof CSSMediaRule ? `@media ${rule.conditionText}` : `@supports ${rule.conditionText}`;
                 css.push(`${condition} {\n${inner.join("\n")}\n}`);
             }
         }
     }
+}
+
+/** The prelude of a conditional group rule (`@media`, `@supports`, `@container`), else `null`. */
+function getConditionPrelude(rule: CSSRule) {
+    if (rule instanceof CSSMediaRule) return `@media ${rule.conditionText}`;
+    if (rule instanceof CSSSupportsRule) return `@supports ${rule.conditionText}`;
+    if (typeof CSSContainerRule !== "undefined" && rule instanceof CSSContainerRule) {
+        return `@container ${rule.containerName} ${rule.containerQuery}`;
+    }
+    return null;
+}
+
+function isLayerBlockRule(rule: CSSRule): rule is CSSLayerBlockRule {
+    return typeof CSSLayerBlockRule !== "undefined" && rule instanceof CSSLayerBlockRule;
 }
 
 function isEditorSelector(selector: string) {

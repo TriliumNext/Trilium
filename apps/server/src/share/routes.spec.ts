@@ -159,6 +159,27 @@ describe("Share API test", () => {
         expect(cannotSetHeadersCount).toBe(0);
     });
 
+    it("refuses credentials from an address after ten guesses, until the window ends", async () => {
+        const window = 15 * 60 * 1000;
+        const basic = (credentials: string) => `Basic ${Buffer.from(credentials).toString("base64")}`;
+        const locked = () => supertest(app).get("/share/YjlPRj2E9fOV");
+        vi.advanceTimersByTime(window);
+
+        for (let i = 0; i < 5; i++) {
+            await locked().set("Authorization", basic(`root:wrong${i}`)).expect(401);
+            await searchShare("Password protected share", `root:guess${i}`);
+        }
+
+        const refused = await locked().set("Authorization", basic("root:password")).expect(429);
+        expect(refused.headers["retry-after"]).toBe("900");
+        await locked().expect(401);
+        await searchShare("Shared Note Template");
+
+        vi.advanceTimersByTime(window);
+        await locked().set("Authorization", basic("root:password")).expect(200);
+        expect(cannotSetHeadersCount).toBe(0);
+    });
+
     it("rejects search results whose note path bypasses the share ancestor (clones)", async () => {
         // A note cloned both under the share tree and elsewhere can surface with a
         // best note path that never passes through the requested ancestor — such a

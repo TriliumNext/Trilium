@@ -1,4 +1,4 @@
-import { becca_loader, getLog, sql_init } from "@triliumnext/core";
+import { becca_loader, getLog, reminders, sql_init } from "@triliumnext/core";
 import compression from "compression";
 import type { Application } from "express";
 import express from "express";
@@ -101,6 +101,11 @@ describe("buildApp", () => {
         expect(icon.status).toBe(200);
         expect(icon.headers["content-type"]).toBe("image/png");
         expect(icon.body).toEqual(fs.readFileSync(path.join(getClientDir(), "assets", "apple-touch-icon.png")));
+    });
+
+    it("starts the reminder service once becca has loaded", async () => {
+        await becca_loader.beccaLoaded;
+        expect(reminders.getReminderService()).not.toBeNull();
     });
 
     it("builds the production app, falling back on an invalid resource policy and not waiting for becca before setup", async () => {

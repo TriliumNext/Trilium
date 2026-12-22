@@ -180,6 +180,35 @@ describe("triliumNoteChips over Markdown's note links", () => {
         expect(resolve).toHaveBeenCalledWith("abc123", undefined);
     });
 
+    it("draws a link with the path of the note as one chip, resolved by the note it ends with", () => {
+        const resolve = vi.fn<NoteChipResolver>(() => ({ title: "Tolkien", icon: "bx bx-user" }));
+        const doc = "See [[root/parent1/abc123?block=x1]] and [[parent1/abc123]], not [[a b/abc123]].";
+        const parent = build(doc, resolve, [ markdown() ], WIKILINKS);
+        const view = editorFor(parent);
+        ensureSyntaxTree(view.state, doc.length);
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+
+        expect(parent.querySelectorAll(".cm-note-chip")).toHaveLength(2);
+        expect(resolve).toHaveBeenCalledWith("abc123", "block=x1");
+        expect(resolve).toHaveBeenCalledWith("abc123", undefined);
+        expect(parent.textContent).toContain("[[a b/abc123]]");
+    });
+
+    it("lets the host fill a chip after drawing it with the title and the icon", () => {
+        const render = vi.fn((element: HTMLElement) => {
+            element.lastChild?.replaceWith("Tolkien - Chapter 1");
+        });
+        const parent = build("See [[abc123?block=c1]].", () => ({ title: "Tolkien", icon: "bx bx-user", render }),
+            [ markdown() ], WIKILINKS);
+        const view = editorFor(parent);
+        ensureSyntaxTree(view.state, view.state.doc.length);
+        view.dispatch({ selection: EditorSelection.cursor(0) });
+
+        const chip = parent.querySelector<HTMLElement>(".cm-note-chip");
+        expect(render).toHaveBeenCalledWith(chip);
+        expect(chip?.textContent).toBe("Tolkien - Chapter 1");
+    });
+
     it("shows the link's text while the selection touches it, and lets the caret into it", () => {
         const { parent, view } = buildMarkdown("See [[abc123]] here", 0);
         expect(parent.querySelector(".cm-note-chip")).not.toBe(null);

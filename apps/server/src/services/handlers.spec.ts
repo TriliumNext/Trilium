@@ -1,145 +1,109 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+    BAttachment, becca, cls, events, getLog, note_service as noteService, options
+} from "@triliumnext/core";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-// --- Mocks (hoisted above the module-under-test import) ---
+import { registerOcrHandlers } from "./handlers.js";
+import ocrService from "./ocr/ocr_service.js";
 
-type Listener = (data: { entityName: string; entity: any }) => void;
-const listeners: Record<string, Listener[]> = {};
+const PDF = new TextEncoder().encode("%PDF-1.4 stand-in");
 
-const mockEvents = {
-    ENTITY_CREATED: "ENTITY_CREATED",
-    subscribe: vi.fn((eventType: string, listener: Listener) => {
-        (listeners[eventType] ||= []).push(listener);
-    }),
-    emit: (eventType: string, data: any) => {
-        for (const l of listeners[eventType] || []) {
-            l(data);
-        }
-    }
-};
-
-const mockLog = { info: vi.fn(), error: vi.fn() };
-const mockOptions = { getOptionBool: vi.fn() };
-const mockOcrService = {
-    getAllSupportedMimeTypes: vi.fn(() => ["image/png", "application/pdf"]),
-    processNoteOCR: vi.fn(),
-    processAttachmentOCR: vi.fn()
-};
-
-vi.mock("@triliumnext/core", async (importOriginal) => {
-    const actual = await importOriginal<typeof import("@triliumnext/core")>();
-    return {
-        ...actual,
-        events: mockEvents,
-        getLog: () => mockLog,
-        options: mockOptions
-    };
-});
-
-vi.mock("./ocr/ocr_service", () => ({ default: mockOcrService }));
-
-const { registerOcrHandlers } = await import("./handlers.js");
-
-/** Flush queued microtasks so the .then/.catch of autoProcessOCR runs. */
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-function emitCreated(entityName: string, entity: any) {
-    mockEvents.emit("ENTITY_CREATED", { entityName, entity });
-}
-
-beforeEach(() => {
-    for (const key of Object.keys(listeners)) delete listeners[key];
-    vi.clearAllMocks();
-    mockOptions.getOptionBool.mockReturnValue(true);
-    mockOcrService.getAllSupportedMimeTypes.mockReturnValue(["image/png", "application/pdf"]);
-    mockOcrService.processNoteOCR.mockResolvedValue(null);
-    mockOcrService.processAttachmentOCR.mockResolvedValue(null);
+beforeAll(() => {
     registerOcrHandlers();
 });
 
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => {
+    setAutoProcess(true);
+    vi.spyOn(ocrService, "processNoteOCR").mockResolvedValue(null);
+    vi.spyOn(ocrService, "processAttachmentOCR").mockResolvedValue(null);
+});
 
-describe("registerOcrHandlers", () => {
-    it("subscribes to ENTITY_CREATED once", () => {
-        expect(mockEvents.subscribe).toHaveBeenCalledWith("ENTITY_CREATED", expect.any(Function));
+afterEach(() => {
+    vi.restoreAllMocks();
+});
+
+describe("automatic OCR on stored content", () => {
+    it("recognizes each new file note once and logs what it recognized", async () => {
+        vi.mocked(ocrService.processNoteOCR).mockResolvedValueOnce({ text: "hello" } as never);
+        const info = vi.spyOn(getLog(), "info");
+
+        const recognizedId = createNote({ type: "file", mime: "application/pdf", content: PDF });
+        const blankId = createNote({ type: "file", mime: "application/pdf", content: PDF });
+        await settle();
+
+        expect(vi.mocked(ocrService.processNoteOCR).mock.calls)
+            .toEqual([ [ recognizedId ], [ blankId ] ]);
+        expect(info).toHaveBeenCalledWith(expect.stringContaining(
+            `Automatically processed OCR for note ${recognizedId}`));
+        expect(info).not.toHaveBeenCalledWith(expect.stringContaining(
+            `Automatically processed OCR for note ${blankId}`));
     });
 
-    describe("file notes", () => {
-        it("processes a supported file note and logs success when a result is returned", async () => {
-            mockOcrService.processNoteOCR.mockResolvedValue({ text: "ok" });
-            emitCreated("notes", { type: "file", mime: "application/pdf", noteId: "n1" });
-            await flush();
+    it("recognizes a file attachment and logs a failure", async () => {
+        vi.mocked(ocrService.processAttachmentOCR).mockRejectedValue(new Error("boom"));
+        const error = vi.spyOn(getLog(), "error");
+        const noteId = createNote({ type: "text", mime: "text/html", content: "<p></p>" });
 
-            expect(mockOcrService.processNoteOCR).toHaveBeenCalledWith("n1");
-            expect(mockLog.info).toHaveBeenCalled();
-        });
+        const attachmentId = cls.init(() => becca.getNoteOrThrow(noteId).saveAttachment({
+            role: "file", mime: "application/pdf", title: "scan.pdf", content: PDF
+        }).attachmentId);
+        await settle();
 
-        it("processes but does not log success when the result is falsy", async () => {
-            mockOcrService.processNoteOCR.mockResolvedValue(null);
-            emitCreated("notes", { type: "file", mime: "application/pdf", noteId: "n2" });
-            await flush();
-
-            expect(mockOcrService.processNoteOCR).toHaveBeenCalled();
-            expect(mockLog.info).not.toHaveBeenCalled();
-        });
-
-        it("logs an error when processing rejects", async () => {
-            mockOcrService.processNoteOCR.mockRejectedValue(new Error("boom"));
-            emitCreated("notes", { type: "file", mime: "application/pdf", noteId: "n3" });
-            await flush();
-
-            expect(mockLog.error).toHaveBeenCalled();
-        });
-
-        it("does not process when the option is disabled", () => {
-            mockOptions.getOptionBool.mockReturnValue(false);
-            emitCreated("notes", { type: "file", mime: "application/pdf", noteId: "n4" });
-
-            expect(mockOcrService.processNoteOCR).not.toHaveBeenCalled();
-        });
-
-        it("does not process non-file note types", () => {
-            emitCreated("notes", { type: "image", mime: "image/png", noteId: "n5" });
-
-            expect(mockOcrService.processNoteOCR).not.toHaveBeenCalled();
-        });
-
-        it("does not process a file note with an unsupported mime", async () => {
-            emitCreated("notes", { type: "file", mime: "text/plain", noteId: "n6" });
-            await flush();
-
-            expect(mockOcrService.processNoteOCR).not.toHaveBeenCalled();
-            expect(mockLog.info).not.toHaveBeenCalled();
-        });
+        expect(ocrService.processAttachmentOCR).toHaveBeenCalledWith(attachmentId);
+        expect(error).toHaveBeenCalledWith(expect.stringContaining(
+            `Failed to automatically process OCR for attachment ${attachmentId}: Error: boom`));
     });
 
-    describe("file attachments", () => {
-        it("processes a supported file attachment", async () => {
-            mockOcrService.processAttachmentOCR.mockResolvedValue({ text: "ok" });
-            emitCreated("attachments", { role: "file", mime: "image/png", attachmentId: "a1" });
-            await flush();
-
-            expect(mockOcrService.processAttachmentOCR).toHaveBeenCalledWith("a1");
-            expect(mockLog.info).toHaveBeenCalled();
+    it("leaves other content alone", async () => {
+        const textNoteId = createNote({ type: "text", mime: "text/html", content: "<p>text</p>" });
+        createNote({ type: "file", mime: "text/plain", content: "plain" });
+        cls.init(() => {
+            const note = becca.getNoteOrThrow(textNoteId);
+            note.saveAttachment({
+                role: "canvas", mime: "application/pdf", title: "x", content: PDF
+            });
+            note.saveRevision();
         });
-
-        it("ignores non-file attachment roles", () => {
-            emitCreated("attachments", { role: "image", mime: "image/png", attachmentId: "a2" });
-
-            expect(mockOcrService.processAttachmentOCR).not.toHaveBeenCalled();
+        events.emit(events.ENTITY_CHANGED, {
+            entityName: "blobs",
+            entity: new BAttachment({
+                ownerId: textNoteId, role: "file", mime: "application/pdf", title: "unsaved"
+            })
         });
+        await settle();
 
-        it("does not process when the option is disabled", () => {
-            mockOptions.getOptionBool.mockReturnValue(false);
-            emitCreated("attachments", { role: "file", mime: "image/png", attachmentId: "a3" });
-
-            expect(mockOcrService.processAttachmentOCR).not.toHaveBeenCalled();
-        });
+        expect(ocrService.processNoteOCR).not.toHaveBeenCalled();
+        expect(ocrService.processAttachmentOCR).not.toHaveBeenCalled();
     });
 
-    it("ignores unrelated entity types", () => {
-        emitCreated("branches", { branchId: "b1" });
+    it("does nothing while auto-processing is off", async () => {
+        setAutoProcess(false);
 
-        expect(mockOcrService.processNoteOCR).not.toHaveBeenCalled();
-        expect(mockOcrService.processAttachmentOCR).not.toHaveBeenCalled();
+        createNote({ type: "file", mime: "application/pdf", content: PDF });
+        await settle();
+
+        expect(ocrService.processNoteOCR).not.toHaveBeenCalled();
     });
 });
+
+interface NoteFixture {
+    type: "file" | "text";
+    mime: string;
+    content: string | Uint8Array;
+}
+
+function createNote({ type, mime, content }: NoteFixture) {
+    return cls.init(() => noteService.createNewNote({
+        parentNoteId: "root", title: "OCR handler", type, mime, content
+    }).note.noteId);
+}
+
+function setAutoProcess(enabled: boolean) {
+    cls.init(() => options.setOption("ocrAutoProcessImages", String(enabled)));
+}
+
+/** Waits for the deferred OCR run and for the promise it starts. */
+async function settle() {
+    await new Promise((resolve) => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
+}

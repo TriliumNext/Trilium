@@ -48,7 +48,8 @@ describe("buildHiddenSubtreeTemplates", () => {
             "_template_board",
             "_template_presentation_slide",
             "_template_presentation",
-            "_template_dashboard"
+            "_template_dashboard",
+            "_template_tasks"
         ]);
         // No duplicate ids.
         expect(new Set(ids).size).toBe(ids.length);
@@ -65,6 +66,7 @@ describe("buildHiddenSubtreeTemplates", () => {
         expect(viewTypeOf(childById(templates, "_template_board"))).toBe("board");
         expect(viewTypeOf(childById(templates, "_template_presentation"))).toBe("presentation");
         expect(viewTypeOf(childById(templates, "_template_dashboard"))).toBe("dashboard");
+        expect(viewTypeOf(childById(templates, "_template_tasks"))).toBe("tasks");
     });
 
     it("flags collection templates as templates and as collections", () => {
@@ -77,7 +79,8 @@ describe("buildHiddenSubtreeTemplates", () => {
             "_template_geo_map",
             "_template_board",
             "_template_presentation",
-            "_template_dashboard"
+            "_template_dashboard",
+            "_template_tasks"
         ];
 
         for (const id of collectionIds) {
@@ -88,13 +91,14 @@ describe("buildHiddenSubtreeTemplates", () => {
         }
     });
 
-    it("marks the dashboard collection template as beta", () => {
+    it("marks the dashboard and tasks collection templates as beta", () => {
         const templates = buildHiddenSubtreeTemplates();
-        const dashboard = childById(templates, "_template_dashboard");
 
-        const beta = dashboard.attributes?.find((a) => a.name === "beta");
-        expect(beta).toBeDefined();
-        expect(beta?.type).toBe("label");
+        for (const id of [ "_template_dashboard", "_template_tasks" ]) {
+            const beta = childById(templates, id).attributes?.find((a) => a.name === "beta");
+            expect(beta, id).toBeDefined();
+            expect(beta?.type, id).toBe("label");
+        }
     });
 
     it("configures the text snippet template as a text note with promoted description", () => {
@@ -174,6 +178,11 @@ describe("buildHiddenSubtreeTemplates", () => {
             expect(attr?.isInheritable, name).toBe(true);
             expect(attr?.value, name).toContain("promoted");
         }
+    });
+
+    it("leaves the dates of the calendar unmapped on the task list template", () => {
+        const tasks = childById(buildHiddenSubtreeTemplates(), "_template_tasks");
+        expect(tasks.attributes?.map(({ name }) => name)).toEqual([ "template", "collection", "viewType", "beta" ]);
     });
 
     it("builds the board template with three seeded child notes carrying status labels", () => {

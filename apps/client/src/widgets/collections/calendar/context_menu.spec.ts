@@ -24,16 +24,19 @@ afterEach(() => vi.restoreAllMocks());
 describe("openCalendarContextMenu", () => {
     it("offers the attributes the events show, under the board's rules", () => {
         const items = open([
-            { name: "done" }, { name: "priority" }, { name: "notes" }, { name: "startDate" }
+            { name: "done" }, { name: "priority" }, { name: "notes" }, { name: "alarm" },
+            { name: "startDate" }, { name: "startTime" }
         ]);
 
         expect(titles(items)).toContain("attribute_menu.attributes");
         expect(titles(items)).toContain(name("done"));
         expect(titles(items)).toContain(name("priority"));
+        expect(titles(items)).toContain(name("alarm"));
         // Text needs a field to type into.
         expect(titles(items)).not.toContain(name("notes"));
-        // The date an event is drawn at is the calendar's own.
+        // The date and the time an event is drawn at are the calendar's own.
         expect(titles(items)).not.toContain(name("startDate"));
+        expect(titles(items)).not.toContain(name("startTime"));
     });
 
     it("puts no separator above the section's heading, which draws its own line", () => {
@@ -54,6 +57,12 @@ describe("openCalendarContextMenu", () => {
         expect(titles(items)).not.toContain("attribute_menu.attributes");
     });
 
+    it("offers to skip the occurrence pressed, only for a chip of a recurring event", () => {
+        expect(titles(open([], false, "2026-10-28"))).toContain("calendar_view.skip_occurrence");
+        expect(titles(open([]))).not.toContain("calendar_view.skip_occurrence");
+        expect(titles(open([], true, "2026-10-28"))).not.toContain("calendar_view.skip_occurrence");
+    });
+
     it("offers no attributes on a read-only calendar", () => {
         const items = open([ { name: "done" } ], true);
 
@@ -61,21 +70,27 @@ describe("openCalendarContextMenu", () => {
     });
 });
 
-/** Opens the menu of an event on a calendar defining a flag, a state, text and a start date. */
-function open(settings: PromotedAttributeSetting[], isReadOnly = false) {
+/**
+ * Opens the menu of an event on a calendar defining a flag, a state, text, a time, a start date and
+ * a start time.
+ */
+function open(settings: PromotedAttributeSetting[], isReadOnly = false, occurrence?: string) {
     const calendar = buildNote({
         title: "Calendar",
         "#label:done(inheritable)": "promoted,single,boolean",
         "#label:priority(inheritable)": "promoted,single,select,options=Low;High",
         "#label:notes(inheritable)": "promoted,single,text",
+        "#label:alarm(inheritable)": "promoted,single,time",
         "#label:startDate(inheritable)": "promoted,single,date",
+        "#label:startTime(inheritable)": "promoted,single,time",
         children: [ { title: "Event", "#startDate": "2026-10-21" } ]
     });
     const event = froca.notes[calendar.getChildNoteIds()[0] ?? ""];
     if (!event) throw new Error("expected the event to be built");
 
     const show = vi.spyOn(contextMenu, "show").mockResolvedValue(undefined);
-    openCalendarContextMenu(fakeEvent(), event, calendar, undefined, isReadOnly, settings);
+    openCalendarContextMenu(fakeEvent(), event, calendar, undefined, isReadOnly, settings,
+        occurrence);
     const items = show.mock.calls.at(-1)?.[0].items;
     if (!items) throw new Error("expected the menu to open");
     return items;

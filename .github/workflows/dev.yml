@@ -38,6 +38,7 @@ jobs:
       server: ${{ steps.filter.outputs.server }}
       standalone: ${{ steps.filter.outputs.standalone }}
       ckeditor5: ${{ steps.filter.outputs.ckeditor5 }}
+      docker: ${{ steps.filter.outputs.docker }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -98,6 +99,12 @@ jobs:
               - *workspace
               - 'packages/ckeditor5/**'
               - 'packages/commons/**'
+            docker:
+              - *workspace
+              - 'apps/client/**'
+              - 'apps/server/**'
+              - 'packages/**'
+              - 'scripts/**'
 
   test_dev:
     name: Test development
@@ -581,7 +588,7 @@ jobs:
           disable_search: true
           fail_ci_if_error: false
 
-  # Deliberately ungated: this validates that the client and server build and
+  # Not gated on the test jobs: this validates that the client and server build and
   # that the image assembles, none of which depends on a test outcome. Waiting
   # for the suites put ~4m of Docker work in series behind the slowest of them
   # for no signal. It now runs alongside them, so the workflow finishes with the
@@ -593,6 +600,11 @@ jobs:
   build_docker:
     name: Build Docker image
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    env:
+      # Without the secret (fork pull requests), the job pulls from Docker Hub anonymously.
+      HAS_DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -613,6 +625,12 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
       - name: Trigger server build
         run: pnpm run server:build
+      - name: Log in to Docker Hub
+        if: env.HAS_DOCKERHUB_LOGIN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -622,6 +640,9 @@ jobs:
   test_docker:
     name: Check Docker build
     runs-on: ubuntu-latest
+    env:
+      # Without the secret (fork pull requests), the job pulls from Docker Hub anonymously.
+      HAS_DOCKERHUB_LOGIN: ${{ secrets.DOCKERHUB_TOKEN != '' }}
     # Kept: build_docker populates the type=gha buildx cache this job reads. The
     # two together (~4m) still finish well inside the slowest test job, so
     # breaking the chain would buy nothing and would leave both jobs racing to
@@ -657,6 +678,13 @@ jobs:
         run: echo "IMAGE_NAME=${IMAGE_NAME,,}" >> $GITHUB_ENV
       - name: Set TEST_TAG to lowercase
         run: echo "TEST_TAG=${TEST_TAG,,}" >> $GITHUB_ENV
+
+      - name: Log in to Docker Hub
+        if: env.HAS_DOCKERHUB_LOGIN == 'true'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

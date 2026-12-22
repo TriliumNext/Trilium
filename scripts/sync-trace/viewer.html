@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sync Trace</title>
+<style>
+:root {
+    --bg: #f7f7f5;
+    --surface: #ffffff;
+    --surface-2: #f0f0ed;
+    --border: #e0e0db;
+    --text: #1f1f1c;
+    --muted: #6b6b65;
+    --accent: #2f6fde;
+    --selected: #e5eefc;
+    --ok: #1f8a4c;
+    --warn: #b26b00;
+    --err: #c62f2f;
+    --step-setup: #8a63d2;
+    --step-login: #2f6fde;
+    --step-pull: #1f8a4c;
+    --step-push: #d2691e;
+    --step-finished: #6b6b65;
+    --step-check: #b0548c;
+    --step-repair: #c62f2f;
+    --log-client: #2f6fde;
+    --log-server: #8a63d2;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        --bg: #161615;
+        --surface: #1f1f1d;
+        --surface-2: #2a2a27;
+        --border: #34342f;
+        --text: #e9e9e4;
+        --muted: #9a9a92;
+        --accent: #6b9cf0;
+        --selected: #23324d;
+        --ok: #4cc27f;
+        --warn: #e0a040;
+        --err: #f07070;
+        --step-setup: #a98ae6;
+        --step-login: #6b9cf0;
+        --step-pull: #4cc27f;
+        --step-push: #f0954d;
+        --step-finished: #9a9a92;
+        --step-check: #dc7fb6;
+        --step-repair: #f07070;
+        --log-client: #6b9cf0;
+        --log-server: #a98ae6;
+    }
+}
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+header {
+    padding: 16px 20px 12px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+}
+h1 { margin: 0 0 4px; font-size: 18px; font-weight: 600; }
+h2 { margin: 0 0 8px; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+h3 { margin: 16px 0 6px; font-size: 13px; font-weight: 600; }
+.meta { color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.meta b { color: var(--text); font-weight: 500; }
+.outcome { font-weight: 600; }
+.outcome.converged { color: var(--ok); }
+.outcome.failed, .outcome.timeout { color: var(--err); }
+.summary { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 12px; padding: 12px 20px; }
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 14px;
+    min-width: 140px;
+}
+.card .value { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.card .label { color: var(--muted); font-size: 12px; }
+.card table { border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 13px; }
+.card td { padding: 1px 8px 1px 0; }
+.card td.num { text-align: right; }
+.toolbar {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+    padding: 8px 20px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
+    background: var(--surface); position: sticky; top: 0; z-index: 2;
+}
+.toolbar label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; user-select: none; }
+.toolbar input[type="search"] {
+    font: inherit; padding: 3px 8px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); width: 220px; max-width: 100%;
+}
+.toolbar .spacer { flex: 1; }
+.toolbar .file-button { color: var(--accent); cursor: pointer; }
+.toolbar .file-button input { display: none; }
+main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); min-height: calc(100vh - 220px); }
+#sequence { border-right: 1px solid var(--border); overflow-x: auto; }
+#detail { padding: 16px 20px; min-width: 0; }
+#detail-inner { position: sticky; top: 56px; max-height: calc(100vh - 64px); overflow: auto; }
+.row {
+    display: grid;
+    grid-template-columns: 40px 64px 96px minmax(0, 1fr) 48px 72px 120px;
+    gap: 8px; align-items: center;
+    padding: 4px 12px 4px 20px; border-bottom: 1px solid var(--border);
+    cursor: pointer; font-variant-numeric: tabular-nums;
+}
+.row:hover { background: var(--surface-2); }
+.row.selected { background: var(--selected); }
+.row .id, .row .time, .row .size { color: var(--muted); font-size: 12px; }
+.row .size { text-align: right; }
+.row .what { min-width: 0; }
+.row .what .path { font-family: var(--mono); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .what .gist { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status { font-family: var(--mono); font-size: 12px; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--err); }
+.step {
+    display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 4px;
+    color: #fff; background: var(--step-color, var(--muted)); white-space: nowrap;
+}
+.wf { position: relative; height: 10px; background: var(--surface-2); border-radius: 2px; }
+.wf span { position: absolute; top: 0; bottom: 0; min-width: 2px; border-radius: 2px; background: var(--step-color, var(--muted)); }
+.section {
+    padding: 10px 20px 4px; font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--border);
+    background: var(--surface); display: flex; gap: 12px; align-items: baseline;
+}
+.section .note { color: var(--muted); font-weight: 400; font-size: 12px; }
+.gap { padding: 2px 20px; font-size: 12px; color: var(--muted); border-bottom: 1px dashed var(--border); font-style: italic; }
+.log {
+    display: grid; grid-template-columns: 40px 64px 96px minmax(0, 1fr);
+    gap: 8px; padding: 1px 12px 1px 20px; font-family: var(--mono); font-size: 11.5px; color: var(--muted);
+    border-bottom: 1px solid var(--border); background: var(--bg);
+}
+.log .line { white-space: pre-wrap; word-break: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.log .line.expanded { -webkit-line-clamp: unset; }
+.log .src { font-family: system-ui, sans-serif; font-size: 11px; font-weight: 600; }
+.log.client .src { color: var(--log-client); }
+.log.server .src { color: var(--log-server); }
+.lane { font-size: 12px; color: var(--muted); white-space: nowrap; }
+.empty { color: var(--muted); padding: 40px 20px; text-align: center; }
+.desc { color: var(--muted); margin: 0 0 8px; }
+.kv { border-collapse: collapse; font-size: 12px; width: 100%; }
+.kv td { padding: 2px 8px 2px 0; vertical-align: top; border-bottom: 1px solid var(--border); }
+.kv td:first-child { color: var(--muted); white-space: nowrap; width: 1%; }
+.kv td:last-child { font-family: var(--mono); word-break: break-all; }
+.tbl-wrap { overflow-x: auto; max-height: 420px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.tbl { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: 100%; }
+.tbl th { position: sticky; top: 0; background: var(--surface-2); text-align: left; font-weight: 600; padding: 4px 8px; white-space: nowrap; }
+.tbl td { padding: 2px 8px; border-top: 1px solid var(--border); font-family: var(--mono); white-space: nowrap; }
+.tbl td.num { text-align: right; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; }
+.chip {
+    font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 12px; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text); cursor: pointer;
+}
+.chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.json { font-family: var(--mono); font-size: 12px; }
+.json details { padding-left: 14px; }
+.json summary { margin-left: -14px; cursor: pointer; color: var(--muted); }
+.json .k { color: var(--accent); }
+.json .s { color: var(--ok); word-break: break-all; }
+.json .n { color: var(--warn); }
+.json .b { color: var(--step-check); }
+.json .trunc { color: var(--muted); font-style: italic; }
+.json .leaf { padding-left: 14px; }
+button.link { font: inherit; font-size: 12px; background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; }
+@media (max-width: 900px) {
+    main { grid-template-columns: minmax(0, 1fr); }
+    #sequence { border-right: none; }
+    #detail-inner { position: static; max-height: none; }
+    .row { grid-template-columns: 32px 56px 84px minmax(0, 1fr) 40px; padding-left: 16px; padding-right: 16px; }
+    .row .size, .row .wf { display: none; }
+    .log { grid-template-columns: 32px 56px 84px minmax(0, 1fr); padding-left: 16px; padding-right: 16px; }
+    header, .summary, .toolbar, .section, .gap, #detail { padding-left: 16px; padding-right: 16px; }
+}
+</style>
+</head>
+<body>
+<header>
+    <h1>Sync trace</h1>
+    <div class="meta" id="meta"></div>
+</header>
+<div class="summary" id="summary"></div>
+<div class="toolbar">
+    <label><input type="checkbox" id="show-client-log" checked> Client log</label>
+    <label><input type="checkbox" id="show-server-log"> Server log</label>
+    <label><input type="checkbox" id="hide-access-log" checked> Hide access log lines</label>
+    <input type="search" id="filter" placeholder="Filter by path or log text">
+    <span class="spacer"></span>
+    <label class="file-button">Open trace.json…<input type="file" id="file" accept=".json,application/json"></label>
+</div>
+<main>
+    <div id="sequence"></div>
+    <div id="detail"><div id="detail-inner"><p class="empty">Select a request to see what was sent and received.</p></div></div>
+</main>
+<script>
+const EMBEDDED_TRACE = /*TRACE_DATA*/null;
+
+/** What each endpoint does in the protocol, keyed by step. */
+const STEPS = {
+    "seed-get": {
+        label: "Seed", color: "--step-setup",
+        title: "Fetch the sync seed",
+        desc: "setup.setupSyncFromSyncServer() asks the server for documentId and documentSecret, authenticated with the password in the trilium-cred header. The client creates its schema from these options, then calls triggerSync()."
+    },
+    "seed-post": {
+        label: "Seed", color: "--step-setup",
+        title: "Send the sync seed",
+        desc: "setup.sendSeedToSyncServer() gives an empty server this instance's documentId and documentSecret, then resets lastSyncedPush and lastSyncedPull to 0."
+    },
+    "status": {
+        label: "Status", color: "--step-setup",
+        title: "Check the server's setup status",
+        desc: "login() calls setup.hasSyncServerSchemaAndSeed() first: the sync versions must match, and a server without a schema is sent the seed."
+    },
+    "login": {
+        label: "Login", color: "--step-login",
+        title: "Log in",
+        desc: "doLogin() sends an HMAC of the current timestamp keyed with documentSecret. The server answers with its instanceId (changes carrying it are never pushed back) and maxEntityChangeId, which caps lastSyncedPull."
+    },
+    "push": {
+        label: "Push", color: "--step-push",
+        title: "Push local changes",
+        desc: "pushChanges() sends up to 1,000 entity changes with id > lastSyncedPush, skipping changes that came from the server's instance, and advances lastSyncedPush. Runs before and after the pull of every round."
+    },
+    "pull": {
+        label: "Pull", color: "--step-pull",
+        title: "Pull remote changes",
+        desc: "pullChanges() asks for the changes after lastEntityChangeId. The server returns up to ~8 MB of them (MAX_PULL_RESPONSE_BYTES) and the count still outstanding. The client applies each response in its own transaction through sync_update.updateEntities(), once the request for the next one has been sent, so the server prepares that one meanwhile."
+    },
+    "blob": {
+        label: "Blob", color: "--step-pull",
+        title: "Download a deferred blob",
+        desc: "Pulls stub blobs larger than DEFERRED_BLOB_THRESHOLD (deferBlobsOver). After a run converges, downloadDeferredBlobs() fetches their content as raw bytes, DEFERRED_BLOB_CONCURRENCY (4) at a time and smallest first, and writes it into the stub row, without an entity change."
+    },
+    "finished": {
+        label: "Finished", color: "--step-finished",
+        title: "Report the round finished",
+        desc: "syncFinished() tells the server that this round's push and pull are done."
+    },
+    "check": {
+        label: "Hash check", color: "--step-check",
+        title: "Compare content hashes",
+        desc: "checkContentHash() fetches the server's hash per entity type and sector. The comparison is skipped while pulls or pushes are outstanding. A sector that differs is re-queued on both sides and synced again in another round, up to MAX_SECTOR_RESYNC_ATTEMPTS times."
+    },
+    "check-ec": {
+        label: "Repair", color: "--step-repair",
+        title: "Check entity changes on the server",
+        desc: "Before re-queuing diverged sectors, the client runs its own entity-change consistency checks and asks the server to run them too."
+    },
+    "queue-sector": {
+        label: "Re-queue", color: "--step-repair",
+        title: "Re-queue a diverged sector",
+        desc: "addEntityChangesForSector() runs locally, and this request does the same on the server, so the next round exchanges everything in the sector again."
+    },
+    "other": { label: "Other", color: "--muted", title: "Request", desc: "" }
+};
+
+const state = { trace: null, selectedId: null };
+/** Long strings of the open detail pane, expanded on demand. */
+const fullStrings = new Map();
+
+load(EMBEDDED_TRACE);
+
+document.getElementById("file").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (file) {
+        file.text().then((text) => load(JSON.parse(text)));
+    }
+});
+for (const id of [ "show-client-log", "show-server-log", "hide-access-log" ]) {
+    document.getElementById(id).addEventListener("change", renderSequence);
+}
+document.getElementById("filter").addEventListener("input", renderSequence);
+document.addEventListener("keydown", (e) => {
+    if (e.target instanceof HTMLInputElement || !state.trace) return;
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp" && e.key !== "j" && e.key !== "k") return;
+    const visible = [ ...document.querySelectorAll(".row") ].map((el) => Number(el.dataset.id));
+    const index = visible.indexOf(state.selectedId);
+    const next = visible[index + (e.key === "ArrowDown" || e.key === "j" ? 1 : -1)];
+    if (next) {
+        e.preventDefault();
+        select(next);
+        document.querySelector(`.row[data-id="${next}"]`)?.scrollIntoView({ block: "nearest" });
+    }
+});
+
+function load(trace) {
+    state.trace = trace;
+    state.selectedId = null;
+    if (!trace) {
+        document.getElementById("sequence").innerHTML = `<p class="empty">No trace embedded. Run <code>pnpm dev:sync-trace</code>, or open a trace.json.</p>`;
+        return;
+    }
+    annotate(trace);
+    renderHeader();
+    renderSummary();
+    renderSequence();
+    document.getElementById("detail-inner").innerHTML = `<p class="empty">Select a request to see what was sent and received.</p>`;
+}
+
+/** Adds the step, round and one-line gist of every exchange. */
+function annotate(trace) {
+    // login() sends status, then the seed if the server has none, then logs in: a round starts at the
+    // first of those.
+    const opensRound = new Set([ "status", "seed-post", "login" ]);
+    let round = 0;
+    let previous = null;
+    for (const ex of trace.exchanges) {
+        ex.step = classify(ex);
+        if (opensRound.has(ex.step) && !opensRound.has(previous)) {
+            round++;
+        }
+        ex.round = ex.step === "seed-get" ? 0 : round;
+        ex.gist = gist(ex);
+        previous = ex.step;
+    }
+}
+
+function classify(ex) {
+    const p = ex.path;
+    if (p === "/api/setup/sync-seed") return ex.method === "GET" ? "seed-get" : "seed-post";
+    if (p === "/api/setup/status") return "status";
+    if (p === "/api/login/sync") return "login";
+    if (p === "/api/sync/update") return "push";
+    if (p === "/api/sync/changed") return "pull";
+    if (p === "/api/sync/finished") return "finished";
+    if (p === "/api/sync/check") return "check";
+    if (p === "/api/sync/check-entity-changes") return "check-ec";
+    if (p.startsWith("/api/sync/queue-sector/")) return "queue-sector";
+    if (p.startsWith("/api/sync/blobs/")) return "blob";
+    return "other";
+}
+
+function gist(ex) {
+    const res = ex.response?.data;
+    const req = requestBody(ex);
+    switch (ex.step) {
+        case "seed-get":
+            return res?.options ? `${res.options.map((o) => o.name).join(", ")} · sync v${res.syncVersion}` : "";
+        case "status":
+            return res ? `sync v${res.syncVersion} · schema ${res.schemaExists ? "exists" : "missing"}` : "";
+        case "login":
+            return res ? `server instance ${res.instanceId} · max change #${res.maxEntityChangeId}` : "";
+        case "push": {
+            if (ex.request.paging && !req) return `page ${ex.request.paging.pageIndex + 1} of ${ex.request.paging.pageCount}`;
+            const ids = (req?.entities ?? []).map((r) => r.entityChange.id);
+            return ids.length ? `${ids.length} changes (#${ids[0]}–#${ids[ids.length - 1]})` : "no changes";
+        }
+        case "pull":
+            return res?.entityChanges
+                ? `after #${ex.query.lastEntityChangeId} → ${res.entityChanges.length} changes up to #${res.lastEntityChangeId}, ${res.outstandingPullCount} outstanding`
+                : "";
+        case "check": {
+            if (!res?.entityHashes) return "";
+            const sectors = Object.values(res.entityHashes).reduce((n, s) => n + Object.keys(s).length, 0);
+            return `server max #${res.maxEntityChangeId} · ${Object.keys(res.entityHashes).length} entity types, ${sectors} sectors`;
+        }
+        case "queue-sector":
+            return ex.path.split("/").slice(-2).join(" / ");
+        case "blob":
+            return ex.response?.status === 200 ? `${ex.path.split("/").pop()} · ${fmtBytes(ex.response.bytes)}` : ex.path.split("/").pop();
+        default:
+            return "";
+    }
+}
+
+function requestBody(ex) {
+    return ex.request.assembled ?? (ex.request.paging ? undefined : ex.request.data);
+}
+
+function pushedRecords(ex) {
+    return ex.step === "push" ? requestBody(ex)?.entities ?? [] : [];
+}
+
+function pulledRecords(ex) {
+    return ex.step === "pull" ? ex.response?.data?.entityChanges ?? [] : [];
+}
+
+function renderHeader() {
+    const { meta, exchanges } = state.trace;
+    const up = exchanges.reduce((n, e) => n + e.request.bytes, 0);
+    const down = exchanges.reduce((n, e) => n + (e.response?.bytes ?? 0), 0);
+    document.title = `Sync Trace · ${meta.version}`;
+    document.getElementById("meta").innerHTML = [
+        `<span class="outcome ${meta.outcome}">${esc(meta.outcome)}</span>`,
+        meta.outcomeDetail ? `<span>${esc(meta.outcomeDetail)}</span>` : "",
+        `<span>Trilium <b>${esc(meta.version)}</b>, sync protocol <b>v${meta.syncVersion ?? "?"}</b></span>`,
+        `<span>document <b>${esc(meta.source ?? "demo")}</b></span>`,
+        `<span>link <b>${meta.throttle ? `${meta.throttle.bitsPerSecond / 1e6} Mbit/s, ${meta.throttle.rttMs} ms RTT` : "loopback"}</b></span>`,
+        `<span>JSON compression <b>${esc(meta.compress ?? "none")}</b></span>`,
+        `<span>recorded <b>${esc(new Date(meta.startedAt).toLocaleString())}</b></span>`,
+        `<span><b>${exchanges.length}</b> requests</span>`,
+        `<span>↑ <b>${fmtBytes(up)}</b> ↓ <b>${fmtBytes(down)}</b></span>`,
+        `<span>client <b>${esc(meta.client.dataDir)}</b></span>`,
+        `<span>server <b>${esc(meta.server.dataDir)}</b></span>`
+    ].join("");
+}
+
+function renderSummary() {
+    const { exchanges } = state.trace;
+    const counts = new Map();
+    for (const ex of exchanges) {
+        for (const [ kind, records ] of [ [ "pulled", pulledRecords(ex) ], [ "pushed", pushedRecords(ex) ] ]) {
+            for (const r of records) {
+                const entry = counts.get(r.entityChange.entityName) ?? { pulled: 0, pushed: 0 };
+                entry[kind]++;
+                counts.set(r.entityChange.entityName, entry);
+            }
+        }
+    }
+    const rounds = new Set(exchanges.filter((e) => e.round > 0).map((e) => e.round)).size;
+    const pulled = [ ...counts.values() ].reduce((n, c) => n + c.pulled, 0);
+    const pushed = [ ...counts.values() ].reduce((n, c) => n + c.pushed, 0);
+    const first = exchanges[0]?.startMs ?? 0;
+    const last = exchanges.reduce((m, e) => Math.max(m, e.endMs), 0);
+    const repairs = exchanges.filter((e) => e.step === "queue-sector").length;
+    const blobs = exchanges.filter((e) => e.step === "blob" && e.response?.status === 200);
+    const blobBytes = blobs.reduce((n, e) => n + e.response.bytes, 0);
+
+    const rows = [ ...counts.entries() ].sort((a, b) => b[1].pulled + b[1].pushed - a[1].pulled - a[1].pushed)
+        .map(([ name, c ]) => `<tr><td>${esc(name)}</td><td class="num">${c.pulled}</td><td class="num">${c.pushed}</td></tr>`).join("");
+
+    document.getElementById("summary").innerHTML = `
+        <div class="card"><div class="value">${fmtMs(last - first)}</div><div class="label">first request to last response</div></div>
+        <div class="card"><div class="value">${rounds}</div><div class="label">rounds (login → check)</div></div>
+        <div class="card"><div class="value">${pulled}</div><div class="label">entity changes pulled</div></div>
+        <div class="card"><div class="value">${pushed}</div><div class="label">entity changes pushed</div></div>
+        <div class="card"><div class="value">${repairs}</div><div class="label">sectors re-queued</div></div>
+        <div class="card"><div class="value">${blobs.length}</div><div class="label">deferred blobs downloaded (${fmtBytes(blobBytes)})</div></div>
+        ${rows ? `<div class="card"><table><tr><td class="label">entity</td><td class="label num">pulled</td><td class="label num">pushed</td></tr>${rows}</table></div>` : ""}`;
+}
+
+function renderSequence() {
+    const { exchanges, logs, meta } = state.trace;
+    const showClient = document.getElementById("show-client-log").checked;
+    const showServer = document.getElementById("show-server-log").checked;
+    const hideAccess = document.getElementById("hide-access-log").checked;
+    const filter = document.getElementById("filter").value.trim().toLowerCase();
+
+    const t0 = exchanges[0]?.startMs ?? 0;
+    const tEnd = exchanges.reduce((m, e) => Math.max(m, e.endMs), t0 + 1);
+    // The waterfall spans one round at a time, so the idle time between runs doesn't flatten it.
+    const roundSpans = new Map();
+    for (const ex of exchanges) {
+        const s = roundSpans.get(ex.round) ?? { start: ex.startMs, end: ex.endMs };
+        s.start = Math.min(s.start, ex.startMs);
+        s.end = Math.max(s.end, ex.endMs);
+        roundSpans.set(ex.round, s);
+    }
+    const logStart = meta.setupStartMs ?? t0;
+
+    const events = [];
+    for (const ex of exchanges) {
+        events.push({ t: ex.startMs, kind: "ex", ex });
+    }
+    for (const log of logs) {
+        const line = stripAnsi(log.line);
+        if (log.t < logStart || log.t > tEnd + 3000) continue;
+        if (log.source === "client" ? !showClient : !showServer) continue;
+        if (hideAccess && /^(Slow )?\d{3} (GET|POST|PUT|DELETE|PATCH) \//.test(line)) continue;
+        events.push({ t: log.t, kind: "log", log, line });
+    }
+    events.sort((a, b) => a.t - b.t || (a.kind === "ex" ? -1 : 1));
+
+    const html = [];
+    let round = -1;
+    let lastExEnd = null;
+    for (const ev of events) {
+        if (ev.kind === "log") {
+            if (filter && !ev.line.toLowerCase().includes(filter)) continue;
+            html.push(`<div class="log ${ev.log.source}"><span></span><span>${fmtT(ev.t - t0)}</span><span class="src">${ev.log.source}</span><span class="line">${esc(ev.line)}</span></div>`);
+            continue;
+        }
+        const ex = ev.ex;
+        if (ex.round !== round) {
+            round = ex.round;
+            if (lastExEnd !== null && ex.startMs - lastExEnd > 1000) {
+                html.push(`<div class="gap">no traffic for ${fmtMs(ex.startMs - lastExEnd)}</div>`);
+            }
+            html.push(sectionHeader(ex));
+        }
+        lastExEnd = Math.max(lastExEnd ?? 0, ex.endMs);
+        if (filter && !ex.url.toLowerCase().includes(filter) && !ex.gist.toLowerCase().includes(filter)) continue;
+        const step = STEPS[ex.step];
+        const status = ex.response?.status ?? (ex.error ? "ERR" : "…");
+        const ok = typeof status === "number" && status < 400;
+        const rs = roundSpans.get(ex.round);
+        const span = Math.max(rs.end - rs.start, 1);
+        const left = ((ex.startMs - rs.start) / span) * 100;
+        const width = Math.max(((ex.endMs - ex.startMs) / span) * 100, 0.5);
+        html.push(`
+            <div class="row${ex.id === state.selectedId ? " selected" : ""}" data-id="${ex.id}" style="--step-color: var(${step.color})">
+                <span class="id">${ex.id}</span>
+                <span class="time">${fmtT(ex.startMs - t0)}</span>
+                <span><span class="step">${step.label}</span></span>
+                <span class="what">
+                    <div class="path">${esc(ex.method)} ${esc(ex.path)}</div>
+                    <div class="gist">${esc(ex.gist)}</div>
+                </span>
+                <span class="status ${ok ? "ok" : "bad"}">${status}</span>
+                <span class="size" title="response size / duration">${fmtBytes(ex.response?.bytes ?? 0)}<br>${fmtMs(ex.endMs - ex.startMs)}</span>
+                <span class="wf" title="${fmtT(ex.startMs - t0)} → ${fmtT(ex.endMs - t0)}"><span style="left:${left}%;width:${width}%"></span></span>
+            </div>`);
+    }
+    const container = document.getElementById("sequence");
+    container.innerHTML = html.join("") || `<p class="empty">Nothing matches.</p>`;
+    for (const el of container.querySelectorAll(".row")) {
+        el.addEventListener("click", () => select(Number(el.dataset.id)));
+    }
+    for (const el of container.querySelectorAll(".log .line")) {
+        el.addEventListener("click", () => el.classList.toggle("expanded"));
+    }
+}
+
+function sectionHeader(ex) {
+    if (ex.round === 0) {
+        return `<div class="section">Setup <span class="note">client → server: sync from server</span></div>`;
+    }
+    const inRound = state.trace.exchanges.filter((e) => e.round === ex.round);
+    const pulled = inRound.reduce((n, e) => n + pulledRecords(e).length, 0);
+    const pushed = inRound.reduce((n, e) => n + pushedRecords(e).length, 0);
+    const end = inRound.reduce((m, e) => Math.max(m, e.endMs), 0);
+    return `<div class="section">Round ${ex.round}<span class="note">${inRound.length} requests · ${pulled} pulled · ${pushed} pushed · ${fmtMs(end - inRound[0].startMs)}</span></div>`;
+}
+
+function select(id) {
+    state.selectedId = id;
+    for (const el of document.querySelectorAll(".row")) {
+        el.classList.toggle("selected", Number(el.dataset.id) === id);
+    }
+    const ex = state.trace.exchanges.find((e) => e.id === id);
+    if (ex) renderDetail(ex);
+}
+
+function renderDetail(ex) {
+    const step = STEPS[ex.step];
+    const t0 = state.trace.exchanges[0].startMs;
+    const parts = [];
+    fullStrings.clear();
+    parts.push(`<h2>#${ex.id} · ${esc(step.title)}</h2>`);
+    if (step.desc) parts.push(`<p class="desc">${esc(step.desc)}</p>`);
+    parts.push(kvTable([
+        [ "Request", `${ex.method} ${ex.url}` ],
+        [ "Timing", `${fmtT(ex.startMs - t0)} → ${fmtT(ex.endMs - t0)} (${fmtMs(ex.endMs - ex.startMs)})` ],
+        [ "Status", ex.response ? String(ex.response.status) : ex.error ?? "no response" ],
+        [ "Sent", `${fmtBytes(ex.request.bytes)}${ex.request.contentType ? ` · ${ex.request.contentType}` : ""}` ],
+        [ "Received", ex.response ? `${fmtBytes(ex.response.bytes)} (${fmtBytes(ex.response.wireBytes)} on the wire)${ex.response.contentType ? ` · ${ex.response.contentType}` : ""}` : "" ],
+        ...(ex.request.paging ? [ [ "Paging", `page ${ex.request.paging.pageIndex + 1} of ${ex.request.paging.pageCount}, request ${ex.request.paging.requestId}` ] ] : [])
+    ]));
+
+    if (Object.keys(ex.query).length) {
+        parts.push(`<h3>Query</h3>${kvTable(Object.entries(ex.query))}`);
+    }
+
+    const records = ex.step === "pull" ? pulledRecords(ex) : pushedRecords(ex);
+    if (records.length) {
+        parts.push(`<h3>${ex.step === "pull" ? "Pulled" : "Pushed"} entity changes</h3><div id="ec-table"></div>`);
+    }
+    if (ex.step === "check" && ex.response?.data?.entityHashes) {
+        parts.push(`<h3>Server content hashes</h3>${hashTable(ex.response.data.entityHashes)}`);
+    }
+
+    parts.push(`<h3>Request headers</h3>${jsonView(ex.request.headers, 0)}`);
+    const body = requestBody(ex);
+    if (ex.request.paging && ex.request.assembled === undefined) {
+        parts.push(`<h3>Request body (page ${ex.request.paging.pageIndex + 1})</h3>${jsonView(ex.request.data, 1)}`);
+    } else if (body !== null && body !== undefined) {
+        parts.push(`<h3>Request body${ex.request.paging ? " (all pages joined)" : ""}</h3>${jsonView(body, 1)}`);
+    }
+    if (ex.response) {
+        parts.push(`<h3>Response headers</h3>${jsonView(ex.response.headers, 0)}`);
+        if (ex.response.data !== null) {
+            parts.push(`<h3>Response body</h3>${jsonView(ex.response.data, 1)}`);
+        }
+    }
+
+    const container = document.getElementById("detail-inner");
+    container.innerHTML = parts.join("");
+    container.scrollTop = 0;
+    if (records.length) {
+        renderEntityChanges(document.getElementById("ec-table"), records);
+    }
+    for (const button of container.querySelectorAll("button[data-full]")) {
+        button.addEventListener("click", () => {
+            button.parentElement.textContent = JSON.stringify(fullStrings.get(Number(button.dataset.full)));
+        });
+    }
+}
+
+function renderEntityChanges(container, records, filterName = null, limit = 300) {
+    const byName = new Map();
+    for (const r of records) {
+        byName.set(r.entityChange.entityName, (byName.get(r.entityChange.entityName) ?? 0) + 1);
+    }
+    const shown = records.filter((r) => !filterName || r.entityChange.entityName === filterName);
+    const chips = [ [ null, records.length ], ...byName.entries() ].map(([ name, n ]) =>
+        `<button class="chip${name === filterName ? " active" : ""}" data-name="${name ?? ""}">${esc(name ?? "all")} ${n}</button>`).join("");
+    const rows = shown.slice(0, limit).map(({ entityChange: ec, entity }) => `
+        <tr>
+            <td class="num">${ec.id ?? ""}</td>
+            <td>${esc(ec.entityName)}</td>
+            <td>${esc(ec.entityId)}</td>
+            <td>${esc(entityLabel(ec.entityName, entity))}</td>
+            <td class="num">${contentSize(entity)}</td>
+            <td>${ec.isErased ? "erased" : ""}</td>
+            <td>${esc(ec.instanceId ?? "")}</td>
+            <td>${esc(ec.hash ?? "")}</td>
+            <td>${esc(ec.utcDateChanged ?? "")}</td>
+        </tr>`).join("");
+    container.innerHTML = `
+        <div class="chips">${chips}</div>
+        <div class="tbl-wrap"><table class="tbl">
+            <tr><th>id</th><th>entity</th><th>entityId</th><th>summary</th><th>content</th><th></th><th>instanceId</th><th>hash</th><th>utcDateChanged</th></tr>
+            ${rows}
+        </table></div>
+        ${shown.length > limit ? `<button class="link" data-more>Show all ${shown.length}</button>` : ""}`;
+    for (const chip of container.querySelectorAll(".chip")) {
+        chip.addEventListener("click", () => renderEntityChanges(container, records, chip.dataset.name || null, limit));
+    }
+    container.querySelector("[data-more]")?.addEventListener("click", () => renderEntityChanges(container, records, filterName, Infinity));
+}
+
+function entityLabel(name, e) {
+    if (!e) return "";
+    switch (name) {
+        case "notes": return `${e.type} “${e.title}”`;
+        case "branches": return `${e.parentNoteId} → ${e.noteId} @${e.notePosition}`;
+        case "attributes": return `${e.type === "label" ? "#" : "~"}${e.name}${e.value ? `=${typeof e.value === "string" ? e.value : "…"}` : ""} on ${e.noteId}`;
+        case "options": return `${e.name}`;
+        case "attachments": return `${e.role} “${e.title}” of ${e.ownerId}`;
+        case "revisions": return `“${e.title}” of ${e.noteId}`;
+        case "blobs": return "";
+        case "note_reordering": return `${Object.keys(e).length} positions`;
+        default: return "";
+    }
+}
+
+function contentSize(entity) {
+    const c = entity?.content;
+    if (c === undefined || c === null) return "";
+    if (typeof c === "string") return fmtBytes(c.length);
+    if (c.__truncated) return fmtBytes(c.__truncated);
+    return "";
+}
+
+function hashTable(hashes) {
+    const sectors = [ ...new Set(Object.values(hashes).flatMap((s) => Object.keys(s))) ].sort();
+    const header = `<tr><th>entity</th>${sectors.map((s) => `<th>${esc(s)}</th>`).join("")}</tr>`;
+    const rows = Object.entries(hashes).map(([ name, bySector ]) =>
+        `<tr><td>${esc(name)}</td>${sectors.map((s) => `<td title="${esc(bySector[s] ?? "")}">${esc((bySector[s] ?? "").slice(0, 6))}</td>`).join("")}</tr>`).join("");
+    return `<div class="tbl-wrap"><table class="tbl">${header}${rows}</table></div>`;
+}
+
+function jsonView(value, openDepth) {
+    return `<div class="json">${jsonNode(value, openDepth, 0)}</div>`;
+}
+
+function jsonNode(value, openDepth, depth) {
+    if (value === null || value === undefined) return `<span class="b">${value}</span>`;
+    if (typeof value === "string") {
+        if (value.length > 300) {
+            const id = fullStrings.size;
+            fullStrings.set(id, value);
+            return `<span class="s">"${esc(value.slice(0, 300))}… <button class="link" data-full="${id}">(${value.length} chars, show all)</button>"</span>`;
+        }
+        return `<span class="s">${esc(JSON.stringify(value))}</span>`;
+    }
+    if (typeof value === "number") return `<span class="n">${value}</span>`;
+    if (typeof value === "boolean") return `<span class="b">${value}</span>`;
+    if (typeof value === "object" && "__truncated" in value && "preview" in value) {
+        return `<span class="s">"${esc(value.preview)}…"</span> <span class="trunc">(${value.__truncated} chars; open trace.json for the full value)</span>`;
+    }
+    const isArray = Array.isArray(value);
+    const entries = isArray ? [ ...value.entries() ] : Object.entries(value);
+    if (entries.length === 0) return isArray ? "[]" : "{}";
+    const limit = 200;
+    const children = entries.slice(0, limit).map(([ k, v ]) => {
+        const key = isArray ? "" : `<span class="k">${esc(k)}</span>: `;
+        const isContainer = v && typeof v === "object" && !("__truncated" in v);
+        return isContainer
+            ? `<div>${key}${jsonNode(v, openDepth, depth + 1)}</div>`
+            : `<div class="leaf">${key}${jsonNode(v, openDepth, depth + 1)}</div>`;
+    }).join("");
+    const more = entries.length > limit ? `<div class="leaf trunc">… ${entries.length - limit} more</div>` : "";
+    const label = isArray ? `Array(${entries.length})` : `{${entries.slice(0, 4).map(([ k ]) => k).join(", ")}${entries.length > 4 ? ", …" : ""}}`;
+    return `<details${depth < openDepth ? " open" : ""}><summary>${esc(label)}</summary>${children}${more}</details>`;
+}
+
+function kvTable(pairs) {
+    return `<table class="kv">${pairs.filter(([ , v ]) => v !== "").map(([ k, v ]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("")}</table>`;
+}
+
+function fmtBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    return `${(n / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function fmtMs(ms) {
+    return ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(2)} s`;
+}
+
+function fmtT(ms) {
+    return `${ms < 0 ? "−" : "+"}${(Math.abs(ms) / 1000).toFixed(3)}s`;
+}
+
+function stripAnsi(s) {
+    return s.replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" })[c]);
+}
+</script>
+</body>
+</html>

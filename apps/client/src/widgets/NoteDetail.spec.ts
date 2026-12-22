@@ -12,6 +12,9 @@ import froca from "../services/froca";
 // NoteDetail pulls in note_tree, which loads jquery.fancytree at import time and needs a `jQuery`
 // global the test env doesn't provide. The pure function under test never touches the tree, so stub it.
 vi.mock("./note_tree", () => ({ default: class {} }));
+vi.mock("../plugins/plugins", () => ({
+    canDisplayPluginNote: async (mime: string) => mime === "application/x-installed"
+}));
 
 import {
     checkFillsPane, getExtendedWidgetType, NoteDetailWrapper, shouldFocusOnNoteChange,
@@ -43,6 +46,7 @@ describe("getExtendedWidgetType blob-stub routing", () => {
             isProtected: false,
             isTriliumSqlite: () => false,
             isMarkdown: () => false,
+            isHandwriting: () => false,
             isIconPack: () => false,
             getBlob: async () => ({ isStubbed: false }),
             ...overrides
@@ -75,17 +79,30 @@ describe("getExtendedWidgetType blob-stub routing", () => {
         expect(await getExtendedWidgetType(note, fakeContext())).toBe("doc");
         expect(getBlob).not.toHaveBeenCalled();
     });
+
+    it("routes a plugin note by its MIME type, and what it cannot display to the unsupported screen", async () => {
+        const widgetType = (overrides: Record<string, unknown>) => getExtendedWidgetType(fakeNote(overrides), fakeContext());
+
+        expect(await widgetType({ type: "plugin", mime: "application/x-installed" })).toBe("plugin");
+        expect(await widgetType({ type: "plugin", mime: "application/x-missing" })).toBe("unsupported");
+        expect(await widgetType({ type: "typeOfTheFuture" })).toBe("unsupported");
+        expect(await widgetType({ type: "constructor" })).toBe("unsupported");
+    });
 });
 
 describe("checkFillsPane", () => {
-    it("lets the space usage page fill the pane, in its own view only", () => {
-        const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
-        const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
-        expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
-        expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
-        expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
-        expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
-    });
+    it("lets the space usage page and the list of reminders fill the pane, in their own view only",
+        () => {
+            const spaceUsage = { noteId: "_spaceUsage" } as unknown as NoteContext;
+            const reminderList = { noteId: "_reminderList" } as unknown as NoteContext;
+            const backendLog = { noteId: "_backendLog" } as unknown as NoteContext;
+            expect(checkFillsPane(spaceUsage, "contentWidget")).toBe(true);
+            expect(checkFillsPane(spaceUsage, "attachmentList")).toBe(false);
+            expect(checkFillsPane(reminderList, "contentWidget")).toBe(true);
+            expect(checkFillsPane(reminderList, "attachmentList")).toBe(false);
+            expect(checkFillsPane(backendLog, "contentWidget")).toBe(false);
+            expect(checkFillsPane(undefined, "contentWidget")).toBe(false);
+        });
 });
 
 describe("useDeferredDetailFocus", () => {
@@ -208,6 +225,7 @@ describe("useNoteInfo", () => {
             isProtected: false,
             isTriliumSqlite: () => false,
             isMarkdown: () => false,
+            isHandwriting: () => false,
             isIconPack: () => false
         } as unknown as FNote;
         const setContextData = vi.fn();
@@ -263,6 +281,7 @@ describe("NoteDetailWrapper", () => {
         useTriliumEvent("entitiesReloaded", () => received.push("entitiesReloaded"));
         useTriliumEvent("noteSwitched", () => received.push("noteSwitched"));
         useTriliumEvent("sqlQueryResults", () => received.push("sqlQueryResults"));
+        useTriliumEvent("reminderListChanged", () => received.push("reminderListChanged"));
         return h("div", {}, h("p", { className: "type-widget-content" }));
     }
 
@@ -287,6 +306,8 @@ describe("NoteDetailWrapper", () => {
         await hostComponent.handleEventInChildren("noteSwitched", {} as EventData<"noteSwitched">);
         await hostComponent.handleEventInChildren("sqlQueryResults",
             {} as EventData<"sqlQueryResults">);
+        await hostComponent.handleEventInChildren("reminderListChanged",
+            {} as EventData<"reminderListChanged">);
     }
 
     afterEach(() => {
@@ -299,21 +320,21 @@ describe("NoteDetailWrapper", () => {
     });
 
     it("sends requests only to the displayed type widget, and syncs a hidden one", async () => {
+        const synced = [ "entitiesReloaded", "noteSwitched", "sqlQueryResults",
+            "reminderListChanged" ];
         renderWrapper(false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true, false);
         await dispatchAll();
-        expect(received).toEqual([ "entitiesReloaded", "noteSwitched", "sqlQueryResults" ]);
+        expect(received).toEqual(synced);
 
         received.length = 0;
         renderWrapper(true);
         await dispatchAll();
-        expect(received).toEqual(
-            [ "findInText", "executeWithCodeEditor", "entitiesReloaded", "noteSwitched",
-                "sqlQueryResults" ]);
+        expect(received).toEqual([ "findInText", "executeWithCodeEditor", ...synced ]);
     });
 
     it("gives the type widget a parent that saves and commands as the host", () => {

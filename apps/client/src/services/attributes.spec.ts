@@ -5,12 +5,13 @@ import { buildNote } from "../test/easy-froca";
 import { allViewTypes } from "../widgets/collections/interface";
 import { getPresentationThemes } from "../widgets/collections/presentation/themes";
 import { MEDIA_PLAY_MODES } from "../widgets/type_widgets/file/media_play_mode";
-import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setBooleanWithInheritance, setLabel, setLabelValueWithInheritance, setRelation } from "./attributes";
+import attributeService, { getBuiltinLabelSelectOptions, getBuiltinLabelValueType, isBuiltinAttribute, removeOwnedAttributesByNameOrType, setAttribute, setAttributes, setBooleanWithInheritance, setLabel, setLabelValueWithInheritance, setRelation } from "./attributes";
 import froca from "./froca";
 import server from "./server.js";
 
 // Spy on server methods to track calls
 server.put = vi.fn(async () => ({})) as typeof server.put;
+server.patch = vi.fn(async () => ({})) as typeof server.patch;
 server.remove = vi.fn(async () => ({})) as typeof server.remove;
 server.post = vi.fn(async () => ({})) as typeof server.post;
 
@@ -634,6 +635,20 @@ describe("setAttribute", () => {
         await setAttribute(note, "label", "color", undefined);
         expect(server.remove).not.toHaveBeenCalled();
         expect(server.put).not.toHaveBeenCalled();
+    });
+});
+
+describe("setAttributes", () => {
+    it("sends every change in one request, in order", async () => {
+        vi.clearAllMocks();
+        const changes = [
+            { type: "label" as const, name: "color", value: "red" },
+            { type: "relation" as const, name: "about", value: null }
+        ];
+        await setAttributes("someNote", changes, "comp-4");
+        expect(server.patch).toHaveBeenCalledExactlyOnceWith("notes/someNote/attributes", changes, "comp-4");
+        expect(server.put).not.toHaveBeenCalled();
+        expect(server.remove).not.toHaveBeenCalled();
     });
 });
 

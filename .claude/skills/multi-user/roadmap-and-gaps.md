@@ -1,14 +1,14 @@
 # Multi-user roadmap and known gaps
 
-State as of 2026-11-04. Re-verify with `git log` before relying on it.
+State as of 2026-12-22. Re-verify with `git log` before relying on it.
 
 ## Phases
 
 | Phase | PR / ref | Scope |
 |---|---|---|
-| 1 — identity | #10273, merged into `milestone/multi_user` | `users`, `user_groups`, `user_group_members`, `oauth_enrollment` (split out of old `user_data`); nullable `notes.ownerId`, `entity_changes.userId`, `etapi_tokens.userId`; `seedAdminUser()`; `session.userId` on both login paths → CLS; `getUserId()`; admin-only `/api/users` (list/create/soft-delete). Migration 243 (was 239). |
-| 2 — isolation | #10348, merged into `milestone/multi_user` | `ownerId` stamped on create; per-user Becca + cache and `getBecca()` (both removed again on 2026-11-04, see below); `note_permissions` + `permission_service` (ancestor inheritance across clones, write ⇒ read); admin-only `/api/permissions`; WS clients tagged with `userId`, `sendMessageToUserClients`. Migration 244 (was 240). |
-| single filtered Becca | #12478, open against `milestone/multi_user` | Drops the per-user copies and `getBecca()`; `NoteView` filters the one Becca by the CLS user; `cls.initAsSystem()`/`isSystem()`; `getCurrentUser()` throws without a user; `auth.isSignedIn()` refuses a session without a user. |
+| 1 — identity | #10273, merged into `milestone/multi_user` | `users`, `user_groups`, `user_group_members`, `oauth_enrollment` (split out of old `user_data`); nullable `notes.ownerId`, `entity_changes.userId`, `etapi_tokens.userId`; `seedAdminUser()`; `session.userId` on both login paths → CLS; `getUserId()`; admin-only `/api/users` (list/create/soft-delete). Migration 249 (was 239, then 243). |
+| 2 — isolation | #10348, merged into `milestone/multi_user` | `ownerId` stamped on create; per-user Becca + cache and `getBecca()` (both removed again on 2026-11-04, see below); `note_permissions` + `permission_service` (ancestor inheritance across clones, write ⇒ read); admin-only `/api/permissions`; WS clients tagged with `userId`, `sendMessageToUserClients`. Migration 250 (was 240, then 244). |
+| single filtered Becca | #12478, open against `milestone/multi_user` | Drops the per-user copies and `getBecca()`; `NoteView` filters the one Becca by the CLS user; `cls.initAsSystem()`/`isSystem()`; `getCurrentUser()` throws without a user; a session without a user is refused (`isInteractiveSession()`). |
 
 Agreed deferrals from #4956: attributes inherit their note's visibility (no per-attribute ACL); search-index filtering comes later.
 
@@ -28,6 +28,8 @@ Agreed deferrals from #4956: attributes inherit their note's visibility (no per-
 
 **Sync and WebSocket pushes are unfiltered.** `ws.sendTransactionEntityChangesToAllClients()` attaches each changed entity (`fillInAdditionalProperties()`) and sends it to every client, so members receive changes to notes they cannot see, titles included; sync pull is likewise unfiltered. Filter by *who can see the entity*, not by *who authored the change* (`entity_changes.userId`): an author filter withholds edits others make to notes shared with the member, and says nothing about notes they lose access to. `entity_changes.userId` is only backfilled, not written for new changes.
 
+**Notifications are shared by all users.** The feed, `/api/notifications` and the notification channels have no owner, so the card of a reminder on a private note, title included, reaches every signed-in user and every channel. The reminder list is filtered by the caller (`queryReminderList()`). Any member can also edit notification channels, the keyring and the secrets of scripts, which belong behind the admin gate above.
+
 **Protected notes have one data key.** There are no per-user protected-session data keys; a member who enters a protected session uses the instance's.
 
-**Branch hygiene.** `main` was last merged in on 2026-11-01 (`e3237f2fbd`, about 10k commits). Keep merging regularly, and never rebase: the milestone branch is published and PRs target it.
+**Branch hygiene.** `main` was last merged in on 2026-12-22 (about 2,300 commits). Keep merging regularly, and never rebase: the milestone branch is published and PRs target it.

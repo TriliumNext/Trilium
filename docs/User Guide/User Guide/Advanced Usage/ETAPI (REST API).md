@@ -94,3 +94,7 @@ curl -X PUT "$SERVER/etapi/attachments/$ATTACHMENT_ID/content" \
 ```
 
 Use `--data-binary` rather than `-d`, which strips line breaks from the file. For an image, set `role` to `image` and `mime` to the image's type, such as `image/png`.
+
+## Notifications
+
+Using ETAPI, programs can raise, read and remove notifications. They can also show the progress of a task, and wait until new notifications arrive. For more information, see <a class="reference-link" href="ETAPI%20(REST%20API)/Notifications%20through%20ETAPI.md">Notifications through ETAPI</a>.

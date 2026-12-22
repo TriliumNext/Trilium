@@ -6,7 +6,7 @@ import { buildNote } from "../test/becca_easy_mocking.js";
 import { buildShareNote } from "../test/shaca_mocking.js";
 import {
     buildFrocaPayload, buildFrocaRows, buildVisibleRelationMap, buildVisibleScriptBundle,
-    type FrocaRows
+    type FrocaRows, getBlobRow
 } from "./froca_payload.js";
 import shaca from "./shaca/shaca.js";
 
@@ -54,7 +54,41 @@ describe("hosted view data", () => {
             .toEqual([ "exportedCalendar", "_template_calendar" ]);
     });
 
-    it("embeds no user note named like a template, nor a template's share credentials", () => {
+    it("sends the XML of a GPX track in its blob, which a geo map draws, but no other file", () => {
+        const xml = "<gpx><trk><trkseg><trkpt lat=\"1\" lon=\"2\"/></trkseg></trk></gpx>";
+        const track = buildShareNote({
+            type: "file", mime: "application/gpx+xml", content: new TextEncoder().encode(xml)
+        });
+        const archive = buildShareNote({
+            type: "file", mime: "application/zip", content: new Uint8Array([ 1, 2 ])
+        });
+
+        expect(getBlobRow(track)).toMatchObject({ content: xml, contentLength: xml.length });
+        expect(getBlobRow(archive)).toMatchObject({ content: null, contentLength: 0 });
+    });
+
+    it("lists the branches to the children of each note, so froca loads deeper notes", () => {
+        const shared = buildShareNote({ id: "calendar", children: [
+            { id: "folder", children: [
+                { "id": "event", "#startDate": "2026-12-01" },
+                { "id": "hidden", "#shareHiddenFromTree": "" },
+                { id: "locked" }
+            ] }
+        ] });
+        const branches = (rows: FrocaRows) =>
+            rows.branches.map((row) => [ row.parentNoteId, row.noteId ]);
+
+        const rows = buildFrocaPayload(shared, (note) => note.noteId !== "locked");
+        expect(rows.notes.map((row) => row.noteId)).toEqual([ "calendar", "folder" ]);
+        expect(branches(rows)).toEqual([ [ "calendar", "folder" ], [ "folder", "event" ] ]);
+
+        const folder = shaca.getNote("folder");
+        expect(folder && branches(buildFrocaRows([ folder ]))).toEqual([
+            [ "folder", "event" ], [ "folder", "locked" ]
+        ]);
+    });
+
+    it("embeds no user note named like a template, nor any share credentials", () => {
         buildNote({ "id": "_template_team_docs", "#shareCredentials": "secret", "#apiKey": "key" });
         buildNote({ id: "_hidden", children: [ { id: "_templates", children: [
             { "id": "_template_board", "#shareCredentials": "secret", "#viewType": "board" },
@@ -74,6 +108,11 @@ describe("hosted view data", () => {
             [ "_template_board", "viewType" ],
             [ "sharedNote", "inherit" ]
         ]);
+
+        const exported = buildNote({
+            "id": "exportedLocked", "#shareCredentials": "secret", "#color": "red"
+        });
+        expect(buildFrocaRows([ exported ]).attributes.map((row) => row.name)).toEqual([ "color" ]);
     });
 
     it("places no note on a relation map whose content is not its JSON", () => {

@@ -72,6 +72,8 @@ function isPrevented(target: Element, type: string) {
 /** Turns the wheel over `target` and tells whether the label took the turn. */
 function wheel(target: Element, init: WheelEventInit) {
     const event = new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init });
+    // happy-dom ignores `ctrlKey` in the init dictionary.
+    Object.defineProperty(event, "ctrlKey", { value: !!init.ctrlKey });
     target.dispatchEvent(event);
     return event.defaultPrevented;
 }
@@ -285,6 +287,9 @@ describe("ScrollableLabel", () => {
         expect(label.scrollLeft).toBe(130);
         // A horizontal wheel scrolls the line as it does anywhere.
         expect(wheel(label, { deltaX: 40, deltaY: 10 })).toBe(false);
+        // Ctrl+wheel zooms the application.
+        expect(wheel(label, { deltaY: 50, ctrlKey: true })).toBe(false);
+        expect(label.scrollLeft).toBe(130);
 
         label.style.direction = "rtl";
         label.scrollLeft = 0;

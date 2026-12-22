@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
     startLocalServerWorker: vi.fn(),
     attachServiceWorkerBridge: vi.fn(),
     registerNativeHttpHandler: vi.fn(),
+    setWorkerEnv: vi.fn(),
     restoreBackup: vi.fn(),
     downloadDatabase: vi.fn(),
     saveDatabase: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("./local-bridge.js", () => ({
     startLocalServerWorker: mocks.startLocalServerWorker,
     attachServiceWorkerBridge: mocks.attachServiceWorkerBridge,
     registerNativeHttpHandler: mocks.registerNativeHttpHandler,
+    setWorkerEnv: mocks.setWorkerEnv,
     restoreBackup: mocks.restoreBackup,
     downloadDatabase: mocks.downloadDatabase,
     saveDatabase: mocks.saveDatabase,
@@ -189,6 +191,23 @@ describe("bootstrap", () => {
         await runBootstrap();
         await vi.waitFor(() => expect(mocks.registerNativeHttpHandler).toHaveBeenCalledWith(mocks.capacitorHttpHandler));
         await vi.waitFor(() => expect(win.standaloneApi?.save?.saveUrl).toBe(mocks.saveUrlToDevice));
+    });
+
+    it("tells the worker it runs on an e-ink device when the shell registered the Boox plugin", async () => {
+        setServiceWorker({ controller: {}, register: vi.fn(), ready: Promise.resolve() });
+        const win = window as unknown as WindowWithCapacitor;
+        win.Capacitor = { isPluginAvailable: () => false };
+        await runBootstrap();
+        await vi.waitFor(() => expect(mocks.startLocalServerWorker).toHaveBeenCalled());
+        expect(mocks.setWorkerEnv).not.toHaveBeenCalled();
+
+        mocks.startLocalServerWorker.mockReset();
+        win.Capacitor = { isPluginAvailable: (name: string) => name === "BooxInk" };
+        await runBootstrap();
+        await vi.waitFor(() => expect(mocks.startLocalServerWorker).toHaveBeenCalled());
+        expect(mocks.setWorkerEnv).toHaveBeenCalledWith("TRILIUM_EINK_DEVICE", "true");
+        expect(mocks.setWorkerEnv.mock.invocationCallOrder[0])
+            .toBeLessThan(mocks.startLocalServerWorker.mock.invocationCallOrder[0]);
     });
 
     it("answers through the native request bridge without a SW when the shell provides one", async () => {

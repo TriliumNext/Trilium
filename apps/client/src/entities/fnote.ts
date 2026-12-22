@@ -1,12 +1,13 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
 import {
-    getNoteIcon, HOME_NOTE_ID_PREFIX, isMarkdownMime, USERS_NOTE_ID
+    getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime, USERS_NOTE_ID
 } from "@triliumnext/commons/src/lib/notes.js";
 
 import cssClassManager from "../services/css_class_manager.js";
 import { t } from "../services/i18n.js";
 import type { Froca } from "../services/froca-interface.js";
 import noteAttributeCache from "../services/note_attribute_cache.js";
+import { getPluginNoteTypeIcon } from "../plugins/plugins.js";
 import protectedSessionHolder from "../services/protected_session_holder.js";
 import server from "../services/server.js";
 import utils from "../services/utils.js";
@@ -325,17 +326,25 @@ export default class FNote {
         return this.children;
     }
 
+    /**
+     * Lists the descendants depth-first, each once. A saved search is listed without its results,
+     * as in `BNote.getSubtree()`: the results lie outside the subtree and can contain this note.
+     */
     async getSubtreeNoteIds(includeArchived = false, maxDepth = -1) {
-        const noteIds: (string | string[])[] = [];
-        for (const child of await this.getChildNotes()) {
-            if (child.isArchived && !includeArchived) continue;
+        const noteIds = new Set<string>();
+        await this.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth);
+        return [ ...noteIds ];
+    }
 
-            noteIds.push(child.noteId);
-            if (maxDepth !== 0) {
-                noteIds.push(await child.getSubtreeNoteIds(includeArchived, maxDepth - 1));
+    async #collectSubtreeNoteIds(noteIds: Set<string>, includeArchived: boolean, maxDepth: number) {
+        for (const child of await this.getChildNotes()) {
+            if ((child.isArchived && !includeArchived) || noteIds.has(child.noteId)) continue;
+
+            noteIds.add(child.noteId);
+            if (maxDepth !== 0 && child.type !== "search") {
+                await child.#collectSubtreeNoteIds(noteIds, includeArchived, maxDepth - 1);
             }
         }
-        return noteIds.flat();
     }
 
     async getSubtreeNotes() {
@@ -617,7 +626,8 @@ export default class FNote {
             iconClass: iconClassLabels.length > 0 ? iconClassLabels[0].value : undefined,
             workspaceIconClass,
             isFolder: this.isFolder.bind(this),
-            getLabelValue: this.getLabelValue.bind(this)
+            getLabelValue: this.getLabelValue.bind(this),
+            pluginIcon: this.type === "plugin" ? getPluginNoteTypeIcon(this.mime) : undefined
         });
         return `tn-icon ${icon}`;
     }
@@ -1068,6 +1078,11 @@ export default class FNote {
 
     isMarkdown() {
         return this.type === "code" && isMarkdownMime(this.mime);
+    }
+
+    /** Whether the note is a handwriting note, which is a `code` note of a media type of its own. */
+    isHandwriting() {
+        return isHandwritingNote(this.type, this.mime);
     }
 
     isIconPack() {

@@ -24,15 +24,6 @@
     flex-direction: column;
     gap: 0.375rem;
     padding: 0.5rem;
-    /* The theme's card recipe, as `.options-section-card` uses it, at the 10px radius
-       shared by the center pane, dropdown menus and tool dialogs. Both themes set
-       `--card-box-shadow: none` — a Trilium surface is defined by its fill, not a shadow. */
-    border: 1px solid var(--card-border-color, var(--main-border-color));
-    border-radius: 10px;
-    background: var(--card-background-color, var(--accented-background-color));
-    box-shadow: var(--card-box-shadow, none);
-    outline: 2px solid transparent;
-    transition: outline-color 100ms linear;
 }
 
 /* Focus lives on the island, not on the editor inside it. Keyed off CKEditor's own
@@ -210,16 +201,12 @@
 }
 
 /* Compact: the model and reasoning effort pickers show only their icon; the tooltips carry the
-   model name and the level. The label collapses to no width rather than `display: none`, so its
-   line of text still sets the button's height. */
+   model name and the level. The label collapses to no width rather than `display: none`, so it
+   still names the button for assistive technology. */
 @container llm-chat-options (width < 23rem) {
-    .llm-chat-input-form .llm-chat-model-select .llm-chat-model-select-name:not(.llm-chat-model-placeholder) {
+    .llm-chat-model-selector .composer-toggle-label:not(.llm-chat-model-placeholder) {
         width: 0;
-    }
-
-    .llm-chat-input-form .llm-chat-model-select .llm-chat-model-icon,
-    .llm-chat-input-form .llm-chat-model-select .llm-chat-reasoning-effort-icon {
-        margin-inline-end: 0;
+        margin: 0;
     }
 }
 
@@ -284,12 +271,6 @@
     min-width: 0;
 }
 
-.llm-chat-model-select-name {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
 /*
  * The provider's mark, standing in for the vendor word `shortModelName` drops — the same
  * information in a glyph's width rather than a word's. Sized just under the label so it
@@ -297,13 +278,12 @@
  */
 .llm-chat-model-icon {
     font-size: 1.05em;
-
     opacity: 0.8;
 }
 
 /* In the menu the mark sits ahead of the name, which is plain text rather than a wrapped
    element — so the gap is the icon's own margin. */
-.llm-chat-model-dropdown .llm-chat-model-icon {
+.llm-chat-model-dropdown .dropdown-item .llm-chat-model-icon {
     margin-inline-end: 0.45em;
     vertical-align: -0.15em;
 }
@@ -317,45 +297,6 @@
 
 body.mobile .llm-chat-model-dropdown .dropdown-item {
     white-space: normal;
-}
-
-/*
- * The model picker stays the theme's own combo box (`.select-button.dropdown-toggle.btn`
- * — its fill, its 6px radius, its caret, its focus outline), so it reads as the same
- * control as every other Trilium selector; it is only made compact, the way the theme
- * itself compacts one.
- *
- * The default is sized for a form row: `padding-inline-end: calc(15px + 1.5rem)` alone
- * reserves ~39px for the caret. Restating `--dropdown-arrow` — the custom property the
- * theme's own `background` shorthand resolves — shrinks the glyph and pulls it in
- * without reaching into the theme's rules, as the calendar month selector does with
- * `--select-arrow-svg`. Matching the theme's selector verbatim keeps this at a
- * specificity that actually wins.
- */
-.llm-chat-input-form .llm-chat-model-select.select-button.dropdown-toggle.btn {
-    --dropdown-arrow: var(--select-arrow-svg) right 0.4em center/10px 14px no-repeat;
-
-    display: flex;
-    align-items: center;
-    min-width: 0;
-    max-width: 15rem;
-    padding: 0.15em 0.5em;
-    padding-inline-end: calc(10px + 0.8em);
-    font-family: inherit;
-    font-size: 0.85rem;
-    text-align: start;
-}
-
-/* The theme flips the caret to the left edge for RTL with a `background-position`
-   longhand, which would otherwise override the compact offset carried in the
-   shorthand above and leave the caret sitting at the default 0.75rem. */
-body[dir=rtl] .llm-chat-input-form .llm-chat-model-select.select-button.dropdown-toggle.btn {
-    background-position: left 0.4em center;
-}
-
-.llm-chat-input-form .llm-chat-model-select.select-button.dropdown-toggle.btn:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
 }
 
 .llm-chat-model-placeholder {
@@ -484,52 +425,9 @@ body[dir=rtl] .llm-chat-input-form .llm-chat-model-select.select-button.dropdown
  * ovals. They are fixed-size targets — the model selector is the item that gives.
  */
 .llm-chat-input-form .llm-chat-attach-btn.icon-action,
-.llm-chat-input-form .llm-chat-send-btn.icon-action {
-    flex-shrink: 0;
-}
-
 .llm-chat-input-form .llm-chat-attach-btn.icon-action {
     --icon-button-size: 30px;
     --icon-button-icon-ratio: 0.6;
-}
-
-/* Filled circular send — the one primary affordance in the island. Monochrome
-   (text color on background color) rather than an accent, because no theme here
-   defines a brand accent variable. */
-.llm-chat-input-form .llm-chat-send-btn.icon-action {
-    --icon-button-size: 32px;
-    /* A touch larger than the paper plane it replaced: an arrow glyph carries less ink
-       and reads smaller at the same nominal size. */
-    --icon-button-icon-ratio: 0.65;
-    --icon-button-color: var(--main-background-color);
-    --icon-button-hover-color: var(--main-background-color);
-    --icon-button-hover-background: var(--main-text-color);
-
-    border-radius: 50%;
-    background: var(--main-text-color);
-}
-
-.llm-chat-input-form .llm-chat-send-btn.icon-action:hover:not(.disabled) {
-    opacity: 0.85;
-}
-
-.llm-chat-input-form .llm-chat-send-btn.icon-action.disabled {
-    --icon-button-color: var(--muted-text-color);
-
-    background: var(--accented-background-color);
-    opacity: 1;
-}
-
-.llm-chat-input-form .llm-chat-send-btn.icon-action.disabled::before {
-    opacity: 1;
-}
-
-.llm-chat-input-form .llm-chat-send-btn.llm-chat-stop-btn.icon-action {
-    --icon-button-color: #fff;
-    --icon-button-hover-color: #fff;
-    --icon-button-hover-background: var(--danger-color, #dc3545);
-
-    background: var(--danger-color, #dc3545);
 }
 
 /* No provider state — same island, standing in for the composer */
@@ -538,10 +436,6 @@ body[dir=rtl] .llm-chat-input-form .llm-chat-model-select.select-button.dropdown
     align-items: center;
     justify-content: center;
     padding: 1.25rem 1rem;
-    border: 1px solid var(--card-border-color, var(--main-border-color));
-    border-radius: 10px;
-    background: var(--card-background-color, var(--accented-background-color));
-    box-shadow: var(--card-box-shadow, none);
 }
 
 .llm-chat-no-provider-content {

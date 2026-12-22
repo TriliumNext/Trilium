@@ -171,6 +171,19 @@ describe("Search", () => {
         expect(findNoteByTitle(searchResults, "Czech Republic")).toBeTruthy();
     });
 
+    it("label comparison after #template leaves out notes created from the template", () => {
+        const template = note("Part template").label("template").label("note_type", "group_part");
+        rootNote.child(template).child(note("Part").relation("template", template.note));
+
+        for (const query of [
+            "#template and #note_type=group_part",
+            "note.labels.template and note.labels.note_type=group_part"
+        ]) {
+            const searchResults = searchService.findResultsWithQuery(query, new SearchContext());
+            expect(searchResults.map((r) => becca.notes[r.noteId]?.title)).toEqual(["Part template"]);
+        }
+    });
+
     it("numeric label comparison", () => {
         rootNote.child(note("Europe")
                 .label("country", "", true)

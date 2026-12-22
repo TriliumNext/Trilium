@@ -1,17 +1,16 @@
 import "./DesktopLayout.css";
 
 import clsx from "clsx";
-import { useEffect, useLayoutEffect, useMemo, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
-import appContext, { type EventNames } from "../components/app_context.js";
+import appContext from "../components/app_context.js";
 import type NoteContext from "../components/note_context.js";
 import type { ParentName, WidgetsByParent } from "../services/bundle.js";
 import { areWindowControlsOnLeft, isElectron } from "../services/utils.js";
 import type BasicWidget from "../widgets/basic_widget.js";
 import GlobalMenu from "../widgets/buttons/global_menu.js";
 import LeftPaneToggle, { LeftPanePeekButton } from "../widgets/buttons/left_pane_toggle.js";
-import RightPaneToggle from "../widgets/buttons/right_pane_toggle.js";
-import CloseZenModeButton, { LeaveFullScreenButton } from "../widgets/close_zen_button.js";
+import CloseZenModeButton from "../widgets/close_zen_button.js";
 import LeftPane, { useLeftPane } from "../widgets/containers/LeftPane.js";
 import LauncherContainer from "../widgets/launch_bar/LauncherContainer.js";
 import SpacerWidget from "../widgets/launch_bar/SpacerWidget.js";
@@ -19,14 +18,14 @@ import { FixedFormattingToolbar } from "../widgets/layout/FormattingToolbar.js";
 import NoteActions from "../widgets/layout/NoteActions.js";
 import StatusBar from "../widgets/layout/StatusBar.js";
 import { placeCustomWidgets, useCustomWidgets, useLoadCustomWidgets } from "../widgets/react/hooks/custom_widgets.js";
+import { useParentClass } from "../widgets/react/hooks/dom.js";
 import { useLegacyWidget } from "../widgets/react/hooks/legacy.js";
 import { useTriliumOption } from "../widgets/react/hooks/options.js";
 import { useNoteContext } from "../widgets/react/hooks/note_context.js";
 import ScrollRail from "../widgets/scroll_rail.js";
 import RightPanelContainer from "../widgets/sidebar/RightPanelContainer.js";
-import TabRowWidget from "../widgets/tab_row.js";
-import TabHistoryNavigationButtons from "../widgets/TabHistoryNavigationButtons.js";
-import { LazyDialog, Modals, NoteSplits, type NoteSplitParts, triggerLegacyCommand, useAppearance } from "./layout_commons.js";
+import { Modals, NoteSplits, type NoteSplitParts, triggerLegacyCommand, useAppearance } from "./layout_commons.js";
+import TabBar from "./TabBar.js";
 
 /** The desktop layout, as a single Preact tree. */
 export default function DesktopLayout() {
@@ -85,7 +84,6 @@ export default function DesktopLayout() {
             </div>
             {isHorizontal && <StatusBar />}
             <CloseZenModeButton />
-            <LazyDialog triggerEvents={PASSWORD_NOT_SET_EVENTS} loader={loadPasswordNotSetDialog} />
             <Modals />
         </div>
     );
@@ -102,35 +100,6 @@ const NOTE_SPLIT_PARTS: NoteSplitParts = {
         <CustomWidgets key={gap} parent="note-detail-pane" slot={split} gap={gap} builtInCount={builtInCount} keepsRoot />
     ]
 };
-
-const PASSWORD_NOT_SET_EVENTS: EventNames[] = [ "showPasswordNotSet" ];
-const loadPasswordNotSetDialog = () => import("../widgets/dialogs/password_not_set.js");
-
-/** The tabs with the history buttons before them, and the full screen and right pane toggles after. */
-function TabBar({ fullWidth, leftPaneToggle }: { fullWidth: boolean, leftPaneToggle: boolean }) {
-    const [ tabRow, tabRowWidget ] = useLegacyWidget(() => {
-        const widget = new TabRowWidget();
-        return fullWidth ? widget.class("full-width") : widget;
-    }, { containerClassName: "tab-row-host" });
-    // A change of orientation moves the tab bar, and the tab row it builds anew takes the tabs.
-    useEffect(() => {
-        if (appContext.tabManager?.tabsRestored) {
-            void tabRowWidget.showExistingTabs();
-        }
-    }, [ tabRowWidget ]);
-
-    return (
-        <div className={`tab-row-container ${fullWidth ? "full-width" : ""}`}>
-            {fullWidth && <div id="tab-row-left-spacer" />}
-            {leftPaneToggle && <LeftPaneToggle isHorizontalLayout={true} />}
-            <TabHistoryNavigationButtons />
-            {tabRow}
-            <LeaveFullScreenButton />
-            <RightPaneToggle />
-        </div>
-    );
-}
-
 
 /**
  * The widgets that `#widget` notes add to `parent`, once they have loaded, that go in gap `gap` of
@@ -162,10 +131,15 @@ function CustomWidgets({ parent, slot, gap, builtInCount, keepsRoot }: {
     useEffect(() => () => {
         placedSlotWidgets.delete(slot);
     }, [ slot ]);
+    const ref = useRef<HTMLDivElement>(null);
+    const isShown = widgets.length > 0 || !!keepsRoot;
+    // `style.css` keeps the bottom safe area of `#left-pane` below the widgets that end it.
+    useParentClass(ref, "has-trailing-custom-widgets",
+        isShown && parent === "left-pane" && gap === builtInCount);
 
-    if (!widgets.length && !keepsRoot) return null;
+    if (!isShown) return null;
     return (
-        <div className="custom-widgets">
+        <div ref={ref} className="custom-widgets">
             {widgets.map((widget) => ("legacy" in widget
                 ? <LegacyCustomWidget key={widget.legacy.componentId} widget={widget.legacy} noteContext={noteContext} />
                 : <widget.preact.render key={widget.key} />

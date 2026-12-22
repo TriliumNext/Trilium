@@ -389,7 +389,7 @@ describe("window service", () => {
             const opts = await createdOpts("next", "vertical");
             expect(opts.titleBarStyle).toBe("hiddenInset");
             expect(opts.transparent).toBe(true);
-            expect(opts.visualEffectState).toBe("active");
+            expect(opts.visualEffectState).toBe("followWindow");
             expect(opts.vibrancy).toBe("under-window");
             expect((await createdOpts("next-dark", "horizontal")).vibrancy).toBe("hud");
             // A theme without the Next stylesheets paints an opaque background.
@@ -632,6 +632,7 @@ describe("window service", () => {
             await windowService.createSetupWindow();
             const opts = state.windows[state.windows.length - 1].opts as Record<string, unknown>;
             expect(opts.vibrancy).toBe("under-window");
+            expect(opts.visualEffectState).toBe("followWindow");
         });
 
         it("draws the window controls over the page on every platform", async () => {
@@ -1074,6 +1075,36 @@ describe("window service", () => {
             // An HTML flavour that does not come back as a Blob reads as empty.
             electronSurface.clipboard.read.mockResolvedValueOnce([ new FakeClipboardItem({ "text/html": "<b>raw</b>" }) ]);
             expect(await fireHandle("read-clipboard-html", makeEvent())).toBe("");
+        });
+
+        it("read-clipboard-text reads copied files as their paths when there is no text", async () => {
+            // Dolphin offers a copied file only as `text/uri-list`, with no `text/plain`.
+            const uris = "file:///home/user/My%20Notes.txt\r\n# comment\r\nfile:///tmp/b.txt\r\n"
+                + "https://example.com/x\r\nfile://server/share/c.txt\r\n";
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([
+                new FakeClipboardItem({ "text/uri-list": new Blob([uris], { type: "text/uri-list" }) })
+            ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent()))
+                .toBe("/home/user/My Notes.txt\n/tmp/b.txt\nhttps://example.com/x\nfile://server/share/c.txt");
+
+            // The text flavor wins, as GNOME Files offers the path there itself.
+            electronSurface.clipboard.read.mockClear();
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve("/home/user/a.txt"));
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("/home/user/a.txt");
+            expect(electronSurface.clipboard.read).not.toHaveBeenCalled();
+
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([ new FakeClipboardItem({}) ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("");
+
+            // An item whose `text/uri-list` is no Blob is skipped for the next one.
+            electronSurface.clipboard.readText.mockReturnValueOnce(Promise.resolve(""));
+            electronSurface.clipboard.read.mockResolvedValueOnce([
+                new FakeClipboardItem({ "text/uri-list": "file:///tmp/skipped.txt" }),
+                new FakeClipboardItem({ "text/uri-list": new Blob([ "file:///tmp/read.txt" ]) })
+            ]);
+            expect(await fireHandle("read-clipboard-text", makeEvent())).toBe("/tmp/read.txt");
         });
 
         it("show-window shows the resolved window (and tolerates null)", () => {

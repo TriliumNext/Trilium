@@ -108,7 +108,9 @@ type Placement =
     | { mode: "move"; noteId: string }
     | { mode: "draw"; tool: DrawTool };
 
-export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenNote }: ViewModeProps<MapData>) {
+export default function GeoView({
+    note, noteIds, viewConfig, saveConfig, onOpenNote, isReadOnly: forcedReadOnly
+}: ViewModeProps<MapData>) {
     const { noteContext } = useNoteContext();
     const [ placement, setPlacement ] = useState<Placement>();
     // Which marker the detail pane stands for. Held here rather than in the pane so that creating a
@@ -141,7 +143,7 @@ export default function GeoView({ note, noteIds, viewConfig, saveConfig, onOpenN
     const [ hasScale ] = useNoteLabelBoolean(note, "map:scale");
     const [ hideLabels ] = useNoteLabelBoolean(note, "map:hideLabels");
     const [ clustered ] = useNoteLabelBoolean(note, "map:cluster");
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = useEffectiveReadOnly(note, noteContext) || !!forcedReadOnly;
     const [ includeArchived ] = useNoteLabelBoolean(note, "includeArchived");
     const [ notes, setNotes ] = useState<FNote[]>([]);
     const imageMap = useImageMap(note);
@@ -766,6 +768,11 @@ function NoteGpxTrack({ note, hideLabels, isDarkTheme }: { note: FNote, hideLabe
 
     useEffect(() => {
         if (!blob) return;
+        // A shared page has no API to open the file, so its blob carries the XML instead.
+        if (blob.content) {
+            setXmlString(blob.content);
+            return;
+        }
         server.get<string | Uint8Array>(`notes/${note.noteId}/open`, undefined, true).then(xmlResponse => {
             if (xmlResponse instanceof Uint8Array) {
                 setXmlString(new TextDecoder().decode(xmlResponse));

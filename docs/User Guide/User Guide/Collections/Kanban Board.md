@@ -342,7 +342,9 @@ Here is an example of the attributes you can define for a typical Kanban board u
 
 To set the value of a custom attribute, click or tap the card, and then enter or select the desired value in the dialog header.
 
-For attributes of the “select”, “checkbox” or “date” type, you can quickly change the value by using the card's context menu under the _Attributes_ section. A date attribute's submenu offers _Not set_ to clear the value, and a date picker: a calendar to pick any day, with buttons below it for _Today_, _Tomorrow_ and _Next week_ (the first day of next week, as set in the first day of the week option). Use the arrows to change the month, and click a day to set it. From the keyboard, the arrow keys move by day and week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by month, and <kbd>Enter</kbd> sets the day; <kbd>↓</kbd> from the last week moves to the buttons, <kbd>←</kbd> and <kbd>→</kbd> move between them, and <kbd>↑</kbd> returns to the calendar.
+For attributes of the “select”, “checkbox”, “date”, “date & time” or “time” type, you can quickly change the value by using the card's context menu under the _Attributes_ section. A date attribute's submenu offers _Not set_ to clear the value, and a date picker: a calendar to pick any day, with buttons below it for _Today_, _Tomorrow_ and _Next week_ (the first day of next week, as set in the first day of the week option). Use the arrows or the mouse wheel to change the month, and click a day to set it. To reach a distant month, click the month and the year above the days to pick a month, and then the year to pick a year. From the keyboard, the arrow keys move by day and week, <kbd>Page Up</kbd> and <kbd>Page Down</kbd> by month, <kbd>Backspace</kbd> goes to the months and then to the years, and <kbd>Enter</kbd> sets the day; <kbd>Tab</kbd> moves to the buttons, <kbd>←</kbd> and <kbd>→</kbd> move between them, and <kbd>↑</kbd> returns to the calendar.
+
+The submenu of a “date & time” attribute has the same calendar, with columns beside it to pick the time. The submenu of a “time” attribute has only the columns. Picking a day or a time does not set the value yet: press _Done_ to set it, or _Cancel_ to leave the value as it was. From the keyboard, <kbd>Tab</kbd> moves between the calendar, the columns and the buttons, and <kbd>↑</kbd> and <kbd>↓</kbd> change the value of a column.
 
 #### Reordering, hiding, redefining, and deleting custom attributes
 
@@ -461,7 +463,7 @@ The filter persists even after you close the tab. When you reopen the collection
 
 You can create a link that opens the board and points out a specific column or card. Open the column menu or the card’s context menu, select <span class="tn-icon bx bx-copy"></span> _Copy reference_, and then paste the link where you need it.
 
-In a text note, the pasted link displays the title, icon, and color of the column or card it points to. In a Markdown or code note, the plain link address is pasted instead. Opening the link scrolls the board to the column or card and focuses it. If the column belongs to a different grouping attribute, the board switches to that attribute first.
+In a text note, the pasted link displays the title, icon, and color of the column or card it points to. In a Markdown or code note, the plain link address is pasted instead. Opening the link scrolls the board to the column or card and focuses it. The link also works when pasted into another application (see <a class="reference-link" href="../Advanced%20Usage/App%20links.md">App links</a>). If the column belongs to a different grouping attribute, the board switches to that attribute first.
 
 ## Read-only boards
 

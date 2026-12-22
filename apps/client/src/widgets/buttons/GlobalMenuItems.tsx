@@ -32,10 +32,7 @@ interface MenuItemProps<T> {
 }
 
 /** The rows of the global menu, which `GlobalMenu` loads once the menu is about to open. */
-export default function GlobalMenuItems({ isUpdateAvailable, latestVersion }: {
-    isUpdateAvailable: boolean,
-    latestVersion: string | undefined
-}) {
+export default function GlobalMenuItems() {
     const parentComponent = useContext(ParentComponent);
     const currentUser = window.glob.currentUser;
     const commandAction = (command: CommandNames, uiIcon: string, title: string): MenuCommandItem<CommandNames> => ({
@@ -45,7 +42,8 @@ export default function GlobalMenuItems({ isUpdateAvailable, latestVersion }: {
     const mobileActions = [
         commandAction("searchNotes", "bx bx-search", t("global_menu.search_notes")),
         commandAction("showRecentChanges", "bx bx-history", t("recent_changes.title")),
-        commandAction("showDeletedNotes", "bx bx-trash-alt", t("global_menu.show_deleted_notes"))
+        commandAction("showDeletedNotes", "bx bx-trash-alt", t("global_menu.show_deleted_notes")),
+        commandAction("showReminderList", "bx bx-alarm-exclamation", t("global_menu.reminders"))
     ];
 
     return <>
@@ -59,6 +57,9 @@ export default function GlobalMenuItems({ isUpdateAvailable, latestVersion }: {
         ) : <>
             <MenuItem command="openNewWindow" icon="bx bx-window-open" text={t("global_menu.open_new_window")} />
             <MenuItem command="showDeletedNotes" icon="bx bx-trash-alt" text={t("global_menu.show_deleted_notes")} />
+            <KeyboardActionMenuItem
+                command="showReminderList" icon="bx bx-alarm-exclamation" text={t("global_menu.reminders")}
+            />
             <FormDropdownDivider />
         </>}
 
@@ -84,13 +85,6 @@ export default function GlobalMenuItems({ isUpdateAvailable, latestVersion }: {
         <KeyboardActionMenuItem command="showHelp" icon="bx bx-help-circle" text={t("global_menu.show_help")} />
         {!isMobile() && <KeyboardActionMenuItem command="showCheatsheet" icon="bx bxs-keyboard" text={t("global_menu.show-cheatsheet")} />}
         <MenuItem command="openAboutDialog" icon="bx bx-info-circle" text={t("global_menu.about")} />
-
-        {isUpdateAvailable &&  <>
-            <FormListHeader text={t("global_menu.new-version-available")} />
-            <MenuItem command={() => window.open("https://github.com/TriliumNext/Trilium/releases/latest")}
-                icon="bx bx-download"
-                text={t("global_menu.download-update", {latestVersion})} />
-        </>}
 
         {!isElectron() && !isStandalone && !currentUser && <BrowserOnlyOptions />}
     </>;

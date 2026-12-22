@@ -1,4 +1,4 @@
-import { deferred, isDisplayableLocale, OptionRow, setDayjsLocale } from "@triliumnext/commons";
+import { deferred, isDisplayableLocale, OptionRow, setDayjsLocale, StepTimer } from "@triliumnext/commons";
 import i18next from "i18next";
 import { getSql } from "./sql";
 import { getLog } from "./log";
@@ -17,6 +17,7 @@ import passwordService from "./encryption/password";
 import dateUtils from "./utils/date";
 import { newEntityId } from "./utils/index";
 import { SqlService } from "./sql/sql";
+import { isOpenedDatabase } from "./database_validation";
 import { isSetupRequested, leaveSetupMode } from "./setup_mode";
 
 export const dbReady = deferred<void>();
@@ -49,8 +50,10 @@ function isDbInitialized() {
             return false;
         }
 
-        const initialized = getSql().getValue("SELECT value FROM options WHERE name = 'initialized'");
-        return initialized === "true";
+        const sql = getSql();
+        return isOpenedDatabase((name) =>
+            sql.getValue<string>("SELECT value FROM options WHERE name = ?", [ name ])
+        );
     } catch (e) {
         return false;
     }
@@ -166,6 +169,7 @@ function initializeDb() {
 
     dbReady.then(() => {
         getBackup().scheduleBackups();
+        passwordService.startProtectedSessionEndOnPasswordChange();
 
         // Optimize is usually inexpensive no-op, so running it semi-frequently is not a big deal
         setTimeout(() => optimize(), 60 * 60 * 1000);
@@ -186,6 +190,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
         throw new Error("DB is already initialized");
     }
 
+    const timer = new StepTimer("Database creation", "modules");
     let rootNote!: BNote;
 
     // We have to import async since options init requires keyboard actions which require translations.
@@ -194,6 +199,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
 
     const sql = getSql();
     const log = getLog();
+    timer.step("schema and options");
     sql.transactional(() => {
         wipePartialSchema();
 
@@ -238,10 +244,12 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     // active i18next language. Switch it now, before `checkHiddenSubtree` builds the built-in titles,
     // otherwise every system note (Options, Launch Bar, templates, Help) is created in English regardless
     // of the language selected during setup.
+    timer.step("language");
     await applySetupLanguage(locale);
 
     // Check hidden subtree.
     // This ensures the existence of system templates, for the demo content.
+    timer.step("hidden subtree");
     console.log("Checking hidden subtree at first start.");
     initAsSystem(() => {
         getSql().transactional(() => hidden_subtree.checkHiddenSubtree());
@@ -250,8 +258,10 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     // Import demo content.
     if (!skipDemoDb && getDemoArchive) {
         log.info("Importing demo content...");
+        timer.step("demo download");
         const demoFile = await getDemoArchive();
         if (demoFile) {
+            timer.step("demo import");
             const { default: zipImportService } = await import("./import/zip.js");
             const dummyTaskContext = new TaskContext("no-progress-reporting", "importNotes", null);
             // The demo archive is a whole-database export whose top note IS "root"; restore it onto the
@@ -260,6 +270,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
         }
     }
 
+    timer.step("start note");
     // Post-demo: pick the first visible (non-system) child of root as the start note.
     // System notes have IDs starting with "_" and should not be navigated to on startup.
     // Falls back to "root" if no visible child exists (e.g. empty database).
@@ -287,6 +298,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     // the process, and the window that opens next comes up as the wizard all over again.
     leaveSetupMode();
 
+    timer.step("connection");
     await initDbConnection();
 
     // `initNotSyncedOptions(true, ...)` above already set the "initialized"
@@ -296,7 +308,7 @@ async function createInitialDatabase(skipDemoDb?: boolean, locale?: string) {
     // "create new document" path, matching the behaviour of the sync flow
     // which goes through `setDbAsInitialized` via `syncFinished`.
     eventService.emit(eventService.DB_INITIALIZED);
-    log.info("Database initialization completed, emitted DB_INITIALIZED event");
+    log.info(`Database initialization completed in ${timer.finish()}, emitted DB_INITIALIZED event`);
 }
 
 /**

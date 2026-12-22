@@ -1,0 +1,190 @@
+.tasks-view {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+
+    .tasks-view-body {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+    }
+
+    .tasks-view-list {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* The geometry and layers match `.tn-popover.maximized` and `.tn-popover-backdrop` in
+       Popover.css, so the task grows as a calendar event does. */
+    .task-detail-pane.maximized {
+        position: fixed;
+        inset-block: 5vh;
+        inset-inline: 0;
+        z-index: 998;
+        width: min(var(--preferred-max-content-width, 900px), calc(100vw - 4rem));
+        max-width: none;
+        margin-inline: auto;
+        border: 1px solid var(--dropdown-border-color);
+        border-radius: 8px;
+        box-shadow: 0 2px 8px #0003;
+    }
+
+    .task-detail-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 997;
+        background: var(--modal-backdrop-color, #000);
+        opacity: 0.5;
+    }
+
+    .tasks-view-content {
+        flex: 1;
+        overflow-y: auto;
+        padding: var(--content-margin-inline);
+        mask-image: linear-gradient(
+            to bottom, black calc(100% - var(--content-margin-inline)), transparent
+        );
+    }
+
+    .task-group + .task-group {
+        margin-top: 1.5em;
+    }
+
+    .task-group-overdue .tn-card-heading {
+        color: var(--custom-color);
+    }
+
+    .task-state-checkbox {
+        flex-shrink: 0;
+        margin: 0;
+        margin-inline-end: 8px;
+        appearance: none;
+        background: transparent;
+        cursor: pointer;
+
+        &:disabled {
+            cursor: default;
+        }
+    }
+
+    .task-item-title {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .task-item.selected {
+        box-shadow: inset 0 0 0 2px var(--input-focus-outline-color);
+    }
+
+    .task-item {
+        scroll-margin-block: var(--content-margin-inline);
+    }
+
+    .task-item:focus-visible {
+        outline: 2px solid var(--link-color);
+        outline-offset: -2px;
+    }
+
+    .task-item.use-note-color .note-book-title {
+        color: var(--custom-color);
+    }
+
+    .task-item.archived > h5 {
+        opacity: .5;
+    }
+
+    .task-item.done .note-book-title {
+        color: var(--muted-text-color);
+        text-decoration: line-through;
+    }
+
+    @media (min-width: 992px) {
+        .task-item-details {
+            display: contents;
+        }
+
+        .task-priority-icon {
+            order: 1;
+        }
+
+        .task-recurrence-icon,
+        .task-due-date,
+        .task-reminder {
+            order: 2;
+        }
+
+        .note-book-item-menu {
+            order: 3;
+        }
+    }
+
+    @media (max-width: 991px) {
+        .task-item {
+            --card-padding-block: 8px;
+        }
+
+        .task-item.nested-note-list-item h5 {
+            display: grid;
+            grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+
+            .task-state-checkbox {
+                grid-column: 1;
+            }
+
+            .note-icon {
+                grid-column: 2;
+            }
+
+            .task-item-title {
+                grid-column: 3;
+            }
+
+            .task-priority-icon {
+                grid-row: 1;
+                grid-column: 4;
+            }
+
+            .note-book-item-menu {
+                grid-row: 1;
+                grid-column: 5;
+                margin-block: -4px;
+            }
+
+            .task-item-details {
+                grid-row: 2;
+                grid-column: 3 / -1;
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                column-gap: 8px;
+
+                > * {
+                    margin-block-start: 2px;
+                }
+            }
+
+            .task-recurrence-icon {
+                margin-inline: 0;
+            }
+
+            /* Offsets the padding of the badge, so its icon lines up with the title. */
+            .task-due-date,
+            .task-reminder {
+                margin-inline-start: -8px;
+            }
+
+            .note-list-attributes {
+                order: 1;
+                flex: 0 1 auto;
+                flex-wrap: wrap;
+
+                &:empty {
+                    display: none;
+                }
+            }
+        }
+    }
+}

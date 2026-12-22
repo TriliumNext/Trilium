@@ -11,7 +11,7 @@ export function getMaxMigrationVersion() {
 export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // One-time setup links for users: only a hash of the token is kept, with its expiry.
     {
-        version: 245,
+        version: 251,
         sql: /*sql*/`
             ALTER TABLE users ADD COLUMN setupTokenHash TEXT DEFAULT NULL;
             ALTER TABLE users ADD COLUMN setupTokenExpiresAt TEXT DEFAULT NULL;
@@ -19,7 +19,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     },
     // Add note_permissions table (note sharing ACL, users and groups).
     {
-        version: 244,
+        version: 250,
         ignoreErrors: true,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "note_permissions" (
@@ -46,7 +46,7 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
     // Admin-user seeding and user_data teardown happen in sql_init.ts after
     // migrations complete, where the SQL instance is guaranteed to be set.
     {
-        version: 243,
+        version: 249,
         ignoreErrors: true,
         sql: /*sql*/`
             CREATE TABLE IF NOT EXISTS "users" (
@@ -93,6 +93,103 @@ export const MIGRATIONS: (SqlMigration | JsMigration)[] = [
                 WHERE userIDEncryptedDataKey IS NOT NULL AND userIDEncryptedDataKey != ''
                 LIMIT 1;
             DROP TABLE IF EXISTS user_data;
+        `
+    },
+    // Deletes the rows of the five new device options below, since earlier versions stored a
+    // peer's option row under any name and `repairPlantedDeviceOptions()` keeps their value.
+    // Deletes every session, since every route refuses one without `sessionKind`. Creates the
+    // tables of notifications and of the keyring with the statements of schema.sql.
+    {
+        version: 248,
+        sql: /*sql*/`
+            DELETE FROM options WHERE name IN ('secondFactorState', 'totpWrongCodeCount',
+                'signInAttemptRecord', 'startupRepairRecord', 'clockAheadMarks');
+            DELETE FROM entity_changes WHERE entityName = 'options' AND entityId IN
+                ('secondFactorState', 'totpWrongCodeCount', 'signInAttemptRecord',
+                'startupRepairRecord', 'clockAheadMarks');
+
+            DELETE FROM sessions;
+
+            CREATE TABLE IF NOT EXISTS "notifications"
+            (
+                notificationId TEXT NOT NULL PRIMARY KEY,
+                id TEXT NOT NULL,
+                raisedAt TEXT NOT NULL,
+                tag TEXT,
+                noteId TEXT,
+                category TEXT NOT NULL,
+                type TEXT NOT NULL,
+                attentionLevel TEXT NOT NULL,
+                isSensitive INT NOT NULL DEFAULT 0,
+                producer TEXT NOT NULL,
+                content TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IDX_notifications_id ON notifications (id);
+            CREATE INDEX IF NOT EXISTS IDX_notifications_tag ON notifications (tag);
+            CREATE INDEX IF NOT EXISTS IDX_notifications_noteId ON notifications (noteId);
+
+            CREATE TABLE IF NOT EXISTS "notification_marks"
+            (
+                markId TEXT NOT NULL PRIMARY KEY,
+                notificationId TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IDX_notification_marks_notificationId
+                ON notification_marks (notificationId);
+
+            CREATE TABLE IF NOT EXISTS "notification_private_texts"
+            (
+                notificationId TEXT NOT NULL PRIMARY KEY,
+                content TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS "notification_channel_records"
+            (
+                recordId TEXT NOT NULL PRIMARY KEY,
+                channelId TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                content TEXT NOT NULL,
+                utcDateCreated TEXT NOT NULL,
+                utcDateModified TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS IDX_notification_channel_records_channelId
+                ON notification_channel_records (channelId);
+
+            CREATE TABLE IF NOT EXISTS "notification_deliveries"
+            (
+                deliveryKey TEXT NOT NULL PRIMARY KEY,
+                notificationId TEXT NOT NULL,
+                channelId TEXT NOT NULL,
+                activationId TEXT NOT NULL,
+                revision TEXT NOT NULL,
+                configurationId TEXT,
+                graceTime INT NOT NULL,
+                dueAt TEXT NOT NULL,
+                status TEXT NOT NULL,
+                reason TEXT,
+                attempts INT NOT NULL DEFAULT 0,
+                nextAttemptAt TEXT,
+                isPublicOnly INT NOT NULL DEFAULT 0,
+                profiles TEXT,
+                utcDateCreated TEXT NOT NULL,
+                utcDateFinished TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS "keyring"
+            (
+                owner TEXT NOT NULL,
+                name TEXT NOT NULL,
+                keyId TEXT NOT NULL,
+                value BLOB,
+                revision INTEGER NOT NULL,
+                utcDateModified TEXT NOT NULL,
+                PRIMARY KEY (owner, name)
+            );
         `
     },
     // The in-app help (`_help` subtree) became virtual — injected into becca from the bundled

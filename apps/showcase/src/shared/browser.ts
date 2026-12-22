@@ -1,7 +1,7 @@
 import { execFileSync, type StdioOptions } from "child_process";
 import fs from "fs";
 import path from "path";
-import { type Browser, chromium, type LaunchOptions, type Page } from "playwright";
+import { type Browser, chromium, type Frame, type LaunchOptions, type Page } from "playwright";
 import { pathToFileURL } from "url";
 
 import { templatesDir } from "./build.ts";
@@ -81,7 +81,7 @@ export async function renderTemplate(browser: Browser, template: string,
     await page.close();
 }
 
-export async function waitForAssets(page: Page) {
+export async function waitForAssets(page: Page | Frame) {
     await page.evaluate(() => Promise.all([
         document.fonts.ready,
         ...[ ...document.images ].map((image) => image.decode().catch(() => {}))
@@ -106,4 +106,23 @@ export async function openNote(page: Page, noteId: string, { hoist = false } = {
         if (hoisted) await noteContext?.setHoistedNoteId(id);
         await noteContext?.setNote(id);
     }, { id: noteId, hoisted: hoist });
+}
+
+/** Sets an option through the API, from a page of the app that supplies the CSRF headers. */
+export async function setOption(browser: Browser, baseUrl: string, name: string, value: string) {
+    const page = await browser.newPage();
+    try {
+        await page.goto(baseUrl);
+        await page.waitForFunction(() => window.glob?.getHeaders, null, { timeout: 120_000 });
+        const status = await page.evaluate(async ([ optionName, optionValue ]) => {
+            const response = await fetch(`api/options/${optionName}/${optionValue}`, {
+                method: "PUT",
+                headers: await window.glob.getHeaders()
+            });
+            return response.status;
+        }, [ name, value ]);
+        if (status >= 400) throw new Error(`Setting ${name} failed (${status}).`);
+    } finally {
+        await page.close();
+    }
 }

@@ -498,8 +498,8 @@ describe("the copy button of an outline heading", () => {
         act(() => { button?.click(); });
         expect(navigator.clipboard.write).toHaveBeenCalledOnce();
         expect(await writes[0]).toStrictEqual({
-            "text/plain": "#guide?block=b",
-            "text/html": `<a class="reference-link" href="#guide?block=b">Guide - Beta</a>`
+            "text/plain": pageAddress("#guide?block=b"),
+            "text/html": `<a class="reference-link" href="${pageAddress("#guide?block=b")}">Guide - Beta</a>`
         });
         await settle();
         expect(getTarget).toHaveBeenCalledOnce();
@@ -547,9 +547,9 @@ describe("copying a reference from a read-only text note", () => {
         const post = vi.spyOn(server, "postWithSilentErrors");
 
         expect(await copyFromRow(toc.rows()[1])).toStrictEqual({
-            "text/plain": `#${toc.noteId}?block=kept`,
-            "text/html":
-                `<a class="reference-link" href="#${toc.noteId}?block=kept">Guide - Setup</a>`
+            "text/plain": pageAddress(`#${toc.noteId}?block=kept`),
+            "text/html": `<a class="reference-link" href="${pageAddress(`#${toc.noteId}?block=kept`)}">`
+                + "Guide - Setup</a>"
         });
         expect(get).toHaveBeenCalledExactlyOnceWith(`notes/${toc.noteId}/references/marked`);
         expect(post).not.toHaveBeenCalled();
@@ -565,7 +565,8 @@ describe("copying a reference from a read-only text note", () => {
         const post = vi.spyOn(server, "postWithSilentErrors")
             .mockResolvedValue({ params: { block: "New" } });
 
-        expect((await copyFromRow(toc.rows()[0]))?.["text/plain"]).toBe(`#${toc.noteId}?block=New`);
+        expect((await copyFromRow(toc.rows()[0]))?.["text/plain"])
+            .toBe(pageAddress(`#${toc.noteId}?block=New`));
         expect(post).toHaveBeenLastCalledWith(`notes/${toc.noteId}/references`,
             { kind: "heading", index: 1, title: "Install", blobId: toc.blobId });
         await copyFromRow(toc.rows()[1]);
@@ -578,9 +579,9 @@ describe("copying a reference from a read-only text note", () => {
         answerMarked(withIds.blobId, [ heading("Install", "cell"), heading("Install", "moved") ],
             repaired(`${ids} ${mark(1)}`, `${cellIds} ${mark(0)}`));
         expect((await copyFromRow(withIds.rows()[0]))?.["text/plain"])
-            .toBe(`#${withIds.noteId}?block=moved`);
+            .toBe(pageAddress(`#${withIds.noteId}?block=moved`));
         expect((await copyFromRow(withIds.rows()[1]))?.["text/plain"])
-            .toBe(`#${withIds.noteId}?block=cell`);
+            .toBe(pageAddress(`#${withIds.noteId}?block=cell`));
         expect(post).toHaveBeenCalledTimes(2);
     });
 
@@ -703,8 +704,8 @@ describe("copying a reference from an editable text note", () => {
         const read = answerLiveNote(`<h2 data-trilium-block-id="New">Current</h2>`);
 
         expect(await copyFromRow(toc.rows()[0])).toStrictEqual({
-            "text/plain": `#${toc.noteId}?block=New`,
-            "text/html": `<a class="reference-link" href="#${toc.noteId}?block=New">`
+            "text/plain": pageAddress(`#${toc.noteId}?block=New`),
+            "text/html": `<a class="reference-link" href="${pageAddress(`#${toc.noteId}?block=New`)}">`
                 + "Big note - Current</a>"
         });
         expect(assignBlockId).toHaveBeenCalledExactlyOnceWith(toc.editor.editor.model, toc.item);
@@ -1048,4 +1049,9 @@ function fakeHeadingItem(level: number, text: string): FakeHeadingItem {
         getChildren: () => [],
         isAttached: () => true
     };
+}
+
+/** The address of a note in a browser, which a copied reference carries. */
+function pageAddress(hash: string) {
+    return new URL(hash, document.baseURI).href;
 }

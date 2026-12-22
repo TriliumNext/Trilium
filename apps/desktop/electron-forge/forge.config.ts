@@ -5,6 +5,7 @@ import { trimElectronLocales } from "./trim-locales.js";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync } from "fs";
 import path, { join } from "path";
 
+import { APP_LINK_SCHEME } from "../../../packages/commons/src/lib/app_links.js";
 import packageJson from "../package.json" with { type: "json" };
 import { PRODUCT_NAME } from "../src/app-info.js";
 
@@ -20,7 +21,8 @@ const baseLinuxMakerConfigOptions = {
     productName: PRODUCT_NAME,
     icon: path.join(APP_ICON_PATH, "png/128x128.png"),
     desktopTemplate: path.resolve(path.join(ELECTRON_FORGE_DIR, "desktop.ejs")),
-    categories: ["Office", "Utility"]
+    categories: ["Office", "Utility"],
+    mimeType: [ `x-scheme-handler/${APP_LINK_SCHEME}` ]
 };
 const windowsSignConfiguration = process.env.WINDOWS_SIGN_EXECUTABLE ? {
     hookModulePath: path.join(ELECTRON_FORGE_DIR, "sign-windows.cjs")
@@ -49,6 +51,7 @@ const config: ForgeConfig = {
             unpack: "**/node_modules/sherpa-onnx-*-*/**"
         },
         icon: path.join(APP_ICON_PATH, isNightly ? "icon-dev" : "icon"),
+        protocols: [ { name: PRODUCT_NAME, schemes: [ APP_LINK_SCHEME ] } ],
         ...macosSignConfiguration,
         windowsSign: windowsSignConfiguration,
         extraResource: [
@@ -91,9 +94,9 @@ const config: ForgeConfig = {
                         "128x128": path.join(APP_ICON_PATH, isNightly ? "png/128x128-dev.png" : "png/128x128.png"),
                     },
                     id: "com.triliumnext.notes",
-                    runtimeVersion: "24.08",
+                    runtimeVersion: "25.08",
                     base: "org.electronjs.Electron2.BaseApp",
-                    baseVersion: "24.08",
+                    baseVersion: "25.08",
                     baseFlatpakref: "https://flathub.org/repo/flathub.flatpakrepo",
                     finishArgs: [
                         // Wayland/X11 Rendering
@@ -194,7 +197,8 @@ const config: ForgeConfig = {
             name: "@electron-forge/plugin-fuses",
             config: {
                 ...FUSES,
-                // The forge builds package the app into an asar archive; the Flathub build has none.
+                // The forge builds package the app into an asar archive; the Flathub build and
+                // the AppImage have none.
                 [FuseV1Options.OnlyLoadAppFromAsar]: true,
                 [FuseV1Options.EnableEmbeddedAsarIntegrityValidation]: true
             }

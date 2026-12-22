@@ -72,6 +72,22 @@ export class Mutex {
     }
 }
 
+/** The text without its diacritics. */
+export function removeDiacritic(str: string) {
+    if (!str) {
+        return "";
+    }
+    str = str.toString();
+    // NFC recomposes what NFD split apart without a diacritic, such as Hangul syllables into jamo,
+    // so `normalizePreservingLength()` keeps the same characters it does one at a time.
+    return str.normalize("NFD").replace(/\p{Diacritic}/gu, "").normalize("NFC");
+}
+
+/** The text without its diacritics, in lower case, as a search compares it. */
+export function normalize(str: string) {
+    return removeDiacritic(str).toLowerCase();
+}
+
 /**
  * Hashes a string with FNV-1a, returning the digest as an unsigned 32-bit number.
  *
@@ -113,6 +129,47 @@ export function blobIdFromDigest(digest: Uint8Array): string {
         binary += String.fromCharCode(byte);
     }
     return btoa(binary).replaceAll("+", "X").replaceAll("/", "Y");
+}
+
+/**
+ * Link parsing (`link.ts` on the client, `findInternalLinks()` on the server) matches only this
+ * character set, so a note ID outside it cannot be the target of a link.
+ */
+export function isValidEntityId(id: string) {
+    return /^[A-Za-z0-9_]{4,128}$/.test(id);
+}
+
+/** Whether a value is an object, and neither `null` nor an array. */
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Compares by UTF-16 code units. Unlike `localeCompare()`, it gives one order on every device. */
+export function compareText(a: string, b: string) {
+    if (a === b) {
+        return 0;
+    }
+    return a < b ? -1 : 1;
+}
+
+/**
+ * The code of a refused request, read from the error that the request rejected with: the body of
+ * the refusal, `{ code }`, or its JSON text. Returns `fallback` for a body without one of `codes`.
+ */
+export function readRefusalCode<T extends string>(
+    error: unknown, codes: readonly T[], fallback: T
+): T {
+    let body: unknown = error;
+    if (typeof error === "string") {
+        try {
+            body = JSON.parse(error);
+        } catch {
+            return fallback;
+        }
+    }
+
+    const code = (body as { code?: unknown } | null | undefined)?.code;
+    return (codes as readonly unknown[]).includes(code) ? code as T : fallback;
 }
 
 /**

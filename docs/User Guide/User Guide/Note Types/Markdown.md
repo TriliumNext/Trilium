@@ -122,6 +122,12 @@ Multiple types of links are supported:
     [[B9oMG6rFvvfq?block=a1b2c3d4]]
     [[B9oMG6rFvvfq?bookmark=setup]]
     ```
+*   The note ID can also be written with the path of the note, as in its address (the note IDs from the root, separated by slashes). For a [cloned note](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md), this names the place in the tree the link opens. The path is optional: a pasted link keeps it, while the `@` list, `[[` and the _Add link_ dialog write the note ID alone:
+    
+    ```
+    [[root/J0ynNYniExjS/B9oMG6rFvvfq]]
+    [[J0ynNYniExjS/B9oMG6rFvvfq?block=a1b2c3d4]]
+    ```
 *   [Reference link](Text/Links/Internal%20\(reference\)%20links.md) to other notes with a custom text:
     
     ```
@@ -233,7 +239,13 @@ You can link to headings and anchors in text and Markdown notes. A note created 
 
 Like slash commands, `@` and `[[` do nothing inside code blocks and inline code.
 
-In the editor, a `[[noteId]]` link shows as the note's icon and title, followed by the heading or the anchor it points at, so you can tell which note it points to without looking up its ID. Clicking it, or moving the cursor next to it, shows the link as written so it can be edited. Links inside code blocks and inline code are left as they are.
+#### Pasting links to notes
+
+Pasting a link to a note inserts it as a Wikilink with the full path of the note (`[[root/…/noteId]]`), rather than as its address or its title, so a link to a [cloned note](../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) keeps the place it was copied from. This covers notes copied in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Note%20Tree.md">Note Tree</a> (several notes become several links, separated by commas), _Copy link to note_, a copied [block reference](Text/Block%20references.md), heading or anchor, and an <a class="reference-link" href="../Advanced%20Usage/App%20links.md">App links</a> address pasted from another application. The link keeps the heading, block or anchor it points to.
+
+What is pasted along with other text, a link to a web page, and anything pasted inside a code block or inline code is pasted as it is.
+
+In the editor, a `[[noteId]]` link shows as a reference link does in a text note: the icon and title of the note, followed by the heading, anchor, PDF page or annotation, or board column it points at. A link to a board card shows the card, and a link to an attachment shows the attachment. You can tell where a link points without looking up its ID. Clicking it, or moving the cursor next to it, shows the link as written so it can be edited. Links inside code blocks and inline code are left as they are.
 
 #### Code block language auto-completion
 

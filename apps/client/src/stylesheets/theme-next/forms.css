@@ -177,6 +177,13 @@ input::selection,
     background: transparent;
 }
 
+.input-group .form-select,
+.input-group .form-select:hover,
+.input-group .form-select:focus {
+    outline: unset;
+    background-color: transparent;
+}
+
 .input-group button,
 .input-group a {
     display: flex;

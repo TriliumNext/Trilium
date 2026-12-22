@@ -21,6 +21,7 @@ import { SearchHighlighter } from "./find_replace.js";
 import CodeMirror, {
     type EditorConfig, getThemeById, type HostHistory, SCRIPT_MIME_BACKEND, SharedHistory
 } from "./index.js";
+import { readRanges, tokenRangeField } from "./token_ranges.js";
 import { buildTypeCompletion } from "./type_completion/index.js";
 
 /** The loads of `@replit/codemirror-vim` that importing `index.ts` caused. */
@@ -465,6 +466,36 @@ describe("CodeMirror", () => {
             expect(getGutterRules(editor).join("\n")).not.toContain("padding-inline-start");
         });
 
+        it("shows the bracket highlights of a color theme only while the editor has focus", async () => {
+            const theme = getThemeById("vs-code-dark");
+            expect(theme).not.toBeNull();
+            if (!theme) return;
+            editor = build();
+            await editor.setTheme(theme);
+            editor.loadText("(a) [b)");
+            // The caret before `(` marks a matching pair, the caret before `[` a non-matching one.
+            const marks = [ [ 0, ".cm-matchingBracket" ], [ 4, ".cm-nonmatchingBracket" ] ] as const;
+            const looks = () => marks.map(([ anchor, selector ]) => {
+                editor?.dispatch({ selection: { anchor } });
+                const mark = editor?.dom.querySelector(selector);
+                expect(mark).not.toBeNull();
+                if (!mark) return [];
+                const { backgroundColor, outlineStyle } = getComputedStyle(mark);
+                return [ backgroundColor, outlineStyle ];
+            });
+
+            expect(editor.hasFocus).toBe(false);
+            const hidden = [ "transparent", "none" ];
+            expect(looks()).toEqual([ hidden, hidden ]);
+
+            editor.focus();
+            await vi.waitFor(() => expect(editor?.dom.classList.contains("cm-focused")).toBe(true));
+            for (const [ backgroundColor, outlineStyle ] of looks()) {
+                expect(backgroundColor).not.toBe("transparent");
+                expect(outlineStyle).toBe("solid");
+            }
+        });
+
         it("clamps the indent size to a sane range", () => {
             editor = build();
 
@@ -512,6 +543,51 @@ describe("CodeMirror", () => {
             // which CodeMirror would reject as a duplicate config.
             expect(() => editor?.setNamedExtension("wrap", [])).not.toThrow();
             expect(() => editor?.setNamedExtension("other", EditorState.readOnly.of(false))).not.toThrow();
+        });
+
+        it("colors tokens that are computed outside the editor, and moves them with the edits", () => {
+            const view = build();
+            editor = view;
+            view.setText("T: tune\nabc");
+            const colored = () => {
+                const field = view.state.field(tokenRangeField, false);
+                return field ? readRanges(field).map(({ from, to, style }) => [ view.state.sliceDoc(from, to), style ]) : undefined;
+            };
+            expect(colored()).toBeUndefined();
+
+            // Sorted here, and a range past the end of the document, as for an older version of it, is left out.
+            view.setTokenRanges([
+                { from: 8, to: 11, style: "atom" }, { from: 0, to: 2, style: "keyword" }, { from: 9, to: 40, style: "error" },
+                { from: 3, to: 3, style: "string" }
+            ]);
+            expect(colored()).toEqual([ [ "T:", "keyword" ], [ "abc", "atom" ] ]);
+
+            // Each token has the class that the theme gives to the tag of its style, as a stream tokenizer's has.
+            const classes = () => {
+                const found: (string | undefined)[] = [];
+                const cursor = view.state.field(tokenRangeField).iter();
+                while (cursor.value) {
+                    found.push(cursor.value.spec.class);
+                    cursor.next();
+                }
+                return found;
+            };
+            const [ keywordClass, atomClass ] = classes();
+            expect(keywordClass).toBeTruthy();
+            expect(atomClass).toBeTruthy();
+            expect(keywordClass).not.toBe(atomClass);
+
+            // Text typed before a token moves it, so the text keeps its colors until the next tokens come.
+            view.dispatch({ changes: { from: 0, insert: "% x\n" } });
+            expect(colored()).toEqual([ [ "T:", "keyword" ], [ "abc", "atom" ] ]);
+
+            // A name that is no style has no class, and new tokens replace the ones before.
+            view.setTokenRanges([ { from: 0, to: 1, style: "nonsense" }, { from: 2, to: 3, style: "header link" } ]);
+            expect(colored()).toEqual([ [ "%", "nonsense" ], [ "x", "header link" ] ]);
+            expect(classes()[0]).toBeUndefined();
+
+            view.setTokenRanges(null);
+            expect(colored()).toBeUndefined();
         });
     });
 
@@ -707,6 +783,115 @@ describe("CodeMirror", () => {
             const cursors = [ EditorSelection.cursor(0), EditorSelection.cursor(5) ];
             instance.dispatch({ selection: EditorSelection.create(cursors) });
             expect(instance.getEdgeLeftBy(arrowLeft)).toBe(null);
+        });
+
+        it("tells the edge that Enter leaves past blank lines, as in a code block", () => {
+            const instance = build();
+            editor = instance;
+            const getEdge = (text: string, head = text.length, init: KeyboardEventInit = {},
+                key = "Enter") => {
+                instance.setText(text);
+                instance.dispatch({ selection: EditorSelection.cursor(head) });
+                return instance.getEdgeLeftByEnter(createKeydown(key, instance.contentDOM, init));
+            };
+
+            expect(getEdge("foo\n\n")).toBe("end");
+            expect(getEdge("foo\n  \n\t")).toBe("end");
+            expect(getEdge("\n\n")).toBe("end");
+            expect(getEdge("foo\n")).toBe(null);
+            expect(getEdge("foo\n\nbar")).toBe(null);
+            expect(getEdge("foo\n\n", 4)).toBe(null);
+
+            expect(getEdge("\nfoo", 0)).toBe("start");
+            expect(getEdge("\n", 0)).toBe("start");
+            expect(getEdge("\n\n", 0)).toBe("start");
+            expect(getEdge("", 0)).toBe(null);
+            expect(getEdge(" \nfoo", 0)).toBe(null);
+            expect(getEdge("foo\n", 0)).toBe(null);
+            expect(getEdge("\nfoo", 1)).toBe(null);
+
+            expect(getEdge("foo\n\n", 5, {}, "ArrowDown")).toBe(null);
+            for (const modifier of [ "shiftKey", "ctrlKey", "altKey", "metaKey", "isComposing" ]) {
+                expect(getEdge("foo\n\n", 5, { [modifier]: true })).toBe(null);
+                expect(getEdge("\nfoo", 0, { [modifier]: true })).toBe(null);
+            }
+        });
+
+        it("tells when Backspace is pressed in an empty document", () => {
+            const instance = build();
+            editor = instance;
+            const isEmptied = (text: string, init: KeyboardEventInit = {}, key = "Backspace") => {
+                instance.setText(text);
+                instance.dispatch({ selection: EditorSelection.cursor(0) });
+                return instance.isBackspaceOnEmpty(createKeydown(key, instance.contentDOM, init));
+            };
+
+            expect(isEmptied("")).toBe(true);
+            expect(isEmptied("\n")).toBe(false);
+            expect(isEmptied(" ")).toBe(false);
+            expect(isEmptied("", {}, "Delete")).toBe(false);
+            for (const modifier of [ "shiftKey", "ctrlKey", "altKey", "metaKey", "isComposing" ]) {
+                expect(isEmptied("", { [modifier]: true })).toBe(false);
+            }
+            expect(instance.isBackspaceOnEmpty(createKeydown("Backspace", document.body)))
+                .toBe(false);
+        });
+
+        it("removes the blank lines that Enter leaves past in an undo step of its own", () => {
+            const instance = build();
+            editor = instance;
+            // A host whose latest step can still grow, so that typing joins it.
+            const { host, history } = createSharedHistory(true);
+            expect(instance.hasSharedHistory).toBe(false);
+            instance.setSharedHistory(history);
+            expect(instance.hasSharedHistory).toBe(true);
+            instance.setText("foo");
+            instance.dispatch({
+                changes: { from: 3, insert: "\n\n" },
+                selection: EditorSelection.cursor(5),
+                userEvent: "input.type"
+            });
+            const steps = host.push.mock.calls.length;
+
+            instance.removeBlankLinesAt("start");
+            expect(instance.getText()).toBe("foo\n\n");
+            instance.removeBlankLinesAt("end");
+            expect(instance.getText()).toBe("foo");
+            expect(host.push).toHaveBeenCalledTimes(steps + 1);
+
+            host.undo();
+            expect(instance.getText()).toBe("foo\n\n");
+            expect(instance.state.selection.main.head).toBe(5);
+
+            instance.setText("\nfoo");
+            instance.removeBlankLinesAt("end");
+            expect(instance.getText()).toBe("\nfoo");
+            instance.removeBlankLinesAt("start");
+            expect(instance.getText()).toBe("foo");
+        });
+
+        it("leaves Enter to Vim outside its Insert mode", async () => {
+            const instance = build();
+            editor = instance;
+            await instance.setVimKeybindings(true);
+            const { getCM, Vim } = await import("@replit/codemirror-vim");
+            const cm = getCM(instance);
+            expect(cm).not.toBeNull();
+            if (!cm) return;
+            instance.focus();
+            instance.setText("foo\n\n");
+            instance.dispatch({ selection: EditorSelection.cursor(5) });
+            const enter = createKeydown("Enter", instance.contentDOM);
+
+            expect(instance.getEdgeLeftByEnter(enter)).toBe(null);
+            Vim.handleKey(cm, "A", "test");
+            expect(instance.getEdgeLeftByEnter(enter)).toBe("end");
+
+            const backspace = createKeydown("Backspace", instance.contentDOM);
+            instance.setText("");
+            expect(instance.isBackspaceOnEmpty(backspace)).toBe(true);
+            Vim.handleKey(cm, "<Esc>", "test");
+            expect(instance.isBackspaceOnEmpty(backspace)).toBe(false);
         });
 
         it("drops the line-wrap side of the cursor before the caret leaves", () => {
@@ -1120,13 +1305,16 @@ function build(config: Partial<EditorConfig> = {}): CodeMirror {
     return new CodeMirror({ parent, ...config });
 }
 
-/** A shared history over a host that undoes the last step it was given. */
-function createSharedHistory() {
+/**
+ * A shared history over a host that undoes the last step it was given. With `isLatest`, the last
+ * step can still grow.
+ */
+function createSharedHistory(isLatest = false) {
     const steps: Parameters<HostHistory["push"]>[0][] = [];
     const host = {
         push: vi.fn((step: Parameters<HostHistory["push"]>[0]) => {
             steps.push(step);
-            return { isLatest: () => false };
+            return { isLatest: () => isLatest && steps.at(-1) === step };
         }),
         undo: vi.fn(() => steps.pop()?.undo()),
         redo: vi.fn()

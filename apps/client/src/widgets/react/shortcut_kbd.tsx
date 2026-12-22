@@ -1,5 +1,5 @@
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
-import { isMac } from "../../services/utils";
+import { escapeHtml, isMac } from "../../services/utils";
 import { joinElements } from "./react_utils";
 
 /**
@@ -12,4 +12,13 @@ export function renderShortcutKbds(shortcut: string) {
         return <kbd>{joinShortcut(tokens)}</kbd>;
     }
     return joinElements(tokens.map((key, index) => <kbd key={index}>{key}</kbd>), "+");
+}
+
+/** {@link renderShortcutKbds} as markup, for a tooltip that shows HTML. */
+export function renderShortcutKbdsHtml(shortcut: string) {
+    const tokens = formatShortcut(shortcut).map(escapeHtml);
+    if (isMac()) {
+        return `<kbd>${joinShortcut(tokens)}</kbd>`;
+    }
+    return tokens.map((key) => `<kbd>${key}</kbd>`).join("+");
 }

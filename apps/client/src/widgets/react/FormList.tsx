@@ -23,6 +23,7 @@ import {
     MenuLevelContext, type OpenSubmenu, pointerMoved, shouldDropStart, useMenu
 } from "./menu_context";
 import type MenuSubmenuPage from "./MenuSubmenuPage";
+import { ACTING_ELEMENTS } from "./open_popups";
 import { placeFloating } from "./Popup";
 import { joinElements } from "./react_utils";
 import { renderShortcutKbds } from "./shortcut_kbd";
@@ -897,8 +898,8 @@ export function titleId(rowId: string) {
 
 /**
  * A row holding a control of its own, such as the color picker. The keys stand on it when its
- * content marks a way in with `tabindex="0"`, and a click on something in it that acts closes the
- * menu it stands in.
+ * content marks a way in with `tabindex="0"`, Tab moves between the tab stops of its content, and
+ * a click on something in it that acts closes the menu it stands in.
  */
 export function FormListCustomItem({ children }: { children: ComponentChildren }) {
     // Outside a `Menu`, as in a dropdown's plain list, there is none to join.
@@ -932,10 +933,6 @@ export function FormListCustomItem({ children }: { children: ComponentChildren }
         </li>
     );
 }
-
-/** What a custom row's content acts with: the elements a click on does something. */
-const ACTING_ELEMENTS = "button, a[href], input, select, textarea, [tabindex], "
-    + "[role='button'], [role='option'], [role='menuitem'], [role='checkbox'], [role='radio'], [role='switch']";
 
 /** Whether a click on `target` inside `row` landed on an enabled element that acts. */
 function actsOnClick(target: EventTarget | null, row: HTMLElement) {

@@ -29,6 +29,8 @@ export interface TaskStateDef {
 export const NONE_STATE_NAME = "none";
 /** Reserved name of the built-in checked anchor state. */
 export const DONE_STATE_NAME = "done";
+/** Name of the default state of a task that is given up, which a user can change or delete. */
+export const CANCELLED_STATE_NAME = "cancelled";
 
 /** Hidden-subtree note that contains the task state definitions. */
 export const TASK_STATES_CONTAINER_ID = "_taskStates";
@@ -40,6 +42,30 @@ export const DONE_STATE_ID = "_taskStateDone";
 /** Whether `name` is a built-in anchor state (`none`/`done`) rather than a customizable one. */
 export function isAnchorState(name: string): boolean {
     return name === NONE_STATE_NAME || name === DONE_STATE_NAME;
+}
+
+/** The states offered for picking and cycling: `states` without the hidden ones, in their order. */
+export function getActiveTaskStates(states: TaskStateDef[]): TaskStateDef[] {
+    return states.filter((state) => !state.isHidden);
+}
+
+/**
+ * The state after `current` among the {@link getActiveTaskStates} of `states`, going round from the
+ * last to the first. A hidden or unknown `current` steps to the first state; none counts as `none`.
+ */
+export function getNextTaskState(states: TaskStateDef[], current: string | null | undefined): string {
+    const cycle = getActiveTaskStates(states).map((state) => state.name);
+    const index = cycle.indexOf(current || NONE_STATE_NAME);
+    return cycle[(index + 1) % cycle.length] ?? NONE_STATE_NAME;
+}
+
+/**
+ * Whether a task in the state `name` counts as completed: as its definition in `states` says, and
+ * for a state that `states` lacks, only when it is `done`.
+ */
+export function isCompletedTaskState(states: TaskStateDef[], name: string | null | undefined): boolean {
+    if (!name) return false;
+    return states.find((state) => state.name === name)?.isCompleted ?? name === DONE_STATE_NAME;
 }
 
 /** The built-in unchecked anchor state. */
@@ -59,7 +85,7 @@ export const DONE_TASK_STATE: TaskStateDef = {
 export const DEFAULT_CUSTOM_TASK_STATES: TaskStateDef[] = [
     {id: "_taskStateDoing", name: "doing", title: "Doing", markdownSymbol: "/", isCompleted: false, color: "#e6a23c", icon: "bx bx-loader"},
     {id: "_taskStateMaybe", name: "maybe", title: "Maybe", markdownSymbol: "?", isCompleted: false, icon: "bx bx-question-mark"},
-    {id: "_taskStateCancelled", name: "cancelled", title: "Cancelled", markdownSymbol: "-", isCompleted: false, color: "#e64d4d", icon: "bx bx-block"}
+    {id: "_taskStateCancelled", name: CANCELLED_STATE_NAME, title: "Cancelled", markdownSymbol: "-", isCompleted: false, color: "#e64d4d", icon: "bx bx-block"}
 ];
 
 /**

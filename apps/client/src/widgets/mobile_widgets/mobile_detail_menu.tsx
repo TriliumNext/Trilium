@@ -57,7 +57,8 @@ export default function MobileDetailMenu() {
                     trailingViewActions={[ {
                         title: t("mobile_detail_menu.insert_child_note_short"),
                         uiIcon: "bx bx-plus",
-                        handler: () => void (noteContext?.notePath && note_create.createNote(noteContext.notePath))
+                        handler: () => void (noteContext?.notePath
+                            && note_create.createNote(noteContext.notePath, { isProtected: note.isProtected }))
                     } ]}
                     itemsAtStart={
                         <WithLazyModule load={loadMenuItems}>{({ ItemsAtStart }) => (

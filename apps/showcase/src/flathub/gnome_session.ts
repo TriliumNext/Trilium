@@ -108,8 +108,15 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
             }
             // The screenshot is of the focused window, and a new window does not always get focus.
             // A window that nearly fills the monitor opens maximized, without frame or shadow.
+            // GNOME asks whether to allow the app's global shortcuts in a window of its own, which
+            // is closed, so that the app's window is the one left.
             evaluate(`(() => {
-                const appWindow = global.get_window_actors()[0].meta_window;
+                const windows = global.get_window_actors().map((actor) => actor.meta_window);
+                const isPrompt = (window) => window.get_wm_class() === "${PROMPT_WM_CLASS}";
+                for (const prompt of windows.filter(isPrompt)) {
+                    prompt.delete(global.get_current_time());
+                }
+                const appWindow = windows.find((window) => !isPrompt(window));
                 if (appWindow.is_maximized?.() ?? appWindow.get_maximized()) {
                     appWindow.unmaximize(Meta.MaximizeFlags.BOTH);
                 }
@@ -127,6 +134,9 @@ export async function startGnomeSession({ width, height, scale, logPath }: {
         stop
     };
 }
+
+/** The window class of GNOME's prompt to allow an app's global shortcuts. */
+const PROMPT_WM_CLASS = "org.gnome.Settings.GlobalShortcutsProvider";
 
 /**
  * Removes the runtime directory once the session is gone. The document portal and GVfs, which

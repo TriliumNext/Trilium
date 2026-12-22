@@ -1,3 +1,4 @@
+import { isReminderServiceLabel } from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import promotedAttributeDefinitionParser from "@triliumnext/commons/src/lib/promoted_attribute_definition_parser.js";
 
 import type { Froca } from "../services/froca-interface.js";
@@ -104,8 +105,14 @@ export function isDefinitionName(name: string) {
     return DEFINITION_PREFIXES.some((prefix) => name.startsWith(prefix) && name.length > prefix.length);
 }
 
-/** Whether an attribute is one Trilium maintains from a note's links rather than one the user set. */
+/**
+ * Whether an attribute is one Trilium maintains, from a note's links or for reminders, rather than
+ * one the user set.
+ */
 export function isAutoLinkAttribute(type: string, name: string) {
+    if (isReminderServiceLabel(name)) {
+        return true;
+    }
     if (type === "relation") {
         return [ "internalLink", "imageLink", "relationMapLink", "includeNoteLink" ].includes(name);
     }

@@ -57,6 +57,48 @@
     }
 }
 
+.table-values-editor.table-date-time-editor {
+    width: 100%;
+    white-space: normal;
+    overflow: hidden;
+}
+
+.table-date-time-editor .picker-input-frame,
+.table-date-time-editor .picker-input-mobile .picker-input-button {
+    border: 1px solid var(--main-border-color);
+    border-radius: 6px;
+    background-color: var(--input-background-color);
+}
+
+.table-date-time-editor .picker-input-mobile .picker-input-button {
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
+}
+
+.table-date-time-editor .picker-input-frame {
+    padding: 3px 6px;
+
+    &:has(:focus-visible) {
+        outline: 2px solid var(--input-focus-outline-color);
+    }
+
+    > input.form-control {
+        box-shadow: none;
+        outline: none;
+        border: none;
+        padding-block: 2px;
+        background: transparent;
+    }
+
+    .picker-input-button {
+        --accented-background-color: transparent;
+
+        border: none;
+        padding-block: 0;
+    }
+}
+
 /* Anchored by its foot instead, so that what it gains rises over the rows above rather than pressing
    past the foot of the pane. Applied from the editor, which is what can tell the room is short. */
 .table-values-editor.grows-upwards {

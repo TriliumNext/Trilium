@@ -418,6 +418,21 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         expect(isRelationDeleted()).toBe(0);
     });
 
+    it("lets a member delete a template that a note they cannot see uses, and records it there", () => {
+        const template = cls.initAsSystem(() => {
+            const note = createNote(w.aliceHome.noteId, w.aliceId, "write archiving template");
+            note.addLabel("archived", "", true);
+            becca.getNoteOrThrow(w.bobSecret.noteId).addRelation("template", note.noteId);
+            return note;
+        });
+
+        const deleted = asUser(w.aliceId, () => getSql().transactional(() =>
+            becca.getBranchFromChildAndParent(template.noteId, w.aliceHome.noteId)?.deleteBranch()));
+        expect(deleted).toBe(true);
+        expect(cls.initAsSystem(() => becca.getNoteOrThrow(w.bobSecret.noteId)
+            .getOwnedLabels("reminder:activated").length)).toBeGreaterThan(0);
+    });
+
     it("restores a member's own orphaned note into a note they write, and no one else's", () => {
         const { aliceId, bobId, aliceHome } = w;
         const [ ownParent, ownChild, bobParent, bobChild ] = cls.initAsSystem(() => {

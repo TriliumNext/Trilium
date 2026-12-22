@@ -37,6 +37,7 @@ The table of contents of a PDF, Word, OpenDocument Text or EPUB file also appear
 *   For a text or Markdown note, right-clicking a heading shows _Copy reference_, which copies a link that opens the note at that heading (see <a class="reference-link" href="../../../Note%20Types/Text/Block%20references.md">Block references</a>). If the note is [shared](../../../Advanced%20Usage/Sharing.md), _Copy public link_ copies the link to that heading on the shared page.
 *   For a PDF, Word, OpenDocument Text or EPUB file, right-clicking a heading shows _Copy reference_ as well, without _Copy public link_.
 *   Hovering over a heading that can be linked shows a <span class="tn-icon bx bx-copy"></span> button at its end, which does the same as _Copy reference_.
+*   The copied link also works when pasted into another application, see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>.
 *   An entry that no link can reach, such as an entry of a PDF outline that leads to no page, or an entry of an EPUB table of contents whose part of the book cannot be shown, is dimmed and cannot be clicked.
 
 ## Highlights
@@ -82,6 +83,7 @@ When <a class="reference-link" href="../../../Note%20Types/File/PDFs.md">PDFs</
 *   Annotations
     *   Highlight and comment annotations are listed here.
     *   Right-clicking an annotation and selecting _Copy reference_ copies a link that opens the PDF at that annotation.
+*   The links copied from the pages and the annotations also work when pasted into another application (see <a class="reference-link" href="../../../Advanced%20Usage/App%20links.md">App links</a>).
 *   Attachments
     *   If the PDF has its own attachments (not to be confused with Trilium's <a class="reference-link" href="../../Notes/Attachments.md">Attachments</a>), they will be displayed in a list.
     *   Some information such as the name and size of the attachment are displayed.

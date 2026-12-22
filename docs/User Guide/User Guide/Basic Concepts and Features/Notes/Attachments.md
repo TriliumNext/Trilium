@@ -5,6 +5,8 @@ This can be especially useful to include dependencies for your [scripts](../../S
 
 Each note exclusively owns its attachments, meaning attachments cannot be shared or linked from one note to another. If an attachment link is copied to a different note, the attachment itself is duplicated, and the copies are managed independently thereafter.
 
+The _Copy reference to clipboard_ action of a file attachment copies a link that also works when pasted into another application, where it opens the note on the attachment (see <a class="reference-link" href="../../Advanced%20Usage/App%20links.md">App links</a>). For an image attachment, the same action copies the image itself, to embed it in another note.
+
 Attachments, especially image files, are the recommended method for embedding visuals in notes. It is important to link image attachments within the text of the owning note; otherwise, they will be automatically deleted after a configurable timeout period if not referenced.
 
 ## Types of attachments
@@ -52,7 +54,7 @@ An attachment can be shown in the text instead of linked, the way <a class="ref
 
 *   To attach files and embed them straight away, press the <span class="tn-icon cke cke-paper-clip"></span>_Attach file_ button and choose _Attach and embed file_. Each file gets an embed of its own, which shows the file name while the file uploads.
 *   To embed an attachment that is already linked, right-click a link to it in a text note being edited and select _Convert link to an embed_, near the end of the menu.
-*   A drawing canvas, inserted with <span class="tn-icon bx bx-pen"></span>_Drawing canvas_ in the <span class="tn-icon cke cke-plus"></span>_Insert_ menu, is an embed of a `Canvas.excalidraw` attachment that can be drawn on in place. An attached Excalidraw file (`.excalidraw`) is embedded as a drawing canvas too (see _Drawing canvases_ in <a class="reference-link" href="../../Note%20Types/Text/Include%20Note.md">Include Note</a>).
+*   A drawing canvas, inserted with <span class="tn-icon bx bx-chalkboard"></span>_Drawing canvas_ in the <span class="tn-icon cke cke-plus"></span>_Insert_ menu, is an embed of a `Canvas.excalidraw` attachment that can be drawn on in place. An attached Excalidraw file (`.excalidraw`) is embedded as a drawing canvas too (see _Drawing canvases_ in <a class="reference-link" href="../../Note%20Types/Text/Include%20Note.md">Include Note</a>).
 *   An embed gets the box size that suits the attachment, as a new included note does (see _Box sizes_ there). To change its size, select the embed and use the box size menu in its toolbar, or the _Size_ submenu of its <span class="tn-icon bx bx-dots-vertical-rounded"></span>_More actions_ menu. A _Resizable_ embed can also be resized by dragging its handles, and an _Expandable_ one in height (see _Resizing_ there). A _Resizable_ embed can be placed at the left or the right of the note, with or without the text running beside it, from the _Position_ submenu of its menu (see _Positioning_ there).
 *   An embed can have a caption, as an included note can (see _Caption_ there).
 *   To show only the attachment, turn off _Show title_ in the embed's <span class="tn-icon bx bx-dots-vertical-rounded"></span>_More actions_ menu, as for an included note (see _Title_ there).

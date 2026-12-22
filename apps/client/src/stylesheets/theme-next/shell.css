@@ -286,7 +286,8 @@ body.layout-horizontal > .horizontal {
 /* Sync status button */
 
 #launcher-pane .sync-status .sync-status-icon {
-    top: 3px;
+    display: block;
+    top: 0;
 }
 
 #launcher-pane .sync-status-icon:not(.sync-status-in-progress):hover {
@@ -308,9 +309,6 @@ body.layout-horizontal > .horizontal {
 }
 
 #launcher-pane button.global-menu-button {
-    --update-badge-x-offset: 3%;
-    --update-badge-y-offset: -12%;
-
     --hover-item-background-color: transparent;
 }
 
@@ -322,24 +320,6 @@ body.layout-horizontal > .horizontal {
     padding: 18px;
     color: var(--calendar-color);
     user-select: none;
-}
-
-.calendar-dropdown-widget .calendar-header {
-    gap: 10px;
-}
-
-.calendar-dropdown-widget .calendar-header input,
-.calendar-dropdown-widget .calendar-header [data-calendar-input="month"] {
-    --input-background-color: transparent;
-    --menu-background-color: transparent;
-}
-
-.calendar-dropdown-widget .calendar-header input:not(:focus) {
-    outline: 3px solid transparent;
-}
-
-.calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-    --select-arrow-svg: initial; /* Disable the dropdown arrow */
 }
 
 /* Week number column */
@@ -355,29 +335,6 @@ body.layout-horizontal > .horizontal {
 
 .calendar-dropdown-widget .calendar-week-number::after {
     display: none;
-}
-
-@media (max-width: 992px) {
-    .calendar-dropdown-widget .calendar-header button {
-        margin: 0 !important;
-        padding: 0;
-    }
-
-    .calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-        padding: 0 8px;
-        flex-grow: 1;
-    }
-}
-
-@media (min-width: 992px) {
-    .calendar-dropdown-widget .calendar-header .calendar-month-selector .select-button {
-        min-width: 120px;
-        padding: 0 10px;
-    }
-}
-
-.calendar-dropdown-widget .calendar-header .dropdown-toggle::after {
-    content: unset !important;
 }
 
 .calendar-dropdown-widget .calendar-week span {
@@ -419,10 +376,29 @@ body .calendar-dropdown-widget .calendar-body a:hover {
     text-decoration: unset;
 }
 
-body .calendar-dropdown-widget .calendar-body a.calendar-date-active {
+body .calendar-dropdown-widget .calendar-body a:focus-visible {
+    border-radius: 6px;
+}
+
+body .calendar-dropdown-widget .calendar-body a.calendar-date-active,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-start,
+body .calendar-dropdown-widget .calendar-body a.calendar-date-range-end {
     border-radius: 6px;
     background: var(--calendar-day-selected-background);
     color: var(--calendar-day-selected-color) !important;
+}
+
+body .calendar-dropdown-widget .calendar-time,
+body .duration-picker {
+    --picker-column-hover-color: var(--calendar-day-hover-color);
+    --picker-column-hover-background: var(--calendar-day-hover-background);
+    --picker-column-selected-color: var(--calendar-day-selected-color);
+    --picker-column-selected-background: var(--calendar-day-selected-background);
+    --picker-column-border-radius: 6px;
+}
+
+body .mobile-bottom-menu .calendar-dropdown-widget .calendar-time {
+    font-size: 108%;
 }
 
 /*
@@ -761,6 +737,10 @@ body[dir=rtl] :is(#left-pane, .tree-popup-sidebar) span.fancytree-node.protected
     height: var(--tab-bar-height) !important;
 }
 
+body.mobile .tab-row-container {
+    background: var(--root-background) !important;
+}
+
 .tab-row-container .toggle-button {
     --icon-button-size: 30px;
     --icon-button-icon-ratio: .6;
@@ -908,13 +888,13 @@ body.desktop:not(.background-effects) #root-widget.horizontal-layout {
     background-color: var(--root-background) !important;
 }
 
-#root-widget.horizontal-layout .tab-row-widget .note-tab .note-tab-wrapper {
+body.layout-horizontal .tab-row-widget .note-tab .note-tab-wrapper {
     border: 1px solid transparent;
     border-bottom-color: transparent;
     box-shadow: unset;
 }
 
-#root-widget.horizontal-layout .tab-row-widget .note-tab[active] .note-tab-wrapper {
+body.layout-horizontal .tab-row-widget .note-tab[active] .note-tab-wrapper {
     border: 1px solid var(--launcher-pane-horiz-border-color);
     border-bottom-color: transparent;
 }
@@ -1102,10 +1082,10 @@ body.desktop .vertical-layout #center-pane .note-split:not(.visible ~ .visible) 
     border-end-start-radius: var(--note-split-bottom-border-radius);
 }
 
-/* Use clip-path to force rounded bottom corner for the note content */
+/* Not clip-path: with a backdrop-filter inside, Chromium leaves the clipped corner unpainted. */
 body.desktop .vertical-layout #center-pane
     .note-split:not(.visible ~ .visible) > .scrolling-container {
-    clip-path: inset(0px round 0 0 0 var(--note-split-bottom-border-radius));
+    border-end-start-radius: var(--note-split-bottom-border-radius);
 }
 
 .vertical-layout .classic-toolbar-widget:not(.hidden-ext) + #vertical-main-container
@@ -1120,7 +1100,7 @@ body.desktop.status-bar-panel-open .vertical-layout #center-pane
 
 body.desktop.status-bar-panel-open .vertical-layout #center-pane
     .note-split:not(.visible ~ .visible) > .scrolling-container {
-    clip-path: inset(0);
+    border-end-start-radius: 0;
 }
 
 #center-pane .note-split {
@@ -1342,7 +1322,19 @@ div.promoted-attribute-cell input {
     font-weight: 500;
 }
 
-div.promoted-attribute-cell input[type="text"] {
+div.promoted-attribute-cell > div.picker-input-mobile {
+    padding: 2px 6px;
+    min-height: auto;
+}
+
+div.promoted-attribute-cell .picker-input-mobile .picker-input-button {
+    border: 0;
+    padding: 2px 8px;
+    background: transparent;
+    font-weight: 500;
+}
+
+div.promoted-attribute-cell input[type="text"]:not(.picker-input input) {
     width: 10em !important;
 }
 

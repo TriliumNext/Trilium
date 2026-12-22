@@ -1,5 +1,8 @@
 import type { Page } from "playwright";
 
+/** A store whose screenshots `captureStoreShots()` captures. */
+export type Store = "play" | "appstore";
+
 export interface Scene {
     id: string;
     query: string;
@@ -10,10 +13,12 @@ export interface Scene {
     keepFocus?: boolean;
     colorScheme?: "light" | "dark";
     caption: string;
-    /** Replaces `query`, `prepare` and `alt` in the tablet layout. */
+    /** Replaces `query`, `prepare` and `alt` on a device with `tablet`. */
     tablet?: { query: string; prepare?(page: Page): Promise<unknown>; alt: string };
     /** Replaces `caption` on Flathub. */
     flathubCaption?: string;
+    /** The stores that leave the scene out, such as Play, which takes at most 8 screenshots. */
+    skipOn?: Store[];
     alt: string;
 }
 
@@ -21,8 +26,28 @@ export interface Device {
     viewport: { width: number; height: number };
     deviceScaleFactor: number;
     userAgent: string;
-    /** Sets the screenshot under a caption, from `templates/screenshot.html`. */
-    captioned: boolean;
+    /** The safe-area insets of the screen in CSS pixels, kept free of the app's controls. */
+    safeArea?: { top: number; bottom: number };
+    /** Shows each scene with `scene.tablet` in place, since the tablet layout docks the tree. */
+    tablet?: boolean;
+    /**
+     * Sets the screenshot under a caption, by rendering `template` from `templates/` at `size`,
+     * inside `bezel` when there is one.
+     */
+    frame?: { template: string; size: { width: number; height: number }; bezel?: Bezel };
+}
+
+/** A device frame from Apple's product bezels (developer.apple.com/design/resources). */
+export interface Bezel {
+    /** The disk image the design resources page offers. */
+    image: string;
+    /** The PNG inside the disk image. */
+    file: string;
+    size: { width: number; height: number };
+    /** The top left corner of the screen's opening, which is the size of the screenshot. */
+    screen: { x: number; y: number };
+    /** The corner radius of the screen in points, which the screenshot is clipped to. */
+    cornerRadius: number;
 }
 
 /**
@@ -78,6 +103,14 @@ export const SCENES: Scene[] = [
             + "checklist, with the formatting toolbar open"
     },
     {
+        id: "handwriting",
+        query: "note.mime = 'application/vnd.triliumnotes.handwriting+json'",
+        desktopPrepare: zoomOutHandwriting,
+        caption: "Write by hand\nwith a pen",
+        alt: "A handwriting note with a geometry problem: a typed statement, a pyramid annotated "
+            + "in color and the solution written by hand"
+    },
+    {
         id: "board",
         query: "note.title = 'Trip planning'",
         caption: "Keep track\nof your tasks",
@@ -122,6 +155,7 @@ export const SCENES: Scene[] = [
     {
         id: "diagram",
         query: "note.title = 'Flow' AND note.type = 'mermaid'",
+        skipOn: [ "play" ],
         caption: "Draw flowcharts\nfrom plain text",
         alt: "A Mermaid flowchart above the text it is drawn from"
     },
@@ -150,6 +184,13 @@ export async function zoomOutMindMap(page: Page, steps: number) {
         }
     }, steps);
     await page.waitForTimeout(3000);
+}
+
+/** Zooms the open handwriting note out by one step of its zoom controls. */
+async function zoomOutHandwriting(page: Page) {
+    await page.locator(".handwriting-zoom button").first().click();
+    await page.mouse.move(0, 0);
+    await page.waitForTimeout(1000);
 }
 
 function collapseMapAttribution(page: Page) {
@@ -205,9 +246,10 @@ export const HERO: { variants: HeroVariant[] } = {
 };
 
 /**
- * Store devices. The phone renders 360 x 640 CSS pixels at 3x, giving the 1080 x 1920 the store
- * needs for promotion; the tablet is landscape 16:9 at 1920 x 1080 and stays uncaptioned, since
- * the store allows no text outside the app on large-screen screenshots.
+ * Google Play devices. The phone renders 360 x 640 CSS pixels at 3x, which `screenshot.html` sets
+ * under a caption at the 1080 x 1920 the store needs for promotion; the tablet is landscape 16:9 at
+ * 1920 x 1080 and stays uncaptioned, since the store allows no text outside the app on
+ * large-screen screenshots.
  */
 export const DEVICES: Record<string, Device> = {
     phone: {
@@ -215,13 +257,60 @@ export const DEVICES: Record<string, Device> = {
         deviceScaleFactor: 3,
         userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36",
-        captioned: true
+        frame: { template: "screenshot.html", size: { width: 1080, height: 1920 } }
     },
     tablet: {
         viewport: { width: 1280, height: 720 },
         deviceScaleFactor: 1.5,
         userAgent: "Mozilla/5.0 (Linux; Android 15; Pixel Tablet) AppleWebKit/537.36 "
             + "(KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36",
-        captioned: false
+        tablet: true
+    }
+};
+
+/**
+ * App Store devices: the whole screen of an iPhone 17 Pro Max (440 x 956 points) and of a
+ * 13-inch iPad Pro in landscape, with their safe areas, at the sizes App Store Connect asks for the
+ * 6.9-inch and 13-inch displays: 1320 x 2868 and 2752 x 2064. `appstore-screenshot.html` sets
+ * each in Apple's bezel of that device, with a status bar, under its caption, at the same size.
+ */
+export const APP_STORE_DEVICES: Record<string, Device> = {
+    iphone: {
+        viewport: { width: 440, height: 956 },
+        deviceScaleFactor: 3,
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 "
+            + "(KHTML, like Gecko) Mobile/15E148",
+        safeArea: { top: 62, bottom: 34 },
+        frame: {
+            template: "appstore-screenshot.html",
+            size: { width: 1320, height: 2868 },
+            bezel: {
+                image: "Bezel-iPhone-17.dmg",
+                file: "Bezel-iPhone-17/PNG/iPhone 17 Pro Max/"
+                    + "iPhone 17 Pro Max - Silver - Portrait.png",
+                size: { width: 1470, height: 3000 },
+                screen: { x: 75, y: 66 },
+                cornerRadius: 62
+            }
+        }
+    },
+    ipad: {
+        viewport: { width: 1376, height: 1032 },
+        deviceScaleFactor: 2,
+        userAgent: "Mozilla/5.0 (iPad; CPU OS 18_6 like Mac OS X) AppleWebKit/605.1.15 "
+            + "(KHTML, like Gecko) Mobile/15E148",
+        safeArea: { top: 24, bottom: 20 },
+        tablet: true,
+        frame: {
+            template: "appstore-screenshot.html",
+            size: { width: 2752, height: 2064 },
+            bezel: {
+                image: "Bezel-iPad-Pro-(M5).dmg",
+                file: "Bezel-iPad-Pro-(M5)/PNG/iPad Pro (M5) 13\" - Silver - Landscape.png",
+                size: { width: 3000, height: 2300 },
+                screen: { x: 124, y: 118 },
+                cornerRadius: 18
+            }
+        }
     }
 };

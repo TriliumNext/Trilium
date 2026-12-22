@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../components/app_context";
+import type FNote from "../entities/fnote";
+import { pluginNoteTypeMappings } from "../plugins/plugins";
 import { buildNote } from "../test/easy-froca";
 import froca from "./froca";
 import options from "./options";
@@ -20,7 +22,8 @@ vi.mock("./experimental_features.js", () => ({
 
 import { isExperimentalFeatureEnabled } from "./experimental_features.js";
 import noteTypesService, {
-    currentNoteTypeOption, isCurrentNoteType, type NoteTypeOption, noteTypeOptionIcon,
+    currentNoteTypeOption, findNoteTypeMapping, isCurrentNoteType, NOTE_TYPES, type NoteTypeOption,
+    noteTypeOptionGroupTitle, noteTypeOptionIcon,
     selectableNoteTypes
 } from "./note_types";
 
@@ -503,7 +506,8 @@ describe("new template badges", () => {
     it("groups the note types of the menu by kind, common ones first, and offers each exactly once", async () => {
         withTemplates();
         const restore = withTemplatesRoot([ fakeTemplate("tpl-ai", [ "template", "aiQuickAction" ], "AI quick action") ]);
-        const key = (i: any) => i.kind ?? (i.mime === "text/x-markdown" ? "markdown" : i.type) ?? i.title;
+        const mimeKeys: Record<string, string> = { "text/x-markdown": "markdown", "application/vnd.triliumnotes.handwriting+json": "handwriting" };
+        const key = (i: any) => i.kind ?? mimeKeys[i.mime] ?? i.type ?? i.title;
         try {
             llmFlag.mockReturnValue(true);
             const data = await noteTypesService.loadNoteTypeData();
@@ -511,7 +515,7 @@ describe("new template badges", () => {
             expect(menu.map(key)).toEqual([
                 "text", "markdown", "code", "spreadsheet", "llmChat",
                 "separator",
-                "canvas", "mermaid", "mindMap", "relationMap",
+                "canvas", "handwriting", "mermaid", "mindMap", "relationMap",
                 "separator",
                 "note_types.more"
             ]);
@@ -520,7 +524,7 @@ describe("new template badges", () => {
             const offered = [ ...menu, ...menu.at(-1).items ]
                 .filter((i) => i.command && !i.templateNoteId && !i.notePreset).map(key);
             const creatable = selectableNoteTypes(false).filter((nt) => nt.type !== "book")
-                .map((nt) => (nt.mime === "text/x-markdown" ? "markdown" : nt.type));
+                .map((nt) => mimeKeys[nt.mime ?? ""] ?? nt.type);
             expect([ ...offered ].sort()).toEqual([ ...creatable, "noteMap", "search" ].sort());
 
             // Without AI, the chat is left out of its group.
@@ -654,6 +658,18 @@ describe("isCurrentNoteType", () => {
     });
 });
 
+describe("findNoteTypeMapping", () => {
+    it("picks the code entry by the mime, and any other entry by the type", () => {
+        const title = (type: string, mime?: string | null) => findNoteTypeMapping(type, mime)?.title;
+        expect(title("code", "application/javascript")).toBe("note_types.code");
+        expect(title("code", undefined)).toBe("note_types.code");
+        expect(title("code", "text/x-gfm")).toBe("note_types.markdown");
+        expect(title("code", "application/vnd.triliumnotes.handwriting+json")).toBe("note_types.handwriting");
+        expect(title("canvas", "application/json")).toBe("note_types.canvas");
+        expect(title("nonexistent")).toBeUndefined();
+    });
+});
+
 describe("selectableNoteTypes", () => {
     // The suite's other resets live inside their own describes, so pin the flag here rather than
     // inheriting whatever the last test left behind.
@@ -665,7 +681,9 @@ describe("selectableNoteTypes", () => {
 
         // Beside the MIME list the code entries are only its heading, so one heading is left.
         expect(markdownEntry(true)).toHaveLength(0);
-        expect(selectableNoteTypes(true).filter((nt) => nt.type === "code")).toHaveLength(1);
+        // Handwriting is a code note too, but no code language, so it stays an entry of its own.
+        expect(selectableNoteTypes(true).filter((nt) => nt.type === "code").map((nt) => nt.mime))
+            .toEqual([ "application/vnd.triliumnotes.handwriting+json", "text/plain" ]);
 
         // On its own the menu is the only way to reach Markdown, so it stays.
         expect(markdownEntry(false)).toHaveLength(1);
@@ -711,5 +729,87 @@ describe("currentNoteTypeOption and noteTypeOptionIcon", () => {
         expect(noteTypeOptionIcon(template)).toBe("bx bx-user");
         expect(noteTypeOptionIcon(option("type:text:text/html", "Text"))).toBe("bx bx-note");
         expect(noteTypeOptionIcon(undefined)).toBeUndefined();
+    });
+});
+
+describe("plugin note types", () => {
+    const PLUGIN_MIME = "application/x-music-sheet";
+
+    beforeEach(() => {
+        vi.clearAllMocks();
+        llmFlag.mockReturnValue(false);
+        pluginNoteTypeMappings.push({ type: "plugin", mime: PLUGIN_MIME, title: "<b>Sheet</b>", static: true });
+    });
+
+    afterEach(() => {
+        pluginNoteTypeMappings.length = 0;
+    });
+
+    it("finds and ticks a plugin's entry by its mime, falling back to the placeholder entry", () => {
+        expect(findNoteTypeMapping("plugin", PLUGIN_MIME)?.title).toBe("<b>Sheet</b>");
+        expect(findNoteTypeMapping("plugin", "application/x-uninstalled")?.title).toBe("note_types.plugin");
+
+        const sheet = buildNote({ title: "sheet", type: "plugin", mime: PLUGIN_MIME });
+        expect(isCurrentNoteType({ type: "plugin", mime: PLUGIN_MIME }, sheet)).toBe(true);
+        expect(isCurrentNoteType({ type: "plugin", mime: "application/x-other" }, sheet)).toBe(false);
+    });
+
+    it("offers an installed plugin's note type, escaped in the menu and with a default icon", async () => {
+        withTemplates();
+        const restore = withTemplatesRoot([]);
+        try {
+            const items: any[] = await noteTypesService.getNoteTypeItems();
+            const plugin = items.find((i) => i.type === "plugin");
+            expect(plugin?.title).toContain("&lt;b&gt;Sheet");
+            expect(items[items.indexOf(plugin) - 1].kind).toBe("separator");
+
+            const options = await noteTypesService.getNoteTypeOptions();
+            expect(options.find((o) => o.options.type === "plugin")?.icon).toBe("bx bx-note");
+        } finally {
+            restore();
+        }
+    });
+});
+
+describe("noteTypeOptionGroupTitle", () => {
+    it("names each group", () => {
+        expect(noteTypeOptionGroupTitle("type")).toBe("note_types.note-types");
+        expect(noteTypeOptionGroupTitle("builtin")).toBe("note_types.built-in-templates");
+        expect(noteTypeOptionGroupTitle("user")).toBe("note_type_chooser.templates");
+    });
+});
+
+describe("getTemplateItems and menu groups", () => {
+    beforeEach(() => {
+        vi.clearAllMocks();
+        llmFlag.mockReturnValue(false);
+    });
+
+    it("lists the user's or a built-in group's templates, badging beta ones", () => {
+        const user = buildNote({ id: "userTpl", title: "Mine", "#template": "" });
+        const beta = fakeTemplate("tpl-beta", [ "template", "beta" ]) as unknown as FNote;
+        const data = { builtInTemplateNotes: [ beta ], userTemplateNotes: [ user ], newTemplates: new Set<string>() };
+
+        expect(noteTypesService.getTemplateItems(data, "user").map((i: any) => i.templateNoteId)).toEqual([ "userTpl" ]);
+        const [ betaItem ] = noteTypesService.getTemplateItems(data, "other") as any[];
+        expect(betaItem.templateNoteId).toBe("tpl-beta");
+        expect(betaItem.badges).toEqual([ { title: "note_types.beta-feature" } ]);
+    });
+
+    it("skips a menu group none of whose note types exist", () => {
+        const groupTypes = new Set([ "canvas", "mermaid", "mindMap", "relationMap" ]);
+        const removed = NOTE_TYPES.filter((nt) => groupTypes.has(nt.type) || nt.mime === "application/vnd.triliumnotes.handwriting+json");
+        const original = [ ...NOTE_TYPES ];
+        NOTE_TYPES.splice(0, NOTE_TYPES.length, ...original.filter((nt) => !removed.includes(nt)));
+        try {
+            const items: any[] = noteTypesService.buildNoteTypeItems({
+                builtInTemplateNotes: [], userTemplateNotes: [], newTemplates: new Set()
+            });
+            // The first group, the empty second one, then straight on to "More".
+            expect(items.filter((i) => i.kind === "separator")).toHaveLength(1);
+            expect(items.some((i) => i.type === "canvas")).toBe(false);
+        } finally {
+            NOTE_TYPES.splice(0, NOTE_TYPES.length, ...original);
+        }
     });
 });

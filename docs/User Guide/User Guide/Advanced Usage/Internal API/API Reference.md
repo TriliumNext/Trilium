@@ -1624,6 +1624,85 @@ Answers the ToC cache of a note, and builds and saves it first when it is not va
     </div>
     </div>
 
+### Split a recurring event at an occurrence
+
+`POST /api/notes/{noteId}/calendar/split-series` · `splitSeries`
+
+Duplicates the note, without its children, after it under `parentNoteId`, the parent through which the calendar shows the note. The duplicate starts at `occurrence` and repeats by the same rule, with a `COUNT` reduced by the occurrences before it; the recurrence of the original ends the day before. The `#recurrenceException` labels the note owns on or after `occurrence` move to the duplicate. Answers 400 for a recurrence that the calendar's editor cannot show in its fields, for the first occurrence, for a date that is not an occurrence, and for a missing `parentNoteId` or one that is not a parent of the note.
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `noteId`  <br>_required_ | `string`  <br>12-character note ID |
+
+**Request body** (required)
+
+*   `application/json`: `object`
+
+<div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+<div class="trilium-multicolumn-column">
+
+| Property | Description |
+| --- | --- |
+| `occurrence`  <br>_required_ | `string (date)`  <br>The date of the occurrence that starts the second part, `YYYY-MM-DD`. |
+| `parentNoteId`  <br>_required_ | `string`  <br>The parent of the note that the copy is placed under. |
+
+</div>
+<div class="trilium-multicolumn-column">
+
+```json
+{
+    "occurrence": "2019-08-24",
+    "parentNoteId": "string"
+}
+```
+
+</div>
+</div>
+
+**Responses**
+
+=== "200: The series was split."
+
+    *   `application/json`: `object`
+
+    <div class="trilium-multicolumn-layout" data-trilium-column-ratios="1-1">
+    <div class="trilium-multicolumn-column">
+
+    | Property | Description |
+    | --- | --- |
+    | `note` | [`Note`](#schema-Note) |
+
+    </div>
+    <div class="trilium-multicolumn-column">
+
+    ```json
+    {
+        "note": {
+            "noteId": "ur11rSfHkzeV",
+            "title": "string",
+            "type": "text",
+            "mime": "text/html",
+            "isProtected": true,
+            "blobId": "string",
+            "dateCreated": "2025-02-14 08:19:59.203+0100",
+            "dateModified": "2025-02-14 08:19:59.203+0100",
+            "utcDateCreated": "2025-02-13 07:42:47.698Z",
+            "utcDateModified": "2025-02-13 07:42:47.698Z"
+        }
+    }
+    ```
+
+    </div>
+    </div>
+
+=== "400: The series cannot be split at this date."
+
+    No content.
+
 ### Force save revision
 
 `POST /api/notes/{noteId}/revision` · `saveRevision`
@@ -2948,6 +3027,48 @@ Note attributes and metadata
 
     </div>
     </div>
+
+### Set or remove several note attributes
+
+`PATCH /api/notes/{noteId}/attributes` · `patchNoteAttributes`
+
+Sets or removes the listed attributes that the note owns, in order and in one transaction. Attributes that are not listed stay as they are. When one change is refused, none is written.
+
+**Authorization**: `sessionAuth` or `tokenAuth`
+
+**Path parameters**
+
+| Name | Description |
+| --- | --- |
+| `noteId`  <br>_required_ | `string`  <br>12-character note ID |
+
+**Request body** (required)
+
+*   `application/json`: `array of object`
+
+```json
+[
+    {
+        "type": "label",
+        "name": "string",
+        "value": "string"
+    }
+]
+```
+
+**Responses**
+
+=== "204: Attributes changed"
+
+    No content.
+
+=== "400: One of the changes is not valid"
+
+    No content.
+
+=== "404: Note not found"
+
+    No content.
 
 ### Delete attribute
 

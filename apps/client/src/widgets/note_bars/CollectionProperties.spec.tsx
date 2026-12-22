@@ -1,3 +1,4 @@
+import BUILTIN_ATTRIBUTES from "@triliumnext/commons/src/lib/builtin_attributes.js";
 import { act } from "preact/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -5,11 +6,13 @@ import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import NoteContext from "../../components/note_context";
 import type TabManager from "../../components/tab_manager";
+import froca from "../../services/froca";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
 import { renderInto } from "../../test/render";
+import { TASK_GROUPINGS, TASK_SORT_ORDERS } from "../collections/tasks/grouping";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
-import { bookPropertiesConfig } from "./collection-properties-config";
+import { bookPropertiesConfig, CALENDAR_REMINDER_GROUP } from "./collection-properties-config";
 import CollectionProperties, { CollectionControls } from "./CollectionProperties";
 
 describe("CollectionProperties", () => {
@@ -19,6 +22,48 @@ describe("CollectionProperties", () => {
                 "bindToLabel" in property && property.bindToLabel === "maxNestingDepth");
             expect(bindsDepth).toBe(false);
         }
+    });
+
+    it("offers every grouping and order of a task list that its labels accept, the due date as no label", () => {
+        for (const [ label, accepted ] of [
+            [ "tasks:groupBy", TASK_GROUPINGS ], [ "tasks:sortBy", TASK_SORT_ORDERS ]
+        ] as const) {
+            const combobox = bookPropertiesConfig.tasks.properties.find((property) =>
+                property.type === "combobox" && property.bindToLabel === label);
+            if (combobox?.type !== "combobox") throw new Error(`expected the combobox of ${label}`);
+            const values = combobox.options.map((option) => "value" in option ? option.value : undefined);
+            const declared = BUILTIN_ATTRIBUTES.find((attr) => attr.name === label);
+
+            expect(values).toEqual([ null, ...accepted.slice(1) ]);
+            expect(accepted[0]).toBe("dueDate");
+            expect(declared && "selectOptions" in declared && declared.selectOptions).toEqual(accepted);
+        }
+    });
+
+    it("switches the reminder of a calendar's events with its inheritable labels", async () => {
+        const [ start, end ] = CALENDAR_REMINDER_GROUP.children
+            .flatMap((child) => child.type === "toggle" ? [ child ] : []);
+        if (!start || !end) throw new Error("expected the switches of the start and the end");
+        const calendar = buildNote({ title: "Birthdays", "#reminder(inheritable)": "" });
+        expect([ start.read(calendar), end.read(calendar) ]).toEqual([
+            { isOn: true, disabledReason: null }, { isOn: false, disabledReason: null }
+        ]);
+
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        await end.write(calendar, true);
+        expect(put).toHaveBeenCalledExactlyOnceWith(`notes/${calendar.noteId}/attribute`, {
+            attributeId: undefined, type: "label", name: "reminder:notifyBeforeEnd", value: "on",
+            isInheritable: true
+        });
+        put.mockRestore();
+
+        buildNote({
+            title: "Archive", "#reminder(inheritable)": "off",
+            children: [ { id: "archivedCalendar", title: "2019" } ]
+        });
+        const archived = froca.notes.archivedCalendar;
+        if (!archived) throw new Error("expected the calendar to be built");
+        expect(start.read(archived).disabledReason).not.toBeNull();
     });
 
     it("puts the view's left controls after the view type switcher and the settings", () => {
@@ -55,6 +100,22 @@ describe("CollectionProperties", () => {
         const neither = render({ viewTypeSwitcher: false, viewOptions: false });
         expect(shown(neither)).toStrictEqual({ switcher: false, settings: false });
         expect(neither.querySelector(".left-container .view-control")).not.toBeNull();
+    });
+
+    it("shows no bar where it would be empty: no controls of its own, and none of the view", () => {
+        const bar = (type: "book" | "search", controls: { viewTypeSwitcher: boolean; viewOptions: boolean }) => renderInto(
+            <ParentComponent.Provider value={new Component()}>
+                <CollectionControls.Provider value={controls}>
+                    <CollectionProperties note={buildNote({ title: "Collection", type })} />
+                </CollectionControls.Provider>
+            </ParentComponent.Provider>
+        ).querySelector(".collection-properties");
+        const neither = { viewTypeSwitcher: false, viewOptions: false };
+
+        expect(bar("book", neither)).toBeNull();
+        expect(bar("book", { viewTypeSwitcher: false, viewOptions: true })).not.toBeNull();
+        // A saved search keeps the button that opens its results.
+        expect(bar("search", neither)).not.toBeNull();
     });
 
     it("focuses the view type switcher on its shortcut only for its own note context", async () => {

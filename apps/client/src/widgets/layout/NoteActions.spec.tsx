@@ -1,27 +1,37 @@
+import { HANDWRITING_MIME } from "@triliumnext/commons/src/lib/notes.js";
 import { render } from "preact";
 import { act } from "preact/test-utils";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
+import appContext from "../../components/app_context";
 import Component from "../../components/component";
 import FNote from "../../entities/fnote";
+import * as clipboard from "../../services/clipboard_ext";
 import dialog from "../../services/dialog";
 import froca from "../../services/froca";
 import server from "../../services/server";
 import toast from "../../services/toast";
 import ws from "../../services/ws";
 import NoteContext from "../../components/note_context";
+import type TabManager from "../../components/tab_manager";
 import Dropdown from "../react/Dropdown";
 import { NoteContextContext, ParentComponent } from "../react/react_utils";
 import { buildNote } from "../../test/easy-froca";
 import NoteActions, { CommandItem, NoteContextMenu } from "./NoteActions";
 
-const ctrl = vi.hoisted(() => ({ mobile: false }));
+const ctrl = vi.hoisted(() => ({ mobile: false, electron: false }));
 vi.mock("../../services/utils", async (importOriginal) => ({
     ...(await importOriginal<typeof import("../../services/utils")>()),
-    isMobile: () => ctrl.mobile
+    isMobile: () => ctrl.mobile,
+    isElectron: () => ctrl.electron
 }));
 
 // A dialog's focus trap would pull focus out of a menu portaled over it.
+vi.mock("../../plugins/plugins", async (importOriginal) => ({
+    ...await importOriginal<typeof import("../../plugins/plugins")>(),
+    isPluginNoteTypePrintable: (mime: string) => mime === "text/vnd.abc",
+    isPluginNoteTypeDrawn: (mime: string) => mime === "text/vnd.abc"
+}));
 vi.mock("../react/modal_focustrap", () => ({ suspendModalFocusTraps: () => () => {} }));
 
 // The rows are read by their keys.
@@ -95,6 +105,11 @@ describe("NoteContextMenu", () => {
     const host = document.createElement("div");
     document.body.append(host);
 
+    beforeAll(() => {
+        // The export submenu of a canvas asks which tab shows it; the app sets the manager up at startup.
+        appContext.tabManager = { getActiveContext: () => null } as unknown as TabManager;
+    });
+
     afterEach(() => {
         render(null, host);
     });
@@ -139,6 +154,104 @@ describe("NoteContextMenu", () => {
             expect((await shownIn("ntx-tab", image)).paperclips).toBe(2);
             expect((await shownIn("_popup-editor", image)).paperclips).toBe(1);
         }
+    });
+
+    it("ends with Set reminder above Delete note, which opens the note's reminders", async () => {
+        const note = buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" });
+        const parentComponent = new Component();
+        const triggerCommand = vi.spyOn(parentComponent, "triggerCommand")
+            .mockReturnValue(undefined);
+        const noteContext = new NoteContext("ntx-tab");
+        noteContext.noteId = note.noteId;
+        noteContext.viewScope = { viewMode: "default" };
+        render((
+            <ParentComponent.Provider value={parentComponent}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        await vi.waitFor(() =>
+            expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+
+        const rows = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+        expect(rows.slice(-2).map((row) => row.textContent?.trim()))
+            .toEqual([ "reminder_dialog.set_reminder", "note_actions.delete_note" ]);
+        rows.at(-2)?.click();
+        expect(triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: note.noteId });
+    });
+
+    it("offers to keep a canvas light, and sets the label when turned on", async () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue({});
+        onTestFinished(() => put.mockRestore());
+
+        const alwaysLightItem = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-tab");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            return [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ]
+                .find((li) => li.querySelector(".bx-sun"));
+        };
+
+        expect(await alwaysLightItem(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBeUndefined();
+        render(null, host);
+        const ink = buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" });
+        expect(await alwaysLightItem(ink)).toBeDefined();
+        render(null, host);
+
+        const canvas = buildNote({ title: "Drawing", type: "canvas", content: "{}" });
+        const item = await alwaysLightItem(canvas);
+        expect(item).toBeDefined();
+        expect(item?.textContent).toContain("always_light_switch.title");
+        await act(async () => item?.click());
+        await vi.waitFor(() => expect(put).toHaveBeenCalledWith(
+            `notes/${canvas.noteId}/set-attribute`,
+            expect.objectContaining({ type: "label", name: "alwaysLight", value: "" }),
+            undefined
+        ));
+    });
+
+    it("offers Word wrap on the notes that edit their source in a code editor", async () => {
+        const hasWordWrap = async (note: FNote) => {
+            const noteContext = new NoteContext("ntx-wrap");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup li.dropdown-item")).toBeTruthy());
+            // The Word wrap menu loads lazily, after the other rows.
+            const found = await vi.waitFor(() => {
+                const item = document.querySelector(".tn-popup li.dropdown-item:has(.bx-align-justify)");
+                if (!item) throw new Error("no Word wrap row yet");
+                return true;
+            }, { timeout: 300 }).catch(() => false);
+            render(null, host);
+            return found;
+        };
+
+        expect(await hasWordWrap(buildNote({ title: "Code", type: "code", mime: "text/javascript" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Diagram", type: "mermaid" }))).toBe(true);
+        expect(await hasWordWrap(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+
+        expect(await hasWordWrap(buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Ink", type: "code", mime: HANDWRITING_MIME, content: "" }))).toBe(false);
+        expect(await hasWordWrap(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("offers the properties dialog of the collections that have one", async () => {
@@ -206,6 +319,10 @@ describe("NoteContextMenu", () => {
         expect(await isPrintEnabled(buildNote({ title: "Search", type: "search" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search list", type: "search", "#viewType": "list" }))).toBe(true);
         expect(await isPrintEnabled(buildNote({ title: "Search grid", type: "search", "#viewType": "grid" }))).toBe(false);
+
+        // The manifest of its plugin says whether a plugin note prints.
+        expect(await isPrintEnabled(buildNote({ title: "Sheet", type: "plugin", mime: "text/vnd.abc" }))).toBe(true);
+        expect(await isPrintEnabled(buildNote({ title: "Other", type: "plugin", mime: "application/x-other" }))).toBe(false);
     });
 
     it("draws the actions that look into the note as a strip of tiles, or a row where one is left", async () => {
@@ -341,6 +458,66 @@ describe("NoteContextMenu", () => {
         } finally {
             window.glob.currentUser = currentUser;
         }
+    });
+
+    it("names the print item for what it does: printing alone on the desktop, which exports PDF elsewhere", async () => {
+        onTestFinished(() => { ctrl.electron = false; });
+        const printLabel = async () => {
+            const note = buildNote({ title: "Printable", type: "text", content: "<p>Hi</p>" });
+            const noteContext = new NoteContext("ntx-print");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const item = await vi.waitFor(() => {
+                const printItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-printer)");
+                expect(printItem).toBeTruthy();
+                return printItem;
+            });
+            const label = item?.textContent;
+            render(null, host);
+            return label;
+        };
+
+        expect(await printLabel()).toContain("note_actions.print_or_export_to_pdf");
+        ctrl.electron = true;
+        expect(await printLabel()).toContain("note_actions.print");
+        expect(await printLabel()).not.toContain("export_to_pdf");
+    });
+
+    it("copies a link to the note of the pane, by its note path", async () => {
+        const copy = vi.spyOn(clipboard, "copyNoteLinkWithToast").mockResolvedValue(undefined);
+        onTestFinished(() => copy.mockRestore());
+        const note = buildNote({ title: "Linked", type: "text", content: "<p>Hi</p>" });
+        const noteContext = new NoteContext("ntx-copy-link");
+        noteContext.noteId = note.noteId;
+        noteContext.notePath = `root/${note.noteId}`;
+        noteContext.viewScope = { viewMode: "default" };
+        const host = document.createElement("div");
+        document.body.append(host);
+        render((
+            <ParentComponent.Provider value={new Component()}>
+                <NoteContextContext.Provider value={noteContext}>
+                    <NoteContextMenu note={note} noteContext={noteContext} />
+                </NoteContextContext.Provider>
+            </ParentComponent.Provider>
+        ), host);
+        host.querySelector<HTMLButtonElement>("button")?.click();
+        const item = await vi.waitFor(() => {
+            const copyItem = document.querySelector<HTMLElement>(".tn-popup li.dropdown-item:has(.bx-link)");
+            expect(copyItem?.textContent).toContain("tree-context-menu.copy-link-to-note");
+            return copyItem;
+        });
+
+        item?.click();
+        expect(copy).toHaveBeenCalledExactlyOnceWith(`root/${note.noteId}`);
+        render(null, host);
     });
 
     it("offers to export a help page, but not an options page", async () => {
@@ -530,5 +707,116 @@ describe("NoteContextMenu", () => {
             "note_actions.convert_block_references_changed", { lost: 1, moved: 2 });
         expect(await convert([], [ "b2" ])).toHaveLength(2);
         expect(await convert([], [])).toEqual([ "note_actions.convert_to_markdown_successful" ]);
+    });
+
+    it("converts a word-processing document into a text note, and only such a document", async () => {
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const post = vi.spyOn(server, "post").mockResolvedValue(undefined);
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+
+        /** Opens the menu of a file note and returns its "Convert to text note" row, if any. */
+        async function openMenu(mime: string) {
+            const note = buildNote({ title: "Document", type: "file", mime });
+            const noteContext = new NoteContext(`ntx-document-${mime}`);
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render(null, host);
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const rows = await vi.waitFor(() => {
+                const found = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+                expect(found.length).toBeGreaterThan(0);
+                return found;
+            });
+            return { note, row: rows.find((row) => row.textContent?.trim() === "note_actions.convert_to_text") };
+        }
+
+        expect((await openMenu("application/pdf")).row).toBeUndefined();
+
+        const { note, row } = await openMenu("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+        expect(row).toBeTruthy();
+        await act(async () => row?.click());
+        await vi.waitFor(() => expect(showMessage).toHaveBeenCalledWith("note_actions.convert_to_text_successful"));
+        expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/convert-to-text`);
+        render(null, host);
+    });
+
+    it("converts a canvas into a handwriting note, and says how many elements were left out", async () => {
+        onTestFinished(() => {
+            vi.restoreAllMocks();
+        });
+        const confirm = vi.spyOn(dialog, "confirm").mockResolvedValue(true);
+        vi.spyOn(ws, "waitForMaxKnownEntityChangeId").mockResolvedValue(undefined);
+        const post = vi.spyOn(server, "post");
+        const showMessage = vi.spyOn(toast, "showMessage").mockImplementation(() => {});
+
+        /** Opens the menu of a note of `type` and returns its conversion row, if any. */
+        async function openMenu(type: "canvas" | "mindMap") {
+            const note = buildNote({ title: "Drawing", type, content: "{}" });
+            const noteContext = new NoteContext(`ntx-handwriting-${type}`);
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render(null, host);
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            const rows = await vi.waitFor(() => {
+                const found = [ ...document.querySelectorAll<HTMLElement>(".tn-popup li.dropdown-item") ];
+                expect(found.some((row) => row.querySelector(".bx-wrench"))).toBe(true);
+                return found;
+            });
+            const row = rows.find((item) => item.textContent?.trim() === "note_actions.convert_to_handwriting");
+            return { note, row };
+        }
+
+        expect((await openMenu("mindMap")).row).toBeUndefined();
+
+        /** Converts a canvas on a server that left out `skippedElements`, and returns the toasts. */
+        async function convert(skippedElements: number) {
+            post.mockResolvedValueOnce({ skippedElements });
+            showMessage.mockClear();
+            const { note, row } = await openMenu("canvas");
+            expect(row).toBeTruthy();
+            await act(async () => row?.click());
+            await vi.waitFor(() => expect(showMessage).toHaveBeenCalled());
+            expect(post).toHaveBeenCalledWith(`notes/${note.noteId}/convert-to-handwriting`);
+            return showMessage.mock.calls.map(([ message ]) => message);
+        }
+
+        expect(await convert(3)).toEqual([
+            "note_actions.convert_to_handwriting_successful",
+            "note_actions.convert_to_handwriting_skipped"
+        ]);
+        // One message of several paragraphs, shown with its line breaks.
+        const warning = confirm.mock.lastCall?.[0];
+        expect(warning).toBeInstanceOf(HTMLParagraphElement);
+        expect(warning).toHaveProperty("className", "pre-wrap-text");
+        expect(warning).toHaveProperty("textContent", "note_actions.convert_to_handwriting_warning");
+        expect(translate).toHaveBeenCalledWith("note_actions.convert_to_handwriting_skipped", { count: 3 });
+        expect(await convert(0)).toEqual([ "note_actions.convert_to_handwriting_successful" ]);
+
+        // Declining the confirmation leaves the note alone.
+        confirm.mockResolvedValue(false);
+        post.mockClear();
+        const { row } = await openMenu("canvas");
+        await act(async () => row?.click());
+        await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(3));
+        expect(post).not.toHaveBeenCalled();
+        render(null, host);
     });
 });

@@ -26,6 +26,7 @@ export default function SqlConsole(props: TypeWidgetProps) {
             editorBefore={<SqlTableSchemas {...props} />}
             previewContent={<SqlResults key={props.note.noteId} {...props} />}
             forceOrientation="vertical"
+            withoutNoteActions
             splitOptions={{
                 sizes: [ 70, 30 ]
             }}

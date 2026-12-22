@@ -374,8 +374,14 @@ export default class BrowserSqlProvider implements DatabaseProvider {
             this.db = new this.sahPoolUtil.OpfsSAHPoolDb(dbName);
             this.sahPoolDbName = dbName;
 
-            // SAHPool supports WAL mode
-            this.db.exec("PRAGMA journal_mode = WAL");
+            // SAHPool has no shared memory, so SQLite accepts WAL only in exclusive locking mode,
+            // which must be set before the first read. Without WAL, every commit waits for the disk.
+            // A build that does not take the lock cannot open the database once it is in WAL mode.
+            this.db.exec("PRAGMA locking_mode = EXCLUSIVE");
+            const journalMode = this.db.selectValue("PRAGMA journal_mode = WAL");
+            if (journalMode !== "wal") {
+                console.warn(`[BrowserSqlProvider] The database stays in "${String(journalMode)}" journal mode instead of WAL.`);
+            }
             this.db.exec("PRAGMA synchronous = NORMAL");
 
             // Performance tuning — SAHPool/OPFS writes on iOS WKWebView are
@@ -482,6 +488,8 @@ export default class BrowserSqlProvider implements DatabaseProvider {
             // Cached statements reference the previous DB and become invalid
             // once we swap connections. Drop them so callers re-prepare.
             this.clearStatementCache();
+            // Closing the replaced database frees the memory of its copy in the WASM heap.
+            this.db?.close();
             this.db = new this.sqlite3!.oo1.DB({ filename: ":memory:", flags: "c" });
             this.sahPoolDbName = undefined;
 

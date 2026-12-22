@@ -5,7 +5,10 @@ import becca from "../../becca/becca";
 import * as i18n from "../../services/i18n";
 import optionService from "../../services/options";
 import { getConfig, initConfig } from "../../services/config";
+import { getContext } from "../../services/context";
+import { getLog } from "../../services/log";
 import { getSql } from "../../services/sql/index";
+import sqlInit from "../../services/sql_init";
 import { CoreApiTester } from "../../test/api_tester";
 
 /**
@@ -185,6 +188,51 @@ describe("Options API (core)", () => {
         });
     });
 
+    it("says whether the last sync of a device without a sync server did not finish", async () => {
+        const getOptionMap = optionService.getOptionMap.bind(optionService);
+        const withSyncIncomplete = (value: string) => vi.spyOn(optionService, "getOptionMap")
+            .mockImplementation(() => ({ ...getOptionMap(), syncIncomplete: value }));
+
+        mockSyncServerHost("");
+        withSyncIncomplete("true");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("true");
+
+        withSyncIncomplete("false");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("false");
+
+        vi.restoreAllMocks();
+        mockSyncServerHost("https://sync.example.com");
+        withSyncIncomplete("true");
+        expect((await api.get<Record<string, string>>("/api/options")).body.isLastSyncUnfinished)
+            .toBe("false");
+    });
+
+    it("says whether the second factor is legacy", async () => {
+        const getOptionMap = optionService.getOptionMap.bind(optionService);
+        const withState = (secondFactorState: string) => vi.spyOn(optionService, "getOptionMap")
+            .mockImplementation(() => ({ ...getOptionMap(), secondFactorState }));
+
+        const cases = [ [ "legacy", "true" ], [ "blocked", "false" ], [ "", "false" ] ];
+        for (const [ state, isLegacy ] of cases) {
+            withState(state);
+            const options = (await api.get<Record<string, string>>("/api/options")).body;
+            expect(options.isSecondFactorLegacy).toBe(isLegacy);
+            vi.restoreAllMocks();
+        }
+    });
+
+    it("refuses to read or write an option before the database opens", async () => {
+        vi.spyOn(sqlInit, "isDbInitialized").mockReturnValue(false);
+        const before = getOptionValue("zoomFactor");
+
+        expect((await api.get("/api/options")).status).toBe(400);
+        expect((await api.put("/api/options/zoomFactor/1.5")).status).toBe(400);
+        expect((await api.put("/api/options", { body: { zoomFactor: "1.5" } })).status).toBe(400);
+        expect(getOptionValue("zoomFactor")).toBe(before);
+    });
+
     it("flags backend scripts, ignoring #run labels on frontend scripts", async () => {
         expect((await api.get<Record<string, string>>("/api/options")).body.hasUserBackendScripts).toBe("false");
 
@@ -208,10 +256,30 @@ describe("Options API (core)", () => {
         expect(res.body.isAnthropicApiKeySet).toBe("false");
     });
 
+    it("logs the name of an updated option but never its value", async () => {
+        const info = vi.spyOn(getLog(), "info");
+        const providers = JSON.stringify([{ id: "a", provider: "anthropic", apiKey: "sk-ant-leak" }]);
+
+        expect((await api.put("/api/options", { body: { llmProviders: providers } })).status).toBe(204);
+        expect((await api.put(`/api/options/syncProxy/${encodeURIComponent("http://u:pw-leak@proxy")}`)).status).toBe(204);
+
+        const logged = info.mock.calls.map(([message]) => String(message));
+        expect(logged.join("\n")).not.toMatch(/sk-ant-leak|pw-leak/);
+        expect(logged).toContain("Updating option 'llmProviders'");
+        expect(logged).toContain("Updating option 'syncProxy'");
+    });
+
     it("updates a single allowed option via PUT /api/options/:name/:value", async () => {
         const res = await api.put("/api/options/zoomFactor/1.5");
         expect(res.status).toBe(204);
         expect(getOptionValue("zoomFactor")).toBe("1.5");
+    });
+
+    it("updates the options of reminders", async () => {
+        const values = { reminderTimeZone: "Europe/Bucharest", reminderAllDayTime: "08:30" };
+        expect((await api.put("/api/options", { body: values })).status).toBe(204);
+        expect(Object.keys(values).map((name) => getOptionValue(name)))
+            .toEqual(Object.values(values));
     });
 
     it("rejects a not-allowed single option with a ValidationError (400)", async () => {
@@ -239,6 +307,32 @@ describe("Options API (core)", () => {
         const res = await api.get<Record<string, string>>("/api/options");
         expect(res.body.backendScriptingEnabled).toBe("false");
         expect(res.body.sqlConsoleEnabled).toBe("false");
+    });
+
+    it("refuses to write the desktop's backup folder, and still hands it to the page", async () => {
+        // Only the desktop's main process writes it, from the folder picker: the folder decides
+        // where backups go and which files the backup download serves.
+        getContext().init(() => optionService.setOption("customDbBackupDir", "/home/user/backups"));
+
+        expect((await api.put("/api/options/customDbBackupDir/%2F")).status).toBe(400);
+        const batch = await api.put("/api/options", { body: { customDbBackupDir: "/" } });
+        expect(batch.status).toBe(500);
+        expect(getOptionValue("customDbBackupDir")).toBe("/home/user/backups");
+
+        const res = await api.get<Record<string, string>>("/api/options");
+        expect(res.body.customDbBackupDir).toBe("/home/user/backups");
+    });
+
+    it("refuses to write backupEnableEncryption, which decides nothing", async () => {
+        // A stored passphrase decides whether backups are encrypted; only the OS dialog clears it.
+        const before = getOptionValue("backupEnableEncryption");
+
+        expect((await api.put("/api/options/backupEnableEncryption/false")).status).toBe(400);
+        const batch = await api.put("/api/options", { body: { backupEnableEncryption: "false" } });
+        expect(batch.status).toBe(500);
+        expect(getOptionValue("backupEnableEncryption")).toBe(before);
+        const res = await api.get<Record<string, string>>("/api/options");
+        expect(res.body.backupEnableEncryption).toBeUndefined();
     });
 
     it("runs changeLanguage when updating the locale option", async () => {

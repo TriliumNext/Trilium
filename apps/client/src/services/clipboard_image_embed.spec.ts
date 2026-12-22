@@ -129,6 +129,22 @@ describe("clipboard image embed", () => {
             expect(embedReferenceImageAsDataUrl).not.toHaveBeenCalled();
         });
 
+        it("leaves a selection inside a single text node to the browser", () => {
+            const container = render(`<div class="ck-content"><p>plain text</p></div>`);
+            const text = container.querySelector("p")?.firstChild;
+            expect(text).toBeInstanceOf(Text);
+            const range = document.createRange();
+            range.setStart(text as Text, 0);
+            range.setEnd(text as Text, 5);
+            window.getSelection()?.removeAllRanges();
+            window.getSelection()?.addRange(range);
+
+            const { store, defaultPrevented } = fireClipboardEvent("copy");
+
+            expect(store).toEqual({});
+            expect(defaultPrevented).toBe(false);
+        });
+
         it("skips an image that already carries the marker, so the pass is idempotent", () => {
             renderAndSelect(`<div class="ck-content"><p><img src="${DATA_URI}" ${TRILIUM_SRC_ATTRIBUTE}="${REFERENCE}"></p></div>`);
 
@@ -151,6 +167,32 @@ describe("clipboard image embed", () => {
             expect(store["text/html"]).toContain(`${TRILIUM_SRC_ATTRIBUTE}="${REFERENCE}"`);
             // preventDefault() here would abort the drag outright.
             expect(defaultPrevented).toBe(false);
+        });
+
+        it("embeds the selection when the drag starts from something other than an image", () => {
+            const container = render(`<div class="ck-content"><p>text <img src="${REFERENCE}"></p></div>`);
+            selectContentsOf(container);
+
+            const { store } = fireDragStart(container.querySelector("p") as HTMLElement);
+
+            expect(store["text/html"]).toContain(`src="${DATA_URI}"`);
+        });
+
+        it("leaves the drag alone without a data transfer, with the option off, or with nothing to embed", () => {
+            const container = render(`<div class="ck-content"><p><img src="${REFERENCE}"></p></div>`);
+            const image = container.querySelector("img") as HTMLImageElement;
+
+            const event = new Event("dragstart", { bubbles: true, cancelable: true });
+            image.dispatchEvent(event);
+            expect(event.defaultPrevented).toBe(false);
+
+            vi.mocked(options.get).mockReturnValue("false");
+            expect(fireDragStart(image).store).toEqual({});
+
+            vi.mocked(options.get).mockReturnValue("true");
+            vi.mocked(embedReferenceImageAsDataUrl).mockReturnValue(null);
+            expect(fireDragStart(image).store).toEqual({});
+            expect(embedReferenceImageAsDataUrl).toHaveBeenCalledOnce();
         });
 
         it("does not embed an image dragged from outside note content", () => {

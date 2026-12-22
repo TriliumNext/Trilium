@@ -10,10 +10,11 @@ import type { MenuCommandItem, MenuHeader, MenuItem } from "../menus/context_men
 import {
     type BlockHandleMenuActions,
     buildBlockReferenceMenuItems, buildReferenceConfig, consumeBlockReference, copyBlockReference,
-    copyBlockShareLink, copyTabReference, getClipboardBlockReference, highlightBlockReference,
-    openBlockHandleMenu, revealHighlightedBlocks
+    copyBlockShareLink, copyTabReference, flashBlockRange, getClipboardBlockReference,
+    highlightBlockReference, openBlockHandleMenu, revealHighlightedBlocks
 } from "./block_reference.js";
 import type { ViewScope } from "./link.js";
+import utils from "./utils.js";
 
 const {
     showError, showMessage, showMenu, copyHtml, copyHtmlWithToast, copyTextWithToast,
@@ -54,6 +55,8 @@ vi.mock("../menus/text_editor_context_menu.js", async (importOriginal) => ({
 vi.mock("./clipboard_ext.js", async (importOriginal) => ({
     toReferenceLinkHtml:
         (await importOriginal<typeof import("./clipboard_ext.js")>()).toReferenceLinkHtml,
+    getPortableNoteHref:
+        (await importOriginal<typeof import("./clipboard_ext.js")>()).getPortableNoteHref,
     copyHtml, copyHtmlWithToast, copyTextWithToast
 }));
 vi.mock("./froca.js", () => ({ default: { getNote, attachments } }));
@@ -205,11 +208,14 @@ describe("copyBlockReference", () => {
 
         await copyBlockReference(editor, "root/p1/n1", "Note");
 
+        // In a browser, the link and the plain text are the address of the page.
         const href = "#root/p1/n1?block=s1:e1";
+        const pageAddress = new URL(href, document.baseURI).href;
+        expect(pageAddress).toMatch(/^https?:.*#root\/p1\/n1\?block=s1:e1$/);
         expect(editor.execute).toHaveBeenCalledWith("assignBlockReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
-            `<a class="reference-link" href="${href}">Note - Start … End</a>`,
-            href
+            `<a class="reference-link" href="${pageAddress}">Note - Start … End</a>`,
+            pageAddress
         );
         expect(getFlashed(root)).toEqual([ "Start", "End" ]);
     });
@@ -234,13 +240,16 @@ describe("copyTabReference", () => {
         );
         const editor = buildEditor(root, { startId: "t1", endId: "t1", count: 1 });
 
+        // In the desktop app, the link is an app link.
+        const isElectron = vi.spyOn(utils, "isElectron").mockReturnValue(true);
         await copyTabReference(editor, "root/n1", "Note");
+        isElectron.mockRestore();
 
         const href = "#root/n1?block=t1";
         expect(editor.execute).toHaveBeenCalledWith("assignTabReference");
         expect(copyHtmlWithToast).toHaveBeenCalledWith(
-            `<a class="reference-link" href="${href}">Note - Linux</a>`,
-            href
+            `<a class="reference-link" href="trilium://notes/root/n1?block=t1">Note - Linux</a>`,
+            "trilium://notes/root/n1?block=t1"
         );
         expect(root.querySelector(".trilium-tab")?.classList.contains("block-reference-flash")).toBe(true);
     });
@@ -484,11 +493,11 @@ describe("buildReferenceConfig", () => {
         await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(1,
-            "<a class=\"reference-link\" href=\"#root/p1/n1?block=s1\">Note - Start</a>",
-            "#root/p1/n1?block=s1");
+            `<a class="reference-link" href="${new URL("#root/p1/n1?block=s1", document.baseURI).href}">Note - Start</a>`,
+            new URL("#root/p1/n1?block=s1", document.baseURI).href);
         expect(copyHtmlWithToast).toHaveBeenNthCalledWith(2,
-            "<a class=\"reference-link\" href=\"#root/p1/n1?block=t1\">Note - Linux</a>",
-            "#root/p1/n1?block=t1");
+            `<a class="reference-link" href="${new URL("#root/p1/n1?block=t1", document.baseURI).href}">Note - Linux</a>`,
+            new URL("#root/p1/n1?block=t1", document.baseURI).href);
         expect(copyHtmlWithToast.mock.invocationCallOrder[0])
             .toBeLessThan(save.mock.invocationCallOrder[0]);
     });
@@ -549,7 +558,7 @@ describe("buildReferenceConfig", () => {
         await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(2));
 
         expect(getNoteShareLink).toHaveBeenCalledWith(note);
-        expect(copyHtmlWithToast).toHaveBeenCalledWith(expect.anything(), "#root/n1?block=s1");
+        expect(copyHtmlWithToast).toHaveBeenCalledWith(expect.anything(), new URL("#root/n1?block=s1", document.baseURI).href);
         expect(copyTextWithToast).toHaveBeenCalledWith(
             "https://notes.example.com/share/page?block=s1");
 
@@ -733,10 +742,12 @@ describe("buildReferenceConfig", () => {
 
         config.blockReference?.openHandleMenu?.(
             new MouseEvent("contextmenu"), [ buildBlock("paragraph") ], onClose);
-        const { onShow, onHide } = showMenu.mock.calls[0][0];
+        const { onShow, onHide, selectMenuItemHandler } = showMenu.mock.calls[0][0];
         onShow?.(container);
         expect(focusTracker.add).toHaveBeenCalledWith(container);
         expect(focusTracker.remove).not.toHaveBeenCalled();
+        // Each item runs its own handler, so the menu-wide one closes nothing.
+        selectMenuItemHandler({}, {});
         expect(onClose).not.toHaveBeenCalled();
         onHide?.();
         expect(focusTracker.remove).toHaveBeenCalledWith(container);
@@ -777,6 +788,17 @@ describe("getClipboardBlockReference", () => {
         })).toEqual({ noteId: "note2", block: "b2", href: "#root/note2?block=b2" });
     });
 
+    it("reads an app link, in the HTML and in the text", () => {
+        expect(getClipboardBlockReference({
+            html: "<a class=\"reference-link\" href=\"trilium://notes/root/parent1/note1?block=s1:e1\">blocks</a>",
+            text: "trilium://notes/root/parent1/note1?block=s1:e1"
+        })).toEqual({ noteId: "note1", block: "s1:e1", href: "#root/parent1/note1?block=s1:e1" });
+        expect(getClipboardBlockReference({ html: "", text: " trilium-dev://notes/note2?block=b2 \n" }))
+            .toEqual({ noteId: "note2", block: "b2", href: "#root/note2?block=b2" });
+        expect(getClipboardBlockReference({ html: "", text: "trilium://notes/note2" })).toBeNull();
+        expect(getClipboardBlockReference({ html: "", text: "trilium://search/note2?block=b2" })).toBeNull();
+    });
+
     it("finds none in a link to a whole note or with a malformed block parameter", () => {
         const texts = [
             "#root/note1", "#root/note1?block=", "#root/note1?block=a:b:c",
@@ -786,6 +808,13 @@ describe("getClipboardBlockReference", () => {
         for (const text of texts) {
             expect(getClipboardBlockReference({ html: "", text })).toBeNull();
         }
+    });
+});
+
+describe("flashBlockRange", () => {
+    it("finds no blocks without a root to look in", () => {
+        expect(flashBlockRange(null, { startId: "a", endId: "a" })).toBeNull();
+        expect(flashBlockRange(undefined, { startId: "a", endId: "b" })).toBeNull();
     });
 });
 
@@ -919,6 +948,15 @@ describe("buildBlockReferenceMenuItems", () => {
             [ "block_reference.not_found" ], [ "block_reference.not_found" ]
         ]);
         expect(pasteTarget.paste).not.toHaveBeenCalled();
+
+        // A refused clipboard read is logged, not thrown at the menu.
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        clipboard.read.mockRejectedValue(new Error("denied"));
+        runItem(paste[0]);
+        await vi.waitFor(() => expect(pasteTarget.release).toHaveBeenCalledTimes(4));
+        expect(warn).toHaveBeenCalledWith("Failed to paste a block reference:", expect.any(Error));
+        expect(pasteTarget.paste).not.toHaveBeenCalled();
+        warn.mockRestore();
     });
 });
 

@@ -26,6 +26,12 @@ export default defineConfig(() => ({
             // cwd) are ambiguous in this monorepo and get attributed to whichever package wins the
             // match. Emit repo-root-relative paths instead.
             'reporter': ["text", ["lcov", { projectRoot: resolve(__dirname, "../..") }]],
+            'thresholds': {
+                lines: 100,
+                functions: 100,
+                branches: 100,
+                statements: 100
+            }
         }
     },
 }));

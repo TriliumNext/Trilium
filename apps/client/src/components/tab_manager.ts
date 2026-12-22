@@ -6,7 +6,7 @@ import server from "../services/server.js";
 import options from "../services/options.js";
 import froca from "../services/froca.js";
 import treeService from "../services/tree.js";
-import { calculateHash, getNoteIdFromUrl, parseNavigationStateFromUrl } from "../services/navigation_state.js";
+import { calculateHash, getNoteIdFromUrl, parseNavigationStateFromUrl, type ViewScope } from "../services/navigation_state.js";
 import NoteContext from "./note_context.js";
 import appContext from "./app_context.js";
 import { partitionPinnedFirst } from "../services/tab_pinning.js";
@@ -165,7 +165,7 @@ export default class TabManager extends Component {
                     parsedFromUrl.hoistedNoteId
                 );
             } else if (parsedFromUrl.searchString) {
-                await appContext.triggerCommand("searchNotes", {
+                await appContext.triggerCommand("openLinkSearch", {
                     searchString: parsedFromUrl.searchString
                 });
             }
@@ -527,16 +527,30 @@ export default class TabManager extends Component {
         return noteContext;
     }
 
-    async activateOrOpenNote(noteId: string) {
+    /**
+     * Activates the tab that shows a note, given by its ID or by a note path, or opens it in a new
+     * tab. A note path through another parent of the note moves the tab there. With `viewScope`,
+     * the note then shows the place it points to (such as blocks).
+     */
+    async activateOrOpenNote(notePath: string, viewScope?: ViewScope) {
+        const noteId = notePath.split("/").at(-1);
         for (const noteContext of this.getNoteContexts()) {
             if (noteContext.note && noteContext.note.noteId === noteId) {
                 this.activateNoteContext(noteContext.ntxId);
+                if (viewScope) {
+                    await noteContext.setNote(notePath, { viewScope });
+                } else if (notePath !== noteId) {
+                    const resolvedNotePath = await noteContext.getResolvedNotePath(notePath);
+                    if (resolvedNotePath && resolvedNotePath !== noteContext.notePath) {
+                        await noteContext.setNote(resolvedNotePath);
+                    }
+                }
                 return;
             }
         }
 
         // if no tab with this note has been found we'll create new tab
-        await this.openContextWithNote(noteId, { activate: true });
+        await this.openContextWithNote(notePath, { activate: true, viewScope });
     }
 
     async activateNoteContext(ntxId: string | null, triggerEvent: boolean = true) {
@@ -750,6 +764,33 @@ export default class TabManager extends Component {
         const newActiveNtxId = this.mainNoteContexts[oldIdx === 0 ? this.mainNoteContexts.length - 1 : oldIdx - 1].ntxId;
 
         await this.activateTabContext(newActiveNtxId);
+    }
+
+    async moveActiveTabLeftCommand() {
+        await this.moveActiveTab(-1);
+    }
+
+    async moveActiveTabRightCommand() {
+        await this.moveActiveTab(1);
+    }
+
+    /**
+     * Swaps the active tab, splits included, with its neighbour. It stops at either end of the row
+     * and at the edge of the pinned group, since `reorderPinnedFirst()` keeps pinned tabs in front.
+     */
+    private async moveActiveTab(offset: number) {
+        const activeContext = this.noteContexts.find((nc) => nc.ntxId === this.activeNtxId);
+        const activeMainNtxId = activeContext?.mainNtxId ?? activeContext?.ntxId;
+        const mainContexts = this.mainNoteContexts;
+        const index = mainContexts.findIndex((nc) => nc.ntxId === activeMainNtxId);
+        const neighbour = mainContexts[index + offset];
+        if (index === -1 || !neighbour || neighbour.pinned !== mainContexts[index].pinned) return;
+
+        [ mainContexts[index], mainContexts[index + offset] ] = [ neighbour, mainContexts[index] ];
+        this.children = mainContexts.flatMap((main) => main.getSubContexts());
+
+        await this.triggerEvent("tabsReordered", {});
+        this.tabsUpdate.scheduleUpdate();
     }
 
     async focusNoteSplitLeftCommand() {

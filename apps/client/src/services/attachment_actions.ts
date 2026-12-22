@@ -5,9 +5,11 @@ import type FAttachment from "../entities/fattachment.js";
 import {
     showImageCompressionDialog
 } from "../widgets/dialogs/image_compression/image_compression_dialog.js";
+import { copyReferenceWithToast } from "./clipboard_ext.js";
 import dialog from "./dialog.js";
+import froca from "./froca.js";
 import { t } from "./i18n.js";
-import link from "./link.js";
+import { calculateHash } from "./navigation_state.js";
 import open from "./open.js";
 import server from "./server.js";
 import toast from "./toast.js";
@@ -42,7 +44,7 @@ export interface LinkedAttachmentActions {
     image: AttachmentAction[];
     /** Deleting the attachment. */
     deletion: AttachmentAction[];
-    /** Converting the attachment into a note. */
+    /** Annotating the attachment, for a PDF, and converting it into a note. */
     conversion: AttachmentAction[];
 }
 
@@ -83,11 +85,21 @@ export function getLinkedAttachmentActions(
             icon: "bx bx-trash destructive-action-icon",
             run: () => deleteAttachment(attachment)
         } ],
-        conversion: [ {
-            title: t("attachments_actions.convert_attachment_into_note"),
-            icon: "bx bx-note",
-            run: () => convertAttachmentToNote(attachment)
-        } ]
+        conversion: [
+            ...(attachment.mime === "application/pdf" ? [ {
+                title: t("attachments_actions.annotate_pdf"),
+                icon: "bx bx-pencil",
+                run: async () => {
+                    const { annotatePdf } = await import("../widgets/type_widgets/handwriting/handwriting_files.js");
+                    await annotatePdf(attachment);
+                }
+            } ] : []),
+            {
+                title: t("attachments_actions.convert_attachment_into_note"),
+                icon: "bx bx-note",
+                run: () => convertAttachmentToNote(attachment)
+            }
+        ]
     };
 }
 
@@ -180,18 +192,17 @@ export function isFileLikeAttachment(attachment: FAttachment) {
     return attachment.role === "file" || attachment.role === "importSource";
 }
 
-/** Puts a reference link to the attachment on the clipboard. */
-export async function copyAttachmentReference(attachment: FAttachment) {
-    const $link = await link.createLink(attachment.ownerId, {
-        referenceLink: true,
-        viewScope: {
-            viewMode: "attachments",
-            attachmentId: attachment.attachmentId
-        }
+/**
+ * Puts a reference link to the attachment on the clipboard, under the best path of its owner. The
+ * link and the plain text are an address that other applications can open.
+ */
+export function copyAttachmentReference(attachment: FAttachment) {
+    const owner = froca.getNoteFromCache(attachment.ownerId);
+    const href = calculateHash({
+        notePath: owner?.getBestNotePathString() ?? attachment.ownerId,
+        viewScope: { viewMode: "attachments", attachmentId: attachment.attachmentId }
     });
-
-    utils.copyHtmlToClipboard($link[0].outerHTML);
-    toast.showMessage(t("attachment_detail_2.link_copied"));
+    return copyReferenceWithToast(href, { isPortable: true });
 }
 
 /** Link previews' pictures are left out: their text belongs to the preview, not to the note. */

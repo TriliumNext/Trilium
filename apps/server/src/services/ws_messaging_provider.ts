@@ -4,21 +4,34 @@ import type { IncomingMessage, Server as HttpServer } from "http";
 import type express from "express";
 import { WebSocket, WebSocketServer } from "ws";
 
-import { isSignedIn } from "./auth.js";
 import config from "./config.js";
+import { isInteractiveSession } from "./login_session.js";
 import { randomString } from "./utils.js";
 
 type SessionParser = (req: IncomingMessage, params: {}, cb: () => void) => void;
 
+/** Whether a token is the page's CSRF token for the request that opened a connection. */
+export type CsrfTokenCheck = (req: IncomingMessage, token: unknown) => boolean;
+
+/** The close code of a connection that sent no CSRF token in time, or a wrong one. */
+export const CSRF_REFUSED_CLOSE_CODE = 4403;
+/** How long a new connection has to send the page's CSRF token. */
+const CSRF_TOKEN_DEADLINE_MS = 10 * 1000;
+
 /**
- * A messaging provider that serves clients over the TCP HTTP listener and so
- * needs the `http.Server` (and session parser for auth) handed to it once www.ts
- * has built them. www.ts detects this capability via the type guard below rather
- * than a concrete `instanceof`, so a desktop composite that wraps a WS provider
+ * A messaging provider that serves clients over the TCP HTTP listener. www.ts passes it the
+ * `http.Server`, the session parser and the CSRF token check once it has built them. This module
+ * imports neither of the last two: they read the session secret, which needs a started core, and
+ * `core_init.ts` loads this module before core starts. www.ts detects this capability via the type
+ * guard below rather than a concrete `instanceof`, so a desktop composite that wraps a WS provider
  * qualifies too.
  */
 export interface HttpAttachableMessagingProvider extends MessagingProvider {
-    attachToHttpServer(httpServer: HttpServer, sessionParser: express.RequestHandler): void;
+    attachToHttpServer(
+        httpServer: HttpServer,
+        sessionParser: express.RequestHandler,
+        isValidCsrfToken: CsrfTokenCheck
+    ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
     /** The same, for the connections of one user. */
@@ -52,11 +65,16 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     private clientMessageHandler?: ClientMessageHandler;
     private disconnectHandlers: ((clientId: string) => void)[] = [];
 
-    attachToHttpServer(httpServer: HttpServer, sessionParser: express.RequestHandler) {
+    attachToHttpServer(
+        httpServer: HttpServer,
+        sessionParser: express.RequestHandler,
+        isValidCsrfToken: CsrfTokenCheck
+    ) {
         this.webSocketServer = new WebSocketServer({
             verifyClient: (info, done) => {
                 sessionParser(info.req as express.Request, {} as express.Response, () => {
-                    const allowed = isSignedIn((info.req as any).session) || (config.General && config.General.noAuthentication);
+                    const allowed = isInteractiveSession((info.req as express.Request).session)
+                        || (config.General && config.General.noAuthentication);
 
                     if (!allowed) {
                         getLog().error("WebSocket connection not allowed: session is not logged in.");
@@ -72,7 +90,17 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             const id = randomString(10);
             (ws as any).id = id;
             const userId: string | undefined = (req as any).session?.userId;
-            this.clientMap.set(id, { ws, userId });
+            let admission: "pending" | "admitted" | "refused" = "pending";
+
+            // The cookie comes with every page of the site, another port or a sibling subdomain
+            // included, so a connection is admitted only once it sends the page's CSRF token.
+            const refuse = (reason: string) => {
+                admission = "refused";
+                getLog().info(`WebSocket connection refused: ${reason}.`);
+                ws.close(CSRF_REFUSED_CLOSE_CODE, "CSRF token refused");
+            };
+            const deadline = setTimeout(
+                () => refuse("no CSRF token in time"), CSRF_TOKEN_DEADLINE_MS);
 
             console.log(`websocket client connected (clientId=${id})`);
 
@@ -87,6 +115,20 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             });
 
             ws.on("message", (messageJson) => {
+                if (admission === "refused") {
+                    return;
+                }
+                if (admission === "pending") {
+                    clearTimeout(deadline);
+                    if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
+                        admission = "admitted";
+                        this.clientMap.set(id, { ws, userId });
+                    } else {
+                        refuse("wrong CSRF token");
+                    }
+                    return;
+                }
+
                 void (async () => {
                     try {
                         const message = JSON.parse(messageJson as any);
@@ -103,6 +145,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
             });
 
             ws.on("close", () => {
+                clearTimeout(deadline);
                 this.removeClient(id);
             });
         });
@@ -145,11 +188,11 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                 getLog().info(`Sending message to all clients: ${jsonStr}`);
             }
 
-            this.webSocketServer.clients.forEach((client) => {
-                if (client.readyState === WebSocket.OPEN) {
-                    client.send(jsonStr);
+            for (const { ws } of this.clientMap.values()) {
+                if (ws.readyState === WebSocket.OPEN) {
+                    ws.send(jsonStr);
                 }
-            });
+            }
         }
     }
 
@@ -201,11 +244,21 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     }
 
     getClientCount(): number {
-        return this.webSocketServer?.clients?.size ?? 0;
+        return this.clientMap.size;
     }
 
     dispose(): void {
         this.webSocketServer?.close();
         this.clientMap.clear();
+    }
+}
+
+/** The token of a connection's first message, `{ type: "csrf-token", token }`. */
+function readCsrfToken(messageJson: unknown): unknown {
+    try {
+        const message = JSON.parse(String(messageJson));
+        return message?.type === "csrf-token" ? message.token : undefined;
+    } catch {
+        return undefined;
     }
 }

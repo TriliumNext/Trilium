@@ -87,6 +87,39 @@ export function initAsSystem<T>(callback: () => T): T {
 }
 
 /**
+ * Runs the synchronous `callback` for the instance itself, without opening a scope: the entity
+ * changes it writes stay in the current scope, which sends them to the clients. Use it for a side
+ * effect of a user's write that reaches notes the user cannot see.
+ */
+export function runAsSystem<T>(callback: () => T): T {
+    const context = getContext();
+    const wasSystem = context.get("isSystem");
+    const userId = context.get("userId");
+    context.set("isSystem", true);
+    context.set("userId", undefined);
+    try {
+        return callback();
+    } finally {
+        context.set("isSystem", wasSystem);
+        context.set("userId", userId);
+    }
+}
+
+/**
+ * Remembers who the current scope acts for, and returns a function that runs a callback for them.
+ * Work that a request leaves to a task of the instance uses it to read what the caller can see.
+ */
+export function captureActor() {
+    const isSystemActor = isSystem();
+    const userId = getUserId();
+    return <T>(callback: () => T): T => getContext().init(() => {
+        getContext().set("isSystem", isSystemActor);
+        getContext().set("userId", userId);
+        return callback();
+    });
+}
+
+/**
  * Whether the scope acts for the instance itself, so that no user's access applies. A scope without
  * a user is not a system scope unless it was opened as one, except on standalone, which has no users.
  */
@@ -151,6 +184,11 @@ export function getAndClearEntityChangeIds() {
     getContext().set("entityChangeIds", []);
 
     return entityChangeIds;
+}
+
+/** Replaces the IDs of the entity changes that the context keeps for the clients. */
+export function setEntityChangeIds(entityChangeIds: number[]) {
+    getContext().set("entityChangeIds", entityChangeIds);
 }
 
 export function ignoreEntityChangeIds() {

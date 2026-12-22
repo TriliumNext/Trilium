@@ -1,4 +1,4 @@
-import { _setModelData as setModelData, Bold, ClassicEditor, Essentials, Heading, Paragraph, type DifferItemAttribute } from "ckeditor5";
+import { _getModelData as getData, _setModelData as setModelData, Bold, ClassicEditor, Essentials, Heading, List, Paragraph, TodoList, type DifferItemAttribute } from "ckeditor5";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { createTestEditor } from "../test/editor-kit.js";
@@ -12,7 +12,7 @@ describe("isRedrawOnly", () => {
         const paragraph = document.getRoot()?.getChild(0);
         if (!paragraph?.is("element")) throw new Error("No paragraph");
         const results: boolean[] = [];
-        document.on("change:data", () => results.push(isRedrawOnly(document)));
+        document.on("change:data", (_evt, batch) => results.push(isRedrawOnly(document, batch)));
 
         editor.editing.reconvertItem(paragraph);
         editor.model.change((writer) => writer.insertText("x", paragraph, 0));
@@ -20,7 +20,29 @@ describe("isRedrawOnly", () => {
             writer.setAttribute("bold", true, writer.createRangeIn(paragraph)));
 
         expect(results).toStrictEqual([ true, false, false ]);
-        expect(isRedrawOnly(document)).toBe(false);
+        expect(isRedrawOnly(document, editor.model.createBatch())).toBe(false);
+    });
+
+    it("tells a list added, removed or turned into a to-do list from a redraw (#12939)", async () => {
+        const editor = await createTestEditor([ Essentials, Paragraph, List, TodoList ]);
+        setModelData(editor.model, "<paragraph>[one</paragraph><paragraph>two]</paragraph>");
+        const document = editor.model.document;
+        const results: boolean[] = [];
+        const differs: string[][] = [];
+        document.on("change:data", (_evt, batch) => {
+            results.push(isRedrawOnly(document, batch));
+            differs.push(document.differ.getChanges().map((change) =>
+                change.type === "attribute" ? change.type : change.action));
+        });
+
+        editor.execute("bulletedList");
+        editor.execute("todoList");
+        editor.execute("todoList");
+
+        expect(getData(editor.model)).toBe("<paragraph>[one</paragraph><paragraph>two]</paragraph>");
+        // The list feature reports these changes as elements drawn again.
+        expect(differs.flat().every((action) => action === "refresh")).toBe(true);
+        expect(results).toStrictEqual([ false, false, false ]);
     });
 });
 

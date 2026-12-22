@@ -48,6 +48,14 @@ describe("buildSystemPrompt", () => {
         expect(buildSystemPrompt([], {})).not.toContain("declines a tool call");
     });
 
+    it("sends a model with note tools to the sheet of reminders, without a date", () => {
+        const line = "call load_skill with name \"reminders\"";
+        const prompt = buildSystemPrompt([], { enableNoteTools: true }) ?? "";
+        expect(prompt).toContain(line);
+        expect(prompt).not.toMatch(/\d{4}-\d{2}-\d{2}/u);
+        expect(buildSystemPrompt([], { enableWebSearch: true })).not.toContain(line);
+    });
+
     it("tells a model with note tools to read a linked note by the ID in its link", () => {
         expect(buildSystemPrompt([], { enableNoteTools: true })).toContain("#root/<noteId>");
         expect(buildSystemPrompt([], { enableWebSearch: true })).not.toContain("#root/<noteId>");

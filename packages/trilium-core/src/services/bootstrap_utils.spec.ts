@@ -22,6 +22,15 @@ function withTheme<T>(theme: string, fn: () => T): T {
     }
 }
 
+function withEInkMode<T>(fn: () => T): T {
+    try {
+        cls.init(() => options.setOption("eInkMode", "true"));
+        return fn();
+    } finally {
+        cls.init(() => options.setOption("eInkMode", "false"));
+    }
+}
+
 /** Returns the bootstrap payload for an initialized DB, narrowed to the full shape. */
 function fullPayload(theme: string) {
     const items = withTheme(theme, () => getSharedBootstrapItems(ASSET_PATH, true));
@@ -37,6 +46,14 @@ describe("bootstrap_utils (real DB)", () => {
         vi.restoreAllMocks();
     });
 
+    it("shows the e-ink theme in place of the chosen one while the E-ink mode is on", () => {
+        const items = withEInkMode(() => fullPayload("next-dark"));
+        expect(items.theme).toBe("eink");
+        expect(items.themeCssUrl).toBe(`${ASSET_PATH}/stylesheets/theme-eink.css`);
+        expect(items.customThemeCssUrl).toBeUndefined();
+        expect(isNextBasedTheme("eink")).toBe(true);
+    });
+
     it("returns the minimal setup payload before the DB is initialized", () => {
         const items = getSharedBootstrapItems(ASSET_PATH, false);
 
@@ -48,6 +65,12 @@ describe("bootstrap_utils (real DB)", () => {
         expect(items.assetPath).toBe(ASSET_PATH);
         expect(items.iconPacks.length).toBeGreaterThan(0);
         expect(typeof items.iconPackCss).toBe("string");
+    });
+
+    it("shows the e-ink theme before the DB is initialized on an e-ink device", () => {
+        vi.spyOn(getPlatform(), "getEnv")
+            .mockImplementation((key) => (key === "TRILIUM_EINK_DEVICE" ? "true" : undefined));
+        expect(getSharedBootstrapItems(ASSET_PATH, false).theme).toBe("eink");
     });
 
     it("flags syncInProgress for a not-yet-initialized DB only when the schema already exists", () => {
@@ -107,6 +130,12 @@ describe("bootstrap_utils (real DB)", () => {
         expect(items.isProtectedSessionAvailable).toBe(false);
         expect(items.theme).toBe("next");
         expect(items.appCssNoteIds).toContain(appCssNoteId);
+
+        // The tabs of one database name their channel by it, and the page never learns the ID.
+        const documentId = options.getOption("documentId");
+        expect(items.documentIdHash).toMatch(/^[A-Za-z0-9]{20}$/);
+        expect(items.documentIdHash).not.toContain(documentId);
+        expect(fullPayload("next").documentIdHash).toBe(items.documentIdHash);
     });
 
     it("maps each built-in theme to its stylesheet URL", () => {

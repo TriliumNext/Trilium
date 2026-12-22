@@ -4,6 +4,7 @@ import { supportsBackgroundMaterial } from "@triliumnext/server/src/services/uti
 import { type BrowserWindow, type BrowserWindowConstructorOptions, default as electron, type Session, type WebContents } from "electron";
 import { t } from "i18next";
 import path from "path";
+import { fileURLToPath } from "url";
 
 import { armFirstPaintGate, releaseFirstPaint } from "./first_paint_gate.js";
 import { markStartupMetric } from "./startup_metrics.js";
@@ -250,7 +251,7 @@ function getWindowExtraOpts() {
         if (hasBackgroundEffects()) {
             if (coreUtils.isMac()) {
                 extraOpts.transparent = true;
-                extraOpts.visualEffectState = "active";
+                extraOpts.visualEffectState = "followWindow";
                 const vibrancy = getVibrancy();
                 if (vibrancy) {
                     extraOpts.vibrancy = vibrancy;
@@ -271,6 +272,7 @@ function getWindowExtraOpts() {
 function hasBackgroundEffects() {
     return !optionService.getOptionBool("nativeTitleBarVisible")
         && optionService.getOptionBool("backgroundEffects")
+        && !optionService.getOptionBool("eInkMode")
         && (coreUtils.isMac() || (coreUtils.isWindows() && supportsBackgroundMaterial));
 }
 
@@ -490,7 +492,7 @@ async function createSetupWindow() {
         icon: getIcon(),
         // Background effects (Mica on Windows 11 22H2+, vibrancy on macOS)
         ...(coreUtils.isWindows() && supportsBackgroundMaterial && { backgroundMaterial: "mica" as const }),
-        ...(coreUtils.isMac() && { transparent: true, visualEffectState: "active" as const, vibrancy: "under-window" as const }),
+        ...(coreUtils.isMac() && { transparent: true, visualEffectState: "followWindow" as const, vibrancy: "under-window" as const }),
         // The window controls draw over the page, as in the main window with its default
         // `nativeTitleBarVisible`; the page reserves `env(titlebar-area-height)` for them.
         titleBarStyle: coreUtils.isMac() ? "hiddenInset" : "hidden",
@@ -646,7 +648,7 @@ export function setupWindowing() {
         }
     });
 
-    electron.ipcMain.handle("read-clipboard-text", () => electron.clipboard.readText());
+    electron.ipcMain.handle("read-clipboard-text", readClipboardText);
     electron.ipcMain.handle("read-clipboard-html", async () => {
         for (const item of await electron.clipboard.read()) {
             if (item.types.includes("text/html")) {
@@ -806,6 +808,41 @@ export function setupWindowing() {
             getLog().error(`Failed to swap setup window for main window: ${err}`);
         }
     });
+}
+
+/**
+ * Reads the text flavor of the clipboard or, without one, the files on it as paths, one per line.
+ * GNOME Files puts the path of a copied file in `text/plain` itself, while Dolphin offers only
+ * `text/uri-list`. Any other URI, or a `file:` URL of a remote host, stays as it is.
+ */
+async function readClipboardText() {
+    const text = await electron.clipboard.readText();
+    if (text) return text;
+
+    for (const item of await electron.clipboard.read()) {
+        if (!item.types.includes("text/uri-list")) continue;
+        const uriList = await item.getType("text/uri-list");
+        if (!(uriList instanceof Blob)) continue;
+
+        // RFC 2483: one URI per CRLF-terminated line, and `#` starts a comment line.
+        return (await uriList.text())
+            .split(/\r?\n/)
+            .map((line) => line.trim())
+            .filter((line) => line && !line.startsWith("#"))
+            .map(toPathIfFileUrl)
+            .join("\n");
+    }
+    return "";
+}
+
+/** The local path of a `file:` URL, or `uri` itself for another URI or a remote host. */
+function toPathIfFileUrl(uri: string) {
+    if (!uri.startsWith("file:")) return uri;
+    try {
+        return fileURLToPath(uri);
+    } catch {
+        return uri;
+    }
 }
 
 /**

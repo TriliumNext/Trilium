@@ -1,4 +1,4 @@
-import { isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS } from "@triliumnext/commons";
+import { isHandwritingNote, isImageAttachmentRole, isSvgMime, NOTE_TYPE_IMAGE_ATTACHMENTS, toLinkMapDepth } from "@triliumnext/commons";
 import { getShareLink } from "@triliumnext/share-theme/model/page";
 import ejs from "ejs";
 import { t } from "i18next";
@@ -37,6 +37,11 @@ export interface ShareRequest {
     query: Record<string, string | string[] | undefined>;
     /** Returns the named request header, or `undefined` when the caller did not send it. */
     getHeader(name: string): string | undefined;
+    /**
+     * Called at most once per request when it sends HTTP Basic credentials that a note refuses and
+     * that match no `#shareCredentials` label, so the transport can limit password guessing.
+     */
+    onCredentialGuess?: () => void;
 }
 
 /** What a handler answers with, for the caller's transport to write out. */
@@ -84,7 +89,8 @@ export function handleShareRequest(route: ShareRoute, req: ShareRequest): ShareR
         return initAsSystem(() => {
             shacaLoader.ensureLoad();
 
-            return route.handle(req);
+            const canRead = (note: SNote) => hasCredentialAccess(note, req);
+            return shaca.withContentReader(canRead, () => route.handle(req));
         });
     } catch (e: unknown) {
         if (e instanceof ShareReplyError) {
@@ -222,23 +228,24 @@ function loadTree(req: ShareRequest): ShareReply {
 }
 
 /**
- * Answers the note map the app draws of a shared note, as a tree or as its relations, with only the
- * notes a visitor of the share can read and the links between them. The tree leaves out the notes
- * the share tree does not list. The relations to leave out or
- * to keep come as repeated `excludeRelation` and `includeRelation` parameters.
+ * Answers a view of the note map the app draws of a shared note, with only the notes a visitor of
+ * the share can read and the links between them. The tree leaves out the notes the share tree does
+ * not list. The relations to leave out or to keep come as repeated `excludeRelation` and
+ * `includeRelation` parameters, and the number of relations the link map follows as `depth`.
  */
 function getNoteMap(req: ShareRequest): ShareReply {
     const mapRoot = becca.getNote(checkNoteAccess(req.params.noteId ?? "", req).noteId);
     const { mapType } = req.params;
-    if (!mapRoot || (mapType !== "tree" && mapType !== "link")) {
+    if (!mapRoot || (mapType !== "tree" && mapType !== "link" && mapType !== "rootLinks")) {
         return jsonReply(404, { message: `No note map of '${req.params.noteId}'.` });
     }
 
     const toNames = (value: string | string[] | undefined) => [ value ?? [] ].flat();
     return jsonReply(200, buildVisibleNoteMap(mapRoot, mapType, {
         excludeRelations: toNames(req.query.excludeRelation),
-        includeRelations: toNames(req.query.includeRelation)
-    }, (noteId) => isReadable(noteId, req) && (mapType === "link" || isListedInShareTree(noteId))));
+        includeRelations: toNames(req.query.includeRelation),
+        depth: toLinkMapDepth(req.query.depth)
+    }, (noteId) => isReadable(noteId, req) && (mapType !== "tree" || isListedInShareTree(noteId))));
 }
 
 /**
@@ -342,6 +349,9 @@ function viewNote(req: ShareRequest): ShareReply {
 function getImage(req: ShareRequest): ShareReply {
     const image = checkNoteContentAccess(req.params.noteId ?? "", req);
 
+    if (isHandwritingNote(image.type, image.mime)) {
+        return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.handwriting);
+    }
     switch (image.type) {
         case "image":
             return serveImageBytes(image.getContent(), image.mime, noIndexHeaders(image));
@@ -351,6 +361,8 @@ function getImage(req: ShareRequest): ShareReply {
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mermaid);
         case "mindMap":
             return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.mindMap);
+        case "plugin":
+            return renderImageAttachment(image, NOTE_TYPE_IMAGE_ATTACHMENTS.plugin);
         default:
             return jsonReply(400, { message: "Requested note is not a shareable image" });
     }
@@ -659,17 +671,43 @@ function hasCredentialAccess(note: SNote, req: ShareRequest) {
         return false;
     }
 
-    let authString: string;
+    let given: Uint8Array | null;
 
     try {
-        authString = decodeUtf8(decodeBase64(header.substring("Basic ".length)));
+        given = encodeUtf8(decodeUtf8(decodeBase64(header.substring("Basic ".length))));
     } catch {
-        return false;
+        given = null;
     }
 
-    const given = encodeUtf8(authString);
+    if (given && matchesAny(given, credentials)) {
+        return true;
+    }
 
-    return credentials.some((credentialLabel) => getCrypto().constantTimeCompare(given, encodeUtf8(credentialLabel.value)));
+    reportGuess(req, given);
+    return false;
+}
+
+/** Requests whose refused credentials were already checked against every `#shareCredentials` label. */
+const checkedGuesses = new WeakSet<ShareRequest>();
+
+/**
+ * Calls `req.onCredentialGuess()` unless the credentials match some `#shareCredentials` label,
+ * which a visitor of another share sends without guessing. Only the first refusal of a request is
+ * checked, since a filtered list refuses the same credentials once per note.
+ */
+function reportGuess(req: ShareRequest, given: Uint8Array | null) {
+    if (!req.onCredentialGuess || checkedGuesses.has(req)) {
+        return;
+    }
+    checkedGuesses.add(req);
+
+    if (!given || !matchesAny(given, becca.findAttributes("label", "shareCredentials"))) {
+        req.onCredentialGuess();
+    }
+}
+
+function matchesAny(given: Uint8Array, credentials: { value: string }[]) {
+    return credentials.some((credential) => getCrypto().constantTimeCompare(given, encodeUtf8(credential.value)));
 }
 
 function requestCredentials(): ShareReply {

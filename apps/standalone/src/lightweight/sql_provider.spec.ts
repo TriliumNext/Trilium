@@ -302,6 +302,21 @@ describe("BrowserSqlProvider serialize / load / lifecycle", () => {
         local.close();
     });
 
+    it("closes the database that a load from a buffer replaces", () => {
+        const local = newProviderWithModule();
+        local.loadFromMemory();
+        local.exec("CREATE TABLE notes (noteId TEXT)");
+        const bytes = local.serialize();
+        const replaced = (local as unknown as { db: { close(): void } }).db;
+        const close = vi.spyOn(replaced, "close");
+
+        local.loadFromBuffer(bytes);
+
+        expect(close).toHaveBeenCalledOnce();
+        expect(local.isDbInitialized()).toBe(true);
+        local.close();
+    });
+
     it("isDbInitialized() is false for a database without the notes table", () => {
         const empty = newProviderWithModule();
         empty.loadFromMemory();
@@ -346,10 +361,14 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
         reserveMinimumCapacity: (n: number) => Promise<void>;
         getCapacity: () => number;
         getFileCount: () => number;
-        OpfsSAHPoolDb: new (name: string) => { exec: (sql: string) => void; close: () => void };
+        OpfsSAHPoolDb: new (name: string) => {
+            exec: (sql: string) => void;
+            selectValue?: (sql: string) => unknown;
+            close: () => void;
+        };
     }
 
-    function fakeUtil(dbThrows = false): FakeUtil {
+    function fakeUtil(dbThrows = false, statements: string[] = [], journalMode = "wal"): FakeUtil {
         return {
             reserveMinimumCapacity: vi.fn(async () => {}),
             getCapacity: () => 6,
@@ -360,7 +379,13 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
                         throw new Error("cannot open SAHPool db");
                     }
                 }
-                exec() {}
+                exec(sql: string) {
+                    statements.push(sql);
+                }
+                selectValue(sql: string) {
+                    statements.push(sql);
+                    return sql.startsWith("PRAGMA journal_mode") ? journalMode : undefined;
+                }
                 close() {}
             }
         };
@@ -394,6 +419,33 @@ describe("BrowserSqlProvider SAHPool VFS", () => {
         expect(p.isUsingSahPool).toBe(true);
         expect(p.isUsingOpfs).toBe(true);
         expect(p.currentOpfsPath).toBe("/trilium.db");
+        vi.restoreAllMocks();
+    });
+
+    it("takes the exclusive lock before WAL, which SAHPool refuses without it", async () => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const statements: string[] = [];
+        const p = providerWith(async () => fakeUtil(false, statements));
+        await p.installSahPool();
+
+        p.loadFromSahPool("/trilium.db");
+
+        const lockAt = statements.indexOf("PRAGMA locking_mode = EXCLUSIVE");
+        const walAt = statements.indexOf("PRAGMA journal_mode = WAL");
+        expect(lockAt).toBe(0);
+        expect(walAt).toBeGreaterThan(lockAt);
+        vi.restoreAllMocks();
+    });
+
+    it("warns when the database stays out of WAL mode", async () => {
+        vi.spyOn(console, "log").mockImplementation(() => {});
+        const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+        const p = providerWith(async () => fakeUtil(false, [], "delete"));
+        await p.installSahPool();
+
+        p.loadFromSahPool("/trilium.db");
+
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("\"delete\""));
         vi.restoreAllMocks();
     });
 

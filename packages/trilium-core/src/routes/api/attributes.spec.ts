@@ -1,5 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { getContext } from "../../services/context.js";
+import { getStateAttributeId } from "../../services/reminders/identity.js";
+import { parseReminderState, writeState } from "../../services/reminders/state.js";
+import { getSql } from "../../services/sql/index.js";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
 
@@ -83,6 +87,56 @@ describe("Attributes API (core)", () => {
             const colors = res.body.filter((a) => a.name === "color");
             expect(colors).toHaveLength(1);
             expect(colors[0].value).toBe("blue");
+        });
+
+        it("sets and removes several attributes in one request, leaving the others alone", async () => {
+            const { noteId } = await createTextNote(api);
+            const { noteId: targetNoteId } = await createTextNote(api);
+            for (const [ name, value ] of [ [ "kept", "k" ], [ "state", "open" ], [ "tag", "a" ], [ "tag", "b" ] ]) {
+                await api.post(`/api/notes/${noteId}/attributes`, { body: { type: "label", name, value } });
+            }
+            const stateId = labelRows(noteId).find((row) => row.name === "state")?.attributeId;
+            expect(stateId).toBeTruthy();
+
+            const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [
+                { type: "label", name: "completed", value: "2026-12-21T09:30" },
+                { type: "label", name: "state", value: "done" },
+                { type: "label", name: "tag", value: null },
+                { type: "label", name: "absent", value: null },
+                { type: "relation", name: "about", value: targetNoteId }
+            ] });
+
+            expect(res.status).toBe(204);
+            const owned = (await api.get<(AttrRow & { noteId: string })[]>(`/api/notes/${noteId}/attributes`)).body
+                .filter((attr) => attr.noteId === noteId);
+            expect(owned.map(({ type, name, value }) => `${type} ${name}=${value}`).sort()).toEqual([
+                "label completed=2026-12-21T09:30", "label kept=k", "label state=done", `relation about=${targetNoteId}`
+            ]);
+            expect(owned.find((attr) => attr.name === "state")?.attributeId).toBe(stateId);
+        });
+
+        it("writes none of the attributes when one of them is refused", async () => {
+            const { noteId } = await createTextNote(api);
+            const before = labelRows(noteId);
+            const valid = { type: "label", name: "color", value: "red" };
+            const refused = [
+                null,
+                { type: "other", name: "a", value: "" },
+                { type: "label", name: " ", value: "" },
+                { type: "label", name: "a" },
+                { type: "label", name: "a", value: 5 },
+                { type: "relation", name: "a", value: "noSuchNote" },
+                { type: "label", name: "reminder:state", value: "x" },
+                { type: "label", name: "reminder:state", value: null }
+            ];
+
+            for (const change of refused) {
+                const res = await api.patch(`/api/notes/${noteId}/attributes`, { body: [ valid, change ] });
+                expect(res.status, JSON.stringify(change)).toBe(400);
+            }
+            expect((await api.patch(`/api/notes/${noteId}/attributes`, { body: valid })).status).toBe(400);
+            expect((await api.patch("/api/notes/noSuchNote/attributes", { body: [ valid ] })).status).toBe(404);
+            expect(labelRows(noteId)).toEqual(before);
         });
 
         it("creates a relation between two notes", async () => {
@@ -320,4 +374,102 @@ describe("Attributes API (core)", () => {
             expect(attrs.body.some((a) => a.name === "ghost")).toBe(false);
         });
     });
+
+    describe("the labels of the reminder service", () => {
+        it("are refused by each route that writes one attribute, a rename to or from one too",
+            async () => {
+            const { noteId } = await createTextNote(api);
+            const stateId = writeStateOf(noteId);
+            await api.post(`/api/notes/${noteId}/attributes`, {
+                body: { type: "label", name: "plain", value: "" }
+            });
+            const plainId = labelRows(noteId).find((row) => row.name === "plain")?.attributeId;
+            expect(plainId).toBeTruthy();
+            const before = labelRows(noteId);
+            const marked = { writer: "reminder write", isReminderWrite: true };
+
+            const responses = [
+                await api.post(`/api/notes/${noteId}/attributes`, {
+                    body: { type: "label", name: "reminder:state", value: STATE, ...marked }
+                }),
+                await api.post(`/api/notes/${noteId}/attributes`, {
+                    body: { type: "label", name: "child:Reminder:Mark", value: "x" }
+                }),
+                await api.put(`/api/notes/${noteId}/attribute`, {
+                    body: { type: "label", name: "reminder:activated", value: "x", ...marked }
+                }),
+                await api.put(`/api/notes/${noteId}/attribute`, {
+                    body: { attributeId: plainId, type: "label", name: "reminder:mark", value: "x" }
+                }),
+                await api.put(`/api/notes/${noteId}/attribute`, {
+                    body: { attributeId: stateId, type: "label", name: "renamed", value: STATE }
+                }),
+                await api.put(`/api/notes/${noteId}/attribute`, {
+                    body: {
+                        attributeId: stateId, type: "label", name: "reminder:state", value: "x"
+                    }
+                }),
+                await api.put(`/api/notes/${noteId}/set-attribute`, {
+                    body: { type: "label", name: "reminder:state", value: "x" }
+                }),
+                await api.delete(`/api/notes/${noteId}/attributes/${stateId}`),
+                await api.put(`/api/notes/${noteId}/relations/reminder:state/to/${noteId}`),
+                await api.delete(`/api/notes/${noteId}/relations/reminder:state/to/${noteId}`)
+            ];
+
+            expect(responses.map((res) => res.status)).toEqual(responses.map(() => 400));
+            expect(labelRows(noteId)).toEqual(before);
+        });
+
+        it("are dropped by the bulk save, which keeps the stored ones whatever it lists",
+            async () => {
+            const { noteId } = await createTextNote(api);
+            writeStateOf(noteId);
+            const before = labelRows(noteId);
+
+            const submitted = await api.put(`/api/notes/${noteId}/attributes`, { body: [
+                { type: "label", name: "reminder:state", value: "forged", isInheritable: false },
+                { type: "label", name: "reminder:mark", value: "forged", isInheritable: false }
+            ] });
+            const empty = await api.put(`/api/notes/${noteId}/attributes`, { body: [] });
+
+            expect([ submitted.status, empty.status ]).toEqual([ 204, 204 ]);
+            expect(labelRows(noteId)).toEqual(before);
+        });
+
+        it("are not offered by the completion of names, which lists no values of them",
+            async () => {
+            const { noteId } = await createTextNote(api);
+            writeStateOf(noteId);
+
+            const names = await api.get<string[]>("/api/attribute-names", {
+                query: { type: "label", query: "reminder" }
+            });
+            const values = await api.get<string[]>("/api/attribute-values/reminder:state");
+
+            expect(names.body).toEqual(expect.arrayContaining([ "reminder", "reminder:snooze" ]));
+            expect(names.body.filter((name) => name.includes(":state") || name.includes(":mark")
+                || name.includes(":activated"))).toEqual([]);
+            expect(values.body).toEqual([]);
+        });
+    });
 });
+
+const STATE = "k3Jd82LmQp0x 2026-12-14 dismissed 2026-12-13T07:00:00.000Z "
+    + "2026-12-13T07:20:04.512Z";
+
+/** Saves a state label on the note, as an answer does, and returns its attribute ID. */
+function writeStateOf(noteId: string) {
+    const state = parseReminderState(STATE);
+    if (!state) {
+        throw new Error("The state of the spec does not parse.");
+    }
+    getContext().init(() => writeState(noteId, state));
+    return getStateAttributeId(noteId, state.key);
+}
+
+function labelRows(noteId: string) {
+    return getSql().getRows<{ attributeId: string; name: string; value: string }>(/*sql*/`
+        SELECT attributeId, name, value, isDeleted FROM attributes
+        WHERE noteId = ? ORDER BY attributeId`, [ noteId ]);
+}

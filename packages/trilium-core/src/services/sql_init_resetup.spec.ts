@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import * as cls from "./context.js";
 import hiddenSubtree from "./hidden_subtree.js";
 import {
+    appendPushHold,
+    readPushHolds,
+    readServerHolds,
+    writeServerHolds
+} from "./reminders/local_records.js";
+import {
     enterSetupMode,
     hasExistingData,
     isSetupRequested,
@@ -30,8 +36,9 @@ describe("createDatabaseForSync on a partially set-up database", () => {
         const sql = getSql();
 
         // Turn the (initialized) fixture into the failed-setup state: schema + data
-        // present, but the initial sync never converged.
+        // present, but the initial sync never converged, so the database was never opened.
         sql.execute("UPDATE options SET value = 'false' WHERE name = 'initialized'");
+        sql.execute("DELETE FROM options WHERE name = 'zoomFactor'");
         expect(sqlInit.schemaExists()).toBe(true);
         expect(sqlInit.isDbInitialized()).toBe(false);
         const staleNoteCount = sql.getValue<number>("SELECT COUNT(*) FROM notes") ?? 0;
@@ -64,6 +71,7 @@ describe("createDatabaseForSync on a partially set-up database", () => {
 
         // Failed-setup state again, with a marker row standing in for partially pulled data.
         sql.execute("UPDATE options SET value = 'false' WHERE name = 'initialized'");
+        sql.execute("DELETE FROM options WHERE name = 'zoomFactor'");
         sql.execute(/*sql*/`INSERT INTO notes (noteId, title, type, mime, isProtected, isDeleted, dateCreated, dateModified, utcDateCreated, utcDateModified)
             VALUES ('stalePulled1', 'stale', 'text', 'text/html', 0, 0, '2026-07-18', '2026-07-18', '2026-07-18', '2026-07-18')`);
         expect(sqlInit.schemaExists()).toBe(true);
@@ -139,6 +147,19 @@ describe("createDatabaseForSync on a virgin database", () => {
             /*sql*/`SELECT entityName, entityId FROM entity_changes WHERE isSynced = 1`
         );
         expect(staged).toEqual([]);
+    });
+
+    it("takes the holds of reminders that sync writes before the first start", async () => {
+        wipeToVirginDatabase();
+        await cls.init(() => sqlInit.createDatabaseForSync([], "http://sync-server:8080"));
+
+        // A pushed batch on a new sync target, and the list of a pull on a new client.
+        cls.init(() => {
+            appendPushHold({ instanceId: "pusher", position: 1, endMs: 1, noteIds: [ "noteA" ] });
+            writeServerHolds({ serverInstanceId: "server", version: "v1", ends: new Map() });
+        });
+        expect(readPushHolds().map(({ noteIds }) => noteIds)).toEqual([ [ "noteA" ] ]);
+        expect(readServerHolds()?.version).toBe("v1");
     });
 });
 

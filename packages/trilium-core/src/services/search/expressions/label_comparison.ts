@@ -28,7 +28,7 @@ class LabelComparisonExp extends Expression {
             const note = attr.note;
             const value = attr.value?.toLowerCase();
 
-            if (inputNoteSet.hasNoteId(note.noteId) && this.comparator(value)) {
+            if (this.comparator(value)) {
                 if (attr.isInheritable) {
                     resultNoteSet.addAll(note.getSubtreeNotesIncludingTemplated());
                 } else if (note.isInherited()) {
@@ -39,7 +39,7 @@ class LabelComparisonExp extends Expression {
             }
         }
 
-        return resultNoteSet;
+        return resultNoteSet.intersection(inputNoteSet);
     }
 }
 

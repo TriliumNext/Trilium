@@ -30,6 +30,28 @@ describe("date_notes", () => {
         expect(result).toBe(note);
     });
 
+    it("getInboxNotePath resolves the inbox to its note path, and getInboxTarget asks without creating it", async () => {
+        const inbox = buildNote({ title: "Inbox" });
+        vi.spyOn(inbox, "getBestNotePathString").mockReturnValue(`root/${inbox.noteId}`);
+        server.get = vi.fn(async () => ({ noteId: inbox.noteId })) as typeof server.get;
+        expect(await dateNotes.getInboxNotePath()).toBe(`root/${inbox.noteId}`);
+
+        const target = { noteId: inbox.noteId };
+        server.get = vi.fn(async () => target) as typeof server.get;
+        expect(await dateNotes.getInboxTarget()).toBe(target);
+        expect(server.get).toHaveBeenCalledWith("special-notes/inbox-target");
+    });
+
+    it("getLinkSearchNote sets the one search note of links and waits for its changes", async () => {
+        const note = buildNote({ title: "Search: q", type: "search" });
+        server.post = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.post;
+
+        expect(await dateNotes.getLinkSearchNote("#q")).toBe(note);
+        expect(server.post)
+            .toHaveBeenCalledExactlyOnceWith("special-notes/link-search-note", { searchString: "#q" });
+        expect(ws.waitForMaxKnownEntityChangeId).toHaveBeenCalledOnce();
+    });
+
     it("getTodayNote resolves today's day note", async () => {
         const note = buildNote({ title: "Today" });
         server.get = vi.fn(async () => ({ noteId: note.noteId })) as typeof server.get;

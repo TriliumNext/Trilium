@@ -1,18 +1,16 @@
 import type { HighlightedTokenInfo, SearchResultDetails } from "@triliumnext/commons";
 import clsx from "clsx";
-import { Fragment } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 
-import type FNote from "../../../entities/fnote";
 import { t } from "../../../services/i18n";
 import { calculateHash, type ViewScope } from "../../../services/link";
-import tree from "../../../services/tree";
 import { AttributeSnippetBadges } from "../../react/Badge";
 import { CardFrame } from "../../react/Card";
 import { useNote } from "../../react/hooks/note";
 import { useNoteTitle } from "../../react/hooks/tree";
 import Icon from "../../react/Icon";
 import LinkButton from "../../react/LinkButton";
+import NotePath, { useNoteAncestorsTitle } from "../../react/NotePath";
 import { HighlightedText, RawHtmlBlock } from "../../react/RawHtml";
 import { NoteContent } from "../legacy/NoteContent";
 
@@ -36,7 +34,8 @@ export default function SearchResultCard({ noteId, details, loading, highlighted
     const liveTitle = useNoteTitle(noteId, undefined);
     const title = liveTitle ?? details?.noteTitle ?? note?.title ?? "";
     const icon = note?.getIcon() ?? details?.icon ?? "bx bx-note";
-    const fallbackBreadcrumb = useFallbackBreadcrumb(note, !details?.notePathTitle);
+    // The tree's path, until the details name the path that the search found the note through.
+    const fallbackBreadcrumb = useNoteAncestorsTitle(note, !details?.notePathTitle);
     const breadcrumb = getBreadcrumbTitle(details?.notePathTitle) || fallbackBreadcrumb;
 
     const viewScope: ViewScope = { searchTerms: searchTermsFor(details, highlightedTokens) };
@@ -181,61 +180,6 @@ function SearchResultSnippet({ details, loading, noteType }: { details: SearchRe
 
     // Server snippet is pre-escaped with only <b>/<br> injected (same trust level as quick search).
     return <RawHtmlBlock className={clsx("search-result-card-snippet", noteType && `type-${noteType}`)} html={details.highlightedContentSnippet ?? ""} />;
-}
-
-/**
- * The ancestor path, marked up like `tree.formatNotePath()` so the shared stylesheet hides the
- * brackets and draws the separators as arrows, exactly as the note list's search results do.
- */
-function NotePath({ path }: { path: string }) {
-    const segments = path.split(" › ");
-
-    return (
-        <small>
-            <span className="note-path">
-                <span className="path-bracket"> (</span>
-                {segments.map((segment, index) => (
-                    <Fragment key={index}>
-                        <span>{segment}</span>
-                        {index < segments.length - 1 && <span className="path-delimiter"> / </span>}
-                    </Fragment>
-                ))}
-                <span className="path-bracket">)</span>
-            </span>
-        </small>
-    );
-}
-
-/**
- * The note's path from the tree, as the grid builds it, for the first render before the server's
- * snippet details arrive. The details' path wins once they do, as it names the path the search
- * found the note through.
- */
-function useFallbackBreadcrumb(note: FNote | undefined, enabled: boolean) {
-    const [ breadcrumb, setBreadcrumb ] = useState<string>();
-
-    useEffect(() => {
-        if (!enabled) {
-            setBreadcrumb(undefined);
-            return;
-        }
-
-        const ancestorIds = note?.getBestNotePath()?.slice(1, -1) ?? [];
-        if (ancestorIds.length === 0) {
-            setBreadcrumb(undefined);
-            return;
-        }
-
-        let cancelled = false;
-        void tree.getNotePathTitle(ancestorIds.join("/")).then((title) => {
-            if (!cancelled) setBreadcrumb(title);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [ note, enabled ]);
-
-    return breadcrumb;
 }
 
 /** The breadcrumb shows the ancestor path only, i.e. the note-path title minus the note's own title. */

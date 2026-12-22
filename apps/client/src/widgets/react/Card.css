@@ -52,6 +52,51 @@
     margin-bottom: 4px;
 }
 
+.tn-card-heading-count {
+    min-width: 1.75em;
+    margin-inline-start: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--badge-background-color, var(--hover-item-background-color));
+    color: var(--badge-text-color, var(--muted-text-color));
+    font-size: .9em;
+    letter-spacing: 0;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.tn-card.collapsed .tn-card-heading {
+    margin-bottom: 0;
+}
+
+.tn-card-heading-toggle {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin-inline-start: -4px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-transform: inherit;
+    cursor: pointer;
+
+    &:hover {
+        background: var(--hover-item-background-color);
+    }
+
+    .tn-card-heading-toggle-icon {
+        font-size: 1.5em;
+    }
+}
+
+body[dir=rtl] .tn-card-heading-toggle-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-description {
     margin-bottom: 10px;
     color: var(--muted-text-color);
@@ -138,6 +183,27 @@ body[dir=rtl] .tn-card-choice-expander {
     transform: scaleX(-1);
 }
 
+.tn-card-expandable {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+
+    .tn-card-expandable-icon {
+        flex-shrink: 0;
+        font-size: 1.25em;
+    }
+
+    .tn-card-expandable-label {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+}
+
+body[dir=rtl] .tn-card-expandable-icon {
+    transform: scaleX(-1);
+}
+
 .tn-card-section-link {
     display: flex;
     align-items: center;
@@ -192,7 +258,8 @@ body[dir=rtl] .tn-card-option::after {
         width: 7em;
     }
 
-    > .tn-number-unit-pair {
+    > .tn-number-unit-pair,
+    > .duration-input {
         width: auto;
     }
 }
@@ -213,7 +280,8 @@ body[dir=rtl] .tn-card-option::after {
 @container (max-width: 500px) {
     /* On a narrow card the name reads as a field label, set apart by weight rather than by size.
        Every row gets it, or a card would mix two kinds of label between its rows. */
-    .tn-card-option-title {
+    .tn-card-option-title,
+    .tn-card-expandable-label {
         font-weight: 500;
     }
 
@@ -247,7 +315,7 @@ body[dir=rtl] .tn-card-option::after {
        on it beside the pair. */
     .tn-card-option:has(> :is(
         .switch-widget, .tn-card-section-chevron, input[type="number"]
-    )):has(.tn-card-option-description) {
+    ), > .tn-card-option-actions > .switch-widget):has(.tn-card-option-description) {
         display: grid;
         grid-template-columns: 1fr auto;
         grid-template-areas:
@@ -381,6 +449,50 @@ body[dir=rtl] .tn-card-option::after {
 
         .tn-card-option-description {
             grid-area: description;
+        }
+    }
+
+    .tn-card .tn-card-option > .picker-input-mobile {
+        flex-shrink: 1;
+        min-width: 0;
+
+        .picker-input-button {
+            --card-option-mark-size: .9em;
+
+            position: relative;
+            border: 0;
+            padding-inline: 0 calc(var(--card-option-mark-size) + 8px);
+            min-width: 0;
+            background: none;
+            color: var(--muted-text-color);
+            overflow: hidden;
+            text-align: end;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+
+            &:is(:hover, :focus, :focus-visible, :active) {
+                box-shadow: none;
+                outline: none;
+                background: none;
+                color: var(--muted-text-color);
+            }
+
+            &::after {
+                content: "";
+                position: absolute;
+                inset-block: 0;
+                inset-inline-end: 0;
+                margin-block: auto;
+                width: var(--card-option-mark-size);
+                height: var(--card-option-mark-size);
+                background-color: var(--muted-text-color);
+                -webkit-mask: var(--card-chevron) center / contain no-repeat;
+                mask: var(--card-chevron) center / contain no-repeat;
+            }
+
+            body[dir=rtl] &::after {
+                transform: scaleX(-1);
+            }
         }
     }
 }

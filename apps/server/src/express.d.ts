@@ -7,6 +7,7 @@ export declare module "express-serve-static-core" {
             "x-labels"?: string;
 
             authorization?: string;
+            cookie?: string;
             "trilium-cred"?: string;
             "trilium-totp"?: string;
             "x-csrf-token"?: string;
@@ -33,8 +34,8 @@ export declare module "express-session" {
         loggedIn: boolean;
         /** The userId of the authenticated user, set on login and cleared on logout. */
         userId?: string;
-        /** Set by `/api/login/sync` for another instance of the document, which acts for the instance rather than a user. */
-        isSyncPeer?: true;
+        /** Which login made the session; read through `login_session.ts`. */
+        sessionKind?: "interactive" | "sync";
         lastAuthState: {
             totpEnabled: boolean;
             ssoEnabled: boolean;

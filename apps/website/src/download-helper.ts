@@ -1,12 +1,14 @@
 import { TFunction } from 'i18next';
 
-export type App = "desktop" | "server";
+export type App = "desktop" | "mobile" | "server";
 
 export type Architecture = 'x64' | 'arm64';
 
-export type Platform = "macos" | "windows" | "linux" | "pikapod" | "docker";
+export type Platform = "macos" | "windows" | "linux" | "android" | "pikapod" | "docker";
 
 export const version = __RELEASE_VERSION__;
+
+export const GOOGLE_PLAY_URL = "https://play.google.com/store/apps/details?id=org.triliumnotes.trilium";
 
 export interface DownloadInfo {
     recommended?: boolean;
@@ -123,6 +125,24 @@ export function getDownloadMatrix(t: TFunction<"translation", undefined>): Downl
                     },
                     zip: {
                         name: t("download_helper_desktop_macos.download_zip")
+                    }
+                }
+            }
+        },
+        mobile: {
+            android: {
+                title: t("download_helper_mobile_android.title"),
+                description: t("download_helper_mobile_android.description"),
+                helpUrl: "https://docs.triliumnotes.org/user-guide/setup/mobile-frontend",
+                downloads: {
+                    googlePlay: {
+                        recommended: true,
+                        name: t("download_helper_mobile_android.download_google_play"),
+                        url: GOOGLE_PLAY_URL
+                    },
+                    apk: {
+                        name: t("download_helper_mobile_android.download_apk"),
+                        url: `https://github.com/TriliumNext/Trilium/releases/download/v${version}/TriliumNotes-v${version}-android.apk`
                     }
                 }
             }

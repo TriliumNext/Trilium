@@ -1,3 +1,6 @@
+import { LINK_SEARCH_NOTE_ID } from "@triliumnext/commons/src/lib/app_links.js";
+
+import { copyNoteLinkWithToast } from "../services/clipboard_ext.js";
 import dateNoteService from "../services/date_notes.js";
 import froca from "../services/froca.js";
 import openService from "../services/open.js";
@@ -48,10 +51,42 @@ export default class RootCommandExecutor extends Component {
         });
     }
 
+    /**
+     * Runs a search that comes from outside the app in the one search note of links: in the tab
+     * that shows it, or in a new tab.
+     */
+    async openLinkSearchCommand({ searchString }: CommandListenerData<"openLinkSearch">) {
+        // Before the request, so an unsaved query of the tab cannot overwrite the new one.
+        await appContext.triggerEvent("beforeSearchStringReplace", { noteId: LINK_SEARCH_NOTE_ID });
+        const searchNote = await dateNoteService.getLinkSearchNote(searchString);
+        if (!searchNote) {
+            return;
+        }
+
+        const { tabManager } = appContext;
+        const shownIn = tabManager.getNoteContexts().find((noteContext) => noteContext.noteId === searchNote.noteId);
+        if (shownIn) {
+            await tabManager.activateNoteContext(shownIn.ntxId);
+            const { default: searchService } = await import("../services/search.js");
+            await searchService.runSearchNote(appContext, searchNote.noteId, shownIn.ntxId);
+            return;
+        }
+
+        await froca.loadSearchNote(searchNote.noteId);
+        await tabManager.openTabWithNoteWithHoisting(searchNote.noteId, { activate: true });
+    }
+
     async searchInSubtreeCommand({ notePath }: CommandListenerData<"searchInSubtree">) {
         const noteId = treeService.getNoteIdFromUrl(notePath);
 
         this.searchNotesCommand({ ancestorNoteId: noteId });
+    }
+
+    copyNoteLinkCommand({ ntxId, notePath }: CommandListenerData<"copyNoteLink">) {
+        const path = notePath ?? appContext.tabManager.getCommandContext(ntxId)?.notePath;
+        if (path) {
+            void copyNoteLinkWithToast(path);
+        }
     }
 
     openNoteExternallyCommand({ ntxId }: CommandListenerData<"openNoteExternally">) {
@@ -103,12 +138,18 @@ export default class RootCommandExecutor extends Component {
         await appContext.tabManager.openTabWithNoteWithHoisting("_spaceUsage", { activate: true });
     }
 
+    async showReminderListCommand({ ancestorNoteId }: CommandListenerData<"showReminderList">) {
+        await appContext.tabManager.openTabWithNoteWithHoisting("_reminderList", {
+            activate: true, viewScope: ancestorNoteId ? { ancestorNoteId } : null
+        });
+    }
+
     async showHelpCommand() {
         await this.showAndHoistSubtree("_help");
     }
 
     async showLaunchBarSubtreeCommand() {
-        const rootNote = utils.isMobile() ? "_lbMobileRoot" : "_lbRoot";
+        const rootNote = utils.getLaunchBarRootId();
         appContext.triggerCommand("openInTreePopup", { noteIdOrPath: rootNote, hoistedNoteId: rootNote });
     }
 
@@ -197,24 +238,12 @@ export default class RootCommandExecutor extends Component {
         appContext.triggerEvent("zenModeChanged", { isEnabled });
     }
 
+    /** Opens the link map of the active note in the quick edit popup, as the sidebar card's expand button does. */
     toggleRibbonTabNoteMapCommand() {
-        // Mobile has no right pane, so the map opens in the quick edit popup with the `note-map` view
-        // mode, the same view the sidebar card's expand button opens.
-        if (utils.isMobile()) {
-            const notePath = appContext.tabManager.getActiveContext()?.notePath;
-            if (notePath) {
-                void appContext.triggerCommand("openInPopup", { noteIdOrPath: notePath, viewScope: { viewMode: "note-map" } });
-            }
-            return;
+        const notePath = appContext.tabManager.getActiveContext()?.notePath;
+        if (notePath) {
+            void appContext.triggerCommand("openInPopup", { noteIdOrPath: notePath, viewScope: { viewMode: "note-map" } });
         }
-
-        // Peeks the right pane rather than docking it: with the connections tab already docked,
-        // `reduceTabSelection()` closes the pane instead of expanding the card.
-        void appContext.triggerEvent("selectRightPaneTab", {
-            tabId: "connections",
-            peek: true,
-            expandWidgetId: "noteMap"
-        });
     }
 
     firstTabCommand() {

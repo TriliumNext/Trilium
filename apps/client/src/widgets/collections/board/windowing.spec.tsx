@@ -360,6 +360,32 @@ describe("useColumnWindow", () => {
         expect(last().bounds.below).toBeGreaterThan(tall);
     });
 
+    it("follows the scroll of an area drawn after the column, as a collapsed one opens", async () => {
+        const ref: { current: HTMLElement | null } = { current: null };
+        const seen: ReturnType<typeof useColumnWindow>[] = [];
+        const noteIds = ids(2000);
+        function Probe() {
+            seen.push(useColumnWindow(ref, noteIds, true));
+            return null;
+        }
+
+        await act(async () => {
+            render(<Probe />, host ?? document.body);
+        });
+        const first = seen[seen.length - 1].bounds;
+
+        ref.current = area ?? null;
+        await act(async () => {
+            render(<Probe />, host ?? document.body);
+        });
+        await act(async () => {
+            if (area) area.scrollTop = 20_000;
+            area?.dispatchEvent(new Event("scroll"));
+        });
+
+        expect(seen[seen.length - 1].bounds.from).toBeGreaterThan(first.from);
+    });
+
     it("leaves the window alone for a scroll that stays inside the chunk it is drawing", async () => {
         const { last } = await probe(ids(2000));
         const first = last().bounds;

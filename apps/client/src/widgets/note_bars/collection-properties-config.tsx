@@ -1,3 +1,4 @@
+import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
 import { t } from "i18next";
 
 import FNote from "../../entities/fnote";
@@ -5,12 +6,32 @@ import { ROUTINE_OCCURRENCES_PER_WEEK } from "../collections/calendar/recurrence
 import { DEFAULT_MAP_LAYER_NAME, isTileUrl, MAP_LAYERS, type MapLayer } from "../collections/geomap/map_layer";
 import { ViewTypeOptions } from "../collections/interface";
 import { DEFAULT_THEME, getPresentationThemes } from "../collections/presentation/themes";
-import { BookProperty, ComboBoxItem } from "../react/NotePropertyMenu";
+import {
+    readEventReminder, readReminderDefaultLabels, writeReminderDefaults
+} from "../collections/reminder_model";
+import {
+    BookProperty, ComboBoxItem, type GroupProperty, type ToggleProperty
+} from "../react/NotePropertyMenu";
 
 /** How long a row of the calendar's day and week views lasts, until `#calendar:slotDuration` says. */
 export const DEFAULT_SLOT_DURATION = "00:15:00";
 /** How often those views label their rows, until `#calendar:slotLabelInterval` says. */
 export const DEFAULT_SLOT_LABEL_INTERVAL = "01:00:00";
+
+/**
+ * The switches that make every event of a calendar remind. The properties dialog of the calendar
+ * shows them on its _Reminder defaults_ card instead.
+ */
+export const CALENDAR_REMINDER_GROUP: GroupProperty = {
+    type: "group",
+    label: t("book_properties_config.remind-for"),
+    // Inheritable labels reach the children of a note, not the results of a search.
+    isVisible: (note) => note.type !== "search",
+    children: [
+        calendarReminderToggle("start", t("book_properties_config.remind-for-start")),
+        calendarReminderToggle("end", t("book_properties_config.remind-for-end"))
+    ]
+};
 
 interface BookConfig {
     properties: BookProperty[];
@@ -73,7 +94,8 @@ export const bookPropertiesConfig: Record<ViewTypeOptions, BookConfig> = {
                         options: slotDurationOptions([15, 30, 60])
                     }
                 ]
-            }
+            },
+            CALENDAR_REMINDER_GROUP
         ]
     },
     geoMap: {
@@ -166,8 +188,64 @@ export const bookPropertiesConfig: Record<ViewTypeOptions, BookConfig> = {
     },
     dashboard: {
         properties: []
+    },
+    tasks: {
+        properties: [
+            {
+                label: t("book_properties_config.tasks-group-by"),
+                type: "combobox",
+                icon: "bx bx-category",
+                bindToLabel: "tasks:groupBy",
+                options: [
+                    // The default removes the label, as for the order below.
+                    { value: null, label: t("tasks_view.due-date") },
+                    { value: "priority", label: t("tasks_view.priority") },
+                    { value: "none", label: t("book_properties_config.tasks-group-none") }
+                ]
+            },
+            {
+                label: t("book_properties_config.tasks-sort-by"),
+                type: "combobox",
+                icon: "bx bx-sort-alt-2",
+                bindToLabel: "tasks:sortBy",
+                options: [
+                    // The default removes the label, so that a list keeps no setting it did not change.
+                    { value: null, label: t("tasks_view.due-date") },
+                    { value: "priority", label: t("tasks_view.priority") },
+                    { value: "title", label: t("sorting.title") },
+                    { value: "dateCreated", label: t("sorting.creation-date") },
+                    { value: "manual", label: t("book_properties_config.tasks-sort-manual") }
+                ]
+            }
+        ]
     }
 };
+
+/**
+ * A switch that makes every event of the calendar remind at its start or at its end, through
+ * inheritable labels of the calendar note.
+ */
+function calendarReminderToggle(edge: ReminderEdge, label: string): ToggleProperty {
+    return {
+        type: "toggle",
+        label,
+        read(note) {
+            const labels = readReminderDefaultLabels(note);
+            const { isOn, blocker } = readEventReminder(labels, true)[edge];
+            return {
+                isOn,
+                disabledReason: blocker && t("book_properties_config.remind-for-off-elsewhere")
+            };
+        },
+        async write(note, isOn) {
+            await writeReminderDefaults(note, (defaults) => {
+                const changed = { ...defaults };
+                changed[edge] = { ...defaults[edge], isOn };
+                return changed;
+            });
+        }
+    };
+}
 
 function buildMapLayer([ id, layer ]: [ string, MapLayer ]): ComboBoxItem {
     return {

@@ -2,6 +2,7 @@ import type { EntityChange } from "@triliumnext/commons";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+    captureActor,
     disableEntityEvents,
     enableEntityEvents,
     get,
@@ -18,6 +19,7 @@ import {
     isMigrationRunning,
     isSystem,
     putEntityChange,
+    runAsSystem,
     set,
     setMigrationRunning,
     wrapAsSystem
@@ -216,6 +218,45 @@ describe("context", () => {
             expect(logSpy.mock.calls[0][0]).toContain("boom");
 
             logSpy.mockRestore();
+        });
+    });
+});
+
+/** Standalone has no users, so every scope there acts for the instance. */
+const isBrowserRuntime = typeof self !== "undefined";
+
+describe.skipIf(isBrowserRuntime)("acting for someone else", () => {
+    it("runs a side effect as the instance in the same scope, and then acts for the user again", () => {
+        init(() => {
+            set("userId", "alice");
+            const inside = runAsSystem(() => {
+                putEntityChange(makeEntityChange("fromSystem"));
+                return [ isSystem(), getUserId() ];
+            });
+            expect(inside).toEqual([ true, undefined ]);
+            expect([ isSystem(), getUserId() ]).toEqual([ false, "alice" ]);
+            expect(getAndClearEntityChangeIds()).toEqual([ "fromSystem" ]);
+
+            expect(() => runAsSystem(() => { throw new Error("boom"); })).toThrow("boom");
+            expect([ isSystem(), getUserId() ]).toEqual([ false, "alice" ]);
+        });
+    });
+
+    it("captures a user or the instance for a later scope", () => {
+        const actor = () => [ isSystem(), getUserId() ];
+        const runAsAlice = init(() => {
+            set("userId", "alice");
+            return captureActor();
+        });
+        const runAsInstance = initAsSystem(() => captureActor());
+
+        initAsSystem(() => {
+            expect(runAsAlice(actor)).toEqual([ false, "alice" ]);
+            expect(actor()).toEqual([ true, undefined ]);
+        });
+        init(() => {
+            set("userId", "bob");
+            expect(runAsInstance(actor)).toEqual([ true, undefined ]);
         });
     });
 });

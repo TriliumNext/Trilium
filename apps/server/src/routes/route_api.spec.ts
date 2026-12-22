@@ -1,3 +1,4 @@
+import { NOTIFICATION_SOUND_MAX_BYTES } from "@triliumnext/commons";
 import { cls, getLog, NotFoundError } from "@triliumnext/core";
 import express from "express";
 import { existsSync, rmSync } from "fs";
@@ -30,9 +31,13 @@ import config from "../services/config.js";
 import { markAsInternalElectronRequest } from "../services/electron_request.js";
 import sqlInit from "../services/sql_init.js";
 import {
+    MULTIPART_CONTENT_TYPE, multipartFile, postChunked
+} from "../../spec/support/chunked_request.js";
+import {
     apiResultHandler,
     asyncRoute,
     createShareTargetMiddleware,
+    createSoundUploadMiddleware,
     importMiddlewareWithErrorHandling,
     multipartBoundary,
     route,
@@ -90,14 +95,29 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
         expect(res.body.tempPresent).toBe(true);
     });
 
-    it("buffers a non-zip upload and removes the temp file before the handler", async () => {
+    it("buffers a non-zip upload and removes the temp file and its path before the handler", async () => {
+        readBack.removed = [];
         const res = await request(buildApp())
             .post("/import")
             .attach("upload", Buffer.from("<en-export/>"), "notes.enex");
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("<en-export/>");
-        expect(res.body.tempPresent).toBe(false);
+        // An importer that prefers `file.path` reads the buffer instead of a deleted file.
+        expect(res.body.hasPath).toBe(false);
+        expect(readBack.removed).toHaveLength(1);
+        expect(existsSync(readBack.removed[0])).toBe(false);
+    });
+
+    it("streams a Samsung Notes file from its temp path, like a .zip", async () => {
+        const res = await request(buildApp())
+            .post("/import")
+            .attach("upload", Buffer.from("PK-sdocx-bytes"), "Shopping_261203_230809.SDOCX");
+
+        expect(res.status).toBe(200);
+        expect(res.body.content).toBeUndefined();
+        expect(res.body.hasPath).toBe(true);
+        expect(res.body.tempPresent).toBe(true);
     });
 
     it("streams a .zip tagged with a provider format (e.g. notion) from its temp path too", async () => {
@@ -122,7 +142,7 @@ describe("importMiddlewareWithErrorHandling (disk storage)", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.content).toBe("opaque-zip");
-        expect(res.body.tempPresent).toBe(false);
+        expect(res.body.hasPath).toBe(false);
     });
 
     it("proceeds to the handler when no file is uploaded", async () => {
@@ -195,6 +215,58 @@ describe("uploadMiddlewareWithErrorHandling (in-memory)", () => {
 
         expect(res.status).toBe(200);
         expect(res.body.hasFile).toBe(false);
+    });
+});
+
+describe("createSoundUploadMiddleware", () => {
+    /** The parser between a probe of the headers and a handler that reports the file. */
+    function buildSoundApp() {
+        const app = express();
+        const headers: http.IncomingHttpHeaders[] = [];
+        const handler = vi.fn((req: express.Request, res: express.Response) => {
+            res.json({ size: req.file?.buffer.length });
+        });
+        app.post("/sound", (req, _res, next) => {
+            headers.push(req.headers);
+            next();
+        }, createSoundUploadMiddleware(), handler);
+        return { app, headers, handler };
+    }
+
+    const post = (app: express.Application, ...content: Buffer[]) => postChunked(app, "/sound",
+        { "content-type": MULTIPART_CONTENT_TYPE },
+        multipartFile({ fileName: "sound.mp3", type: "audio/mpeg" }, ...content));
+
+    it("refuses a file past the limit without a declared length, before the handler", async () => {
+        const { app, headers, handler } = buildSoundApp();
+        const answer = await post(app, Buffer.alloc(NOTIFICATION_SOUND_MAX_BYTES), Buffer.alloc(1));
+
+        expect(headers[0]).toMatchObject({ "transfer-encoding": "chunked" });
+        expect(headers[0]["content-length"]).toBeUndefined();
+        expect(answer).toEqual({ status: 400, body: JSON.stringify({ code: "too-large" }) });
+        expect(handler).not.toHaveBeenCalled();
+
+        const atLimit = await post(app, Buffer.alloc(NOTIFICATION_SOUND_MAX_BYTES));
+        expect(atLimit).toEqual({
+            status: 200, body: JSON.stringify({ size: NOTIFICATION_SOUND_MAX_BYTES })
+        });
+    });
+
+    it("refuses a body that carries anything but one file in the upload field", async () => {
+        const { app, handler } = buildSoundApp();
+        for (const [ label, sent ] of [
+            [ "a text field", request(app).post("/sound").field("note", "x")
+                .attach("upload", Buffer.from("a"), "a.mp3") ],
+            [ "two files", request(app).post("/sound").attach("upload", Buffer.from("a"), "a.mp3")
+                .attach("upload", Buffer.from("b"), "b.mp3") ],
+            [ "another field", request(app).post("/sound")
+                .attach("sound", Buffer.from("a"), "a.mp3") ]
+        ] as const) {
+            const res = await sent;
+            expect(res.status, label).toBe(400);
+            expect(res.body, label).toEqual({ code: "invalid-input" });
+        }
+        expect(handler).not.toHaveBeenCalled();
     });
 });
 
@@ -386,9 +458,9 @@ describe("internalRoute CLS wiring", () => {
             refreshAuth();
         });
 
-        expect(await actor(session({ loggedIn: true, userId: "routeSpecUser" })))
+        expect(await actor(session({ loggedIn: true, sessionKind: "interactive", userId: "routeSpecUser" })))
             .toEqual({ userId: "routeSpecUser", isSystem: false });
-        expect(await actor(session({ loggedIn: true, isSyncPeer: true }))).toEqual({ userId: null, isSystem: true });
+        expect(await actor(session({ loggedIn: true, sessionKind: "sync" }))).toEqual({ userId: null, isSystem: true });
         expect(await actor({ "x-spec-electron": "1" })).toEqual({ userId: null, isSystem: true });
         expect(await actor(session({ loggedIn: true }))).toEqual({ userId: null, isSystem: false });
     });

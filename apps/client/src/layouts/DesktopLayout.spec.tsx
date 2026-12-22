@@ -92,6 +92,7 @@ import { buildNote } from "../test/easy-froca.js";
 import { showNoteSplit } from "../test/note_splits.js";
 import { renderInto } from "../test/render.js";
 import type NoteContextAwareWidget from "../widgets/note_context_aware_widget.js";
+import { setCustomWidgets } from "../widgets/react/hooks/custom_widgets.js";
 import { ParentComponent } from "../widgets/react/react_utils.js";
 import DesktopLayout from "./DesktopLayout.js";
 
@@ -341,6 +342,24 @@ describe("DesktopLayout", () => {
             PositionedLegacyDetailWidget: 1
         });
         restoreTabManager();
+    });
+
+    it("marks the left pane while custom widgets end it", async () => {
+        options.set("layoutOrientation", "horizontal");
+        setCustomWidgets(undefined);
+        let container: HTMLElement | undefined;
+        act(() => { container = renderInto(<Layout />); });
+        const leftPane = container?.querySelector("#left-pane");
+        expect(leftPane).toBeInstanceOf(HTMLElement);
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(false);
+
+        await vi.waitFor(() => expect(leftPane?.querySelector(".custom-left-pane")).not.toBeNull());
+        expect(leftPane?.lastElementChild?.classList.contains("custom-widgets")).toBe(true);
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(true);
+
+        act(() => setCustomWidgets(undefined));
+        expect(leftPane?.querySelector(".custom-widgets")).toBeNull();
+        expect(leftPane?.classList.contains("has-trailing-custom-widgets")).toBe(false);
     });
 
     it("runs the command of a legacy widget's `data-trigger-command` element on a click", () => {

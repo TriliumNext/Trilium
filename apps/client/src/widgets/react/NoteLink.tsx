@@ -106,9 +106,14 @@ interface NewNoteLinkProps extends Pick<HTMLAttributes<HTMLAnchorElement>, "onCo
     /** Shows only the note's icon, with the title as its tooltip and accessible name. */
     iconOnly?: boolean;
     noPreview?: boolean;
+    /** Opens the note in quick edit on a left click, and in a new tab on a middle click. */
+    openInPopup?: boolean;
 }
 
-export function NewNoteLink({ notePath, viewScope, noContextMenu, showNoteIcon, iconOnly, noPreview, ...linkProps }: NewNoteLinkProps) {
+export function NewNoteLink({
+    notePath, viewScope, noContextMenu, showNoteIcon, iconOnly, noPreview, openInPopup,
+    ...linkProps
+}: NewNoteLinkProps) {
 
     const { noteId, parentNoteId } = tree.getNoteIdAndParentIdFromUrl(notePath);
     const note = useNote(noteId);
@@ -124,7 +129,7 @@ export function NewNoteLink({ notePath, viewScope, noContextMenu, showNoteIcon, 
                 "no-tooltip-preview": noPreview,
                 archived
             })}
-            href={calculateHash({ notePath, viewScope })}
+            href={calculateHash({ notePath, viewScope, openInPopup })}
             data-no-context-menu={noContextMenu}
             title={iconOnly ? title : undefined}
             aria-label={iconOnly ? title : undefined}

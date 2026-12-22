@@ -1,5 +1,6 @@
 import { getLog } from "./log.js";
 import entityChangesService from "./entity_changes.js";
+import { forgetErasedNotes } from "./keyring/script_secrets.js";
 import optionService from "./options.js";
 import dateUtils from "./utils/date.js";
 import * as sqlInit from "./sql_init.js";
@@ -30,6 +31,7 @@ function eraseNotes(noteIdsToErase: string[]) {
     eraseRevisions(revisionIdsToErase);
 
     getLog().info(`Erased notes: ${JSON.stringify(noteIdsToErase)}`);
+    forgetErasedNotes(noteIdsToErase);
 }
 
 function setEntityChangesAsErased(entityChanges: EntityChange[]) {

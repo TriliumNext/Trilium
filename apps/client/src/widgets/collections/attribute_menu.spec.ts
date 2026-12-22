@@ -1,10 +1,14 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { h, render } from "preact";
+import { act } from "preact/test-utils";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import type FNote from "../../entities/fnote";
 import type { MenuCommandItem, MenuItem } from "../../menus/context_menu";
 import froca from "../../services/froca";
+import { NARROW_LAYOUT } from "../../services/utils";
 import { buildNote } from "../../test/easy-froca";
 import DatePicker from "../react/DatePicker";
+import TimePicker from "../react/TimePicker";
 import { buildAttributeMenuItems } from "./attribute_menu";
 import type { PromotedAttribute } from "./promoted_attributes";
 
@@ -15,13 +19,22 @@ vi.mock("../../services/attributes", async (importOriginal) => ({
     ...writes
 }));
 
-// The picker is a component of its own, with its own spec; here only what it is handed counts.
+// The pickers are components of their own, with their own specs; here only what they are handed
+// counts.
 vi.mock("../react/DatePicker", () => ({ default: vi.fn(() => null) }));
+vi.mock("../react/TimePicker", () => ({ default: vi.fn(() => null) }));
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 
+/** Where a picker row renders, for the pickers that keep their picks until Done. */
+const host = document.createElement("div");
+document.body.append(host);
+
+const NOT_SET = `<span class="tn-menu-name">attribute_menu.not-set</span>`;
+
 beforeEach(() => vi.clearAllMocks());
+afterEach(() => act(() => render(null, host)));
 
 describe("buildAttributeMenuItems", () => {
     it("lists the flags and states an item shows, in order, under one heading", () => {
@@ -239,6 +252,9 @@ describe("buildAttributeMenuItems", () => {
         it("offers Not set, then a date picker", () => {
             const items = entries(buildNote({ title: "Card" }));
 
+            expect(build({ title: "Card" }, due)[1]).toMatchObject({
+                uiIcon: "bx bx-calendar", submenuClassName: "tn-picker-submenu"
+            });
             expect(items).toHaveLength(3);
             expect(titles(items)[0]).toBe(`<span class="tn-menu-name">attribute_menu.not-set</span>`);
             expect(items.slice(1)).toMatchObject([ { kind: "separator" }, { kind: "custom" } ]);
@@ -254,6 +270,8 @@ describe("buildAttributeMenuItems", () => {
 
             expect(picker.value).toBe("2026-12-01");
             expect(picker.onClear).toBeUndefined();
+            // The menu is a popup, so the picker takes the wheel.
+            expect(picker.enableScrollWheel).toBe(true);
             picker.onChange("2026-12-24");
             expect(writes.setLabelValues).toHaveBeenCalledWith(note, "due", [ "2026-12-24" ]);
 
@@ -274,11 +292,176 @@ describe("buildAttributeMenuItems", () => {
             return props;
         }
 
-        it("leaves out a date and time, which a menu cannot set without its time", () => {
-            expect(build({ title: "Card" }, [
-                attribute({ name: "at", title: "At", labelType: "datetime" }),
-                attribute({ name: "time", title: "Time", labelType: "time" })
-            ])).toEqual([]);
+    });
+
+    describe("a date and time", () => {
+        const due = [ attribute({ name: "due", title: "Due", labelType: "datetime" }) ];
+
+        it("offers Not set, then a date picker with the time, in an uncapped submenu", () => {
+            const entry = build({ title: "Card" }, due)[1];
+            const items = submenuOf(entry);
+
+            expect(entry).toMatchObject({
+                uiIcon: "bx bx-calendar-event", submenuClassName: "tn-picker-submenu"
+            });
+            expect(titles(items)[0]).toBe(NOT_SET);
+            expect(items.slice(1)).toMatchObject([ { kind: "separator" }, { kind: "custom" } ]);
+            expect(marked(items)).toEqual([ NOT_SET ]);
+            expect(marked(submenuOf(build({ title: "Card", "#due": "2026-12-01T09:30" }, due)[1])))
+                .toEqual([]);
+        });
+
+        it("hands the picker the date and the time every item holds", () => {
+            const note = buildNote({ title: "One", "#due": "2026-12-01T09:30" });
+            const picker = renderPicker(DatePicker, due,
+                note, buildNote({ title: "Two", "#due": "2026-12-01T09:30" }));
+
+            expect(picker()).toMatchObject({
+                value: "2026-12-01", time: "09:30", hasTime: true, isTimeSeparate: false,
+                enableScrollWheel: true, onDone: expect.any(Function),
+                onCancel: expect.any(Function)
+            });
+            // Not set takes the value off.
+            expect(picker().onClear).toBeUndefined();
+
+            act(() => render(null, host));
+            expect(renderPicker(DatePicker, due, note, buildNote({ title: "Three" }))())
+                .toMatchObject({ value: undefined, time: undefined });
+        });
+
+        it("writes the day and the time picked to every item once Done is pressed", () => {
+            const first = buildNote({ title: "One", "#due": "2026-12-01T09:30" });
+            const second = buildNote({ title: "Two" });
+            const picker = renderPicker(DatePicker, due, first, second);
+
+            act(() => picker().onChange("2026-12-24"));
+            act(() => run(picker().onTimeChange, "18:45"));
+            expect(picker()).toMatchObject({ value: "2026-12-24", time: "18:45" });
+            expect(writes.setLabelValues).not.toHaveBeenCalled();
+
+            act(() => run(picker().onDone));
+            const picked = [ "2026-12-24T18:45" ];
+            expect(writes.setLabelValues).toHaveBeenCalledWith(first, "due", picked);
+            expect(writes.setLabelValues).toHaveBeenCalledWith(second, "due", picked);
+        });
+
+        it("keeps the time held for a new day, and gives a day without one midnight", () => {
+            const timed = buildNote({ title: "Timed", "#due": "2026-12-01T09:30" });
+            const picker = renderPicker(DatePicker, due, timed);
+            act(() => picker().onChange("2026-12-24"));
+            act(() => run(picker().onDone));
+            expect(writes.setLabelValues)
+                .toHaveBeenLastCalledWith(timed, "due", [ "2026-12-24T09:30" ]);
+
+            act(() => render(null, host));
+            const empty = buildNote({ title: "Empty" });
+            const emptyPicker = renderPicker(DatePicker, due, empty);
+            act(() => emptyPicker().onChange("2026-12-24"));
+            act(() => run(emptyPicker().onDone));
+            expect(writes.setLabelValues)
+                .toHaveBeenLastCalledWith(empty, "due", [ "2026-12-24T00:00" ]);
+        });
+
+        it("changes nothing on Done without a change or a day, nor on Cancel", () => {
+            // The seconds, which a pick drops, stay while nothing is picked.
+            const picker = renderPicker(DatePicker, due,
+                buildNote({ title: "Card", "#due": "2026-12-01T09:30:15" }));
+            act(() => run(picker().onDone));
+            act(() => picker().onChange("2026-12-24"));
+            act(() => run(picker().onCancel));
+
+            act(() => render(null, host));
+            const empty = renderPicker(DatePicker, due, buildNote({ title: "Empty" }));
+            act(() => run(empty().onTimeChange, "18:45"));
+            act(() => run(empty().onDone));
+
+            expect(writes.setLabelValues).not.toHaveBeenCalled();
+        });
+
+        it("shows the date and the time apart only in the bottom sheet of a phone", () => {
+            let isNarrow = true;
+            const matchMedia = window.matchMedia.bind(window);
+            const media = vi.spyOn(window, "matchMedia").mockImplementation((query) => (
+                query === NARROW_LAYOUT
+                    ? { matches: isNarrow, media: query, addEventListener() {},
+                        removeEventListener() {} } as unknown as MediaQueryList
+                    : matchMedia(query)));
+            onTestFinished(() => {
+                window.glob.device = "desktop";
+                media.mockRestore();
+            });
+            /** Whether the picker of a new menu shows the date and the time apart. */
+            const isApart = () => {
+                act(() => render(null, host));
+                return renderPicker(DatePicker, due, buildNote({ title: "Card" }))().isTimeSeparate;
+            };
+
+            window.glob.device = "mobile";
+            expect(isApart()).toBe(true);
+            // A tablet, and a narrow window of the desktop layout, keep the time beside the days.
+            isNarrow = false;
+            expect(isApart()).toBe(false);
+            window.glob.device = "desktop";
+            isNarrow = true;
+            expect(isApart()).toBe(false);
+        });
+    });
+
+    describe("a time", () => {
+        const at = [ attribute({ name: "at", title: "At", labelType: "time" }) ];
+
+        it("offers Not set, then the time columns, handed the time every item holds", () => {
+            const note = buildNote({ title: "One", "#at": "09:30" });
+            const entry = buildAttributeMenuItems<string>({ notes: [ note ], attributes: at })[1];
+            const items = submenuOf(entry);
+
+            expect(entry).toMatchObject({
+                uiIcon: "bx bx-time", submenuClassName: "tn-picker-submenu"
+            });
+            expect(titles(items)[0]).toBe(NOT_SET);
+            expect(items.slice(1)).toMatchObject([ { kind: "separator" }, { kind: "custom" } ]);
+            expect(marked(items)).toEqual([]);
+
+            const picker = renderPicker(TimePicker, at,
+                note, buildNote({ title: "Two", "#at": "09:30" }));
+            expect(picker()).toMatchObject({
+                time: "09:30", enableScrollWheel: true, onDone: expect.any(Function),
+                onCancel: expect.any(Function)
+            });
+            expect(picker().onClear).toBeUndefined();
+
+            act(() => render(null, host));
+            expect(renderPicker(TimePicker, at, note, buildNote({ title: "Three" }))().time)
+                .toBeUndefined();
+        });
+
+        it("writes the time picked to every item once Done is pressed", () => {
+            const first = buildNote({ title: "One", "#at": "09:30" });
+            const second = buildNote({ title: "Two" });
+            const picker = renderPicker(TimePicker, at, first, second);
+
+            act(() => picker().onTimeChange("18:45"));
+            expect(picker().time).toBe("18:45");
+            expect(writes.setLabelValues).not.toHaveBeenCalled();
+
+            act(() => run(picker().onDone));
+            expect(writes.setLabelValues).toHaveBeenCalledWith(first, "at", [ "18:45" ]);
+            expect(writes.setLabelValues).toHaveBeenCalledWith(second, "at", [ "18:45" ]);
+        });
+
+        it("gives an item without a time the midnight shown, and leaves a time held", () => {
+            const empty = buildNote({ title: "Empty" });
+            act(() => run(renderPicker(TimePicker, at, empty)().onDone));
+            expect(writes.setLabelValues).toHaveBeenCalledExactlyOnceWith(empty, "at", [ "00:00" ]);
+
+            // The seconds, which a pick drops, stay while nothing is picked.
+            act(() => render(null, host));
+            const picker = renderPicker(TimePicker, at,
+                buildNote({ title: "Card", "#at": "09:30:15" }));
+            act(() => run(picker().onDone));
+            act(() => picker().onTimeChange("18:45"));
+            act(() => run(picker().onCancel));
+            expect(writes.setLabelValues).toHaveBeenCalledTimes(1);
         });
     });
 
@@ -333,4 +516,33 @@ const marked = (items: MenuItem<string>[]) => items
 function pick(item: MenuItem<string> | undefined) {
     if (!item || !("handler" in item)) throw new Error("expected a menu entry");
     return item.handler?.(item as MenuCommandItem<string>, {} as never);
+}
+
+/** The entries of an entry's submenu. */
+function submenuOf(entry: MenuItem<string> | undefined) {
+    if (!entry || !("items" in entry)) throw new Error("expected a submenu");
+    return entry.items ?? [];
+}
+
+/**
+ * Renders the picker row of the entry built for `notes`, as the menu renders a custom row, and
+ * returns a reader of what the mocked `picker` was handed last.
+ */
+function renderPicker<P>(
+    picker: (props: P) => unknown, attributes: PromotedAttribute[], ...notes: FNote[]
+) {
+    const row = submenuOf(buildAttributeMenuItems<string>({ notes, attributes })[1]).at(-1);
+    if (!row || !("kind" in row) || row.kind !== "custom") throw new Error("expected a picker");
+    act(() => render(h(row.componentFn, null), host));
+    return () => {
+        const props = vi.mocked(picker).mock.calls.at(-1)?.[0];
+        if (!props) throw new Error("expected the picker to render");
+        return props;
+    };
+}
+
+/** Runs a handler that the picker must have been handed. */
+function run<A extends unknown[]>(handler: ((...args: A) => void) | undefined, ...args: A) {
+    if (!handler) throw new Error("expected the picker to be handed the handler");
+    handler(...args);
 }

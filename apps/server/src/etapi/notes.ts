@@ -18,7 +18,7 @@ function register(router: Router) {
         }
 
         const searchParams = parseSearchParams(req);
-        const searchContext = new SearchContext(searchParams);
+        const searchContext = new SearchContext({ ...searchParams, excludeProtected: true });
 
         const searchResults = searchService.findResultsWithQuery(search, searchContext);
         const foundNotes = searchResults.map((sr) => becca.notes[sr.noteId]);
@@ -157,10 +157,11 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "NOTE_IS_PROTECTED", `Note '${req.params.noteId}' is protected and cannot be modified through ETAPI.`);
         }
 
+        const content = eu.getContentBody(req);
         noteService.saveRevisionIfNeeded(note);
-        note.setContent(req.body);
+        note.setContent(content);
 
-        void noteService.asyncPostProcessContent(note, req.body);
+        void noteService.asyncPostProcessContent(note, content);
 
         return res.sendStatus(204);
     });
@@ -196,7 +197,9 @@ function register(router: Router) {
             throw new eu.EtapiError(400, "ZIP_FILE_REQUIRED", "The request body must be a ZIP file sent as 'application/zip' or 'application/octet-stream'.");
         }
 
-        const taskContext = new TaskContext("no-progress-reporting", "importNotes", null);
+        const taskContext = new TaskContext("no-progress-reporting", "importNotes", {
+            canSetReminders: eu.getAccess(res).permissions.has("notifications:write")
+        });
         zipImportService.importZip(taskContext, req.body, note).then((importedNote) => {
             res.status(201).json({
                 note: mappers.mapNoteToPojo(importedNote),
@@ -238,9 +241,11 @@ function parseSearchParams(req: Request) {
     return searchParams;
 }
 
-const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
+export const SEARCH_PARAM_ERROR = "SEARCH_PARAM_VALIDATION_ERROR";
 
-function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefined): string | undefined {
+export function parseString(
+    value: string | ParsedQs | (string | ParsedQs)[] | undefined
+): string | undefined {
     if (typeof value === "string") {
         return value;
     }
@@ -248,7 +253,7 @@ function parseString(value: string | ParsedQs | (string | ParsedQs)[] | undefine
     return undefined;
 }
 
-function parseBoolean(obj: any, name: string) {
+export function parseBoolean(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
@@ -260,7 +265,7 @@ function parseBoolean(obj: any, name: string) {
     return obj[name] === "true";
 }
 
-function parseOrderDirection(obj: any, name: string) {
+export function parseOrderDirection(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }
@@ -272,7 +277,7 @@ function parseOrderDirection(obj: any, name: string) {
     return obj[name];
 }
 
-function parseInteger(obj: any, name: string) {
+export function parseInteger(obj: any, name: string) {
     if (!(name in obj)) {
         return undefined;
     }

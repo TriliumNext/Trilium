@@ -40,12 +40,16 @@ vi.mock("react-i18next", async (importOriginal) => ({
 // The attributes panel builds its editor on CKEditor, which is a legacy widget wanting a real parent
 // component to be a child of. What the panel is here is a panel that is up or is not.
 const editorProps = vi.hoisted(() => ({ current: null as Record<string, unknown> | null }));
+const editorParent = vi.hoisted(() => ({ current: null as unknown }));
 vi.mock("../attribute_widgets/AttributeEditor", async () => {
     const { h } = await import("preact");
+    const { useContext } = await import("preact/hooks");
+    const { ParentComponent } = await import("../react/react_utils");
 
     return {
         default: (props: Record<string, unknown>) => {
             editorProps.current = props;
+            editorParent.current = useContext(ParentComponent);
             return h("div", { class: "attribute-editor-stub" });
         }
     };
@@ -56,10 +60,11 @@ vi.mock("../attribute_widgets/AttributeEditor", async () => {
 vi.mock("../type_widgets/text/vim_mode", () => ({ setCommandLineSlot: vi.fn() }));
 
 import appContext from "../../components/app_context";
-import type Component from "../../components/component";
+import Component from "../../components/component";
 import options from "../../services/options";
 import server from "../../services/server";
 import { buildNote } from "../../test/easy-froca";
+import type { AttributeEditorImperativeHandlers } from "../attribute_widgets/AttributeEditor";
 import { ParentComponent } from "../react/react_utils";
 import StatusBar, { useAttributeCount, useUserAttachmentCount } from "./StatusBar";
 
@@ -139,6 +144,35 @@ describe("StatusBar panels", () => {
         expect(triggerEvent).toHaveBeenCalledWith("selectRightPaneTab", { tabId: "attributes", peek: true });
         // Two attribute editors over the one note is what the way across is for the reader to avoid.
         expect(isShown(".attribute-list")).toBe(false);
+    });
+
+    it("hands the commands of the attribute popup to the editor when the bar sits under the app context", async () => {
+        shownNote.current = buildNote({ id: "note1", title: "A note" });
+        act(() => render(
+            <ParentComponent.Provider value={appContext}>
+                <StatusBar />
+            </ParentComponent.Provider>,
+            container
+        ));
+        act(() => void appContext.triggerEvent("toggleRibbonTabOwnedAttributes", {}));
+        await waitForElement(".attribute-editor-stub");
+
+        const api = editorProps.current?.api as { current: AttributeEditorImperativeHandlers | null } | undefined;
+        expect(api).toBeDefined();
+        const save = vi.fn(async () => {});
+        const renderOwnedAttributes = vi.fn(async () => {});
+        if (api) {
+            api.current = { save, renderOwnedAttributes, refresh: vi.fn(), focus: vi.fn() };
+        }
+
+        // The popup is a legacy widget, a child of the editor's parent component.
+        const popup = new Component();
+        (editorParent.current as Component).child(popup);
+        await popup.triggerCommand("updateAttributeList", { attributes: [] });
+        await popup.triggerCommand("saveAttributes");
+
+        expect(renderOwnedAttributes).toHaveBeenCalledWith([]);
+        expect(save).toHaveBeenCalledOnce();
     });
 
     it("offers no attributes panel for a note that cannot be edited, not even on the shortcut", () => {
@@ -316,7 +350,9 @@ describe("StatusBar panels", () => {
         const parent = {
             componentId: "status-bar-cid",
             registerHandler: (name: string, callback: (data: unknown) => void) => eventHandlers.set(name, callback),
-            removeHandler: () => {}
+            removeHandler: () => {},
+            child: () => parent,
+            removeChild: () => {}
         } as unknown as Component;
 
         act(() => render(

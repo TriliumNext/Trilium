@@ -5,7 +5,7 @@ import {
 } from "../../client/src/services/splash.js";
 import { showErrorOverlay } from "./error-overlay.js";
 import { claimLeadership } from "./leader_election.js";
-import { announceLeadership, attachServiceWorkerBridge, downloadDatabase, localFetch, localUpload, registerNativeHttpHandler, restoreBackup, saveDatabase, startLocalServerWorker } from "./local-bridge.js";
+import { announceLeadership, attachServiceWorkerBridge, downloadDatabase, localFetch, localUpload, registerNativeHttpHandler, restoreBackup, saveDatabase, setWorkerEnv, startLocalServerWorker } from "./local-bridge.js";
 import { createSecurityApi } from "./security_gate.js";
 
 /**
@@ -101,6 +101,12 @@ async function bootstrap() {
             const { saveUrlToDevice } = await import("./services/capacitor_download.js");
             standaloneApi.save = { saveUrl: saveUrlToDevice };
             standaloneApi.backup.saveDatabase = saveDatabase;
+
+            // The shell registers the `BooxInk` plugin on Onyx tablets only, so a new database
+            // there starts in E-ink mode.
+            if (isBooxDevice()) {
+                setWorkerEnv("TRILIUM_EINK_DEVICE", "true");
+            }
         }
 
         // 1) Start the local worker ASAP (so /bootstrap is fast) — but only in
@@ -198,6 +204,14 @@ async function requestPersistentStorage() {
     } catch (err) {
         console.warn("[Bootstrap] Could not ask for persistent storage:", err);
     }
+}
+
+/** Whether the mobile shell registered its `BooxInk` plugin, which it does on an Onyx tablet. */
+function isBooxDevice() {
+    const { Capacitor } = window as unknown as {
+        Capacitor?: { isPluginAvailable?(name: string): boolean };
+    };
+    return Capacitor?.isPluginAvailable?.("BooxInk") === true;
 }
 
 async function loadScripts() {
