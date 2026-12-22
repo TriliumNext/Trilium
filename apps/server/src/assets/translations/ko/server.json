@@ -535,9 +535,6 @@
       "fulltext-after-expression": "\"{{- token}}\"은(는) 올바른 표현식이 아닙니다. 텍스트를 검색하려면 속성 필터 앞에 배치하세요(예: \"#label {{- token}}\" 대신 \"{{- token}} #label\").",
       "unrecognized-expression": "인식할 수 없는 표현식 ‘{{- token}}’",
       "regex-not-allowed": "정규 표현식 연산자 \"%=\"는 여기에서 사용할 수 없습니다.",
-      "reminder-operator": "\"note.reminder\"는 \"=\"로만 비교할 수 있습니다. 예: note.reminder = TODAY",
-      "reminder-date-missing": "\"note.reminder =\" 뒤에 날짜 또는 날짜 범위를 추가하세요. 예: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\"은(는) 날짜나 날짜 범위가 아닙니다. 예: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "\"{{- value}}\" 범위의 종료 날짜가 시작 날짜보다 앞섭니다.",
       "reminder-not-available": "여기서는 알림을 검색할 수 없습니다.",
       "not-empty": "\"not()\"의 괄호 안에는 조건이 필요합니다. 예: #book and not(#read)"

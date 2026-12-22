@@ -474,9 +474,6 @@
       "fulltext-after-expression": "\"{{- token}}\" - неверное выражение. Для поиска текста поместите его перед фильтрами атрибутов (например, \"{{- token}} #метка\" вместо \"#метка {{- token}}\").",
       "unrecognized-expression": "Нераспознанное выражение \"{{- token}}\"",
       "regex-not-allowed": "Оператор регулярного выражения \"%=\" недоступен здесь.",
-      "reminder-operator": "\"note.reminder\" можно использовать только с \"=\". Пример: note.reminder = TODAY",
-      "reminder-date-missing": "Добавьте дату или диапазон дат после \"note.reminder =\". Пример: note.reminder = TODAY",
-      "reminder-range": "\"{{- value}}\" не является датой или диапазоном дат. Пример: note.reminder = 2026-12-01 -> 2026-12-09",
       "reminder-end-before-start": "Диапазон \"{{- value}}\" заканчивается раньше, чем начинается.",
       "reminder-not-available": "Здесь нельзя искать напоминания.",
       "not-empty": "\"not()\" требует наличия условия в скобках. Пример: #book and not(#read)"
