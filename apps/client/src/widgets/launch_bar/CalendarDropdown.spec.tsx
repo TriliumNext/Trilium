@@ -8,12 +8,20 @@ import server from "../../services/server";
 import { useTimeZone } from "../../test/time_zone";
 import CalendarDropdown from "./CalendarDropdown";
 
-const mocks = vi.hoisted(() => ({ calendarRoots: [] as unknown[] }));
+const mocks = vi.hoisted(() => ({
+    calendarRoots: [] as unknown[],
+    contextMenu: { dismissedByLastPress: false },
+    openCalendarContextMenu: vi.fn()
+}));
 
 // i18next is never initialised under test, so `t` echoes the key it is given.
 vi.mock("../../services/i18n", () => ({ t: (key: string) => key }));
 vi.mock("../../components/app_context", () => ({
     default: { tabManager: { getActiveContextNote: () => null, getActiveContext: () => null } }
+}));
+vi.mock("../../menus/context_menu", () => ({ default: mocks.contextMenu }));
+vi.mock("./calendar_context_menu", () => ({
+    openCalendarContextMenu: mocks.openCalendarContextMenu
 }));
 vi.mock("../../services/search", () => ({
     default: { searchForNotes: () => Promise.resolve(mocks.calendarRoots) }
@@ -103,6 +111,38 @@ describe("CalendarDropdown", () => {
             window.glob.device = device;
             document.body.classList.remove("motion-disabled");
         }
+    });
+
+    it("opens the menu of the day right-clicked, which closes the calendar", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        const hide = vi.fn();
+        const dropdownRef = { current: { show: vi.fn(), hide, toggle: vi.fn() } };
+        act(() => render(<CalendarDropdown shownCount={1} dropdownRef={dropdownRef} />, host));
+        const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+        act(() => {
+            host.querySelector("[data-calendar-date='2026-10-14']")?.dispatchEvent(event);
+        });
+
+        expect(mocks.openCalendarContextMenu).toHaveBeenCalledExactlyOnceWith(
+            { unit: "day", value: "2026-10-14" }, event, expect.any(Function));
+        expect(hide).not.toHaveBeenCalled();
+        mocks.openCalendarContextMenu.mock.lastCall?.[2]();
+        expect(hide).toHaveBeenCalledTimes(1);
+    });
+
+    it("picks nothing with a click that closed the menu", () => {
+        vi.spyOn(server, "get").mockResolvedValue({} as never);
+        vi.mocked(date_notes.getDayNote).mockClear();
+        act(() => render(
+            <CalendarDropdown shownCount={1} dropdownRef={{ current: null }} />, host));
+        const click = () => act(() =>
+            host.querySelector<HTMLElement>("[data-calendar-date='2026-10-14']")?.click());
+        mocks.contextMenu.dismissedByLastPress = true;
+        click();
+        expect(date_notes.getDayNote).not.toHaveBeenCalled();
+        mocks.contextMenu.dismissedByLastPress = false;
+        click();
+        expect(date_notes.getDayNote).toHaveBeenCalledTimes(1);
     });
 
     describe("in America/Los_Angeles", () => {

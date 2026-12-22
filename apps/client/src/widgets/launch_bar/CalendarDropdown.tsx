@@ -5,6 +5,7 @@ import { useLayoutEffect, useRef, useState } from "preact/hooks";
 
 import appContext from "../../components/app_context";
 import FNote from "../../entities/fnote";
+import contextMenu from "../../menus/context_menu";
 import date_notes from "../../services/date_notes";
 import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
@@ -15,6 +16,7 @@ import { isDesktop } from "../../services/utils";
 import { isDateValue } from "../../utils/date_text";
 import type { DropdownHandle } from "../react/Dropdown";
 import Calendar, { CalendarArgs, focusShownView, getTodayDay } from "./Calendar";
+import { openCalendarContextMenu } from "./calendar_context_menu";
 
 /**
  * The content of the calendar launcher's dropdown, which `CalendarWidget` imports once the dropdown is
@@ -74,6 +76,10 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
                 if (e.target !== e.currentTarget) return;
                 focusShownView(e.currentTarget, { preventScroll: true });
             }}
+            // A press beside the open context menu only closes it.
+            onClickCapture={(e) => {
+                if (contextMenu.dismissedByLastPress) e.stopPropagation();
+            }}
         >
             <Calendar
                 hasHeader
@@ -102,6 +108,8 @@ export default function CalendarDropdown({ shownCount, dropdownRef }: {
                     }
                     e.stopPropagation();
                 } : undefined}
+                onPeriodContextMenu={(period, e) => void openCalendarContextMenu(period, e,
+                    () => dropdownRef.current?.hide())}
                 weekNotes={weekNotes}
                 {...calendarArgs}
             />

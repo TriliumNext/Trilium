@@ -2120,6 +2120,108 @@ describe("findDay", () => {
     });
 });
 
+describe("Calendar with onPeriodContextMenu", () => {
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+        vi.spyOn(server, "get").mockImplementation((url: string) => Promise.resolve(
+            url.endsWith("/2026-10") ? { "2026-10-05": "dayNote" } : {}) as never);
+    });
+
+    afterEach(() => document.body.classList.remove("motion-disabled"));
+
+    it("reports a right-click on a cell, and on the label for the period shown", async () => {
+        const onPeriodContextMenu = vi.fn();
+        const onDocument = listenOnDocument();
+        renderWithHeader({ markDayNotes: true, maxDate: "2030-11-30", onPeriodContextMenu });
+        await vi.waitFor(() => expect(day("2026-10-05")?.dataset.href).toBe("#root/dayNote"));
+        /** The period reported for a right-click on `target`, which goes no further then. */
+        const report = (target: Element | null | undefined, init: MouseEventInit = {}) => {
+            onPeriodContextMenu.mockClear();
+            onDocument.mockClear();
+            const event = rightClick(target, init);
+            const isReported = onPeriodContextMenu.mock.calls.length > 0;
+            expect([ event.defaultPrevented, onDocument.mock.calls.length ])
+                .toEqual([ isReported, isReported ? 0 : 1 ]);
+            if (isReported) expect(onPeriodContextMenu.mock.calls[0]?.[1]).toBe(event);
+            return onPeriodContextMenu.mock.calls[0]?.[0] ?? null;
+        };
+
+        expect(report(day("2026-10-14")?.firstElementChild))
+            .toEqual({ unit: "day", value: "2026-10-14" });
+        expect(report(day("2026-10-05")))
+            .toEqual({ unit: "day", value: "2026-10-05", notePath: "root/dayNote" });
+        // Ctrl with a right-click opens the day note in quick edit, as on any link.
+        expect(report(day("2026-10-05"), { ctrlKey: true, metaKey: true })).toBeNull();
+        expect(report(label())).toEqual({ unit: "month", value: "2026-10" });
+        expect(report(arrows().next)).toBeNull();
+        expect(report(shownWeekNumbers()[0])).toBeNull();
+
+        act(() => label()?.click());
+        expect(report(month("2026-12"))).toEqual({ unit: "month", value: "2026-12" });
+        expect(report(label())).toEqual({ unit: "year", value: "2026" });
+
+        act(() => label()?.click());
+        expect(report(year("2028"))).toEqual({ unit: "year", value: "2028" });
+        expect(report(year("2031"))).toBeNull();
+        expect(report(label())).toBeNull();
+    });
+
+    it("reports a press held on a cell, whose click then picks nothing", () => {
+        vi.useFakeTimers({ toFake: [ "Date", "setTimeout", "clearTimeout" ] });
+        const onPeriodContextMenu = vi.fn();
+        const { onDateClicked, onMonthChanged } = renderWithHeader({ onPeriodContextMenu });
+        const hold = (target: HTMLElement | null | undefined, moveBy = 0) => {
+            const send = (type: string, clientX = 0) => act(() => {
+                target?.dispatchEvent(new PointerEvent(type, { bubbles: true, clientX }));
+            });
+            send("pointerdown");
+            if (moveBy) send("pointermove", moveBy);
+            act(() => { vi.advanceTimersByTime(600); });
+            send("pointerup");
+            act(() => target?.click());
+            act(() => { vi.runOnlyPendingTimers(); });
+        };
+
+        hold(day("2026-10-14"));
+        expect(onPeriodContextMenu.mock.calls.map(([ period ]) => period))
+            .toEqual([ { unit: "day", value: "2026-10-14" } ]);
+        expect(onDateClicked).not.toHaveBeenCalled();
+        hold(label());
+        expect(onPeriodContextMenu).toHaveBeenCalledTimes(2);
+        expect(monthCells()).toEqual([]);
+
+        // A press that moves is a swipe, and a press held on an arrow is a click.
+        hold(day("2026-10-15"), 40);
+        hold(arrows().next);
+        expect(onPeriodContextMenu).toHaveBeenCalledTimes(2);
+        expect(onMonthChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("leaves a right-click alone without it", () => {
+        const onDocument = listenOnDocument();
+        renderWithHeader();
+        expect(rightClick(day("2026-10-14")).defaultPrevented).toBe(false);
+        expect(onDocument).toHaveBeenCalledTimes(1);
+    });
+
+    function listenOnDocument() {
+        const listener = vi.fn();
+        document.addEventListener("contextmenu", listener);
+        onTestFinished(() => document.removeEventListener("contextmenu", listener));
+        return listener;
+    }
+
+    function rightClick(target: Element | null | undefined, init: MouseEventInit = {}) {
+        if (!target) throw new Error("Nothing to right-click.");
+        const event = new MouseEvent("contextmenu",
+            { bubbles: true, cancelable: true, button: 2, ...init });
+        act(() => {
+            target.dispatchEvent(event);
+        });
+        return event;
+    }
+});
+
 function renderCalendar(props: MonthCalendarProps) {
     act(() => render(<MonthCalendar {...props} />, host));
 }

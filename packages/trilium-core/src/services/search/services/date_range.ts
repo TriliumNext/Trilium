@@ -79,6 +79,19 @@ export function parseDateRange(
     return to < from ? { fault: "end-before-start" } : { range: { from, to } };
 }
 
+/** The period of a day, a month or a year, `YYYY-MM-DD`, `YYYY-MM` or `YYYY`, or `null`. */
+export function parseDatePeriod(text: string): DateRange | null {
+    const day = parseExistingDate(text);
+    if (day !== null) {
+        return getDays(day, day);
+    }
+    const month = MONTH.exec(text);
+    if (month) {
+        return getMonth(Number(month[1]), Number(month[2]));
+    }
+    return YEAR.test(text) ? getYear(Number(text)) : null;
+}
+
 /** The clock of the process: `Date.now()`, read through the local fields of `Date`. */
 export function readProcessClock(): ProcessClock {
     return {
@@ -108,19 +121,8 @@ function readSide(text: string, clock: ProcessClock, today: number): Side | null
         return { from: day * MINUTES_PER_DAY + time, to: day * MINUTES_PER_DAY + time };
     }
 
-    const day = parseExistingDate(text);
-    if (day !== null) {
-        return getDays(day, day);
-    }
-    const month = MONTH.exec(text);
-    if (month) {
-        return getMonth(Number(month[1]), Number(month[2]));
-    }
-    if (YEAR.test(text)) {
-        return getYear(Number(text));
-    }
     const time = parseLocalTime(text);
-    return time === null ? null : { timeOfDay: time };
+    return time === null ? parseDatePeriod(text) : { timeOfDay: time };
 }
 
 /** `NOW` adds seconds to the instant; `TODAY`, `MONTH` and `YEAR` count on the calendar. */

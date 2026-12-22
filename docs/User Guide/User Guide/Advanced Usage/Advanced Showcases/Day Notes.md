@@ -9,6 +9,13 @@ To reach a distant month quickly, click the month and the year above the days. T
 
 Zooming also switches between the days, the months and the years, without changing the month. To zoom out from the days to the months, and then to the years, hold <kbd>Ctrl</kbd> and scroll down with the mouse wheel, press <kbd>Ctrl</kbd>+<kbd>-</kbd>, or pinch on a touchpad or a touch screen. To zoom back in, scroll up, press <kbd>Ctrl</kbd>+<kbd>+</kbd>, or spread two fingers. On a touch screen, a single pinch can go all the way from the days to the years.
 
+To check the edited notes or the reminders of a day, right-click it in the calendar. On a touch screen, press and hold the day instead. The menu has these items:
+
+*   _Notes edited on this day_ opens a search in a new tab, which lists the notes that were edited on that day.
+*   _Reminders for this day_ opens the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminder%20list.md">Reminder list</a> at that day. The number beside the item shows how many reminders the day has.
+
+These items are also available for a whole month or a whole year: right-click it while the calendar shows the months or the years, or right-click the month and the year above the days.
+
 ![](Day%20Notes_image.jpg)
 
 This pattern works well also because of [Cloning Notes](../../Basic%20Concepts%20and%20Features/Notes/Cloning%20Notes.md) functionality - note can appear in multiple places in the note tree, so besides appearing under day note, it can also be categorized into other notes.

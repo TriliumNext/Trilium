@@ -382,8 +382,11 @@ export type CommandMappings = {
     showSQLConsole: CommandData;
     showBackendLog: CommandData;
     showSpaceUsage: CommandData;
-    /** Opens the list of reminders in a new tab, of the subtree of `ancestorNoteId` if given. */
-    showReminderList: CommandData & { ancestorNoteId?: string };
+    /**
+     * Opens the list of reminders in a new tab, of the subtree of `ancestorNoteId` if given, and
+     * at a day, month or year (`period`) if given, else at _Now_.
+     */
+    showReminderList: CommandData & { ancestorNoteId?: string; period?: string };
     /** Opens or closes the panel of the notification bell. Does nothing while the bell is hidden. */
     toggleNotificationPanel: CommandData;
     showCheatsheet: CommandData;

@@ -1,5 +1,5 @@
 import type { ReminderListRequest } from "@triliumnext/commons/src/lib/reminders/api.js";
-import type { VNode } from "preact";
+import { render, type VNode } from "preact";
 import { act } from "preact/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -273,6 +273,37 @@ describe("ReminderListPage", () => {
             expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(NOW_KEY, { align: NOW_ALIGN });
         });
 
+    it("opens at the first reminder from a period on, or at the end of the list", async () => {
+        const a = listItem("a", "2027-03-20T08:00");
+        const b = listItem("b", "2027-04-02T10:00");
+        const page = await mount({ period: "2027-04" });
+        expect(requests().map(({ anchor }) => anchor)).toEqual([ "2027-04", "2027-04" ]);
+        await answer([ a ], [ b ]);
+        expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(b.id, { align: "start" });
+
+        // A filter lists its reminders from Now, as without a period.
+        await act(async () => page.querySelectorAll<HTMLButtonElement>(
+            ".tn-segmented-choice.reminder-list-statuses button")[1]?.click());
+        expect(requests().at(-1)?.anchor).not.toBe("2027-04");
+
+        mocks.scrollToItem.mockClear();
+        await mount({ period: "2028" });
+        await answer([ a, b ], []);
+        expect(mocks.scrollToItem).toHaveBeenCalledExactlyOnceWith(b.id, { align: "start" });
+    });
+
+    it("goes to the period of a later link to the list in the same tab", async () => {
+        const container = await mount({ period: "2027-04" });
+        await answer([], [ listItem("b", "2027-04-02T10:00") ]);
+        await mount({ period: "2027-05" }, {}, undefined, container);
+        expect(mocks.calls).toHaveLength(4);
+        expect(requests().slice(2).map(({ anchor }) => anchor)).toEqual([ "2027-05", "2027-05" ]);
+        // Without a period, the list stays where it is.
+        await answer([], [ listItem("c", "2027-05-02T10:00") ]);
+        await mount({}, {}, undefined, container);
+        expect(mocks.calls).toHaveLength(4);
+    });
+
     it("collapses and expands the groups with a button over the scroller, left out on mobile",
         async () => {
             const page = await mount();
@@ -356,9 +387,10 @@ describe("ReminderListPage", () => {
 });
 
 async function mount(
-    viewScope?: { ancestorNoteId?: string },
+    viewScope?: { ancestorNoteId?: string; period?: string },
     context: Partial<Pick<NoteContext, "setNote" | "hoistedNoteId">> = {},
-    host?: Component
+    host?: Component,
+    mountedIn?: HTMLElement
 ) {
     const note = buildNote({ id: "_reminderList", title: "Reminders" });
     const noteContext = {
@@ -367,8 +399,12 @@ async function mount(
     } as unknown as NoteContext;
     const page = <ReminderListPage note={note} noteContext={noteContext}
         viewScope={viewScope} ntxId="ntx1" parentComponent={undefined} />;
-    let container: HTMLElement | undefined;
+    let container = mountedIn;
     await act(async () => {
+        if (container) {
+            render(page, container);
+            return;
+        }
         container = renderInto(host
             ? <ParentComponent.Provider value={host}>{page}</ParentComponent.Provider>
             : page);

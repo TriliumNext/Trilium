@@ -5,6 +5,7 @@ The reminder list shows the reminders of all your notes in one place, in the ord
 
 *   In the <a class="reference-link" href="../UI%20Elements/Global%20menu.md">Global menu</a>, choose <span class="tn-icon bx bx-alarm-exclamation"></span> _Reminders_. On mobile, _Reminders_ is the fourth card at the top of the menu.
 *   To list only the reminders of a note and its descendants, right-click the note in the <a class="reference-link" href="../UI%20Elements/Note%20Tree.md">Note Tree</a> and choose _Reminders_ → _Reminders in subtree_.
+*   To open the list at a certain day, month or year, right-click it in the calendar of the <a class="reference-link" href="../UI%20Elements/Launch%20Bar.md">Launch Bar</a> and choose _Reminders for this day_, _Reminders for this month_ or _Reminders for this year_. For more information about the calendar, see <a class="reference-link" href="../../Advanced%20Usage/Advanced%20Showcases/Day%20Notes.md">Day Notes</a>.
 *   The _Show Reminders_ action has no keyboard shortcut by default. To assign one, see <a class="reference-link" href="../Keyboard%20Shortcuts.md">Keyboard Shortcuts</a>.
 
 The list opens in a new tab each time. If a note is [hoisted](../Navigation/Note%20Hoisting.md) in the current tab, the list shows only the reminders of the hoisted note and its descendants.
@@ -42,7 +43,7 @@ The dot of each row has the color of the reminder icon in the note tree: green f
 
 ### Now
 
-The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you scroll away, the <span class="tn-icon bx bx-chevron-up"></span> or <span class="tn-icon bx bx-chevron-down"></span> button at the bottom of the list goes back to _Now_. Its arrow points in the direction of _Now_.
+The _Now_ line separates the notifications that already came from those that are still ahead. When the list opens, it scrolls to _Now_. If you open it from the calendar, it scrolls to the first reminder of the selected day, month or year instead, or to the next reminder if there is none in that period. If you scroll away from _Now_, the <span class="tn-icon bx bx-chevron-up"></span> or <span class="tn-icon bx bx-chevron-down"></span> button at the bottom of the list goes back to _Now_. Its arrow points in the direction of _Now_.
 
 ### The menu of a reminder
 

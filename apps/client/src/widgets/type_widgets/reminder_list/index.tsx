@@ -54,7 +54,8 @@ type StatusFilter = "all" | Exclude<ReminderListStatus, "off">;
 
 /**
  * The list of reminders, a tool note in a tab: a header with the search, the statuses and the
- * grouping, then the reminders of the subtree on a timeline around _Now_.
+ * grouping, then the reminders of the subtree on a timeline around _Now_, or around the period of
+ * the view scope.
  */
 export default function ReminderListPage({ note, noteContext, viewScope }: TypeWidgetProps) {
     const ancestorNoteId = viewScope?.ancestorNoteId;
@@ -73,7 +74,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
     const grouping = TIMELINE_GROUPINGS.find((value) => value === storedGrouping) ?? "month";
     const query = useMemo(() => (isSearchRefused ? null : toQuery(status, search, subtree)),
         [ isSearchRefused, status, search, subtree ]);
-    const { pages, state } = useReminderPages(query);
+    const { pages, state } = useReminderPages(query, viewScope?.period);
     const { entries, zone } = state;
     const nowMs = usePageClock(pages, entries);
     const [ range, setRange ] = useState<TimelineRange | null>(null);
@@ -386,8 +387,10 @@ function useLonghandSnapshots(serial: number, entries: readonly ReminderListItem
 
 /**
  * After a load that replaced the entries: the top of _Now_ at 15% of the view for a load that
- * ends on it, or the target of a jump in the center with the focus. A target that the load lacks
- * gives the first entry of the forward page, where the target was, and a toast.
+ * ends on it, the first entry of a period or after it at the top of the view, or the target of a
+ * jump in the center with the focus. A period after the last entry gives the end of the list. A
+ * target that the load lacks gives the first entry of the forward page, where the target was, and
+ * a toast.
  */
 function useScrollAfterLoad(
     state: ReturnType<typeof useReminderPages>["state"],
@@ -406,6 +409,11 @@ function useScrollAfterLoad(
         const hasKey = (key: string) => items.some((item) => item.key === key);
         if (replacement.kind === "clock" && hasKey(NOW_KEY)) {
             timeline.scrollToItem(NOW_KEY, { align: NOW_ALIGN });
+        } else if (replacement.kind === "period") {
+            const key = state.forwardStartId ?? items.at(-1)?.key;
+            if (key) {
+                timeline.scrollToItem(key, { align: "start" });
+            }
         } else if (replacement.kind === "target") {
             const { id } = replacement.anchor;
             if (hasKey(id)) {

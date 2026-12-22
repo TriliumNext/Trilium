@@ -123,6 +123,12 @@ export interface MenuCommandItem<T> {
      */
     iconColorClass?: string;
     badges?: MenuItemBadge[];
+    /**
+     * Loads badges that follow {@link badges} once they come, such as a count that the backend
+     * makes. `signal` aborts as the menu closes, and a failed load adds none. A filtered menu
+     * leaves them out.
+     */
+    loadBadges?(signal: AbortSignal): Promise<MenuItemBadge[]>;
     templateNoteId?: string;
     /** The scripting preset the item creates a note from, adding a label and content to its type. */
     notePreset?: NotePresetId;
@@ -324,7 +330,10 @@ class ContextMenu {
         this.unregisterOpenPopup?.();
         this.unregisterOpenPopup = undefined;
         document.removeEventListener("show.bs.tooltip", this.keepTooltipsOffMenu, true);
-        this.cover?.classList.remove("show");
+        // A `Dropdown` with `mobileBackdrop` under the menu keeps the cover it also shows.
+        if (!this.cover?.classList.contains("global-menu-cover")) {
+            this.cover?.classList.remove("show");
+        }
         document.body.classList.remove("context-menu-shown");
 
         const menuHadFocus = !!this.host?.contains(document.activeElement);

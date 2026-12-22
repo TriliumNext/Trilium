@@ -274,6 +274,45 @@ describe("ReminderPages", () => {
         await answerReading([], [ listItem("a", "2027-03-16T10:00") ]);
         expect(pages.getState().replacement).toEqual({ kind: "clock" });
     });
+
+    it("loads around the start of a period, also after a failure, and then around the view",
+        async () => {
+            const pages = create();
+            pages.setQuery(QUERY, { period: "2027-04" });
+            const anchors = () => calls.slice(-2)
+                .map(({ request }) => [ request.direction, request.anchor, request.anchorId ]);
+            const atPeriod = [ [ "backward", "2027-04", undefined ],
+                [ "forward", "2027-04", undefined ] ];
+            expect(anchors()).toEqual(atPeriod);
+            calls[0].reject(new Error("timeout"));
+            await flush();
+            expect(pages.getState().phase).toBe("failed");
+            pages.retry();
+            expect(calls).toHaveLength(4);
+            expect(anchors()).toEqual(atPeriod);
+
+            // Neither page reaches the clock, which only a load from the clock needs.
+            const april = listItem("b", "2027-04-02T10:00");
+            await answerReading([ listItem("a", "2027-03-20T10:00") ], [ april ],
+                { hasMore: true });
+            expect(calls).toHaveLength(4);
+            expect([ ids(pages.getState().entries), pages.getState().replacement,
+                pages.getState().forwardStartId ]).toEqual([ [ "a", "b" ],
+                { kind: "period", period: "2027-04" }, april.id ]);
+
+            pages.onRangeChange(viewRange({ timeMs: april.timeMs, id: april.id }));
+            pages.onMessage();
+            expect(anchors()[0]).toEqual([ "backward", "2027-04-02 10:00:00.000Z", april.id ]);
+
+            // A new query loads from the clock, and a failure of it too.
+            pages.setQuery({ ...QUERY, search: "dentist" });
+            const fromClock = [ "backward", "2027-03-16 09:00:00.001Z", undefined ];
+            expect(anchors()[0]).toEqual(fromClock);
+            calls.at(-1)?.reject(new Error("timeout"));
+            await flush();
+            pages.retry();
+            expect(anchors()[0]).toEqual(fromClock);
+        });
 });
 
 function create(refreshDelay: ReminderPagesDependencies["getRefreshDelay"] = () => null) {

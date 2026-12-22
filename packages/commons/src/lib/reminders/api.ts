@@ -246,13 +246,21 @@ export interface ReminderListRequest {
     direction?: "forward" | "backward";
     /** The page begins after or before this place. */
     cursor?: ReminderListCursor;
-    /** Where a page without a cursor begins, in UTC; the clock of the page without it. */
+    /**
+     * Where a page without a cursor begins: a time in UTC, or the start of a period as `period`
+     * writes one; the clock of the page without it.
+     */
     anchor?: string;
     /**
      * An entry ID that makes the anchor a place in the order: `forward` takes the entries at or
-     * after (`anchor`, `anchorId`), `backward` those before it. Only with `anchor`.
+     * after (`anchor`, `anchorId`), `backward` those before it. Only with an `anchor` in UTC.
      */
     anchorId?: string;
+    /**
+     * A day, a month or a year on the clock of the reminder zone: `YYYY-MM-DD`, `YYYY-MM` or
+     * `YYYY`. The list then has only the entries whose time is in it, and counts only those.
+     */
+    period?: string;
     /** The most entries of the page: 1 to 500, 100 without it. */
     limit?: number;
 }
@@ -302,7 +310,10 @@ export interface ReminderListPage {
     hasMore: boolean;
     /** The request's anchor, or the clock of the page; a page in the other direction takes it. */
     anchor: string;
-    /** The entries of the subtree and the search in each status, whatever `statuses` selects. */
+    /**
+     * The entries of the subtree, the search and the period in each status, whatever `statuses`
+     * selects.
+     */
     counts: Record<ReminderListStatus, number>;
     /** Changes with each change of the index, and at every event that can change an answer. */
     revision: string;

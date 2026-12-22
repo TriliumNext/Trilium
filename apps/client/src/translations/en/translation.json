@@ -1276,7 +1276,12 @@
       "period": "AM or PM",
       "clear": "Clear time",
       "not_set": "Not set"
-    }
+    },
+    "edited_notes_month": "Notes edited in this month",
+    "edited_notes_year": "Notes edited in this year",
+    "reminders_day": "Reminders for this day",
+    "reminders_month": "Reminders for this month",
+    "reminders_year": "Reminders for this year"
   },
   "close_pane_button": {
     "close_this_pane": "Close this pane"

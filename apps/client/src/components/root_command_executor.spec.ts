@@ -103,6 +103,23 @@ describe("openLinkSearchCommand", () => {
     });
 });
 
+describe("showReminderListCommand", () => {
+    it("opens the list in a new tab, of a subtree or at a period when given one", async () => {
+        const openTabWithNoteWithHoisting = vi.fn();
+        appContext.tabManager = { openTabWithNoteWithHoisting } as unknown as TabManager;
+        const show = async (data: { ancestorNoteId?: string; period?: string }) => {
+            await new RootCommandExecutor()
+                .showReminderListCommand(data as CommandListenerData<"showReminderList">);
+            const [ noteId, options ] = openTabWithNoteWithHoisting.mock.lastCall ?? [];
+            expect([ noteId, options.activate ]).toEqual([ "_reminderList", true ]);
+            return options.viewScope;
+        };
+        expect(await show({})).toBeNull();
+        expect(await show({ ancestorNoteId: "n1" })).toEqual({ ancestorNoteId: "n1" });
+        expect(await show({ period: "2027-03-16" })).toEqual({ period: "2027-03-16" });
+    });
+});
+
 describe("showLaunchBarSubtreeCommand", () => {
     it("opens the launch bar of the layout in use, hoisted", async () => {
         vi.spyOn(utils, "getLaunchBarRootId").mockReturnValue("_lbRoot");

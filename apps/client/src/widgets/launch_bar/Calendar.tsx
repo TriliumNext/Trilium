@@ -11,7 +11,7 @@ import { type Dayjs, dayjs } from "../../services/dayjs";
 import { t } from "../../services/i18n";
 import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_display";
 import server from "../../services/server";
-import { isMobile } from "../../services/utils";
+import { isCtrlKey, isMobile } from "../../services/utils";
 import {
     clampTime, type DateValueLimits, formatTime, getDateValueLimits, getTimeLimitsOfDay, getToday,
     isTimeValue, narrowLimits, parseTime, type TimeLimits, WHOLE_DAY
@@ -19,6 +19,7 @@ import {
 import { formatDayName } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import Button from "../react/Button";
+import { useHoldContextMenu } from "../react/hooks/dom";
 import { useTriliumOptionInt } from "../react/hooks/options";
 import { useStaticTooltip } from "../react/hooks/tooltip";
 import { isRightToLeft } from "../react/menu_context";
@@ -66,6 +67,15 @@ export type CalendarMode = "single" | "rangeStart" | "rangeEnd";
 /** What the calendar shows: the days of a month, the months of a year, or the years. */
 export type CalendarView = "days" | "months" | "years";
 
+/** A day, a month or a year of a calendar. */
+export interface CalendarPeriod {
+    unit: "day" | "month" | "year";
+    /** The period as `YYYY-MM-DD`, `YYYY-MM` or `YYYY`. */
+    value: string;
+    /** The path of the day note of a day that has one, with `markDayNotes`. */
+    notePath?: string;
+}
+
 /** A part of a calendar with time columns: the views of the dates, or the time columns. */
 export type CalendarPart = "date" | "time";
 
@@ -102,6 +112,13 @@ export interface CalendarArgs {
     onDateClicked(date: string, e: TargetedMouseEvent<HTMLAnchorElement>): void;
     onWeekClicked?: (week: string, e: TargetedMouseEvent<HTMLAnchorElement>) => void;
     weekNotes: string[];
+    /**
+     * Called on a right-click or a long press on a day, a month or a year that is not disabled, or
+     * on the header label, which stands for the month or the year shown. The years view has no
+     * period for its label. Ctrl with a right-click on a day note opens it in quick edit instead,
+     * as on any link.
+     */
+    onPeriodContextMenu?(period: CalendarPeriod, e: MouseEvent): void;
     /** Whether days that have a day note are marked, which reads each shown month's day notes. */
     markDayNotes?: boolean;
     /**
@@ -239,6 +256,8 @@ export default function Calendar(args: CalendarArgs) {
             ? findCell(monthsRef.current, `[data-calendar-month="${month.format("YYYY-MM")}"]`)
             : findCell(yearsRef.current, `[data-calendar-year="${month.year()}"]`))
     });
+    const periodMenuProps = usePeriodContextMenu(args.onPeriodContextMenu, (target) => (
+        isInside(labelRef.current, target) ? getLabelPeriod(view, month) : getCellPeriod(target)));
     const requestFocus = useViewFocus(view, viewRefs);
     const isShown = (shown: CalendarView) => shownViews.includes(shown);
     const activeDate = getActiveDate(args);
@@ -351,10 +370,11 @@ export default function Calendar(args: CalendarArgs) {
                     view={view} month={month} headerRef={headerRef} labelRef={labelRef}
                     onLabelClicked={() => switchView(1)} onStep={stepPeriod}
                     canStepBack={canStep(-1)} canStepOn={canStep(1)}
+                    periodMenuProps={periodMenuProps}
                 />
             )}
             <div
-                ref={areaRef}
+                ref={areaRef} {...periodMenuProps}
                 className={clsx("calendar-views",
                     shownViews.length > 1 && "calendar-views-zooming")}
             >
@@ -711,6 +731,60 @@ function usePartFocus(
 }
 
 /**
+ * The listeners of the header and of the views that call `onPeriodContextMenu` for the period under
+ * a right-click or a press that is held, or `undefined` without it. A press on anything else, such
+ * as an arrow of the header, keeps its click however long it is.
+ */
+function usePeriodContextMenu(
+    onPeriodContextMenu: CalendarArgs["onPeriodContextMenu"],
+    getPeriod: (target: EventTarget | null) => CalendarPeriod | null
+) {
+    const hold = useHoldContextMenu((e) => {
+        const period = getPeriod(e.target);
+        if (period) onPeriodContextMenu?.(period, e);
+    });
+    if (!onPeriodContextMenu) return undefined;
+
+    return {
+        ...hold,
+        onPointerDown(e: PointerEvent) {
+            if (getPeriod(e.target)) hold.onPointerDown(e);
+        },
+        onContextMenu(e: MouseEvent) {
+            const period = getPeriod(e.target);
+            if (!period || (period.notePath && isCtrlKey(e))) return;
+            // A listener of the document opens the menu of links for a day note.
+            e.preventDefault();
+            e.stopPropagation();
+            hold.onContextMenu(e);
+        }
+    };
+}
+
+/** The period of the cell that contains `target`, or `null` for a disabled cell and for none. */
+function getCellPeriod(target: EventTarget | null): CalendarPeriod | null {
+    const cell = target instanceof Element
+        ? target.closest<HTMLElement>(".calendar-date:not(.calendar-date-disabled)")
+        : null;
+    const { calendarDate, calendarMonth, calendarYear, href } = cell?.dataset ?? {};
+    if (calendarDate) {
+        return { unit: "day", value: calendarDate, ...(href ? { notePath: href.slice(1) } : {}) };
+    }
+    if (calendarMonth) return { unit: "month", value: calendarMonth };
+    if (calendarYear) return { unit: "year", value: calendarYear };
+    return null;
+}
+
+/** The period that the header label names in `view`. */
+function getLabelPeriod(view: CalendarView, month: Dayjs): CalendarPeriod | null {
+    switch (view) {
+        case "days": return { unit: "month", value: month.format("YYYY-MM") };
+        case "months": return { unit: "year", value: String(month.year()) };
+        case "years": return null;
+    }
+}
+
+/**
  * Fits the time columns in `rowRef` to the height of the calendar beside them through their font
  * size: the sizes of a column are in `em`, so all of it scales. It fits them again when the
  * calendar changes size, as when a font loads or the theme changes.
@@ -748,6 +822,7 @@ interface CalendarHeaderProps {
     canStepBack: boolean;
     /** Whether the limits allow the period after. */
     canStepOn: boolean;
+    periodMenuProps: ReturnType<typeof usePeriodContextMenu>;
 }
 
 /**
@@ -757,7 +832,8 @@ interface CalendarHeaderProps {
  * is a polite live region, so that a screen reader reads the new month.
  */
 function CalendarHeader({
-    view, month, headerRef, labelRef, onLabelClicked, onStep, canStepBack, canStepOn
+    view, month, headerRef, labelRef, onLabelClicked, onStep, canStepBack, canStepOn,
+    periodMenuProps
 }: CalendarHeaderProps) {
     const [ previousTitle, nextTitle ] = ARROW_TITLES[view];
     const labelTitle = getLabelTitle(view);
@@ -770,7 +846,7 @@ function CalendarHeader({
     }), [ labelTitle ]));
 
     return (
-        <div ref={headerRef} className="calendar-header">
+        <div ref={headerRef} className="calendar-header" {...periodMenuProps}>
             <HeaderArrow
                 icon="bx bx-chevron-left" text={previousTitle} shortcut="PageUp"
                 isDisabled={!canStepBack} onClick={() => onStep(-1)}
