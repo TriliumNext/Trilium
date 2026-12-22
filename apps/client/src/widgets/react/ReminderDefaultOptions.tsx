@@ -5,10 +5,9 @@ import {
     formatReminderDuration,
     type ReminderDuration
 } from "@triliumnext/commons/src/lib/reminders/durations.js";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 
 import type FNote from "../../entities/fnote";
-import attributes from "../../services/attributes";
 import { t } from "../../services/i18n";
 import {
     type EdgeDraft,
@@ -24,10 +23,9 @@ import { Card, OptionCardSection } from "./Card";
 import FormSelect from "./FormSelect";
 import FormTextBox from "./FormTextBox";
 import FormToggle from "./FormToggle";
-import { useTriliumEvent } from "./hooks/events";
 import {
-    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    ReminderDurationInput, useHeldEdit, useIsCustom
+    CUSTOM_KEY, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
+    ReminderDurationInput, ReminderFlagSections, useIsCustom, useReminderDraft
 } from "./ReminderFields";
 
 /**
@@ -35,7 +33,11 @@ import {
  * labels so that they reach every child. Nothing for a search note.
  */
 export default function ReminderDefaultOptions({ note }: { note: FNote }) {
-    const { defaults, draft, apply, applyAtRest } = useReminderDefaults(note);
+    const defaults = readReminderDefaults(readReminderDefaultLabels(note));
+    const { draft, apply, applyAtRest } = useReminderDraft<ReminderDefaultsDraft>(
+        note,
+        (previous) => toReminderDefaultsDraft(defaults, previous),
+        (next) => writeReminderDefaults(note, () => next));
 
     // Inheritable labels reach the children of a note, not the results of a search.
     if (note.type === "search") {
@@ -78,24 +80,10 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
                     }}
                 />
             </OptionCardSection>
-            <OptionCardSection
-                name="reminder-default-track-progress"
-                label={t("reminders.track_progress")}
-            >
-                <FormToggle
-                    currentValue={draft.tracksOngoingProgress}
-                    onChange={(tracksOngoingProgress) => apply({ ...draft, tracksOngoingProgress })}
-                />
-            </OptionCardSection>
-            <OptionCardSection
-                name="reminder-default-reschedule"
-                label={t("reminders.request_reschedule")}
-            >
-                <FormToggle
-                    currentValue={draft.asksForReschedule}
-                    onChange={(asksForReschedule) => apply({ ...draft, asksForReschedule })}
-                />
-            </OptionCardSection>
+            <ReminderFlagSections
+                draft={draft}
+                onChange={(changes) => apply({ ...draft, ...changes })}
+            />
             <SnoozeOption
                 snooze={draft.snooze}
                 onChange={(snooze) => apply({ ...draft, snooze })}
@@ -103,48 +91,6 @@ export default function ReminderDefaultOptions({ note }: { note: FNote }) {
             />
         </Card>
     );
-}
-
-/**
- * The reminder defaults of `note` as its labels give them, the draft that the card shows, and
- * `apply()`, which writes a draft. While the writes run, the card shows the last draft asked for.
- * `applyAtRest()` writes only the last draft of an edit, for a control that reports its every step.
- */
-function useReminderDefaults(note: FNote) {
-    const [ , setRevision ] = useState(0);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
-            setRevision((revision) => revision + 1);
-        }
-    });
-
-    const defaults = readReminderDefaults(readReminderDefaultLabels(note));
-    const remembered = useRef<ReminderDefaultsDraft | null>(null);
-    remembered.current = toReminderDefaultsDraft(defaults, remembered.current);
-
-    const [ pending, setPending ] = useState<ReminderDefaultsDraft | null>(null);
-    const lastWrite = useRef<Promise<void> | null>(null);
-    const { held, hold } = useHeldEdit(apply);
-
-    function apply(draft: ReminderDefaultsDraft) {
-        held.current = null;
-        setPending(draft);
-        const write = writeReminderDefaults(note, () => draft);
-        lastWrite.current = write;
-        void write.then(() => {
-            if (lastWrite.current === write) {
-                // An edit that began during the writes stays on the card.
-                setPending(held.current);
-            }
-        });
-    }
-
-    function applyAtRest(draft: ReminderDefaultsDraft) {
-        setPending(draft);
-        hold(draft);
-    }
-
-    return { defaults, draft: pending ?? remembered.current, apply, applyAtRest };
 }
 
 interface TitlePrefixOptionProps {
@@ -232,18 +178,13 @@ function NotifyOption({ edge, reminder, draft, onChange, onEdit }: EdgeOptionPro
         >
             <LeadTimeSelect
                 edge={edge}
-                chosenKey={isCustom ? CUSTOM_KEY : formatReminderDuration(draft.leadTime)}
+                draft={draft}
                 lock={reminder.lock}
                 isDisabled={isLocked}
                 limit={MAX_LEAD_MINUTES}
-                onCustom={() => {
-                    setIsCustom(true);
-                    onChange({ ...draft, leadTime: getCustomLeadTime(draft.leadTime) });
-                }}
-                onChange={(leadTime) => {
-                    setIsCustom(false);
-                    onChange({ ...draft, leadTime });
-                }}
+                isCustom={isCustom}
+                onCustomChange={setIsCustom}
+                onChange={onChange}
             />
             {isCustom && reminder.lock !== "several" && (
                 <ReminderDurationInput

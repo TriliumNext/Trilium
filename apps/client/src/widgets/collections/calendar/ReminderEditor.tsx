@@ -1,22 +1,18 @@
 import "./ReminderEditor.css";
 
 import type { ReminderEdge } from "@triliumnext/commons/src/lib/reminders/api.js";
-import { formatReminderDuration } from "@triliumnext/commons/src/lib/reminders/durations.js";
 import clsx from "clsx";
 import type { ComponentChildren } from "preact";
-import { useRef, useState } from "preact/hooks";
 
 import FNote from "../../../entities/fnote";
-import attributes from "../../../services/attributes";
 import { t } from "../../../services/i18n";
 import Dropdown from "../../react/Dropdown";
 import { FormListHeader, FormListItem, FormListToggleableItem } from "../../react/FormList";
 import FormToggle from "../../react/FormToggle";
 import { useUniqueName } from "../../react/hooks/dom";
-import { useTriliumEvent } from "../../react/hooks/events";
 import {
-    CUSTOM_KEY, getCustomLeadTime, isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES,
-    ReminderDurationInput, useHeldEdit, useIsCustom
+    isPresetLeadTime, LeadTimeSelect, PRIORITIES, PRIORITY_TITLES, ReminderDurationInput,
+    useIsCustom, useReminderDraft
 } from "../../react/ReminderFields";
 import {
     type EdgeDraft,
@@ -40,7 +36,12 @@ import { readEndLeadLimit } from "./utils";
  * `reminder_model.ts` plans them.
  */
 export default function ReminderEditor({ note }: { note: FNote }) {
-    const { reminder, draft, endLeadLimit, apply, applyAtRest } = useEventReminder(note);
+    const endLeadLimit = readEndLeadLimit(note);
+    const reminder = readEventReminder(readReminderLabels(note), endLeadLimit !== null);
+    const { draft, apply, applyAtRest } = useReminderDraft<ReminderDraft>(
+        note,
+        (previous) => toReminderDraft(reminder, previous),
+        (next) => writeEventReminder(note, next));
 
     return (
         <ReminderFields
@@ -127,63 +128,6 @@ function ReminderFields({
             </div>
         </EventRow>
     );
-}
-
-/**
- * The reminder of `note` as its labels give it, the draft that the row shows, and `apply()`, which
- * writes a draft. While the writes run, the row shows the last draft asked for. `applyAtRest()`
- * writes only the last draft of an edit, for a control that reports its every step.
- */
-function useEventReminder(note: FNote) {
-    const [ , setRevision ] = useState(0);
-    useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
-        if (loadResults.getAttributeRows().some((row) => attributes.isAffecting(row, note))) {
-            setRevision((revision) => revision + 1);
-        }
-    });
-
-    const endLeadLimit = readEndLeadLimit(note);
-    const reminder = readEventReminder(readReminderLabels(note), endLeadLimit !== null);
-    const remembered = useRef<ReminderDraft | null>(null);
-    remembered.current = toReminderDraft(reminder, remembered.current);
-
-    const [ pending, setPending ] = useState<ReminderDraft | null>(null);
-    const queued = useRef<ReminderDraft | null>(null);
-    const isWriting = useRef(false);
-    const { held, hold } = useHeldEdit((draft: ReminderDraft) => void apply(draft));
-
-    async function apply(draft: ReminderDraft) {
-        held.current = null;
-        setPending(draft);
-        queued.current = draft;
-        if (isWriting.current) {
-            return;
-        }
-
-        isWriting.current = true;
-        try {
-            // Each draft is planned from the labels that the writes before it left.
-            while (queued.current) {
-                const next = queued.current;
-                queued.current = null;
-                await writeEventReminder(note, next);
-            }
-        } catch {
-            // `server` shows the error of the failed request. The row then shows the labels again.
-            queued.current = null;
-        } finally {
-            isWriting.current = false;
-            // An edit that began during the writes stays on the row.
-            setPending(held.current);
-        }
-    }
-
-    function applyAtRest(draft: ReminderDraft) {
-        setPending(draft);
-        hold(draft);
-    }
-
-    return { reminder, endLeadLimit, draft: pending ?? remembered.current, apply, applyAtRest };
 }
 
 interface ReminderMenuProps {
@@ -273,18 +217,13 @@ function EdgeField({ edge, reminder, draft, limit, trailing, onChange, onEdit }:
                 <label for={toggleId}>{EDGE_TITLES[edge]()}</label>
                 <LeadTimeSelect
                     edge={edge}
-                    chosenKey={isCustom ? CUSTOM_KEY : formatReminderDuration(draft.leadTime)}
+                    draft={draft}
                     lock={reminder.lock}
                     isDisabled={isLeadTimeDisabled}
                     limit={limit}
-                    onCustom={() => {
-                        setIsCustom(true);
-                        onChange({ ...draft, leadTime: getCustomLeadTime(draft.leadTime) });
-                    }}
-                    onChange={(leadTime) => {
-                        setIsCustom(false);
-                        onChange({ ...draft, leadTime });
-                    }}
+                    isCustom={isCustom}
+                    onCustomChange={setIsCustom}
+                    onChange={onChange}
                 />
             </div>
             {trailing}

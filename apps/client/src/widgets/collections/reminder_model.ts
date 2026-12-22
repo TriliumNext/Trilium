@@ -41,6 +41,7 @@ import type FNote from "../../entities/fnote";
 import froca from "../../services/froca";
 import server from "../../services/server";
 import ws from "../../services/ws";
+import type { DurationUnit } from "../react/DurationPicker";
 
 /** A label that reaches the note, in the order of the walk. */
 export interface ReminderLabel {
@@ -63,22 +64,23 @@ export interface EdgeReminder {
     blocker: "off-elsewhere" | "no-end" | null;
 }
 
-/** The longhand reminder of an event, as its labels give it. */
-export interface EventReminder {
-    start: EdgeReminder;
-    end: EdgeReminder;
+/** The parameters that the notifications about the start and the end share. */
+export interface ReminderParameters {
     priority: ReminderPriority;
     tracksOngoingProgress: boolean;
     asksForReschedule: boolean;
 }
 
+/** The longhand reminder of an event, as its labels give it. */
+export interface EventReminder extends ReminderParameters {
+    start: EdgeReminder;
+    end: EdgeReminder;
+}
+
 /** The reminder as the row shows it. A change in the row writes a new draft. */
-export interface ReminderDraft {
+export interface ReminderDraft extends ReminderParameters {
     start: EdgeDraft;
     end: EdgeDraft;
-    priority: ReminderPriority;
-    tracksOngoingProgress: boolean;
-    asksForReschedule: boolean;
 }
 
 export interface EdgeDraft {
@@ -109,8 +111,13 @@ export type ReminderLabelWrite =
     | { kind: "update"; attributeId: string; name: string; value: string }
     | { kind: "remove"; attributeId: string };
 
-/** The unit of a custom lead time: minutes, hours or days. */
-export type LeadTimeUnit = "m" | "h" | "d";
+/** The unit of a custom lead time or snooze. The durations of reminders have no month. */
+export type LeadTimeUnit = Exclude<DurationUnit, "months">;
+
+export const LEAD_TIME_UNITS: readonly LeadTimeUnit[] = [ "minutes", "hours", "days" ];
+
+/** The lead time of a notification at the start or the end itself. */
+export const AT_THE_TIME: ReminderDuration = { days: 0, minutes: 0 };
 
 /** The lead times that the list offers after the time itself. */
 export const LEAD_TIME_PRESETS: readonly ReminderDuration[] = [
@@ -127,7 +134,9 @@ export const LEAD_TIME_PRESETS: readonly ReminderDuration[] = [
 /** The longest lead time, and the longest snooze, in minutes. */
 export const MAX_LEAD_MINUTES = REMINDER_DURATION_MAX_DAYS * MINUTES_PER_DAY;
 
-export const UNIT_MINUTES: Record<LeadTimeUnit, number> = { m: 1, h: 60, d: MINUTES_PER_DAY };
+export const UNIT_MINUTES: Record<LeadTimeUnit, number> = {
+    minutes: 1, hours: 60, days: MINUTES_PER_DAY
+};
 
 const FLAG = "reminder";
 const PRIORITY = "reminder:priority";
@@ -237,11 +246,11 @@ export function toReminderDraft(
     return {
         start: {
             isOn: reminder.start.isOn,
-            leadTime: reminder.start.leadTime ?? previous?.start.leadTime ?? atTheTime()
+            leadTime: reminder.start.leadTime ?? previous?.start.leadTime ?? AT_THE_TIME
         },
         end: {
             isOn: reminder.end.isOn,
-            leadTime: reminder.end.leadTime ?? previous?.end.leadTime ?? atTheTime()
+            leadTime: reminder.end.leadTime ?? previous?.end.leadTime ?? AT_THE_TIME
         },
         priority: keepsPrevious ? previous.priority : reminder.priority,
         tracksOngoingProgress: keepsPrevious
@@ -260,7 +269,7 @@ export function toReminderDefaultsDraft(
     defaults: ReminderDefaults, previous: ReminderDefaultsDraft | null
 ): ReminderDefaultsDraft {
     return {
-        start: { isOn: defaults.start.isOn, leadTime: defaults.start.leadTime ?? atTheTime() },
+        start: { isOn: defaults.start.isOn, leadTime: defaults.start.leadTime ?? AT_THE_TIME },
         end: toReminderDraft(defaults, previous).end,
         priority: defaults.priority,
         tracksOngoingProgress: defaults.tracksOngoingProgress,
@@ -432,19 +441,19 @@ export async function writeReminderLabels(
 /** The unit that shows a lead time as a whole number: days, hours, or else minutes. */
 export function getLeadTimeUnit({ days, minutes }: ReminderDuration): LeadTimeUnit {
     if (days > 0 && minutes === 0) {
-        return "d";
+        return "days";
     }
-    return days === 0 && minutes > 0 && minutes % 60 === 0 ? "h" : "m";
+    return days === 0 && minutes > 0 && minutes % 60 === 0 ? "hours" : "minutes";
 }
 
 /** A lead time as a number of `unit`, or `null` where it is not a whole number of them. */
 export function toLeadTimeAmount(
     { days, minutes }: ReminderDuration, unit: LeadTimeUnit
 ): number | null {
-    if (unit === "d") {
+    if (unit === "days") {
         return minutes === 0 ? days : null;
     }
-    if (unit === "h") {
+    if (unit === "hours") {
         return days === 0 && minutes % 60 === 0 ? minutes / 60 : null;
     }
     // A lead time of whole days shows in days.
@@ -453,7 +462,7 @@ export function toLeadTimeAmount(
 
 /** A lead time of `amount` of `unit`. A day is a calendar day, as in a label. */
 export function fromLeadTimeAmount(amount: number, unit: LeadTimeUnit): ReminderDuration {
-    if (unit === "d") {
+    if (unit === "days") {
         return { days: amount, minutes: 0 };
     }
     return { days: 0, minutes: amount * UNIT_MINUTES[unit] };
@@ -582,7 +591,7 @@ function readNotices(labels: ReminderLabel[], edge: ReminderEdge) {
         durations,
         lock,
         isOn: offs.length === 0 && (durations.length > 0 || isAtTheTime),
-        leadTime: durations.length > 0 ? durations[0] : atTheTime()
+        leadTime: durations.length > 0 ? durations[0] : AT_THE_TIME
     };
 }
 
@@ -660,7 +669,7 @@ function planStartLeadTime(
 ): ReminderLabelWrite[] {
     const { notices, durations, lock } = readNotices(labels, "start");
     // A locked start keeps its lead times, as in `planEdge()`.
-    if (lock || isSameDuration(durations[0] ?? atTheTime(), leadTime)) {
+    if (lock || isSameDuration(durations[0] ?? AT_THE_TIME, leadTime)) {
         return [];
     }
     return setOwnValues(notices.filter((label) => label.isOwned && !isOffNotice(label)),
@@ -820,10 +829,6 @@ function isDuration(notice: ReminderNotice | null): notice is ReminderDuration {
 
 function isSameDuration(a: ReminderDuration, b: ReminderDuration) {
     return a.days === b.days && a.minutes === b.minutes;
-}
-
-function atTheTime(): ReminderDuration {
-    return { days: 0, minutes: 0 };
 }
 
 function toRemoval({ attributeId }: ReminderLabel): ReminderLabelWrite {

@@ -48,6 +48,7 @@ All iterate `loadResults.getAttributeRows()` and keep rows where `attributes.isA
 | `useNoteLabelBoolean(note, name)` | `[bool, setter]`; setter uses `attributes.setBooleanWithInheritance`. |
 | `useNoteLabelOptionalBool(note, name)` | `undefined` when the label is absent → distinguishes "unset" from "false". |
 | `useNoteLabelInt(note, name)` | parsed int, `undefined` when absent/non-finite. |
+| `useAttributeRevision(note)` | renders again on any attribute row that `isAffecting` the note, for a component that reads several labels itself (`note.getLabels()`, a model such as `reminder_model.ts`). Returns a growing number, for the dependencies of an effect. |
 
 ## Relations
 

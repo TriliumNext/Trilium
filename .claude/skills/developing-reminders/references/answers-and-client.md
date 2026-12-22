@@ -313,7 +313,7 @@ too, so that they count as the commit counts:
 | `services/notifications.ts`, `notification_core_channels.ts`, `widgets/notifications/panel_channel.ts`, `notification_alerts.ts` | the summary: its request, the message offered to every core channel as an alert, the panel's turn, the toast |
 | `widgets/type_widgets/options/notifications.tsx` | `ReminderSettings`: the _Reminders_ card of the _Notifications_ options |
 | `widgets/collections/reminder_model.ts` | The longhand model of the event popup, of the form of a new event and of the reminder defaults of a collection: the labels read through the walk (`toWalkNote()`), the plans of a draft, `writeReminderLabels()` and the queued `writeReminderDefaults()` |
-| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, `ReminderDurationInput` (the duration field of a custom time or snooze), `useHeldEdit()` and the priorities, shared with the defaults card and the reminders dialog. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
+| `widgets/collections/calendar/ReminderEditor.tsx`, `widgets/react/ReminderFields.tsx` | The reminder row of the event popup and of the form of a new event (below); the list of lead times, `ReminderDurationInput` (the duration field of a custom time or snooze) and the priorities, shared with the defaults card and the reminders dialog; `useReminderDraft()`, the draft and its writes, shared with the defaults card; `ReminderFlagSections`, the rows of the two flags in the defaults card and the reminders dialog. `api.ts` writes the row's plans with `writeEventReminder()` and `newEvent()` |
 | `widgets/react/ReminderDefaultOptions.tsx` | The _Reminder defaults_ card of a collection's properties dialog (below) |
 | `widgets/dialogs/reminders/` | The reminders dialog of _Set reminder..._ (below): `reminder_items.ts` (the items, the form draft, its faults and writes), the list, the form, the shell; `reschedule_dialog.tsx`, the reschedule dialog of a Dismiss; and `snooze_dialog.tsx`, the snooze dialog of _Custom_ |
 | `entities/fattribute.ts`, `widgets/attribute_widgets/attr_help.ts`, `widgets/layout/ActiveContentBadges.tsx` | hidden service labels; the thirteen help entries (`REMINDERS_HELP_PAGE`; the alias shows the text of `reminder:notifyBeforeStart`); the switch that leaves grant labels alone |
@@ -409,7 +409,8 @@ too, so that they count as the commit counts:
   `#notificationGroup` as _Notification title prefix_, _Priority_, the two flags, and
   `#reminder:snooze` (_Default_, a preset, or a custom duration). `ReminderDurationInput` reports
   every step of an edit, so the card and the event popup write a label only once the edit has rested
-  for half a second (`applyAtRest()` over `useHeldEdit()`). The form of a new event takes each step
+  for half a second (`applyAtRest()` of `useReminderDraft()`). Of the changes made while a write
+  runs, `apply()` writes only the last. The form of a new event takes each step
   at once, since the event can be created at any time.
   `readReminderDefaults()` adds the group and the snooze to `readEventReminder()`.
   `toReminderDefaultsDraft()` reads the start's lead time and the other values from the labels,

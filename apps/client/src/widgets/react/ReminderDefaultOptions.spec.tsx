@@ -160,6 +160,27 @@ describe("ReminderDefaultOptions", () => {
         expect(titles().filter((title) => title === NOTIFY)).toHaveLength(1);
     });
 
+    it("writes only the last of the changes made while a write runs", async () => {
+        let release = () => {};
+        put.mockImplementationOnce(() => new Promise((resolve) => {
+            release = () => resolve(undefined);
+        }));
+        open(buildNote({ title: "Calendar" }));
+
+        await pick(selectOf(row("reminders.priority")), "high");
+        await pick(selectOf(row("reminders.priority")), "low");
+        await pick(selectOf(row(SNOOZE)), "5m");
+        expect(writes()).toEqual([ [ "reminder:priority", "high", true ] ]);
+
+        await act(async () => {
+            release();
+            await settle();
+        });
+        expect(writes().slice(1)).toEqual([
+            [ "reminder:snooze", "5m", true ], [ "reminder:priority", "low", true ]
+        ]);
+    });
+
     it("writes a preset time, and a custom one from a minute up, in a field after the list",
         async () => {
             open(buildNote({ title: "Meetings", "#reminder(inheritable)": "" }));
