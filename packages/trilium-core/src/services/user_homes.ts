@@ -281,16 +281,17 @@ for (const event of [ eventService.ENTITY_CREATED, eventService.ENTITY_DELETED ]
 
 /**
  * Whether adding or removing `branch` changes what Shared with me lists: the note keeps other
- * branches, and the member can see none of their parents.
+ * branches, and the member can see none of their parents. As in the list itself, a bookmark or a
+ * public share does not count (`BBranch.isWeak`).
  */
 function changesSharedWithMe(branch: BBranch, userId: string) {
     const view = becca.getView();
     const note = becca.allNotes[branch.noteId];
-    if (!view || !note || note.noteId.startsWith("_") || note.noteId === getHomeNoteId(userId)
+    if (!view || !note || branch.isWeak || note.noteId.startsWith("_") || note.noteId === getHomeNoteId(userId)
             || !view.canSeeNote(note.noteId) || !view.canSeeNote(branch.parentNoteId)) {
         return false;
     }
 
-    const others = note.allParentBranches.filter((other) => other.branchId !== branch.branchId && !other.isDeleted);
+    const others = note.allParentBranches.filter((other) => other.branchId !== branch.branchId && !other.isDeleted && !other.isWeak);
     return others.length > 0 && !others.some((other) => view.canSeeNote(other.parentNoteId));
 }

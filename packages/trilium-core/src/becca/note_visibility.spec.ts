@@ -231,6 +231,19 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
         expect(asUser(f.bobId, () => becca.getNote(SHARED_WITH_ME_NOTE_ID))).toBeNull();
     });
 
+    it("keeps a note under Shared with me when its owner bookmarks it or shares it publicly", () => {
+        for (const parentNoteId of [ "_lbBookmarks", "_share" ]) {
+            asUser(f.bobId, () => {
+                expect(cloningService.cloneNoteToParentNote(f.project.noteId, parentNoteId).success).toBe(true);
+            });
+            asUser(f.aliceId, () => {
+                expect(becca.getNote(SHARED_WITH_ME_NOTE_ID)?.getChildNotes().map((note) => note.noteId), parentNoteId)
+                    .toEqual([ f.project.noteId ]);
+            });
+            asUser(f.bobId, () => becca.getBranchFromChildAndParent(f.project.noteId, parentNoteId)?.markAsDeleted());
+        }
+    });
+
     it("follows changes to notes and grants at once", () => {
         const later = cls.initAsSystem(() => createNote(f.project.noteId, f.bobId, "vis added later"));
         expect(asUser(f.aliceId, () => f.project.getChildNotes().map((note) => note.noteId))).toContain(later.noteId);

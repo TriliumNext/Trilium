@@ -139,7 +139,10 @@ export class NoteView {
         ]));
     }
 
-    /** Visible notes none of whose parents the member can see, which their tree would otherwise not show. */
+    /**
+     * Visible notes none of whose parents the member can see, which their tree would otherwise not
+     * show. A bookmark or a public share is no place in the tree (`BBranch.isWeak`).
+     */
     private findUnreachableNotes() {
         const unreachable: BNote[] = [];
         for (const noteId of this.visibleNoteIds) {
@@ -148,7 +151,7 @@ export class NoteView {
             }
 
             const note = this.becca.allNotes[noteId];
-            if (note && !note.allParents.some((parent) => this.visibleNoteIds.has(parent.noteId))) {
+            if (note && !note.allParentBranches.some((branch) => !branch.isWeak && this.visibleNoteIds.has(branch.parentNoteId))) {
                 unreachable.push(note);
             }
         }

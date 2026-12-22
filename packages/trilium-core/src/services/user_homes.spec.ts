@@ -335,6 +335,8 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         const aliceHome = cls.initAsSystem(() => userHomes.ensureUserHome(aliceId, "paste-alice-spec"));
         const bobHome = cls.initAsSystem(() => userHomes.ensureUserHome(bobId, "paste-bob-spec"));
         const project = createOwnedNote(bobHome.noteId, bobId, "pasted project");
+        // The owner's bookmark is no place in Alice's tree, so it does not stop the reload below.
+        await asUser(bobId, () => cloningService.cloneNoteToParentNote(project.noteId, "_lbBookmarks"));
         cls.initAsSystem(() => permissionService.setUserAccess(project.noteId, aliceId, true));
 
         const reload = vi.spyOn(ws, "reloadFrocaForUser");
@@ -356,7 +358,7 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
             project.getParentNotes().map((parent) => parent.noteId)
         ]);
         expect(sharedWithMe).toBeNull();
-        expect(parentNoteIds).toEqual([ aliceHome.noteId ]);
+        expect(parentNoteIds.sort()).toEqual([ "_lbBookmarks", aliceHome.noteId ].sort());
     });
 
     it("deletes a member's notes and notes inside a shared one, but only their copy of a shared note", async () => {
