@@ -453,7 +453,8 @@
     "markdown-snippet": "Markdown 片段",
     "code-snippet": "程式碼片段",
     "ai-quick-action": "AI 快速操作",
-    "dashboard": "儀表板"
+    "dashboard": "儀表板",
+    "tasks": "任務清單"
   },
   "sql_init": {
     "db_not_initialized_desktop": "資料庫尚未初始化，請依螢幕指示操作。",
