@@ -181,6 +181,14 @@ export function getNoteView(becca: Becca): NoteView | null {
 }
 
 /**
+ * Whether the scope acts for nobody on an instance with members, such as a request without a
+ * session, so that a read of the Becca throws. A public page checks this to leave notes out.
+ */
+export function isVisitorScope() {
+    return hasMembers(version) && !isSystem() && !getUserId();
+}
+
+/**
  * Discards every member's view. Called on a change to which notes exist, where they sit or who may
  * see them.
  */
@@ -194,7 +202,7 @@ let members: { version: number; exist: boolean } | null = null;
 
 /**
  * Whether any user is not an admin; without one, no scope reads a filtered Becca. A database from
- * before migration 243 has no `users` table, and so no members.
+ * before migration 249 has no `users` table, and so no members.
  */
 function hasMembers(version: number) {
     if (members?.version !== version) {

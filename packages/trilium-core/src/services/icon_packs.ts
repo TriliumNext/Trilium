@@ -5,6 +5,7 @@ import {
 import becca from "../becca/becca";
 import type BAttachment from "../becca/entities/battachment";
 import type BNote from "../becca/entities/bnote";
+import { isVisitorScope } from "../becca/note_visibility";
 import boxiconsManifest from "./icon_pack_boxicons-v2.json" with { type: "json" };
 import brandsManifest from "./icon_pack_brands.json" with { type: "json" };
 import textEditorManifest from "./icon_pack_text_editor.json" with { type: "json" };
@@ -103,7 +104,8 @@ export function getIconPacks() {
     ];
 
     // Custom packs are notes, which a search cannot find before becca is loaded (e.g. during setup).
-    if (!becca.loaded) {
+    // A visitor without a session sees no notes, and could not download their fonts either.
+    if (!becca.loaded || isVisitorScope()) {
         return builtinIconPacks;
     }
 
