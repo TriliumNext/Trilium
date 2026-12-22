@@ -88,6 +88,16 @@ export function isReplacedByPersonalNotes(noteId: string): boolean {
     return !!adminUserId && !!becca.getNote(getUserHiddenNoteId(adminUserId));
 }
 
+/** Whether the note is a user's hidden note or one of the personal notes that `ensureUserHomes()` creates in it. */
+export function isPersonalNote({ noteId, ownerId }: Pick<BNote, "noteId" | "ownerId">): boolean {
+    if (!ownerId) {
+        return false;
+    }
+
+    const kinds = Object.keys(SHARED_PERSONAL_NOTE_IDS) as (keyof PersonalNoteIds)[];
+    return noteId === getUserHiddenNoteId(ownerId) || kinds.some((kind) => noteId === getOwnPersonalNoteId(kind, ownerId));
+}
+
 function getPersonalNoteIds(userId: string | undefined): PersonalNoteIds {
     return {
         llmChat: getPersonalNoteId("llmChat", userId),
@@ -131,6 +141,7 @@ export function getActingUserHomeNoteId(): string | null {
  */
 function ensureUserNotes(userId: string, username: string): BNote {
     const admin = userService.getUserById(userService.getAdminUserId());
+    /* v8 ignore else -- the primary admin cannot be deleted */
     if (admin) {
         ensureUserHiddenNotes(admin.userId, admin.username);
     }

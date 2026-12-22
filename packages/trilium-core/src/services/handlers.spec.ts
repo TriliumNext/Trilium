@@ -12,6 +12,7 @@ import noteService from "./notes.js";
 import oneTimeTimer from "./one_time_timer.js";
 import scriptService from "./script.js";
 import treeService from "./tree.js";
+import userHomes from "./user_homes.js";
 import { randomString } from "./utils/index.js";
 
 // handlers.ts only subscribes to events at import time, so it is otherwise
@@ -269,8 +270,10 @@ describe("handlers", () => {
             expect(scheduleExecution).toHaveBeenCalledWith("hidden-subtree-check", expect.any(Number), expect.any(Function));
 
             const [ , , check ] = scheduleExecution.mock.calls[0];
+            const ensureUserHomes = vi.spyOn(userHomes, "ensureUserHomes").mockImplementation(() => {});
             check();
             expect(hiddenSubtreeService.checkHiddenSubtree).toHaveBeenCalledOnce();
+            expect(ensureUserHomes).toHaveBeenCalledOnce();
         });
     });
 

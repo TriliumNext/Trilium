@@ -432,6 +432,7 @@ function checkHiddenSubtree(force = false, extraOpts: CheckHiddenExtraOpts = {})
 function checkUserLaunchBar(userId: string, extraOpts: CheckHiddenExtraOpts = {}) {
     hiddenSubtreeDefinition ??= buildHiddenSubtreeDefinition();
 
+    /* v8 ignore next -- the definition of `_hidden` always has children */
     for (const item of hiddenSubtreeDefinition.children ?? []) {
         if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(item.id)) {
             // The user does not see every launcher that the check finds or creates.

@@ -13,7 +13,7 @@ import permissionService from "./permission_service.js";
 import specialNotes from "./special_notes.js";
 import { getSql } from "./sql/index.js";
 import treeService from "./tree.js";
-import userHomes, { getHomeNoteId, getPersonalNoteId, getUserHiddenNoteId } from "./user_homes.js";
+import userHomes, { ensureActingUserPersonalNote, getHomeNoteId, getPersonalNoteId, getUserHiddenNoteId, isPersonalNote } from "./user_homes.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
 
@@ -165,6 +165,75 @@ describe("user homes", () => {
             expect(becca.getNote("_search")).toBeNull();
             expect(becca.getNote("_bulkAction")).toBeNull();
             expect(becca.getNote("_globalNoteMap")).not.toBeNull();
+        });
+    });
+
+    it("restores the personal notes and the hidden note of a user soon after they are deleted", async () => {
+        const memberId = cls.initAsSystem(() => userService.createUser("restored-member-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserNotes(memberId, "restored-member-spec"));
+        const scheduleExecution = vi.spyOn(oneTimeTimer, "scheduleExecution").mockImplementation(() => {});
+        onTestFinished(() => scheduleExecution.mockRestore());
+
+        for (const noteId of [ ...Object.values(userHomes.getPersonalNoteIds(memberId)), getUserHiddenNoteId(memberId) ]) {
+            if (noteId.startsWith("linkSearch_")) {
+                continue;
+            }
+
+            scheduleExecution.mockClear();
+            // Only an admin can delete the hidden note itself.
+            const deleterId = noteId === getUserHiddenNoteId(memberId) ? userService.getAdminUserId() : memberId;
+            await asUser(deleterId, () => becca.getNoteOrThrow(noteId).deleteNote());
+            expect(cls.initAsSystem(() => becca.getNote(noteId)), noteId).toBeNull();
+
+            const restore = scheduleExecution.mock.calls.find(([ name ]) => name === "hidden-subtree-check")?.[2];
+            expect(restore, noteId).toBeDefined();
+            cls.initAsSystem(() => restore?.());
+            expect(cls.initAsSystem(() => becca.getNote(noteId)?.ownerId), noteId).toBe(memberId);
+        }
+        expect(cls.initAsSystem(() => becca.getNote(`bulkAction_${memberId}`))).not.toBeNull();
+
+        expect(isPersonalNote({ noteId: getUserHiddenNoteId(memberId), ownerId: null })).toBe(false);
+
+        // An ordinary note of the user schedules nothing.
+        const note = createOwnedNote(getHomeNoteId(memberId), memberId, "ordinary");
+        scheduleExecution.mockClear();
+        await asUser(memberId, () => note.deleteNote());
+        expect(scheduleExecution).not.toHaveBeenCalled();
+    });
+
+    it("creates a missing personal note again when it is used, for a user that exists", async () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("used-member-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserNotes(memberId, "used-member-spec"));
+        const deleteBulkAction = (userId: string) => cls.initAsSystem(() => becca.getNoteOrThrow(`bulkAction_${userId}`).deleteNote());
+
+        deleteBulkAction(memberId);
+        expect(await asUser(memberId, () => ensureActingUserPersonalNote("bulkAction"))).toBe(`bulkAction_${memberId}`);
+        expect(cls.initAsSystem(() => becca.getNote(`bulkAction_${memberId}`)?.ownerId)).toBe(memberId);
+
+        // Work without a user is the primary admin's.
+        deleteBulkAction(adminId);
+        cls.initAsSystem(() => {
+            expect(ensureActingUserPersonalNote("bulkAction")).toBe(`bulkAction_${adminId}`);
+            expect(becca.getNote(`bulkAction_${adminId}`)?.ownerId).toBe(adminId);
+        });
+
+        await asUser("no-such-user", () => ensureActingUserPersonalNote("bulkAction"));
+        expect(cls.initAsSystem(() => becca.getNote("bulkAction_no-such-user"))).toBeNull();
+    });
+
+    it("skips what is not a user's hidden note when it checks the launch bars", () => {
+        cls.initAsSystem(() => {
+            const memberId = userService.createUser("stray-member-spec", null, false);
+            userHomes.ensureUserNotes(memberId, "stray-member-spec");
+            const stray = createOwnedNote(HIDDEN_USERS_NOTE_ID, userService.getAdminUserId(), "stray");
+            const checkLaunchBar = () => becca.getNoteOrThrow(`lbCalendar_${memberId}`);
+
+            checkLaunchBar().deleteNote();
+            hiddenSubtreeService.checkHiddenSubtree();
+            expect(checkLaunchBar().ownerId).toBe(memberId);
+            expect(stray.getChildNotes()).toEqual([]);
+            stray.deleteNote();
         });
     });
 
