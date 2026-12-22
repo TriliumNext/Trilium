@@ -39,6 +39,7 @@ export * from "./lib/utils.js";
 export * from "./lib/app_links.js";
 export * from "./lib/dayjs.js";
 export * from "./lib/notes.js";
+export * from "./lib/launch_bar.js";
 export * from "./lib/onenote.js";
 export * from "./lib/week_utils.js";
 export * from "./lib/board_columns.js";

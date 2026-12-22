@@ -3,6 +3,7 @@ import type { LlmStreamChunk } from "./llm_api.js";
 import type { AlertPresentation } from "./notification_core_channels.js";
 import type { TransientNotification } from "./notifications.js";
 import type { ResourceDownloadProgress } from "./resources.js";
+import type { AccessRefusal } from "./server_api.js";
 
 export interface EntityChange {
     id?: number | null;
@@ -121,6 +122,8 @@ type TaskDefinition<T extends TaskType> = {
     taskType: T;
     data: TaskData<T>,
     message: string;
+    /** Set when the user is not allowed to do this, which the 403 of the request already explains. */
+    refusal?: AccessRefusal;
 } | {
     type: "taskSucceeded",
     taskId: string;

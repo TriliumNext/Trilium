@@ -146,6 +146,8 @@ export interface ActionKeyboardShortcut {
      * This is used to hide actions that are not available in the web version.
      */
     isElectronOnly?: boolean;
+    /** Whether the action is left out for a signed-in user who is not an admin. */
+    isAdminOnly?: boolean;
     /**
      * If set to true, the action will not be shown in the command palette.
      */

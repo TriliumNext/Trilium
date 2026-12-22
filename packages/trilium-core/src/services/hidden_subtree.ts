@@ -1,10 +1,14 @@
-import { type HiddenSubtreeItem, RESOURCES_NOTE_ID } from "@triliumnext/commons";
+import {
+    getPersonalLaunchBarNoteId, HIDDEN_USERS_NOTE_ID, type HiddenSubtreeItem, isPersonalLaunchBarNoteId,
+    LAUNCH_BAR_ROOT_NOTE_IDS, RESOURCES_NOTE_ID, USER_HIDDEN_NOTE_ID_PREFIX
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
 import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import BBranch from "../becca/entities/bbranch.js";
 import BNote from "../becca/entities/bnote.js";
+import { runAsSystem } from "./context.js";
 import buildLaunchBarConfig from "./hidden_subtree_launcherbar.js";
 import buildHiddenSubtreeTemplates from "./hidden_subtree_templates.js";
 import migrationService from "./migration.js";
@@ -12,6 +16,7 @@ import noteService from "./notes.js";
 import { getLog } from "./log.js";
 import { getSql } from "./sql/index.js";
 import { seedDefaultTaskStates } from "./task_states.js";
+import { getUserHiddenNoteId, isReplacedByPersonalNotes } from "./user_homes.js";
 
 export const LBTPL_ROOT = "_lbTplRoot";
 export const LBTPL_BASE = "_lbTplBase";
@@ -386,6 +391,8 @@ function buildHiddenSubtreeDefinition(): HiddenSubtreeItem {
 
 interface CheckHiddenExtraOpts {
     restoreNames?: boolean;
+    /** The owner of the notes created. Without it, they belong to whoever the scope acts for. */
+    ownerId?: string;
 }
 
 function checkHiddenSubtree(force = false, extraOpts: CheckHiddenExtraOpts = {}) {
@@ -409,7 +416,38 @@ function checkHiddenSubtree(force = false, extraOpts: CheckHiddenExtraOpts = {})
         if (!taskStatesExisted) {
             seedDefaultTaskStates();
         }
+
+        for (const { noteId } of becca.getNote(HIDDEN_USERS_NOTE_ID)?.getChildNotes() ?? []) {
+            if (noteId.startsWith(USER_HIDDEN_NOTE_ID_PREFIX)) {
+                checkUserLaunchBar(noteId.slice(USER_HIDDEN_NOTE_ID_PREFIX.length), extraOpts);
+            }
+        }
     });
+}
+
+/**
+ * Creates what is missing from the user's own launch bar, in the default layout. Launchers that the
+ * user moved stay where they are.
+ */
+function checkUserLaunchBar(userId: string, extraOpts: CheckHiddenExtraOpts = {}) {
+    hiddenSubtreeDefinition ??= buildHiddenSubtreeDefinition();
+
+    /* v8 ignore next -- the definition of `_hidden` always has children */
+    for (const item of hiddenSubtreeDefinition.children ?? []) {
+        if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(item.id)) {
+            // The user does not see every launcher that the check finds or creates.
+            runAsSystem(() => checkHiddenSubtreeRecursively(
+                getUserHiddenNoteId(userId), toPersonalLaunchBarItem(item, userId), { ...extraOpts, ownerId: userId }));
+        }
+    }
+}
+
+function toPersonalLaunchBarItem(item: HiddenSubtreeItem, userId: string): HiddenSubtreeItem {
+    return {
+        ...item,
+        id: getPersonalLaunchBarNoteId(item.id, userId),
+        children: item.children?.map((child) => toPersonalLaunchBarItem(child, userId))
+    };
 }
 
 /**
@@ -451,7 +489,7 @@ function checkHiddenSubtreeRecursively(
         throw new Error(`Item does not contain mandatory properties: ${JSON.stringify(item)}`);
     }
 
-    if (item.id.charAt(0) !== "_") {
+    if (item.id.charAt(0) !== "_" && !isPersonalLaunchBarNoteId(item.id)) {
         throw new Error(`ID has to start with underscore, given '${item.id}'`);
     }
 
@@ -464,6 +502,10 @@ function checkHiddenSubtreeRecursively(
         return;
     }
 
+    if (!note && isReplacedByPersonalNotes(item.id)) {
+        return;
+    }
+
     if (!note) {
         // Missing item, add it.
         ({ note, branch } = noteService.createNewNote({
@@ -472,6 +514,7 @@ function checkHiddenSubtreeRecursively(
             type: item.type,
             mime: item.mime,
             parentNoteId,
+            ownerId: extraOpts.ownerId,
             content: item.content ?? "",
             ignoreForbiddenParents: true
         }));
@@ -557,7 +600,7 @@ function checkHiddenSubtreeRecursively(
         }
     }
 
-    const shouldRestoreNames = extraOpts.restoreNames || item.id.startsWith("_lb") || item.id.startsWith("_template");
+    const shouldRestoreNames = extraOpts.restoreNames || item.id.startsWith("_lb") || isPersonalLaunchBarNoteId(item.id) || item.id.startsWith("_template");
     if (shouldRestoreNames && note.title !== item.title) {
         note.title = item.title;
         note.save();
@@ -648,5 +691,6 @@ function checkHiddenSubtreeRecursively(
 }
 
 export default {
-    checkHiddenSubtree
+    checkHiddenSubtree,
+    checkUserLaunchBar
 };

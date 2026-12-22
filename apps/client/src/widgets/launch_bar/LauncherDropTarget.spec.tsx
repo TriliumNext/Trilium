@@ -114,6 +114,22 @@ describe("dropNotesOnLaunchBar", () => {
         expect(branches.cloneNoteToParentNote).toHaveBeenCalledWith("n1", VISIBLE);
     });
 
+    it("moves a hidden launcher of the user's own bar, and skips one of the system bar", async () => {
+        buildNote({
+            id: "lbRoot_alice1",
+            title: "Launch bar",
+            children: [
+                { id: "lbVisibleLaunchers_alice1", title: "Visible", children: [ { id: "ownShown", title: "S", type: "launcher" } ] },
+                { id: "lbAvailableLaunchers_alice1", title: "Available", children: [ { id: "ownHidden", title: "H", type: "launcher" } ] }
+            ]
+        });
+
+        await dropNotesOnLaunchBar([ "ownHidden", "hidden" ], "lbVisibleLaunchers_alice1", { side: "before", noteId: "ownShown" });
+        expect(vi.mocked(branches.moveBeforeBranch).mock.calls).toEqual([
+            [ [ "lbAvailableLaunchers_alice1_ownHidden" ], "lbVisibleLaunchers_alice1_ownShown" ]
+        ]);
+    });
+
     it("moves a launcher of this bar, shown or hidden, and skips one of another bar", async () => {
         const beforeC = { side: "before", noteId: "c" } as const;
         await dropNotesOnLaunchBar([ "a", "hidden", "mobile" ], VISIBLE, beforeC);

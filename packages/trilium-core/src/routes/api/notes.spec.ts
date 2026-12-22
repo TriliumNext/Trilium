@@ -14,7 +14,7 @@ import {
     readContent, type ReferenceProvider, registerReferenceProvider, unregisterReferenceProvider
 } from "../../services/references/index";
 import { getSql } from "../../services/sql/index";
-import userHomes from "../../services/user_homes";
+import userHomes, { getUserHiddenNoteId } from "../../services/user_homes";
 import userService from "../../services/user_service";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../../services/virtual_notes";
 import ws from "../../services/ws";
@@ -176,14 +176,16 @@ describe("Notes API (core)", () => {
             expect(res.body.title).toBe("After");
         });
 
-        it("refuses to rename a user's home, which keeps its user's name", async () => {
+        it("refuses to rename a user's home or hidden note, which keep their user's name", async () => {
             const userId = initAsSystem(() => userService.createUser("title-home-spec", null, false));
             onTestFinished(() => initAsSystem(() => userService.deleteUser(userId)));
-            const home = initAsSystem(() => userHomes.ensureUserHome(userId, "title-home-spec"));
+            const home = initAsSystem(() => userHomes.ensureUserNotes(userId, "title-home-spec"));
 
-            const res = await api.put(`/api/notes/${home.noteId}/title`, { body: { title: "Renamed" } });
-            expect(res.status).toBe(400);
-            expect(initAsSystem(() => becca.getNoteOrThrow(home.noteId).title)).toBe("title-home-spec");
+            for (const noteId of [ home.noteId, getUserHiddenNoteId(userId) ]) {
+                const res = await api.put(`/api/notes/${noteId}/title`, { body: { title: "Renamed" } });
+                expect(res.status, noteId).toBe(400);
+                expect(initAsSystem(() => becca.getNoteOrThrow(noteId).title)).toBe("title-home-spec");
+            }
         });
 
         it("updates note content", async () => {

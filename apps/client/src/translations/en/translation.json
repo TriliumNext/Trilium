@@ -4363,7 +4363,9 @@
   },
   "server": {
     "unknown_http_error_title": "Communication error with the server",
-    "unknown_http_error_content": "Status code: {{statusCode}}\nURL: {{method}} {{url}}\nMessage: {{message}}"
+    "unknown_http_error_content": "Status code: {{statusCode}}\nURL: {{method}} {{url}}\nMessage: {{message}}",
+    "refused_read_only_note": "This note is read-only.",
+    "refused_admin_only": "Only admins can do this."
   },
   "tab_history_navigation_buttons": {
     "go-back": "Go back to previous note",

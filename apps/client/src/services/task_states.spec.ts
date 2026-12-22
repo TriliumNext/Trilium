@@ -2,7 +2,7 @@ import {
     DEFAULT_TASK_STATES, DONE_STATE_ID, DONE_TASK_STATE, NONE_STATE_ID, NONE_TASK_STATE,
     TASK_STATES_CONTAINER_ID
 } from "@triliumnext/commons/src/lib/task_states.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import appContext from "../components/app_context.js";
 import { buildNote } from "../test/easy-froca.js";
@@ -22,7 +22,7 @@ vi.mock("./toast.js", () => ({
     }
 }));
 
-const { getTaskStateDefinitions, openCustomTaskStateConfig } = await import("./task_states.js");
+const { canEditTaskStates, getTaskStateDefinitions, openCustomTaskStateConfig } = await import("./task_states.js");
 
 /** Repoints froca's `_taskStates` lookup at a freshly built container note. */
 function useContainer(children: Parameters<typeof buildNote>[0]["children"]) {
@@ -199,6 +199,35 @@ describe("getTaskStateDefinitions", () => {
         await getTaskStateDefinitions();
         expect(toastService.closePersistent).toHaveBeenCalledWith("task-states-validation");
         expect(toastService.showPersistent).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe("for a user who is not an admin", () => {
+    const originalGlob = window.glob;
+
+    afterEach(() => {
+        window.glob = originalGlob;
+    });
+
+    it("offers no editing of the states and leaves out the warning about dropped ones", async () => {
+        const signInAs = (isAdmin: boolean) => {
+            window.glob = { ...originalGlob, currentUser: { userId: "u", username: "u", isAdmin, avatarHue: 0 } };
+        };
+        vi.clearAllMocks();
+        useContainer([ { id: "_taskBadMember", title: "Bad" } ]);
+
+        signInAs(false);
+        expect(canEditTaskStates()).toBe(false);
+        expect(await getTaskStateDefinitions()).toBe(DEFAULT_TASK_STATES);
+        expect(toastService.showPersistent).not.toHaveBeenCalled();
+
+        signInAs(true);
+        expect(canEditTaskStates()).toBe(true);
+        await getTaskStateDefinitions();
+        expect(toastService.showPersistent).toHaveBeenCalledTimes(1);
+
+        window.glob = { ...originalGlob, currentUser: undefined };
+        expect(canEditTaskStates()).toBe(true);
     });
 });
 

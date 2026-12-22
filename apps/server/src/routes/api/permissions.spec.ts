@@ -234,9 +234,9 @@ describe("Permissions API", () => {
             expect(access.grants.map((grant) => grant.userId)).toEqual([ guestId ]);
         });
 
-        it("refuses access to a whole home and to the Users note, but not to a note in a home", () => {
+        it("refuses access to a whole home, a hidden note and the Users note, but not to a note in a home", () => {
             const memberId = cls.initAsSystem(() => user_service.createUser(`access-home-${Date.now()}`, null, false));
-            const home = cls.initAsSystem(() => user_homes.ensureUserHome(memberId, "access-home"));
+            const home = cls.initAsSystem(() => user_homes.ensureUserNotes(memberId, "access-home"));
             const inHome = cls.initAsSystem(() => note_service.createNewNote({
                 parentNoteId: home.noteId, ownerId: memberId, title: "in home", content: "", type: "text"
             }).note);
@@ -245,6 +245,8 @@ describe("Permissions API", () => {
             expect(statusOf(getAccess(home.noteId, member))).toBe(400);
             expect(statusOf(setAccess(home.noteId, guestId, false, member))).toBe(400);
             expect(statusOf(setAccess(home.noteId, guestId, false, adminSession()))).toBe(400);
+            expect(statusOf(setAccess(`hidden_${memberId}`, guestId, false, member))).toBe(400);
+            expect(statusOf(setAccess(`lbVisibleLaunchers_${memberId}`, guestId, false, member))).toBe(400);
             expect(statusOf(setAccess("users", guestId, false, adminSession()))).toBe(400);
             expect(statusOf(cls.init(() => permissionsRoute.createPermission(req({ noteId: home.noteId, userId: guestId }, {}, adminSession()))))).toBe(400);
             expect(cls.init(() => permission_service.canUserAccessNote(home.noteId, guestId))).toBe(false);

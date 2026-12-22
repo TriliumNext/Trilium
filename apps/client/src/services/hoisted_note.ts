@@ -1,3 +1,5 @@
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
+
 import appContext from "../components/app_context.js";
 import froca from "./froca.js";
 import type NoteContext from "../components/note_context.js";
@@ -50,8 +52,9 @@ async function checkNoteAccess(notePath: string, noteContext: NoteContext) {
     }
 
     const hoistedNoteId = noteContext.hoistedNoteId;
+    const isBookmark = resolvedNotePath.split("/").some((noteId) => getSystemLaunchBarNoteId(noteId) === BOOKMARKS_NOTE_ID);
 
-    if (!resolvedNotePath.includes(hoistedNoteId) && (!resolvedNotePath.includes("_hidden") || resolvedNotePath.includes("_lbBookmarks"))) {
+    if (!resolvedNotePath.includes(hoistedNoteId) && (!resolvedNotePath.includes("_hidden") || isBookmark)) {
         const noteId = treeService.getNoteIdFromUrl(resolvedNotePath);
         if (!noteId) {
             return false;
@@ -61,7 +64,7 @@ async function checkNoteAccess(notePath: string, noteContext: NoteContext) {
         const { default: dialogService } = await import("./dialog.js");
 
         if (
-            (!hoistedNote?.hasAncestor("_hidden") || resolvedNotePath.includes("_lbBookmarks")) &&
+            (!hoistedNote?.hasAncestor("_hidden") || isBookmark) &&
             !(await dialogService.confirm(t("hoisted_note.confirm_unhoisting", { requestedNote: requestedNote?.title, hoistedNote: hoistedNote?.title })))
         ) {
             return false;

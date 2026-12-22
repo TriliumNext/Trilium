@@ -5,14 +5,14 @@ A Trilium server can be used by several people, each signing in with their own u
 > Support for multiple users is under development. Read [Limitations](#limitations) before adding anyone to a server that holds notes you care about.
 
 > [!WARNING]
-> Every user can still reach features that affect the whole server, such as [scripts](../../Scripting.md), the SQL console, backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
+> Every user can still reach features that affect the whole server, such as [scripts](../../Scripting.md), backups and most of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>. Only add people you would trust with the server itself.
 
 Multiple users are available on a server installation only. The desktop application and the in-browser version have a single user.
 
 ## Users and roles
 
 *   The **primary admin** is the account the server creates on its own, named `admin`. It signs in with the instance password, together with the [second factor](Multi-factor%20authentication%20with%20TOTP.md) or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md) if those are set up. It can't be deleted or lose its admin rights.
-*   An **administrator** sees every note on the server and manages the users.
+*   An **administrator** sees every note on the server and manages the users. Only administrators can open the <a class="reference-link" href="../../Advanced%20Usage/Database/Manually%20altering%20the%20database/SQL%20Console.md">SQL Console</a> and the [backend log](../../Troubleshooting/Error%20logs/Backend%20\(server\)%20logs.md).
 *   A **user** sees their own notes (including what others add inside them) and the notes others have given them access to.
 
 A server that has never had a second user behaves as before: the login screen asks for the password alone, and the note tree is unchanged. To add users, see <a class="reference-link" href="Multiple%20users/Managing%20users.md">Managing users</a>; for what they do next, see <a class="reference-link" href="Multiple%20users/Signing%20in%20as%20a%20user.md">Signing in as a user</a>.
@@ -32,9 +32,12 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 
 ## Limitations
 
-*   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows an error.
+*   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows a message that names the note.
 *   Only text, code, Markdown and Mermaid notes are edited together. For the other note types, the last save replaces the earlier ones.
-*   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a>, the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a>, saved searches and AI chats are shared by all users.
+*   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> are shared by all users. The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> with its bookmarks, the search history and the conversations of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/AI%20chat%20tab.md">AI chat tab</a> are separate for each user, though an administrator can open those of other users.
+*   Every user, the primary admin included, starts with the default launch bar and without bookmarks once the server has a second user. What the primary admin had changed in the launch bar or bookmarked before then is not carried over. The earlier launch bar remains in the <a class="reference-link" href="../../Advanced%20Usage/Hidden%20Notes.md">Hidden Notes</a>.
+*   Only administrators can change the built-in <a class="reference-link" href="../../Advanced%20Usage/Hidden%20Notes.md">Hidden Notes</a>, which are the same for everyone. This includes the <a class="reference-link" href="../../Advanced%20Usage/Customizing%20to-do%20task%20states.md">task states</a>, which every user can apply to their tasks, the settings of the global note map and the custom notification sound. Users can still share their own notes publicly.
+*   How a bookmark opens and whether it shows as a folder are saved on the note itself, so they apply to everyone who bookmarks it, and only a user who can edit the note can change them.
 *   On a note shared with them, a user doesn't get the labels the owner set on the notes above it, such as an icon or a sort order, nor the definitions from a template they can't see.
 *   Changes made by one user don't always show for others right away.
 *   Only the primary admin can use a second factor or [OpenID Connect](Signing%20in%20with%20OpenID%20Connect.md).

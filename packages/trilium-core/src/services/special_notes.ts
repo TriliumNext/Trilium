@@ -1,17 +1,21 @@
 import attributeService from "./attributes.js";
 import dateNoteService from "./date_notes.js";
 import becca from "../becca/becca.js";
+import { getUserId } from "./context.js";
 import noteService from "./notes.js";
 import dateUtils from "./utils/date.js";
 import { getLog } from "./log.js";
 import hoistedNoteService from "./hoisted_note.js";
 import searchService from "./search/services/search.js";
+import branchService from "./branches.js";
 import SearchContext from "./search/search_context.js";
 import { LBTPL_NOTE_LAUNCHER, LBTPL_CUSTOM_WIDGET, LBTPL_SPACER, LBTPL_SCRIPT } from "./hidden_subtree.js";
+import { ensureActingUserPersonalNote, getLaunchBarNoteId, getPersonalNoteId, getScriptedLauncherId } from "./user_homes.js";
 import { t } from "i18next";
 import BNote from '../becca/entities/bnote.js';
 import {
-    InboxTargetKind, InboxTargetResponse, LINK_SEARCH_NOTE_ID, SaveLlmChatResponse,
+    getSystemLaunchBarNoteId, InboxTargetKind, InboxTargetResponse, LAUNCH_BAR_ROOT_NOTE_IDS,
+    LINK_SEARCH_NOTE_ID, SaveLlmChatResponse,
     SaveSearchNoteResponse, SaveSqlConsoleResponse
 } from "@triliumnext/commons";
 
@@ -105,7 +109,7 @@ async function saveSqlConsole(sqlConsoleNoteId: string) {
 
 function createSearchNote(searchString: string, ancestorNoteId: string) {
     const { note } = noteService.createNewNote({
-        parentNoteId: getMonthlyParentNoteId("_search", "search"),
+        parentNoteId: getMonthlyParentNoteId(ensureActingUserPersonalNote("search"), "search"),
         title: `${t("special_notes.search_prefix")} ${searchString}`,
         content: "",
         type: "search",
@@ -126,20 +130,21 @@ function createSearchNote(searchString: string, ancestorNoteId: string) {
 const LINK_SEARCH_KEPT_ATTRIBUTES = new Set([ "searchString", "keepCurrentHoisting" ]);
 
 /**
- * Returns the one search note of links, created when missing, set to `searchString` alone. Text
+ * Returns the user's one search note of links, created when missing, set to `searchString` alone. Text
  * from outside the app reaches it, so a link replaces the previous search instead of adding a
  * note, and the options and actions added to it before do not apply to the new search.
  */
 function openLinkSearchNote(searchString: string, ancestorNoteId: string | undefined) {
     const title = `${t("special_notes.search_prefix")} ${searchString}`;
-    let note = becca.notes[LINK_SEARCH_NOTE_ID] as BNote | undefined;
+    const linkSearchNoteId = getPersonalNoteId("linkSearch", getUserId());
+    let note = becca.notes[linkSearchNoteId] as BNote | undefined;
     if (note) {
         note.title = title;
         note.save();
     } else {
         note = noteService.createNewNote({
-            noteId: LINK_SEARCH_NOTE_ID,
-            parentNoteId: "_search",
+            noteId: linkSearchNoteId,
+            parentNoteId: ensureActingUserPersonalNote("search"),
             title,
             content: "",
             type: "search",
@@ -185,7 +190,7 @@ function saveSearchNote(searchNoteId: string) {
 
     const searchHome = getSearchHome();
 
-    if (searchNote.noteId === LINK_SEARCH_NOTE_ID) {
+    if ([ LINK_SEARCH_NOTE_ID, getPersonalNoteId("linkSearch", getUserId()) ].includes(searchNote.noteId)) {
         return saveLinkSearchNote(searchNote, searchHome);
     }
 
@@ -315,7 +320,7 @@ function resetLauncher(noteId: string) {
     const note = becca.getNote(noteId);
 
     if (note?.isLaunchBarConfig()) {
-        if (noteId === "_lbRoot" || noteId === "_lbMobileRoot") {
+        if (LAUNCH_BAR_ROOT_NOTE_IDS.includes(getSystemLaunchBarNoteId(noteId))) {
             // deleting hoisted notes are not allowed, so we just reset the children
             for (const childNote of note.getChildNotes()) {
                 childNote.deleteNote();
@@ -343,13 +348,20 @@ function createOrUpdateScriptLauncherFromApi(opts: { id: string; title: string; 
         throw new Error(`Launcher ID can be alphanumeric only, '${opts.id}' given`);
     }
 
-    const launcherId = opts.id || `tb_${opts.title.toLowerCase().replace(/[^[a-z0-9]/gi, "")}`;
+    const launcherId = getScriptedLauncherId(opts.id || `tb_${opts.title.toLowerCase().replace(/[^[a-z0-9]/gi, "")}`);
 
     if (!opts.title) {
         throw new Error("Title is mandatory property to create or update a launcher.");
     }
 
-    const launcherNote = becca.getNote(launcherId) || createScriptLauncher("_lbVisibleLaunchers", launcherId);
+    const visibleLaunchersId = getLaunchBarNoteId("_lbVisibleLaunchers");
+    const launcherNote = becca.getNote(launcherId) || createScriptLauncher(visibleLaunchersId, launcherId);
+
+    // The launch bar of the system notes is not shown to a user who has their own.
+    const systemBranch = launcherNote.getParentBranches().find((branch) => branch.parentNoteId.startsWith("_lb"));
+    if (systemBranch && !visibleLaunchersId.startsWith("_lb")) {
+        branchService.moveBranchToNote(systemBranch, visibleLaunchersId);
+    }
 
     launcherNote.title = opts.title;
     launcherNote.setContent(`(${opts.action})()`);
@@ -382,7 +394,7 @@ function getMostRecentLlmChat() {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: "_llmChat",
+            ancestorNoteId: getPersonalNoteId("llmChat", getUserId()),
             limit: 1,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -400,7 +412,7 @@ function getRecentLlmChats(limit: number = 10) {
     const results = searchService.searchNotes(
         "note.type = llmChat",
         new SearchContext({
-            ancestorNoteId: "_llmChat",
+            ancestorNoteId: getPersonalNoteId("llmChat", getUserId()),
             limit,
             orderBy: "utcDateModified",
             orderDirection: "desc"
@@ -416,7 +428,7 @@ function getRecentLlmChats(limit: number = 10) {
 
 function createLlmChat() {
     const { note } = noteService.createNewNote({
-        parentNoteId: getMonthlyParentNoteId("_llmChat", "llmChat"),
+        parentNoteId: getMonthlyParentNoteId(ensureActingUserPersonalNote("llmChat"), "llmChat"),
         title: `${t("special_notes.llm_chat_prefix")} ${dateUtils.localNowDateTime()}`,
         content: JSON.stringify({
             version: 1,

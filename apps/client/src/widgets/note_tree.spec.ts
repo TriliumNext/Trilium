@@ -145,6 +145,24 @@ describe("NoteTreeWidget", () => {
         expect(activeContext.setNote).not.toHaveBeenCalled();
     });
 
+    it("moves launchers between the sections of the launch bar each is in", async () => {
+        const widget = await renderWidget();
+        const moveToParentNote = vi.spyOn(branchService, "moveToParentNote").mockResolvedValue(true);
+        for (const parentNoteId of [ "_lbVisibleLaunchers", "_lbMobileVisibleLaunchers", "lbVisibleLaunchers_alice1" ]) {
+            buildNote({ id: parentNoteId, title: parentNoteId, children: [ { id: `${parentNoteId}L`, title: "Launcher", type: "launcher" } ] });
+        }
+        const branchId = (parentNoteId: string) => froca.notes[parentNoteId].getChildBranches()[0].branchId;
+        const selected = [ "_lbVisibleLaunchers", "_lbMobileVisibleLaunchers", "lbVisibleLaunchers_alice1" ].map(branchId);
+
+        widget.moveLauncherToAvailableCommand({ selectedOrActiveBranchIds: selected } as never);
+
+        expect(moveToParentNote.mock.calls.map(([ branchIds, target ]) => [ branchIds, target ])).toEqual([
+            [ [ selected[0] ], "_lbRoot__lbAvailableLaunchers" ],
+            [ [ selected[1] ], "_lbMobileRoot__lbMobileAvailableLaunchers" ],
+            [ [ selected[2] ], "lbRoot_alice1_lbAvailableLaunchers_alice1" ]
+        ]);
+    });
+
     it("refresh() consults hoisting with the tree's own hoistedNoteId for hidden-subtree paths", async () => {
         const widget = await renderWidget();
         (widget as { noteContext?: unknown }).noteContext = {

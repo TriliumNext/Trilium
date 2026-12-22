@@ -1,5 +1,5 @@
 import type { ToggleInParentResponse } from "@triliumnext/commons";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import FBranch from "../entities/fbranch";
 import type FNote from "../entities/fnote";
@@ -93,6 +93,32 @@ describe("Remove from launch bar", () => {
         expect(removeItem).toBeDefined();
         selectMenuItemHandler(removeItem);
     }
+
+    it("removes a bookmark and a launcher from the user's own launch bar", async () => {
+        window.glob.launchBarUserId = "alice1";
+        onTestFinished(() => { delete window.glob.launchBarUserId; });
+        buildNote({
+            id: "lbBookmarks_alice1",
+            title: "Bookmarks",
+            children: [ { id: "ownBookmark", title: "Bookmark" } ]
+        });
+        buildNote({
+            id: "lbVisibleLaunchers_alice1",
+            title: "Visible Launchers",
+            children: [ { id: "lbCalendar_alice1", title: "Calendar", type: "launcher" } ]
+        });
+
+        await remove(froca.notes["ownBookmark"]);
+        await vi.waitFor(() => expect(mocks.put).toHaveBeenCalledExactlyOnceWith(
+            "notes/ownBookmark/toggle-in-parent/lbBookmarks_alice1/false"
+        ));
+
+        await remove(froca.notes["lbCalendar_alice1"]);
+        await vi.waitFor(() => expect(mocks.moveToParentNote).toHaveBeenCalledExactlyOnceWith(
+            [ "lbVisibleLaunchers_alice1_lbCalendar_alice1" ],
+            "lbRoot_alice1_lbAvailableLaunchers_alice1"
+        ));
+    });
 
     it("removes the placement of the button that was clicked", async () => {
         const note = bookmarkedLauncher();

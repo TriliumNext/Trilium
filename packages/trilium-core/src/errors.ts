@@ -1,3 +1,5 @@
+import type { AccessRefusal } from "@triliumnext/commons";
+
 export class HttpError extends Error {
 
     statusCode: number;
@@ -21,7 +23,8 @@ export class NotFoundError extends HttpError {
 
 export class ForbiddenError extends HttpError {
 
-    constructor(message: string) {
+    /** @param refusal why the request is refused, which the answer holds beside the message. */
+    constructor(message: string, readonly refusal?: AccessRefusal) {
         super(message, 403);
         this.name = "ForbiddenError";
     }

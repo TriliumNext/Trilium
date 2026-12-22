@@ -1,6 +1,6 @@
 import { Writable } from "node:stream";
 
-import { HttpError } from "../errors";
+import { ForbiddenError, HttpError } from "../errors";
 import type { ResponseLocals } from "../http_interface";
 import * as routes from "../routes";
 import { getContext, initAsSystem } from "../services/context";
@@ -321,7 +321,8 @@ export class CoreApiTester {
                 const status = e instanceof HttpError ? e.statusCode : 500;
                 /* v8 ignore next -- route handlers throw Error instances */
                 const message = e instanceof Error ? e.message : String(e);
-                return { status, headers: {}, body: { message } as T };
+                const refusal = e instanceof ForbiddenError ? e.refusal : undefined;
+                return { status, headers: {}, body: { message, ...refusal } as T };
             }
         }
 

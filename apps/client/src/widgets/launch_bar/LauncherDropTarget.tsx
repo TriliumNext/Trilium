@@ -5,6 +5,7 @@ import { useEffect, useState } from "preact/hooks";
 
 import branches from "../../services/branches";
 import froca from "../../services/froca";
+import { getLaunchersRoot } from "../../services/launch_bar";
 import { createEdgeScroller } from "../react/edge_scroll";
 import { TREE_CLIPBOARD_TYPE } from "../react/hooks/drag";
 
@@ -16,12 +17,6 @@ const EDGE_SCROLL_SPEED = 600;
 
 /** How long the drop target waits for the next `dragover` before it treats the drag as ended. */
 const DRAG_TIMEOUT = 1000;
-
-/** The root of the hidden launchers, for each root of the visible ones. */
-const AVAILABLE_LAUNCHERS_ROOTS: Record<string, string> = {
-    _lbVisibleLaunchers: "_lbAvailableLaunchers",
-    _lbMobileVisibleLaunchers: "_lbMobileAvailableLaunchers"
-};
 
 interface LauncherDropTargetProps {
     /** The bar element; each launcher is rendered in one of its `.launcher-slot` children. */
@@ -231,7 +226,7 @@ export async function dropNotesOnLaunchBar(
     const anchorBranchId = anchor.side === "end"
         ? undefined
         : froca.getNoteFromCache(anchor.noteId)?.parentToBranch[parentNoteId];
-    const availableRootId = AVAILABLE_LAUNCHERS_ROOTS[parentNoteId];
+    const availableRootId = getLaunchersRoot(parentNoteId, "Available").noteId;
     // Placing each note right after the anchor reverses their order, so the last one goes first.
     const orderedNoteIds = anchor.side === "after" ? [ ...noteIds ].reverse() : noteIds;
 

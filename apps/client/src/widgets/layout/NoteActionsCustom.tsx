@@ -269,8 +269,8 @@ function RefreshButton({ note, noteType, isDefaultViewMode, parentComponent, not
     );
 }
 
-function RunActiveNoteButton({ noteMime }: NoteActionsCustomInnerProps) {
-    const isEnabled = noteMime.startsWith("application/javascript") || noteMime === "text/x-sqlite;schema=trilium";
+function RunActiveNoteButton({ note, noteMime }: NoteActionsCustomInnerProps) {
+    const isEnabled = noteMime.startsWith("application/javascript") || note.isTriliumSqlite();
     return isEnabled && <NoteAction
         icon="bx bx-play"
         text={t("code_buttons.execute_button_title")}
@@ -282,7 +282,7 @@ function SaveToNoteButton({ note, noteMime }: NoteActionsCustomInnerProps) {
     const [ isEnabled, setIsEnabled ] = useState(false);
 
     function refresh() {
-        setIsEnabled(noteMime === "text/x-sqlite;schema=trilium" && note.isHiddenCompletely());
+        setIsEnabled(note.isTriliumSqlite() && note.isHiddenCompletely());
     }
 
     useEffect(refresh, [ note, noteMime ]);

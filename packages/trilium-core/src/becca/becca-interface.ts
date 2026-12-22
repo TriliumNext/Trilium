@@ -21,7 +21,7 @@ import type BNotificationPrivateText from "./entities/bnotification_private_text
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
 import { getMarkIds } from "../services/notifications/model.js";
-import { getNoteView, invalidateNoteVisibility } from "./note_visibility.js";
+import { getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -467,13 +467,23 @@ export default class Becca {
         return getNoteView(this)?.canSeeNote(noteId) ?? true;
     }
 
+    /** Throws a `ForbiddenError` unless the current scope can add notes of its own below the note. */
+    ensureCanAddChildNotes(noteId: string) {
+        if (!isOpenContainer(noteId)) {
+            this.ensureCanWriteNote(noteId);
+        }
+    }
+
     /** Throws a `ForbiddenError` unless the current scope can write the note, which an admin or a system scope always can. */
     ensureCanWriteNote(noteId: string) {
         if (getNoteView(this)?.canWriteNote(noteId) === false) {
             // The caller has usually changed the cached entity already, and a refused write records no
             // entity change for the rollback hooks to act on, so `becca_loader` reloads the Becca.
             eventService.emit(eventService.WRITE_REFUSED);
-            throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`);
+            throw new ForbiddenError(`Note '${noteId}' is read-only for the signed-in user.`, {
+                reason: "read-only-note",
+                noteId: this.canSeeNote(noteId) ? noteId : undefined
+            });
         }
     }
 

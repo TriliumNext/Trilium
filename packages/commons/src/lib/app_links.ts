@@ -10,7 +10,7 @@ export const APP_LINK_SCHEME = "trilium";
  */
 export const DEV_APP_LINK_SCHEME = "trilium-dev";
 
-/** The search note that `trilium://search` links and `#?searchString=` addresses reuse. */
+/** The search note that `trilium://search` links and `#?searchString=` addresses reuse, on an instance with a single user. */
 export const LINK_SEARCH_NOTE_ID = "_linkSearch";
 
 /**

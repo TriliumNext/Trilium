@@ -142,5 +142,13 @@ describe("the custom dictionary", () => {
         act(() => button?.click());
 
         expect(mocks.triggerCommand).toHaveBeenCalledWith("openInPopup", { noteIdOrPath: "_customDictionary" });
+
+        window.glob.personalNoteIds = { customDictionary: "customDictionary_alice" } as typeof window.glob.personalNoteIds;
+        try {
+            act(() => button?.click());
+        } finally {
+            delete window.glob.personalNoteIds;
+        }
+        expect(mocks.triggerCommand).toHaveBeenLastCalledWith("openInPopup", { noteIdOrPath: "customDictionary_alice" });
     });
 });

@@ -1,4 +1,5 @@
 import type { ProgressPhase } from "@triliumnext/commons";
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 
 import appContext from "../components/app_context.js";
 import type FBranch from "../entities/fbranch.js";
@@ -55,7 +56,7 @@ async function moveAfterBranch(branchIdsToMove: string[], afterBranchId: string)
 
     const forbiddenNoteIds = ["root", hoistedNoteService.getHoistedNoteId(), "_lbRoot", "_lbAvailableLaunchers", "_lbVisibleLaunchers"];
 
-    if (forbiddenNoteIds.includes(afterNote.noteId)) {
+    if (forbiddenNoteIds.includes(afterNote.noteId) || forbiddenNoteIds.includes(getSystemLaunchBarNoteId(afterNote.noteId))) {
         toastService.showError(t("branches.cannot-move-notes-here"));
         return false;
     }
@@ -83,7 +84,7 @@ async function moveToParentNote(branchIdsToMove: string[], newParentBranchId: st
         return false;
     }
 
-    if (newParentBranch.noteId === "_lbRoot") {
+    if (getSystemLaunchBarNoteId(newParentBranch.noteId) === "_lbRoot") {
         toastService.showError(t("branches.cannot-move-notes-here"));
         return false;
     }
@@ -340,7 +341,10 @@ ws.subscribeToMessages(async (message) => {
 
     if (message.type === "taskError") {
         toastService.closePersistent(message.taskId);
-        toastService.showError(message.message);
+        // `reportError()` in `server.ts` shows the toast of a refusal.
+        if (!message.refusal) {
+            toastService.showError(message.message);
+        }
     } else if (message.type === "taskProgressCount") {
         toastService.showPersistent(makeDeleteProgressToast(
             message.taskId, message.progressCount, message.totalCount, message.phase

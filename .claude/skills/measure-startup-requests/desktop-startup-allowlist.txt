@@ -65,6 +65,7 @@
 /packages/commons/src/lib/font_mimes.ts
 /packages/commons/src/lib/i18n.ts
 /packages/commons/src/lib/keyboard_shortcut_display.ts
+/packages/commons/src/lib/launch_bar.ts
 /packages/commons/src/lib/link_embed.ts
 /packages/commons/src/lib/mime_type.ts
 /packages/commons/src/lib/notes.ts
@@ -150,6 +151,7 @@
 /src/services/in_app_help.ts
 /src/services/keyboard_actions.ts
 /src/services/keyboard_shortcut_display.ts
+/src/services/launch_bar.ts
 /src/services/link.ts
 /src/services/load_results.ts
 /src/services/navigation_state.ts

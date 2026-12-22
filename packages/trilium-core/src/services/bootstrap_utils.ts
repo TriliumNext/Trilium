@@ -10,6 +10,8 @@ import optionService from "./options";
 import { getCurrentLocale } from "./i18n";
 import attributes from "./attributes";
 import BNote from "../becca/entities/bnote";
+import { isVisitorScope } from "../becca/note_visibility";
+import { initAsSystem } from "./context";
 import { getPlatform } from "./platform";
 import { isSetupAuthRequired, isSetupSecondFactorRequired } from "./setup_auth";
 import { getSetupTargetScreen, hasExistingData, isSetupRequested } from "./setup_mode";
@@ -62,7 +64,9 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
     const options = optionService.getOptionMap();
     // The E-ink mode shows its own theme over the chosen one.
     const theme = options.eInkMode === "true" ? "eink" : options.theme;
-    const themeNote = attributes.getNoteWithLabel("appTheme", theme);
+    const findThemeNote = () => attributes.getNoteWithLabel("appTheme", theme);
+    // The theme is an option of the instance, so the login page also follows it.
+    const themeNote = isVisitorScope() ? initAsSystem(findThemeNote) : findThemeNote();
     const themeUseNextAsBase = themeNote?.getAttributeValue("label", "appThemeBase") ?? undefined;
 
     return {
@@ -78,7 +82,7 @@ export default function getSharedBootstrapItems(assetPath: string, dbInitialized
         customThemeCssUrl: getCustomThemeCssUrl(theme, themeNote),
         themeCssUrl: getThemeCssUrl(theme, commonItems.assetPath, themeNote) as string | false,
         themeUseNextAsBase: themeNote?.getAttributeValue("label", "appThemeBase") as "next" | "next-light" | "next-dark",
-        appCssNoteIds: getAppCssNoteIds(),
+        appCssNoteIds: isVisitorScope() ? [] : getAppCssNoteIds(),
         preloadFonts: getPreloadFonts(assetPath, theme, themeUseNextAsBase, options),
         fontCss: buildFontCss(options),
     }
@@ -91,7 +95,7 @@ export function getIconConfig(assetPath: string): Pick<BootstrapDefinition, "ico
         iconPacks: generateIconRegistry(iconPacks).sources.map(({ prefix, name, icon }) => ({ prefix, name, icon })),
         iconPackCss: [
             ...iconPacks.map(p => generateIconPackFontCss(p, getIconPackFontUrl(p, assetPath))),
-            generateTaskStateCss(iconPacks)
+            isVisitorScope() ? "" : generateTaskStateCss(iconPacks)
         ]
             .filter(Boolean)
             .join("\n\n"),

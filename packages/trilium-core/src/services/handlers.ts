@@ -1,4 +1,4 @@
-import { parseSortCriteria } from "@triliumnext/commons";
+import { isPersonalLaunchBarNoteId, parseSortCriteria } from "@triliumnext/commons";
 
 import eventService from "./events.js";
 import { isScriptingEnabled } from "./scripting_guard.js";
@@ -9,6 +9,7 @@ import becca from "../becca/becca.js";
 import BAttribute from "../becca/entities/battribute.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import oneTimeTimer from "./one_time_timer.js";
+import userHomes, { isPersonalNote } from "./user_homes.js";
 import type BNote from "../becca/entities/bnote.js";
 import type AbstractBeccaEntity from "../becca/entities/abstract_becca_entity.js";
 
@@ -270,10 +271,13 @@ eventService.subscribe(eventService.ENTITY_DELETED, ({ entityName, entity }) => 
         sortParentsGroupingFolders(entity.parentNoteId, 0);
     }
 
-    if (entityName === "notes" && entity.noteId.startsWith("_")) {
+    if (entityName === "notes" && (entity.noteId.startsWith("_") || isPersonalLaunchBarNoteId(entity.noteId) || isPersonalNote(entity))) {
         // "named" note has been deleted, we will probably need to rebuild the hidden subtree
         // scheduling so that bulk deletes won't trigger so many checks
-        oneTimeTimer.scheduleExecution("hidden-subtree-check", 1000, () => hiddenSubtreeService.checkHiddenSubtree());
+        oneTimeTimer.scheduleExecution("hidden-subtree-check", 1000, () => {
+            hiddenSubtreeService.checkHiddenSubtree();
+            userHomes.ensureUserHomes();
+        });
     }
 });
 

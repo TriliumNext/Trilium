@@ -57,7 +57,9 @@ export default class RootCommandExecutor extends Component {
      */
     async openLinkSearchCommand({ searchString }: CommandListenerData<"openLinkSearch">) {
         // Before the request, so an unsaved query of the tab cannot overwrite the new one.
-        await appContext.triggerEvent("beforeSearchStringReplace", { noteId: LINK_SEARCH_NOTE_ID });
+        await appContext.triggerEvent("beforeSearchStringReplace", {
+            noteId: window.glob.personalNoteIds?.linkSearch ?? LINK_SEARCH_NOTE_ID
+        });
         const searchNote = await dateNoteService.getLinkSearchNote(searchString);
         if (!searchNote) {
             return;
@@ -166,7 +168,7 @@ export default class RootCommandExecutor extends Component {
     }
 
     async showSearchHistoryCommand() {
-        await this.showAndHoistSubtree("_search");
+        await this.showAndHoistSubtree(window.glob.personalNoteIds?.search ?? "_search");
     }
 
     async showAndHoistSubtree(subtreeNoteId: string) {

@@ -115,7 +115,9 @@ function SpellcheckLanguages() {
 
 function CustomDictionary() {
     function openDictionary() {
-        appContext.triggerCommand("openInPopup", { noteIdOrPath: "_customDictionary" });
+        appContext.triggerCommand("openInPopup", {
+            noteIdOrPath: window.glob.personalNoteIds?.customDictionary ?? "_customDictionary"
+        });
     }
 
     return (

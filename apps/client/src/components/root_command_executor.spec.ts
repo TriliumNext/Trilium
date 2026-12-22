@@ -103,6 +103,34 @@ describe("openLinkSearchCommand", () => {
     });
 });
 
+describe("search notes of the signed-in user", () => {
+    it("opens their search history and replaces the query of their link search", async () => {
+        const openContextWithNote = vi.fn();
+        appContext.tabManager = { openContextWithNote } as unknown as TabManager;
+        const triggerEvent = vi.spyOn(appContext, "triggerEvent").mockResolvedValue(undefined);
+        vi.spyOn(dateNoteService, "getLinkSearchNote").mockResolvedValue(null);
+        const executor = new RootCommandExecutor();
+
+        await executor.showSearchHistoryCommand();
+        expect(openContextWithNote).toHaveBeenLastCalledWith("_search", { activate: true, hoistedNoteId: "_search" });
+
+        window.glob.personalNoteIds = {
+            llmChat: "llmChat_alice", search: "search_alice", linkSearch: "linkSearch_alice", bulkAction: "bulkAction_alice",
+            userHidden: "userHidden_alice", customDictionary: "customDictionary_alice"
+        };
+        try {
+            await executor.showSearchHistoryCommand();
+            expect(openContextWithNote)
+                .toHaveBeenLastCalledWith("search_alice", { activate: true, hoistedNoteId: "search_alice" });
+
+            await executor.openLinkSearchCommand({ searchString: "q" } as CommandListenerData<"openLinkSearch">);
+            expect(triggerEvent).toHaveBeenLastCalledWith("beforeSearchStringReplace", { noteId: "linkSearch_alice" });
+        } finally {
+            delete window.glob.personalNoteIds;
+        }
+    });
+});
+
 describe("showLaunchBarSubtreeCommand", () => {
     it("opens the launch bar of the layout in use, hoisted", async () => {
         vi.spyOn(utils, "getLaunchBarRootId").mockReturnValue("_lbRoot");

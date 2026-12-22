@@ -187,6 +187,17 @@ describe("NoteMap", () => {
         expect(findButton(container, "note_map.always-show")).toBeUndefined();
     });
 
+    it("offers a user who is not an admin no lasting choice on the global note map", async () => {
+        window.glob.currentUser = { userId: "u", username: "u", isAdmin: false, avatarHue: 0 };
+        try {
+            const container = await renderMap({ id: "_globalNoteMap", title: "Map", type: "noteMap" });
+            expect(findButton(container, "note_map.show-anyway")).toBeDefined();
+            expect(findButton(container, "note_map.always-show")).toBeUndefined();
+        } finally {
+            window.glob.currentUser = undefined;
+        }
+    });
+
     it("turns the note limit off and back on from the menu", async () => {
         const setBoolean = vi.spyOn(attributes, "setBooleanWithInheritance").mockResolvedValue();
         const limited = await renderMap({ id: "limitedMap", title: "Map", type: "noteMap" });

@@ -1,4 +1,6 @@
-import { HOME_NOTE_ID_PREFIX } from "@triliumnext/commons";
+import {
+    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, TASK_STATES_CONTAINER_ID
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
 import { getUserId, isSystem } from "../services/context.js";
@@ -18,11 +20,19 @@ import BNote from "./entities/bnote.js";
 export const SHARED_WITH_ME_NOTE_ID = "_sharedWithMe";
 
 /**
+ * The system notes of the tools that only admins can use, and the launcher of one of them, which
+ * also stands for its counterpart in each user's own launch bar. A member sees none of them.
+ */
+const ADMIN_ONLY_NOTE_IDS = new Set([ "_sqlConsole", "_backendLog", "_lbBackendLog" ]);
+
+/**
  * What one member sees of the Becca. Admins and system scopes have no view: they read the Becca
- * as it is. A member sees `root`, the `_` system notes, and every note at or below a note they own
- * or a note shared with them or with one of their groups, as in `permission_service`. The owner of
- * a note therefore sees what others add below it. A member writes the notes they own, every note at
- * or below a note they own or were granted write access to, and the `_` system notes.
+ * as it is. A member sees `root`, the `_` system notes except those of `ADMIN_ONLY_NOTE_IDS`, the
+ * task states, and every note at or below a note they own or a note shared with them or with one of
+ * their groups, as in `permission_service`. The owner of a note therefore sees what others add below it. Their launch bar is the exception: a note they
+ * bookmark or drop there does not become theirs. A member writes the notes they own and every note
+ * at or below a note they own or were granted write access to. The system notes are read-only, but
+ * see `isOpenContainer()`.
  */
 export class NoteView {
     readonly notes: Record<string, BNote>;
@@ -74,7 +84,7 @@ export class NoteView {
      * revisions, and the branches below it. A note they own counts before the view is rebuilt.
      */
     canWriteNote(noteId: string) {
-        return noteId.startsWith("_") || this.writableNoteIds.has(noteId)
+        return this.writableNoteIds.has(noteId)
             || this.becca.allNotes[noteId]?.ownerId === this.userId;
     }
 
@@ -139,7 +149,10 @@ export class NoteView {
         ]));
     }
 
-    /** Visible notes none of whose parents the member can see, which their tree would otherwise not show. */
+    /**
+     * Visible notes none of whose parents the member can see, which their tree would otherwise not
+     * show. What a former admin left in an admin-only note is not listed.
+     */
     private findUnreachableNotes() {
         const unreachable: BNote[] = [];
         for (const noteId of this.visibleNoteIds) {
@@ -148,7 +161,8 @@ export class NoteView {
             }
 
             const note = this.becca.allNotes[noteId];
-            if (note && !note.allParents.some((parent) => this.visibleNoteIds.has(parent.noteId))) {
+            if (note && !note.allParentBranches.some((branch) => isPlaceInTree(branch)
+                && (this.visibleNoteIds.has(branch.parentNoteId) || ADMIN_ONLY_NOTE_IDS.has(branch.parentNoteId)))) {
                 unreachable.push(note);
             }
         }
@@ -181,6 +195,32 @@ export function getNoteView(becca: Becca): NoteView | null {
 }
 
 /**
+ * Whether the scope acts for nobody on an instance with members, such as a request without a
+ * session, so that a read of the Becca throws. A public page checks this to leave notes out.
+ */
+export function isVisitorScope() {
+    return hasMembers(version) && !isSystem() && !getUserId();
+}
+
+/**
+ * Whether the ID is of a system note where every user places notes of their own: the public shares,
+ * and the notes that scripts keep. Adding or removing a branch there takes write access to the note
+ * placed instead of to the container, which stays read-only for members.
+ */
+export function isOpenContainer(noteId: string) {
+    return noteId === "_share" || noteId === "_userHidden";
+}
+
+/**
+ * Whether the branch shows the note in the tree, unlike a bookmark or a public share
+ * (`BBranch.isWeak`) and a note dropped onto the user's launch bar.
+ */
+export function isPlaceInTree(branch: BBranch) {
+    return !branch.isWeak
+        && (branch.childNote.type === "launcher" || !isPersonalShortcutContainer(branch.parentNoteId));
+}
+
+/**
  * Discards every member's view. Called on a change to which notes exist, where they sit or who may
  * see them.
  */
@@ -194,7 +234,7 @@ let members: { version: number; exist: boolean } | null = null;
 
 /**
  * Whether any user is not an admin; without one, no scope reads a filtered Becca. A database from
- * before migration 243 has no `users` table, and so no members.
+ * before migration 249 has no `users` table, and so no members.
  */
 function hasMembers(version: number) {
     if (members?.version !== version) {
@@ -230,14 +270,24 @@ function collectNoteIds(becca: Becca, userId: string) {
     ).filter((grant) => grant.noteId in becca.allNotes);
 
     const writable = collectSubtrees(becca, [ ...owned, ...grants.filter((grant) => grant.canWrite).map((grant) => grant.noteId) ]);
-    for (const noteId of collectSubtrees(becca, [ ...owned, ...grants.map((grant) => grant.noteId) ])) {
+    // A task state that an admin adds has a random ID, and notes of every user refer to it by name.
+    const readable = [ ...owned, ...grants.map((grant) => grant.noteId), TASK_STATES_CONTAINER_ID ];
+    for (const noteId of collectSubtrees(becca, readable)) {
         visible.add(noteId);
+    }
+    for (const noteId of visible) {
+        if (ADMIN_ONLY_NOTE_IDS.has(getSystemLaunchBarNoteId(noteId))) {
+            visible.delete(noteId);
+        }
     }
 
     return { visible, writable };
 }
 
-/** The notes at or below `noteIds`, across every branch. */
+/**
+ * The notes at or below `noteIds`, across every branch except those out of a user's own launch bar,
+ * which `permission_service` leaves out as well.
+ */
 function collectSubtrees(becca: Becca, noteIds: string[]) {
     const pending = [ ...noteIds ];
     const collected = new Set<string>();
@@ -248,6 +298,10 @@ function collectSubtrees(becca: Becca, noteIds: string[]) {
         }
 
         collected.add(noteId);
+        if (isPersonalShortcutContainer(noteId)) {
+            continue;
+        }
+
         /* v8 ignore next -- every pending note ID comes from becca.allNotes or a note's allChildren. */
         for (const child of becca.allNotes[noteId]?.allChildren ?? []) {
             pending.push(child.noteId);

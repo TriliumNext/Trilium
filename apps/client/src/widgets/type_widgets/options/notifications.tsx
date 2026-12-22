@@ -87,9 +87,9 @@ function AlertSettings() {
                     />
                 )}
                 subSectionsVisible={isSoundEnabled}
-                subSections={
-                    <CustomSoundSection isSet={isCustomSoundSet} onChange={setRequested} />
-                }
+                subSections={window.glob.currentUser?.isAdmin !== false
+                    ? <CustomSoundSection isSet={isCustomSoundSet} onChange={setRequested} />
+                    : undefined}
             >
                 <FormToggle currentValue={isSoundEnabled} onChange={setIsSoundEnabled} />
             </OptionCardSection>

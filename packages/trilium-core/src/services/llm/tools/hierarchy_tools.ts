@@ -4,6 +4,7 @@
 
 import type BNote from "../../../becca/entities/bnote.js";
 import cloningService from "../../../services/cloning.js";
+import { getSystemLaunchBarNoteId } from "@triliumnext/commons";
 import { z } from "zod";
 
 import branchService from "../../branches.js";
@@ -105,7 +106,7 @@ export const hierarchyTools = defineTools({
             if (!note) {
                 return { error: "Note not found" };
             }
-            if (PROTECTED_SYSTEM_NOTES.has(noteId)) {
+            if (PROTECTED_SYSTEM_NOTES.has(getSystemLaunchBarNoteId(noteId))) {
                 return { error: "Cannot move system notes" };
             }
             if (note.isProtected) {

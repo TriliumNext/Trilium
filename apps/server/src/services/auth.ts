@@ -75,7 +75,8 @@ function checkAuth(req: Request, res: Response, next: NextFunction) {
             // Only redirect to the share page when a share root is actually configured.
             // Otherwise (e.g. the owner's session expired before they set one up) fall back
             // to the login screen rather than stranding the user on a 404. See #7869.
-            const shareRootNotes = attributes.getNotesWithLabel("shareRoot");
+            const shareRootNotes = cls.initAsSystem(() =>
+                attributes.getNotesWithLabel("shareRoot"));
             if (shareRootNotes.length > 0) {
                 res.redirect("share");
                 return;

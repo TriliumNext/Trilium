@@ -35,7 +35,7 @@ export default function BulkActionsDialog() {
     useTriliumEvent("openBulkActionsDialog", async ({ selectedOrActiveNoteIds }) => {
         // Clones of one note share its ID.
         setSelectedOrActiveNoteIds([ ...new Set(selectedOrActiveNoteIds) ]);
-        setBulkActionNote(await froca.getNote("_bulkAction"));
+        setBulkActionNote(await froca.getNote(getBulkActionNoteId()));
         setShown(true);
     });
 
@@ -65,7 +65,7 @@ export default function BulkActionsDialog() {
     
     useTriliumEvent("entitiesReloaded", ({ loadResults }) => {
         if (loadResults.getAttributeRows().find((row) =>
-            row.type === "label" && row.name === "action" && row.noteId === "_bulkAction")) {
+            row.type === "label" && row.name === "action" && row.noteId === getBulkActionNoteId())) {
                 refreshExistingActions();
         }
     });
@@ -191,7 +191,12 @@ function buildAddActionMenu(): MenuItem<string>[] {
             title: escapeHtml(actionTitle),
             uiIcon: actionIcon,
             tooltip: actionDescription,
-            handler: () => bulk_action.addAction("_bulkAction", actionName)
+            handler: () => bulk_action.addAction(getBulkActionNoteId(), actionName)
         }))
     ]);
+}
+
+/** The note that holds the chosen actions: the signed-in user's own, once there are several users. */
+function getBulkActionNoteId() {
+    return window.glob.personalNoteIds?.bulkAction ?? "_bulkAction";
 }

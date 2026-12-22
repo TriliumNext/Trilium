@@ -74,6 +74,7 @@ describe("FNote access", () => {
             expect(new FNote(froca, row("root", "alice")).isAccessManageable()).toBe(false);
             expect(new FNote(froca, row("_hidden", "alice")).isAccessManageable()).toBe(false);
             expect(new FNote(froca, row("home_alice", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("hidden_alice", "alice")).isAccessManageable()).toBe(false);
         } finally {
             delete window.glob.currentUser;
         }
@@ -1286,6 +1287,7 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ noteId: "regularNote" }).isMetadataReadOnly).toBe(false);
         expect(makeNote({ noteId: "home_alice" }).isMetadataReadOnly).toBe(false);
         expect(makeNote({ noteId: "home_alice" }).isTitleReadOnly).toBe(true);
+        expect(makeNote({ noteId: "hidden_alice" }).isTitleReadOnly).toBe(true);
         expect(makeNote({ noteId: "_lbRoot" }).isTitleReadOnly).toBe(true);
         expect(makeNote({ noteId: "regularNote" }).isTitleReadOnly).toBe(false);
 
@@ -1295,6 +1297,16 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ type: "launcher" }).isLaunchBarConfig()).toBe(true);
         expect(makeNote({ noteId: "_lbRoot" }).isLaunchBarConfig()).toBe(true);
         expect(makeNote({ noteId: "plain", type: "text" }).isLaunchBarConfig()).toBe(false);
+    });
+
+    it("keeps the title and icon of system notes read-only for a user who is not an admin", () => {
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(!isAdmin);
+            expect(makeNote({ noteId: "ownNote" }).isMetadataReadOnly).toBe(false);
+        }
+        window.glob.currentUser = undefined;
+        expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(false);
     });
 
     it("mime/type predicates: js, jsx, html, markdown, sqlite, trilium script", () => {
@@ -1314,6 +1326,11 @@ describe("FNote system-note predicates", () => {
 
         expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumSqlite()).toBe(false);
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ mime: "text/x-sqlite;schema=trilium" }).isTriliumSqlite()).toBe(isAdmin);
+        }
+        window.glob.currentUser = undefined;
 
         expect(makeNote({ mime: "application/javascript;env=backend" }).isTriliumScript()).toBe(true);
         expect(makeNote({ mime: "text/plain" }).isTriliumScript()).toBe(false);

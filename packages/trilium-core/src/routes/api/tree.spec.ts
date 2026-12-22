@@ -6,10 +6,12 @@ import { getContext, initAsSystem } from "../../services/context";
 import optionService from "../../services/options";
 import permissionService from "../../services/permission_service";
 import { getSql } from "../../services/sql/index";
+import userHomes from "../../services/user_homes";
 import userService from "../../services/user_service";
 import { registerVirtualNoteProvider, unregisterVirtualNoteProvider } from "../../services/virtual_notes";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
+import treeRoute from "./tree";
 
 /**
  * Drives the shared core tree routes through the in-process {@link CoreApiTester}
@@ -275,6 +277,25 @@ describe("Tree API (core)", () => {
             const attrs = res.body.attributes as { attributeId?: string }[];
             expect(attrs.some((a) => a.attributeId === "ghostAttr123")).toBe(false);
         });
+    });
+
+    // Last, since the hidden note that it gives the primary admin outlives the member.
+    it("includes the user's own launch bar in place of the system one", async () => {
+        const memberId = initAsSystem(() => userService.createUser("tree-bar-spec", null, false));
+        onTestFinished(() => initAsSystem(() => userService.deleteUser(memberId)));
+        initAsSystem(() => userHomes.ensureUserNotes(memberId, "tree-bar-spec"));
+
+        const tree = getContext().init(() => {
+            getContext().set("userId", memberId);
+            return treeRoute.getTree({ query: {} } as Parameters<typeof treeRoute.getTree>[0]);
+        });
+        const branchKeys = new Set(tree.branches.map((branch) => `${branch.parentNoteId}/${branch.noteId}`));
+
+        for (const noteId of [ "lbCalendar", "lbBookmarks" ]) {
+            expect(branchKeys).toContain(`lbVisibleLaunchers_${memberId}/${noteId}_${memberId}`);
+        }
+        expect(branchKeys).toContain(`lbMobileVisibleLaunchers_${memberId}/lbMobileCalendar_${memberId}`);
+        expect(tree.notes.map((note) => note.noteId)).toContain(`lbBackInHistory_${memberId}`);
     });
 });
 

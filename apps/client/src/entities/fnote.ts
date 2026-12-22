@@ -1,6 +1,8 @@
 import type { HighlightedTokenInfo, NoteType } from "@triliumnext/commons";
+import { BOOKMARKS_NOTE_ID, getSystemLaunchBarNoteId, isPersonalLaunchBarNoteId } from "@triliumnext/commons/src/lib/launch_bar.js";
 import {
-    getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime, USERS_NOTE_ID
+    getNoteIcon, HOME_NOTE_ID_PREFIX, isHandwritingNote, isMarkdownMime,
+    USER_HIDDEN_NOTE_ID_PREFIX, USERS_NOTE_ID
 } from "@triliumnext/commons/src/lib/notes.js";
 
 import cssClassManager from "../services/css_class_manager.js";
@@ -121,16 +123,17 @@ export default class FNote {
     /**
      * Whether "Access..." is offered for the note. `currentUser` is set only once someone besides the
      * primary admin can sign in. Only admins and the note's owner manage its access, and `root`,
-     * system notes, homes and the Users note cannot be shared, as the server refuses them. The server
-     * looks a home up among the users, while this only reads the ID: a note given a `home_` ID of its
-     * own just loses the menu entry.
+     * system notes, homes, users' hidden notes, launch bars and the Users note cannot be shared, as the server
+     * refuses them. The server looks a home up among the users, while this only reads the ID: a note
+     * given a `home_` or `hidden_` ID of its own just loses the menu entry.
      */
     isAccessManageable() {
         const currentUser = window.glob?.currentUser;
         return !!currentUser
             && this.noteId !== "root"
             && !this.noteId.startsWith("_")
-            && !this.noteId.startsWith(HOME_NOTE_ID_PREFIX)
+            && !isPersonalLaunchBarNoteId(this.noteId)
+            && !isUserNoteId(this.noteId)
             && this.noteId !== USERS_NOTE_ID
             && (currentUser.isAdmin || this.ownerId === currentUser.userId);
     }
@@ -267,7 +270,7 @@ export default class FNote {
      */
     getRealParentNotes() {
         return this.getParentNotes().filter((parent) =>
-            parent.noteId !== "_share" && parent.noteId !== "_lbBookmarks" && parent.type !== "search");
+            parent.noteId !== "_share" && getSystemLaunchBarNoteId(parent.noteId) !== BOOKMARKS_NOTE_ID && parent.type !== "search");
     }
 
     // will sort the parents so that non-search & non-archived are first and archived at the end
@@ -294,15 +297,21 @@ export default class FNote {
         return this.hasAttribute("label", "archived");
     }
 
+    /** Whether it is a system note and the signed-in user is not an admin, as the server enforces. */
+    get isReadOnlySystemNote() {
+        return this.noteId.startsWith("_") && window.glob?.currentUser?.isAdmin === false;
+    }
+
     get isMetadataReadOnly() {
-        return utils.isLaunchBarConfig(this.noteId)
+        return this.isReadOnlySystemNote
+            || utils.isLaunchBarConfig(this.noteId)
             || this.noteId.startsWith("_help_")
             || this.noteId.startsWith("_options");
     }
 
-    /** Whether the title cannot be edited: a user's home follows its user's name, as the server enforces. */
+    /** Whether the title cannot be edited: a user's home and hidden note follow their user's name, as the server enforces. */
     get isTitleReadOnly() {
-        return this.isMetadataReadOnly || this.noteId.startsWith(HOME_NOTE_ID_PREFIX);
+        return this.isMetadataReadOnly || isUserNoteId(this.noteId);
     }
 
     getChildNoteIds() {
@@ -1072,8 +1081,9 @@ export default class FNote {
         return this.noteId.startsWith("_options");
     }
 
+    /** Whether the note opens as an SQL console. For a user who is not an admin it is plain code. */
     isTriliumSqlite() {
-        return this.mime === "text/x-sqlite;schema=trilium";
+        return this.mime === "text/x-sqlite;schema=trilium" && window.glob?.currentUser?.isAdmin !== false;
     }
 
     isMarkdown() {
@@ -1103,4 +1113,9 @@ export default class FNote {
     async getMetadata() {
         return await server.get<NoteMetaData>(`notes/${this.noteId}/metadata`);
     }
+}
+
+/** Whether the ID is that of a user's home or hidden note. */
+function isUserNoteId(noteId: string) {
+    return noteId.startsWith(HOME_NOTE_ID_PREFIX) || noteId.startsWith(USER_HIDDEN_NOTE_ID_PREFIX);
 }

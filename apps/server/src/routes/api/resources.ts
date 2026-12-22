@@ -1,5 +1,5 @@
 import type { ResourceDownloadProgress, ResourcesStatusResponse } from "@triliumnext/commons";
-import { ValidationError } from "@triliumnext/core";
+import { cls, ValidationError } from "@triliumnext/core";
 import type { Request, Response } from "express";
 import mimeTypes from "mime-types";
 import { extname } from "node:path";
@@ -61,7 +61,7 @@ function getPluginResource(req: Request<{ pluginId: string, resourceId: string }
 /**
  * `GET /api/plugins/:pluginId/resources/:resourceId/:key/:root/<path>`: a file from the archive
  * of a plugin resource. The key stands in for the session and changes with the archive, so the
- * answer never changes. `root` is the address of the app as the client sees it, in base64url.
+ * answer never changes, whoever asks, so the lookup runs in a system scope. `root` is the address of the app as the client sees it, in base64url.
  *
  * The file is third-party code, so it is served as a sandboxed document that can load the files
  * of its archive and nothing else. It runs without the origin of Trilium, whether a plugin
@@ -73,7 +73,10 @@ async function getPluginResourceFile(
     const { pluginId, resourceId, key, path } = req.params;
     const filePath = path.join("/");
     const root = Buffer.from(req.params.root, "base64url").toString("utf8");
-    const file = isPluginResourceRoot(root) ? await findPluginResourceFile(pluginId, resourceId, key, root, filePath) : null;
+    const file = isPluginResourceRoot(root)
+        ? await cls.initAsSystem(() =>
+            findPluginResourceFile(pluginId, resourceId, key, root, filePath))
+        : null;
     if (!file) {
         res.status(404).type("text/plain").send("No such file.");
         return;

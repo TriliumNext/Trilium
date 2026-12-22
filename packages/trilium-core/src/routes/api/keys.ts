@@ -2,9 +2,13 @@
 
 import becca from "../../becca/becca.js";
 import keyboard_actions from "../../services/keyboard_actions";
+import userService from "../../services/user_service";
 
 function getKeyboardActions() {
-    return keyboard_actions.getKeyboardActions();
+    const actions = keyboard_actions.getKeyboardActions();
+    return userService.hasAdminAccess()
+        ? actions
+        : actions.filter((action) => !("isAdminOnly" in action && action.isAdminOnly));
 }
 
 function getShortcutsForNotes() {

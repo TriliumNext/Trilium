@@ -35,7 +35,7 @@ function createUser(req: Request) {
     }
 
     const userId = user_service.createUser(username, email ?? null, isAdmin === true);
-    user_homes.ensureUserHome(userId, username);
+    user_homes.ensureUserNotes(userId, username);
     const setupLink = user_service.createSetupLink(userId);
     return { userId, setupLink } satisfies CreateUserResponse;
 }
@@ -84,7 +84,7 @@ function updateUser(req: Request<{ userId: string }>) {
     try {
         user_service.updateUser(userId, input);
         if (input.username !== undefined) {
-            user_homes.renameUserHome(userId, input.username);
+            user_homes.renameUserNotes(userId, input.username);
         }
     } catch (e: unknown) {
         if (e instanceof PrimaryAdminDemotionError) {

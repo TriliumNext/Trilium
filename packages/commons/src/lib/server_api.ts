@@ -196,6 +196,22 @@ export interface PostTokensResponse {
     authToken: string;
 }
 
+/** The IDs of the notes that hold what a user keeps out of their tree. */
+export interface PersonalNoteIds {
+    /** Holds the AI chats. */
+    llmChat: string;
+    /** Holds the search history. */
+    search: string;
+    /** The search note that links reuse, which exists once a link opened a search. */
+    linkSearch: string;
+    /** Holds the actions last chosen in the bulk actions dialog. */
+    bulkAction: string;
+    /** Holds notes that scripts keep out of the user's sight. Scripts that name `_userHidden` still get that note. */
+    userHidden: string;
+    /** Holds the words the user added to the spell checker of the desktop app. */
+    customDictionary: string;
+}
+
 /** The signed-in user, as the global menu shows them. */
 export interface CurrentUser {
     userId: string;
@@ -1355,6 +1371,13 @@ export type SaveSqlConsoleResponse = CloneResponse;
 
 export type SaveLlmChatResponse = CloneResponse;
 
+/** Why a request got a 403, in the body beside its `message`, so that the client can explain it to the user. */
+export interface AccessRefusal {
+    reason: "read-only-note" | "admin-only";
+    /** The note that the user cannot write, left out when they cannot see it either. */
+    noteId?: string;
+}
+
 export interface BacklinkCountResponse {
     count: number;
 }
@@ -1649,6 +1672,13 @@ export type BootstrapDefinition = {
     isMainWindow: boolean;
     /** Who is signed in, sent only once users other than the primary admin can sign in. */
     currentUser?: CurrentUser;
+    /** The user's personal notes. Absent on standalone, which uses the system notes, such as `_search`. */
+    personalNoteIds?: PersonalNoteIds;
+    /**
+     * The user whose own launch bar the client shows. Absent while there is only one user, and on
+     * standalone, which both use the launch bar of the system notes.
+     */
+    launchBarUserId?: string;
     isProtectedSessionAvailable: boolean;
     triliumVersion: string;
     appPath: string;

@@ -74,7 +74,7 @@ describe("TodoListMultistateToolbar", () => {
     });
 
     it("shows the balloon when a todo checkbox is right-clicked", async () => {
-        await createEditor();
+        await createEditor({ editTaskStates: vi.fn() });
         const balloon = getBalloon();
         expect(balloon.visibleView).toBeNull();
 
@@ -193,21 +193,19 @@ describe("TodoListMultistateToolbar", () => {
         expect(balloon.visibleView).toBeNull();
     });
 
-    it("tolerates a missing edit-states callback", async () => {
+    it("offers only the states without an edit-states callback", async () => {
         await createEditor();
-        const balloon = getBalloon();
         rightClick(getCheckbox(0));
 
-        const editButton = balloon.view.element?.querySelector<HTMLButtonElement>(".ck-task-state-edit");
-        expect(editButton).toBeTruthy();
-        // No editTaskStates configured: the click must not throw, and the balloon hides.
-        editButton?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-        expect(balloon.visibleView).toBeNull();
+        const element = getBalloon().view.element;
+        expect(element?.querySelector(".ck-task-state-button")).toBeTruthy();
+        expect(element?.querySelector(".ck-task-state-edit")).toBeNull();
+        expect(element?.querySelector(".ck-toolbar__separator")).toBeNull();
     });
 
     it("labels the edit button from the editor dictionary", async () => {
         // Keyed by `en`, the language the editor resolves messages under when none is configured.
-        await createEditor({ translations: [ {}, { en: { dictionary: { "Edit task states": "Editează stările" } } } ] });
+        await createEditor({ editTaskStates: vi.fn(), translations: [ {}, { en: { dictionary: { "Edit task states": "Editează stările" } } } ] });
         rightClick(getCheckbox(0));
 
         const editButton = getBalloon().view.element?.querySelector(".ck-task-state-edit");
