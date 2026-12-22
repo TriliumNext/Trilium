@@ -234,7 +234,7 @@
   },
   "notes": {
     "new-note": "新建笔记",
-    "duplicate-note-suffix": "(重复)",
+    "duplicate-note-suffix": "(副本)",
     "duplicate-note-title": "{{- noteTitle }} {{ duplicateNoteSuffix }}",
     "delete-notes-failed": "删除笔记失败：{{- message}}"
   },
@@ -453,7 +453,8 @@
     "markdown-snippet": "Markdown 片段",
     "code-snippet": "代码片段",
     "dashboard": "仪表板",
-    "ai-quick-action": "AI 快捷操作"
+    "ai-quick-action": "AI 快捷操作",
+    "tasks": "任务列表"
   },
   "sql_init": {
     "db_not_initialized_desktop": "数据库尚未初始化，请依照屏幕提示操作。",
