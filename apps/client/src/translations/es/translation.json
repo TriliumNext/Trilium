@@ -5365,8 +5365,7 @@
     "text_needs_contains": "note.text busca el título y el contenido juntos, por lo que solo puede coincidir con *=*.",
     "content_not_ordered": "El contenido de la nota es texto, por lo que no puede ordenarse. Utilice *=* para buscarlo.",
     "compare_the_title": "Comparar el título",
-    "use_operator": "Utilice {{operator}}",
-    "reminder_needs_equals": "note.reminder admite una fecha o un intervalo de fechas, por lo que solo se puede comparar con =."
+    "use_operator": "Utilice {{operator}}"
   },
   "search_completion": {
     "note": "Título de la nota, propiedades y notas relacionadas",
@@ -6441,10 +6440,6 @@
     "custom": "Personalizado",
     "several": "Varios avisos",
     "remind_before": "Recordar con antelación",
-    "custom_unit": "Unidad",
-    "unit_minutes": "min",
-    "unit_hours": "horas",
-    "unit_days": "días",
     "priority": "Prioridad",
     "priority_high": "Alta",
     "priority_medium": "Normal",

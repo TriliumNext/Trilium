@@ -5379,7 +5379,6 @@
     "relation_needs_property": "關係指向的是筆記，因此無法檢查是否相等。請改用 . 來存取其屬性。",
     "text_needs_contains": "note.text 會同時搜尋標題與內容，因此只能用 *=* 比對。",
     "content_not_ordered": "筆記內容是文字，因此無法排序。請改用 *=* 來比對。",
-    "reminder_needs_equals": "note.reminder 接受日期或日期範圍，因此只能用 = 比較。",
     "compare_the_title": "比較標題",
     "use_operator": "使用 {{operator}}"
   },
@@ -6281,10 +6280,6 @@
     "custom": "自訂",
     "several": "多次",
     "remind_before": "提前提醒",
-    "custom_unit": "單位",
-    "unit_minutes": "分鐘",
-    "unit_hours": "小時",
-    "unit_days": "天",
     "priority_high": "高",
     "priority_medium": "一般",
     "priority_low": "低",
