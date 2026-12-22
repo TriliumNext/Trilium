@@ -295,6 +295,27 @@ describe("ReminderListPage", () => {
             expect(mobile.querySelector(".reminder-list-collapse")).toBeNull();
         });
 
+    it("puts the button to go to Now on a fade on mobile, shown only with the button", async () => {
+        mocks.isMobile = true;
+        const page = await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ]);
+        const row = () => page.querySelector(".reminder-list-now-row");
+        await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect([ ...row()?.children ?? [] ].map(({ className }) => className))
+            .toEqual([ "reminder-list-now-fade" ]);
+        expect(row()?.querySelector(".reminder-list-now-fade > .tn-overlay-control-group button")
+            ?.getAttribute("aria-label")).toBe("reminder_list.go_to_now");
+        await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect(row()?.childElementCount).toBe(0);
+
+        mocks.isMobile = false;
+        const desktop = await mount();
+        await answer([ listItem("a", "2027-03-16T08:00") ], [ listItem("b", "2027-03-16T10:00") ]);
+        await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
+        expect([ ...desktop.querySelector(".reminder-list-now-row")?.children ?? [] ]
+            .map(({ className }) => className)).toEqual([ "tn-overlay-control-group" ]);
+    });
+
     it("opens an entry in quick edit on activation, and nothing for Now", async () => {
         const note = buildNote({ title: "Dentist" });
         const open = vi.spyOn(link_context_menu, "handleLinkContextMenuItem")

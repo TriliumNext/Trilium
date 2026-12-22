@@ -3,6 +3,7 @@
     --reminder-list-off-color: var(--muted-text-color);
     --reminder-list-now-color:
         var(--quick-search-result-highlight-color, var(--admonition-warning-accent-color));
+    --reminder-list-now-fade-color: var(--timeline-surface-color);
 }
 
 .reminder-list-page {
@@ -85,7 +86,7 @@
         bottom: 20px;
         height: 0;
 
-        > .tn-overlay-control-group {
+        .tn-overlay-control-group {
             --overlay-button-height: 32px;
             --overlay-button-border-radius: 50%;
             --overlay-button-icon-size: 22px;
@@ -93,6 +94,43 @@
             --overlay-button-color: var(--opaque-icon-button-color);
             --overlay-button-backdrop-filter: var(--opaque-icon-button-backdrop-filter);
             --overlay-button-shadow-color: transparent;
+        }
+    }
+
+    body.mobile & {
+        --reminder-list-now-fade-height: 88px;
+
+        .reminder-list-column {
+            padding-bottom: var(--reminder-list-now-fade-height);
+        }
+
+        .reminder-list-now-row {
+            bottom: var(--reminder-list-now-fade-height);
+        }
+
+        .reminder-list-now-fade {
+            --reminder-list-now-button-inset: 20px;
+
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            position: absolute;
+            top: 0;
+            inset-inline: calc(-1 * var(--content-margin-inline, 0px));
+            padding-bottom: var(--reminder-list-now-button-inset);
+            height: var(--reminder-list-now-fade-height);
+            background: linear-gradient(to top,
+                var(--reminder-list-now-fade-color) var(--reminder-list-now-button-inset),
+                transparent);
+
+            > .tn-overlay-control-group {
+                --overlay-button-height: 48px;
+                --overlay-button-icon-size: 28px;
+
+                > .tn-overlay-icon-button {
+                    width: 48px;
+                }
+            }
         }
     }
 

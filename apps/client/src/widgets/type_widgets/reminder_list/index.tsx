@@ -245,15 +245,10 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
                     {hasTimeline && (
                         <div className="reminder-list-now-row">
                             {!isNowShown && (
-                                <OverlayControlGroup>
-                                    <OverlayControlButton
-                                        icon={isNowBelow(nowIndex, range, entries, nowMs)
-                                            ? "bx-chevron-down"
-                                            : "bx-chevron-up"}
-                                        title={t("reminder_list.go_to_now")}
-                                        onClick={goToNow}
-                                    />
-                                </OverlayControlGroup>
+                                <GoToNowButton
+                                    isBelow={isNowBelow(nowIndex, range, entries, nowMs)}
+                                    onClick={goToNow}
+                                />
                             )}
                         </div>
                     )}
@@ -310,6 +305,23 @@ function ListState({ pages, phase, isSearchRefused, hasZone, hasSearch }: ListSt
             text={hasSearch ? t("reminder_list.empty_search") : t("reminder_list.empty")}
         />
     );
+}
+
+/**
+ * The button that scrolls to _Now_. On mobile, a fade behind it receives the taps that miss it, so
+ * they do not open the entries under it.
+ */
+function GoToNowButton({ isBelow, onClick }: { isBelow: boolean, onClick: () => void }) {
+    const button = (
+        <OverlayControlGroup>
+            <OverlayControlButton
+                icon={isBelow ? "bx-chevron-down" : "bx-chevron-up"}
+                title={t("reminder_list.go_to_now")}
+                onClick={onClick}
+            />
+        </OverlayControlGroup>
+    );
+    return isMobile() ? <div className="reminder-list-now-fade">{button}</div> : button;
 }
 
 /** The body of an item: an entry, or _Now_ with its line. */
