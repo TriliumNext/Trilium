@@ -33,10 +33,8 @@ export default class BetterSqlite3Provider implements DatabaseProvider {
         // track (see docs Testing/Test database.md).
         const journalMode = process.env.TRILIUM_INTEGRATION_TEST ? "DELETE" : "WAL";
         this.dbConnection.pragma(`journal_mode = ${journalMode}`);
-        // better-sqlite3 builds SQLite with SQLITE_DEFAULT_WAL_SYNCHRONOUS=1, so WAL mode runs at
-        // synchronous = NORMAL: a commit is synced only at the next checkpoint, and a power cut can
-        // roll back writes that were already acknowledged (e.g. by ETAPI). FULL syncs the WAL on
-        // every commit.
+        // better-sqlite3 defaults WAL to synchronous=NORMAL (SQLITE_DEFAULT_WAL_SYNCHRONOUS=1):
+        // commits sync only at checkpoint, so a power cut can roll back writes ACKed by ETAPI.
         this.dbConnection.pragma("synchronous = FULL");
     }
 

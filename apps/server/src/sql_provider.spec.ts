@@ -90,9 +90,8 @@ describe("BetterSqlite3Provider", () => {
     });
 
     it("syncs every commit of a file database (synchronous = FULL), so a power cut cannot roll it back", () => {
-        // better-sqlite3 builds SQLite with SQLITE_DEFAULT_WAL_SYNCHRONOUS=1, which applies when a
-        // database already in WAL mode is opened, as Trilium's document is on every start after the
-        // first. 2 is FULL, 1 is NORMAL.
+        // SQLITE_DEFAULT_WAL_SYNCHRONOUS=1 (NORMAL) applies on reopen of a WAL-mode DB (every Trilium
+        // start after the first). synchronous=2 is FULL, 1 is NORMAL.
         const synchronousOnReopen = (dbPath: string) => {
             const first = new BetterSqlite3Provider();
             first.loadFromFile(dbPath, false);
