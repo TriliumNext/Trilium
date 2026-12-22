@@ -6,6 +6,7 @@ import { memo } from "preact/compat";
 import { useCallback, useId, useImperativeHandle, useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import { isMobile } from "../../services/utils";
 import {
     type DateZoneOptions, formatDateNumeric, formatDateTime, formatMonthName, formatYearName
 } from "../../utils/formatters";
@@ -16,6 +17,7 @@ import {
     type DrawnGroup, type RowGroup, type RowModel, type RowTarget, type RowWindow,
     type ScrollToItemOptions, useRowWindow, useRowWindowState
 } from "./row_window";
+import { vibrateTick } from "./SwipePages";
 import { useZoomSteps } from "./zoom_pan";
 
 /** One item: what the component draws itself, and the consumer's data for the body. */
@@ -117,7 +119,8 @@ export interface TimelineProps<T> {
 
 /**
  * A timeline: items under sticky headers, such as the changes of each day, on a line with a dot and
- * a time per item. Above 1,000 rows only the rows near the view are drawn.
+ * a time per item. Above 1,000 rows only the rows near the view are drawn. On mobile, a scroll of
+ * the user that puts another header at the top gives a tick.
  *
  * The timeline does not scroll by itself: it lives in a scroller whose height does not grow with
  * it. One item is a tab stop: the arrow, Home, End and Page keys move between the items, and Tab
@@ -148,7 +151,7 @@ export default function Timeline<T>({
         [ isCollapsed, groups ]);
     useRowWindow(expandedRows, {
         rootRef, scrollElementRef, groups, isWindowed, keepPositionAtStart, onRangeChange,
-        isActive: !isCollapsed
+        isActive: !isCollapsed, onStuckHeaderChange: isMobile() ? vibrateTick : undefined
     });
     useRowWindow(collapsedRows, {
         rootRef, scrollElementRef, groups: headers, isWindowed, keepPositionAtStart,

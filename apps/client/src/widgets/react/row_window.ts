@@ -359,13 +359,23 @@ export function findSurvivingItem(
 }
 
 /**
+ * The group whose header is stuck at the top of the view: the next group's header takes its place
+ * once its top edge reaches the top of the view. While the timeline starts below the top, the
+ * first group. Only for a model with rows. `viewTop` is the scroll position less where the timeline
+ * starts.
+ */
+export function getStuckGroup(model: RowModel, index: HeightIndex, viewTop: number) {
+    return model.rowGroup[index.rowAt(Math.max(0, viewTop))];
+}
+
+/**
  * The bottom edge of the header that is stuck at the top of the view, as an offset in the timeline.
  * The next group pushes the header out, so the edge is never past the end of the header's group.
  * `viewTop` is the scroll position less where the timeline starts.
  */
 export function getHeaderLine(model: RowModel, index: HeightIndex, viewTop: number) {
     if (model.rowCount === 0) return Math.max(0, viewTop);
-    const group = model.rowGroup[index.rowAt(Math.max(0, viewTop))];
+    const group = getStuckGroup(model, index, viewTop);
     const headerBottom = viewTop + index.heights[model.groupHeaderRow[group]];
     return Math.max(0, Math.min(headerBottom, index.offsetOf(getGroupEndRow(model, group))));
 }
@@ -661,6 +671,8 @@ export interface RowWindowOptions {
     itemHeight?: number;
     /** Reports the items in view after each change of the data, also when no row changes size. */
     isReportedOnChange?: boolean;
+    /** Called when a scroll of the user puts the header of another group at the top, stuck. */
+    onStuckHeaderChange?: () => void;
 }
 
 /** Where the view goes, and what takes the focus, when rows become active. */
@@ -1579,8 +1591,10 @@ export class RowWindow {
     };
 
     private onScroll = () => {
+        const previous = this.lastScrolled;
         const state = this.getScrollState();
         this.lastScrolled = getLastScrolled(this.lastScrolled, state.reported, state.rangeEnd);
+        this.reportStuckHeader(previous, state.reported);
         this.releaseFollowIfScrolled();
         this.drawWindow(false);
         this.scheduleEstimate();
@@ -1918,6 +1932,20 @@ export class RowWindow {
         this.glide = null;
         if (this.glideFrame !== undefined) cancelAnimationFrame(this.glideFrame);
         this.glideFrame = undefined;
+    }
+
+    /**
+     * Calls `onStuckHeaderChange` when a scroll of the user from `previous`, the position of the
+     * last `scroll` event or of the timeline's last write, puts another group's header at the top.
+     */
+    private reportStuckHeader(previous: number, position: number) {
+        const onStuckHeaderChange = this.options.onStuckHeaderChange;
+        if (!onStuckHeaderChange || this.model.rowCount === 0 || !this.hasUserScrolled()) return;
+        const base = this.getBase();
+        const before = getStuckGroup(this.model, this.index, previous - base);
+        if (getStuckGroup(this.model, this.index, position - base) !== before) {
+            onStuckHeaderChange();
+        }
     }
 
     /**

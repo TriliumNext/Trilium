@@ -10,6 +10,7 @@ vi.mock("../../services/i18n", () => ({
 }));
 
 import options from "../../services/options";
+import { stubVibration } from "../../test/dom_events";
 import { withTimeZone } from "../../test/time_zone";
 import Timeline, {
     formatTimelineGroupLabel, formatTimelineTime, getTimelineGroupingLabel, getTimelineGroupKey,
@@ -1119,6 +1120,94 @@ describe("Timeline", () => {
             scene.update([ group("new", [ item("n1") ]), ...groups ]);
             expect(scene.headingTop("Day 0")).toBe(0);
             expect(scene.headingTop("Day new")).toBe(-50);
+        });
+    });
+
+    describe("the tick on mobile", () => {
+        // Each group is 250 px tall: a header of 50 px and five items of 40 px.
+        let device: typeof window.glob.device;
+        beforeEach(() => {
+            device = window.glob.device;
+            window.glob.device = "mobile";
+        });
+        afterEach(() => {
+            window.glob.device = device;
+        });
+
+        it("ticks as a scroll of the user puts another header at the top", () => {
+            const vibrate = stubVibration();
+            const scene = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            scene.scrollUser(249);
+            expect(vibrate).not.toHaveBeenCalled();
+            scene.scrollUser(250);
+            expect(vibrate).toHaveBeenCalledTimes(1);
+            scene.scrollUser(499);
+            scene.scrollUser(249);
+            expect(vibrate).toHaveBeenCalledTimes(2);
+            // Past two headers in one `scroll` event, one tick.
+            scene.scrollUser(600);
+            expect(vibrate).toHaveBeenCalledTimes(3);
+
+            window.glob.device = "desktop";
+            const desktop = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            desktop.scrollUser(600);
+            expect(vibrate).toHaveBeenCalledTimes(3);
+        });
+
+        it("gives no tick for a move of its own: a scroll to an item, a smooth one, a key", () => {
+            const vibrate = stubVibration();
+            const scene = mount({ groups: makeGroups([ 5, 5, 5, 5 ]) });
+            act(() => scene.timeline()?.scrollToItem("i19"));
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(600);
+            act(() => scene.timeline()?.scrollToItem("i0", { behavior: "smooth" }));
+            runFrames(scene);
+            expect(scene.scroller.scrollTop).toBe(0);
+            focusRow(scene, "i0");
+            scene.press("End");
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(600);
+            expect(vibrate).not.toHaveBeenCalled();
+
+            scene.scrollUser(400);
+            expect(vibrate).toHaveBeenCalledTimes(1);
+        });
+
+        it("gives no tick for a change of the data or the heights, or while collapsed", () => {
+            const vibrate = stubVibration();
+            const groups = makeGroups(Array<number>(12).fill(5));
+            const scene = mount({ groups });
+            act(() => scene.timeline()?.scrollToItem("i59"));
+            scene.dispatchScroll();
+            expect(scene.scroller.scrollTop).toBe(2600);
+
+            // The browser moves the view to the end of the shorter timeline, and its `scroll`
+            // event comes before the callback of the observer.
+            scene.update(groups.slice(0, 10));
+            scene.setScrollTop(scene.scroller.scrollTop);
+            scene.dispatchScroll();
+            const observer = findObserver(scene.root);
+            act(() => observer?.callback([], observer as unknown as ResizeObserver));
+            expect(scene.scroller.scrollTop).toBe(2100);
+            scene.scrollUser(2080);
+
+            // The rows above grow, and a correction keeps the rows in view in place.
+            for (const key of [ "i0", "i1", "i2", "i3", "i4" ]) scene.heights.set(key, 140);
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBe(2580);
+            scene.scrollUser(2600);
+
+            scene.rerender({ isCollapsed: true });
+            scene.scrollUser(0);
+            scene.scrollUser(100);
+            act(() => scene.heading("Day 2")?.click());
+            scene.dispatchScroll();
+            scene.measure();
+            expect(scene.scroller.scrollTop).toBe(1000);
+            expect(vibrate).not.toHaveBeenCalled();
+
+            scene.scrollUser(1250);
+            expect(vibrate).toHaveBeenCalledTimes(1);
         });
     });
 
