@@ -28,8 +28,9 @@ const ADMIN_ONLY_NOTE_IDS = new Set([ "_sqlConsole", "_backendLog", "_lbBackendL
  * as it is. A member sees `root`, the `_` system notes except those of `ADMIN_ONLY_NOTE_IDS`, and every note at or below a note they own
  * or a note shared with them or with one of their groups, as in `permission_service`. The owner of
  * a note therefore sees what others add below it. Their launch bar is the exception: a note they
- * bookmark or drop there does not become theirs. A member writes the notes they own, every note at
- * or below a note they own or were granted write access to, and the `_` system notes they see.
+ * bookmark or drop there does not become theirs. A member writes the notes they own and every note
+ * at or below a note they own or were granted write access to. The system notes are read-only, but
+ * see `isOpenContainer()`.
  */
 export class NoteView {
     readonly notes: Record<string, BNote>;
@@ -81,10 +82,6 @@ export class NoteView {
      * revisions, and the branches below it. A note they own counts before the view is rebuilt.
      */
     canWriteNote(noteId: string) {
-        if (noteId.startsWith("_")) {
-            return !ADMIN_ONLY_NOTE_IDS.has(noteId);
-        }
-
         return this.writableNoteIds.has(noteId)
             || this.becca.allNotes[noteId]?.ownerId === this.userId;
     }
@@ -201,6 +198,15 @@ export function getNoteView(becca: Becca): NoteView | null {
  */
 export function isVisitorScope() {
     return hasMembers(version) && !isSystem() && !getUserId();
+}
+
+/**
+ * Whether the ID is of a system note where every user places notes of their own: the public shares,
+ * and the notes that scripts keep. Adding or removing a branch there takes write access to the note
+ * placed instead of to the container, which stays read-only for members.
+ */
+export function isOpenContainer(noteId: string) {
+    return noteId === "_share" || noteId === "_userHidden";
 }
 
 /**

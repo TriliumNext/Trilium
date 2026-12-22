@@ -256,7 +256,8 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
     });
 
     it("keeps a note under Shared with me when its owner bookmarks it or shares it publicly", () => {
-        for (const parentNoteId of [ "_lbBookmarks", "_share" ]) {
+        cls.initAsSystem(() => userHomes.ensureUserNotes(f.bobId, "vis-bob"));
+        for (const parentNoteId of [ getPersonalLaunchBarNoteId("_lbBookmarks", f.bobId), "_share" ]) {
             asUser(f.bobId, () => {
                 expect(cloningService.cloneNoteToParentNote(f.project.noteId, parentNoteId).success).toBe(true);
             });
@@ -444,7 +445,7 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
             .toEqual([ readSpec.noteId ]);
     });
 
-    it("lets a member change a note they may write, their own notes and the system notes", () => {
+    it("lets a member change a note they may write and their own notes", () => {
         const { writeProject, writeSpec, aliceNote } = w;
         asUser(w.aliceId, () => getSql().transactional(() => {
             writeSpec.title = "write write spec, edited";
@@ -454,12 +455,72 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
             const { note: child } = noteService.createNewNote({ parentNoteId: writeProject.noteId, title: "write child", content: "", type: "text" });
             child.addLabel("writeChildLabel");
             aliceNote.setContent("<p>mine</p>");
-            expect(cloningService.cloneNoteToParentNote(aliceNote.noteId, "_lbBookmarks").success).toBe(true);
             expect(becca.getBranchFromChildAndParent(child.noteId, writeProject.noteId)?.deleteBranch()).toBe(true);
         }));
 
         expect(cls.initAsSystem(() => writeSpec.getContent())).toBe("<p>edited</p>");
         expect(cls.initAsSystem(() => writeSpec.hasLabel("writeLabel"))).toBe(true);
+    });
+
+    it("refuses a member every change to the system notes", () => {
+        const noteMap = becca.allNotes["_globalNoteMap"];
+        const writes: [ string, () => unknown ][] = [
+            [ "title", () => { noteMap.title = "renamed"; noteMap.save(); } ],
+            [ "content", () => becca.allNotes["_customDictionary"].setContent("word") ],
+            [ "label", () => noteMap.addLabel("writeLabel") ],
+            [ "label of a container", () => becca.allNotes["_share"].addLabel("shareCss", "", true) ],
+            [ "child", () => noteService.createNewNote({ parentNoteId: "_taskStates", title: "state", content: "", type: "doc" }) ],
+            [ "clone", () => cloningService.cloneNoteToParentNote(w.aliceNote.noteId, "_taskStates") ],
+            [ "duplicate", () => noteService.duplicateSubtree("_taskStateDone", "_taskStates") ],
+            [ "delete", () => becca.getBranchFromChildAndParent("_taskStateDone", "_taskStates")?.deleteBranch() ]
+        ];
+
+        for (const [ name, write ] of writes) {
+            expect(() => asUser(w.aliceId, () => getSql().transactional(write)), name).toThrow(ForbiddenError);
+            cls.initAsSystem(() => load());
+        }
+        expect(cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").title)).not.toBe("renamed");
+        expect(() => cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").addLabel("writeLabel"))).not.toThrow();
+    });
+
+    it("lets a member publish and unpublish only the notes they write, and keep notes under User Hidden", () => {
+        const publish = (noteId: string) => cloningService.cloneNoteToParentNote(noteId, "_share").success;
+        const unpublish = (noteId: string) => becca.getBranchFromChildAndParent(noteId, "_share")?.markAsDeleted();
+        const isPublished = (noteId: string) => cls.initAsSystem(() => !!becca.getBranchFromChildAndParent(noteId, "_share"));
+        const ownId = w.aliceNote.noteId;
+        const readId = w.readProject.noteId;
+
+        expect(asUser(w.aliceId, () => publish(ownId))).toBe(true);
+        expect(isPublished(ownId)).toBe(true);
+        asUser(w.aliceId, () => unpublish(ownId));
+        expect(isPublished(ownId)).toBe(false);
+
+        expect(() => asUser(w.aliceId, () => getSql().transactional(() => publish(readId)))).toThrow(ForbiddenError);
+        cls.initAsSystem(() => load());
+        expect(asUser(w.bobId, () => publish(readId))).toBe(true);
+        expect(() => asUser(w.aliceId, () => unpublish(readId))).toThrow(ForbiddenError);
+        expect(isPublished(readId)).toBe(true);
+
+        asUser(w.aliceId, () => {
+            const { note, branch } = noteService.createNewNote({ parentNoteId: "_userHidden", title: "script data", content: "", type: "text" });
+            note.setContent("data");
+            expect(branch.deleteBranch()).toBe(true);
+        });
+    });
+
+    it("lets a member delete a note that another user has bookmarked", () => {
+        const { bookmarked, bookmarksId } = cls.initAsSystem(() => {
+            userHomes.ensureUserNotes(w.aliceId, "write-alice-bookmarks");
+            return {
+                bookmarked: createNote(w.readProject.noteId, w.bobId, "write bookmarked"),
+                bookmarksId: getPersonalLaunchBarNoteId("_lbBookmarks", w.aliceId)
+            };
+        });
+        asUser(w.aliceId, () => expect(cloningService.cloneNoteToParentNote(bookmarked.noteId, bookmarksId).success).toBe(true));
+
+        asUser(w.bobId, () => expect(
+            becca.getBranchFromChildAndParent(bookmarked.noteId, w.readProject.noteId)?.deleteBranch()).toBe(true));
+        expect(cls.initAsSystem(() => becca.getNote(bookmarked.noteId))).toBeNull();
     });
 
     it("refuses a member a clone of a note they can only read, even into a note they own", () => {

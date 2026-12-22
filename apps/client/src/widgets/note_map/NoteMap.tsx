@@ -54,7 +54,8 @@ interface NoteMapProps {
 export default function NoteMap({ note, widgetMode, parentRef, defaultRootNoteId, onOpenNote, noteContext, depthFixed }: NoteMapProps) {
     const containerRef = useRef<HTMLDivElement>(null);
     const styleResolverRef = useRef<HTMLDivElement>(null);
-    const isReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isLabeledReadOnly = useEffectiveReadOnly(note, noteContext);
+    const isReadOnly = isLabeledReadOnly || note.isReadOnlySystemNote;
     const isRootedAtNote = isRootedAtCurrentNote(widgetMode);
     const [ mapType, setMapType ] = useMapType(note, widgetMode, isReadOnly);
     const [ mapRootIdLabel ] = useNoteLabel(note, "mapRootNoteId");

@@ -9,7 +9,7 @@ import TaskContext from "../../services/task_context.js";
 import AbstractBeccaEntity from "./abstract_becca_entity.js";
 import BNote from "./bnote.js";
 import { getHoistedNoteId } from "../../services/context";
-import { invalidateNoteVisibility } from "../note_visibility.js";
+import { invalidateNoteVisibility, isOpenContainer } from "../note_visibility.js";
 import { randomString } from "../../services/utils";
 
 /**
@@ -227,9 +227,16 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
 
     }
 
-    /** A branch belongs to its parent: creating, moving or removing one changes the parent's children. */
-    protected override getWriteAccessNoteId() {
-        return this.parentNoteId;
+    /**
+     * A branch belongs to its parent: creating, moving or removing one changes the parent's children.
+     * A note that is being deleted also leaves parents that the user cannot write, such as the
+     * bookmarks of another user.
+     */
+    protected override getWriteAccessNoteId(action: "save" | "delete") {
+        if (action === "delete" && this.becca.allNotes[this.noteId]?.isBeingDeleted) {
+            return null;
+        }
+        return isOpenContainer(this.parentNoteId) ? this.noteId : this.parentNoteId;
     }
 
     override beforeSaving() {

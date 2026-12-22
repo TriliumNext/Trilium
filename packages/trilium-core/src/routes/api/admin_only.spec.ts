@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import config from "../../services/config";
 import * as cls from "../../services/context";
+import hiddenSubtreeService from "../../services/hidden_subtree";
 import noteService from "../../services/notes";
 import userHomes, { getHomeNoteId } from "../../services/user_homes";
 import userService from "../../services/user_service";
@@ -22,6 +23,8 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
         config.Security.sqlConsoleEnabled = true;
         api = CoreApiTester.build();
         cls.initAsSystem(() => {
+            // The fixture database predates `_resources`.
+            hiddenSubtreeService.checkHiddenSubtree();
             member = { userId: userService.createUser("tools-member", null, false) };
             otherAdmin = { userId: userService.createUser("tools-admin", null, true) };
             userHomes.ensureUserNotes(member.userId, "tools-member");
@@ -64,6 +67,18 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
     it("refuses a member the backend log, but no admin", async () => {
         expect((await api.get("/api/backend-log", { session: member })).status).toBe(403);
         expect((await api.get("/api/backend-log", { session: otherAdmin })).status).toBe(200);
+    });
+
+    it("refuses a member the upload of the notification sound, which everyone hears", async () => {
+        const upload = (session: { userId: string }) => api.post("/api/notifications/sound", {
+            session,
+            file: { originalname: "sound.mp3", mimetype: "audio/mpeg", buffer: new Uint8Array([ 0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0 ]) }
+        });
+        expect((await upload(member)).status).toBe(403);
+        expect((await upload(otherAdmin)).status).toBe(204);
+        expect((await upload(member)).status).toBe(403);
+        expect((await api.delete("/api/notifications/sound", { session: member })).status).toBe(403);
+        expect((await api.delete("/api/notifications/sound", { session: otherAdmin })).status).toBe(204);
     });
 
     it("leaves the shortcuts of both out of the keyboard actions of a member only", async () => {

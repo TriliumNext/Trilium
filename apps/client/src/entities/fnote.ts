@@ -297,8 +297,14 @@ export default class FNote {
         return this.hasAttribute("label", "archived");
     }
 
+    /** Whether it is a system note and the signed-in user is not an admin, as the server enforces. */
+    get isReadOnlySystemNote() {
+        return this.noteId.startsWith("_") && window.glob?.currentUser?.isAdmin === false;
+    }
+
     get isMetadataReadOnly() {
-        return utils.isLaunchBarConfig(this.noteId)
+        return this.isReadOnlySystemNote
+            || utils.isLaunchBarConfig(this.noteId)
             || this.noteId.startsWith("_help_")
             || this.noteId.startsWith("_options");
     }

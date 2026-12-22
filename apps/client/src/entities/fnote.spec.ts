@@ -1299,6 +1299,16 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ noteId: "plain", type: "text" }).isLaunchBarConfig()).toBe(false);
     });
 
+    it("keeps the title and icon of system notes read-only for a user who is not an admin", () => {
+        for (const isAdmin of [ true, false ]) {
+            window.glob.currentUser = { userId: "u", username: "u", isAdmin, avatarHue: 0 };
+            expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(!isAdmin);
+            expect(makeNote({ noteId: "ownNote" }).isMetadataReadOnly).toBe(false);
+        }
+        window.glob.currentUser = undefined;
+        expect(makeNote({ noteId: "_globalNoteMap" }).isMetadataReadOnly).toBe(false);
+    });
+
     it("mime/type predicates: js, jsx, html, markdown, sqlite, trilium script", () => {
         expect(makeNote({ type: "code", mime: "application/javascript" }).isJavaScript()).toBe(true);
         expect(makeNote({ type: "file", mime: "application/x-javascript" }).isJavaScript()).toBe(true);

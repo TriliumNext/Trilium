@@ -8,7 +8,7 @@ import becca from "../becca/becca.js";
 import { isPlaceInTree } from "../becca/note_visibility.js";
 import type BBranch from "../becca/entities/bbranch.js";
 import type BNote from "../becca/entities/bnote.js";
-import { getUserId } from "./context.js";
+import { getUserId, runAsSystem } from "./context.js";
 import eventService from "./events.js";
 import hiddenSubtreeService from "./hidden_subtree.js";
 import noteService from "./notes.js";
@@ -223,9 +223,12 @@ export default {
     isUserOrUsersNote, isUserNote
 };
 
-/** Creates the user's hidden note and the personal notes in it, where missing. */
+/**
+ * Creates the user's hidden note and the personal notes in it, where missing. It runs as the system,
+ * since the user cannot write the system note that holds the hidden notes.
+ */
 function ensureUserHiddenNotes(userId: string, username: string) {
-    getSql().transactional(() => {
+    runAsSystem(() => getSql().transactional(() => {
         if (!becca.getNote(getUserHiddenNoteId(userId))) {
             noteService.createNewNote({
                 noteId: getUserHiddenNoteId(userId),
@@ -302,7 +305,7 @@ function ensureUserHiddenNotes(userId: string, username: string) {
         if (!becca.getNote(getPersonalLaunchBarNoteId("_lbRoot", userId))) {
             hiddenSubtreeService.checkUserLaunchBar(userId);
         }
-    });
+    }));
 }
 
 /**

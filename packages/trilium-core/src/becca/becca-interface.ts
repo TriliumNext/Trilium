@@ -21,7 +21,7 @@ import type BNotificationPrivateText from "./entities/bnotification_private_text
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
 import { getMarkIds } from "../services/notifications/model.js";
-import { getNoteView, invalidateNoteVisibility } from "./note_visibility.js";
+import { getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -465,6 +465,13 @@ export default class Becca {
     /** Whether the current scope can see the note, which an admin or a system scope always can. */
     canSeeNote(noteId: string) {
         return getNoteView(this)?.canSeeNote(noteId) ?? true;
+    }
+
+    /** Throws a `ForbiddenError` unless the current scope can add notes of its own below the note. */
+    ensureCanAddChildNotes(noteId: string) {
+        if (!isOpenContainer(noteId)) {
+            this.ensureCanWriteNote(noteId);
+        }
     }
 
     /** Throws a `ForbiddenError` unless the current scope can write the note, which an admin or a system scope always can. */

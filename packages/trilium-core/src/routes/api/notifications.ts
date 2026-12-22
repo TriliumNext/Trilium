@@ -9,6 +9,7 @@ import {
 } from "@triliumnext/commons";
 import { isNoteId } from "@triliumnext/commons/src/lib/notification_rules.js";
 
+import { ForbiddenError } from "../../errors.js";
 import type { Request, Response } from "../../http_interface";
 import { getLog } from "../../services/log.js";
 import { getNotificationService } from "../../services/notifications/index.js";
@@ -189,6 +190,9 @@ export async function answerAsync<T>(
 function toRefusal(e: unknown): [ number, NotificationErrorBody ] {
     if (e instanceof NotificationError && e.code !== "internal") {
         return refuse(e.code);
+    }
+    if (e instanceof ForbiddenError) {
+        throw e;
     }
     logRouteFailure(e);
     throw new Error("internal");

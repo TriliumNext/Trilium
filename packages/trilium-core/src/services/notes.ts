@@ -257,7 +257,7 @@ function getAndValidateParent(params: GetValidateParams) {
 
     // Before the note row is written: a refusal from the branch alone would roll back a note and
     // reload the Becca.
-    becca.ensureCanWriteNote(parentNote.noteId);
+    becca.ensureCanAddChildNotes(parentNote.noteId);
 
     const systemParentNoteId = getSystemLaunchBarNoteId(parentNote.noteId);
     if (parentNote.type === "launcher" && systemParentNoteId !== BOOKMARKS_NOTE_ID) {
@@ -1799,7 +1799,7 @@ function duplicateSubtree(origNoteId: string, newParentNoteId: string, { withChi
 
     // Before any row is written: a refusal from the first branch would roll back the copied notes and
     // reload the Becca.
-    becca.ensureCanWriteNote(newParentNoteId);
+    becca.ensureCanAddChildNotes(newParentNoteId);
 
     const origNote = becca.notes[origNoteId];
     // might be null if orig note is not in the target newParentNoteId

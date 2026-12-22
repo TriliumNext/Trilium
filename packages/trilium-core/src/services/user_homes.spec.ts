@@ -1,4 +1,4 @@
-import { HIDDEN_USERS_NOTE_ID, USERS_NOTE_ID } from "@triliumnext/commons";
+import { getPersonalLaunchBarNoteId, HIDDEN_USERS_NOTE_ID, USERS_NOTE_ID } from "@triliumnext/commons";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -477,10 +477,10 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         const aliceId = cls.initAsSystem(() => userService.createUser("paste-alice-spec", null, false));
         const bobId = cls.initAsSystem(() => userService.createUser("paste-bob-spec", null, false));
         const aliceHome = cls.initAsSystem(() => userHomes.ensureUserHome(aliceId, "paste-alice-spec"));
-        const bobHome = cls.initAsSystem(() => userHomes.ensureUserHome(bobId, "paste-bob-spec"));
+        const bobHome = cls.initAsSystem(() => userHomes.ensureUserNotes(bobId, "paste-bob-spec"));
         const project = createOwnedNote(bobHome.noteId, bobId, "pasted project");
         // The owner's bookmark is no place in Alice's tree, so it does not stop the reload below.
-        await asUser(bobId, () => cloningService.cloneNoteToParentNote(project.noteId, "_lbBookmarks"));
+        await asUser(bobId, () => cloningService.cloneNoteToParentNote(project.noteId, getPersonalLaunchBarNoteId("_lbBookmarks", bobId)));
         cls.initAsSystem(() => permissionService.setUserAccess(project.noteId, aliceId, true));
 
         const reload = vi.spyOn(ws, "reloadFrocaForUser");
@@ -502,7 +502,7 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
             project.getParentNotes().map((parent) => parent.noteId)
         ]);
         expect(sharedWithMe).toBeNull();
-        expect(parentNoteIds.sort()).toEqual([ "_lbBookmarks", aliceHome.noteId ].sort());
+        expect(parentNoteIds).toEqual([ aliceHome.noteId ]);
     });
 
     it("deletes a member's notes and notes inside a shared one, but only their copy of a shared note", async () => {
