@@ -10,6 +10,7 @@ import permissionService from "../services/permission_service.js";
 import searchService from "../services/search/services/search.js";
 import { getSql } from "../services/sql/index.js";
 import TaskContext from "../services/task_context.js";
+import { createTaskStateNote, getTaskStates } from "../services/task_states.js";
 import userHomes, { getHomeNoteId } from "../services/user_homes.js";
 import userService from "../services/user_service.js";
 import dateUtils from "../services/utils/date.js";
@@ -481,6 +482,30 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         }
         expect(cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").title)).not.toBe("renamed");
         expect(() => cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").addLabel("writeLabel"))).not.toThrow();
+    });
+
+    it("shows a member the task states that an admin adds, but refuses every change to them", () => {
+        const stateId = cls.initAsSystem(() => {
+            const state = createTaskStateNote({
+                name: "visBlocked", title: "Blocked", markdownSymbol: "%", isCompleted: true, icon: "bx bx-block"
+            });
+            state.ownerId = userService.getAdminUserId();
+            state.save();
+            return state.noteId;
+        });
+        expect(stateId.startsWith("_")).toBe(false);
+
+        asUser(w.aliceId, () => {
+            expect(getTaskStates()).toContainEqual(expect.objectContaining({ name: "visBlocked", isCompleted: true }));
+            expect(becca.getNote("_sharedWithMe")?.getChildNotes().map((note) => note.noteId) ?? []).not.toContain(stateId);
+        });
+        expect(() => asUser(w.aliceId, () => getSql().transactional(() => {
+            becca.getNoteOrThrow(stateId).addLabel("color", "red");
+        }))).toThrow(ForbiddenError);
+        cls.initAsSystem(() => load());
+
+        cls.initAsSystem(() => becca.getNoteOrThrow(stateId).deleteNote());
+        asUser(w.aliceId, () => expect(getTaskStates().some((state) => state.name === "visBlocked")).toBe(false));
     });
 
     it("lets a member publish and unpublish only the notes they write, and keep notes under User Hidden", () => {

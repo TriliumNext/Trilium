@@ -1,4 +1,6 @@
-import { getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer } from "@triliumnext/commons";
+import {
+    getSystemLaunchBarNoteId, HOME_NOTE_ID_PREFIX, isPersonalShortcutContainer, TASK_STATES_CONTAINER_ID
+} from "@triliumnext/commons";
 import { t } from "i18next";
 
 import { getUserId, isSystem } from "../services/context.js";
@@ -25,9 +27,9 @@ const ADMIN_ONLY_NOTE_IDS = new Set([ "_sqlConsole", "_backendLog", "_lbBackendL
 
 /**
  * What one member sees of the Becca. Admins and system scopes have no view: they read the Becca
- * as it is. A member sees `root`, the `_` system notes except those of `ADMIN_ONLY_NOTE_IDS`, and every note at or below a note they own
- * or a note shared with them or with one of their groups, as in `permission_service`. The owner of
- * a note therefore sees what others add below it. Their launch bar is the exception: a note they
+ * as it is. A member sees `root`, the `_` system notes except those of `ADMIN_ONLY_NOTE_IDS`, the
+ * task states, and every note at or below a note they own or a note shared with them or with one of
+ * their groups, as in `permission_service`. The owner of a note therefore sees what others add below it. Their launch bar is the exception: a note they
  * bookmark or drop there does not become theirs. A member writes the notes they own and every note
  * at or below a note they own or were granted write access to. The system notes are read-only, but
  * see `isOpenContainer()`.
@@ -268,7 +270,9 @@ function collectNoteIds(becca: Becca, userId: string) {
     ).filter((grant) => grant.noteId in becca.allNotes);
 
     const writable = collectSubtrees(becca, [ ...owned, ...grants.filter((grant) => grant.canWrite).map((grant) => grant.noteId) ]);
-    for (const noteId of collectSubtrees(becca, [ ...owned, ...grants.map((grant) => grant.noteId) ])) {
+    // A task state that an admin adds has a random ID, and notes of every user refer to it by name.
+    const readable = [ ...owned, ...grants.map((grant) => grant.noteId), TASK_STATES_CONTAINER_ID ];
+    for (const noteId of collectSubtrees(becca, readable)) {
         visible.add(noteId);
     }
     for (const noteId of visible) {

@@ -92,7 +92,9 @@ vi.mock("../../../services/options.js", () => ({
 }));
 
 // buildConfig reads the `_taskStates` hidden subtree via Froca; stub it out.
+const taskStatesState = vi.hoisted(() => ({ canEdit: true }));
 vi.mock("../../../services/task_states.js", () => ({
+    canEditTaskStates: () => taskStatesState.canEdit,
     getTaskStateDefinitions: async () => [],
     openCustomTaskStateConfig: () => {}
 }));
@@ -296,6 +298,17 @@ describe("CK config", () => {
         const translations = config.translations as Record<string, { dictionary: Record<string, string> }>[];
         // Ours is merged last, after CKEditor's own translations.
         expect(translations.at(-1)?.de.dictionary["Insert a table."]).toBe("Tabelle einfügen");
+    });
+
+    it("lets the editor open the task states only for a user who can edit them", async () => {
+        expect(await buildConfig(baseOpts())).toHaveProperty("editTaskStates", expect.any(Function));
+
+        taskStatesState.canEdit = false;
+        try {
+            expect((await buildConfig(baseOpts()) as Record<string, unknown>).editTaskStates).toBeUndefined();
+        } finally {
+            taskStatesState.canEdit = true;
+        }
     });
 
     it("excludes Trilium frontend/backend script JS variants from code-block languages", async () => {

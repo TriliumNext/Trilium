@@ -84,6 +84,23 @@ describe("the page's shape", () => {
     });
 });
 
+describe("the related settings", () => {
+    it("link to the task states only for a user who can edit them", () => {
+        const originalGlob = window.glob;
+        const link = () => host.querySelector("a[href='#root/_hidden/_taskStates']");
+        try {
+            open();
+            expect(link()).not.toBeNull();
+
+            window.glob = { ...originalGlob, currentUser: { userId: "u", username: "u", isAdmin: false, avatarHue: 0 } };
+            open();
+            expect(link()).toBeNull();
+        } finally {
+            window.glob = originalGlob;
+        }
+    });
+});
+
 describe("the formatting toolbar", () => {
     it("has nothing to wrap onto a second line while the toolbar follows the cursor", () => {
         open();

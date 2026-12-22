@@ -96,8 +96,15 @@ export async function getTaskStateDefinitions(): Promise<TaskStateDef[]> {
         .filter((state): state is TaskStateDef => state !== null);
 
     const {valid, errors} = validateTaskStates(states);
-    reportValidationErrors(errors);
+    if (canEditTaskStates()) {
+        reportValidationErrors(errors);
+    }
     return valid.length ? valid : DEFAULT_TASK_STATES;
+}
+
+/** Whether the user can change the task states, which all users share and only admins edit. */
+export function canEditTaskStates() {
+    return window.glob?.currentUser?.isAdmin !== false;
 }
 
 /** Opens the "Task States" configuration subtree in a tree-sidebar popup, hoisted to it. */

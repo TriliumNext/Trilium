@@ -62,7 +62,11 @@ export default class TodoListMultistateUI extends Plugin {
 
 }
 
-/** The task state buttons and the button that edits the states, as the task state toolbar holds them. */
+/**
+ * The task state buttons, then the button that edits the states if the `editTaskStates` callback is
+ * configured, as the task state toolbar holds them.
+ */
 export function getTaskStateToolbarItems(editor: Editor): ToolbarConfigItem[] {
-    return [...getActiveTaskStates(editor).map((state) => `taskState:${state.name}`), "|", "taskStateEdit"];
+    const items = getActiveTaskStates(editor).map((state) => `taskState:${state.name}`);
+    return editor.config.get("editTaskStates") ? [...items, "|", "taskStateEdit"] : items;
 }

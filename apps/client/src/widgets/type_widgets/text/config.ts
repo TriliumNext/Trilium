@@ -48,7 +48,7 @@ import { getSourceEmbedTypeByLanguage, SOURCE_EMBED_TYPES } from "../../../servi
 import {
     detectCodeLanguage, ensureMimeTypesForHighlighting, isSyntaxHighlightEnabled
 } from "../../../services/syntax_highlight.js";
-import { getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states.js";
+import { canEditTaskStates, getTaskStateDefinitions, openCustomTaskStateConfig } from "../../../services/task_states.js";
 import { isMac, isMobile } from "../../../services/utils.js";
 import { resolveContentLanguage } from "../../../utils/formatters.js";
 import { FLOATING_LAYER_SELECTOR } from "../../react/floating_layers.js";
@@ -363,7 +363,7 @@ export async function buildConfig(opts: BuildEditorOptions): Promise<EditorConfi
 
     // User-configurable todo task states (from the `_taskStates` hidden subtree).
     (config as Record<string, unknown>).taskStates = await getTaskStateDefinitions();
-    (config as Record<string, unknown>).editTaskStates = openCustomTaskStateConfig;
+    (config as Record<string, unknown>).editTaskStates = canEditTaskStates() ? openCustomTaskStateConfig : undefined;
 
     // Renders a keystroke a plugin mentions in a hint. The editor's own strings translate through
     // its dictionary (see `messages.ts` in the ckeditor5 package), but the key names inside a

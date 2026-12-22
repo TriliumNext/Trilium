@@ -4,6 +4,9 @@ Trilium features customizable task states for the to-do lists of text notes and 
 > [!WARNING]
 > Changes take effect only after restarting the application.
 
+> [!NOTE]
+> On a server with [multiple users](../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), the task states are the same for everyone, so that a shared to-do list looks the same to all. Only administrators can customize them, so the options above don't show for the other users.
+
 ## Creating a new task state
 
 Click the plus icon next to Task States in the left-side pane, then define the task details as described in the next section.

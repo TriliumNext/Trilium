@@ -10,6 +10,7 @@ import { t } from "../../../services/i18n";
 import {
     ensureMimeTypesForHighlighting, loadHighlightingTheme
 } from "../../../services/syntax_highlight";
+import { canEditTaskStates } from "../../../services/task_states";
 import { toggleBodyClass } from "../../../services/utils";
 import ActionButton from "../../react/ActionButton";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
@@ -45,7 +46,8 @@ export default function TextNoteSettings() {
             <RelatedSettings items={[
                 {
                     title: t("text_editor.related_task_states"),
-                    targetNoteId: "_taskStates"
+                    targetNoteId: "_taskStates",
+                    enabled: canEditTaskStates()
                 }
             ]} />
         </>
