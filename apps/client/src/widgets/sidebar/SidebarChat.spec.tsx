@@ -118,7 +118,7 @@ describe("SidebarChat", () => {
         expect(serverChats).toEqual([ "chatNew1", "chatOlder" ]);
     });
 
-    it("opens the signed-in user's own chat history, or the shared one while nobody else can sign in", async () => {
+    it("opens the user's own chat history, or `_llmChat` where the server names none", async () => {
         const container = renderInto(<SidebarChat />);
         await vi.waitFor(() => expect(fakeChat.chatNoteId).toBe("chatOpen"));
         const viewAll = container.querySelector<HTMLLIElement>("li[data-icon='bx bx-folder-open']");
@@ -127,12 +127,12 @@ describe("SidebarChat", () => {
         viewAll?.click();
         expect(openInNewTab).toHaveBeenLastCalledWith("_llmChat", "_llmChat", true);
 
-        window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, llmChatNoteId: "llmChat_alice" };
+        window.glob.llmChatNoteId = "llmChat_alice";
         try {
             viewAll?.click();
             expect(openInNewTab).toHaveBeenLastCalledWith("llmChat_alice", "llmChat_alice", true);
         } finally {
-            delete window.glob.currentUser;
+            delete window.glob.llmChatNoteId;
         }
     });
 

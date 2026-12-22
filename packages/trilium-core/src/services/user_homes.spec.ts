@@ -25,6 +25,8 @@ describe("user homes", () => {
 
         expect(cls.initAsSystem(() => becca.getNote(USERS_NOTE_ID))).toBeNull();
         expect(cls.initAsSystem(() => becca.getNote(HIDDEN_USERS_NOTE_ID))).toBeNull();
+        expect(cls.initAsSystem(() => getLlmChatNoteId(adminId))).toBe("_llmChat");
+        expect(cls.initAsSystem(() => getLlmChatNoteId(undefined))).toBe("_llmChat");
     });
 
     it("gives every other user a home under the admin-owned Users note", () => {
@@ -69,7 +71,8 @@ describe("user homes", () => {
             const hidden = becca.getNoteOrThrow(getUserHiddenNoteId(memberId));
             expect(hidden).toMatchObject({ title: "hidden-member-spec", ownerId: memberId });
             expect(hidden.getParentNotes().map((parent) => parent.noteId)).toEqual([ HIDDEN_USERS_NOTE_ID ]);
-            expect(becca.getNote(getUserHiddenNoteId(adminId))).toBeNull();
+            // Unlike a home, the primary admin gets one too.
+            expect(becca.getNote(getUserHiddenNoteId(adminId))?.ownerId).toBe(adminId);
 
             const childCount = container.getChildNotes().length;
             userHomes.ensureUserHomes();
@@ -80,17 +83,22 @@ describe("user homes", () => {
         });
     });
 
-    it("gives a user an AI chat history in their hidden note, but the primary admin the one in `_hidden`", () => {
+    it("gives every user, the primary admin included, an AI chat history in their hidden note", () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
         const memberId = cls.initAsSystem(() => userService.createUser("chat-member-spec", null, false));
 
         cls.initAsSystem(() => {
-            userHomes.ensureUserHomes();
+            userHomes.ensureUserNotes(memberId, "chat-member-spec");
 
-            const history = becca.getNoteOrThrow(getLlmChatNoteId(memberId));
-            expect(history).toMatchObject({ type: "book", ownerId: memberId });
-            expect(history.getLabelValue("viewType")).toBe("grid");
-            expect(history.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(memberId) ]);
-            expect(getLlmChatNoteId(userService.getAdminUserId())).toBe("_llmChat");
+            for (const userId of [ memberId, adminId ]) {
+                expect(getLlmChatNoteId(userId)).toBe(`llmChat_${userId}`);
+                const history = becca.getNoteOrThrow(`llmChat_${userId}`);
+                expect(history).toMatchObject({ type: "book", ownerId: userId });
+                expect(history.getLabelValue("viewType")).toBe("grid");
+                expect(history.getParentNotes().map((parent) => parent.noteId)).toEqual([ getUserHiddenNoteId(userId) ]);
+            }
+            // Work without a user is the primary admin's.
+            expect(getLlmChatNoteId(undefined)).toBe(`llmChat_${adminId}`);
         });
     });
 

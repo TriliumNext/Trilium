@@ -24,6 +24,8 @@ Agreed deferrals from #4956: attributes inherit their note's visibility (no per-
 
 **Not synced.** `note_permissions`, `users`, `user_groups` are plain tables, not Becca entities, so they produce no `EntityChange` and don't replicate to sync peers/desktop clients.
 
+**Planned: sync off in multi-user.** Decided 2026-12-22, not built: the first version disables sync while an instance has several users. IDs that contain a random user ID (`hidden_<userId>`, `llmChat_<userId>`) rely on it, as synced instances would each use their own. An explicit single-user or multi-user mode, chosen at setup, is under discussion.
+
 **Login.** Members sign in with a username and the password they chose through a one-time setup link (#12423); the primary admin keeps the instance password, and SSO still signs in only as the primary admin. No per-user SSO binding, no group API or UI.
 
 **Sync and WebSocket pushes are unfiltered.** `ws.sendTransactionEntityChangesToAllClients()` attaches each changed entity (`fillInAdditionalProperties()`) and sends it to every client, so members receive changes to notes they cannot see, titles included; sync pull is likewise unfiltered. Filter by *who can see the entity*, not by *who authored the change* (`entity_changes.userId`): an author filter withholds edits others make to notes shared with the member, and says nothing about notes they lose access to. `entity_changes.userId` is only backfilled, not written for new changes.

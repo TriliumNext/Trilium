@@ -24,11 +24,15 @@ export function getUserHiddenNoteId(userId: string) {
 }
 
 /**
- * The ID of the note that holds the user's AI chats: a note of their own in their hidden note, or
- * the system note `_llmChat` for the primary admin and for work without a user.
+ * The ID of the note that holds the user's AI chats, in their hidden note. Work without a user is
+ * the primary admin's, who has no hidden note while they are the only user and uses `_llmChat`.
  */
 export function getLlmChatNoteId(userId: string | undefined) {
-    return !userId || userId === userService.getAdminUserId() ? "_llmChat" : `llmChat_${userId}`;
+    const adminUserId = userService.getAdminUserId();
+    const noteId = getOwnLlmChatNoteId(userId ?? adminUserId);
+    const isPrimaryAdmin = !userId || userId === adminUserId;
+
+    return isPrimaryAdmin && !becca.getNote(noteId) ? "_llmChat" : noteId;
 }
 
 /** The ID of the note that holds the AI chats of the user in CLS, creating the note when missing. */
@@ -55,8 +59,16 @@ export function getActingUserHomeNoteId(): string | null {
     return becca.getNote(getHomeNoteId(userId))?.noteId ?? null;
 }
 
-/** Creates the user's home and their hidden notes where missing, and returns the home. */
+/**
+ * Creates the user's home and their hidden notes where missing, and returns the home. The primary
+ * admin gets hidden notes along with the first other user.
+ */
 function ensureUserNotes(userId: string, username: string): BNote {
+    const admin = userService.getUserById(userService.getAdminUserId());
+    if (admin) {
+        ensureUserHiddenNotes(admin.userId, admin.username);
+    }
+
     ensureUserHiddenNotes(userId, username);
     return ensureUserHome(userId, username);
 }
@@ -80,8 +92,8 @@ function ensureUserHome(userId: string, username: string): BNote {
 }
 
 /**
- * Gives every user except the primary admin a home and a hidden note. The primary admin's notes stay
- * under `root` and `_hidden`, so a single-user instance gets neither of the notes that hold them.
+ * Gives every user except the primary admin a home, whose notes stay under `root`, and every user a
+ * hidden note. A single-user instance gets none of them.
  */
 function ensureUserHomes() {
     const users = getSql().getRows<{ userId: string; username: string }>(
@@ -159,9 +171,9 @@ function ensureUserHiddenNotes(userId: string, username: string) {
             });
         }
 
-        if (!becca.getNote(getLlmChatNoteId(userId))) {
+        if (!becca.getNote(getOwnLlmChatNoteId(userId))) {
             noteService.createNewNote({
-                noteId: getLlmChatNoteId(userId),
+                noteId: getOwnLlmChatNoteId(userId),
                 parentNoteId: getUserHiddenNoteId(userId),
                 ownerId: userId,
                 title: t("hidden-subtree.llm-chat-history-title"),
@@ -174,6 +186,10 @@ function ensureUserHiddenNotes(userId: string, username: string) {
             });
         }
     });
+}
+
+function getOwnLlmChatNoteId(userId: string) {
+    return `llmChat_${userId}`;
 }
 
 function getOrCreateHiddenUsersNote(): BNote {

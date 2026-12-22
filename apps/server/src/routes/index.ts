@@ -201,17 +201,14 @@ export function bootstrap(req: Request, res: Response) {
             && (supportsBackgroundMaterial || isMac)
             && !nativeTitleBarVisible,
         isMainWindow: view === "mobile" ? true : !req.query.extraWindow,
-        currentUser: getCurrentUser(req.session.userId)
+        currentUser: getCurrentUser(req.session.userId),
+        llmChatNoteId: user_homes.getLlmChatNoteId(req.session.userId)
     } satisfies BootstrapDefinition);
 }
 
 function getCurrentUser(userId: string | undefined): CurrentUser | undefined {
     const user = user_service.getSignedInUser(userId);
-    return user && userId ? {
-        ...user,
-        homeNoteId: user_homes.getTopLevelHomeNoteId(userId),
-        llmChatNoteId: user_homes.getLlmChatNoteId(userId)
-    } : user;
+    return user && userId ? { ...user, homeNoteId: user_homes.getTopLevelHomeNoteId(userId) } : user;
 }
 
 export function getView(req: Request): View {

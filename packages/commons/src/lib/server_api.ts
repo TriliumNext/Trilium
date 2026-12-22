@@ -208,8 +208,6 @@ export interface CurrentUser {
      * none: they see the whole tree.
      */
     homeNoteId?: string;
-    /** The note that holds the user's AI chats. */
-    llmChatNoteId?: string;
 }
 
 /** A row of `GET /api/users`. */
@@ -1651,6 +1649,8 @@ export type BootstrapDefinition = {
     isMainWindow: boolean;
     /** Who is signed in, sent only once users other than the primary admin can sign in. */
     currentUser?: CurrentUser;
+    /** The note that holds the user's AI chats, or none on standalone, which keeps them in `_llmChat`. */
+    llmChatNoteId?: string;
     isProtectedSessionAvailable: boolean;
     triliumVersion: string;
     appPath: string;
