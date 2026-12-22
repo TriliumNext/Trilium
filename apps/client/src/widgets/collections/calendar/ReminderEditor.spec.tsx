@@ -161,14 +161,14 @@ describe("ReminderEditor", () => {
         expect(options(unit).map(([ value ]) => value)).toEqual([ "minutes", "hours", "days" ]);
 
         vi.useFakeTimers();
-        type(amount, "5");
+        type(amount, "9");
         await rest(200);
-        type(amount, "50");
+        type(amount, "90");
         await rest(400);
         expect(writes()).toEqual([]);
-        expect(amount.value).toBe("50");
+        expect(amount.value).toBe("90");
         await rest(200);
-        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "50m" ] ]);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "1h30m" ] ]);
 
         // The labels still give 45 minutes. An edit outlives a popup closed before it rests.
         put.mockClear();
@@ -178,7 +178,7 @@ describe("ReminderEditor", () => {
         });
         act(() => render(null, container));
         await rest(5000);
-        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "31d" ] ]);
+        expect(writes()).toEqual([ [ "reminder:notifyBeforeStart", "45d" ] ]);
     });
 
     it("writes an edit once with a change made before it rests, and keeps it while others end",

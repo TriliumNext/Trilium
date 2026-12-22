@@ -234,19 +234,22 @@ describe("SwipePages", () => {
         expect(onSwipe).not.toHaveBeenCalled();
     });
 
-    it("ends a swipe when a second finger touches, wherever it does", () => {
+    it("cancels a swipe when a second finger touches, wherever it does", () => {
         const onSwipe = showSwipeable();
         send("pointerdown", 300, 0);
         send("pointermove", 290, 16);
-        send("pointermove", 260, 32);
-        expect(offset()).toBeCloseTo(-10);
+        // Far enough to move to the page after, if the finger lifted here.
+        send("pointermove", 160, 32);
+        expect(offset()).toBeCloseTo(-35);
         const second = { bubbles: true, pointerId: 2, pointerType: "touch", isPrimary: false };
         act(() => {
             document.body.dispatchEvent(new PointerEvent("pointerdown", second));
         });
         // The pages go back to rest, and the first finger no longer moves them.
+        expect(onSwipe).not.toHaveBeenCalled();
         expect(frames.isPending).toBe(true);
         settle();
+        expect(pages()).toEqual([ "0" ]);
         send("pointermove", 100, 200);
         expect(offset()).toBe(0);
         send("pointerup", 100, 208);

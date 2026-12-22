@@ -14,7 +14,7 @@ export interface PickedDuration {
     unit: DurationUnit;
 }
 
-/** The largest amount of some units, where it is below the unit's own, such as for a limit. */
+/** The largest amount of some units, such as for a limit. The picker stays within its ranges. */
 export type MaxAmounts = Partial<Record<DurationUnit, number>>;
 
 /** The units, in the order of their column. */
@@ -97,7 +97,7 @@ export default function DurationPicker({
 }
 
 /** `duration` in `unit`: the same amount, within the amounts of `unit` that can be picked. */
-export function withUnit(
+function withUnit(
     { amount }: PickedDuration, unit: DurationUnit, maxAmounts?: MaxAmounts
 ): PickedDuration {
     const largest = Math.max(getLargestAmount(unit, maxAmounts), 1);

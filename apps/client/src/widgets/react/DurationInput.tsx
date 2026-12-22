@@ -9,8 +9,8 @@ import { formatShortcut, joinShortcut } from "../../services/keyboard_shortcut_d
 import { isMobile } from "../../services/utils";
 import { DropdownPanel } from "./Dropdown";
 import DurationPicker, {
-    DURATION_UNITS, type DurationUnit, getLargestAmount, getUnitName, type MaxAmounts,
-    type PickedDuration, withUnit
+    DURATION_UNITS, type DurationUnit, getLargestAmount, getMaxAmount, getUnitName,
+    type MaxAmounts, type PickedDuration
 } from "./DurationPicker";
 import FormSelect from "./FormSelect";
 import FormTextBox from "./FormTextBox";
@@ -26,7 +26,10 @@ export interface DurationInputProps {
      * default.
      */
     units?: readonly DurationUnit[];
-    /** Disables the amounts above these, and the units without an amount left. */
+    /**
+     * The largest amounts of the number box, which can be above the ranges of the picker. A unit
+     * without an amount left is disabled. The other units take the ranges of the picker.
+     */
     maxAmounts?: MaxAmounts;
     disabled?: boolean;
     /** The accessible name of the field, where no `<label>` names it. */
@@ -49,11 +52,11 @@ const FOCUS_OUTLINE_WIDTH = 3;
 
 /**
  * A duration in a number box and a list of units, with `DurationPicker` in a dropdown that opens
- * when the box takes the focus. A typed amount outside the range of the unit is set to the nearest
- * amount of the range. In the number box, F4 opens or closes the dropdown, Alt+Down focuses the
- * picker, Alt+Up closes it, and Page Down and Page Up pick the next and the previous unit, going
- * round past either end. On mobile, the box and the list only show the value, and a tap on the
- * field opens the picker, as a bottom sheet on a phone.
+ * when the box takes the focus. A typed amount is set between 1 and the largest amount of the unit.
+ * In the number box, F4 opens or closes the dropdown, Alt+Down focuses the picker, Alt+Up closes
+ * it, and Page Down and Page Up pick the next and the previous unit, going round past either end.
+ * On mobile, the box and the list only show the value, and a tap on the field opens the picker, as
+ * a bottom sheet on a phone.
  */
 export default function DurationInput({
     value, onChange, units = DURATION_UNITS, maxAmounts, disabled, label, id, inputRef
@@ -70,15 +73,20 @@ export default function DurationInput({
             popup.querySelector<HTMLElement>("[role='spinbutton']")?.focus()
     });
 
-    /** Reports a typed amount, set within the amounts of the unit that can be picked. */
+    /** A duration in `unit`, with `amount` set within the amounts of the number box. */
+    function limitDuration(amount: number, unit: DurationUnit): PickedDuration {
+        const largest = Math.max(maxAmounts?.[unit] ?? getMaxAmount(unit), 1);
+        return { amount: Math.min(Math.max(amount, 1), largest), unit };
+    }
+
+    /** Reports a typed amount, set within the amounts of the number box. */
     function typeAmount(text: string) {
         const typed = parseInt(text, 10);
         if (!Number.isFinite(typed)) {
             setEdit({ text, amount: value.amount });
             return;
         }
-        const largest = Math.max(getLargestAmount(value.unit, maxAmounts), 1);
-        const amount = Math.min(Math.max(typed, 1), largest);
+        const { amount } = limitDuration(typed, value.unit);
         setEdit({ text: amount === typed ? text : String(amount), amount });
         if (amount !== value.amount) {
             onChange({ ...value, amount });
@@ -94,7 +102,7 @@ export default function DurationInput({
         for (let distance = 1; distance < units.length; distance++) {
             const unit = units[(from + step * distance + units.length) % units.length];
             if (getLargestAmount(unit, maxAmounts) >= 1) {
-                onChange(withUnit(value, unit, maxAmounts));
+                onChange(limitDuration(value.amount, unit));
                 return;
             }
         }
@@ -181,7 +189,7 @@ export default function DurationInput({
                 onChange={(picked) => {
                     const unit = units.find((candidate) => candidate === picked);
                     if (unit) {
-                        onChange(withUnit(value, unit, maxAmounts));
+                        onChange(limitDuration(value.amount, unit));
                     }
                 }}
             />

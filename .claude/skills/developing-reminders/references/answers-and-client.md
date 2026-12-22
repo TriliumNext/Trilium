@@ -432,11 +432,12 @@ too, so that they count as the commit counts:
   _More options_ row (`ExpandableCardSection` of `Card.tsx`), which starts collapsed. The
   description comes last, in no card. A custom time of _Notify at start_ or _Notify at end_ is
   `ReminderDurationInput` of `ReminderFields.tsx`: the duration field (`DurationInput`) in minutes, hours
-  or days, which a lead time has instead of months, with the amounts above the limit of the edge
-  disabled (`maxAmounts`). A lead time that the field can't pick, such as `90m` or `45d` from a
-  label, shows as it is until it changes; the field keeps the unit picked, so 60 minutes stay
-  minutes. The event popup and the _Reminder defaults_ card use the same field. Its range starts at
-  1 minute, so _Custom_ picked for the time of the event itself writes `1m` (`getCustomLeadTime()`).
+  or days, which a lead time has instead of months, up to the limit of the edge (`maxAmounts`). The
+  number box takes any amount up to that limit, such as `90m` or `45d`, while the picker, the only
+  way to edit the field on mobile, stops at 60 minutes, 24 hours and 31 days. The field keeps the
+  unit picked, so 60 minutes stay minutes. The event popup and the _Reminder defaults_ card use the
+  same field. Its range starts at 1 minute, so _Custom_ picked for the time of the event itself writes
+  `1m` (`getCustomLeadTime()`).
 - **The settings card**: the zone from `Intl.supportedValuesOf("timeZone")` with `UTC` and the
   stored value added; a warning while the zone is empty or unknown to the browser; the all-day
   time, checked as `HH:mm`; a help button to the _Reminders_ page.

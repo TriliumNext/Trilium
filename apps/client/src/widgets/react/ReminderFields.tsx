@@ -195,8 +195,8 @@ interface ReminderDurationInputProps {
 }
 
 /**
- * A custom lead time or snooze in the duration field, in minutes, hours or days. A duration that
- * the field can't pick, such as 90 minutes, shows as it is until it changes.
+ * A custom lead time or snooze in the duration field, in minutes, hours or days. The number box
+ * takes the amounts up to `limit`, also those that the picker doesn't offer, such as 90 minutes.
  */
 export function ReminderDurationInput({
     duration, limit, isDisabled, label, id, onChange

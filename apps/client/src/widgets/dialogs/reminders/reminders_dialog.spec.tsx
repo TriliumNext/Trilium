@@ -726,7 +726,7 @@ describe("RemindersDialog", () => {
         ]);
     });
 
-    it("edits a custom time in minutes, hours or days, and shows one it can't pick as it is",
+    it("edits a custom time in minutes, hours or days, up to the limit of its notification",
         async () => {
             const note = buildNote({
                 title: "Errands",
@@ -734,7 +734,7 @@ describe("RemindersDialog", () => {
             });
             const container = await open(note);
             await click(editButton(container));
-            // A lead time has no month, and the field's minutes go up to 60.
+            // A lead time has no month.
             expect(unitsOf(customRow(container)))
                 .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", false ] ]);
             expect(amountOf(customRow(container))?.value).toBe("90");
@@ -746,7 +746,7 @@ describe("RemindersDialog", () => {
             const unit = customRow(container)?.querySelector("select");
             if (!unit) throw new Error("No unit of the custom time.");
             await choose(unit, "days");
-            expect(amountOf(customRow(container))?.value).toBe("31");
+            expect(amountOf(customRow(container))?.value).toBe("60");
 
             // The time of the end stays within the 45 minutes of the event.
             await activate(dateField(container, END));
@@ -756,7 +756,7 @@ describe("RemindersDialog", () => {
             expect(amountOf(customRow(container))?.value).toBe("45");
             await click(buttonWithText(container, "reminder_dialog.save"));
             expect(puts.map(([ , body ]) => body)).toMatchObject([
-                { value: "2099-01-01 09:00 -> 09:45 notifyBeforeStart=31d notifyBeforeEnd=45m" }
+                { value: "2099-01-01 09:00 -> 09:45 notifyBeforeStart=60d notifyBeforeEnd=45m" }
             ]);
         });
 

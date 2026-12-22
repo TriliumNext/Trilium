@@ -247,15 +247,15 @@ describe("ReminderDefaultOptions", () => {
                 [ NOTIFY, "reminder:notifyBeforeStart" ], [ SNOOZE, "reminder:snooze" ]
             ]) {
                 put.mockClear();
-                typeDuration(title, "4");
+                typeDuration(title, "9");
                 await rest(200);
-                typeDuration(title, "45");
+                typeDuration(title, "90");
                 await rest(400);
                 expect(writes(), title).toEqual([]);
-                expect(durationField(title).amount.value).toBe("45");
+                expect(durationField(title).amount.value).toBe("90");
 
                 await rest(200);
-                expect(writes()).toEqual([ [ label, "45m", true ] ]);
+                expect(writes()).toEqual([ [ label, "1h30m", true ] ]);
                 await rest(5000);
                 expect(put).toHaveBeenCalledOnce();
             }

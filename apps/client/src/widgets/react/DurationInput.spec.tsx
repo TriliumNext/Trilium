@@ -76,11 +76,11 @@ describe("DurationInput", () => {
             });
             expect([ ...field.unit.options ].map((option) => [ option.value, option.disabled ]))
                 .toEqual([ [ "minutes", false ], [ "hours", false ], [ "days", true ] ]);
-            field.type("75");
+            field.type("100");
             field.pickUnit("hours");
             field.type("5");
             expect(field.onChange.mock.calls).toEqual([
-                [ { amount: 60, unit: "minutes" } ], [ { amount: 2, unit: "hours" } ]
+                [ { amount: 90, unit: "minutes" } ], [ { amount: 2, unit: "hours" } ]
             ]);
             expect(field.box.value).toBe("2");
 
@@ -97,6 +97,32 @@ describe("DurationInput", () => {
                 .toEqual([ "duration_picker.days:2" ]);
             expect(valuesOf("amount", ":not(.picker-column-value-disabled)")).toEqual([ "1", "2" ]);
         });
+
+    it("takes amounts past the ranges of the picker, up to the largest amounts given", async () => {
+        const field = renderField({ amount: 10, unit: "days" }, {
+            units: LEAD_TIME_UNITS, maxAmounts: { minutes: 5000, hours: 100, days: 40 }
+        });
+        field.type("90");
+        field.press("PageUp");
+        field.type("90");
+        field.pickUnit("minutes");
+        field.type("6000");
+        field.type("90");
+        expect(field.onChange.mock.calls).toEqual([
+            [ { amount: 40, unit: "days" } ], [ { amount: 40, unit: "hours" } ],
+            [ { amount: 90, unit: "hours" } ], [ { amount: 90, unit: "minutes" } ],
+            [ { amount: 5000, unit: "minutes" } ], [ { amount: 90, unit: "minutes" } ]
+        ]);
+
+        // The picker shows its own largest amount, and reports nothing by itself.
+        field.onChange.mockClear();
+        act(() => field.box.focus());
+        await field.waitForPicker();
+        expect(popupColumn("amount")?.getAttribute("aria-valuetext")).toBe("60");
+        act(() => field.box.blur());
+        expect(field.box.value).toBe("90");
+        expect(field.onChange).not.toHaveBeenCalled();
+    });
 
     it("shows an amount outside the range of its unit as it is, until it changes", () => {
         const field = renderField({ amount: 90, unit: "minutes" });
