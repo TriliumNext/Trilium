@@ -3,12 +3,10 @@
     --picker-input-active-outline-color:
         var(--input-focus-outline-color, var(--bs-focus-ring-color));
     --picker-input-active-background: var(--input-focus-background, var(--input-background-color));
-    --picker-input-placeholder-color: var(--input-placeholder-color, var(--muted-text-color));
 }
 
 .picker-input {
-    &.is-invalid > .picker-input-frame,
-    &.is-invalid.picker-input-mobile .picker-input-button {
+    &.is-invalid > .picker-input-frame {
         box-shadow: 0 0 0 1px var(--picker-input-error-color);
     }
 
@@ -36,18 +34,13 @@
         }
     }
 
-    &.picker-input-mobile .picker-input-button {
-        width: 100%;
-        text-align: start;
-    }
-
-    &.picker-input-mobile .picker-input-placeholder {
-        color: var(--picker-input-placeholder-color);
-    }
-
     .picker-input-message {
         margin-top: 4px;
         color: var(--picker-input-error-color);
         font-size: 0.875em;
     }
+}
+
+body.mobile .picker-input-frame > input {
+    caret-color: transparent;
 }

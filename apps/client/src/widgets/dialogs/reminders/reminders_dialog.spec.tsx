@@ -1032,18 +1032,18 @@ describe("RescheduleReminderDialog", () => {
         expect(renewSwitch(container).checked).toBe(true);
     });
 
-    it("keeps a card for each date on mobile, with the placeholder of the end dimmed", async () => {
+    it("keeps a card for each date on mobile, with the placeholder of the end", async () => {
         window.glob.device = "mobile";
         const { container, offer } = renderReschedule();
         await offer();
         expect(dialogParts(container)).toEqual([ [ "reminder_dialog.renew_schedule" ],
             "reminder-form" ]);
         expect(formParts(container)).toEqual([ [ START ], [ END ] ]);
-        const buttons = [ ...container.querySelectorAll(".picker-input-button") ];
-        expect(buttons.map((button) => button.textContent?.replace(/\s/g, " ")))
-            .toEqual([ "03/20/2027, 9:00 AM", "03/20/2027, 12:00 PM" ]);
-        expect(buttons.map((button) => button.classList.contains("picker-input-placeholder")))
-            .toEqual([ false, true ]);
+        const [ start, end, ...others ] = container
+            .querySelectorAll<HTMLInputElement>(".picker-input input");
+        expect(others).toEqual([]);
+        expect([ textOf(start), textOf(end), placeholderOf(end) ])
+            .toEqual([ "03/20/2027, 9:00 AM", "", "03/20/2027, 12:00 PM" ]);
     });
 
     it("closes the open reschedule for a new one, and opens nothing for dates that do not read",

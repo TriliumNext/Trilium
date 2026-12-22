@@ -179,13 +179,6 @@ describe("OptionCardSection", () => {
             .not.toContain("tn-card-option-wide");
         expect(draw(<OptionCardSection label="Copies"><input type="number" /></OptionCardSection>))
             .not.toContain("tn-card-option-wide");
-        // A date or time field is typed into on desktop, and is a button on mobile.
-        const field = (className: string) => (
-            <OptionCardSection label="Start"><div className={className} /></OptionCardSection>
-        );
-        expect(draw(field("picker-input"))).toContain("tn-card-option-wide");
-        expect(draw(field("picker-input picker-input-mobile")))
-            .not.toContain("tn-card-option-wide");
         // A row that leads somewhere carries a chevron rather than a control, and keeps its place
         // at every width.
         expect(draw(<OptionCardSection label="Backup" href="#root/_hidden/_options" />))

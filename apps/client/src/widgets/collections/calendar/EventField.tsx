@@ -85,8 +85,7 @@ export function EventTimeRow({ hasTime, onAdd, onRemove, children }: {
     useLayoutEffect(() => {
         if (!moveFocus.current) return;
         moveFocus.current = false;
-        // The time field is a button on mobile.
-        const target = hasTime ? "input, .picker-input-button" : ".calendar-event-add-time";
+        const target = hasTime ? "input" : ".calendar-event-add-time";
         rowRef.current?.querySelector<HTMLElement>(target)?.focus();
     }, [ hasTime ]);
 

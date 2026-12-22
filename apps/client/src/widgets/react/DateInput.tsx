@@ -62,7 +62,7 @@ export interface DateInputProps extends PickerFieldProps {
     hasDropdown?: boolean;
     /** Marks the field as the one that an external calendar edits. */
     isActive?: boolean;
-    /** Called when the field takes the focus, or on mobile when it is tapped. */
+    /** Called when the field takes the focus. */
     onActivate?(): void;
     /** Receives the date and the time that a calendar must show for the field. */
     onDraftChange?(draft: DateInputDraft): void;
@@ -99,7 +99,7 @@ export interface DateInputHandle {
     commit(): DateInputCommit;
     /** Ends the edit without a report, as Escape does. */
     cancel(): void;
-    /** Focuses the text field, or on mobile the button. */
+    /** Focuses the text field, which opens its dropdown. */
     focus(): void;
 }
 
@@ -110,11 +110,11 @@ const NO_DRAFT: DateInputDraft = { date: undefined, time: undefined };
 
 /**
  * A text field for a date, and with `hasTime` for a date and a time, with a calendar in a
- * dropdown. It reads typed text in the format of the formatting locale, and in other forms only
- * when they have one reading. A commit (Enter, a pick, _Done_, the focus leaving the field and
- * its dropdown, or `commit()`) reports a valid edit as an ISO 8601 value and writes it in the
- * format of the locale; text that is not a date stays, with a message under the field. On mobile,
- * a button that opens the calendar takes the place of the text.
+ * dropdown that opens when the field takes the focus. It reads typed text in the format of the
+ * formatting locale, and in other forms only when they have one reading. A commit (Enter, a pick,
+ * _Done_, the focus leaving the field and its dropdown, or `commit()`) reports a valid edit as an
+ * ISO 8601 value and writes it in the format of the locale; text that is not a date stays, with a
+ * message under the field. On mobile, the field takes no typing, only the picks of the calendar.
  *
  * With `hasDropdown={false}`, a calendar elsewhere in the UI edits the field: the field sends
  * its draft and its check out (`onDraftChange`, `onCheck`), and takes the picks of that calendar
@@ -122,7 +122,7 @@ const NO_DRAFT: DateInputDraft = { date: undefined, time: undefined };
  */
 export default function DateInput(props: DateInputProps) {
     const rootRef = useRef<HTMLDivElement>(null);
-    const field = usePickerField(props, DATE_FIELD, rootRef);
+    const field = usePickerField(props, DATE_FIELD);
     useFieldCallbacks(props, field.draft, field.result);
     useInputHandle(props.dateInputRef, () => {
         const { pickDate, pickTime, clear, confirmTime, check, commit, cancel, focus } = field;

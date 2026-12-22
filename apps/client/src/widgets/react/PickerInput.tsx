@@ -2,8 +2,8 @@ import "./PickerInput.css";
 
 import clsx from "clsx";
 import type {
-    ButtonHTMLAttributes, ComponentChildren, LooseInputHTMLAttributes, RefObject,
-    TargetedFocusEvent, TargetedKeyboardEvent
+    ComponentChildren, LooseInputHTMLAttributes, RefObject, TargetedFocusEvent,
+    TargetedKeyboardEvent
 } from "preact";
 import { useLayoutEffect, useMemo, useRef, useState } from "preact/hooks";
 
@@ -26,27 +26,21 @@ export interface PickerFieldProps {
     isRequired?: boolean;
     /**
      * Adds an X after the text, which empties the field and commits. It shows while the field
-     * has text, and never in a required, read-only or disabled field, or on mobile.
+     * has text, and never in a required, read-only or disabled field.
      */
     hasClearButton?: boolean;
-    /**
-     * A value that an empty field shows in place of its format, in the forms of `value`: on mobile,
-     * dimmed on the button.
-     */
+    /** A value that an empty field shows in place of its format, in the forms of `value`. */
     placeholderValue?: string;
     /** Also turns off the button, the keys of the dropdown and the picks. */
     disabled?: boolean;
     /** Also turns off the button, the keys of the dropdown and the picks. */
     readOnly?: boolean;
-    /**
-     * The id of the text field, or on mobile of the button. `OptionCardSection` and `FormGroup` set
-     * it to bind their label.
-     */
+    /** The id of the text field. `OptionCardSection` and `FormGroup` set it to bind their label. */
     id?: string;
     className?: string;
     /**
-     * Merged onto the text field, or on mobile onto the button: `aria-label`, `tabIndex`, data
-     * attributes. A `readOnly` or `disabled` here counts as the prop of the same name.
+     * Merged onto the text field: `aria-label`, `tabIndex`, data attributes. A `readOnly` or
+     * `disabled` here counts as the prop of the same name.
      */
     inputProps?: Omit<LooseInputHTMLAttributes<HTMLInputElement>,
         "value" | "type" | "id" | "onChange" | "onInput" | "onBlur">;
@@ -136,7 +130,7 @@ export interface PickerField {
 
 /** What a picker input loads for its dropdown, and how it focuses the picker. */
 export interface PickerSource<M> {
-    /** Loads the code of the picker. The field calls it on each focus and hover. */
+    /** Loads the code of the picker. The field calls it on each opening and hover of its button. */
     load(): Promise<M>;
     /** Focuses the picker in `popup`, for Down in the field. */
     focus(module: M, popup: HTMLElement): void;
@@ -156,13 +150,13 @@ export interface PickerInputProps {
     hasDropdown: boolean;
     /** Marks the field as the one that a picker elsewhere in the UI edits. */
     isActive?: boolean;
-    /** Called when the field takes the focus, or on mobile when it is tapped. */
+    /** Called when the field takes the focus. */
     onActivate?(): void;
     /** The boxicons name of the button, such as `bx-calendar`. */
     icon: string;
     /** The name of the button, such as "Open calendar". */
     openLabel: string;
-    /** The name of the dialog, and the text of the mobile button without a value. */
+    /** The name of the dialog. */
     chooseLabel: string;
     placeholder: string;
     /** A value in the format of the field, which the description of the format shows. */
@@ -177,9 +171,9 @@ const ARROW_GAP = 3;
 const FOCUS_OUTLINE_WIDTH = 3;
 
 /**
- * A text field with a button that opens a picker in a dropdown: the view of `DateInput` and
- * `TimeInput`. It renders the state of `usePickerField()` and `usePickerDropdown()`. On mobile, a
- * button that opens the picker takes the place of the text.
+ * A text field that opens a picker in a dropdown when it takes the focus, with a button that opens
+ * and closes it: the view of `DateInput` and `TimeInput`. It renders the state of
+ * `usePickerField()` and `usePickerDropdown()`. On mobile, the field takes no typing.
  */
 export default function PickerInput({
     kindClassName, props, field, dropdown, rootRef, hasDropdown, isActive, onActivate, icon,
@@ -191,15 +185,10 @@ export default function PickerInput({
     const descriptionId = useUniqueName("picker-input-description");
     const messageId = useUniqueName("picker-input-message");
     const popupId = useUniqueName("picker-input-popup");
-    const isMobileForm = isMobile();
+    const isMobileLayout = isMobile();
     const isLocked = field.isReadOnly || field.isDisabled;
-    const describedBy = field.isMarkShown ? `${descriptionId} ${messageId}` : descriptionId;
-    const isPlaceholderShown = !field.text && !!field.placeholderText;
-    const buttonText = field.text || field.placeholderText || chooseLabel;
-    const buttonClassName = clsx("picker-input-button",
-        isPlaceholderShown && "picker-input-placeholder");
+    const canOpen = hasDropdown && !isLocked;
     const buttonTitle = `${openLabel} (${joinShortcut(formatShortcut("F4"))})`;
-    const buttonAttributes = getButtonAttributes(inputProps);
     const isClearShown = !!props.hasClearButton && !props.isRequired && !isLocked && !!field.text;
 
     useLayoutEffect(() => {
@@ -215,15 +204,14 @@ export default function PickerInput({
 
     /** Handles a key in the text field, and returns whether the key goes no further. */
     function handleKey(e: KeyboardEvent) {
-        if (hasDropdown && !isLocked && dropdown.handleKey(e)) return true;
+        if (canOpen && dropdown.handleKey(e)) return true;
         if (e.key === "Enter") {
             if (!field.commit().isValid) return true;
-            if (!dropdown.isOpen()) return false;
-            dropdown.close(true);
-            return true;
+            // The key goes on to the host, which can end its own edit or submit a form.
+            dropdown.close(false);
+            return false;
         }
         if (e.key !== "Escape") return false;
-        // Once the popup has loaded, it takes Escape before the field.
         if (dropdown.isOpen()) {
             dropdown.undo();
             return true;
@@ -233,143 +221,109 @@ export default function PickerInput({
         return true;
     }
 
-    const popup = dropdown.isLoaded && (
-        <PickerDialog id={popupId} label={chooseLabel} dropdown={dropdown}>{children}</PickerDialog>
-    );
-
     return (
         <div
             ref={rootRef}
             className={clsx("picker-input", kindClassName, className,
-                isActive && "picker-input-active", field.isMarkShown && "is-invalid",
-                isMobileForm && "picker-input-mobile")}
+                isActive && "picker-input-active", field.isMarkShown && "is-invalid")}
             onFocusOut={hasDropdown ? dropdown.onFocusOut : undefined}
         >
-            {isMobileForm && hasDropdown && (
-                <DropdownPanel
+            <div ref={frameRef} className="input-group picker-input-frame">
+                <FormTextBox
+                    {...inputProps}
                     id={id}
-                    dropdownRef={dropdown.ref}
-                    mobileBottomSheet
-                    placement="bottom"
-                    hasArrow
-                    offset={ARROW_GAP}
-                    hasPopup="dialog"
-                    autoClose="outside"
-                    ready={dropdown.isLoaded}
-                    text={buttonText}
-                    hideToggleArrow
-                    buttonClassName={buttonClassName}
-                    buttonProps={{
-                        ...buttonAttributes,
-                        "aria-describedby": describedBy,
-                        onPointerEnter: dropdown.load,
-                        onFocus: dropdown.load,
-                        onClick: () => onActivate?.()
-                    }}
-                    disabled={isLocked}
-                    dropdownContainerClassName="calendar-dropdown-menu picker-input-popup"
-                    onShown={dropdown.onShown}
-                    onHidden={dropdown.onHidden}
-                >
-                    {popup}
-                </DropdownPanel>
-            )}
-            {isMobileForm && !hasDropdown && (
-                <button
-                    type="button"
-                    {...buttonAttributes}
-                    id={id}
-                    className={clsx("btn select-button", buttonClassName)}
+                    inputRef={inputRef}
+                    currentValue={field.text}
+                    placeholder={field.placeholderText || placeholder}
+                    autocomplete="off"
+                    spellcheck={false}
+                    autocapitalize="off"
+                    // On mobile, a picker edits the field, so that no keyboard shows over it.
+                    readOnly={field.isReadOnly || isMobileLayout}
                     disabled={field.isDisabled}
-                    aria-describedby={describedBy}
-                    onClick={() => onActivate?.()}
-                >
-                    {buttonText}
-                </button>
-            )}
-            {!isMobileForm && (
-                <div ref={frameRef} className="input-group picker-input-frame">
-                    <FormTextBox
-                        {...inputProps}
-                        id={id}
-                        inputRef={inputRef}
-                        currentValue={field.text}
-                        placeholder={field.placeholderText || placeholder}
-                        autocomplete="off"
-                        spellcheck={false}
-                        autocapitalize="off"
-                        readOnly={field.isReadOnly}
-                        disabled={field.isDisabled}
-                        role={hasDropdown ? "combobox" : undefined}
-                        aria-haspopup={hasDropdown ? "dialog" : undefined}
-                        aria-expanded={hasDropdown ? dropdown.isShown : undefined}
-                        aria-controls={dropdown.isShown ? popupId : undefined}
-                        aria-autocomplete={hasDropdown ? "none" : undefined}
-                        aria-invalid={field.isMarkShown || undefined}
-                        aria-describedby={describedBy}
-                        onChange={field.type}
-                        onCompositionStart={field.startComposition}
-                        onCompositionEnd={(e) => field.endComposition(e.currentTarget.value)}
-                        onFocus={(e) => {
-                            inputProps?.onFocus?.(e);
-                            if (hasDropdown) dropdown.load();
-                            onActivate?.();
-                        }}
-                        onKeyDown={onKeyDown}
-                        onInvalid={field.mark}
-                    />
-                    {isClearShown && (
-                        // Bootstrap squares the corners of each child of an `.input-group`, which
-                        // would cut the round hover of the X, so the X goes in a wrapper.
-                        <span className="picker-input-clear">
-                            <ActionButton
-                                icon="bx bx-x"
-                                text={t("date_picker.clear")}
-                                tabIndex={-1}
-                                // The focus stays in the text field.
-                                onMouseDown={(e) => e.preventDefault()}
-                                onClick={() => {
-                                    field.clear();
-                                    field.commit();
-                                    field.focus();
-                                }}
-                            />
-                        </span>
-                    )}
-                    {hasDropdown && (
-                        <DropdownPanel
-                            dropdownRef={dropdown.ref}
-                            anchorRef={frameRef}
-                            hasPopup="dialog"
-                            placement="bottom"
-                            hasArrow
-                            offset={FOCUS_OUTLINE_WIDTH + ARROW_GAP}
-                            autoClose="outside"
-                            ready={dropdown.isLoaded}
-                            icon={icon}
-                            title={buttonTitle}
-                            bareButton
-                            noSelectButtonStyle
-                            hideToggleArrow
-                            buttonClassName="input-group-text picker-input-button"
-                            buttonProps={{
-                                tabIndex: -1,
-                                "aria-label": openLabel,
-                                // The focus stays in the text field.
-                                onMouseDown: (e) => e.preventDefault(),
-                                onPointerEnter: dropdown.load
+                    role={hasDropdown ? "combobox" : undefined}
+                    aria-haspopup={hasDropdown ? "dialog" : undefined}
+                    aria-expanded={hasDropdown ? dropdown.isShown : undefined}
+                    aria-controls={dropdown.isShown ? popupId : undefined}
+                    aria-autocomplete={hasDropdown ? "none" : undefined}
+                    aria-invalid={field.isMarkShown || undefined}
+                    aria-describedby={field.isMarkShown
+                        ? `${descriptionId} ${messageId}`
+                        : descriptionId}
+                    onChange={field.type}
+                    onCompositionStart={field.startComposition}
+                    onCompositionEnd={(e) => field.endComposition(e.currentTarget.value)}
+                    onFocus={(e) => {
+                        inputProps?.onFocus?.(e);
+                        if (canOpen) dropdown.onFieldFocus();
+                        onActivate?.();
+                    }}
+                    // A field that has the focus already gets no `focus` event.
+                    onClick={(e) => {
+                        inputProps?.onClick?.(e);
+                        if (canOpen) dropdown.open(false);
+                    }}
+                    onKeyDown={onKeyDown}
+                    onInvalid={field.mark}
+                />
+                {isClearShown && (
+                    // Bootstrap squares the corners of each child of an `.input-group`, which
+                    // would cut the round hover of the X, so the X goes in a wrapper.
+                    <span className="picker-input-clear">
+                        <ActionButton
+                            icon="bx bx-x"
+                            text={t("date_picker.clear")}
+                            tabIndex={-1}
+                            // The focus stays in the text field.
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                                field.clear();
+                                field.commit();
+                                dropdown.returnFocus();
                             }}
-                            disabled={isLocked}
-                            dropdownContainerClassName="calendar-dropdown-menu picker-input-popup"
-                            onShown={dropdown.onShown}
-                            onHidden={dropdown.onHidden}
-                            onPlaced={dropdown.focusRequestedPicker}
-                        >
-                            {popup}
-                        </DropdownPanel>
-                    )}
-                </div>
-            )}
+                        />
+                    </span>
+                )}
+                {hasDropdown && (
+                    <DropdownPanel
+                        dropdownRef={dropdown.ref}
+                        anchorRef={frameRef}
+                        hasPopup="dialog"
+                        mobileBottomSheet
+                        placement="bottom"
+                        hasArrow
+                        offset={FOCUS_OUTLINE_WIDTH + ARROW_GAP}
+                        autoClose="outside"
+                        // The field handles its own Escape, which its host can take first.
+                        escapeDismisses={(e) => e.target !== inputRef.current}
+                        ready={dropdown.isLoaded}
+                        icon={icon}
+                        title={isMobileLayout ? undefined : buttonTitle}
+                        bareButton
+                        noSelectButtonStyle
+                        hideToggleArrow
+                        buttonClassName="input-group-text picker-input-button"
+                        buttonProps={{
+                            tabIndex: -1,
+                            "aria-label": openLabel,
+                            // The focus stays in the text field.
+                            onMouseDown: (e) => e.preventDefault(),
+                            onPointerEnter: dropdown.load
+                        }}
+                        disabled={isLocked}
+                        dropdownContainerClassName="calendar-dropdown-menu picker-input-popup"
+                        onShown={dropdown.onShown}
+                        onHidden={dropdown.onHidden}
+                        onPlaced={dropdown.onPlaced}
+                    >
+                        {dropdown.isLoaded && (
+                            <PickerDialog id={popupId} label={chooseLabel} dropdown={dropdown}>
+                                {children}
+                            </PickerDialog>
+                        )}
+                    </DropdownPanel>
+                )}
+            </div>
             <span id={descriptionId} hidden>
                 {t("date_input.format_description", { format: placeholder, example })}
             </span>
@@ -410,11 +364,14 @@ interface FieldState<Draft> {
  * value, and the field then draws the new state.
  */
 export function usePickerField<P extends PickerFieldProps, Draft, Picks extends object>(
-    props: P, kind: FieldKind<P, Draft, Picks>, rootRef: RefObject<HTMLElement | null>
+    props: P, kind: FieldKind<P, Draft, Picks>
 ) {
     const latest = useRef(props);
     latest.current = props;
     const ownInputRef = useRef<HTMLInputElement | null>(null);
+    const inputRef = props.inputRef ?? ownInputRef;
+    const latestInputRef = useRef(inputRef);
+    latestInputRef.current = inputRef;
     const stateRef = useRef<FieldState<Draft>>({
         value: props.value || null, text: null, draft: kind.noDraft, isMarked: false,
         committed: null, isComposing: false, beforePicks: null
@@ -432,10 +389,15 @@ export function usePickerField<P extends PickerFieldProps, Draft, Picks extends 
         state.beforePicks = null;
     }
     const actions = useMemo(() => {
-        const fieldActions = createFieldActions(state, latest, kind, rootRef, () => {
+        const fieldActions = createFieldActions(state, latest, kind, () => {
             redraw((count) => count + 1);
         });
-        return { ...fieldActions, ...kind.createPicks(fieldActions) };
+        return {
+            ...fieldActions,
+            ...kind.createPicks(fieldActions),
+            /** Focuses the text field. */
+            focus: () => latestInputRef.current.current?.focus()
+        };
     }, []);
 
     const isEditing = state.text !== null;
@@ -447,7 +409,7 @@ export function usePickerField<P extends PickerFieldProps, Draft, Picks extends 
 
     return {
         ...actions,
-        inputRef: props.inputRef ?? ownInputRef,
+        inputRef,
         text: actions.getText(),
         placeholderText: props.placeholderValue
             ? kind.getValueText(props.placeholderValue, props)
@@ -473,7 +435,11 @@ export function usePickerDropdown<M>(
     const ref = useRef<DropdownHandle | null>(null);
     const popupRef = useRef<HTMLDivElement | null>(null);
     const isOpenRef = useRef(false);
+    /** Whether the popup is placed, before which nothing in it can take the focus. */
+    const isPlaced = useRef(false);
     const isFocusRequested = useRef(false);
+    /** Whether the field or its dropdown has the focus, also while the window has lost it. */
+    const hasFocus = useRef(false);
     const [ isShown, setShown ] = useState(false);
     const [ module, setModule ] = useState<M>();
 
@@ -488,20 +454,26 @@ export function usePickerDropdown<M>(
         if (module !== undefined && popup) source.focus(module, popup);
     }
 
+    /** Opens the dropdown, and with `isPickerFocused` focuses the picker, also in an open one. */
     function open(isPickerFocused: boolean) {
-        if (isOpenRef.current) {
+        if (isPlaced.current) {
             if (isPickerFocused) focusPicker();
             return;
         }
         isFocusRequested.current = isPickerFocused;
-        load();
         ref.current?.show();
+    }
+
+    /** Focuses the text field without opening the dropdown. */
+    function returnFocus() {
+        hasFocus.current = true;
+        field.focus();
     }
 
     /** Closes the dropdown from the field, and with `isFocusReturned` focuses the field. */
     function close(isFocusReturned: boolean) {
         ref.current?.hide();
-        if (isFocusReturned) field.focus();
+        if (isFocusReturned) returnFocus();
     }
 
     return {
@@ -511,8 +483,16 @@ export function usePickerDropdown<M>(
         isLoaded: module !== undefined,
         isShown,
         load,
+        open,
         close,
+        returnFocus,
         isOpen: () => isOpenRef.current,
+        /** Opens the dropdown when the focus comes from outside the field and its dropdown. */
+        onFieldFocus() {
+            if (hasFocus.current) return;
+            hasFocus.current = true;
+            open(false);
+        },
         /** Takes F4, Down, Alt+Down and Alt+Up, and returns whether it took the key. */
         handleKey(e: KeyboardEvent) {
             const isPlain = !e.ctrlKey && !e.metaKey && !e.shiftKey;
@@ -537,27 +517,32 @@ export function usePickerDropdown<M>(
             field.undoPicks();
             close(true);
         },
-        focusRequestedPicker() {
+        onPlaced() {
+            isPlaced.current = true;
             if (isFocusRequested.current) focusPicker();
         },
         onShown() {
             isOpenRef.current = true;
             setShown(true);
+            load();
             field.forgetPicks();
-            if (!rootRef.current?.contains(document.activeElement)) field.focus();
+            if (!rootRef.current?.contains(document.activeElement)) returnFocus();
         },
         onHidden(reason: DropdownCloseReason) {
             isOpenRef.current = false;
+            isPlaced.current = false;
             setShown(false);
             if (reason === "handle") return;
             if (reason === "outside") {
+                // With the focus on the page, no `focusout` follows the press.
+                hasFocus.current = !!rootRef.current?.contains(document.activeElement);
                 // A tap on the dimmed page of a phone takes back the picks.
                 if (isMobile()) field.undoPicks();
                 else field.commit();
                 return;
             }
             if (reason === "escape") field.undoPicks();
-            field.focus();
+            returnFocus();
         },
         /** Commits and closes once the focus has left the field and its dropdown. */
         onFocusOut(e: TargetedFocusEvent<HTMLElement>) {
@@ -565,6 +550,7 @@ export function usePickerDropdown<M>(
             if (!root || isInsideOrOwned(root, e.relatedTarget)) return;
             // A window that loses the focus keeps it in the field.
             if (!document.hasFocus()) return;
+            hasFocus.current = false;
             field.commit();
             close(false);
         },
@@ -574,7 +560,7 @@ export function usePickerDropdown<M>(
             const stops = getTabStops(e.currentTarget);
             if (e.target !== (e.shiftKey ? stops[0] : stops.at(-1))) return;
             e.preventDefault();
-            field.focus();
+            returnFocus();
         }
     };
 }
@@ -632,7 +618,7 @@ function PickerDialog({ id, label, dropdown, children }: PickerDialogProps) {
 /** The actions of every field, with the readers and the writers that the picks of a kind use. */
 function createFieldActions<P extends PickerFieldProps, Draft>(
     state: FieldState<Draft>, latest: RefObject<P>, kind: FieldKind<P, Draft, object>,
-    rootRef: RefObject<HTMLElement | null>, update: () => void
+    update: () => void
 ) {
     const getProps = () => latest.current;
 
@@ -741,10 +727,6 @@ function createFieldActions<P extends PickerFieldProps, Draft>(
             state.isMarked = false;
             update();
         },
-        /** Focuses the text field, or on mobile the button. */
-        focus() {
-            rootRef.current?.querySelector<HTMLElement>("input, button")?.focus();
-        },
         /** Keeps what _Cancel_ gives back, before the first pick since the dropdown opened. */
         rememberPicks() {
             state.beforePicks ??= { text: state.text, draft: state.draft };
@@ -761,13 +743,4 @@ function createFieldActions<P extends PickerFieldProps, Draft>(
             update();
         }
     };
-}
-
-/** The attributes of `inputProps` that also fit the button of the mobile form. */
-function getButtonAttributes(inputProps: PickerFieldProps["inputProps"]) {
-    const {
-        readOnly: _readOnly, disabled: _disabled, onKeyDown: _onKeyDown, onFocus: _onFocus,
-        placeholder: _placeholder, ...attributes
-    } = inputProps ?? {};
-    return attributes as ButtonHTMLAttributes<HTMLButtonElement>;
 }

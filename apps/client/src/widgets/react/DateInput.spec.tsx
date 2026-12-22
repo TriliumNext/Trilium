@@ -655,6 +655,16 @@ describe("DateInput, clear button", () => {
         field.type("soon");
         expect(clearButton()).not.toBeNull();
 
+        // The focus that it gives the field opens nothing.
+        const closed = renderField({
+            value: "2026-12-17", hasClearButton: true, hasDropdown: true
+        });
+        act(() => closed.root().querySelector<HTMLElement>(".picker-input-clear > button")
+            ?.click());
+        expect(closed.onChange.mock.calls).toEqual([ [ null ] ]);
+        expect(document.activeElement).toBe(closed.input);
+        expect(closed.input.getAttribute("aria-expanded")).toBe("false");
+
         for (const props of [ { isRequired: true }, { readOnly: true }, { disabled: true } ]) {
             const locked = renderField({ value: "2026-12-17", hasClearButton: true, ...props });
             expect(locked.root().querySelector(".picker-input-clear")).toBeNull();
@@ -665,7 +675,86 @@ describe("DateInput, clear button", () => {
 });
 
 describe("DateInput, dropdown", () => {
-    it("opens and closes with F4, the focus staying in the field, not with Alt+F4", async () => {
+    it("opens when the field takes the focus, which stays in it, and closes when it leaves",
+        async () => {
+            const next = createInput();
+            const field = renderField({ value: "2026-12-17", hasDropdown: true });
+            act(() => field.input.focus());
+            await vi.waitFor(() => expect(dialog()).not.toBeNull());
+            expect(document.activeElement).toBe(field.input);
+            field.leave(next);
+            expect(dialog()).toBeNull();
+
+            // Back in the field after it left, also through the handle of a host.
+            act(() => field.handle.focus());
+            await vi.waitFor(() => expect(dialog()).not.toBeNull());
+            expect(field.onChange).not.toHaveBeenCalled();
+        });
+
+    it("stays closed when the focus comes back to the field, until a click on it", async () => {
+        const next = createInput();
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        const isExpanded = () => field.input.getAttribute("aria-expanded") === "true";
+
+        // From the popup, after a pick.
+        await field.open();
+        act(() => dayAt("2026-12-20")?.focus());
+        field.clickDay("2026-12-20");
+        expect([ document.activeElement === field.input, isExpanded() ]).toEqual([ true, false ]);
+
+        // From another window.
+        const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(false);
+        act(() => {
+            field.input.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+        });
+        hasFocus.mockRestore();
+        act(() => {
+            field.input.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+        });
+        expect(isExpanded()).toBe(false);
+
+        act(() => field.input.click());
+        expect(isExpanded()).toBe(true);
+        // A click in the open field leaves the popup open.
+        act(() => field.input.click());
+        expect(isExpanded()).toBe(true);
+
+        // A press on a part of the popup without a focus target moves the focus to the page. No
+        // `focusout` follows the press outside after it.
+        const popup = dialog() as HTMLElement;
+        act(() => {
+            popup.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+            field.input.blur();
+            popup.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+        });
+        expect(isExpanded()).toBe(true);
+        pressOn(next);
+        expect(isExpanded()).toBe(false);
+        act(() => field.input.focus());
+        expect(isExpanded()).toBe(true);
+    });
+
+    it("opens nothing from a locked field", () => {
+        for (const props of [ { readOnly: true }, { inputProps: { readOnly: true } } ]) {
+            const field = renderField({ value: "2026-12-17", hasDropdown: true, ...props });
+            act(() => field.input.focus());
+            act(() => field.input.click());
+            expect(field.input.getAttribute("aria-expanded")).toBe("false");
+        }
+    });
+
+    it("calls the focus and click handlers of the host", () => {
+        const onFocus = vi.fn();
+        const onClick = vi.fn();
+        const field = renderField({
+            value: null, hasDropdown: true, inputProps: { onFocus, onClick }
+        });
+        act(() => field.input.focus());
+        act(() => field.input.click());
+        expect([ onFocus.mock.calls.length, onClick.mock.calls.length ]).toEqual([ 1, 1 ]);
+    });
+
+    it("closes and opens with F4, the focus staying in the field, not with Alt+F4", async () => {
         const field = renderField({ value: "2026-12-17", hasDropdown: true });
         expect(field.input.getAttribute("role")).toBe("combobox");
         expect(field.input.getAttribute("aria-haspopup")).toBe("dialog");
@@ -684,9 +773,11 @@ describe("DateInput, dropdown", () => {
         expect(field.input.getAttribute("aria-expanded")).toBe("false");
         expect(field.press("F4", { altKey: true }).defaultPrevented).toBe(false);
         expect(field.input.getAttribute("aria-expanded")).toBe("false");
+        field.press("F4");
+        expect(dialog()).not.toBeNull();
     });
 
-    it("opens with Down on the day of the draft, or else today; Alt+Up closes", async () => {
+    it("moves with Down to the day of the draft, or else today; Alt+Up closes", async () => {
         const field = renderField({ value: "2026-12-20", hasDropdown: true });
         act(() => field.input.focus());
         field.press("ArrowDown");
@@ -700,10 +791,13 @@ describe("DateInput, dropdown", () => {
         empty.press("ArrowUp", { altKey: true });
         expect(dialog()).toBeNull();
 
+        // Down also moves into a calendar that is open already.
         const limited = renderField({ value: null, hasDropdown: true, minDate: "2026-12-20" });
-        act(() => limited.input.focus());
+        await limited.open();
+        await vi.waitFor(() => expect(dialog()?.closest<HTMLElement>(".tn-popup")
+            ?.style.visibility).toBe("visible"));
         limited.press("ArrowDown");
-        await vi.waitFor(() => expect(focusedDay()).toBe("2026-12-20"));
+        expect(focusedDay()).toBe("2026-12-20");
     });
 
     it("marks a range, its draft standing in for the end that a range mode holds", async () => {
@@ -791,14 +885,50 @@ describe("DateInput, dropdown", () => {
         expect(dialog()?.querySelector("[data-picker-button='clear']")).toBeNull();
     });
 
-    it("commits and closes at Enter with the dropdown open, and keeps the key", async () => {
-        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+    it("commits and closes at Enter, which goes on to the host unless the text fails", async () => {
+        const parent = document.createElement("div");
+        const onKeyDown = vi.fn();
+        parent.addEventListener("keydown", onKeyDown);
+        const field = renderField({ value: "2026-12-17", hasDropdown: true }, parent);
         await field.open();
-        field.type("12/20/2026");
+        field.type("soon");
         expect(field.press("Enter").defaultPrevented).toBe(true);
+        expect(onKeyDown).not.toHaveBeenCalled();
+        expect(dialog()).not.toBeNull();
+        field.type("12/20/2026");
+        expect(field.press("Enter").defaultPrevented).toBe(false);
+        expect(onKeyDown).toHaveBeenCalledTimes(1);
         expect(field.onChange.mock.calls).toEqual([ [ "2026-12-20" ] ]);
         expect(dialog()).toBeNull();
     });
+
+    it("closes at Escape in the field, then ends the edit, unless the host takes the key",
+        async () => {
+            const parent = document.createElement("div");
+            const onKeyDown = vi.fn();
+            parent.addEventListener("keydown", onKeyDown);
+            const field = renderField({ value: "2026-12-17", hasDropdown: true }, parent);
+            await field.open();
+            field.type("12/20/2026");
+            field.press("Escape");
+            expect(dialog()).toBeNull();
+            expect(field.text()).toBe("12/20/2026");
+            field.press("Escape");
+            expect(field.text()).toBe("12/17/2026");
+            expect(onKeyDown).not.toHaveBeenCalled();
+            field.press("Escape");
+            expect(onKeyDown).toHaveBeenCalledTimes(1);
+
+            // A host that prevents the key gets it while the popup is open.
+            onKeyDown.mockClear();
+            const taken = renderField({
+                value: "2026-12-17", hasDropdown: true,
+                inputProps: { onKeyDown: (e) => e.key === "Escape" && e.preventDefault() }
+            }, parent);
+            await taken.open();
+            taken.press("Escape");
+            expect(onKeyDown).toHaveBeenCalledTimes(1);
+        });
 
     it("moves the focus to the field when the button opens the dropdown", async () => {
         const other = createInput();
@@ -1043,34 +1173,37 @@ describe("DateInput, mobile", () => {
         vi.restoreAllMocks();
     });
 
-    it("shows a button with the name and the text of the field", () => {
-        const field = renderField({
-            value: "2026-12-17", hasDropdown: true, id: "due", inputProps: { "aria-label": "Due" }
-        });
-        const button = field.root().querySelector("button");
-        expect(field.root().querySelector("input")).toBeNull();
-        expect(button?.id).toBe("due");
-        expect(button?.getAttribute("aria-label")).toBe("Due");
-        expect(button?.textContent).toBe("12/17/2026");
-        const empty = renderField({ value: null, hasDropdown: true });
-        expect(empty.root().querySelector("button")?.textContent).toBe("date_input.choose_date");
-        const external = renderField({ value: null, id: "end" });
-        expect(external.root().querySelector("button")?.id).toBe("end");
+    it("shows the field of the desktop layout, which takes no typing", () => {
+        for (const hasDropdown of [ true, false ]) {
+            const props = { hasDropdown, hasClearButton: true, id: "due", value: "2026-12-17" };
+            const field = renderField(props);
+            expect([ field.input.readOnly, field.input.id, field.text() ])
+                .toEqual([ true, "due", "12/17/2026" ]);
+            const parts = () => [ ".picker-input-clear", ".picker-input-button" ]
+                .map((part) => !!field.root().querySelector(part));
+            expect(parts()).toEqual([ true, hasDropdown ]);
+            const { placeholder } = renderField({ ...props, value: null }).input;
+
+            window.glob.device = "desktop";
+            const onDesktop = renderField({ ...props, value: null }).input;
+            expect([ onDesktop.readOnly, onDesktop.placeholder ]).toEqual([ false, placeholder ]);
+            window.glob.device = "mobile";
+        }
     });
 
-    it("shows a placeholder value dimmed on the button of an empty field", () => {
-        for (const hasDropdown of [ true, false ]) {
-            const empty = renderField({ value: null, hasDropdown, placeholderValue: "2026-12-20" });
-            const button = empty.root().querySelector("button");
-            expect(button?.textContent, String(hasDropdown)).toBe("12/20/2026");
-            expect(button?.classList.contains("picker-input-placeholder")).toBe(true);
-            const set = renderField({
-                value: "2026-12-17", hasDropdown, placeholderValue: "2026-12-20"
-            });
-            const setButton = set.root().querySelector("button");
-            expect(setButton?.textContent).toBe("12/17/2026");
-            expect(setButton?.classList.contains("picker-input-placeholder")).toBe(false);
-        }
+    it("opens at a tap, also at one on the field that kept the focus", async () => {
+        const field = renderField({ value: "2026-12-17", hasDropdown: true });
+        await field.open();
+        // Back in the field, which opens nothing.
+        act(() => {
+            dialog()?.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "Escape", bubbles: true, cancelable: true
+            }));
+        });
+        expect(dialog()).toBeNull();
+        expect(document.activeElement).toBe(field.input);
+        act(() => field.input.click());
+        expect(dialog()).not.toBeNull();
     });
 
     it("commits and closes at a pick without a time", async () => {
@@ -1138,19 +1271,22 @@ describe("DateInput, mobile", () => {
         expect(dialog()?.querySelector(".calendar-has-time")).not.toBeNull();
     });
 
-    it("marks the button at a failed commit, and focuses it", () => {
+    it("marks the field at a failed commit, and focuses it", () => {
         const field = renderField({ value: null, hasDropdown: true, isRequired: true });
         expect(field.commit()).toEqual({ isValid: false });
         expect(field.root().classList.contains("is-invalid")).toBe(true);
         expect(field.message()).toBe("date_input.date_required");
         act(() => field.handle.focus());
-        expect(document.activeElement).toBe(field.root().querySelector("button"));
+        expect(document.activeElement).toBe(field.input);
     });
 
     it("activates an external field at a tap, and opens nothing", () => {
         const onActivate = vi.fn();
         const field = renderField({ value: "2026-12-17", onActivate });
-        act(() => field.root().querySelector("button")?.click());
+        act(() => {
+            field.input.focus();
+            field.input.click();
+        });
         expect(onActivate).toHaveBeenCalledTimes(1);
         expect(dialog()).toBeNull();
     });
@@ -1320,14 +1456,12 @@ function renderField(props: Partial<DateInputProps>, parent?: HTMLElement) {
             act(() => { input.dispatchEvent(event); });
             return event;
         },
-        /** Opens the dropdown with F4, or on mobile with the button, once the picker has loaded. */
+        /** Opens the dropdown with a click on the field, once the picker has loaded. */
         async open() {
-            if (input) {
-                act(() => input.focus());
-                this.press("F4");
-            } else {
-                act(() => root().querySelector("button")?.click());
-            }
+            act(() => {
+                input.focus();
+                input.click();
+            });
             await vi.waitFor(() => expect(dialog()).not.toBeNull());
         },
         clickDay: (date: string) => act(() => dayAt(date)?.click()),

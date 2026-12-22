@@ -406,50 +406,6 @@ body[dir=rtl] .tn-card-option::after {
             grid-area: description;
         }
     }
-
-    .tn-card .tn-card-option > .picker-input-mobile {
-        flex-shrink: 1;
-        min-width: 0;
-
-        .picker-input-button {
-            --card-option-mark-size: .9em;
-
-            position: relative;
-            border: 0;
-            padding-inline: 0 calc(var(--card-option-mark-size) + 8px);
-            min-width: 0;
-            background: none;
-            color: var(--muted-text-color);
-            overflow: hidden;
-            text-align: end;
-            text-overflow: ellipsis;
-            white-space: nowrap;
-
-            &:is(:hover, :focus, :focus-visible, :active) {
-                box-shadow: none;
-                outline: none;
-                background: none;
-                color: var(--muted-text-color);
-            }
-
-            &::after {
-                content: "";
-                position: absolute;
-                inset-block: 0;
-                inset-inline-end: 0;
-                margin-block: auto;
-                width: var(--card-option-mark-size);
-                height: var(--card-option-mark-size);
-                background-color: var(--muted-text-color);
-                -webkit-mask: var(--card-chevron) center / contain no-repeat;
-                mask: var(--card-chevron) center / contain no-repeat;
-            }
-
-            body[dir=rtl] &::after {
-                transform: scaleX(-1);
-            }
-        }
-    }
 }
 
 .tn-card-body {
