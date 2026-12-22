@@ -959,7 +959,7 @@ describe("goToLinkExt", () => {
         $editor.remove();
     });
 
-    it("follows a link in an editable text note on a ctrl+click or a double click", async () => {
+    it("follows a link in an editable text note on a double click and opens it in a new tab on a ctrl+click", async () => {
         const split = $("<div data-ntx-id='ntx1'>"
             + "<div class='ck-content note-detail-editable-text-editor'>"
             + "<h2 data-trilium-block-id='h'>Intro</h2></div></div>").appendTo(document.body);
@@ -967,28 +967,37 @@ describe("goToLinkExt", () => {
             goToLinkExt(evt, href, $("<a>").attr("href", href).appendTo(split.children()));
         const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
 
-        for (const evt of [ leftClick({ ctrlKey: true }), leftClick({ type: "dblclick" }) ]) {
-            follow(evt, "#root/aaaaaaaaaaaa");
-            follow(evt, "https://example.com");
-        }
-        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(2);
-        expect(openInCurrentNoteContext).toHaveBeenLastCalledWith(
+        // A double click does what the first button of the link toolbar does.
+        follow(leftClick({ type: "dblclick" }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ type: "dblclick" }), "https://example.com");
+        expect(openInCurrentNoteContext).toHaveBeenCalledExactlyOnceWith(
             expect.anything(), "root/aaaaaaaaaaaa", expect.anything());
-        expect(openSpy).toHaveBeenCalledTimes(2);
+        expect(openSpy).toHaveBeenCalledExactlyOnceWith("https://example.com", "_blank");
         expect(openTabWithNoteWithHoisting).not.toHaveBeenCalled();
 
-        // A link to blocks of the note it is in jumps to them.
-        follow(leftClick({ ctrlKey: true }), "#root/abcdefghijkl?block=h");
+        // A Ctrl+click opens the note in a new tab and an external link in a new window.
+        follow(leftClick({ ctrlKey: true }), "#root/aaaaaaaaaaaa");
+        follow(leftClick({ ctrlKey: true }), "https://example.com");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledExactlyOnceWith(
+            "root/aaaaaaaaaaaa", expect.objectContaining({ activate: false, placement: "afterCurrent" }));
+        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(1);
+        expect(openSpy).toHaveBeenCalledTimes(2);
+
+        // A link to blocks of the note it is in jumps to them on a double click,
+        // but opens the note in a new tab on a Ctrl+click.
+        follow(leftClick({ type: "dblclick" }), "#root/abcdefghijkl?block=h");
         await vi.waitFor(() => expect(showBlockReference).toHaveBeenCalledOnce());
-        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(2);
+        follow(leftClick({ ctrlKey: true }), "#root/abcdefghijkl?block=h");
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(2);
+        expect(openInCurrentNoteContext).toHaveBeenCalledTimes(1);
 
         // Shift and the middle button still open the note elsewhere.
         follow(leftClick({ ctrlKey: true, shiftKey: true }), "#root/aaaaaaaaaaaa");
         follow({ ...leftClick(), type: "auxclick", which: 2 }, "#root/aaaaaaaaaaaa");
         follow(leftClick({ shiftKey: true }), "#root/aaaaaaaaaaaa");
-        expect(openTabWithNoteWithHoisting).toHaveBeenNthCalledWith(1,
+        expect(openTabWithNoteWithHoisting).toHaveBeenNthCalledWith(3,
             "root/aaaaaaaaaaaa", expect.objectContaining({ activate: true }));
-        expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(2);
+        expect(openTabWithNoteWithHoisting).toHaveBeenCalledTimes(4);
         expect(triggerCommand).toHaveBeenCalledExactlyOnceWith("openInWindow", expect.anything());
         openSpy.mockRestore();
         split.remove();
