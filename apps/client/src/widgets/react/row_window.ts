@@ -1257,11 +1257,18 @@ export class RowWindow {
     /**
      * Prepares rows that become active: the window and the position of the activation target,
      * which `attach()` scrolls to, and the item that becomes the tab stop or takes the focus.
+     * While the scroller has no height, an item target waits as a pending scroll.
      */
     private activate() {
         const target = this.activationTarget;
         this.activationTarget = null;
-        const found = target ? this.findTarget(target) : null;
+        const isWaiting = !!target && !target.isGroup
+            && (!this.scroller || this.scroller.clientHeight === 0);
+        if (target && isWaiting) {
+            const align = target.align === "nearest" ? "center" : target.align ?? "center";
+            this.pending = { key: target.key, align, focus: target.focus };
+        }
+        const found = target && !isWaiting ? this.findTarget(target) : null;
         this.shiftTarget = found?.position ?? null;
         this.window = this.computeWindow(found?.position ?? this.getScrollTop());
         this.drawnReach = this.reachableRows;

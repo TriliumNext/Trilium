@@ -138,7 +138,7 @@ export default function ReminderListPage({ note, noteContext, viewScope }: TypeW
         : null), [ nowMs, wallNow, zone, lastEnds, jump, openMenu ]);
 
     const nowIndex = items.findIndex(({ key }) => key === NOW_KEY);
-    const isNowShown = nowIndex >= 0 && !!range
+    const isNowShown = !isCollapsed && nowIndex >= 0 && !!range
         && nowIndex >= range.firstItem && nowIndex <= range.lastItem;
     const hasTimeline = !isSearchRefused && state.phase === "ready" && !!zone
         && entries.length > 0;

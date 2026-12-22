@@ -1048,6 +1048,21 @@ describe("Timeline", () => {
             expect(onCollapsedChange).toHaveBeenCalledExactlyOnceWith(false);
         });
 
+        it("keeps the item of scrollToItem waiting while the scroller has no height", () => {
+            const scene = mount({ groups: makeGroups([ 1000, 1000 ]), isCollapsed: true,
+                viewHeight: 0 });
+            act(() => scene.timeline()?.scrollToItem("i1500", { align: "center", focus: true }));
+            scene.measure();
+            expect(isCollapsed(scene)).toBe(false);
+            expect(scene.scroller.scrollTop).toBe(0);
+            expect(focusedKey()).toBeNull();
+
+            scene.resizeView(400);
+            scene.measure();
+            expect(scene.boxOf("i1500")?.top).toBe(180);
+            expect(focusedKey()).toBe("i1500");
+        });
+
         it("reports the items under the headers in view, again as items join a group, and the "
             + "items in view once expanded", async () => {
                 const onRangeChange = vi.fn();

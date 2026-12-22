@@ -240,6 +240,14 @@ describe("ReminderListPage", () => {
                 ".reminder-list-now-row button");
             await range({ firstItem: 0, lastItem: 2, itemCount: 3, reachableCount: 3 });
             expect(button()).toBeNull();
+            // Collapsed, the header of Now's group in view does not show Now.
+            const toggleCollapse = () => act(async () => page.querySelector<HTMLButtonElement>(
+                ".reminder-list-collapse button")?.click());
+            await toggleCollapse();
+            expect(mocks.timeline?.isCollapsed).toBe(true);
+            expect(button()).not.toBeNull();
+            await toggleCollapse();
+            expect(button()).toBeNull();
             await range({ firstItem: 2, lastItem: 2, itemCount: 3, reachableCount: 3 });
             expect(button()?.classList.contains("bx-chevron-up")).toBe(true);
             expect(button()?.classList.contains("bx-chevron-down")).toBe(false);
