@@ -5205,8 +5205,7 @@
     "text_needs_contains": "note.text는 제목과 내용을 함께 검색하므로 *=* 연산자로만 일치 여부를 확인할 수 있습니다.",
     "content_not_ordered": "노트 내용은 텍스트이므로 순서를 비교할 수 없습니다. 대신 *=* 연산자를 사용하여 일치 여부를 확인하세요.",
     "compare_the_title": "제목 비교",
-    "use_operator": "{{operator}} 사용",
-    "reminder_needs_equals": "note.reminder에는 날짜 또는 날짜 범위를 지정하므로 =로만 비교할 수 있습니다."
+    "use_operator": "{{operator}} 사용"
   },
   "search_completion": {
     "note": "노트 제목, 속성 및 관련 노트",
@@ -6290,10 +6289,6 @@
     "custom": "사용자 지정",
     "several": "여러 번",
     "remind_before": "미리 알림 시점",
-    "custom_unit": "단위",
-    "unit_minutes": "분",
-    "unit_hours": "시간",
-    "unit_days": "일",
     "priority_high": "높음",
     "priority_medium": "보통",
     "priority_low": "낮음",

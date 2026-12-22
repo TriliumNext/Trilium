@@ -5221,8 +5221,7 @@
     "text_needs_contains": "note.text 会同时搜索标题和内容，因此只能用 *=* 匹配。",
     "content_not_ordered": "笔记内容为文本，无法排序。请改用 *=* 匹配。",
     "compare_the_title": "比较标题",
-    "use_operator": "请使用 {{operator}}",
-    "reminder_needs_equals": "note.reminder 接受一个日期或日期范围，因此只能与 = 比较。"
+    "use_operator": "请使用 {{operator}}"
   },
   "search_completion": {
     "note": "笔记标题、属性及相关笔记",
@@ -6290,10 +6289,6 @@
     "custom": "自定义",
     "several": "多个时间",
     "remind_before": "提前提醒",
-    "custom_unit": "单位",
-    "unit_minutes": "分钟",
-    "unit_hours": "小时",
-    "unit_days": "天",
     "priority_high": "高",
     "priority_medium": "普通",
     "priority_low": "低",

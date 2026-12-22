@@ -5205,8 +5205,7 @@
     "text_needs_contains": "note.text はタイトルと本文を合わせて検索するため、*=（部分一致）でのみマッチング可能です。",
     "content_not_ordered": "ノートの内容はテキストであるため、順序（大小）による比較はできません。代わりに *=* を使用して一致させてください。",
     "compare_the_title": "タイトルを比較",
-    "use_operator": "{{operator}} を使用",
-    "reminder_needs_equals": "note.reminder は日付または日付の範囲を指定するため、比較には = のみ使用できます。"
+    "use_operator": "{{operator}} を使用"
   },
   "search_completion": {
     "note": "ノートのタイトル、プロパティ、およびリレーション先のノート",
@@ -6290,10 +6289,6 @@
     "custom": "カスタム",
     "several": "複数回",
     "remind_before": "事前に通知",
-    "custom_unit": "単位",
-    "unit_minutes": "分",
-    "unit_hours": "時間",
-    "unit_days": "日",
     "priority_high": "高",
     "priority_medium": "中",
     "priority_low": "低",
