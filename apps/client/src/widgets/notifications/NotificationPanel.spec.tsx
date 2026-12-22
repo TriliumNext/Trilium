@@ -236,7 +236,80 @@ describe("NotificationPanel", () => {
         const [ markAll, clear ] = panel.querySelectorAll<HTMLButtonElement>(
             ".notification-panel-header button.icon-action");
         expect(markAll.disabled).toBe(true);
-        expect(clear.disabled).toBe(true);
+        // "Clear all" shakes the persistent notifications, which it cannot clear.
+        expect(clear.disabled).toBe(false);
+
+        setFeed([]);
+        const [ , emptyClear ] = (await renderPanel()).querySelectorAll<HTMLButtonElement>(
+            ".notification-panel-header button.icon-action");
+        expect(emptyClear.disabled).toBe(true);
+    });
+
+    it("shakes the persistent cards and settles their buttons at each Clear all", async () => {
+        const random = vi.spyOn(Math, "random").mockReturnValue(0.2);
+        const [ standard, first, second, late ] = makeNotifications(4);
+        const [ persistent, otherPersistent, latePersistent ] = [ first, second, late ]
+            .map((notification): TriliumNotification => ({
+                ...notification, type: "persistent", handler: "spec:answer",
+                actions: [ { id: "snooze", caption: "Snooze" } ]
+            }));
+        setFeed([ standard, persistent, otherPersistent ]);
+        fakeHost.registerHandler("spec:answer");
+        const panel = await renderPanel();
+        const [ , clear ] = panel.querySelectorAll<HTMLButtonElement>(
+            ".notification-panel-header button.icon-action");
+        const cardOf = ({ notificationId }: TriliumNotification) => {
+            const card = panel.querySelector<HTMLElement>(
+                `[data-notification-id="${notificationId}"]`);
+            if (!card) {
+                throw new Error(`The card ${notificationId} was not drawn`);
+            }
+            return card;
+        };
+        const isSettling = (notification: TriliumNotification) => cardOf(notification)
+            .querySelector(".notification-card-actions")?.classList.contains("is-settling");
+        const shaking = () => [ standard, persistent, otherPersistent ]
+            .map((notification) => cardOf(notification).classList.contains("is-shaking"));
+        const settling = () => [ persistent, otherPersistent ].map(isSettling);
+        const delays = () => [ persistent, otherPersistent ].map((notification) =>
+            cardOf(notification).style.getPropertyValue("--notification-card-shake-delay"));
+        const endAnimation = (element: Element | null, animationName: string) => act(async () => {
+            element?.dispatchEvent(new AnimationEvent("animationend", {
+                animationName, bubbles: true
+            }));
+        });
+
+        expect(shaking()).toEqual([ false, false, false ]);
+        expect(settling()).toEqual([ false, false ]);
+        expect(delays()).toEqual([ "", "" ]);
+        await act(async () => clear.click());
+        expect(fakePort.dismissMatching).toHaveBeenCalledExactlyOnceWith({});
+        expect(shaking()).toEqual([ false, true, true ]);
+        expect(settling()).toEqual([ true, true ]);
+        expect(delays()).toEqual([ "30ms", "30ms" ]);
+
+        // The buttons settle and the card shakes, each until its own animation ends.
+        const button = cardOf(persistent).querySelector(".notification-card-actions button");
+        expect(button?.textContent?.trim()).toBe("Snooze");
+        await endAnimation(button, "notification-card-settle");
+        expect(settling()).toEqual([ false, true ]);
+        expect(shaking()).toEqual([ false, true, true ]);
+        random.mockReturnValue(0.6);
+        await endAnimation(cardOf(persistent), "notification-card-shake");
+        expect(shaking()).toEqual([ false, false, true ]);
+        expect(settling()).toEqual([ false, true ]);
+        expect(delays()).toEqual([ "", "30ms" ]);
+
+        // The next shake of a card waits for a delay drawn anew.
+        await act(async () => clear.click());
+        expect(shaking()).toEqual([ false, true, true ]);
+        expect(settling()).toEqual([ true, true ]);
+        expect(delays()).toEqual([ "90ms", "30ms" ]);
+
+        // A card drawn after a click does not shake.
+        await act(async () => setFeed([ standard, persistent, otherPersistent, latePersistent ]));
+        expect(cardOf(latePersistent).classList).not.toContain("is-shaking");
+        expect(isSettling(latePersistent)).toBe(false);
     });
 
     it("says when the device takes no new ones, and which producers are dropped", async () => {

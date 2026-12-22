@@ -34,11 +34,15 @@ import { joinElements } from "../react/react_utils";
 import { pressNotification } from "./panel_channel";
 
 const SCRIPT_PRODUCER_PREFIX = "script:";
+/** A card starts to shake after a random delay of up to this many milliseconds. */
+const MAX_SHAKE_DELAY_MS = 150;
 
 interface NotificationCardProps {
     notification: TriliumNotification;
     /** The time that the relative time of the card counts from. */
     nowMs: number;
+    /** The card shakes and its buttons settle into place each time this count grows. */
+    shakes?: number;
     /** Called after a click on the card opened its link or its note. */
     onOpened?: () => void;
 }
@@ -49,24 +53,40 @@ interface NotificationCardProps {
  * message, and removes a standard notification or dismisses a persistent one anyway, which the
  * card asks to confirm. A persistent one without a handler on this client offers that at once.
  */
-export default function NotificationCard({ notification, nowMs, onOpened }: NotificationCardProps) {
+export default function NotificationCard({
+    notification, nowMs, shakes, onOpened
+}: NotificationCardProps) {
     const port = useNotificationPort();
     const [ isConfirmingDismissal, setConfirmingDismissal ] = useState(false);
+    // The card shakes until it has shown every shake since it mounted.
+    const [ shownShakes, setShownShakes ] = useState(shakes);
+    const [ shakeDelayMs, setShakeDelayMs ] = useState(drawShakeDelay);
+    const isShaking = shakes !== shownShakes;
     const isWithoutHandler = notification.type === "persistent" && !port.hasHandler(notification);
 
     return (
         <div
             className={clsx(
                 "notification-card", `is-${notification.state}`,
-                `attention-${notification.attentionLevel}`
+                `attention-${notification.attentionLevel}`, isShaking && "is-shaking"
             )}
+            style={isShaking
+                ? { "--notification-card-shake-delay": `${shakeDelayMs}ms` }
+                : undefined}
             data-notification-id={notification.notificationId}
             onContextMenu={(e) => openCardMenu(e, notification, port,
                 () => setConfirmingDismissal(true))}
+            onAnimationEnd={(e) => {
+                if (e.animationName === "notification-card-shake") {
+                    setShownShakes(shakes);
+                    setShakeDelayMs(drawShakeDelay());
+                }
+            }}
         >
             <CardMain
                 notification={notification}
                 time={<RaisedAt raisedAt={notification.raisedAt} nowMs={nowMs} />}
+                shakes={shakes}
                 onOpened={onOpened}
             >
                 {isConfirmingDismissal
@@ -105,13 +125,15 @@ export function TransientNotificationCard({ notification }: {
 interface CardMainProps {
     notification: ShownNotification;
     time?: ComponentChildren;
+    /** The buttons settle into place each time this count grows. */
+    shakes?: number;
     onOpened?: () => void;
     /** Shown after the actions. */
     children?: ComponentChildren;
 }
 
 /** What a stored and a transient card share: a click on it runs its handler or opens its place. */
-function CardMain({ notification, time, onOpened, children }: CardMainProps) {
+function CardMain({ notification, time, shakes, onOpened, children }: CardMainProps) {
     const port = useNotificationPort();
     const note = useNote(getReferencedNoteId(notification), true);
     const noteTitle = useNoteProperty(note, "title");
@@ -157,7 +179,9 @@ function CardMain({ notification, time, onOpened, children }: CardMainProps) {
                     </div>
                 )}
                 <NotificationProgress notification={notification} />
-                <NotificationActions notification={notification}>{children}</NotificationActions>
+                <NotificationActions notification={notification} shakes={shakes}>
+                    {children}
+                </NotificationActions>
                 <NotificationInfo notification={notification} />
             </div>
         </div>
@@ -195,8 +219,9 @@ function NotificationProgress({ notification }: { notification: ShownNotificatio
 }
 
 /** The buttons of the actions that a handler on this client runs, and what the card adds. */
-function NotificationActions({ notification, children }: {
+function NotificationActions({ notification, shakes, children }: {
     notification: ShownNotification;
+    shakes?: number;
     children?: ComponentChildren;
 }) {
     const actions = useNotificationPort().getActions(notification);
@@ -206,7 +231,7 @@ function NotificationActions({ notification, children }: {
 
     // Two actions can share an ID, so a button is named by its place.
     return (
-        <div className="notification-card-actions">
+        <ActionRow shakes={shakes}>
             {actions.map((action, index) => (
                 <NotificationActionButton
                     key={`${index}:${action.id}`}
@@ -215,6 +240,25 @@ function NotificationActions({ notification, children }: {
                     index={index}
                 />
             ))}
+            {children}
+        </ActionRow>
+    );
+}
+
+/** The row of the buttons of a card. The buttons settle into place each time `shakes` grows. */
+function ActionRow({ shakes, children }: { shakes?: number; children: ComponentChildren }) {
+    // The buttons settle until they have shown every shake since the row mounted.
+    const [ shownShakes, setShownShakes ] = useState(shakes);
+
+    return (
+        <div
+            className={clsx("notification-card-actions", shakes !== shownShakes && "is-settling")}
+            onAnimationEnd={(e) => {
+                if (e.animationName === "notification-card-settle") {
+                    setShownShakes(shakes);
+                }
+            }}
+        >
             {children}
         </div>
     );
@@ -402,4 +446,9 @@ function openCardMenu(
 /** Parses a UTC date and time as the backend writes it, such as `2026-11-27 10:00:00.000Z`. */
 function parseUtcDateTime(value: string) {
     return new Date(value.replace(" ", "T"));
+}
+
+/** A random delay for the start of a shake, in milliseconds. */
+function drawShakeDelay() {
+    return Math.round(Math.random() * MAX_SHAKE_DELAY_MS);
 }

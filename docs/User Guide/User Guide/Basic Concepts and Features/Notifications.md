@@ -71,7 +71,7 @@ System notifications have these limitations:
 
 ## Configuration
 
-To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_. These settings apply to all your devices, except _System notifications_.
+To change the notification settings, go to <a class="reference-link" href="UI%20Elements/Options.md">Options</a> → _Notifications_, or right-click the bell and select <span class="tn-icon bx bx-cog"></span> _Notification settings_. These settings apply to all your devices, except _System notifications_.
 
 ### Sound
 

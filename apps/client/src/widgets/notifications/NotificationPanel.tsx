@@ -42,12 +42,14 @@ interface NotificationPanelProps {
 /**
  * The panel of the bell: "Mark all as read", "Clear all" and "Silent", the notices of the limits,
  * the transient notifications pinned above the list, and the cards, newest first, 50 at a time.
+ * "Clear all" shakes the persistent cards, which it does not clear.
  */
 export default function NotificationPanel({ dropdownRef }: NotificationPanelProps) {
     const { notifications, limits, isLoaded } = useNotifications();
     const transients = useTransientNotifications();
     const port = useNotificationPort();
     const [ shownCount, setShownCount ] = useState(CARDS_PER_STEP);
+    const [ clearCount, setClearCount ] = useState(0);
     const listRef = useRef<HTMLDivElement>(null);
     const listFade = useScrollFade(listRef);
     useTimeTick(TIME_TICK_MS);
@@ -58,7 +60,11 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
     const nowMs = Date.now();
     return (
         <div className="notification-panel-content">
-            <PanelHeader notifications={notifications} port={port} />
+            <PanelHeader
+                notifications={notifications}
+                port={port}
+                onClear={() => setClearCount((count) => count + 1)}
+            />
             <PanelNotices limits={limits} />
             {transients.length > 0 && (
                 <div className={clsx("notification-panel-transients",
@@ -78,6 +84,7 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
                         key={notification.notificationId}
                         notification={notification}
                         nowMs={nowMs}
+                        shakes={notification.type === "persistent" ? clearCount : undefined}
                         onOpened={() => dropdownRef.current?.hide()}
                     />
                 ))}
@@ -99,13 +106,14 @@ export default function NotificationPanel({ dropdownRef }: NotificationPanelProp
     );
 }
 
-function PanelHeader({ notifications, port }: {
+function PanelHeader({ notifications, port, onClear }: {
     notifications: readonly TriliumNotification[];
     port: FrontendNotificationPort;
+    /** Called at each click on "Clear all". */
+    onClear: () => void;
 }) {
     const [ isSilent, setIsSilent ] = useNotificationSilent();
     const hasUnread = notifications.some(({ state }) => state !== "read");
-    const hasStandard = notifications.some(({ type }) => type === "standard");
 
     // The store reports a failure of either button, so the panel ignores the rejection.
     return (
@@ -128,8 +136,11 @@ function PanelHeader({ notifications, port }: {
             <ActionButton
                 icon="bx bx-trash"
                 text={t("notifications.clear-all")}
-                disabled={!hasStandard}
-                onClick={() => void port.dismissMatching({}).catch(() => {})}
+                disabled={notifications.length === 0}
+                onClick={() => {
+                    onClear();
+                    void port.dismissMatching({}).catch(() => {});
+                }}
             />
         </div>
     );

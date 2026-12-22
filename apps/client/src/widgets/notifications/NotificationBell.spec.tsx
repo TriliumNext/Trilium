@@ -25,6 +25,8 @@ vi.mock("../react/LazyComponent", async (importOriginal) => {
     return { ...lazy, preloadLazyModule: vi.fn(lazy.preloadLazyModule) };
 });
 
+import appContext from "../../components/app_context";
+import contextMenu, { type MenuCommandItem } from "../../menus/context_menu";
 import { buildNote } from "../../test/easy-froca";
 import { fakeHost } from "../../test/fake_notification_host";
 import { renderInto } from "../../test/render";
@@ -63,6 +65,7 @@ async function renderBell() {
 
 afterEach(() => {
     fakeHost.reset();
+    vi.restoreAllMocks();
 });
 
 describe("NotificationBell", () => {
@@ -148,6 +151,26 @@ describe("NotificationBell", () => {
         expect(bell.getAttribute("aria-expanded")).toBe("true");
     });
 
+    it("opens the notification settings from its context menu, and closes", async () => {
+        const bell = await renderBell();
+        await act(async () => bell.click());
+        await vi.waitFor(() => expect(bell.getAttribute("aria-expanded")).toBe("true"));
+        const show = vi.spyOn(contextMenu, "show").mockResolvedValue();
+        const trigger = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+        const rightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+        await act(async () => {
+            bell.dispatchEvent(rightClick);
+        });
+
+        expect(rightClick.defaultPrevented).toBe(true);
+        const items = (show.mock.lastCall?.[0].items ?? []) as MenuCommandItem<never>[];
+        expect(items.map(({ title }) => title)).toEqual([ "notifications.settings" ]);
+        await act(async () => items[0].handler?.(items[0], new MouseEvent("click")));
+        expect(trigger).toHaveBeenCalledExactlyOnceWith("showOptions",
+            { section: "_optionsNotifications" });
+        expect(bell.getAttribute("aria-expanded")).toBe("false");
+    });
+
     it("stays open while the context menu of a card is used", async () => {
         const bell = await renderBell();
         await act(async () => bell.click());
@@ -208,7 +231,7 @@ describe("NotificationLauncher", () => {
         return button;
     }
 
-    it("shows the bell's state over its icon, and offers the launch bar's menu", async () => {
+    it("shows the bell's state, and offers its settings in the launch bar's menu", async () => {
         fakeHost.setFeed({ notifications: withStates("pending", "seen") });
         const launcher = await renderLauncher();
 
@@ -217,15 +240,20 @@ describe("NotificationLauncher", () => {
         expect(glyph?.querySelector(".notification-bell-count")?.textContent).toBe("1");
         expect(launcher.getAttribute("aria-label")).toBe("notifications.bell-label-pending:1");
 
-        const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+        const rightClick = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
         await act(async () => {
-            launcher.dispatchEvent(contextMenu);
+            launcher.dispatchEvent(rightClick);
         });
         await vi.waitFor(() => expect(launcherMenu.show).toHaveBeenCalledExactlyOnceWith(
             expect.objectContaining({ noteId: "_lbMobileNotifications" }),
-            contextMenu,
-            expect.anything()
+            rightClick,
+            { extraItems: [ expect.objectContaining({ title: "notifications.settings" }) ] }
         ));
+        const trigger = vi.spyOn(appContext, "triggerCommand").mockReturnValue(undefined);
+        const [ settings ] = launcherMenu.show.mock.lastCall?.[2].extraItems ?? [];
+        settings?.handler(settings, new MouseEvent("click"));
+        expect(trigger).toHaveBeenCalledExactlyOnceWith("showOptions",
+            { section: "_optionsNotifications" });
 
         fakeHost.setFeed({ isSilent: true });
         const silent = await renderLauncher();

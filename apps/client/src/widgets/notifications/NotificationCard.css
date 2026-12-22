@@ -17,6 +17,23 @@
     }
 }
 
+@keyframes notification-card-shake {
+    12.5%, 62.5% {
+        translate: -4px 0;
+    }
+
+    37.5%, 87.5% {
+        translate: 4px 0;
+    }
+}
+
+@keyframes notification-card-settle {
+    from {
+        opacity: 0;
+        scale: 2;
+    }
+}
+
 .notification-card {
     display: flex;
     align-items: flex-start;
@@ -32,6 +49,15 @@
 
     &.is-read .notification-card-title {
         font-weight: normal;
+    }
+
+    &.is-shaking {
+        animation: notification-card-shake 500ms ease-in-out;
+        animation-delay: var(--notification-card-shake-delay);
+
+        @media (prefers-reduced-motion: reduce) {
+            animation: none;
+        }
     }
 
     .notification-card-main {
@@ -117,6 +143,19 @@
 
         .is-picker-open {
             background-color: var(--notification-card-open-action-background-color);
+        }
+
+        &.is-settling {
+            /* The overflow of the scaled buttons does not scroll the list. */
+            contain: layout;
+
+            .btn {
+                animation: notification-card-settle 300ms ease-out;
+
+                @media (prefers-reduced-motion: reduce) {
+                    animation: none;
+                }
+            }
         }
     }
 
