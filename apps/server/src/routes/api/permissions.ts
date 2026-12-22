@@ -34,7 +34,7 @@ function createPermission(req: Request) {
     if (groupId !== undefined && groupId !== null && (typeof groupId !== "string" || groupId.trim() === "")) {
         return [400, { message: "groupId must be a non-empty string." }];
     }
-    if (user_homes.isHomeOrUsersNote(noteId.trim())) {
+    if (user_homes.isUserOrUsersNote(noteId.trim())) {
         return [400, { message: "Access to this note cannot be changed." }];
     }
 
@@ -115,8 +115,8 @@ export default {
 };
 
 /**
- * Access to a note is managed by its owner and by admins; `root`, system notes, homes and the Users
- * note have none to manage.
+ * Access to a note is managed by its owner and by admins; `root`, system notes, homes, users'
+ * hidden notes and the Users note have none to manage.
  */
 function checkCanManageAccess(req: Request<{ noteId: string }>):
     | { error: [number, { message: string }]; noteId?: undefined; ownerId?: undefined }
@@ -124,7 +124,7 @@ function checkCanManageAccess(req: Request<{ noteId: string }>):
     const caller = user_service.getCurrentUser();
 
     const { noteId } = req.params;
-    if (noteId === "root" || noteId.startsWith("_") || user_homes.isHomeOrUsersNote(noteId)) {
+    if (noteId === "root" || noteId.startsWith("_") || user_homes.isUserOrUsersNote(noteId)) {
         return { error: [400, { message: "Access to this note cannot be changed." }] };
     }
 

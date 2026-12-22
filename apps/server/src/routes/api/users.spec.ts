@@ -172,7 +172,9 @@ describe("Users API", () => {
             const listed = (getUsers(sess) as UserListItem[])
                 .find((user) => user.userId === userId);
             expect(listed).toMatchObject({ hasPassword: false, setupLinkExpiresAt: setupLink.expiresAt });
-            expect(cls.initAsSystem(() => becca.getNote(`home_${userId}`))).toMatchObject({ title: "new-spec-user", ownerId: userId });
+            for (const noteId of [ `home_${userId}`, `hidden_${userId}` ]) {
+                expect(cls.initAsSystem(() => becca.getNote(noteId)), noteId).toMatchObject({ title: "new-spec-user", ownerId: userId });
+            }
         });
     });
 

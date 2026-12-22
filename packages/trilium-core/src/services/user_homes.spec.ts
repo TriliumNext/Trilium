@@ -1,4 +1,4 @@
-import { USERS_NOTE_ID } from "@triliumnext/commons";
+import { HIDDEN_USERS_NOTE_ID, USERS_NOTE_ID } from "@triliumnext/commons";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../becca/becca.js";
@@ -9,7 +9,7 @@ import noteService from "./notes.js";
 import permissionService from "./permission_service.js";
 import { getSql } from "./sql/index.js";
 import treeService from "./tree.js";
-import userHomes, { getHomeNoteId } from "./user_homes.js";
+import userHomes, { getHomeNoteId, getUserHiddenNoteId } from "./user_homes.js";
 import userService from "./user_service.js";
 import ws from "./ws.js";
 
@@ -23,6 +23,7 @@ describe("user homes", () => {
         cls.initAsSystem(() => userHomes.ensureUserHomes());
 
         expect(cls.initAsSystem(() => becca.getNote(USERS_NOTE_ID))).toBeNull();
+        expect(cls.initAsSystem(() => becca.getNote(HIDDEN_USERS_NOTE_ID))).toBeNull();
     });
 
     it("gives every other user a home under the admin-owned Users note", () => {
@@ -50,6 +51,34 @@ describe("user homes", () => {
         });
     });
 
+    it("gives every user with a home a hidden note of their own, which follows their name", () => {
+        const adminId = cls.initAsSystem(() => userService.getAdminUserId());
+        const memberId = cls.initAsSystem(() => userService.createUser("hidden-member-spec", null, false));
+
+        cls.initAsSystem(() => {
+            // A user whose home predates the hidden notes gets one at the next startup.
+            userHomes.ensureUserHome(memberId, "hidden-member-spec");
+            expect(becca.getNote(getUserHiddenNoteId(memberId))).toBeNull();
+            userHomes.ensureUserHomes();
+
+            const container = becca.getNoteOrThrow(HIDDEN_USERS_NOTE_ID);
+            expect(container.ownerId).toBe(adminId);
+            expect(container.getParentNotes().map((parent) => parent.noteId)).toEqual([ "_hidden" ]);
+
+            const hidden = becca.getNoteOrThrow(getUserHiddenNoteId(memberId));
+            expect(hidden).toMatchObject({ title: "hidden-member-spec", ownerId: memberId });
+            expect(hidden.getParentNotes().map((parent) => parent.noteId)).toEqual([ HIDDEN_USERS_NOTE_ID ]);
+            expect(becca.getNote(getUserHiddenNoteId(adminId))).toBeNull();
+
+            const childCount = container.getChildNotes().length;
+            userHomes.ensureUserHomes();
+            expect(container.getChildNotes()).toHaveLength(childCount);
+
+            userHomes.renameUserNotes(memberId, "hidden-renamed-spec");
+            expect(hidden.title).toBe("hidden-renamed-spec");
+        });
+    });
+
     it("names the home at the top of the tree for members only", () => {
         const memberId = cls.initAsSystem(() => userService.createUser("home-top-member-spec", null, false));
         const adminId = cls.initAsSystem(() => userService.createUser("home-top-admin-spec", null, true));
@@ -67,7 +96,7 @@ describe("user homes", () => {
         const memberId = cls.initAsSystem(() => userService.createUser("home-rename-spec", null, false));
         cls.initAsSystem(() => userHomes.ensureUserHome(memberId, "home-rename-spec"));
 
-        cls.initAsSystem(() => userHomes.renameUserHome(memberId, "home-renamed-spec"));
+        cls.initAsSystem(() => userHomes.renameUserNotes(memberId, "home-renamed-spec"));
 
         expect(cls.initAsSystem(() => becca.getNoteOrThrow(getHomeNoteId(memberId)).title)).toBe("home-renamed-spec");
     });
@@ -136,6 +165,23 @@ describe.skipIf(isBrowserRuntime)("user homes as members see them", () => {
         await expect(asUser(homelessId, () => noteService.createNewNote({
             parentNoteId: "root", title: "homeless into root", content: "", type: "text"
         }))).rejects.toThrow(ForbiddenError);
+    });
+
+    it("shows a member their own hidden note only", async () => {
+        const aliceId = cls.initAsSystem(() => userService.createUser("hidden-alice-spec", null, false));
+        const bobId = cls.initAsSystem(() => userService.createUser("hidden-bob-spec", null, false));
+        cls.initAsSystem(() => userHomes.ensureUserHomes());
+
+        await asUser(aliceId, () => {
+            const own = getUserHiddenNoteId(aliceId);
+            expect(becca.getNoteOrThrow(HIDDEN_USERS_NOTE_ID).getChildNotes().map((note) => note.noteId)).toEqual([ own ]);
+            expect(becca.getNote(getUserHiddenNoteId(bobId))).toBeNull();
+            // It is reachable below `_hidden`, so Shared with me does not list it.
+            expect(becca.getNote(SHARED_WITH_ME_NOTE_ID)).toBeNull();
+
+            const { note } = noteService.createNewNote({ parentNoteId: own, title: "hidden draft", content: "", type: "text" });
+            expect(note.isHiddenCompletely()).toBe(true);
+        });
     });
 
     it("takes a note off Shared with me once a member pastes it into their home", async () => {

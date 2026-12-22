@@ -424,8 +424,8 @@ function changeTitle(req: Request<{ noteId: string }>) {
         throw new ValidationError(`Note '${noteId}' is not available for change`);
     }
 
-    if (userHomes.isHomeNote(noteId)) {
-        throw new ValidationError(`Note '${noteId}' is a user's home, which is named after its user.`);
+    if (userHomes.isUserNote(noteId)) {
+        throw new ValidationError(`Note '${noteId}' is a user's home or hidden note, which is named after its user.`);
     }
 
     const noteTitleChanged = note.title !== title;

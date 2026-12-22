@@ -74,6 +74,7 @@ describe("FNote access", () => {
             expect(new FNote(froca, row("root", "alice")).isAccessManageable()).toBe(false);
             expect(new FNote(froca, row("_hidden", "alice")).isAccessManageable()).toBe(false);
             expect(new FNote(froca, row("home_alice", "alice")).isAccessManageable()).toBe(false);
+            expect(new FNote(froca, row("hidden_alice", "alice")).isAccessManageable()).toBe(false);
         } finally {
             delete window.glob.currentUser;
         }
@@ -1286,6 +1287,7 @@ describe("FNote system-note predicates", () => {
         expect(makeNote({ noteId: "regularNote" }).isMetadataReadOnly).toBe(false);
         expect(makeNote({ noteId: "home_alice" }).isMetadataReadOnly).toBe(false);
         expect(makeNote({ noteId: "home_alice" }).isTitleReadOnly).toBe(true);
+        expect(makeNote({ noteId: "hidden_alice" }).isTitleReadOnly).toBe(true);
         expect(makeNote({ noteId: "_lbRoot" }).isTitleReadOnly).toBe(true);
         expect(makeNote({ noteId: "regularNote" }).isTitleReadOnly).toBe(false);
 

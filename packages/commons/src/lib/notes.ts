@@ -16,6 +16,15 @@ export const USERS_NOTE_ID = "users";
 /** What a home's note ID starts with, followed by the user's ID. */
 export const HOME_NOTE_ID_PREFIX = "home_";
 
+/** The system note below `_hidden` that holds one hidden note per user with a home. */
+export const HIDDEN_USERS_NOTE_ID = "_users";
+
+/**
+ * What the ID of a user's hidden note starts with, followed by the user's ID. It has no `_` prefix,
+ * since every member sees the system notes, and a hidden note is only for its owner.
+ */
+export const USER_HIDDEN_NOTE_ID_PREFIX = "hidden_";
+
 export const NOTE_TYPE_ICONS = {
     file: "bx bx-file",
     image: "bx bx-image",
