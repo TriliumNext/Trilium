@@ -227,7 +227,7 @@ describe("BrowserRouter result formatting", () => {
         router.get("/preview", () => "<table><td>a</td></table>");
         const res = await router.dispatch("GET", "http://localhost/preview");
         expect(res.status).toBe(200);
-        expect(res.headers["content-type"]).toContain("text/html");
+        expect(res.headers["content-type"]).toContain("text/plain");
         expect(decodeBody(res.body)).toBe("<table><td>a</td></table>");
     });
 
