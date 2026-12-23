@@ -82,7 +82,7 @@ Ligatures can be disabled in <a class="reference-link" href="../../../Basic%20C
 > [!IMPORTANT]
 > Extended code blocks are experimental, and they change as they mature. To use them, turn on _Extended code blocks_ in <a class="reference-link" href="../../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _Advanced_ → _Experimental Options_.
 
-An extended code block is a code block that is edited with the code editor of a <a class="reference-link" href="../../Code.md">Code</a> note, inside the text. It has the same syntax highlighting and code folding as a code note, and it suits longer pieces of code.
+An extended code block is a code block that is edited with the code editor of a <a class="reference-link" href="../../Code.md">Code</a> note, inside the text. It has the same syntax highlighting and code folding as a code note, and it suits longer pieces of code. However, the script completions and the error checking of a code note are not available in it.
 
 While the feature is on, every code block of a text note is an extended code block: the ones already in the notes, and the new ones.
 

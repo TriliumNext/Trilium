@@ -38,6 +38,14 @@ vi.mock("../../../services/i18n", async (importOriginal) => ({
 
 vi.mock("../../../services/clipboard_ext", () => ({ copyTextWithToast: vi.fn() }));
 
+const buildTypeCompletion = vi.hoisted(() => vi.fn(
+    async (_mime: string) => ({ extensions: [], complete: null })
+));
+vi.mock("@triliumnext/codemirror/src/type_completion/index.js", async (importOriginal) => ({
+    ...await importOriginal<object>(),
+    buildTypeCompletion
+}));
+
 // `CodeEditor` reads the theme as a string, and the line numbers set to Auto from the option.
 options.set("codeNoteTheme", "");
 options.set("codeLineNumbersEnabled", "true");
@@ -845,6 +853,33 @@ describe("InlineCodeEmbed", () => {
         await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/plain"));
         expect(getLabel(shown)).toBeNull();
         expectBoxSizeIconAlone(shown);
+    });
+
+    it("runs no TypeScript language service, unlike an included script note", async () => {
+        const setMimeType = vi.spyOn(VanillaCodeMirror.prototype, "setMimeType");
+        buildTypeCompletion.mockClear();
+        for (const [ language, mime ] of [
+            [ "application-javascript-env-backend", "application/javascript;env=backend" ],
+            [ "text-jsx", "text/jsx" ]
+        ]) {
+            for (const isEditable of [ true, false ]) {
+                const { figure } = await mountInline("api.", buildEditor(), {
+                    language, isEditable
+                });
+                await findView(figure, !isEditable);
+                expect(setMimeType).toHaveBeenLastCalledWith(mime);
+            }
+        }
+
+        const script = buildNote({
+            title: "Script", type: "code", mime: "application/javascript;env=frontend",
+            content: "api."
+        });
+        const { figure: included } = await mount(script, buildEditor(), { isEditable: true });
+        await findView(included);
+        await Promise.all(setMimeType.mock.results.map(({ value }) => value));
+        expect(new Set(buildTypeCompletion.mock.calls.map(([ mime ]) => mime)))
+            .toEqual(new Set([ "application/javascript;env=frontend" ]));
     });
 
     it("starts a paragraph on Enter past blank lines, unlike an included note", async () => {

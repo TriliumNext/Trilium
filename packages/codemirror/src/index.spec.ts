@@ -1,6 +1,6 @@
 import { closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { undo } from "@codemirror/commands";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, language } from "@codemirror/language";
 import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type ViewUpdate } from "@codemirror/view";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -1202,6 +1202,17 @@ describe("CodeMirror", () => {
             expect(completions).toContainEqual({ label: "getNote", type: "method" });
             expect(completions.map(({ label }) => label)).not.toContain("Array");
         }, 30_000);
+
+        it("builds no language service for an editor created without one", async () => {
+            editor = build({ hasLanguageService: false });
+            editor.setText("api.");
+            await editor.setMimeType(SCRIPT_MIME_BACKEND);
+            await editor.setScriptApiContext({ customRequestHandler: true });
+
+            expect(buildTypeCompletion).not.toHaveBeenCalled();
+            expect(editor.hasTypeCompletions()).toBe(false);
+            expect(editor.state.facet(language)?.name).toBe("javascript");
+        });
     });
 
     describe("script api context", () => {

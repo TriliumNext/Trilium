@@ -125,6 +125,7 @@ export function InlineCodeEmbed({ content: savedContent, editor, language }: Sou
             hasPositions
             hasTabWidthInMenu
             hasCodeBlockKeys
+            hasLanguageService={false}
         />
     );
 }
@@ -164,13 +165,15 @@ interface CodeEmbedContentProps {
      * the code starts a paragraph beside it, and Backspace in an empty block turns it into one.
      */
     hasCodeBlockKeys?: boolean;
+    /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
+    hasLanguageService?: boolean;
 }
 
 /** CodeMirror over the code of an embed, and the tools of the embed toolbar for it. */
 function CodeEmbedContent({
     rootRef, note, ownerNote, editor, content, onContentChange, settings, mime, initialLines,
     hasSaveStatus, hasLanguageLabel, hasCopyButton, hiddenToolbarItems, hasPositions,
-    hasTabWidthInMenu, hasCodeBlockKeys
+    hasTabWidthInMenu, hasCodeBlockKeys, hasLanguageService
 }: CodeEmbedContentProps) {
     const viewRef = useRef<VanillaCodeMirror>(null);
     // The toolbar buttons come from `CodeTools`, with the Editable toggle.
@@ -216,6 +219,7 @@ function CodeEmbedContent({
                             viewRef={viewRef}
                             onClose={onContentChange}
                             hasCodeBlockKeys={hasCodeBlockKeys}
+                            hasLanguageService={hasLanguageService}
                         />
                     </Suspense>
                 </CaretNavigationContext.Provider>

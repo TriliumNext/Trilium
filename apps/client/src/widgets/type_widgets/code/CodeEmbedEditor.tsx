@@ -52,6 +52,8 @@ export interface CodeEmbedEditorProps {
      * turns the embed into a paragraph.
      */
     hasCodeBlockKeys?: boolean;
+    /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
+    hasLanguageService?: boolean;
 }
 
 /**
@@ -60,7 +62,8 @@ export interface CodeEmbedEditorProps {
  */
 export default function CodeEmbedEditor({
     note, ownerNote, editor, history, content, mime, tabWidth, useTabs, wrapLines, hasLineNumbers,
-    languageLabel, viewRef, isShown = true, onClose, onChange, onReady, hasCodeBlockKeys
+    languageLabel, viewRef, isShown = true, onClose, onChange, onReady, hasCodeBlockKeys,
+    hasLanguageService
 }: CodeEmbedEditorProps) {
     const isLoadingRef = useRef(false);
     const containerRef = useRef<HTMLPreElement>(null);
@@ -153,6 +156,7 @@ export default function CodeEmbedEditor({
             readOnly={!editor}
             lineNumbers={hasLineNumbers}
             languageLabel={languageLabel}
+            hasLanguageService={hasLanguageService}
             onInitialized={() => setView(viewRef.current)}
             onContentChanged={() => handleChangeRef.current()}
             {...(tabWidth !== undefined && { indentSize: tabWidth })}

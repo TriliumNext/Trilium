@@ -96,6 +96,11 @@ export interface EditorConfig {
      * type, sets it to true.
      */
     allowKeyboardSuggestions?: boolean;
+    /**
+     * Whether a script gets the completions, hover docs and diagnostics of a TypeScript language
+     * service, which takes tens of megabytes per editor. Defaults to true.
+     */
+    hasLanguageService?: boolean;
     onContentChanged?: ContentChangedListener;
 }
 
@@ -802,7 +807,9 @@ export default class CodeMirror extends EditorView {
      * A request for the MIME type and context of the latest build joins that build,
      * since a code note's effects request the same one several times on mount.
      */
-    #updateTypeCompletion(mime: string) {
+    async #updateTypeCompletion(mime: string) {
+        if (this.config.hasLanguageService === false) return;
+
         const key = typeCompletionKey(mime, this.scriptApiContext);
         if (this.typeCompletionBuild?.key === key) {
             return this.typeCompletionBuild.done;
