@@ -80,7 +80,10 @@
     "focus-formatting-toolbar": "Mover el foco entre la barra de formato fija y el editor",
     "peek-left-pane": "Mostrar el árbol de notas como panel temporal que flota sobre el contenido",
     "move-tab-left": "Mover la pestaña activa una posición a la izquierda",
-    "move-tab-right": "Mover la pestaña activa una posición a la derecha"
+    "move-tab-right": "Mover la pestaña activa una posición a la derecha",
+    "copy-note-link": "Copiar un enlace a la nota activa que otras aplicaciones puedan abrir",
+    "show-reminder-list": "Abrir la página «Recordatorios»",
+    "toggle-notification-panel": "Abrir o cerrar el panel de notificaciones"
   },
   "login": {
     "title": "Iniciar sesión",
@@ -227,7 +230,8 @@
     "handwriting-title": "Escritura a mano",
     "notifications-title": "Notificaciones",
     "resources-folder-title": "Recursos",
-    "notification-sound-title": "Sonido de notificación"
+    "notification-sound-title": "Sonido de notificación",
+    "reminder-list-title": "Recordatorios"
   },
   "notes": {
     "new-note": "Nueva nota",
@@ -419,7 +423,10 @@
     "toggle-similar-notes": "Mostrar/ocultar notas similares",
     "peek-left-pane": "Vista rápida del panel del árbol",
     "move-tab-left": "Mover pestaña a la izquierda",
-    "move-tab-right": "Mover pestaña a la derecha"
+    "move-tab-right": "Mover pestaña a la derecha",
+    "copy-note-link": "Copiar enlace a la nota",
+    "toggle-notification-panel": "Mostrar/ocultar panel de notificaciones",
+    "show-reminder-list": "Mostrar recordatorios"
   },
   "hidden_subtree_templates": {
     "board_note_first": "Primera nota",
@@ -450,7 +457,8 @@
     "markdown-snippet": "Fragmento Markdown",
     "code-snippet": "Fragmento de código",
     "dashboard": "Panel de control",
-    "ai-quick-action": "Acción rápida de IA"
+    "ai-quick-action": "Acción rápida de IA",
+    "tasks": "Lista de tareas"
   },
   "sql_init": {
     "db_not_initialized_desktop": "La base de datos no está inicializada. Siga las instrucciones que aparecen en pantalla.",
@@ -476,7 +484,14 @@
       "regex-not-allowed": "El operador de expresión regular \"%=\" no está disponible aquí.",
       "reminder-end-before-start": "El intervalo \"{{- value}}\" termina antes de empezar.",
       "reminder-not-available": "Aquí no se pueden buscar recordatorios.",
-      "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)"
+      "not-empty": "\"not()\" necesita una condición entre sus paréntesis. Ejemplo: #book and not(#read)",
+      "function-unknown": "\"{{- name}}\" no es una función de búsqueda. Las funciones de búsqueda son: {{- functions}}.",
+      "function-compared": "Una función de búsqueda no se compara con un valor. Elimine \"{{- token}}\" después de \"{{- name}}(...)\".",
+      "function-not-called": "\"{{- name}}\" es una función de búsqueda, por lo que su valor va entre paréntesis. Ejemplo: {{- example}}",
+      "function-parentheses": "El valor de \"{{- name}}\" no puede contener paréntesis.",
+      "function-date-missing": "Añada una fecha o un intervalo de fechas entre los paréntesis de \"{{- name}}\". Ejemplo: {{- example}}",
+      "function-one-date": "\"{{- name}}\" admite un solo valor. Para buscar un intervalo de fechas, escriba una flecha entre ellas. Ejemplo: {{- example}}",
+      "function-dates": "\"{{- value}}\" no es una fecha ni un intervalo de fechas. Ejemplo: {{- example}}"
     }
   },
   "note_conversion": {
