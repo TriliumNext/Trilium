@@ -1,8 +1,8 @@
-import { becca, cls, getConfig, note_service as noteService } from "@triliumnext/core";
+import { becca, cls, getConfig, note_service as noteService, user_service as userService } from "@triliumnext/core";
 import type { Application } from "express";
 import type { AddressInfo } from "net";
 import supertest from "supertest";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import config from "../services/config.js";
 import sql from "../services/sql.js";
@@ -157,6 +157,36 @@ api.res.write("streaming");`
     it("returns 404 when no handler matches", async () => {
         const res = await supertest(app).get("/custom/no-such-path").expect(404);
         expect(res.text).toContain("No handler matched");
+    });
+
+    it("answers with a note that only admins can edit before one that another user can", async () => {
+        const memberId = cls.initAsSystem(() => {
+            const memberId = userService.createUser("custom-route-spec", null, false);
+            const create = (ownerId: string, content: string, label: string, pattern: string) => {
+                noteService.createNewNote({
+                    parentNoteId: "root", ownerId, title: content, content,
+                    type: "code", mime: "application/javascript;env=backend"
+                }).note.setLabel(label, pattern);
+            };
+            const adminId = userService.getAdminUserId();
+            create(memberId, "member file", "customResourceProvider", "several/.*");
+            create(adminId, "admin file", "customResourceProvider", "several/theme.css");
+            create(memberId, "member script", "customRequestHandler", "several/h.*");
+            create(adminId, "api.res.send('admin script');", "customRequestHandler", "several/hook");
+            return memberId;
+        });
+        onTestFinished(() => cls.initAsSystem(() => { userService.deleteUser(memberId); }));
+
+        const answers: Record<string, string> = {};
+        for (const path of [ "theme.css", "hook", "mine.css" ]) {
+            const res = await supertest(app).get(`/custom/several/${path}`);
+            answers[path] = res.text;
+            // A browser saves a resource instead of opening it, so its scripts never run in the app's origin.
+            if (path !== "hook") {
+                expect(res.headers["content-disposition"]).toMatch(/^attachment;/);
+            }
+        }
+        expect(answers).toEqual({ "theme.css": "admin file", hook: "admin script", "mine.css": "member file" });
     });
 
     // A resource provider executes no code — it only serves a note's static content. It should

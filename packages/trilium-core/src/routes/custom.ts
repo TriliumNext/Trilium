@@ -1,10 +1,12 @@
 import type { ScriptRequest, ScriptResponse } from "@triliumnext/commons/src/lib/script_api.js";
 
 import becca from "../becca/becca";
+import type BAttribute from "../becca/entities/battribute";
 import type BNote from "../becca/entities/bnote";
 import type { Request, Response } from "../http_interface";
 import { getLog } from "../services/log";
 import scriptService from "../services/script";
+import { canOnlyAdminsEdit } from "../services/script_trust";
 import { getSql } from "../services/sql/index";
 import { normalizeCustomHandlerPattern, safeExtractMessageAndStackFromError } from "../services/utils/index";
 import { downloadNoteInt } from "./helpers";
@@ -18,7 +20,8 @@ export type CustomRequestResponse = Response & ScriptResponse;
 
 /**
  * Answers a `/custom/` request from the first `customRequestHandler` or `customResourceProvider`
- * note whose pattern matches `path`, and writes a 404 when none does.
+ * note whose pattern matches `path`, and writes a 404 when none does. A note that only admins can
+ * edit goes first, so that nobody else can take over its address.
  *
  * @param path the path below `/custom/`, without a leading slash.
  * @param isScriptingEnabled reads the host's backend-scripting toggle. A request handler executes a
@@ -34,6 +37,17 @@ export function handleCustomRequest(
         + "AND name IN ('customRequestHandler', 'customResourceProvider')"
     );
 
+    const answer = (attr: BAttribute, match: RegExpMatchArray) => {
+        // The query above reads only the two handler labels.
+        if (attr.name === "customRequestHandler") {
+            return runHandler(attr.getNote(), path, match, req, res, isScriptingEnabled);
+        }
+
+        // Sent as a download, so that a browser never opens a user's page in the origin of the app.
+        downloadNoteInt(attr.noteId, res);
+    };
+
+    let editableByOthers: { attr: BAttribute; match: RegExpMatchArray } | undefined;
     for (const attributeId of attributeIds) {
         const attr = becca.getAttribute(attributeId);
 
@@ -47,13 +61,14 @@ export function handleCustomRequest(
             continue;
         }
 
-        // Only the first matching handler runs. The query above reads only the two handler labels.
-        if (attr.name === "customRequestHandler") {
-            return runHandler(attr.getNote(), path, match, req, res, isScriptingEnabled);
+        if (canOnlyAdminsEdit(attr.noteId)) {
+            return answer(attr, match);
         }
+        editableByOthers ??= { attr, match };
+    }
 
-        downloadNoteInt(attr.noteId, res);
-        return;
+    if (editableByOthers) {
+        return answer(editableByOthers.attr, editableByOthers.match);
     }
 
     const message = `No handler matched for custom '${path}' request.`;

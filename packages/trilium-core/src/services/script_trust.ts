@@ -33,6 +33,11 @@ export function ensureScriptTrusted(note: Pick<BNote, "noteId">, scriptEnv: stri
     });
 }
 
+/** Whether nobody but admins can edit the note. What a deleted user wrote counts as theirs. */
+export function canOnlyAdminsEdit(noteId: string) {
+    return !hasNonAdmins() || permissionService.getNonAdminEditorIds(noteId).length === 0;
+}
+
 /**
  * The user to tell about a run of the script: whoever runs it, or its owner when nobody does or when
  * they cannot see the script, as with an event script that runs for whoever changed a note.
