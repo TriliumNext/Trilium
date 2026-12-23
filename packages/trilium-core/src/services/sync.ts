@@ -223,6 +223,12 @@ async function sync() {
 
         return result;
     } catch (e: any) {
+        if (e instanceof SyncTurnedOffError) {
+            getLog().info(e.message);
+            ws.syncFailed();
+            return { success: false, errorCode: "NOT_CONFIGURED", message: e.message };
+        }
+
         // we're dynamically switching whether we're using proxy or not based on whether we encountered error with the current method
         proxyToggle = !proxyToggle;
 
@@ -728,6 +734,11 @@ async function pushChanges(syncContext: SyncContext) {
     let lastSyncedPush: number | null | undefined = getLastSyncedPush();
 
     while (true) {
+        // A second user can be added while the run waits for the sync server.
+        if (syncOptions.isOffForSeveralUsers()) {
+            throw new SyncTurnedOffError(SEVERAL_USERS_MESSAGE);
+        }
+
         const entityChanges = getSql().getRows<EntityChange>("SELECT * FROM entity_changes WHERE isSynced = 1 AND id > ? LIMIT 1000", [lastSyncedPush]);
 
         if (entityChanges.length === 0) {
@@ -784,6 +795,9 @@ async function pushChanges(syncContext: SyncContext) {
         }
     }
 }
+
+/** Ends a sync run because the instance got a second user meanwhile. */
+class SyncTurnedOffError extends Error {}
 
 /**
  * Sends the content of each blob in `records` that `getEntityChangeRecords()` left out for upload to
