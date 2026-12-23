@@ -59,9 +59,16 @@ export interface MessagingProvider {
     /**
      * Send a message only to connections belonging to a specific user.
      * Not all transports support per-user routing (e.g. IPC has a single renderer),
-     * so this is optional. Broadcast routing via entity_changes.userId is Phase 3.
+     * so this is optional.
      */
     sendMessageToUserClients?(userId: string, message: WebSocketMessage): void;
+
+    /**
+     * Sends each connection the message for its user. `getMessage` runs once per user, and once with
+     * `undefined` for the connections without one, which belong to an instance without authentication
+     * or to the desktop app.
+     */
+    sendMessageByUser?(getMessage: (userId: string | undefined) => WebSocketMessage): void;
 
     /** The user of a connection, for a transport whose connections belong to users. */
     getClientUserId?(clientId: string): string | undefined;

@@ -1,0 +1,102 @@
+import { type EntityChange, isPluginOptionName } from "@triliumnext/commons";
+
+import becca from "../becca/becca.js";
+import type { NoteView } from "../becca/note_visibility.js";
+import { getUserId } from "./context.js";
+import { getLog } from "./log.js";
+import { isNotificationEntityName } from "./notifications/model.js";
+import { getReadableValue, isReadable } from "./option_access.js";
+import { getSql } from "./sql/index.js";
+
+/**
+ * The entity changes as the current scope can see them: `changes` itself for an admin or a system
+ * scope. A member gets an entry for each change, since a client waits for the IDs of its own changes,
+ * but one of a hidden entity tells nothing about it.
+ */
+export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
+    const view = becca.getView();
+    if (!view) {
+        return changes;
+    }
+
+    return changes.map((change) => {
+        try {
+            return filterEntityChange(change, view);
+        } catch (e) {
+            getLog().error(`Could not check who can see the entity change ${change.id}: ${e}`);
+            return withoutEntity(change);
+        }
+    });
+}
+
+function filterEntityChange(change: EntityChange, view: NoteView): EntityChange {
+    const { entityName, entityId, entity, noteId, positions } = change;
+    if (isNotificationEntityName(entityName)) {
+        return change;
+    }
+
+    switch (entityName) {
+        case "notes": {
+            const isVisible = becca.canSeeNote(entityId)
+                || (entity?.isDeleted && becca.canSeeDeletedNote(entity.ownerId));
+            return entity && isVisible ? change : asErased(change);
+        }
+        case "branches":
+            return filterBranchChange(change, view);
+        case "attributes":
+            return entity && becca.canSeeNote(entity.noteId) ? change : asErased(change);
+        case "attachments":
+            return entity && becca.canSeeAttachmentOwner(entity.ownerId) ? change : asErased(change);
+        case "revisions":
+            return noteId && becca.canSeeNote(noteId) ? change : withoutEntity(change);
+        case "note_reordering": {
+            const visible = Object.entries(positions ?? {}).filter(([ branchId ]) => branchId in view.branches);
+            return becca.canSeeNote(entityId)
+                ? { ...change, positions: Object.fromEntries(visible) }
+                : withoutEntity(change);
+        }
+        case "options":
+            if (entity && isPluginOptionName(entity.name)) {
+                return { ...change, hash: "", entity: { name: entity.name } };
+            }
+            return entity && isReadable(entity.name)
+                ? { ...change, hash: "", entity: { ...entity, value: getReadableValue(entity.name, entity.value) } }
+                : withoutEntity(change);
+        case "etapi_tokens": {
+            const ownerId = getSql().getValue("SELECT userId FROM etapi_tokens WHERE etapiTokenId = ?", [ entityId ]);
+            return ownerId === getUserId() ? change : withoutEntity(change);
+        }
+        default:
+            return withoutEntity(change);
+    }
+}
+
+/**
+ * A client that has dropped a deleted branch reads its two notes from the change to remove it from
+ * the tree, so it gets their IDs while the member can see one of them.
+ */
+function filterBranchChange(change: EntityChange, view: NoteView): EntityChange {
+    const { entity } = change;
+    if (!entity) {
+        return asErased(change);
+    }
+    if (view.canSeeBranch(entity)) {
+        return change;
+    }
+
+    const { branchId, noteId, parentNoteId, isDeleted } = entity;
+    if (isDeleted && (becca.canSeeNote(noteId) || becca.canSeeNote(parentNoteId))) {
+        return { ...asErased(change), isErased: false, entity: { branchId, noteId, parentNoteId, isDeleted: true } };
+    }
+    return asErased(change);
+}
+
+/** The change as an erasure, on which a client drops the copy it holds, if any. */
+function asErased({ id, entityName, entityId, isSynced, componentId }: EntityChange): EntityChange {
+    return { id, entityName, entityId, isSynced, componentId, isErased: true, hash: "" };
+}
+
+/** The change as one of a blob, which clients ignore. */
+function withoutEntity({ id, isSynced }: EntityChange): EntityChange {
+    return { id, entityName: "blobs", entityId: "", isSynced, isErased: false, hash: "" };
+}

@@ -114,7 +114,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
     title!: string;
     type!: NoteType;
     mime!: string;
-    ownerId!: string | null;
+    private _ownerId: string | null = null;
     /** set during the deletion operation, before it is completed (removed from becca completely). */
     isBeingDeleted!: boolean;
     /** Set while `notes.undeleteNote()` restores the relations that point at the note. */
@@ -156,6 +156,17 @@ class BNote extends AbstractBeccaEntity<BNote> {
         this.init();
     }
 
+    get ownerId(): string | null {
+        return this._ownerId;
+    }
+
+    set ownerId(ownerId: string | null) {
+        if (this._ownerId !== ownerId) {
+            this._ownerId = ownerId;
+            invalidateNoteVisibility();
+        }
+    }
+
     updateFromRow(row: Partial<NoteRow>) {
         this.update([row.noteId, row.title, row.type, row.mime, row.isProtected, row.blobId, row.dateCreated, row.dateModified, row.utcDateCreated, row.utcDateModified, row.ownerId]);
     }
@@ -173,9 +184,6 @@ class BNote extends AbstractBeccaEntity<BNote> {
         this.dateModified = dateModified;
         this.utcDateCreated = utcDateCreated || dateUtils.utcNowDateTime();
         this.utcDateModified = utcDateModified;
-        if (this.ownerId !== undefined && this.ownerId !== (ownerId ?? null)) {
-            invalidateNoteVisibility();
-        }
         this.ownerId = ownerId ?? null;
         this.isBeingDeleted = false;
         this.isBeingRestored = false;

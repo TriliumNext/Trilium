@@ -431,6 +431,23 @@ describe("WebSocketMessagingProvider", () => {
             expect([ sockets.aliceClosed.sent, sockets.bob.sent, sockets.anonymous.sent ]).toEqual([ [], [], [] ]);
         });
 
+        it("sendMessageByUser asks once per user for the message of their open connections", () => {
+            const sockets = connectUsers();
+            const shared = { type: "ping" } as WebSocketMessage;
+            const getMessage = vi.fn((userId: string | undefined) => userId === "bob"
+                ? { type: "sync-finished" } as WebSocketMessage
+                : shared);
+
+            provider.sendMessageByUser(getMessage);
+
+            const sent = (name: keyof typeof sockets) => sockets[name].sent.map((data) => JSON.parse(data));
+            expect(sent("alice")).toEqual([ { type: "ping" } ]);
+            expect(sent("anonymous")).toEqual([ { type: "ping" } ]);
+            expect(sent("bob")).toEqual([ { type: "sync-finished" } ]);
+            expect(sockets.aliceClosed.sent).toEqual([]);
+            expect(getMessage.mock.calls).toEqual([ [ "alice" ], [ "bob" ], [ undefined ] ]);
+        });
+
         it("disconnectUserClients asks the user's open connections to reload and closes all of theirs", () => {
             const sockets = connectUsers();
 

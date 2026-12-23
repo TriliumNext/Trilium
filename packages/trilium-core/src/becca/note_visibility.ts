@@ -88,7 +88,7 @@ export class NoteView {
             || this.becca.allNotes[noteId]?.ownerId === this.userId;
     }
 
-    canSeeBranch(branch: BBranch) {
+    canSeeBranch(branch: Pick<BBranch, "noteId" | "parentNoteId">) {
         return this.canSeeNote(branch.noteId) && (branch.parentNoteId === "none" || this.canSeeNote(branch.parentNoteId));
     }
 
@@ -176,7 +176,7 @@ export class NoteView {
  * Throws for a scope that acts for no user, once members exist.
  */
 export function getNoteView(becca: Becca): NoteView | null {
-    if (!hasMembers(version) || isSystem()) {
+    if (!hasMembers() || isSystem()) {
         return null;
     }
 
@@ -199,7 +199,7 @@ export function getNoteView(becca: Becca): NoteView | null {
  * session, so that a read of the Becca throws. A public page checks this to leave notes out.
  */
 export function isVisitorScope() {
-    return hasMembers(version) && !isSystem() && !getUserId();
+    return hasMembers() && !isSystem() && !getUserId();
 }
 
 /**
@@ -256,7 +256,7 @@ let members: { version: number; exist: boolean } | null = null;
  * Whether any user is not an admin; without one, no scope reads a filtered Becca. A database from
  * before migration 249 has no `users` table, and so no members.
  */
-function hasMembers(version: number) {
+export function hasMembers() {
     if (members?.version !== version) {
         let exist = false;
         try {

@@ -205,6 +205,27 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         }
     }
 
+    sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
+        const jsonByUser = new Map<string | undefined, string>();
+        // Users with the same access share a message, which is then serialized once.
+        const jsonByMessage = new Map<WebSocketMessage, string>();
+
+        for (const { ws, userId } of this.clientMap.values()) {
+            if (ws.readyState !== WebSocket.OPEN) {
+                continue;
+            }
+
+            let jsonStr = jsonByUser.get(userId);
+            if (jsonStr === undefined) {
+                const message = getMessage(userId);
+                jsonStr = jsonByMessage.get(message) ?? JSON.stringify(message);
+                jsonByMessage.set(message, jsonStr);
+                jsonByUser.set(userId, jsonStr);
+            }
+            ws.send(jsonStr);
+        }
+    }
+
     /**
      * Asks every client to reload, then closes its connection. `verifyClient` checks the session
      * only when a connection opens, so a revoked session keeps receiving messages until then.

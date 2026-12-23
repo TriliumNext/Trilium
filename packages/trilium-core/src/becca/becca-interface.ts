@@ -155,9 +155,12 @@ export default class Becca {
     }
 
     addNote(noteId: string, note: BNote) {
-        this.allNotes[noteId] = note;
+        // Each save adds its note again, which changes who can see what only for a new note.
+        if (this.allNotes[noteId] !== note) {
+            this.allNotes[noteId] = note;
+            invalidateNoteVisibility();
+        }
         this.dirtyNoteSetCache();
-        invalidateNoteVisibility();
     }
 
     getNote(noteId: string): BNote | null {
@@ -516,7 +519,7 @@ export default class Becca {
     }
 
     /** An attachment belongs to a note or to a revision, which the scope can see when it can see the revision's note. */
-    private canSeeAttachmentOwner(ownerId: string) {
+    canSeeAttachmentOwner(ownerId: string) {
         if (!getNoteView(this) || ownerId in this.allNotes) {
             return this.canSeeNote(ownerId);
         }

@@ -485,6 +485,28 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         expect(() => cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").addLabel("writeLabel"))).not.toThrow();
     });
 
+    it("keeps a member's view when a note is saved, unless its owner changes", () => {
+        const viewOf = (userId: string) => asUser(userId, () => becca.getView());
+        const note = becca.allNotes[w.aliceNote.noteId];
+        const save = (change: () => void) => cls.initAsSystem(() => {
+            change();
+            note.save();
+        });
+        const { title } = note;
+        const view = viewOf(w.aliceId);
+        save(() => { note.title = "Renamed"; });
+        expect(viewOf(w.aliceId)).toBe(view);
+
+        save(() => { note.ownerId = userService.getAdminUserId(); });
+        const viewOfOthersNote = viewOf(w.aliceId);
+        save(() => {
+            note.ownerId = w.aliceId;
+            note.title = title;
+        });
+        expect(viewOfOthersNote).not.toBe(view);
+        expect(viewOf(w.aliceId)).not.toBe(viewOfOthersNote);
+    });
+
     it("shows a member the task states that an admin adds, but refuses every change to them", () => {
         const stateId = cls.initAsSystem(() => {
             const state = createTaskStateNote({

@@ -15,6 +15,7 @@ function makeFakeLeg() {
     return {
         setClientMessageHandler: vi.fn((h: ClientMessageHandler) => { handler = h; }),
         sendMessageToAllClients: vi.fn(),
+        sendMessageByUser: vi.fn(),
         sendMessageToClient: vi.fn(() => true),
         getClientCount: vi.fn(() => 0),
         dispose: vi.fn(),
@@ -59,6 +60,16 @@ describe("CompositeMessagingProvider", () => {
 
         expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
         expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
+    });
+
+    it("sends the renderer the message without a user, and lets the WebSocket leg ask for each user", () => {
+        const { ipc, ws, composite } = build();
+        const getMessage = vi.fn(() => MESSAGE);
+        composite.sendMessageByUser(getMessage);
+
+        expect(getMessage.mock.calls).toEqual([ [ undefined ] ]);
+        expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
+        expect(ws.sendMessageByUser).toHaveBeenCalledWith(getMessage);
     });
 
     it("routes a per-client reply back over the transport it arrived on", () => {
