@@ -20,6 +20,7 @@ import {
 import { SHARE_ROUTE_PATHS, type ShareRoutePath } from "./route_paths.js";
 import { getShareProvider } from "./share_provider.js";
 import shareRoot from "./share_root.js";
+import SAttribute from "./shaca/entities/sattribute.js";
 import shaca from "./shaca/shaca.js";
 
 vi.mock("../becca/becca_loader.js", () => ({
@@ -863,6 +864,23 @@ describe("share handlers", () => {
         expect(names({ type: "label" })).toBe(400);
     });
 
+    it("lists the children of the share root only while the index is enabled", () => {
+        const probe = { id: "probe", title: "Probe", content: "" };
+        buildShareTree([ probe, { id: "unlisted", title: "Unlisted", content: "" } ]);
+        new SAttribute([ "probeRelation", "probe", "relation", "probe", shareRoot.SHARE_ROOT_NOTE_ID, false, 0 ]);
+        const listTree = (noteIds: string) =>
+            String(request("/share/api/tree", { query: { noteIds } }).body);
+
+        // A page can name the share root through a relation as well.
+        for (const noteIds of [ shareRoot.SHARE_ROOT_NOTE_ID, "probe" ]) {
+            expect(listTree(noteIds)).not.toContain("unlisted");
+        }
+        expect(listTree("probe")).toContain("Probe");
+
+        shaca.shareIndexEnabled = true;
+        expect(listTree(shareRoot.SHARE_ROOT_NOTE_ID)).toContain("unlisted");
+    });
+
     it("reads the notes, attachments and blobs of only the readable notes for an app view", () => {
         buildShareTree([
             {
@@ -1035,7 +1053,11 @@ describe("share handlers", () => {
             `#codename *=* "zan"`
         ];
 
-        for (const readable of [ `note.parents.title = "Shared Notes"`, `note.children.title = "Shared child"` ]) {
+        // The share root lists every share, so a query reads it only while the index is enabled.
+        const throughRoot = `note.parents.title = "Shared Notes"`;
+        expect([ notes(throughRoot), filter(throughRoot) ]).toEqual([ [], [] ]);
+        shaca.shareIndexEnabled = true;
+        for (const readable of [ throughRoot, `note.children.title = "Shared child"` ]) {
             expect([ notes(readable), filter(readable) ]).toEqual([ [ "publicPage" ], [ "publicPage" ] ]);
         }
         expect(Object.fromEntries(queries.map((query) => [ query, [ notes(query), filter(query) ] ])))
