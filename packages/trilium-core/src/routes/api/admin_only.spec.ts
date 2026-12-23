@@ -119,6 +119,41 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
         }
     });
 
+    it("refuses a member the backups, the password, sync and the maintenance of the database", async () => {
+        const routes: [ "get" | "post" | "delete", string ][] = [
+            [ "get", "/api/database/info" ],
+            [ "get", "/api/database/backups" ],
+            [ "post", "/api/database/backup-database" ],
+            [ "get", "/api/database/backup/download" ],
+            [ "post", "/api/password/change" ],
+            [ "post", "/api/password/reset" ],
+            [ "post", "/api/sync/test" ],
+            [ "post", "/api/sync/now" ],
+            [ "post", "/api/sync/fill-entity-changes" ],
+            [ "post", "/api/sync/force-full-sync" ],
+            [ "post", "/api/sync/confirm-alone" ],
+            [ "post", "/api/notes/erase-deleted-notes-now" ],
+            [ "post", "/api/notes/erase-unused-attachments-now" ],
+            [ "post", "/api/revisions/erase-all-excess-revisions" ],
+            [ "post", "/api/space-usage/cleanup-completed" ],
+            [ "post", "/api/setup/boot" ],
+            [ "get", "/api/setup/boot" ],
+            [ "delete", "/api/setup/boot" ]
+        ];
+        for (const [ method, url ] of routes) {
+            const { status, body } = await api[method]<{ reason?: string }>(url, { session: member, body: {} });
+            expect.soft({ status, reason: body?.reason }, `${method} ${url}`)
+                .toEqual({ status: 403, reason: "admin-only" });
+        }
+
+        // An admin and the instance itself, such as the desktop window, get to the handler.
+        for (const session of [ otherAdmin, undefined ]) {
+            expect((await api.get("/api/database/info", { session })).status).toBe(200);
+            expect((await api.post("/api/password/reset", { session, body: {} })).status).toBe(400);
+            expect((await api.post("/api/notes/erase-deleted-notes-now", { session })).status).toBe(204);
+        }
+    });
+
     it("refuses a member the requests that set up an AI provider", async () => {
         for (const url of [ "/api/llm-chat/provider-models", "/api/llm-chat/test-search-provider" ]) {
             expect((await api.post(url, { session: member, body: {} })).status).toBe(403);

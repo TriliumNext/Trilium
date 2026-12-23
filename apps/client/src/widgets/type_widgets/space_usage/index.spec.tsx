@@ -88,6 +88,24 @@ describe("SpaceUsage page", () => {
         expect(probe.querySelector(".space-usage-status")).toBeNull();
     });
 
+    it("offers the cleanup to everyone but members", () => {
+        expect(renderPage().querySelector(".space-usage-cleanup")).not.toBeNull();
+        if (container) {
+            render(null, container);
+            container.remove();
+        }
+
+        const originalGlob = window.glob;
+        window.glob = { ...originalGlob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
+        try {
+            const probe = renderPage();
+            expect(probe.querySelector(".space-usage-refresh")).not.toBeNull();
+            expect(probe.querySelector(".space-usage-cleanup")).toBeNull();
+        } finally {
+            window.glob = originalGlob;
+        }
+    });
+
     it("says so when the overview could not be measured, rather than measuring on", () => {
         mocks.overview = undefined;
         mocks.failed = true;

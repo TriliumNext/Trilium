@@ -94,16 +94,18 @@ export default function SpaceUsage() {
                 />
                 {/* Boxicons ships no broom; the brush is the nearest thing it has. The charts
                     re-measure once the dialog is done, having just been made wrong by it. */}
-                <ActionButton
-                    className="space-usage-cleanup"
-                    icon="bx bx-brush-alt"
-                    text={t("space_usage.cleanup_title")}
-                    onClick={() => void showCleanupDialog().then((reclaimed) => {
-                        if (reclaimed !== null) {
-                            refresh();
-                        }
-                    })}
-                />
+                {window.glob.currentUser?.isAdmin !== false && (
+                    <ActionButton
+                        className="space-usage-cleanup"
+                        icon="bx bx-brush-alt"
+                        text={t("space_usage.cleanup_title")}
+                        onClick={() => void showCleanupDialog().then((reclaimed) => {
+                            if (reclaimed !== null) {
+                                refresh();
+                            }
+                        })}
+                    />
+                )}
                 {/* Measuring is expensive, so a reading is taken when asked for rather than kept
                     live — and the button stays out while one is being taken. */}
                 <ActionButton

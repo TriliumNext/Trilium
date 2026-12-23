@@ -48,6 +48,7 @@ import ocrRoute from "./api/ocr";
 import linkEmbedRoute from "./api/link_embed";
 import spreadsheetRoute from "./api/spreadsheet";
 import llmRoute from "./api/llm";
+import { adminOnly } from "./helpers";
 
 export { type CustomRequestResponse, handleCustomRequest } from "./custom";
 
@@ -216,8 +217,9 @@ export function buildSharedApiRoutes({
     apiRoute(PUT, "/api/notes/:noteId/type", notesApiRoute.setNoteTypeMime);
     apiRoute(PUT, "/api/notes/:noteId/title", notesApiRoute.changeTitle);
     apiRoute(PST, "/api/notes/:noteId/duplicate/:parentNoteId", notesApiRoute.duplicateSubtree);
-    apiRoute(PST, "/api/notes/erase-deleted-notes-now", notesApiRoute.eraseDeletedNotesNow);
-    apiRoute(PST, "/api/notes/erase-unused-attachments-now", notesApiRoute.eraseUnusedAttachmentsNow);
+    apiRoute(PST, "/api/notes/erase-deleted-notes-now", adminOnly(notesApiRoute.eraseDeletedNotesNow));
+    apiRoute(PST, "/api/notes/erase-unused-attachments-now",
+        adminOnly(notesApiRoute.eraseUnusedAttachmentsNow));
     apiRoute(PST, "/api/delete-notes-preview", notesApiRoute.getDeleteNotesPreview);
     apiRoute(PST, "/api/delete-notes", notesApiRoute.deleteNotes);
 
@@ -252,7 +254,8 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/notes/:noteId/revisions", revisionsApiRoute.getRevisions);
     apiRoute(DEL, "/api/notes/:noteId/revisions", revisionsApiRoute.eraseAllRevisions);
     apiRoute(PST, "/api/notes/:noteId/revisions/draft", revisionsApiRoute.saveDraftRevision);
-    apiRoute(PST, "/api/revisions/erase-all-excess-revisions", revisionsApiRoute.eraseAllExcessRevisions);
+    apiRoute(PST, "/api/revisions/erase-all-excess-revisions",
+        adminOnly(revisionsApiRoute.eraseAllExcessRevisions));
     apiRoute(GET, "/api/revisions/:revisionId", revisionsApiRoute.getRevision);
     apiRoute(GET, "/api/revisions/:revisionId/blob", revisionsApiRoute.getRevisionBlob);
     apiRoute(DEL, "/api/revisions/:revisionId", revisionsApiRoute.eraseRevision);
@@ -321,9 +324,9 @@ export function buildSharedApiRoutes({
     // exactly what an instance sitting in the wizard does. Without it these three are the one part
     // of the wizard a passer-by could still reach, to re-arm a start-over or to call off one the
     // owner is waiting to act on.
-    asyncRoute(PST, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], setupApiRoute.bootToSetup, apiResultHandler);
-    asyncRoute(GET, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], setupApiRoute.isBootToSetupRequested, apiResultHandler);
-    asyncRoute(DEL, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], setupApiRoute.cancelBootToSetup, apiResultHandler);
+    asyncRoute(PST, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], adminOnly(setupApiRoute.bootToSetup), apiResultHandler);
+    asyncRoute(GET, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], adminOnly(setupApiRoute.isBootToSetupRequested), apiResultHandler);
+    asyncRoute(DEL, "/api/setup/boot", [checkApiAuth, checkSetupAuth, csrfMiddleware], adminOnly(setupApiRoute.cancelBootToSetup), apiResultHandler);
 
     // What becomes of the database the wizard was booted away from. Guarded like the rest of setup,
     // and refused again inside on an instance that has no such database. Not transactional: the
@@ -336,12 +339,12 @@ export function buildSharedApiRoutes({
     asyncRouteWithoutTransaction(PST, "/api/setup/existing/delete", [checkAppNotInitialized, checkSetupAuth], setupApiRoute.deleteExisting, apiResultHandler);
     asyncRouteWithoutTransaction(PST, "/api/setup/existing/keep", [checkAppNotInitialized, checkSetupAuth], setupApiRoute.keepExisting, apiResultHandler);
 
-    asyncApiRoute(PST, "/api/sync/test", syncApiRoute.testSync);
-    asyncApiRoute(PST, "/api/sync/now", syncApiRoute.syncNow);
+    asyncApiRoute(PST, "/api/sync/test", adminOnly(syncApiRoute.testSync));
+    asyncApiRoute(PST, "/api/sync/now", adminOnly(syncApiRoute.syncNow));
     apiRoute(PST, "/api/sync/download-blob/:blobId", syncApiRoute.downloadBlobNow);
-    apiRoute(PST, "/api/sync/fill-entity-changes", syncApiRoute.fillEntityChanges);
-    apiRoute(PST, "/api/sync/force-full-sync", syncApiRoute.forceFullSync);
-    apiRoute(PST, "/api/sync/confirm-alone", syncApiRoute.confirmAlone);
+    apiRoute(PST, "/api/sync/fill-entity-changes", adminOnly(syncApiRoute.fillEntityChanges));
+    apiRoute(PST, "/api/sync/force-full-sync", adminOnly(syncApiRoute.forceFullSync));
+    apiRoute(PST, "/api/sync/confirm-alone", adminOnly(syncApiRoute.confirmAlone));
     route(GET, "/api/sync/check", [checkSyncAuth], syncApiRoute.checkSync, apiResultHandler);
     route(GET, "/api/sync/changed", [checkSyncAuth], syncApiRoute.getChanged, apiResultHandler);
     route(GET, "/api/sync/blobs/:blobId", [checkSyncAuth], syncApiRoute.getBlob);
@@ -432,7 +435,8 @@ export function buildSharedApiRoutes({
 
     apiRoute(GET, "/api/space-usage/overview", spaceUsageRoute.getOverview);
     apiRoute(GET, "/api/space-usage/note/:noteId", spaceUsageRoute.getNoteUsage);
-    apiRoute(PST, "/api/space-usage/cleanup-completed", spaceUsageRoute.logCleanupCompleted);
+    apiRoute(PST, "/api/space-usage/cleanup-completed",
+        adminOnly(spaceUsageRoute.logCleanupCompleted));
 
     apiRoute(GET, "/api/sql/schema", sqlRoute.getSchema);
     apiRoute(PST, "/api/sql/execute/:noteId", sqlRoute.execute);
@@ -447,13 +451,13 @@ export function buildSharedApiRoutes({
     apiRoute(GET, "/api/app-info", appInfoRoute.getAppInfo);
     asyncApiRoute(GET, "/api/backend-log", backendLogRoute.getBackendLog);
 
-    apiRoute(GET, "/api/database/info", databaseInfoRoute.getDatabaseInfo);
+    apiRoute(GET, "/api/database/info", adminOnly(databaseInfoRoute.getDatabaseInfo));
 
     // Backup routes
-    asyncApiRoute(GET, "/api/database/backups", backupRoute.getExistingBackups);
-    asyncApiRoute(PST, "/api/database/backup-database", backupRoute.backupDatabase);
+    asyncApiRoute(GET, "/api/database/backups", adminOnly(backupRoute.getExistingBackups));
+    asyncApiRoute(PST, "/api/database/backup-database", adminOnly(backupRoute.backupDatabase));
     asyncRoute(GET, "/api/database/backup/download",
-        [checkApiAuthOrElectron, checkBackupDownload], backupRoute.downloadBackup);
+        [checkApiAuthOrElectron, checkBackupDownload], adminOnly(backupRoute.downloadBackup));
 
     apiRoute(GET, "/api/other/icon-registry", otherRoute.getIconRegistry);
     apiRoute(GET, "/api/other/icon-usage", otherRoute.getIconUsage);
@@ -513,8 +517,8 @@ export function buildSharedApiRoutes({
     //#endregion
 
     //#region Password and protected session
-    asyncApiRoute(PST, "/api/password/change", passwordApiRoute.changePassword);
-    apiRoute(PST, "/api/password/reset", passwordApiRoute.resetPassword);
+    asyncApiRoute(PST, "/api/password/change", adminOnly(passwordApiRoute.changePassword));
+    apiRoute(PST, "/api/password/reset", adminOnly(passwordApiRoute.resetPassword));
 
     asyncApiRoute(PST, "/api/login/protected", loginApiRoute.loginToProtectedSession);
     apiRoute(PST, "/api/login/protected/touch", loginApiRoute.touchProtectedSession);

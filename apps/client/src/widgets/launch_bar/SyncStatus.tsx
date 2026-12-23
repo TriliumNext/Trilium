@@ -71,7 +71,7 @@ export default function SyncStatus({ launcherNote }: LauncherNoteProps) {
         ? !!effectiveSyncServerHost
         : !!storedSyncServerHost && storedSyncServerHost !== "disabled";
 
-    return (showSyncStatus &&
+    return (showSyncStatus && window.glob.currentUser?.isAdmin !== false &&
         <div
             class="sync-status-widget launcher-button"
             onContextMenu={launcherContextMenuHandler(launcherNote)}

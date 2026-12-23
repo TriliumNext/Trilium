@@ -71,8 +71,9 @@ describe("isOptionPageVisibleOnPlatform", () => {
     it("hides an #adminOnly page from a member, and only from a member", () => {
         window.glob = { ...window.glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
         expect(isOptionPageVisibleOnPlatform(fakePage("adminOnly"))).toBe(false);
-        expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsSync"))).toBe(false);
-        expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsResources"))).toBe(false);
+        for (const noteId of [ "_optionsSync", "_optionsResources", "_optionsDatabase", "_optionsPassword", "_optionsSecurity" ]) {
+            expect.soft(isOptionPageVisibleOnPlatform(fakePage(undefined, noteId)), noteId).toBe(false);
+        }
         expect(isOptionPageVisibleOnPlatform(fakePage())).toBe(true);
 
         // Desktop, standalone and a single-user server send no user; their only user is the admin.

@@ -231,8 +231,8 @@ export function isOptionPageVisibleOnPlatform(page: FNote) {
 
 /** The pages with nothing on them that a member can change. */
 const SERVER_SETTINGS_PAGES = new Set([
-    "_optionsAdvanced", "_optionsBackup", "_optionsLlm", "_optionsMedia", "_optionsResources",
-    "_optionsSync"
+    "_optionsAdvanced", "_optionsBackup", "_optionsDatabase", "_optionsLlm", "_optionsMedia",
+    "_optionsPassword", "_optionsResources", "_optionsSecurity", "_optionsSync"
 ]);
 
 /**

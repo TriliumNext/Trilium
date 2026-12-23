@@ -9,7 +9,12 @@ interface SyncResult {
     errorCode?: string;
 }
 
+/** Starts a sync and reports how it went. For a member, whom the server refuses, it does nothing. */
 async function syncNow(ignoreNotConfigured = false) {
+    if (window.glob?.currentUser?.isAdmin === false) {
+        return;
+    }
+
     const result = await server.post<SyncResult>("sync/now");
 
     if (result.success) {

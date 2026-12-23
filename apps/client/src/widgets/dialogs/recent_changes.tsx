@@ -123,23 +123,10 @@ export default function RecentChangesDialog() {
                         value={grouping}
                         onChange={(value) => void setGrouping(value)}
                     />
-                    <FormDropdownDivider />
-                    <FormListItem
-                        icon="bx bx-trash"
-                        onClick={() => {
-                            server.post("notes/erase-deleted-notes-now").then(() => {
-                                setRefreshCounter(refreshCounter + 1);
-                                toast.showMessage(t("recent_changes.deleted_notes_message"));
-                            });
-                        }}
-                    >{t("recent_changes.erase_notes_button")}</FormListItem>
-                    {deletedOnly && <>
-                        <FormDropdownDivider />
-                        <FormListItem
-                            icon="bx bx-cog"
-                            onClick={() => void appContext.triggerCommand("showOptions", { section: "_optionsOther" })}
-                        >{t("recent_changes.deleted_notes_settings")}</FormListItem>
-                    </>}
+                    <ErasureItems
+                        deletedOnly={deletedOnly}
+                        onErased={() => setRefreshCounter((counter) => counter + 1)}
+                    />
                 </Dropdown>
             }
             onHidden={() => setShown(false)}
@@ -264,6 +251,36 @@ function DeletedNoteLink({ change, setShown }: { change: RecentChangeRow, setSho
             (<a href="javascript:" onClick={() => undeleteNote(change, setShown)}>{t("recent_changes.undelete_link")}</a>)
         </span>
     );
+}
+
+/**
+ * The menu items that erase the deleted notes and open the settings of the erasure. A member gets
+ * none, as both are for admins.
+ */
+export function ErasureItems({ deletedOnly, onErased }: { deletedOnly: boolean, onErased: () => void }) {
+    if (window.glob.currentUser?.isAdmin === false) {
+        return null;
+    }
+
+    return <>
+        <FormDropdownDivider />
+        <FormListItem
+            icon="bx bx-trash"
+            onClick={() => {
+                server.post("notes/erase-deleted-notes-now").then(() => {
+                    onErased();
+                    toast.showMessage(t("recent_changes.deleted_notes_message"));
+                });
+            }}
+        >{t("recent_changes.erase_notes_button")}</FormListItem>
+        {deletedOnly && <>
+            <FormDropdownDivider />
+            <FormListItem
+                icon="bx bx-cog"
+                onClick={() => void appContext.triggerCommand("showOptions", { section: "_optionsOther" })}
+            >{t("recent_changes.deleted_notes_settings")}</FormListItem>
+        </>}
+    </>;
 }
 
 /**
