@@ -23,7 +23,7 @@
 import type { CanUseTool, Options as AgentOptions, query as queryFn, SDKAssistantMessage, SDKMessage, SDKResultMessage, SDKUserMessage, SpawnedProcess } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 import type { LlmMessage, LlmMessagePart, LlmStreamChunk } from "@triliumnext/commons";
-import { getLog } from "@triliumnext/core";
+import { cls, getLog } from "@triliumnext/core";
 import { attachmentPlaceholder, resolveAttachmentPart } from "@triliumnext/core/src/services/llm/attachment_content.js";
 import { getSelectedModel } from "@triliumnext/core/src/services/llm/index.js";
 import { buildNoteHint } from "@triliumnext/core/src/services/llm/note_hint.js";
@@ -734,7 +734,7 @@ export class ClaudeAgentProvider implements LlmProvider {
             // open port, and no dependency on the user-facing `mcpEnabled`
             // toggle (which exists to expose notes to *external* clients).
             options.mcpServers = {
-                trilium: { type: "sdk", name: "trilium", instance: await createMcpServer() }
+                trilium: { type: "sdk", name: "trilium", instance: await createMcpServer({ runAsCaller: cls.captureActor() }) }
             };
             if (approvalsOf) {
                 options.permissionMode = "default";

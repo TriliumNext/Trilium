@@ -1914,12 +1914,18 @@ paths:
                   $ref: "#/components/schemas/StringId"
         put:
             summary: Create a backup
-            description: Create a database backup under a given name
+            description: Create a database backup under a given name. On a server with several users, the token must be of an administrator.
             tags: [Application]
             operationId: createBackup
             responses:
                 "204":
                     description: backup has been created
+                "403":
+                    description: the user of the token is not an administrator (`ACCESS_DENIED`)
+                    content:
+                        application/json; charset=utf-8:
+                            schema:
+                                $ref: "#/components/schemas/Error"
                 default:
                     description: unexpected error
                     content:
@@ -1955,7 +1961,7 @@ paths:
                             schema:
                                 type: object
                 "403":
-                    description: plugins are disabled on this instance
+                    description: plugins are disabled on this instance (`PLUGINS_DISABLED`), or the user of the token is not an administrator (`ACCESS_DENIED`)
                     content:
                         application/json; charset=utf-8:
                             schema:
@@ -1975,6 +1981,9 @@ paths:
                 information and database size. Counts only — no note titles, content or attributes.
 
                 The same data is served by GET /api/metrics to the web session.
+
+                On a server with several users, the token must be of an administrator; another
+                one is refused with 403 (`ACCESS_DENIED`).
             tags: [Application]
             operationId: getMetrics
             parameters:

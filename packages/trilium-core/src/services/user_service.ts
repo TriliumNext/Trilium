@@ -74,6 +74,10 @@ function getUserById(userId: string): User | null {
     ) ?? null;
 }
 
+function isDeletedUser(userId: string): boolean {
+    return !!getSql().getValue("SELECT 1 FROM users WHERE userId = ? AND isDeleted = 1", [userId]);
+}
+
 /**
  * The user whose `userId` is in CLS, looked up once per context and kept there. Throws a
  * `ForbiddenError` without a user in CLS (ETAPI, the desktop app without sign-in, a timer started at
@@ -290,7 +294,7 @@ function deleteUser(userId: string): void {
 }
 
 export default {
-    getAdminUserId, getUserById, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
+    getAdminUserId, getUserById, isDeletedUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
     createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };

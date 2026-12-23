@@ -158,6 +158,11 @@ function readSetupAuthToken(req: Request): string | undefined {
     return typeof token === "string" ? token : undefined;
 }
 
+/** The user a request acts for: the owner of its ETAPI token, or whoever signed in to its session. */
+function getRequestUserId(req: Request): string | undefined {
+    return isTokenClientRequest(req) ? getTokenClientUserId(req) : req.session?.userId;
+}
+
 /**
  * Whether a request without a user acts for the instance itself: the desktop app's own renderer, a
  * token client (`markAsTokenClientRequest()`), an instance without authentication, an instance
@@ -284,8 +289,10 @@ function checkSetupAuth(req: Request, res: Response, next: NextFunction) {
 }
 
 function checkEtapiToken(req: Request, res: Response, next: NextFunction) {
-    if (etapiTokenService.isValidAuthHeader(req.headers.authorization)) {
-        markAsTokenClientRequest(req);
+    const token = etapiTokenService.getTokenByAuthHeader(req.headers.authorization);
+    const owner = token && etapiTokenService.getOwner(token);
+    if (owner) {
+        markAsTokenClientRequest(req, owner.userId);
         next();
     } else {
         reject(req, res, "Token not found");
@@ -460,6 +467,7 @@ export default {
     checkSyncAuth,
     checkEtapiToken,
     checkCredentials,
+    getRequestUserId,
     isSystemRequest
 };
 
@@ -467,14 +475,19 @@ export default {
 const TOKEN_CLIENT_REQUEST = Symbol("trilium-token-client-request");
 
 /**
- * Marks a request from a client that authenticates for the whole instance rather than as a user:
- * the clipper or the sender with an ETAPI token, or the desktop clipper on this computer. An ETAPI
- * token is not tied to a user yet, so such a request runs as a system scope, as ETAPI does.
+ * Marks a request that authenticates without a session: the clipper or the sender with an ETAPI
+ * token, which acts for `userId`, the owner of the token. Without a `userId` it acts for the
+ * instance, as the desktop clipper on this computer does.
  */
-export function markAsTokenClientRequest(req: Request) {
-    (req as unknown as Record<symbol, unknown>)[TOKEN_CLIENT_REQUEST] = true;
+export function markAsTokenClientRequest(req: Request, userId?: string) {
+    (req as unknown as Record<symbol, unknown>)[TOKEN_CLIENT_REQUEST] = { userId };
 }
 
 function isTokenClientRequest(req: Request) {
-    return (req as unknown as Record<symbol, unknown>)[TOKEN_CLIENT_REQUEST] === true;
+    return TOKEN_CLIENT_REQUEST in req;
+}
+
+function getTokenClientUserId(req: Request) {
+    const client = (req as unknown as Record<symbol, { userId?: string } | undefined>)[TOKEN_CLIENT_REQUEST];
+    return client?.userId;
 }

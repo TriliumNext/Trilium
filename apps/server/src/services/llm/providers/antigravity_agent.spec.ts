@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const infoLogMock = vi.hoisted(() => vi.fn());
 vi.mock("@triliumnext/core", () => ({
+    cls: { getUserId: () => undefined, isSystem: () => true, captureActor: () => <T>(callback: () => T) => callback() },
     getLog: () => ({ info: infoLogMock, error: vi.fn() }),
     // buildSystemPrompt reads the workspace task states; none in this unit test.
     task_states: { getTaskStates: () => [] }

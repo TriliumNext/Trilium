@@ -37,8 +37,8 @@ function register(router: Router) {
             const attachment = note.saveAttachment(params);
 
             res.status(201).json(mappers.mapAttachmentToPojo(attachment));
-        } catch (e: any) {
-            throw new eu.EtapiError(500, eu.GENERIC_CODE, e.message);
+        } catch (e: unknown) {
+            throw eu.wrapError(e, 500);
         }
     });
 

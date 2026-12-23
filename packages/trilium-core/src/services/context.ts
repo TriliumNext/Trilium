@@ -86,6 +86,15 @@ export function initAsSystem<T>(callback: () => T): T {
     });
 }
 
+/** Runs `callback` in a new scope that acts for the user, as a request with their session does. */
+export function initAsUser<T>(userId: string, callback: () => T): T {
+    return getContext().init(() => {
+        getContext().set("isSystem", false);
+        getContext().set("userId", userId);
+        return callback();
+    });
+}
+
 /**
  * Runs the synchronous `callback` for the instance itself, without opening a scope: the entity
  * changes it writes stay in the current scope, which sends them to the clients. Use it for a side

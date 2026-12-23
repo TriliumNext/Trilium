@@ -41,11 +41,16 @@ To offer a widget to others, an administrator shares it with _Can view_. Giving 
 
 Trilium shows a message that names the note when it refuses to run a script. For a script that starts on its own, only its owner sees one.
 
+## External applications
+
+Every user can create [ETAPI](../../Advanced%20Usage/ETAPI%20\(REST%20API\).md) tokens in <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → _ETAPI_, where they see only their own. An application that uses a token, also over [MCP](../../AI.md), reads and changes what the user who created it can, and the notes it creates belong to that user. The tokens of a user stop working when the user is deleted.
+
 ## Limitations
 
 *   On a note shared with _Can view_, the interface still offers the controls that change it. Trilium refuses the change and shows a message that names the note.
 *   Only text, code, Markdown and Mermaid notes are edited together. For the other note types, the last save replaces the earlier ones.
 *   The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> are shared by all users, so a user who changes the theme or a keyboard shortcut changes it for everyone. Those that affect the server itself, such as the synchronization, the backup schedule, the erasure of deleted notes, the language or the AI providers, are shown only to administrators. The <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Launch%20Bar.md">Launch Bar</a> with its bookmarks, the search history and the conversations of the <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/UI%20Elements/Right%20Sidebar/AI%20chat%20tab.md">AI chat tab</a> are separate for each user, though an administrator can open those of other users.
+*   The <a class="reference-link" href="../Web%20Clipper.md">Web Clipper</a> connects with the server password, so what it saves goes to the notes of the primary admin.
 *   Every user, the primary admin included, starts with the default launch bar and without bookmarks once the server has a second user. What the primary admin had changed in the launch bar or bookmarked before then is not carried over. The earlier launch bar remains in the <a class="reference-link" href="../../Advanced%20Usage/Hidden%20Notes.md">Hidden Notes</a>.
 *   Only administrators can change the built-in <a class="reference-link" href="../../Advanced%20Usage/Hidden%20Notes.md">Hidden Notes</a>, which are the same for everyone. This includes the <a class="reference-link" href="../../Advanced%20Usage/Customizing%20to-do%20task%20states.md">task states</a>, which every user can apply to their tasks, the settings of the global note map and the custom notification sound. Users can still share their own notes publicly.
 *   How a bookmark opens and whether it shows as a folder are saved on the note itself, so they apply to everyone who bookmarks it, and only a user who can edit the note can change them.

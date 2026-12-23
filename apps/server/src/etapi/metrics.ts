@@ -1,4 +1,4 @@
-import { app_info as appInfo } from "@triliumnext/core";
+import { app_info as appInfo, user_service as userService } from "@triliumnext/core";
 import type { NextFunction,Request, Response, Router } from "express";
 
 import sql from "../services/sql.js";
@@ -225,6 +225,7 @@ function collectMetrics(): MetricsData {
 
 function register(router: Router): void {
     eu.route(router, "get", "/etapi/metrics", (req: Request, res: Response, next: NextFunction) => {
+        userService.ensureAdminAccess();
         const format = (req.query.format as string)?.toLowerCase() || 'prometheus';
         if (format !== 'json' && format !== 'prometheus') {
             throw new eu.EtapiError(400, "INVALID_FORMAT", "Supported formats: 'prometheus' (default), 'json'");

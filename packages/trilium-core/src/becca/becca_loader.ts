@@ -54,11 +54,9 @@ export function loadAtStartup(initStartupOptions: () => void) {
     });
 }
 
-function notesHasOwnerIdColumn(): boolean {
-    const cols = getSql().getColumn<string>(
-        "SELECT name FROM pragma_table_info('notes')"
-    );
-    return cols.includes("ownerId");
+function hasColumn(table: string, column: string): boolean {
+    const cols = getSql().getColumn<string>("SELECT name FROM pragma_table_info(?)", [ table ]);
+    return cols.includes(column);
 }
 
 function load() {
@@ -75,7 +73,7 @@ function load() {
         // ownerId was added in migration 249; during the migration chain from older DBs the column
         // may not exist yet. Detect at runtime so old JS migration modules (like 0220) can still call
         // load() without crashing.
-        const noteColumns = notesHasOwnerIdColumn() ? [...NOTE_COLUMNS, "ownerId"] : NOTE_COLUMNS;
+        const noteColumns = hasColumn("notes", "ownerId") ? [...NOTE_COLUMNS, "ownerId"] : NOTE_COLUMNS;
         const notesFrom = /*sql*/`FROM notes WHERE isDeleted = 0`;
         for (const row of sql.getRawRowsBulk(noteColumns, notesFrom)) {
             new BNote().update(row).init();
@@ -100,7 +98,9 @@ function load() {
             new BOption(row);
         }
 
-        for (const row of sql.getRows<EtapiTokenRow>(/*sql*/`SELECT etapiTokenId, name, tokenHash, utcDateCreated, utcDateModified FROM etapi_tokens WHERE isDeleted = 0`)) {
+        // Like `ownerId` above, `userId` was added in migration 249.
+        const tokenUserId = hasColumn("etapi_tokens", "userId") ? "userId" : "NULL AS userId";
+        for (const row of sql.getRows<EtapiTokenRow>(/*sql*/`SELECT etapiTokenId, name, tokenHash, ${tokenUserId}, utcDateCreated, utcDateModified FROM etapi_tokens WHERE isDeleted = 0`)) {
             new BEtapiToken(row);
         }
 

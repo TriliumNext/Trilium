@@ -1,4 +1,4 @@
-import { becca, cls } from "@triliumnext/core";
+import { becca, cls, user_service } from "@triliumnext/core";
 import type { Application } from "express";
 import supertest from "supertest";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -34,11 +34,11 @@ describe("etapi/cls-context", () => {
         expect(componentIds).toEqual(["etapi"]);
     });
 
-    it("acts for the instance, since a token is not tied to a user", async () => {
-        const seen: boolean[] = [];
+    it("acts for the user of the token, who is the primary admin after a login with the password", async () => {
+        const seen: (string | undefined)[] = [];
         const getNote = becca.getNote.bind(becca);
         const spy = vi.spyOn(becca, "getNote").mockImplementation((noteId) => {
-            seen.push(cls.isSystem());
+            seen.push(cls.isSystem() ? undefined : cls.getUserId());
             return getNote(noteId);
         });
 
@@ -49,7 +49,7 @@ describe("etapi/cls-context", () => {
         }
 
         expect(seen.length).toBeGreaterThan(0);
-        expect(seen.every(Boolean)).toBe(true);
+        expect(new Set(seen)).toEqual(new Set([ user_service.getAdminUserId() ]));
     });
 
     it("does not carry a context over from a request that failed", async () => {

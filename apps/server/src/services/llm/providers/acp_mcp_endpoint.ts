@@ -23,7 +23,7 @@
  */
 
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { getLog } from "@triliumnext/core";
+import { cls, getLog } from "@triliumnext/core";
 import { randomBytes } from "crypto";
 import http from "http";
 
@@ -32,17 +32,35 @@ import { createMcpServer } from "../../mcp/mcp_server.js";
 /** Decides one hook request from its JSON body; the result is sent back as JSON. */
 export type AcpHookHandler = (payload: unknown) => unknown | Promise<unknown>;
 
-let endpoint: Promise<{ mcpUrl: string; hookUrl: string }> | undefined;
+/** Whom a chat works for: the scope that `cls.captureActor()` remembers. */
+type Actor = ReturnType<typeof cls.captureActor>;
+
+let endpoint: Promise<{ origin: string; hookUrl: string }> | undefined;
+/** The secret MCP path of each user, by their `userId`, or `system` for the instance. */
+const mcpPaths = new Map<string, string>();
+/** Whom the note tools behind each MCP path act for. */
+const mcpActors = new Map<string, Actor>();
 /** Each provider's hook handler, by the name its URL ends in. */
 const hookHandlers = new Map<string, AcpHookHandler>();
 
 /**
  * Start (once) and return the endpoint URL to hand to the agent's
- * `session/new` MCP config. A failed start is not cached so a later chat
+ * `session/new` MCP config. The URL is the acting user's own, so the note
+ * tools behind it have that user's access. A failed start is not cached so a later chat
  * turn retries.
  */
 export async function getAcpMcpEndpointUrl(): Promise<string> {
-    return (await startOnce()).mcpUrl;
+    const actorId = cls.isSystem() ? "system" : cls.getUserId() ?? "";
+    const actor = cls.captureActor();
+    const { origin } = await startOnce();
+
+    let path = mcpPaths.get(actorId);
+    if (!path) {
+        path = `/mcp-${randomBytes(16).toString("hex")}`;
+        mcpPaths.set(actorId, path);
+        mcpActors.set(path, actor);
+    }
+    return `${origin}${path}`;
 }
 
 /**
@@ -58,6 +76,8 @@ export async function getAcpHookEndpointUrl(name: string, handler: AcpHookHandle
 /** For tests: close the listener and forget it so the next call starts fresh. */
 export async function resetAcpMcpEndpointForTests(): Promise<void> {
     hookHandlers.clear();
+    mcpPaths.clear();
+    mcpActors.clear();
     if (endpoint) {
         const started = await endpoint.catch(() => undefined);
         endpoint = undefined;
@@ -82,8 +102,7 @@ function startOnce() {
     return endpoint;
 }
 
-async function startEndpoint(): Promise<{ mcpUrl: string; hookUrl: string }> {
-    const mcpPath = `/mcp-${randomBytes(16).toString("hex")}`;
+async function startEndpoint(): Promise<{ origin: string; hookUrl: string }> {
     const hookPath = `/hook-${randomBytes(16).toString("hex")}`;
     // Filled in once the listener is bound. A request can only arrive after
     // that, so the handlers always observe the real address.
@@ -95,7 +114,7 @@ async function startEndpoint(): Promise<{ mcpUrl: string; hookUrl: string }> {
         if (hookHandler) {
             void handleHookRequest(req, res, hookHandler, boundHost);
         } else {
-            void handleRequest(req, res, mcpPath, boundHost);
+            void handleRequest(req, res, boundHost);
         }
     });
     listener = server;
@@ -121,7 +140,7 @@ async function startEndpoint(): Promise<{ mcpUrl: string; hookUrl: string }> {
 
     boundHost = `127.0.0.1:${address.port}`;
     getLog().info(`ACP agent providers: loopback endpoint for note tools and hooks listening on ${boundHost}`);
-    return { mcpUrl: `http://${boundHost}${mcpPath}`, hookUrl: `http://${boundHost}${hookPath}` };
+    return { origin: `http://${boundHost}`, hookUrl: `http://${boundHost}${hookPath}` };
 }
 
 /**
@@ -154,17 +173,17 @@ async function handleHookRequest(
 async function handleRequest(
     req: http.IncomingMessage,
     res: http.ServerResponse,
-    secretPath: string,
     boundHost: string
 ): Promise<void> {
     try {
-        if (req.url !== secretPath) {
+        const runAsCaller = mcpActors.get(req.url ?? "");
+        if (!runAsCaller) {
             res.writeHead(404).end();
             return;
         }
 
         // Stateless per-request server+transport, mirroring the public /mcp route.
-        const mcpServer = await createMcpServer({ toolHints: false });
+        const mcpServer = await createMcpServer({ runAsCaller, toolHints: false });
         const transport = new StreamableHTTPServerTransport({
             sessionIdGenerator: undefined,
             enableDnsRebindingProtection: true,

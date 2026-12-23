@@ -82,6 +82,8 @@ export interface EtapiTokenRow {
     etapiTokenId?: string;
     name: string;
     tokenHash: string;
+    /** The user whose access the token has. */
+    userId?: string | null;
     utcDateCreated?: string;
     utcDateModified?: string;
     isDeleted?: boolean;
