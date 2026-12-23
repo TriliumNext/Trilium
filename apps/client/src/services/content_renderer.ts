@@ -14,7 +14,6 @@ import { getMimeTypeFromFileName } from "@triliumnext/commons/src/lib/mime_type.
 import {
     getFileContentType, getNoteContentType, isMarkdownMime, NOTE_TYPE_IMAGE_ATTACHMENTS
 } from "@triliumnext/commons/src/lib/notes.js";
-import DOMPurify from "dompurify";
 import { h, type JSX, render } from "preact";
 
 import type Component from "../components/component.js";
@@ -46,6 +45,7 @@ import openService from "./open.js";
 import { waitForPendingRenders } from "./pending_renders.js";
 import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
+import { sanitizeNoteContentHtml } from "./sanitize_content.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
 import { getErrorMessage } from "./utils.js";
@@ -510,7 +510,7 @@ async function renderMarkdown(note: FNote | FAttachment, $renderedContent: JQuer
 
     const { renderToHtml } = await CONTENT_RENDERERS.markdown();
     const html = renderToHtml(source, note.title, {
-        sanitize: (dirty) => DOMPurify.sanitize(dirty),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` }
     });
     const $content = $('<div class="ck-content">').html(html);

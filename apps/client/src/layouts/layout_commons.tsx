@@ -218,11 +218,12 @@ export function useAppearance() {
 
 /**
  * Runs the command that an element of a legacy widget names in `data-trigger-command`, from the
- * widget it belongs to. A layout handles it on its root, for every legacy widget inside it.
+ * widget it belongs to. A layout handles it on its root, for every legacy widget inside it. The
+ * content of a note (`.ck-content`) names no commands, as someone else can have written it.
  */
 export function triggerLegacyCommand(e: MouseEvent) {
     const target = (e.target as Element).closest<HTMLElement>("[data-trigger-command]");
-    if (!target || target.classList.contains("disabled")) return;
+    if (!target || target.classList.contains("disabled") || target.closest(".ck-content")) return;
 
     const component = $(target).closest(".component").prop("component") as Component | undefined;
     void component?.triggerCommand(target.dataset.triggerCommand as CommandNames, { $el: $(target) });

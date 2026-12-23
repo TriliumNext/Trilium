@@ -17,7 +17,6 @@ import {
     replayBlockIds, type SourceChange
 } from "@triliumnext/commons/src/lib/markdown_references.js";
 import { sortAnchorNames } from "@triliumnext/commons/src/lib/reference_targets.js";
-import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "preact/hooks";
 
 import appContext, { type CommandNames } from "../../../components/app_context";
@@ -30,13 +29,14 @@ import {
     addParameters, createEditorTarget, createSavedHeadingTarget, type LinkTarget
 } from "../../../services/link_targets";
 import type { ChangeRecordHooks, CurrentVersion } from "../../../services/note_save";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import toast from "../../../services/toast";
 import { noteSavedDataStore } from "../../react/NoteStore";
 import { type OwnLinkTargets, registerOwnLinkTargets } from "./editor_utils";
 
-/** How the preview reads a Markdown note: DOMPurify, and a template, which loads no images. */
+/** How the preview reads a Markdown note: the sanitizer, and a template, which loads no images. */
 export const PREVIEW_BLOCK_HOST: BlockIndexHost = {
-    sanitize: (html) => DOMPurify.sanitize(html),
+    sanitize: sanitizeNoteContentHtml,
     parse(html) {
         const template = document.createElement("template");
         template.innerHTML = html;
