@@ -91,18 +91,24 @@ function getSharedSubTreeRoot(note: SNote): Subroot {
         return { note };
     }
 
-    // every path leads to share root, but which one to choose?
-    // for the sake of simplicity, URLs are not note paths
-    const parentBranch = note.getParentBranches()[0];
+    // A URL is not a note path, so the first parent that leads to the share root is chosen.
+    return findSharedSubTreeRoot(note, new Set()) ?? { note };
+}
 
-    if (parentBranch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
-        return {
-            note,
-            branch: parentBranch
-        };
+/** `visited` holds the notes on the way, so that a note below itself does not end in a loop. */
+function findSharedSubTreeRoot(note: SNote, visited: Set<string>): Subroot | null {
+    visited.add(note.noteId);
+    for (const branch of note.getParentBranches()) {
+        if (branch.parentNoteId === shareRoot.SHARE_ROOT_NOTE_ID) {
+            return { note, branch };
+        }
+        const site = visited.has(branch.parentNoteId)
+            ? null : findSharedSubTreeRoot(branch.getParentNote(), visited);
+        if (site) {
+            return site;
+        }
     }
-
-    return getSharedSubTreeRoot(parentBranch.getParentNote());
+    return null;
 }
 
 export function renderNoteForExport(
