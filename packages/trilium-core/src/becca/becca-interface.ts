@@ -21,7 +21,7 @@ import type BNotificationPrivateText from "./entities/bnotification_private_text
 import { getSql } from "../services/sql/index.js";
 import NoteSet from "../services/search/note_set.js";
 import { getMarkIds } from "../services/notifications/model.js";
-import { canPlaceNote, getNoteView, invalidateNoteVisibility, isOpenContainer } from "./note_visibility.js";
+import { canPlaceNote, getNoteView, invalidateNoteVisibility, isOpenContainer, isPubliclyShared } from "./note_visibility.js";
 
 /**
  * Becca is a backend cache of all notes, branches, and attributes.
@@ -506,6 +506,23 @@ export default class Becca {
             throw new ForbiddenError(`Note '${noteId}' belongs to another user and cannot be placed under '${parentNoteId}'.`, {
                 reason: "foreign-note-placement",
                 noteId
+            });
+        }
+        if (isPubliclyShared(this, parentNoteId) && !isPubliclyShared(this, noteId)) {
+            this.ensureCanShareNote(noteId);
+        }
+    }
+
+    /**
+     * Throws a `ForbiddenError` unless the current scope can share the note publicly or stop sharing
+     * it, which only the note's owner, an admin and a system scope can.
+     */
+    ensureCanShareNote(noteId: string) {
+        if (getNoteView(this) && this.allNotes[noteId]?.ownerId !== getUserId()) {
+            eventService.emit(eventService.WRITE_REFUSED);
+            throw new ForbiddenError(`Only the owner of note '${noteId}' and admins can change whether it is shared publicly.`, {
+                reason: "owner-only-sharing",
+                noteId: this.canSeeNote(noteId) ? noteId : undefined
             });
         }
     }

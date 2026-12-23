@@ -138,6 +138,15 @@ export default class FNote {
             && (currentUser.isAdmin || this.ownerId === currentUser.userId);
     }
 
+    /**
+     * Whether the user can share the note publicly and stop sharing it. With several users, only
+     * admins and the note's owner can.
+     */
+    isPublicSharingAllowed() {
+        const currentUser = window.glob?.currentUser;
+        return !currentUser || currentUser.isAdmin || this.ownerId === currentUser.userId;
+    }
+
     update(row: FNoteRow) {
         this.noteId = row.noteId;
         this.isProtected = !!row.isProtected;

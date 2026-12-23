@@ -17,6 +17,7 @@ import userService from "../services/user_service.js";
 import dateUtils from "../services/utils/date.js";
 import becca from "./becca.js";
 import { load } from "./becca_loader.js";
+import type BBranch from "./entities/bbranch.js";
 import type BNote from "./entities/bnote.js";
 
 /** Standalone has no users, so every scope there acts for the instance and nothing is filtered. */
@@ -531,7 +532,7 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         asUser(w.aliceId, () => expect(getTaskStates().some((state) => state.name === "visBlocked")).toBe(false));
     });
 
-    it("lets a member publish and unpublish only the notes they write, and keep notes under User Hidden", () => {
+    it("lets a member publish and unpublish their own notes, and keep notes under User Hidden", () => {
         const publish = (noteId: string) => cloningService.cloneNoteToParentNote(noteId, "_share").success;
         const unpublish = (noteId: string) => becca.getBranchFromChildAndParent(noteId, "_share")?.markAsDeleted();
         const isPublished = (noteId: string) => cls.initAsSystem(() => !!becca.getBranchFromChildAndParent(noteId, "_share"));
@@ -554,6 +555,56 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
             note.setContent("data");
             expect(branch.deleteBranch()).toBe(true);
         });
+    });
+
+    it("lets only the owner of a note and admins share it publicly or stop sharing it", () => {
+        const { aliceId, bobId, writeProject } = w;
+        const { bobNote, bobFolder, publicPage, below, inside } = cls.initAsSystem(() => {
+            const bobFolder = createNote(writeProject.noteId, bobId, "share private folder");
+            const publicPage = createNote(writeProject.noteId, bobId, "share public page");
+            cloningService.cloneNoteToParentNote(publicPage.noteId, "_share");
+            return {
+                bobFolder, publicPage,
+                bobNote: createNote(writeProject.noteId, bobId, "share note of bob"),
+                below: createNote(publicPage.noteId, bobId, "share below the page"),
+                inside: createNote(publicPage.noteId, bobId, "share folder below the page")
+            };
+        });
+        const run = (userId: string, cb: () => unknown) => asUser(userId, () => getSql().transactional(cb));
+        const publish = (noteId: string) => cloningService.cloneNoteToParentNote(noteId, "_share");
+        const unpublish = (noteId: string) => becca.getBranchFromChildAndParent(noteId, "_share")?.markAsDeleted();
+        const move = (note: BNote, from: BNote, to: BNote) => branchService.moveBranchToNote(
+            becca.getBranchFromChildAndParent(note.noteId, from.noteId) as BBranch, to.noteId);
+        const isPublic = (note: BNote) => cls.initAsSystem(() => becca.getNoteOrThrow(note.noteId).hasAncestor("_share"));
+        const refusal = (note: BNote) => expect.objectContaining({ refusal: { reason: "owner-only-sharing", noteId: note.noteId } });
+
+        // Alice can edit every one of these notes.
+        expect.soft(() => run(aliceId, () => publish(bobNote.noteId))).toThrow(refusal(bobNote));
+        expect.soft(() => run(aliceId, () => cloningService.cloneNoteToParentNote(bobNote.noteId, publicPage.noteId))).toThrow(refusal(bobNote));
+        expect.soft(() => run(aliceId, () => move(bobNote, writeProject, publicPage))).toThrow(refusal(bobNote));
+        expect.soft(isPublic(bobNote)).toBe(false);
+        expect.soft(() => run(aliceId, () => unpublish(publicPage.noteId))).toThrow(refusal(publicPage));
+        expect.soft(isPublic(publicPage)).toBe(true);
+
+        // Rearranging what is public already, and placing a note where it stays private, shares nothing new.
+        expect(run(aliceId, () => move(below, publicPage, inside))).toMatchObject({ success: true });
+        expect(run(aliceId, () => cloningService.cloneNoteToParentNote(bobNote.noteId, bobFolder.noteId))).toMatchObject({ success: true });
+        // A note that Alice adds below the public page is hers.
+        const added = run(aliceId, () => noteService.createNewNote({
+            parentNoteId: publicPage.noteId, title: "share by alice", content: "", type: "text"
+        }).note) as BNote;
+        expect(isPublic(added)).toBe(true);
+
+        for (const userId of [ bobId, cls.initAsSystem(() => userService.getAdminUserId()) ]) {
+            expect(run(userId, () => publish(bobNote.noteId))).toMatchObject({ success: true });
+            expect(isPublic(bobNote)).toBe(true);
+            run(userId, () => unpublish(bobNote.noteId));
+            expect(isPublic(bobNote)).toBe(false);
+        }
+
+        // Deleting a public note takes write access alone.
+        run(aliceId, () => becca.getBranchFromChildAndParent(publicPage.noteId, writeProject.noteId)?.deleteBranch());
+        expect(cls.initAsSystem(() => becca.getNote(publicPage.noteId))).toBeNull();
     });
 
     it("lets a member delete a note that another user has bookmarked", () => {

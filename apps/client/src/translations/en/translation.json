@@ -4370,6 +4370,7 @@
     "refused_read_only_note": "This note is read-only.",
     "refused_admin_only": "Only admins can do this.",
     "refused_foreign_note_placement": "This note belongs to someone else, so it can only be placed among its owner's notes.",
+    "refused_owner_only_sharing": "Only the owner of this note and admins can share it publicly or stop sharing it.",
     "refused_untrusted_script": "This script is blocked, because someone other than you or an admin can edit it or a script it includes."
   },
   "tab_history_navigation_buttons": {

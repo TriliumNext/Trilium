@@ -240,6 +240,14 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         return isOpenContainer(this.parentNoteId) ? this.noteId : this.parentNoteId;
     }
 
+    /** A branch directly below `_share` makes its note public, which takes more than write access to the note. */
+    protected override ensureWritable(action: "save" | "delete") {
+        super.ensureWritable(action);
+        if (this.parentNoteId === "_share" && this.getWriteAccessNoteId(action)) {
+            this.becca.ensureCanShareNote(this.noteId);
+        }
+    }
+
     /**
      * Expands the branch so that a note just placed below it shows up. Leaves alone a branch that the
      * user cannot save, such as one that exists only in their view, so that the placement still succeeds.

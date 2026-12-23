@@ -90,6 +90,22 @@ describe("FNote access", () => {
         }
     });
 
+    it("can be shared publicly by its owner and admins, and by anyone where there are no users", () => {
+        const project = new FNote(froca, row("project", "alice"));
+        expect(project.isPublicSharingAllowed()).toBe(true);
+
+        try {
+            for (const [ userId, isAdmin, isAllowed ] of [
+                [ "alice", false, true ], [ "olivia", true, true ], [ "bob", false, false ]
+            ] as const) {
+                window.glob.currentUser = { userId, username: userId, isAdmin, avatarHue: 0 };
+                expect(project.isPublicSharingAllowed(), userId).toBe(isAllowed);
+            }
+        } finally {
+            delete window.glob.currentUser;
+        }
+    });
+
     it("leaves the access of a note shared with a member to its owner", () => {
         const shared = new FNote(froca, row("shared", "bob"));
         window.glob.currentUser = { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0, homeNoteId: "home_alice" };

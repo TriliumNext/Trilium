@@ -130,11 +130,12 @@ export function OfficePreviewBadge() {
     );
 }
 
-function ShareBadge() {
+export function ShareBadge() {
     const { note } = useNoteContext();
     const [ , switchShareState ] = useShareState(note);
     const { scope, linkHref } = useShareInfo(note);
     const badge = SHARE_BADGES[scope];
+    const isSharingAllowed = !!note?.isPublicSharingAllowed();
 
     return (linkHref &&
         <BadgeWithDropdown
@@ -152,12 +153,12 @@ function ShareBadge() {
                     icon="bx bx-link-external"
                     onClick={(e) => goToLinkExt(e, linkHref)}
                 >{t("breadcrumb_badges.shared_open_in_browser")}</FormListItem>
-                <FormDropdownDivider />
             </>}
-            <FormListItem
+            {scope !== "export-only" && isSharingAllowed && <FormDropdownDivider />}
+            {isSharingAllowed && <FormListItem
                 icon="bx bx-unlink"
                 onClick={() => switchShareState(false)}
-            >{t("breadcrumb_badges.shared_unshare")}</FormListItem>
+            >{t("breadcrumb_badges.shared_unshare")}</FormListItem>}
         </BadgeWithDropdown>
     );
 }

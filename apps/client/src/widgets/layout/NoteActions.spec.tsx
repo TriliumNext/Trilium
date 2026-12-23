@@ -182,6 +182,34 @@ describe("NoteContextMenu", () => {
         expect(triggerCommand).toHaveBeenCalledWith("showReminderDialog", { noteId: note.noteId });
     });
 
+    it("lets only the owner of a note and admins switch its public sharing", async () => {
+        const note = buildNote({ title: "Text", type: "text", content: "<p>Hi</p>" });
+        note.ownerId = "alice";
+        onTestFinished(() => { delete window.glob.currentUser; });
+
+        for (const [ userId, isAdmin, isAllowed ] of [
+            [ "alice", false, true ], [ "olivia", true, true ], [ "bob", false, false ]
+        ] as const) {
+            window.glob.currentUser = { userId, username: userId, isAdmin, avatarHue: 0 };
+            const noteContext = new NoteContext("ntx-tab");
+            noteContext.noteId = note.noteId;
+            noteContext.viewScope = { viewMode: "default" };
+            render((
+                <ParentComponent.Provider value={new Component()}>
+                    <NoteContextContext.Provider value={noteContext}>
+                        <NoteContextMenu note={note} noteContext={noteContext} />
+                    </NoteContextContext.Provider>
+                </ParentComponent.Provider>
+            ), host);
+            host.querySelector<HTMLButtonElement>("button")?.click();
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup .bx-share-alt")).toBeTruthy());
+            const row = document.querySelector(".tn-popup .bx-share-alt")?.closest(".dropdown-item");
+            expect(row, userId).toBeTruthy();
+            expect(!row?.classList.contains("disabled"), userId).toBe(isAllowed);
+            render(null, host);
+        }
+    });
+
     it("offers to keep a canvas light, and sets the label when turned on", async () => {
         const put = vi.spyOn(server, "put").mockResolvedValue({});
         onTestFinished(() => put.mockRestore());

@@ -1,6 +1,8 @@
 # Sharing
 Trilium allows you to share selected notes as **publicly accessible** read-only documents. This feature is particularly useful for publishing content directly from your Trilium notes, making it accessible to others online.
 
+On a server with <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, only the user who created a note and administrators can share it or stop sharing it. To let other users of the server read or edit a note, see <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users/Giving%20access%20to%20notes.md">Giving access to notes</a>.
+
 <figure class="image"><img style="aspect-ratio:1144/660;" src="Sharing_image.png" width="1144" height="660"></figure>
 
 ## Features, interaction and limitations

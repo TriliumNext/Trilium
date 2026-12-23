@@ -231,6 +231,19 @@ export function canPlaceNote(becca: Becca, userId: string, noteId: string, paren
     return true;
 }
 
+/** Whether the note is `_share` or below it, through parents the current scope cannot see too. */
+export function isPubliclyShared(becca: Becca, noteId: string, visited = new Set<string>()): boolean {
+    if (noteId === "_share") {
+        return true;
+    }
+    if (visited.has(noteId)) {
+        return false;
+    }
+
+    visited.add(noteId);
+    return !!becca.allNotes[noteId]?.allParents.some((parent) => isPubliclyShared(becca, parent.noteId, visited));
+}
+
 /**
  * Whether the branch shows the note in the tree, unlike a bookmark or a public share
  * (`BBranch.isWeak`) and a note dropped onto the user's launch bar.

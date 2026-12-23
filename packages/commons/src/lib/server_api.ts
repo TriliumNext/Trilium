@@ -1373,8 +1373,8 @@ export type SaveLlmChatResponse = CloneResponse;
 
 /** Why a request got a 403, in the body beside its `message`, so that the client can explain it to the user. */
 export interface AccessRefusal {
-    reason: "read-only-note" | "admin-only" | "foreign-note-placement" | "untrusted-script";
-    /** The note that the user cannot write, place there or run, left out when they cannot see it either. */
+    reason: "read-only-note" | "admin-only" | "foreign-note-placement" | "owner-only-sharing" | "untrusted-script";
+    /** The note that the user cannot write, place there, share or run, left out when they cannot see it either. */
     noteId?: string;
 }
 
