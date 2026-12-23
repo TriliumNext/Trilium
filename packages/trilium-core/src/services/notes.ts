@@ -214,18 +214,22 @@ function getTemplateTitleTemplate(templateNote: BNote) {
         .find((label) => sourceNoteIds.has(label.noteId))?.value ?? null;
 }
 
+/**
+ * The values a creation-time template (`#titleTemplate`, a label definition's `default=`) can read:
+ * - now
+ * - parentNote
+ */
+function getCreationTemplateVariables(parentNote: BNote) {
+    return { now: dayjs(date_utils.localNowDateTime()), parentNote };
+}
+
 function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, source: string) {
     let title = t("notes.new-note");
 
     if (titleTemplate !== null) {
-        const now = dayjs(date_utils.localNowDateTime());
-
-        // "officially" injected values:
-        // - now
-        // - parentNote
         title = evaluateTemplateSafe(
             titleTemplate,
-            { now, parentNote },
+            getCreationTemplateVariables(parentNote),
             title,
             source
         );
@@ -237,6 +241,43 @@ function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, 
     title = sanitizeHtml(title);
 
     return title;
+}
+
+/**
+ * Gives a new note the `default=` of each label definition it sees (owned, inherited from a parent
+ * or lent by a template) whose label it does not hold yet, so a value passed on creation, copied by
+ * `child:` or lent by a template always wins. A default that fails to evaluate or comes out empty
+ * sets nothing.
+ */
+function applyLabelDefaults(note: BNote, parentNote: BNote) {
+    if (note.isInHiddenSubtree()) {
+        return;
+    }
+
+    const handledNames = new Set<string>();
+
+    for (const definition of note.getLabels()) {
+        if (!definition.name.startsWith("label:")) {
+            continue;
+        }
+
+        const name = definition.getDefinedName();
+        const { defaultValue } = definition.getDefinition();
+        if (!defaultValue || handledNames.has(name) || note.hasLabel(name)) {
+            continue;
+        }
+        handledNames.add(name);
+
+        const value = evaluateTemplateSafe(
+            defaultValue,
+            getCreationTemplateVariables(parentNote),
+            "",
+            `default of label definition '${definition.name}' on note '${definition.noteId}'`
+        );
+        if (value !== "") {
+            note.setLabel(name, value);
+        }
+    }
 }
 
 interface GetValidateParams {
@@ -398,6 +439,11 @@ function createNewNote(params: NoteParams): {
         if (templateTitle !== null) {
             note.title = templateTitle;
             note.save();
+        }
+
+        // An import brings its notes' labels along, so it is left exactly as it was exported.
+        if (!isEntityEventsDisabled) {
+            applyLabelDefaults(note, parentNote);
         }
 
         eventService.emit(eventService.ENTITY_CREATED, { entityName: "notes", entity: note });

@@ -30,6 +30,8 @@ Second variable injected is `parentNote` which gives access to the parent [`FNot
 
 See also <a class="reference-link" href="Templates.md">Templates</a> which provides similar capabilities, including default note's content.
 
+To give a new note a default value for a label instead (for example today's date in a date field), see the default value of a label definition in <a class="reference-link" href="Attributes/Promoted%20Attributes.md">Promoted Attributes</a>.
+
 ### Examples
 
 *   Imagine you collect server outage incidents and write some notes. It looks like this:

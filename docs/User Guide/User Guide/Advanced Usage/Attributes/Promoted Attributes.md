@@ -59,6 +59,20 @@ When the definition allows multiple values, each value is shown as a chip and a 
 *   For free-form types such as _Text_, _Number_ or _Date_, press <kbd>Enter</kbd> (or leave the field) to add what was typed. The same value can be added more than once, for example two payments of the same amount.
 *   For _Select_, _Checkbox_ and _Relation_ attributes, a value is picked from the list rather than typed, and each one can be picked only once.
 
+## Default value
+
+A label definition can give new notes a value for the label, so a field that is usually filled the same way doesn't have to be filled by hand. Set it in the _Default value_ field of the definition, or with a `default=` part in the definition itself:
+
+```
+#label:date(inheritable)="promoted,single,date,default=${now.format('YYYY-MM-DD')}"
+#label:status(inheritable)="promoted,single,text,default=todo"
+```
+
+*   The default is applied once, when a note that sees the definition (its own, inherited from a parent, or from a template) is created. Existing notes are not changed.
+*   It never replaces a value: a value set while creating the note, or one lent by a template, wins over it.
+*   Notes created by an import are left as they were exported.
+*   The value is evaluated like the <a class="reference-link" href="../Default%20Note%20Title.md">Default Note Title</a>, so it can use `now` (the current date and time in the client's time zone) and `parentNote`, e.g. `${now.format('YYYY-MM-DD HH:mm')}` for a _Date & Time_ field or `${parentNote.title}`. A default that fails to evaluate sets nothing.
+
 ## Creating a new promoted attribute definition
 
 To create a new promoted attribute:

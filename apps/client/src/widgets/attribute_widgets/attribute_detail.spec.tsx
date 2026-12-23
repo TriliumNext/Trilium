@@ -355,6 +355,7 @@ describe("the rows the form carries", () => {
 
         expect(has("attr-label-type")).toBe(true);
         expect(has("attr-select-options")).toBe(true);
+        expect(has("attr-default-value")).toBe(true);
         expect(has("attr-multiplicity")).toBe(true);
         expect(has("attr-inheritable")).toBe(true);
     });

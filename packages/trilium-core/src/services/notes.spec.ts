@@ -22,6 +22,7 @@ import { initRequest } from "./request.js";
 import { getSql } from "./sql/index.js";
 import TaskContext from "./task_context.js";
 import { decodeUtf8, encodeUtf8 } from "./utils/binary.js";
+import date_utils from "./utils/date.js";
 
 /**
  * The pure link-extraction helpers (findBookmarks, findLlmChatLinks) and the
@@ -403,6 +404,119 @@ describe("notes service (real DB)", () => {
             const instance = untitled(meeting.note.noteId);
             getContext().init(() => instance.setLabel("template"));
             expect(untitled(instance.noteId).title).toBe("Child of Q4");
+        });
+    });
+
+    describe("createNewNote label definition defaults", () => {
+        const today = () => date_utils.localNowDateTime().substring(0, 10);
+        const definitionParent = (definition: string, extra: NonNullable<Parameters<typeof createNote>[1]>["attributes"] = []) =>
+            createNote("root", {
+                attributes: [
+                    { type: "label", name: "label:day", value: definition, isInheritable: true },
+                    ...(extra ?? [])
+                ]
+            });
+
+        it("gives a new child the evaluated default of an inherited definition", () => {
+            const parent = definitionParent("promoted,single,date,default=${now.format('YYYY-MM-DD')}");
+
+            const { note } = createNote(parent.note.noteId);
+
+            expect(note.getOwnedLabelValue("day")).toBe(today());
+        });
+
+        it("applies a static default and reads the parent note", () => {
+            const parent = createNote("root", {
+                title: "Shelf",
+                attributes: [
+                    { type: "label", name: "label:status", value: "single,text,default=todo", isInheritable: true },
+                    { type: "label", name: "label:shelf", value: "single,text,default=${parentNote.title}", isInheritable: true }
+                ]
+            });
+
+            const { note } = createNote(parent.note.noteId);
+
+            expect(note.getOwnedLabelValue("status")).toBe("todo");
+            expect(note.getOwnedLabelValue("shelf")).toBe("Shelf");
+        });
+
+        it("keeps a value passed on creation instead of the default", () => {
+            const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
+
+            const { note } = createNote(parent.note.noteId, {
+                attributes: [{ type: "label", name: "day", value: "2020-01-01" }]
+            });
+
+            expect(note.getLabelValues("day")).toEqual([ "2020-01-01" ]);
+        });
+
+        it("keeps a value lent by a template instead of the default", () => {
+            const template = createNote("root", {
+                attributes: [
+                    { type: "label", name: "template" },
+                    { type: "label", name: "day", value: "2020-01-01" }
+                ]
+            });
+            const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
+
+            const { note } = createNote(parent.note.noteId, { templateNoteId: template.note.noteId });
+
+            expect(note.getOwnedLabelValue("day")).toBeNull();
+            expect(note.getLabelValue("day")).toBe("2020-01-01");
+        });
+
+        it("applies a definition lent by the parent's ~child:template", () => {
+            const template = createNote("root", {
+                attributes: [
+                    { type: "label", name: "template" },
+                    { type: "label", name: "label:day", value: "single,date,default=${now.format('YYYY-MM-DD')}" }
+                ]
+            });
+            const parent = createNote("root", {
+                attributes: [{ type: "relation", name: "child:template", value: template.note.noteId }]
+            });
+
+            const { note } = createNote(parent.note.noteId);
+
+            expect(note.getOwnedLabelValue("day")).toBe(today());
+        });
+
+        it("logs and sets nothing when the default fails to evaluate", () => {
+            const error = vi.spyOn(getLog(), "error").mockImplementation(() => {});
+            try {
+                const parent = definitionParent("single,text,default=${process.exit()}");
+
+                const { note } = createNote(parent.note.noteId);
+
+                expect(note.hasLabel("day")).toBe(false);
+                expect(error).toHaveBeenCalled();
+            } finally {
+                error.mockRestore();
+            }
+        });
+
+        it("leaves notes created by an import (entity events disabled) as they are", () => {
+            const parent = definitionParent("single,text,default=x");
+
+            const note = getContext().init(() => {
+                disableEntityEvents();
+                return noteService.createNewNote({
+                    parentNoteId: parent.note.noteId,
+                    title: "spec-default-import",
+                    content: "<p>x</p>",
+                    type: "text"
+                }).note;
+            });
+
+            expect(note.hasLabel("day")).toBe(false);
+        });
+
+        it("adds nothing to notes without a definition carrying a default", () => {
+            const parent = definitionParent("promoted,single,date");
+
+            const { note } = createNote(parent.note.noteId);
+
+            expect(note.getOwnedLabels("day")).toEqual([]);
         });
     });
 
