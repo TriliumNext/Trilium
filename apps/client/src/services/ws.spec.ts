@@ -576,6 +576,20 @@ describe("WebSocket transport", () => {
         expect(lastSocket).not.toBe(first);
     });
 
+    it("closes the socket for a logout and does not reconnect", async () => {
+        const ws = await loadWsFresh();
+        vi.advanceTimersByTime(0);
+        const socket = lastSocket;
+        const close = vi.fn(() => { socket.readyState = FakeSocket.CLOSED; });
+        Object.assign(socket, { close });
+
+        ws.default.closeForLogout();
+        vi.advanceTimersByTime(5000);
+
+        expect(close).toHaveBeenCalledOnce();
+        expect(lastSocket).toBe(socket);
+    });
+
     it("tells the reconnect listeners and the reminder icons when a connection is admitted after "
         + "another", async () => {
         const ws = await loadWsFresh();

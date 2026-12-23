@@ -484,6 +484,7 @@ describe("Login Route test", () => {
         let originalHash: string;
         const disconnectAllClients = vi.fn();
         const disconnectUserClients = vi.fn();
+        const disconnectSessionClients = vi.fn();
 
         beforeAll(() => {
             originalHash = cls.init(() => options.getOption("passwordVerificationHash"));
@@ -491,6 +492,7 @@ describe("Login Route test", () => {
                 attachToHttpServer() {},
                 disconnectAllClients,
                 disconnectUserClients,
+                disconnectSessionClients,
                 sendMessageToAllClients() {},
                 sendMessageToClient: () => false,
                 setClientMessageHandler() {}
@@ -534,6 +536,18 @@ describe("Login Route test", () => {
             } finally {
                 cls.init(() => user_service.deleteUser(userId));
             }
+        });
+
+        it("closes the WebSocket connections of a session that logs out", async () => {
+            const agent = supertest.agent(app);
+            const res = await agent.post("/login").send({ password: "demo1234" }).expect(302);
+            const sessionId = decodeURIComponent(res.headers["set-cookie"][0].split(";")[0].split("=")[1]).slice(2).split(".")[0];
+            const { csrfToken } = (await agent.get("/bootstrap").expect(200)).body;
+            expect(disconnectSessionClients).not.toHaveBeenCalled();
+
+            await agent.post("/logout").set("x-csrf-token", csrfToken).expect(302);
+
+            expect(disconnectSessionClients).toHaveBeenCalledExactlyOnceWith(sessionId, "logged out");
         });
 
         it("keeps sessions when an unrelated option changes", async () => {

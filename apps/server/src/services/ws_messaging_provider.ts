@@ -36,6 +36,8 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     disconnectAllClients(reason: string): void;
     /** The same, for the connections of one user, other than those of the session `keptSessionId`. */
     disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void;
+    /** The same, for the connections of one session. */
+    disconnectSessionClients(sessionId: string, reason: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
@@ -232,27 +234,32 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
      * only when a connection opens, so a revoked session keeps receiving messages until then.
      */
     disconnectAllClients(reason: string): void {
-        const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
-
         for (const client of this.webSocketServer?.clients ?? []) {
-            if (client.readyState === WebSocket.OPEN) {
-                client.send(jsonStr);
-            }
-            client.close();
+            this.disconnect(client, reason);
         }
     }
 
     /** Like {@link disconnectAllClients}, for the connections of one user. */
     disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void {
-        const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
-
         for (const entry of this.clientMap.values()) {
             if (entry.userId !== userId || (keptSessionId && entry.sessionId === keptSessionId)) continue;
-            if (entry.ws.readyState === WebSocket.OPEN) {
-                entry.ws.send(jsonStr);
-            }
-            entry.ws.close();
+            this.disconnect(entry.ws, reason);
         }
+    }
+
+    disconnectSessionClients(sessionId: string, reason: string): void {
+        for (const entry of this.clientMap.values()) {
+            if (entry.sessionId === sessionId) {
+                this.disconnect(entry.ws, reason);
+            }
+        }
+    }
+
+    private disconnect(ws: WebSocket, reason: string) {
+        if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage));
+        }
+        ws.close();
     }
 
     sendMessageToClient(clientId: string, message: WebSocketMessage): boolean {

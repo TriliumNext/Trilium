@@ -24,6 +24,7 @@ function makeFakeLeg() {
         attachToHttpServer: vi.fn(),
         disconnectAllClients: vi.fn(),
         disconnectUserClients: vi.fn(),
+        disconnectSessionClients: vi.fn(),
         /** Simulate an inbound message arriving on this transport. */
         emit(id: string, message: unknown) { void handler?.(id, message); }
     };
@@ -144,10 +145,13 @@ describe("CompositeMessagingProvider", () => {
 
         composite.disconnectAllClients("restarting");
         composite.disconnectUserClients("user1", "deleted", "kept-session");
+        composite.disconnectSessionClients("ended-session", "logged out");
 
         expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
         expect(ws.disconnectUserClients).toHaveBeenCalledWith("user1", "deleted", "kept-session");
         expect(ipc.disconnectUserClients).not.toHaveBeenCalled();
+        expect(ws.disconnectSessionClients).toHaveBeenCalledWith("ended-session", "logged out");
+        expect(ipc.disconnectSessionClients).not.toHaveBeenCalled();
     });
 });

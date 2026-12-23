@@ -100,6 +100,7 @@ function mockWebsocket() {
 
     return {
         default: {
+            closeForLogout() {},
             subscribeToMessages,
             waitForMaxKnownEntityChangeId
         },

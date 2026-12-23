@@ -37,6 +37,8 @@ let isCsrfTokenRenewed = false;
 let isRenewingCsrfToken = false;
 /** Whether the renewed token was refused too, after which the socket stays closed. */
 let areLiveUpdatesRefused = false;
+/** Whether this page is logging out, after which the socket stays closed too. */
+let isLoggingOut = false;
 /** Whether the backend has admitted the current connection, which its first message tells. */
 let isConnectionAdmitted = false;
 /** Whether the backend has admitted a connection since the page loaded. */
@@ -405,6 +407,15 @@ async function renewRefusedToken() {
     ws = connectWebSocket();
 }
 
+/**
+ * Closes the socket of the page that logs out. The backend asks the pages of the session to reload,
+ * which would cancel the navigation to the logout route.
+ */
+function closeForLogout() {
+    isLoggingOut = true;
+    ws?.close();
+}
+
 function showLostConnectionToast() {
     toastService.showPersistent({
         id: "lost-websocket-connection",
@@ -453,7 +464,7 @@ async function sendPing() {
         if (unansweredPingSince === null) {
             unansweredPingSince = now;
         }
-        const isReconnectHeld = isRenewingCsrfToken || areLiveUpdatesRefused;
+        const isReconnectHeld = isRenewingCsrfToken || areLiveUpdatesRefused || isLoggingOut;
         if ((ws.readyState === ws.CLOSED || ws.readyState === ws.CLOSING) && !isReconnectHeld) {
             console.log(utils.now(), "WS closed or closing, trying to reconnect");
 
@@ -508,6 +519,7 @@ export function throwError(message: string) {
 
 export default {
     logError,
+    closeForLogout,
     subscribeToMessages,
     waitForMaxKnownEntityChangeId,
     reloadFroca,
