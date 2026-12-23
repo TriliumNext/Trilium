@@ -1294,7 +1294,6 @@
     "editor_crashed_details_button": "Féach tuilleadh sonraí...",
     "editor_crashed_details_intro": "Má bhíonn an earráid seo agat arís agus arís eile, smaoinigh ar í a thuairisciú ar GitHub tríd an bhfaisnéis thíos a ghreamú.",
     "editor_crashed_details_title": "Faisnéis theicniúil",
-    "auto-detect-language": "Braite go huathoibríoch",
     "nothing_selected_to_cut": "Roghnaigh roinnt téacs ar dtús chun é a ghearradh ina fho-nóta.",
     "uploading_attachment": "Ag uaslódáil ceangaltáin",
     "editor_error_title": "Tharla earráid sa eagarthóir téacs",
@@ -1537,16 +1536,10 @@
   "code_mime_types": {
     "title": "Cineálacha MIME atá ar fáil sa roghchlár anuas",
     "tooltip_syntax_highlighting": "Aibhsiú comhréire",
-    "tooltip_code_block_syntax": "Bloic chóid i nótaí Téacs",
-    "tooltip_code_note_syntax": "Nótaí cóid",
     "trilium_log": "Log Trilium",
     "description": "Na teangacha a chuirtear ar fáil nuair a roghnaíonn tú teanga nóta cóid nó bloc cóid.",
     "sort_alphabetically": "Sórtáil in ord aibítre",
-    "badge_code_blocks": "Bloic chóid",
-    "badge_code_notes": "Nótaí cóid",
     "remove": "Bain den liosta",
-    "badge_code_blocks_tooltip": "Tá aibhsiú comhréire ar fáil do bhloic chóid i nótaí téacs",
-    "badge_code_notes_tooltip": "Tá aibhsiú comhréire ar fáil do nótaí cóid",
     "add_title": "Cuir teanga leis",
     "add_another_one": "Cuir teanga eile leis ({{count}} ar fáil)",
     "add_another_two": "Cuir teanga eile leis ({{count}} ar fáil)",
@@ -2302,15 +2295,10 @@
     "duplicate-launcher": "Lainseálaí dúblach <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Bloic Chóid",
-    "description": "Rialaíonn sé seo an aibhsiú comhréire do bhloic chód laistigh de nótaí téacs, ní bheidh tionchar aige seo ar nótaí cóid.",
-    "color-scheme": "Scéim Dathanna"
+    "title": "Bloic Chóid"
   },
   "code_block": {
     "word_wrapping": "Timfhilleadh focal",
-    "theme_none": "Gan aon aibhsiú comhréire",
-    "theme_group_light": "Téamaí éadroma",
-    "theme_group_dark": "Téamaí dorcha",
     "copy_title": "Cóipeáil chuig an ghearrthaisce",
     "click_to_copy": "Cliceáil chun cóipeáil",
     "tab_width": "Leithead an chluaisín",
@@ -4038,8 +4026,6 @@
       "insert-a-table": "Cuir tábla isteach.",
       "insert-date-time": "Cuir isteach dáta/am",
       "insert-footnote-0": "Cuir nóta coise %0 isteach",
-      "insert-paragraph-after-code-block": "Cuir mír isteach i ndiaidh bhloc cóid",
-      "insert-paragraph-before-code-block": "Cuir mír isteach roimh bhloc cóid",
       "insert-text-snippet": "Cuir sleachta téacs isteach",
       "internal-link": "Nasc inmheánach",
       "keyboard-shortcut": "Aicearra méarchláir",

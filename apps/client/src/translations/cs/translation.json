@@ -864,8 +864,7 @@
     "placeholder": "Zadejte obsah své poznámky zde...",
     "editor_crashed_details_button": "Zobrazit více detailů...",
     "editor_crashed_details_intro": "Pokud se tato chyba vyskytne několikrát, zvažte její nahlášení na GitHub vložením informací níže.",
-    "editor_crashed_details_title": "Technické informace",
-    "auto-detect-language": "Automaticky detekováno"
+    "editor_crashed_details_title": "Technické informace"
   },
   "empty": {
     "open_note_instruction": "Otevřete poznámku zadáním názvu poznámky do pole níže nebo vyberte poznámku ve stromu.",
@@ -1055,9 +1054,7 @@
   },
   "code_mime_types": {
     "title": "Dostupné MIME typy v rozbalovací nabídce",
-    "tooltip_syntax_highlighting": "Zvýrazňování syntaxe",
-    "tooltip_code_block_syntax": "Kódové bloky v Textových poznámkách",
-    "tooltip_code_note_syntax": "Kódové poznámky"
+    "tooltip_syntax_highlighting": "Zvýrazňování syntaxe"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "Klávesové zkratky Vim",
@@ -1575,15 +1572,10 @@
     "duplicate-launcher": "Duplikovat spouštěč <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Bloky kódu",
-    "description": "Ovládá zvýrazňování syntaxe pro bloky kódu v textových poznámkách, poznámky kódu se tím nebudou dotýkat.",
-    "color-scheme": "Barevné schéma"
+    "title": "Bloky kódu"
   },
   "code_block": {
     "word_wrapping": "Zalomování slov",
-    "theme_none": "Žádné zvýrazňování syntaxe",
-    "theme_group_light": "Světlé motivy",
-    "theme_group_dark": "Tmavé motivy",
     "copy_title": "Kopírovat do schránky"
   },
   "editor": {

@@ -1409,7 +1409,6 @@
   },
   "editable_text": {
     "placeholder": "在这里输入你的笔记内容...",
-    "auto-detect-language": "自动检测",
     "editor_crashed_details_button": "浏览更多明细...",
     "editor_crashed_details_intro": "如果你多次遇到此错误，请考虑通过粘贴以下信息在 GitHub 上报告。",
     "editor_crashed_details_title": "渲染信息",
@@ -1636,16 +1635,10 @@
   "code_mime_types": {
     "title": "下拉菜单可用的MIME文件类型",
     "tooltip_syntax_highlighting": "语法高亮",
-    "tooltip_code_block_syntax": "文本笔记中的代码块",
-    "tooltip_code_note_syntax": "代码笔记",
     "trilium_log": "Trilium 日志",
     "description": "为代码笔记或代码块选择语言时提供的选项。",
     "sort_alphabetically": "按字母顺序排序",
-    "badge_code_blocks": "代码块",
-    "badge_code_notes": "代码笔记",
     "remove": "从列表中移除",
-    "badge_code_blocks_tooltip": "文本笔记中的代码块可用的语法高亮",
-    "badge_code_notes_tooltip": "代码笔记可用的语法高亮",
     "add_title": "添加语言",
     "add_another_other": "添加其他语言（可用 {{count}} 种）",
     "trilium_search_query": "Trilium 搜索查询"
@@ -2370,15 +2363,10 @@
     "duplicate-launcher": "生成启动器副本 <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "代码块",
-    "description": "控制文本笔记中代码块的语法高亮，代码笔记不会受到影响。",
-    "color-scheme": "颜色方案"
+    "title": "代码块"
   },
   "code_block": {
     "word_wrapping": "自动换行",
-    "theme_none": "无语法高亮",
-    "theme_group_light": "浅色主题",
-    "theme_group_dark": "深色主题",
     "copy_title": "复制到剪贴板",
     "click_to_copy": "点击以复制",
     "tab_width": "Tab 宽度",
@@ -4077,8 +4065,6 @@
       "insert-a-table": "插入一个表格。",
       "insert-date-time": "插入日期/时间",
       "insert-footnote-0": "插入脚注 %0",
-      "insert-paragraph-after-code-block": "在代码块后插入段落",
-      "insert-paragraph-before-code-block": "在代码块前插入段落",
       "insert-text-snippet": "插入文本片段",
       "internal-link": "内部链接",
       "keyboard-shortcut": "键盘快捷键",
@@ -4282,7 +4268,6 @@
       "collapse-or-expand-the-section-of-a-heading": "折叠或展开标题所属的区块",
       "section-collapsed": "区块已折叠",
       "section-expanded": "区块已展开",
-      "a-widget-cannot-be-put-into-a-code-block": "无法将组件放入代码块",
       "0-lines-yanked": "已复制 %0 行",
       "0-lines-yanked-into-1": "已将 %0 行复制到 \"%1",
       "the-count-stopped-at-a-heading": "计数在标题处停止",
@@ -4343,8 +4328,6 @@
       "its-paragraphs": "其各个段落",
       "the-whole-quote": "整个引用",
       "the-whole-admonition": "整个提示块",
-      "its-lines": "其各行",
-      "the-code-block": "代码块",
       "its-content": "其内容",
       "the-title": "标题",
       "the-whole-block": "整个块",

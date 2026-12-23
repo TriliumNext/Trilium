@@ -1241,7 +1241,6 @@
     "editor_crashed_details_button": "Lihat detail selengkapnya...",
     "editor_crashed_details_intro": "Jika Anda mengalami kesalahan ini beberapa kali, pertimbangkan untuk melaporkannya di GitHub dengan menempelkan informasi di bawah ini.",
     "editor_crashed_details_title": "Informasi teknis",
-    "auto-detect-language": "Terdeteksi otomatis",
     "nothing_selected_to_cut": "Pilih beberapa teks terlebih dahulu untuk memotongnya menjadi sub-catatan."
   },
   "empty": {
@@ -1541,8 +1540,6 @@
   "code_mime_types": {
     "title": "Tipe MIME yang tersedia di dropdown",
     "tooltip_syntax_highlighting": "Penyorotan sintaks",
-    "tooltip_code_block_syntax": "Blok kode di catatan Teks",
-    "tooltip_code_note_syntax": "Catatan kode",
     "trilium_log": "Log Trilium"
   },
   "vim_key_bindings": {
@@ -2389,15 +2386,10 @@
     "launch_bar_orientation": "Orientasi bilah launcher"
   },
   "highlighting": {
-    "title": "Blok Kode",
-    "description": "Mengontrol syntax highlighting untuk blok kode di dalam catatan teks, catatan kode tidak akan terpengaruh.",
-    "color-scheme": "Skema Warna"
+    "title": "Blok Kode"
   },
   "code_block": {
     "word_wrapping": "Pembungkusan kata",
-    "theme_none": "Tanpa syntax highlighting",
-    "theme_group_light": "Tema terang",
-    "theme_group_dark": "Tema gelap",
     "copy_title": "Salin ke clipboard",
     "click_to_copy": "Klik untuk menyalin",
     "tab_width": "Lebar tab",
@@ -3377,8 +3369,6 @@
       "insert-a-table": "Sisipkan tabel.",
       "insert-date-time": "Sisipkan tanggal/waktu",
       "insert-footnote-0": "Sisipkan catatan kaki %0",
-      "insert-paragraph-after-code-block": "Sisipkan paragraf setelah blok kode",
-      "insert-paragraph-before-code-block": "Sisipkan paragraf sebelum blok kode",
       "insert-text-snippet": "Sisipkan cuplikan teks",
       "internal-link": "Tautan internal",
       "keyboard-shortcut": "Pintasan keyboard",

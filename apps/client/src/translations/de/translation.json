@@ -1181,7 +1181,6 @@
   },
   "editable_text": {
     "placeholder": "Geben Sie hier den Inhalt Ihrer Notiz ein...",
-    "auto-detect-language": "Automatisch erkannt",
     "editor_crashed_details_button": "Mehr Details anzeigen...",
     "editor_crashed_details_intro": "Falls dieser Fehler häufiger auftritt, ziehen Sie in Betracht uns diesen über GitHub zu melden, indem Sie die folgenden Informationen bereitstellen.",
     "editor_crashed_details_title": "Technische Informationen"
@@ -1363,8 +1362,6 @@
   "code_mime_types": {
     "title": "Verfügbare MIME-Typen im Dropdown-Menü",
     "tooltip_syntax_highlighting": "Syntaxhervorhebung",
-    "tooltip_code_block_syntax": "Code-Blöcke in Textnotizen",
-    "tooltip_code_note_syntax": "Code-Notizen",
     "trilium_log": "Trilium-Protokoll"
   },
   "vim_key_bindings": {
@@ -1894,15 +1891,10 @@
     "duplicate-launcher": "Starter duplizieren <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "description": "Steuert die Syntaxhervorhebung für Codeblöcke in Textnotizen, Code-Notizen sind nicht betroffen.",
-    "color-scheme": "Farbschema",
     "title": "Code-Blöcke"
   },
   "code_block": {
     "word_wrapping": "Zeilenumbruch",
-    "theme_none": "Keine Syntaxhervorhebung",
-    "theme_group_light": "Helle Designs",
-    "theme_group_dark": "Dunkle Designs",
     "copy_title": "In Zwischenablage kopieren",
     "click_to_copy": "Zum Kopieren klicken",
     "tab_width_unit": "Leerzeichen",
@@ -2989,8 +2981,6 @@
       "indent-outdent": "Einrückung vergrößern/ reduzieren",
       "indent-outdent-this-line": "Einrückung dieser Zeile vergrößern/ reduzieren",
       "applies-to-the-current-paragraph": "Gilt für den aktuellen Absatz.",
-      "insert-paragraph-after-code-block": "Absatz nach Code-Block einfügen",
-      "insert-paragraph-before-code-block": "Absatz vor dem Code-Block einfügen",
       "turn-the-current-block-into-a-paragraph": "Den aktuellen Block in einen Absatz umwandeln.",
       "only-whole-paragraphs-of-one-kind-or-whole-list-items-can-be-sorted": "Nur ganze Absätze einer Art, oder ganze Listen können sortiert werden",
       "include-note": "Notiz einbetten"

@@ -2017,7 +2017,6 @@
   },
   "editable_text": {
     "placeholder": "Digita qui il contenuto della tua nota...",
-    "auto-detect-language": "Rilevato automaticamente",
     "editor_crashed_details_button": "Visualizza ulteriori dettagli...",
     "editor_crashed_details_intro": "Se questo errore si verifica più volte, valuta la possibilità di segnalarlo su GitHub incollando le informazioni riportate di seguito.",
     "editor_crashed_details_title": "Informazioni tecniche",
@@ -2204,16 +2203,10 @@
   "code_mime_types": {
     "title": "Tipi MIME disponibili nel menu a discesa",
     "tooltip_syntax_highlighting": "Evidenziazione della sintassi",
-    "tooltip_code_block_syntax": "Blocchi di codice nelle note di testo",
-    "tooltip_code_note_syntax": "Note sul codice",
     "trilium_log": "Trilium Log",
     "description": "Le lingue offerte quando si sceglie la lingua di una nota di codice o di un blocco di codice.",
     "sort_alphabetically": "Ordina in ordine alfabetico",
-    "badge_code_blocks": "Blocchi di codice",
-    "badge_code_notes": "Note sul codice",
     "remove": "Rimuovi dalla lista",
-    "badge_code_blocks_tooltip": "Evidenziazione della sintassi disponibile per i blocchi di codice nelle note di testo",
-    "badge_code_notes_tooltip": "Evidenziazione della sintassi disponibile per le note di codice",
     "add_title": "Aggiungi una lingua",
     "add_another_one": "Aggiungi un'altra lingua ({{count}} disponibile)",
     "add_another_many": "Aggiungi un'altra lingua ({{count}} disponibili)",
@@ -2665,15 +2658,10 @@
     "duplicate-launcher": "Duplica il launcher <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "Blocchi di codice",
-    "description": "Controlla l'evidenziazione della sintassi per i blocchi di codice all'interno delle note di testo; le note di codice non saranno interessate.",
-    "color-scheme": "Schema di colori"
+    "title": "Blocchi di codice"
   },
   "code_block": {
     "word_wrapping": "A capo automatico",
-    "theme_none": "Nessuna evidenziazione della sintassi",
-    "theme_group_light": "Temi chiari",
-    "theme_group_dark": "Temi scuri",
     "copy_title": "Copia negli appunti",
     "click_to_copy": "Clicca per copiare",
     "tab_width": "Larghezza della scheda",
@@ -3981,8 +3969,6 @@
       "insert-a-table": "Inserisci una tabella.",
       "insert-date-time": "Inserire data/ora",
       "insert-footnote-0": "Inserire nota a piè di pagina %0",
-      "insert-paragraph-after-code-block": "Inserire il paragrafo dopo il blocco di codice",
-      "insert-paragraph-before-code-block": "Inserire il paragrafo prima del blocco di codice",
       "insert-text-snippet": "Inserisci un frammento di testo",
       "internal-link": "Collegamento interno",
       "keyboard-shortcut": "Scorciatoia da tastiera",
@@ -4188,7 +4174,6 @@
       "collapse-or-expand-the-section-of-a-heading": "Comprimi o espandi la sezione di un'intestazione",
       "section-collapsed": "Sezione crollata",
       "section-expanded": "Sezione espansa",
-      "a-widget-cannot-be-put-into-a-code-block": "Un widget non può essere inserito in un blocco di codice",
       "0-lines-yanked": "%0 linee strappate",
       "0-lines-yanked-into-1": "%0 linee trascinate in \"%1",
       "the-count-stopped-at-a-heading": "Il conteggio si è fermato a una direzione",
@@ -4249,8 +4234,6 @@
       "its-paragraphs": "i suoi paragrafi",
       "the-whole-quote": "l'intera citazione",
       "the-whole-admonition": "l'intera ammonizione",
-      "its-lines": "le sue linee",
-      "the-code-block": "il blocco di codice",
       "its-content": "il suo contenuto",
       "the-title": "il titolo",
       "the-whole-block": "l'intero isolato",

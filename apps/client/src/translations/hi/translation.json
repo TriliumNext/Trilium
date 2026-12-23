@@ -883,8 +883,7 @@
     "placeholder": "अपने नोट का कंटेंट यहाँ लिखें..।",
     "editor_crashed_details_button": "ज़्यादा जानकारी देखें..।",
     "editor_crashed_details_intro": "अगर यह एरर बार-बार आता है, तो नीचे दी गई जानकारी GitHub पर डालकर इसकी रिपोर्ट करें।",
-    "editor_crashed_details_title": "तकनीकी जानकारी",
-    "auto-detect-language": "अपने-आप पहचानें"
+    "editor_crashed_details_title": "तकनीकी जानकारी"
   },
   "empty": {
     "open_note_instruction": "नीचे दिए गए बॉक्स में टाइटल लिखकर नोट खोलें या ट्री में से कोई नोट चुनें।",
@@ -1090,9 +1089,7 @@
   },
   "code_mime_types": {
     "title": "ड्रॉपडाउन में उपलब्ध MIME टाइप्स",
-    "tooltip_syntax_highlighting": "सिंटैक्स हाइलाइटिंग",
-    "tooltip_code_block_syntax": "टेक्स्ट नोट्स में कोड ब्लॉक्स",
-    "tooltip_code_note_syntax": "कोड नोट्स"
+    "tooltip_syntax_highlighting": "सिंटैक्स हाइलाइटिंग"
   },
   "vim_key_bindings": {
     "use_vim_keybindings_in_code_notes": "विम (Vim) की-बाइंडिंग्स",
@@ -1707,15 +1704,10 @@
     "duplicate-launcher": "डुप्लीकेट लॉन्चर <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "title": "कोड ब्लॉक्स (Code Blocks)",
-    "description": "यह टेक्स्ट नोट्स में कोड ब्लॉक्स के रंग (syntax highlighting) कंट्रोल करता है।",
-    "color-scheme": "कलर स्कीम (Color Scheme)"
+    "title": "कोड ब्लॉक्स (Code Blocks)"
   },
   "code_block": {
     "word_wrapping": "लाइन रैपिंग (Word wrap)",
-    "theme_none": "कोई सिंटैक्स हाइलाइटिंग नहीं",
-    "theme_group_light": "हल्के (Light) थीम्स",
-    "theme_group_dark": "गहरे (Dark) थीम्स",
     "copy_title": "क्लिपबोर्ड पर कॉपी करें",
     "click_to_copy": "कॉपी करने के लिए क्लिक करें",
     "tab_width": "टैब चौड़ाई",

@@ -1390,7 +1390,6 @@
   },
   "editable_text": {
     "placeholder": "在這裡輸入您的筆記內容…",
-    "auto-detect-language": "自動檢測",
     "editor_crashed_details_button": "檢視更多資訊⋯",
     "editor_crashed_details_intro": "若您多次遇到此錯誤，請考慮在 GitHub 回報以下資訊。",
     "editor_crashed_details_title": "技術資訊",
@@ -1617,16 +1616,10 @@
   "code_mime_types": {
     "title": "下拉選單可用的 MIME 文件類型",
     "tooltip_syntax_highlighting": "語法高亮顯示",
-    "tooltip_code_block_syntax": "文字筆記中的程式碼區塊",
-    "tooltip_code_note_syntax": "程式碼筆記",
     "trilium_log": "Trilium 日誌",
     "description": "選擇程式碼筆記或程式碼區塊的語言時所提供的語言。",
     "sort_alphabetically": "依字母排序",
-    "badge_code_blocks": "程式碼區塊",
-    "badge_code_notes": "程式碼筆記",
     "remove": "從清單中移除",
-    "badge_code_blocks_tooltip": "文字筆記中的程式碼區塊可使用語法醒目提示",
-    "badge_code_notes_tooltip": "程式碼筆記可使用語法醒目提示",
     "add_title": "新增語言",
     "trilium_search_query": "Trilium 搜尋查詢",
     "add_another_one": "新增其他語言（可用 {{count}} 種）"
@@ -2265,15 +2258,10 @@
     "duplicate-launcher": "複製啟動器 <kbd data-command=\"duplicateSubtree\">"
   },
   "highlighting": {
-    "description": "控制文字筆記程式碼區塊中的語法高亮，程式碼筆記不會受到影響。",
-    "color-scheme": "配色方案",
     "title": "程式碼區塊"
   },
   "code_block": {
     "word_wrapping": "自動換行",
-    "theme_none": "無語法高亮",
-    "theme_group_light": "淺色主題",
-    "theme_group_dark": "深色主題",
     "copy_title": "複製到剪貼簿",
     "click_to_copy": "點擊以複製",
     "tab_width": "制表符寬度",
@@ -4227,8 +4215,6 @@
       "insert-date-time": "插入日期／時間",
       "insert-date-time-0": "插入日期／時間：%0",
       "insert-footnote-0": "插入註腳 %0",
-      "insert-paragraph-after-code-block": "在程式碼區塊後插入段落",
-      "insert-paragraph-before-code-block": "在程式碼區塊前插入段落",
       "insert-text-snippet": "插入文字片段",
       "insert-time-0": "插入時間：%0",
       "internal-link": "內部連結",
@@ -4411,7 +4397,6 @@
       "collapse-or-expand-the-section-of-a-heading": "收合或展開標題的區段",
       "section-collapsed": "區段已收合",
       "section-expanded": "區段已展開",
-      "a-widget-cannot-be-put-into-a-code-block": "小工具無法放入程式碼區塊",
       "0-lines-yanked": "已複製 %0 行",
       "0-lines-yanked-into-1": "已將 %0 行複製到 \"%1",
       "the-count-stopped-at-a-heading": "計數在標題處停止",
@@ -4472,8 +4457,6 @@
       "its-paragraphs": "其段落",
       "the-whole-quote": "整個引文",
       "the-whole-admonition": "整個提示區塊",
-      "its-lines": "其各行",
-      "the-code-block": "程式碼區塊",
       "its-content": "其內容",
       "the-title": "標題",
       "the-whole-block": "整個區塊",

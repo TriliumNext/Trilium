@@ -1699,7 +1699,6 @@
     "editor_crashed_details_button": "자세히 보기...",
     "editor_crashed_details_intro": "이 오류가 여러 번 발생한다면, 아래 정보를 붙여넣어 GitHub에 신고하는 것을 고려해 보세요.",
     "editor_crashed_details_title": "기술 정보",
-    "auto-detect-language": "자동 탐지",
     "nothing_selected_to_cut": "먼저 하위 노트로 분리할 텍스트를 선택하세요.",
     "uploading_attachment": "첨부 파일 업로드 중",
     "editor_error_title": "텍스트 편집기에서 오류가 발생했습니다",
@@ -2063,16 +2062,10 @@
   "code_mime_types": {
     "title": "드롭다운에서 사용 가능한 MIME 유형",
     "tooltip_syntax_highlighting": "구문 강조",
-    "tooltip_code_block_syntax": "텍스트 노트 내 코드 블록",
-    "tooltip_code_note_syntax": "코드 노트",
     "trilium_log": "Trilium 로그",
     "description": "코드 노트 또는 코드 블록의 언어를 선택할 때 표시되는 언어 목록입니다.",
     "sort_alphabetically": "가나다순 정렬",
-    "badge_code_blocks": "코드 블록",
-    "badge_code_notes": "코드 노트",
     "remove": "목록에서 제거",
-    "badge_code_blocks_tooltip": "텍스트 노트의 코드 블록에 구문 강조 표시 사용 가능",
-    "badge_code_notes_tooltip": "코드 노트에서 구문 강조 표시 사용 가능",
     "add_title": "언어 추가",
     "trilium_search_query": "Trilium 검색 쿼리",
     "add_another_other": "다른 언어 추가(사용 가능한 언어 {{count}}개)"
@@ -3057,15 +3050,10 @@
     "open_mode_quick_edit": "빠른 편집"
   },
   "highlighting": {
-    "title": "코드 블록",
-    "description": "텍스트 노트 내 코드 블록의 구문 강조 표시를 제어하며, 코드 노트는 영향을 받지 않습니다.",
-    "color-scheme": "색상 구성"
+    "title": "코드 블록"
   },
   "code_block": {
     "word_wrapping": "자동 줄 바꿈",
-    "theme_none": "문법 강조 표시 없음",
-    "theme_group_light": "밝은 테마",
-    "theme_group_dark": "어두운 테마",
     "copy_title": "클립보드에 복사",
     "click_to_copy": "복사하려면 클릭",
     "tab_width": "탭 폭",
@@ -4492,8 +4480,6 @@
       "insert-a-table": "표를 삽입합니다.",
       "insert-date-time": "날짜/시간 삽입",
       "insert-footnote-0": "각주 %0 삽입",
-      "insert-paragraph-after-code-block": "코드 블록 뒤에 문단 삽입",
-      "insert-paragraph-before-code-block": "코드 블록 앞에 문단 삽입",
       "insert-text-snippet": "텍스트 스니펫 삽입",
       "internal-link": "내부 링크",
       "keyboard-shortcut": "키보드 단축키",
@@ -4697,7 +4683,6 @@
       "collapse-or-expand-the-section-of-a-heading": "제목의 섹션 접기 또는 펼치기",
       "section-collapsed": "섹션이 접혔습니다",
       "section-expanded": "섹션이 펼쳐졌습니다",
-      "a-widget-cannot-be-put-into-a-code-block": "코드 블록에는 위젯을 넣을 수 없습니다",
       "0-lines-yanked": "%0줄을 복사했습니다",
       "0-lines-yanked-into-1": "%0줄을 \"%1 레지스터에 복사했습니다",
       "the-count-stopped-at-a-heading": "제목에서 개수 계산이 중단되었습니다",
@@ -4758,8 +4743,6 @@
       "its-paragraphs": "해당 문단",
       "the-whole-quote": "인용문 전체",
       "the-whole-admonition": "안내 상자 전체",
-      "its-lines": "해당 줄",
-      "the-code-block": "코드 블록",
       "its-content": "해당 내용",
       "the-title": "제목",
       "the-whole-block": "블록 전체",

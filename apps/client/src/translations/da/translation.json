@@ -1643,7 +1643,6 @@
     "editor_crashed_details_button": "Vis flere detaljer...",
     "editor_crashed_details_intro": "Hvis du oplever denne fejl flere gange, kan du overveje at rapportere den på GitHub ved at indsætte oplysningerne nedenfor.",
     "editor_crashed_details_title": "Teknisk information",
-    "auto-detect-language": "Auto-detekteret",
     "nothing_selected_to_cut": "Markér først noget tekst for at klippe den til en undernote.",
     "uploading_attachment": "Uploader vedhæftning",
     "editor_error_title": "Teksteditoren stødte på en fejl",
@@ -2015,16 +2014,10 @@
   "code_mime_types": {
     "title": "Tilgængelige MIME-typer i rullegardinet",
     "tooltip_syntax_highlighting": "Syntaksfremhævning",
-    "tooltip_code_block_syntax": "Kodeblokke i tekstnoter",
-    "tooltip_code_note_syntax": "Kodenoter",
     "trilium_log": "Trilium-log",
     "description": "Sprogene, der tilbydes, når du vælger sproget for en kodenote eller en kodeblok.",
     "sort_alphabetically": "Sortér alfabetisk",
-    "badge_code_blocks": "Kodeblokke",
-    "badge_code_notes": "Kodenoter",
     "remove": "Fjern fra listen",
-    "badge_code_blocks_tooltip": "Syntaksfremhævning tilgængelig for kodeblokke i tekstnoter",
-    "badge_code_notes_tooltip": "Syntaksfremhævning tilgængelig for kodenoter",
     "add_title": "Tilføj et sprog",
     "add_another_one": "Tilføj endnu et sprog ({{count}} tilgængelig)",
     "add_another_other": "Tilføj endnu et sprog ({{count}} tilgængelige)",
@@ -3027,15 +3020,10 @@
     "launch_bar_orientation": "Værktøjslinjens retning"
   },
   "highlighting": {
-    "title": "Kodeblokke",
-    "description": "Styrer syntaksfremhævningen for kodeblokke i tekstnoter; kodenoter påvirkes ikke.",
-    "color-scheme": "Farveskema"
+    "title": "Kodeblokke"
   },
   "code_block": {
     "word_wrapping": "Ordombrydning",
-    "theme_none": "Ingen syntaksfremhævning",
-    "theme_group_light": "Lyse temaer",
-    "theme_group_dark": "Mørke temaer",
     "copy_title": "Kopiér til udklipsholder",
     "click_to_copy": "Klik for at kopiere",
     "tab_width": "Tabulatorbredde",
@@ -4499,8 +4487,6 @@
       "insert-date-time": "Indsæt dato/tid",
       "insert-date-time-0": "Indsæt dato/tid: %0",
       "insert-footnote-0": "Indsæt fodnote %0",
-      "insert-paragraph-after-code-block": "Indsæt afsnit efter kodeblok",
-      "insert-paragraph-before-code-block": "Indsæt afsnit før kodeblok",
       "insert-text-snippet": "Indsæt tekstuddrag",
       "insert-time-0": "Indsæt tid: %0",
       "internal-link": "Internt link",
