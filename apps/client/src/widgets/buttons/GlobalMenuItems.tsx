@@ -171,7 +171,7 @@ function AdvancedMenu() {
     );
 }
 
-/** Who is signed in, with the way to sign out beside them. */
+/** Who is signed in, with the ways to change their password and to sign out beside them. */
 function AccountRow({ user }: { user: CurrentUser }) {
     const parentComponent = useContext(ParentComponent);
 
@@ -187,6 +187,17 @@ function AccountRow({ user }: { user: CurrentUser }) {
                         {user.isAdmin ? t("users.role_admin") : t("users.role_user")}
                     </span>
                 </div>
+                <ActionButton
+                    icon="bx bx-key" tabIndex={0}
+                    text={t("global_menu.change_password")}
+                    onClick={() => {
+                        if (user.isPrimaryAdmin) {
+                            void parentComponent?.triggerCommand("showOptions", { section: "_optionsPassword" });
+                        } else {
+                            void parentComponent?.triggerCommand("showChangePasswordDialog");
+                        }
+                    }}
+                />
                 <ActionButton
                     icon="bx bx-log-out" tabIndex={0}
                     text={t("global_menu.logout")}

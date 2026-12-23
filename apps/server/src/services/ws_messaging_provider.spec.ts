@@ -464,6 +464,21 @@ describe("WebSocketMessagingProvider", () => {
             expect([ sockets.alice.closed, sockets.aliceClosed.closed ]).toEqual([ true, true ]);
             expect([ sockets.bob.closed, sockets.anonymous.closed ]).toEqual([ false, false ]);
         });
+
+        it("disconnectUserClients leaves the connections of the session to keep", () => {
+            const { server } = init();
+            const kept = makeSocket(OPEN);
+            const other = makeSocket(OPEN);
+            for (const [ sessionID, socket ] of [ [ "this-browser", kept ], [ "other-browser", other ] ] as const) {
+                randomStringMock.mockReturnValueOnce(sessionID);
+                admit(server, socket, { sessionID, session: { userId: "alice" } });
+            }
+
+            provider.disconnectUserClients("alice", "password changed", "this-browser");
+
+            expect([ kept.closed, other.closed ]).toEqual([ false, true ]);
+            expect(kept.sent).toEqual([]);
+        });
     });
 
     describe("sendMessageToClient", () => {

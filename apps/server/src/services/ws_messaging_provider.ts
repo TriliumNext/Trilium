@@ -34,8 +34,8 @@ export interface HttpAttachableMessagingProvider extends MessagingProvider {
     ): void;
     /** Asks every client connected over the TCP listener to reload, then closes its connection. */
     disconnectAllClients(reason: string): void;
-    /** The same, for the connections of one user. */
-    disconnectUserClients(userId: string, reason: string): void;
+    /** The same, for the connections of one user, other than those of the session `keptSessionId`. */
+    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void;
 }
 
 export function isHttpAttachableMessagingProvider(provider: MessagingProvider): provider is HttpAttachableMessagingProvider {
@@ -57,6 +57,7 @@ export function isHttpAttachableMessagingProvider(provider: MessagingProvider): 
 interface ClientEntry {
     ws: WebSocket;
     userId?: string;
+    sessionId?: string;
 }
 
 export default class WebSocketMessagingProvider implements HttpAttachableMessagingProvider {
@@ -122,7 +123,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
                     clearTimeout(deadline);
                     if (isValidCsrfToken(req, readCsrfToken(messageJson))) {
                         admission = "admitted";
-                        this.clientMap.set(id, { ws, userId });
+                        this.clientMap.set(id, { ws, userId, sessionId: (req as express.Request).sessionID });
                     } else {
                         refuse("wrong CSRF token");
                     }
@@ -242,11 +243,11 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
     }
 
     /** Like {@link disconnectAllClients}, for the connections of one user. */
-    disconnectUserClients(userId: string, reason: string): void {
+    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void {
         const jsonStr = JSON.stringify({ type: "reload-frontend", reason } satisfies WebSocketMessage);
 
         for (const entry of this.clientMap.values()) {
-            if (entry.userId !== userId) continue;
+            if (entry.userId !== userId || (keptSessionId && entry.sessionId === keptSessionId)) continue;
             if (entry.ws.readyState === WebSocket.OPEN) {
                 entry.ws.send(jsonStr);
             }

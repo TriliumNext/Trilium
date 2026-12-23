@@ -229,6 +229,9 @@ function register(app: express.Application) {
     apiRoute(PATCH, "/api/users/:userId",   usersApiRoute.updateUser);
     apiRoute(PST, "/api/users/:userId/setup-link", usersApiRoute.createSetupLink);
     apiRoute(DEL, "/api/users/:userId",     usersApiRoute.deleteUser);
+    asyncRoute(PST, "/api/users/me/password",
+        [ auth.checkApiAuth, csrfMiddleware, loginRateLimiter ], usersApiRoute.changeOwnPassword,
+        apiResultHandler);
 
     apiRoute(GET,  "/api/notes/:noteId/permissions",        permissionsApiRoute.listPermissions);
     apiRoute(PST,  "/api/permissions",                      permissionsApiRoute.createPermission);

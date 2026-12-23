@@ -209,8 +209,7 @@ async function completeSetup(token: string, password: string): Promise<boolean> 
         return false;
     }
 
-    const salt = randomSecureToken(32);
-    const passwordHash = encodeBase64(await scrypt.getScryptHash(password, salt));
+    const { passwordHash, salt } = await hashPassword(password);
 
     // Matching on the token hash again keeps a link that was used or replaced while the hash was
     // being computed from being spent twice.
@@ -222,6 +221,31 @@ async function completeSetup(token: string, password: string): Promise<boolean> 
     );
 
     return changes > 0;
+}
+
+/**
+ * Replaces the password of a user who signs in with their own, and cancels their setup link.
+ * @returns false when `currentPassword` is not their password.
+ */
+async function changeOwnPassword(userId: string, currentPassword: string, newPassword: string): Promise<boolean> {
+    const username = getUserById(userId)?.username;
+    if (!username || !(await verifyUserPassword(username, currentPassword))) {
+        return false;
+    }
+
+    const { passwordHash, salt } = await hashPassword(newPassword);
+    getSql().execute(
+        `UPDATE users
+            SET passwordHash = ?, passwordSalt = ?, setupTokenHash = NULL, setupTokenExpiresAt = NULL, utcDateModified = ?
+          WHERE userId = ?`,
+        [passwordHash, salt, dateUtils.utcNowDateTime(), userId]
+    );
+    return true;
+}
+
+async function hashPassword(password: string) {
+    const salt = randomSecureToken(32);
+    return { salt, passwordHash: encodeBase64(await scrypt.getScryptHash(password, salt)) };
 }
 
 /**
@@ -276,6 +300,7 @@ function getSignedInUser(userId: string | undefined): CurrentUser | undefined {
         userId,
         username: user.username,
         isAdmin: !!user.isAdmin,
+        isPrimaryAdmin: userId === getAdminUserId(),
         /* v8 ignore next -- `user` comes from `users`, so `getAvatarHues(users)` always has its hue. */
         avatarHue: getAvatarHues(users).get(userId) ?? 0
     };
@@ -295,7 +320,7 @@ function deleteUser(userId: string): void {
 
 export default {
     getAdminUserId, getUserById, isDeletedUser, getCurrentUser, isUserAdmin, ensureAdminAccess, hasAdminAccess, listUsers, hasSeveralUsers, createUser, updateUser, deleteUser,
-    createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, hasUsersWithOwnPassword,
+    createSetupLink, getUserBySetupToken, completeSetup, verifyUserPassword, changeOwnPassword, hasUsersWithOwnPassword,
     getSignedInUser
 };
 

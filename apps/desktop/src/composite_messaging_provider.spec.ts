@@ -133,11 +133,11 @@ describe("CompositeMessagingProvider", () => {
         const { ipc, ws, composite } = build();
 
         composite.disconnectAllClients("restarting");
-        composite.disconnectUserClients("user1", "deleted");
+        composite.disconnectUserClients("user1", "deleted", "kept-session");
 
         expect(ws.disconnectAllClients).toHaveBeenCalledWith("restarting");
         expect(ipc.disconnectAllClients).not.toHaveBeenCalled();
-        expect(ws.disconnectUserClients).toHaveBeenCalledWith("user1", "deleted");
+        expect(ws.disconnectUserClients).toHaveBeenCalledWith("user1", "deleted", "kept-session");
         expect(ipc.disconnectUserClients).not.toHaveBeenCalled();
     });
 });

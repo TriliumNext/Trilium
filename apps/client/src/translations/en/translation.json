@@ -1321,6 +1321,7 @@
     "show_help": "Help",
     "about": "About Trilium Notes",
     "logout": "Log out",
+    "change_password": "Change password...",
     "show-cheatsheet": "Keyboard shortcuts",
     "toggle-zen-mode": "Zen mode",
     "search_notes": "Search notes",
@@ -2542,7 +2543,8 @@
     "set_password_heading": "Set Password",
     "set_password": "Set Password",
     "password_mismatch": "New passwords are not the same.",
-    "password_changed_success": "Password changed successfully."
+    "password_changed_success": "Password changed successfully.",
+    "own_password_changed": "Your password was changed. Your other devices have to sign in again."
   },
   "multi_factor_authentication": {
     "authentication_title": "Authentication",

@@ -217,6 +217,8 @@ export interface CurrentUser {
     userId: string;
     username: string;
     isAdmin: boolean;
+    /** Whether this is the primary admin, who signs in with the instance password. */
+    isPrimaryAdmin?: boolean;
     /** The user's avatar hue, from `getAvatarHues()`, so it matches the one on the Users page. */
     avatarHue: number;
     /**

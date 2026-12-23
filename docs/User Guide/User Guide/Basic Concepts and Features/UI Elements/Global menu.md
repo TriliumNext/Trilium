@@ -9,7 +9,7 @@ See [Vertical and horizontal layout](Vertical%20and%20horizontal%20layout.md) si
 
 ## Your account
 
-On a server with <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, the top of the global menu shows the account you are signed in with and its role. The <span class="tn-icon bx bx-log-out"></span> button beside it signs you out.
+On a server with <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, the top of the global menu shows the account you are signed in with and its role. The <span class="tn-icon bx bx-key"></span> button beside it changes your password, and the <span class="tn-icon bx bx-log-out"></span> button signs you out.
 
 ## Reminders
 

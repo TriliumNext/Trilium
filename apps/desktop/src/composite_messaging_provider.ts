@@ -43,8 +43,8 @@ export default class CompositeMessagingProvider implements MessagingProvider {
         this.ws.disconnectAllClients(reason);
     }
 
-    disconnectUserClients(userId: string, reason: string): void {
-        this.ws.disconnectUserClients(userId, reason);
+    disconnectUserClients(userId: string, reason: string, keptSessionId?: string): void {
+        this.ws.disconnectUserClients(userId, reason, keptSessionId);
     }
 
     setClientMessageHandler(handler: ClientMessageHandler): void {

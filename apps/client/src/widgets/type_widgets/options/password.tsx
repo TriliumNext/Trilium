@@ -20,13 +20,11 @@ import { isElectron, isStandalone } from "../../../services/utils";
 import { ExtendedAdmonition } from "../../react/Admonition";
 import Button from "../../react/Button";
 import { Card, CardSection, OptionCardSection } from "../../react/Card";
-import FormGroup from "../../react/FormGroup";
 import FormSelect from "../../react/FormSelect";
 import FormText from "../../react/FormText";
-import FormTextBox from "../../react/FormTextBox";
 import { useTriliumOption } from "../../react/hooks/options";
-import Modal from "../../react/Modal";
 import RawHtml from "../../react/RawHtml";
+import ChangePasswordModal from "./components/ChangePasswordModal";
 import { type CredentialsRequest, useCredentialsPrompt } from "./components/CredentialsModal";
 import MfaStatusBadge, { MfaStatusTone } from "./components/MfaStatusBadge";
 import OptionsPageHeader from "./components/OptionsPageHeader";
@@ -88,94 +86,26 @@ function ChangePassword() {
         </Card>
 
         {createPortal(
-            <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} />,
+            <ChangePasswordModal show={showModal} onHidden={() => setShowModal(false)} onChange={changeInstancePassword} />,
             document.body
         )}
     </>);
 }
 
-interface ChangePasswordModalProps {
-    show: boolean;
-    onHidden: () => void;
-}
+async function changeInstancePassword(currentPassword: string, newPassword: string) {
+    const result = await server.post<ChangePasswordResponse>("password/change", {
+        current_password: currentPassword,
+        new_password: newPassword
+    });
 
-function ChangePasswordModal({ show, onHidden }: ChangePasswordModalProps) {
-    const [oldPassword, setOldPassword] = useState("");
-    const [newPassword1, setNewPassword1] = useState("");
-    const [newPassword2, setNewPassword2] = useState("");
-
-    const handleSubmit = async () => {
-        if (newPassword1 !== newPassword2) {
-            toast.showError(t("password.password_mismatch"));
-            return;
-        }
-
-        const result = await server.post<ChangePasswordResponse>("password/change", {
-            current_password: oldPassword,
-            new_password: newPassword1
-        });
-
-        if (result.success) {
-            onHidden();
-            setOldPassword("");
-            setNewPassword1("");
-            setNewPassword2("");
-            toast.showMessage(t("password.password_changed_success"));
-        } else if (result.code === "data-key-unreadable") {
-            toast.showError(t("password.data_key_unreadable"));
-        } else if (result.message) {
-            toast.showError(result.message);
-        }
-    };
-
-    const handleHidden = () => {
-        setOldPassword("");
-        setNewPassword1("");
-        setNewPassword2("");
-        onHidden();
-    };
-
-    return (
-        <Modal
-            show={show}
-            onHidden={handleHidden}
-            onSubmit={handleSubmit}
-            title={t("password.change_password_heading")}
-            className="change-password-modal"
-            size="md"
-            stackable
-            footer={
-                <>
-                    <Button text={t("password.cancel")} onClick={handleHidden} />
-                    <Button text={t("password.change_password")} kind="primary" />
-                </>
-            }
-        >
-            <FormGroup name="old-password" label={t("password.old_password")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={oldPassword}
-                    onChange={setOldPassword}
-                />
-            </FormGroup>
-
-            <FormGroup name="new-password1" label={t("password.new_password")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={newPassword1}
-                    onChange={setNewPassword1}
-                />
-            </FormGroup>
-
-            <FormGroup name="new-password2" label={t("password.new_password_confirmation")}>
-                <FormTextBox
-                    type="password"
-                    currentValue={newPassword2}
-                    onChange={setNewPassword2}
-                />
-            </FormGroup>
-        </Modal>
-    );
+    if (result.success) {
+        toast.showMessage(t("password.password_changed_success"));
+    } else if (result.code === "data-key-unreadable") {
+        toast.showError(t("password.data_key_unreadable"));
+    } else if (result.message) {
+        toast.showError(result.message);
+    }
+    return result.success;
 }
 
 function ProtectedSessionTimeout() {

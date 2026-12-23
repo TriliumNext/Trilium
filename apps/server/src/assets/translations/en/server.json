@@ -213,6 +213,7 @@
   },
   "password": {
     "incorrect": "The password you entered is incorrect.",
+    "too-short": "Password must be at least {{length}} characters long.",
     "change-data-key-unreadable": "The key of protected notes cannot be read, so the password was not changed.",
     "restore-refused": "The password of this knowledge base was removed. Enter the password it had.",
     "session-data-key-unreadable": "The password is right, but the key of protected notes cannot be read."
