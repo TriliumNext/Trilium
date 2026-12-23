@@ -1030,7 +1030,9 @@ describe("share handlers", () => {
             `note.parents.children.title = "Guarded"`,
             `note.links.title = "Bank login"`,
             `~ref.content *=* "Tr0ub4dor"`,
-            `#codename`
+            `#codename`,
+            `#codename = "zanzibar"`,
+            `#codename *=* "zan"`
         ];
 
         for (const readable of [ `note.parents.title = "Shared Notes"`, `note.children.title = "Shared child"` ]) {
