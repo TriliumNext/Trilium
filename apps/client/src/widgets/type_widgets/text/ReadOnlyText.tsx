@@ -252,10 +252,10 @@ async function applyMath(container: HTMLDivElement) {
     }
 
     // KaTeX is heavy, so the math service only loads for content with formulas.
-    const { renderMathInElement } = await import("../../../services/math");
+    const { isTrustedCommand, renderMathInElement } = await import("../../../services/math");
     for (const equation of equations) {
         // throwOnError: false renders invalid formulas as an inline red error (with the
         // parse message as a tooltip) instead of throwing and logging to the console.
-        renderMathInElement(equation, { trust: true, throwOnError: false });
+        renderMathInElement(equation, { trust: isTrustedCommand, throwOnError: false });
     }
 }
