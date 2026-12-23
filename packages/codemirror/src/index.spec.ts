@@ -23,7 +23,7 @@ import CodeMirror, {
 } from "./index.js";
 import byMimeType from "./syntax_highlighting.js";
 import { readRanges, tokenRangeField } from "./token_ranges.js";
-import { buildTypeCompletion } from "./type_completion/index.js";
+import { buildTypeCompletion, type TypeCompletion } from "./type_completion/index.js";
 
 /** The loads of `@replit/codemirror-vim` that importing `index.ts` caused. */
 const vimLoadsOnImport = vimModule.loads;
@@ -1334,6 +1334,23 @@ describe("CodeMirror", () => {
 
             await editor.setMimeType("text/css");
             expect(buildMock).toHaveBeenCalledTimes(2);
+        });
+
+        it("keeps a newer build when an older one finishes after it", async () => {
+            const buildMock = vi.mocked(buildTypeCompletion);
+            let finishOlder: (build: TypeCompletion) => void = () => {};
+            buildMock.mockReturnValueOnce(new Promise((resolve) => { finishOlder = resolve; }));
+            buildMock.mockResolvedValue({ extensions: [], complete: null });
+            editor = build();
+
+            const older = editor.setMimeType("text/jsx");
+            await vi.waitFor(() => expect(buildMock).toHaveBeenCalledOnce());
+            await editor.setMimeType("text/css");
+            finishOlder({ extensions: [ EditorState.readOnly.of(true) ], complete: async () => [] });
+            await older;
+
+            expect(editor.hasTypeCompletions()).toBe(false);
+            expect(editor.state.readOnly).toBe(false);
         });
 
         it("builds the completion again after a build failed", async () => {

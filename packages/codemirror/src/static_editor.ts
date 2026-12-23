@@ -23,9 +23,8 @@ const templates = new Map<string, Promise<HTMLElement>>();
 export async function renderStaticEditor(text: string, options: StaticEditorOptions) {
     const editor = (await loadTemplate(options)).cloneNode(true) as HTMLElement;
     const lines = text.split(/\r\n?|\n/);
-    const content = editor.querySelector(".cm-line");
     // One element for all lines. The last line break gives an empty last line its height.
-    if (content) content.textContent = `${lines.join("\n")}\n`;
+    editor.querySelector(".cm-line")?.replaceChildren(`${lines.join("\n")}\n`);
     const lineNumber = editor.querySelector(".cm-lineNumbers > .cm-gutterElement");
     if (lineNumber) lineNumber.textContent = "9".repeat(String(lines.length).length);
     return editor;
@@ -70,12 +69,9 @@ async function buildTemplate({ theme, mime, ...config }: StaticEditorOptions) {
     for (const element of editor.querySelectorAll<HTMLElement>(".cm-gutterElement")) {
         if (element.style.visibility !== "hidden") element.remove();
     }
-    const gutters = editor.querySelector<HTMLElement>(".cm-gutters");
-    if (gutters) {
-        gutters.style.minHeight = "";
-        gutters.style.alignSelf = "stretch";
-    }
-    const line = editor.querySelector(".cm-line");
-    if (line) line.className = "cm-line";
+    const gutterStyle = editor.querySelector<HTMLElement>(".cm-gutters")?.style;
+    gutterStyle?.removeProperty("min-height");
+    gutterStyle?.setProperty("align-self", "stretch");
+    editor.querySelector(".cm-line")?.setAttribute("class", "cm-line");
     return editor;
 }
