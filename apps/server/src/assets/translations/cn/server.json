@@ -82,7 +82,8 @@
     "move-tab-left": "将当前标签页向左移动一位",
     "move-tab-right": "将当前标签页向右移动一位",
     "copy-note-link": "复制当前笔记的链接，可供其他应用打开",
-    "show-reminder-list": "打开「提醒」页面"
+    "show-reminder-list": "打开「提醒」页面",
+    "toggle-notification-panel": "打开或关闭通知面板"
   },
   "login": {
     "title": "登录",
@@ -394,7 +395,8 @@
     "move-tab-left": "左移标签页",
     "move-tab-right": "右移标签页",
     "copy-note-link": "复制笔记链接",
-    "show-reminder-list": "显示提醒"
+    "show-reminder-list": "显示提醒",
+    "toggle-notification-panel": "切换通知面板"
   },
   "share_theme": {
     "site-theme": "网站主题",
@@ -471,7 +473,14 @@
       "regex-not-allowed": "正则表达式运算符「%=」在此处不可用。",
       "reminder-end-before-start": "范围 \"{{- value}}\" 的结束早于开始。",
       "reminder-not-available": "此处无法搜索提醒。",
-      "not-empty": "\"not()\" 的括号内需要一个条件。示例：#book and not(#read)"
+      "not-empty": "\"not()\" 的括号内需要一个条件。示例：#book and not(#read)",
+      "function-unknown": "「{{- name}}」不是搜索函数。可用的搜索函数有：{{- functions}}。",
+      "function-not-called": "「{{- name}}」是搜索函数，因此它的取值要写在括号里。例如：{{- example}}",
+      "function-compared": "搜索函数不与值比较。请删除「{{- name}}(...)」后面的「{{- token}}」。",
+      "function-parentheses": "「{{- name}}」的取值不能包含括号。",
+      "function-one-date": "「{{- name}}」只接受一个值。要搜索日期范围，请在这两个日期之间写一个箭头。例如：{{- example}}",
+      "function-date-missing": "请在「{{- name}}」的括号内填写一个日期或日期范围。例如：{{- example}}",
+      "function-dates": "「{{- value}}」不是日期，也不是日期范围。例如：{{- example}}"
     }
   },
   "password": {
