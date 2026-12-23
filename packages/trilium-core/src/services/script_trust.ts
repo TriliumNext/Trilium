@@ -10,11 +10,12 @@ import userService from "./user_service.js";
  * Code runs only where everyone who can edit it already has the rights it gets. A backend script has
  * those of the server, so only admins can be able to edit it. A frontend script has those of the user
  * whose browser runs it, so only that user and admins can. A note that a bundle includes is checked
- * like the script itself.
+ * like the script itself. A template of shared pages runs on the server, so it counts as a backend
+ * script.
  *
  * @throws ForbiddenError when the script must not run.
  */
-export function ensureScriptTrusted(note: BNote, scriptEnv: string | null) {
+export function ensureScriptTrusted(note: Pick<BNote, "noteId">, scriptEnv: string | null) {
     if (!hasNonAdmins()) {
         return;
     }

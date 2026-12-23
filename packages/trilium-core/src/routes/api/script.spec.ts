@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import becca from "../../becca/becca";
 import type BNote from "../../becca/entities/bnote";
@@ -13,8 +13,13 @@ import scriptService from "../../services/script";
 import { getSql } from "../../services/sql/index";
 import userHomes from "../../services/user_homes";
 import userService from "../../services/user_service";
+import { renderNoteContent } from "../../share/content_renderer";
+import shaca from "../../share/shaca/shaca";
+import shacaLoader from "../../share/shaca/shaca_loader";
+import { getShareProvider } from "../../share/share_provider";
 import { createTextNote } from "../../test/api_fixtures";
 import { CoreApiTester } from "../../test/api_tester";
+import { stubShareSql } from "../../test/shaca_mocking";
 
 let api: CoreApiTester;
 
@@ -380,6 +385,52 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         const formerScript = createScript("root", formerId, "backend", "former backend");
         initAsSystem(() => userService.deleteUser(formerId));
         await expect.soft(api.post(`/api/script/run/${formerScript.noteId}`, as(adminId))).resolves.toEqual(refusal(formerScript.noteId));
+    });
+
+    it("renders a shared page with a custom template only when none but the admins can edit it", () => {
+        vi.spyOn(getShareProvider(), "isScriptingEnabled").mockReturnValue(true);
+        const ran = vi.fn();
+        vi.stubGlobal("shareTemplateRan", ran);
+        const restoreShareSql = stubShareSql({
+            getRawRows: (query, params) => getSql().getRawRows(query, params),
+            getRow: (query, params) => getSql().getRow(query, params),
+            getColumn: (query, params) => getSql().getColumn(query, params)
+        });
+        onTestFinished(() => {
+            vi.unstubAllGlobals();
+            restoreShareSql();
+            shaca.reset();
+        });
+
+        const createTemplate = (parentNoteId: string, ownerId: string, title: string, include = "") =>
+            initAsSystem(() => noteService.createNewNote({
+                parentNoteId, ownerId, title, type: "code", mime: "application/x-ejs",
+                content: `<% globalThis.shareTemplateRan("${title}") %>${include}<main>custom</main>`
+            }).note);
+        const own = createTemplate("_share", adminId, "admin template");
+        createTemplate(own.noteId, adminId, "admin part");
+        const byMember = createTemplate("_share", memberId, "member template");
+        const editable = createTemplate("_share", adminId, "template a member edits");
+        share(editable, memberId, true);
+        const withPart = createTemplate("_share", adminId, "template with a member's part", `<%- include("member part") %>`);
+        createTemplate(withPart.noteId, memberId, "member part");
+
+        // The page's owner does not matter, only who can edit the template.
+        const page = initAsSystem(() => noteService.createNewNote({
+            parentNoteId: "_share", ownerId: memberId, title: "Public page", content: "<p>x</p>", type: "text"
+        }).note);
+        const isCustom = (template: BNote) => initAsSystem(() => {
+            page.setRelation("shareTemplate", template.noteId);
+            shacaLoader.load();
+            return String(renderNoteContent(shaca.notes[page.noteId])).endsWith("<main>custom</main>");
+        });
+
+        expect(isCustom(own)).toBe(true);
+        for (const template of [ byMember, editable, withPart ]) {
+            expect.soft(isCustom(template), template.title).toBe(false);
+        }
+        const ranTitles = ran.mock.calls.map(([ title ]) => title);
+        expect(ranTitles).toEqual([ "admin template", "template with a member's part" ]);
     });
 
     it("keeps backend code to admins, and tells members that backend scripting is off", async () => {

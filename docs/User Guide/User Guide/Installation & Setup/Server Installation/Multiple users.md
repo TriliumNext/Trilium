@@ -34,7 +34,7 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 
 [Scripts](../../Scripting.md) are limited once a server has users who aren't administrators, so that nobody can run code with the rights of someone else:
 
-*   A [backend script](../../Scripting/Backend%20scripts.md) runs only if nobody but administrators can edit it, whoever or whatever starts it. Users can't run backend scripts, nor use a widget that calls `api.runOnBackend()`. A script that an administrator set to run on an event still does when a user triggers that event.
+*   A [backend script](../../Scripting/Backend%20scripts.md) runs only if nobody but administrators can edit it, whoever or whatever starts it. Users can't run backend scripts, nor use a widget that calls `api.runOnBackend()`. A script that an administrator set to run on an event still does when a user triggers that event. A [custom share template](../../Advanced%20Usage/Sharing/Custom%20share%20template.md) runs on the server too, so the same rule applies to it.
 *   A [frontend script](../../Scripting/Frontend%20Basics.md), such as a widget, runs for a user only if nobody but that user and administrators can edit it. Users can write widgets for themselves, and these don't run for administrators.
 
 To offer a widget to others, an administrator shares it with _Can view_. Giving someone _Can edit_ on a script, or on a note above it, stops it for everyone else. The same applies to the notes a script includes. What a deleted user wrote doesn't run either: an administrator can copy the code into a note of their own after reading it.
