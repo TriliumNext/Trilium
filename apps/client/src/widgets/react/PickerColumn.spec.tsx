@@ -9,6 +9,7 @@ const host = document.createElement("div");
 document.body.append(host);
 
 const LETTERS = [ ..."ABCDEFGHIJ" ];
+const MINUTES = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
 /** The height of a value, in px. */
 const VALUE_HEIGHT = 30;
 
@@ -39,15 +40,21 @@ describe("PickerColumn", () => {
         expect(host.querySelector(".picker-column-viewport")?.getAttribute("aria-hidden"))
             .toBe("true");
 
-        // A looping column repeats its values above and below; only the rows outside the band
-        // take a click.
-        expect(rowLabels(track())).toEqual([ ...LETTERS, ...LETTERS, ...LETTERS ]);
-        expect([ row(-10)?.textContent, row(0)?.textContent, row(19)?.textContent ])
-            .toEqual([ "A", "A", "J" ]);
+        // A looping column repeats its last values above the first and its first below the last;
+        // only the rows outside the band take a click.
+        expect(rowLabels(track())).toEqual([ ..."GHIJ", ...LETTERS, ..."ABCD" ]);
+        expect([ row(-4)?.textContent, row(0)?.textContent, row(13)?.textContent ])
+            .toEqual([ "G", "A", "D" ]);
         expect(rowLabels(bandTrack())).toEqual(rowLabels(track()));
         expect(bandTrack().querySelector("[data-picker-offset]")).toBeNull();
         expect(arrows()).toEqual([ "enabled", "enabled" ]);
         expect(column().classList.contains("picker-column-without-arrows")).toBe(false);
+
+        // One of three values repeats them until they fill it.
+        act(() => render(null, host));
+        renderColumn({ values: [ "A", "B", "C" ], value: 0 });
+        expect(rowLabels(track())).toEqual([ ..."CABCABCABCA" ]);
+        expect([ row(-4)?.textContent, position() ]).toEqual([ "C", 0 ]);
 
         act(() => render(null, host));
         renderColumn({ value: 0, isLooping: false, hasArrows: false });
@@ -187,7 +194,7 @@ describe("PickerColumn", () => {
             send("pointermove", 140, 32);
             send("pointermove", 110, 48);
             expect(position()).toBeCloseTo(7);
-            expect(bandTrack().style.transform).toBe(track().style.transform);
+            expect(isSliding(currentTracks())).toBe(true);
             expect(onChange).not.toHaveBeenCalled();
 
             // 1.875 px/ms is 0.0625 values per ms, which coasts 20.8 values on: to the 28th
@@ -288,6 +295,41 @@ describe("PickerColumn", () => {
             expect(isSliding(currentTracks())).toBe(false);
             send("pointerdown", 100, 2000);
             expect(isSliding(currentTracks())).toBe(true);
+        });
+
+        it("gives way to a second finger, as in a pinch", () => {
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({ value: 4, onRest });
+            send("pointerdown", 200, 0);
+            send("pointermove", 140, 16);
+            expect(position()).toBeCloseTo(6);
+            send("pointerdown", 300, 32, { pointerId: 2, isPrimary: false });
+            send("pointermove", 80, 48);
+            send("pointerup", 80, 64);
+            click(row(6), 1);
+            settle();
+            expect(position()).toBe(4);
+            expect(onChange).not.toHaveBeenCalled();
+            expect(onRest).not.toHaveBeenCalled();
+
+            // The next touch picks a value again.
+            send("pointerdown", 100, 1000);
+            send("pointerup", 100, 1100);
+            click(row(6), 1);
+            expect(onChange).toHaveBeenCalledExactlyOnceWith(6);
+
+            // With a step, a finger back where it started leaves its value in the center.
+            renderMinutes({ value: 7, onChange });
+            settle();
+            onChange.mockClear();
+            send("pointerdown", 200, 2000);
+            send("pointermove", 170, 2016);
+            send("pointermove", 200, 2032);
+            expect(getBandFrame().labels).toEqual([ "05", "10" ]);
+            send("pointerdown", 300, 2048, { pointerId: 2, isPrimary: false });
+            settle();
+            expect([ position(), centered(), frames.isPending ]).toEqual([ 1.4, "07", false ]);
+            expect(onChange).not.toHaveBeenCalled();
         });
 
         it("leaves a mouse alone, and a cancelled drag does not glide", () => {
@@ -399,6 +441,53 @@ describe("PickerColumn", () => {
             expect(position()).toBe(5);
         });
 
+        it("give way to a second finger, as in a pinch", () => {
+            const second = { pointerType: "touch", pointerId: 3, isPrimary: false };
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({ value: 4, onRest });
+            pressArrow("up", { pointerType: "touch", pointerId: 1 });
+            pressArrow("down", second);
+            for (let time = 0; time <= 640; time += 16) frames.step();
+            send("pointerup", 120, 640);
+            send("pointerup", 120, 640, second);
+            settle();
+            expect(onChange.mock.calls).toEqual([ [ 3 ], [ 4 ] ]);
+            expect(position()).toBe(4);
+            expect(onRest).not.toHaveBeenCalled();
+
+            // Values that run already stop on the next one.
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            for (let time = 0; time <= 336; time += 16) frames.step();
+            send("pointerdown", 120, 1000, second);
+            settle();
+            expect(onChange.mock.calls.slice(2)).toEqual([ [ 5 ], [ 6 ] ]);
+            expect(position()).toBe(6);
+            expect(onRest).toHaveBeenCalledExactlyOnceWith(6);
+
+            // A move from before the press still comes to rest.
+            click(row(8));
+            frames.step();
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            pressArrow("down", second);
+            settle();
+            expect(onChange.mock.calls.slice(4)).toEqual([ [ 8 ], [ 9 ], [ 8 ] ]);
+            expect(onRest.mock.calls).toEqual([ [ 6 ], [ 8 ] ]);
+        });
+
+        it("give way to a second finger with motion turned off", () => {
+            document.body.classList.add("motion-disabled");
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({ value: 4, onRest });
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            expect(position()).toBe(5);
+            pressArrow("down", { pointerType: "touch", pointerId: 3, isPrimary: false });
+            expect(position()).toBe(4);
+            settle();
+            expect(frames.isPending).toBe(false);
+            expect(onChange.mock.calls).toEqual([ [ 5 ], [ 4 ] ]);
+            expect(onRest).not.toHaveBeenCalled();
+        });
+
         it("run on while another pointer lifts, and stop when their own pointer lifts", () => {
             const onChange = renderColumn({ value: 4 });
             pressArrow("down", { pointerType: "touch", pointerId: 1 });
@@ -417,7 +506,7 @@ describe("PickerColumn", () => {
                 column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
             ]).toEqual([ "2", "7" ]);
             // The values of the copies above and below are disabled too.
-            expect(rowLabels(track())).toHaveLength(30);
+            expect(rowLabels(track())).toHaveLength(18);
             expect(enabledLabels(track())).toEqual([ "C", "D", "E", "F", "G", "H" ]);
             expect(enabledLabels(bandTrack())).toEqual(enabledLabels(track()));
 
@@ -492,6 +581,9 @@ describe("PickerColumn", () => {
             expect(column().getAttribute("aria-valuetext")).toBe("A");
             expect(row(0)?.classList.contains("picker-column-value-disabled")).toBe(true);
             expect(arrows()).toEqual([ "disabled", "enabled" ]);
+            // A click on it goes to the band, as a disabled row takes none.
+            click(bandTrack());
+            expect(onChange).not.toHaveBeenCalled();
             column().focus();
             press("ArrowDown");
             expect(onChange).toHaveBeenLastCalledWith(2);
@@ -505,7 +597,7 @@ describe("PickerColumn", () => {
 
             // Without them, the column turns again.
             renderColumn({ value: 8, onChange });
-            expect(enabledLabels(track())).toHaveLength(30);
+            expect(enabledLabels(track())).toHaveLength(18);
             press("ArrowDown");
             press("ArrowDown");
             expect(onChange.mock.calls).toEqual([ [ 2 ], [ 9 ], [ 0 ] ]);
@@ -576,8 +668,7 @@ describe("PickerColumn", () => {
 
         it("turns through the entry in a looping column, whose copies repeat it", () => {
             const onChange = renderColumn({ value: 9, emptyLabel: "--" });
-            expect(rowLabels(track())).toEqual([ "--", ...LETTERS, "--", ...LETTERS, "--",
-                ...LETTERS ]);
+            expect(rowLabels(track())).toEqual([ ..."GHIJ", "--", ...LETTERS, "--", ..."ABC" ]);
             column().focus();
             press("ArrowDown");
             expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -666,8 +757,8 @@ describe("PickerColumn", () => {
     describe("with `loopStart`", () => {
         it("reads from it: the entry comes before it, Home goes there and End before it", () => {
             const onChange = renderColumn({ value: 4, emptyLabel: "--", loopStart: 1 });
-            const copy = [ "A", "--", ...LETTERS.slice(1) ];
-            expect(rowLabels(track())).toEqual([ ...copy, ...copy, ...copy ]);
+            expect(rowLabels(track()))
+                .toEqual([ ..."GHIJ", "A", "--", ...LETTERS.slice(1), "A", "--", "B", "C" ]);
             column().focus();
             press("Home");
             expect(onChange).toHaveBeenLastCalledWith(undefined);
@@ -698,6 +789,377 @@ describe("PickerColumn", () => {
             expect(rowLabels(track())).toEqual([ "--", ...LETTERS ]);
             expect(enabledLabels(track())).toEqual([ "--", "A" ]);
         });
+    });
+
+    describe("with `step`", () => {
+        it("shows the values at a multiple of it, and any value in the band", () => {
+            const onChange = renderMinutes({ emptyLabel: "--" });
+            const rows = [ "--", "00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50",
+                "55" ];
+            expect(rowLabels(track())).toEqual([ ...rows.slice(-4), ...rows, ...rows.slice(0, 4) ]);
+            expect([ position(), centered() ]).toEqual([ 3, "10" ]);
+            expect([
+                column().getAttribute("aria-valuemin"), column().getAttribute("aria-valuemax")
+            ]).toEqual([ "0", "59" ]);
+            click(row(30));
+            expect(onChange).toHaveBeenLastCalledWith(30);
+            settle();
+            expect([ position(), centered() ]).toEqual([ 7, "30" ]);
+
+            // A value off the step is between two rows.
+            renderMinutes({ emptyLabel: "--", value: 7 });
+            settle();
+            expect([ position(), centered() ]).toEqual([ 2.4, "07" ]);
+            expect(column().getAttribute("aria-valuetext")).toBe("07");
+
+            renderMinutes({ emptyLabel: "--", value: 7, step: 10 });
+            expect(rowLabels(track()).slice(4, -4))
+                .toEqual([ "--", "00", "10", "20", "30", "40", "50" ]);
+            expect([ position(), centered() ]).toEqual([ 1.7, "07" ]);
+        });
+
+        it("moves over the values shown with the wheel and Page keys, by one with arrows", () => {
+            const onChange = renderMinutes({ value: 7, enableScrollWheel: true });
+            const reported = () => onChange.mock.calls.splice(0).flat();
+            wheel(100, 1000);
+            wheel(-100, 2000);
+            wheel(-100, 3000);
+            wheel(-100, 4000);
+            expect(reported()).toEqual([ 10, 5, 0, 55 ]);
+
+            pressArrow("up");
+            release();
+            wheel(-100, 5000);
+            pressArrow("down");
+            release();
+            pressArrow("down");
+            release();
+            wheel(100, 6000);
+            expect(reported()).toEqual([ 54, 50, 51, 52, 55 ]);
+
+            column().focus();
+            for (const key of [ "ArrowUp", "PageUp", "ArrowDown", "PageDown", "End", "Home" ]) {
+                press(key);
+            }
+            expect(reported()).toEqual([ 54, 50, 51, 55, 59, 0 ]);
+            settle();
+            expect([ position(), centered() ]).toEqual([ 0, "00" ]);
+        });
+
+        it("slides the band from value to value, on the same frames as the rows", () => {
+            const vibrate = stubVibration();
+            renderMinutes({ value: 7, enableScrollWheel: true });
+            expect(position()).toBe(1.4);
+
+            wheel(100, 1000);
+            const notch = runBand().slice(1, -1);
+            expect(notch.length).toBeGreaterThan(10);
+            for (const { main, labels, share } of notch) {
+                expect(labels).toEqual([ "07", "10" ]);
+                expect(share).toBeCloseTo((main - 1.4) / 0.6, 4);
+            }
+            expect([ position(), centered() ]).toEqual([ 2, "10" ]);
+
+            // An arrow moves the rows by a fifth, and the band by a whole value.
+            pressArrow("up");
+            release();
+            const arrow = runBand().slice(1, -1);
+            expect(arrow.length).toBeGreaterThan(10);
+            for (const { main, labels, share } of arrow) {
+                expect(labels).toEqual([ "09", "10" ]);
+                expect(share).toBeCloseTo((main - 1.8) / 0.2, 3);
+            }
+            expect([ position(), centered() ]).toEqual([ 1.8, "09" ]);
+
+            // A longer move passes the values shown.
+            click(row(25));
+            expect(getShown(runBand())).toEqual([ "09", "10", "15", "20", "25" ]);
+            // One pulse for the notch, one for the arrow, and one for each value passed.
+            expect(vibrate).toHaveBeenCalledTimes(6);
+        });
+
+        it("runs over every value while an arrow is held, slowly and then fast", () => {
+            const onChange = renderMinutes({ value: 0, isLooping: false });
+            pressArrow("down");
+            const held = runBand(126);
+            const at = (time: number) => (held[Math.round(time / 16)]?.main ?? NaN) * 5;
+            expect(at(288)).toBeCloseTo(1, 1);
+            expect((at(944) - at(704)) / 240).toBeCloseTo(0.006, 3);
+            expect((at(1904) - at(1504)) / 400).toBeCloseTo(0.02, 3);
+            const shown = getShown(held);
+            expect(shown.length).toBeGreaterThan(20);
+            expect(shown).toEqual(MINUTES.slice(0, shown.length));
+            // The band slides for the first second, and from 1200 ms on, it does not.
+            const isInPlace = ({ share }: BandFrame) => share === 0 || share === 1;
+            expect(held.slice(20, 62).filter(isInPlace)).toEqual([]);
+            expect(held.slice(75).every(isInPlace)).toBe(true);
+
+            // Released, the values go on to the next one.
+            release();
+            const stop = onChange.mock.lastCall?.[0] ?? NaN;
+            const ahead = stop - Number(shown.at(-1));
+            expect(ahead > 0 && ahead <= 3).toBe(true);
+            runBand();
+            expect(centered()).toBe(MINUTES[stop]);
+            expect(position() * 5).toBeCloseTo(stop, 4);
+        });
+
+        it("passes every value while an arrow is held after a notch the other way", () => {
+            const onChange = renderMinutes({ value: 25, enableScrollWheel: true });
+            wheel(100, 1000);
+            runBand(4);
+            pressArrow("up");
+            const shown = getShown(runBand(80));
+            expect(shown.slice(0, 6)).toEqual([ "25", "29", "28", "27", "26", "25" ]);
+
+            // A notch during the hold moves the values on by a row, and the hold goes on.
+            onChange.mockClear();
+            wheel(-100, 3000);
+            const [ notch ] = onChange.mock.calls[0] ?? [];
+            expect((notch ?? NaN) % 5).toBe(0);
+            const labels = runBand(40).flatMap((frame) => frame.labels);
+            expect(labels.filter((label) => !MINUTES.includes(label ?? ""))).toEqual([]);
+            release();
+            runBand();
+            expect(centered()).toBe(MINUTES[onChange.mock.lastCall?.[0] ?? NaN]);
+        });
+
+        it("passes every value on the way for arrows, unless they follow a longer move", () => {
+            const onChange = renderMinutes({ value: 10, enableScrollWheel: true });
+            const pressTwice = () => {
+                for (let count = 0; count < 2; count++) {
+                    pressArrow("down");
+                    release();
+                }
+            };
+            pressTwice();
+            expect(getShown(runBand())).toEqual([ "10", "11", "12" ]);
+            wheel(100, 1000);
+            wheel(100, 2000);
+            wheel(100, 3000);
+            runBand(3);
+            pressTwice();
+            expect(getShown(runBand())).toEqual([ "15", "20", "25", "27" ]);
+            expect(onChange.mock.lastCall).toEqual([ 27 ]);
+        });
+
+        it("moves the band on the same frames whatever the step", () => {
+            const [ expected, ...others ] = [ 1, 5, 10 ].map((step) => {
+                renderMinutes({ step, enableScrollWheel: true });
+                wheel(100, 1000);
+                const notch = runBand();
+                pressArrow("up");
+                release();
+                const arrow = runBand();
+                act(() => render(null, host));
+                return [ ...notch, ...arrow ].map(({ share }) => share);
+            });
+            expect(expected?.length).toBeGreaterThan(30);
+            for (const shares of others) {
+                expect(shares.length).toBe(expected?.length);
+                for (const [ index, share ] of shares.entries()) {
+                    expect(share).toBeCloseTo(expected?.[index] ?? NaN, 3);
+                }
+            }
+        });
+
+        it("stops at limits between two rows", () => {
+            const onChange = renderMinutes({
+                value: 40, min: 32, max: 58, emptyLabel: "--", enableScrollWheel: true
+            });
+            const reported = () => onChange.mock.calls.splice(0).flat();
+            expect(enabledLabels(track())).toEqual([ "--", "35", "40", "45", "50", "55" ]);
+            wheel(-100, 1000);
+            wheel(-100, 2000);
+            wheel(-100, 3000);
+            expect(reported()).toEqual([ 35, undefined ]);
+            settle();
+            expect([ position(), centered() ]).toEqual([ 7, "--" ]);
+            pressArrow("down");
+            release();
+            settle();
+            expect([ position(), centered() ]).toEqual([ 7.25, "32" ]);
+            wheel(100, 4000);
+            column().focus();
+            press("End");
+            settle();
+            expect([ position(), centered() ]).toEqual([ 12.6, "58" ]);
+            expect(arrows()).toEqual([ "enabled", "disabled" ]);
+            wheel(100, 5000);
+            wheel(-100, 6000);
+            expect(reported()).toEqual([ 32, 35, 58, 55 ]);
+
+            // Without an entry for no value, the wheel and a finger stop at the first limit.
+            act(() => render(null, host));
+            const onLimited = renderMinutes({ value: 40, min: 32, max: 34 });
+            expect(enabledLabels(track())).toEqual([]);
+            column().focus();
+            press("PageUp");
+            press("PageUp");
+            settle();
+            expect([ position(), centered() ]).toEqual([ 6.4, "32" ]);
+            send("pointerdown", 200, 0);
+            send("pointermove", 100, 16);
+            expect([ position(), centered() ]).toEqual([ 6.8, "34" ]);
+            send("pointerup", 100, 300);
+            expect(onLimited.mock.calls.flat()).toEqual([ 34, 32, 34 ]);
+        });
+
+        it("comes back from a flick past an end of a column that does not loop", () => {
+            for (const direction of [ -1, 1 ] as const) {
+                const [ start, next ] = direction < 0 ? [ "00", "05" ] : [ "57", "55" ];
+                renderMinutes({
+                    value: Number(start), max: 57, isLooping: false, enableScrollWheel: true
+                });
+                const end = position();
+                // The notch back comes before the speed of the flick is gone.
+                flick(1000, direction);
+                wheel(-100 * direction, 2000);
+                const past = runBand().filter(({ main }) => (main - end) * direction > 0);
+                expect(past.length).toBeGreaterThan(5);
+                // The rows have nothing past the end, and neither has the band.
+                const labels = new Set(past.flatMap((frame) => frame.labels));
+                expect(labels).toEqual(new Set([ start, undefined ]));
+                expect(centered()).toBe(next);
+                act(() => render(null, host));
+            }
+        });
+
+        it("stops a finger on a value shown, or on the value it started from", () => {
+            const onChange = renderMinutes({ value: 7 });
+            send("pointerdown", 200, 0);
+            send("pointermove", 192.5, 16);
+            expect(position()).toBeCloseTo(1.65);
+            expect(getBandFrame().labels).toEqual([ "07", "10" ]);
+            send("pointerup", 192.5, 300);
+            settle();
+            expect([ position(), centered() ]).toEqual([ 1.4, "07" ]);
+            expect(onChange).not.toHaveBeenCalled();
+
+            // Once the finger passes a value shown, only those are left.
+            send("pointerdown", 200, 1000);
+            send("pointermove", 179, 1016);
+            expect(getBandFrame().labels).toEqual([ "10", "15" ]);
+            send("pointermove", 194, 1032);
+            expect(position()).toBeCloseTo(1.6);
+            expect(getBandFrame().labels).toEqual([ "05", "10" ]);
+            send("pointerup", 194, 1300);
+            expect(onChange).toHaveBeenCalledExactlyOnceWith(10);
+            settle();
+
+            // A flick stops on one of them too: 20.8 rows from 25.
+            flick(2000);
+            expect(onChange).toHaveBeenLastCalledWith(10);
+            expect(new Set(getShown(runBand())).size).toBe(12);
+            expect([ position(), centered() ]).toEqual([ 2, "10" ]);
+        });
+
+        it("keeps the value in the center as the step changes, while the rows zoom", () => {
+            const props = { value: 7, emptyLabel: "--", steps: [ 1, 5, 10 ] };
+            const onChange = renderMinutes({ ...props, step: 1 });
+            expect(layers()).toEqual([ { rows: 61, center: 8, isLeaving: false } ]);
+            expect(isHoverOn()).toBe(true);
+
+            // The rows of both steps are drawn, each with 07 in the center.
+            renderMinutes({ ...props, step: 5, onChange });
+            expect(layers()).toEqual([
+                { rows: 61, center: 8, isLeaving: true },
+                { rows: 13, center: 2.4, isLeaving: false }
+            ]);
+            expect(isHoverOn()).toBe(false);
+            const zoom = runBand();
+            expect(zoom.length).toBeGreaterThan(10);
+            expect(zoom.every(({ labels, share }) => labels[0] === "07" && share === 0)).toBe(true);
+            expect(layers()).toEqual([ { rows: 13, center: 2.4, isLeaving: false } ]);
+
+            // From 5 to 1 and on to 10 before that zoom ends.
+            renderMinutes({ ...props, step: 1, onChange });
+            frames.step();
+            frames.step();
+            renderMinutes({ ...props, step: 10, onChange });
+            expect(layers().map(({ rows }) => rows)).toEqual([ 61, 13, 7 ]);
+            expect(getShown(runBand())).toEqual([ "07" ]);
+            expect(layers()).toEqual([ { rows: 7, center: 1.7, isLeaving: false } ]);
+            expect(onChange).not.toHaveBeenCalled();
+
+            // With motion turned off, the rows change at once.
+            document.body.classList.add("motion-disabled");
+            renderMinutes({ ...props, step: 1, onChange });
+            expect(layers()).toEqual([ { rows: 61, center: 8, isLeaving: false } ]);
+            expect(frames.isPending).toBe(false);
+        });
+
+        it("goes on from where it is when the step changes during a move", () => {
+            const props = { value: 10, steps: [ 1, 5 ], isLooping: false };
+            renderMinutes({ ...props, step: 1 });
+            click(row(13));
+            runBand(6);
+            const before = getBandFrame();
+            expect(before.share).toBeGreaterThan(0);
+            renderMinutes({ ...props, step: 5 });
+            const after = getBandFrame();
+            expect(after.labels).toEqual(before.labels);
+            expect(after.share).toBeCloseTo(before.share, 4);
+            expect(after.main * 5).toBeCloseTo(before.main, 4);
+            const rest = runBand();
+            expect(rest.map(({ main }) => main)).toEqual(
+                rest.map(({ main }) => main).sort((a, b) => a - b));
+            expect([ position(), centered() ]).toEqual([ 2.6, "13" ]);
+
+            // A finger goes on from there too.
+            send("pointerdown", 200, 0);
+            send("pointermove", 182, 16);
+            expect(position()).toBeCloseTo(3.2);
+            renderMinutes({ ...props, step: 1 });
+            expect(position()).toBeCloseTo(16);
+            send("pointermove", 152, 32);
+            expect(position()).toBeCloseTo(17);
+        });
+
+        it("keeps the band filled when new limits move its values past the end", () => {
+            const props = { value: undefined, step: 10, emptyLabel: "--", max: 54 };
+            renderMinutes({ ...props, min: 10 });
+            send("pointerdown", 200, 0);
+            send("pointermove", 71, 16);
+            expect(getBandFrame()).toEqual({ main: 5.3, labels: [ "40", "50" ], share: 0.3 });
+            // The entry before 10 moves to 24, and what is around it 14 entries on.
+            renderMinutes({ ...props, min: 24 });
+            expect(getBandFrame()).toEqual({ main: 6.7, labels: [ "54", "04" ], share: 0.3 });
+        });
+
+        it("goes on from where the band is when an arrow follows a notch", () => {
+            // From 05, a notch goes to 10 and the arrow back to 09. After four frames the rows are
+            // before 09, and after 14 past it.
+            for (const framesBefore of [ 4, 14 ]) {
+                const labels = framesBefore === 4 ? [ "05", "09" ] : [ "09", "10" ];
+                const onChange = renderMinutes({ value: 5, enableScrollWheel: true });
+                wheel(100, 1000);
+                runBand(framesBefore);
+                const before = getBandFrame();
+                expect(before.labels).toEqual([ "05", "10" ]);
+                expect(before.main > 1.8).toBe(framesBefore === 14);
+                pressArrow("up");
+                release();
+                expect(getBandFrame()).toEqual({ ...before, labels });
+                const steps = [ before, ...runBand() ];
+                for (const [ index, { share } ] of steps.slice(1, -1).entries()) {
+                    expect(Math.abs(share - (steps[index]?.share ?? NaN))).toBeLessThan(0.2);
+                }
+                expect(onChange.mock.calls.flat()).toEqual([ 10, 9 ]);
+                expect([ position(), centered() ]).toEqual([ 1.8, "09" ]);
+                act(() => render(null, host));
+            }
+        });
+    });
+
+    it("keeps its value for a click on the band, which covers the row under it", () => {
+        const onRest = vi.fn<(value: number | undefined) => void>();
+        const onChange = renderMinutes({ value: 7, onRest });
+        click(bandTrack().firstElementChild);
+        settle();
+        expect(onChange).not.toHaveBeenCalled();
+        expect(onRest).toHaveBeenCalledExactlyOnceWith(7);
+        expect(centered()).toBe("07");
     });
 
     it("moves to a new `value` unreported, and shows its own value until `value` changes", () => {
@@ -932,15 +1394,21 @@ function renderColumn(props: Partial<PickerColumnProps> = {}) {
     return onChange;
 }
 
+/** Renders a looping column of the 60 minutes of an hour with 10 in the center, in steps of 5. */
+function renderMinutes(props: Partial<PickerColumnProps> = {}) {
+    return renderColumn({ values: MINUTES, value: 10, step: 5, ...props });
+}
+
 function column() {
     const element = host.querySelector<HTMLElement>(".picker-column");
     if (!element) throw new Error("No column is rendered.");
     return element;
 }
 
+/** The track of the rows, during a zoom to another step those of the new one. */
 function track() {
     const element = host.querySelector<HTMLElement>(
-        ".picker-column-viewport > .picker-column-track");
+        ".picker-column-layer:not([inert]) > .picker-column-track");
     if (!element) throw new Error("No track is rendered.");
     return element;
 }
@@ -968,18 +1436,52 @@ function row(offset: number) {
 }
 
 /**
- * The row in the center of `element`, the main track or the band's, read from its transform, as an
- * offset from the first row of the middle copy. Without an empty entry, a row is its value.
+ * The row in the center of `element`, a track of rows, read from its transform, as an offset from
+ * the first row of the middle copy. Without an empty entry and a `step`, a row is its value.
  */
 function position(element = track()) {
-    const shift = parseFloat(element.style.transform.slice("translateY(".length));
-    const rows = element.children.length;
-    // The first row of the middle copy: its empty entry or its first value, whichever is higher.
-    const middle = [ ...track().children ].findIndex((row) =>
+    return toMillionths(getCenterRow(element) - getMiddleRow(element));
+}
+
+/** The label that the band has exactly in the center, or `undefined` while it slides. */
+function centered() {
+    const { labels, share } = getBandFrame();
+    return share === 0 ? labels[0] : undefined;
+}
+
+/** The labels of the band's rows by the places that the transforms of the rows put them in. */
+function bandLabels() {
+    const labels = new Map<number, string | null>();
+    const rows = bandTrack().querySelectorAll<HTMLElement>(".picker-column-value");
+    for (const [ index, element ] of rows.entries()) {
+        const place = index + getShift(element);
+        if (labels.has(place)) throw new Error("Two rows of the band are in one place.");
+        labels.set(place, element.textContent);
+    }
+    return labels;
+}
+
+/** The row of `element` in the center, counted from its first one, read from its transform. */
+function getCenterRow(element: HTMLElement) {
+    // The track is moved up by its rows above the center row, three below the top one.
+    return toMillionths(3 - getShift(element) * element.children.length);
+}
+
+/** How far the transform of `element` moves it down, in times its height. */
+function getShift(element: HTMLElement) {
+    return (parseFloat(element.style.transform.slice("translateY(".length)) || 0) / 100;
+}
+
+/** The first row of the middle copy: its empty entry or its first value, whichever is higher. */
+function getMiddleRow(element: HTMLElement) {
+    return [ ...element.children ].findIndex((row) =>
         row.getAttribute("data-picker-empty") === "0"
         || row.getAttribute("data-picker-offset") === "0");
-    // The track is moved up by its rows above the center row, three below the top one.
-    return Math.round((-shift / 100 * rows - middle + 3) * 1e6) / 1e6 || 0;
+}
+
+/** `value` without the rounding errors of the percentages in a transform, and without a -0. */
+function toMillionths(value: number) {
+    return Math.round(value * 1e6) / 1e6 || 0;
 }
 
 /** The empty entry of the copy `copy` of the main track, 0 for the middle copy. */
@@ -1083,7 +1585,7 @@ function settle() {
     return positions;
 }
 
-/** The value in the center of the main track and of the band's track. */
+/** The row in the center of the main track and of the band's track. */
 interface Tracks {
     main: number;
     band: number;
@@ -1099,8 +1601,57 @@ function runFrames(limit = 400) {
     return steps;
 }
 
+/** Without a `step`, both tracks have the same rows. */
 function currentTracks(): Tracks {
-    return { main: position(), band: position(bandTrack()) };
+    const band = toMillionths(getCenterRow(bandTrack()) - getMiddleRow(track()));
+    return { main: position(), band };
+}
+
+/** The row of the main track in the center, and what the band shows there. */
+interface BandFrame {
+    main: number;
+    /** The label in the center and the one below it, each `undefined` without a row. */
+    labels: (string | null | undefined)[];
+    /** How far the band is from its upper label to its lower one. */
+    share: number;
+}
+
+function getBandFrame(): BandFrame {
+    const center = getCenterRow(bandTrack());
+    const upper = Math.floor(center);
+    const labels = bandLabels();
+    return {
+        main: position(), labels: [ labels.get(upper), labels.get(upper + 1) ],
+        share: toMillionths(center - upper)
+    };
+}
+
+/** Runs frames until the values rest, at most `limit`, and returns the band after each. */
+function runBand(limit = 400) {
+    const steps: BandFrame[] = [];
+    for (let count = 0; frames.isPending && count < limit; count++) {
+        frames.step();
+        steps.push(getBandFrame());
+    }
+    return steps;
+}
+
+/** The labels that `steps` bring nearest to the center of the band, each time one changes. */
+function getShown(steps: BandFrame[]) {
+    return steps
+        .map(({ labels, share }) => labels[share < 0.5 ? 0 : 1])
+        .filter((label, index, all) => label !== all[index - 1]);
+}
+
+/** The rows drawn for each step: how many the values have, the one in the center, and `inert`. */
+function layers() {
+    return [ ...host.querySelectorAll<HTMLElement>(".picker-column-layer") ].map((layer) => {
+        const rows = layer.querySelector<HTMLElement>(".picker-column-track");
+        if (!rows) throw new Error("A layer has no track.");
+        return {
+            rows: rows.children.length - 8, center: position(rows), isLeaving: layer.inert
+        };
+    });
 }
 
 /** Whether the band's track is where the main track is. */

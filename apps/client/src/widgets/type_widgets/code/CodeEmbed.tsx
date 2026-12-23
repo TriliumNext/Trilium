@@ -2,6 +2,7 @@ import type { ContentEmbedCodeView } from "@triliumnext/ckeditor5";
 import type VanillaCodeMirror from "@triliumnext/codemirror";
 import { getMimeTypeFromCKEditorLanguage } from "@triliumnext/commons/src/lib/mime_type.js";
 import moveVerticalIcon from "boxicons/svg/regular/bx-move-vertical.svg?raw";
+import clsx from "clsx";
 import { createPortal, type RefObject } from "preact";
 import { lazy, Suspense, useSyncExternalStore } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -16,6 +17,7 @@ import type { ContentEditor } from "../../../services/content_renderer";
 import { t } from "../../../services/i18n";
 import { PLAIN_TEXT_MIME } from "../../../services/mime_types";
 import type { SourceEmbedProps } from "../../../services/source_embeds";
+import { loadOnce } from "../../../services/utils";
 import {
     type CodeSettings, type CodeText, getLineNumbersMenu, getWordWrapMenu, useCodeLanguageMenu,
     useNoteCodeSettings, useTabWidthMenu
@@ -34,7 +36,9 @@ import {
     CaretNavigationContext, findTextEditorAround, useEditableEmbed, useEmbedBadgeSlot
 } from "../text/editable_embed";
 
-const CodeEmbedEditor = lazy(() => import("./CodeEmbedEditor"));
+/** Loads the editor of the code, which brings in CodeMirror. */
+export const loadCodeEmbedEditor = loadOnce(() => import("./CodeEmbedEditor"));
+const CodeEmbedEditor = lazy(loadCodeEmbedEditor);
 
 /** The items that the toolbar of an extended code block leaves to the menu of its embed. */
 const EXTENDED_CODE_BLOCK_HIDDEN_ITEMS: readonly ContentEmbedToolbarItem[] = [
@@ -125,6 +129,7 @@ export function InlineCodeEmbed({ content: savedContent, editor, language }: Sou
             hasPositions
             hasTabWidthInMenu
             hasCodeBlockKeys
+            hasLanguageService={false}
         />
     );
 }
@@ -164,13 +169,15 @@ interface CodeEmbedContentProps {
      * the code starts a paragraph beside it, and Backspace in an empty block turns it into one.
      */
     hasCodeBlockKeys?: boolean;
+    /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
+    hasLanguageService?: boolean;
 }
 
 /** CodeMirror over the code of an embed, and the tools of the embed toolbar for it. */
 function CodeEmbedContent({
     rootRef, note, ownerNote, editor, content, onContentChange, settings, mime, initialLines,
     hasSaveStatus, hasLanguageLabel, hasCopyButton, hiddenToolbarItems, hasPositions,
-    hasTabWidthInMenu, hasCodeBlockKeys
+    hasTabWidthInMenu, hasCodeBlockKeys, hasLanguageService
 }: CodeEmbedContentProps) {
     const viewRef = useRef<VanillaCodeMirror>(null);
     // The toolbar buttons come from `CodeTools`, with the Editable toggle.
@@ -179,6 +186,7 @@ function CodeEmbedContent({
     });
     const lines = useEmbedLines(rootRef, note, initialLines);
     const languageLabel = useMimeTypeTitle(mime);
+    const isCopyButtonShown = hasCopyButton && !isEditing;
     // The editor while the content is edited, otherwise the content with the unsaved changes of any
     // embed of it, which a change saves.
     const getCodeText = (): CodeText => (isEditing ? viewRef.current : null) ?? {
@@ -198,7 +206,10 @@ function CodeEmbedContent({
 
     return (
         <>
-            <div ref={rootRef} className="code-embed-content">
+            <div
+                ref={rootRef}
+                className={clsx("code-embed-content", isCopyButtonShown && "has-copy-button")}
+            >
                 <CaretNavigationContext.Provider value={isEditing ? rootRef : null}>
                     <Suspense fallback={null}>
                         <CodeEmbedEditor
@@ -216,10 +227,11 @@ function CodeEmbedContent({
                             viewRef={viewRef}
                             onClose={onContentChange}
                             hasCodeBlockKeys={hasCodeBlockKeys}
+                            hasLanguageService={hasLanguageService}
                         />
                     </Suspense>
                 </CaretNavigationContext.Provider>
-                {hasCopyButton && !isEditing && (
+                {isCopyButtonShown && (
                     <ActionButton
                         className="tn-tool-button copy-button"
                         icon="bx bx-copy"

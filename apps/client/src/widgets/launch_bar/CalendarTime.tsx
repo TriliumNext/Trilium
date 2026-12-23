@@ -1,11 +1,16 @@
-import type { TargetedMouseEvent } from "preact";
+import type { RefObject, TargetedMouseEvent } from "preact";
 import { useMemo, useRef, useState } from "preact/hooks";
 
 import { t } from "../../services/i18n";
+import options from "../../services/options";
+import { isMobile } from "../../services/utils";
 import { clampTime, type TimeLimits } from "../../utils/date_text";
 import { getDayPeriodNames, isTwelveHourClock } from "../../utils/formatters";
 import ActionButton from "../react/ActionButton";
 import PickerColumn from "../react/PickerColumn";
+import { vibrateTick } from "../react/SwipePages";
+import { getZoomKeyStep, useZoomSteps } from "../react/zoom_pan";
+import { getPinchDistance, isInside, useCapturedKeys } from "./CalendarViews";
 
 /** The hours of a 24-hour clock. */
 const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
@@ -15,6 +20,8 @@ const HOURS = Array.from({ length: 24 }, (_, hour) => pad(hour));
  */
 const TWELVE_HOURS = Array.from({ length: 12 }, (_, hour) => String(hour || 12));
 const MINUTES = Array.from({ length: 60 }, (_, minute) => pad(minute));
+/** The steps of the minutes that a zoom goes through. */
+const MINUTE_STEPS = [ 1, 5, 10 ];
 const MINUTES_PER_HOUR = 60;
 /** The minutes of AM or PM. */
 const MINUTES_PER_PERIOD = 12 * MINUTES_PER_HOUR;
@@ -51,13 +58,18 @@ export interface CalendarTimeProps {
     timeKey?: string;
 }
 
-/** The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. */
+/**
+ * The columns that pick a time: the hours, the minutes, and AM or PM on a 12-hour clock. The
+ * minutes show each minute, or every fifth or tenth one, as set by a zoom over the columns: a notch
+ * of the wheel with Ctrl, a pinch, or Ctrl+Minus and Ctrl+Plus with the focus in them.
+ */
 export default function CalendarTime({
     time, onChange, limits, isRequired = true, is24HourClock, enableScrollWheel, timeKey
 }: CalendarTimeProps) {
     const isTwelveHour = is24HourClock === undefined ? isTwelveHourClock() : !is24HourClock;
     const dayPeriods = useMemo(() => getDayPeriodNames(), []);
     const rootRef = useRef<HTMLDivElement>(null);
+    const minuteStep = useMinuteStep(rootRef);
     const shown = useShownParts(isRequired ? time ?? limits.min : time, limits, timeKey);
     const { parts } = shown;
     const base = getBaseParts(parts, limits);
@@ -144,6 +156,8 @@ export default function CalendarTime({
                 label={t("calendar.time_picker.minute")}
                 isLooping
                 values={MINUTES}
+                step={minuteStep}
+                steps={MINUTE_STEPS}
                 value={parts.minute}
                 emptyLabel={emptyLabel}
                 emptyValueText={emptyValueText}
@@ -181,6 +195,39 @@ export default function CalendarTime({
 /** Focuses the column of the hours in `root`, an element that contains time columns. */
 export function focusTimeColumns(root: HTMLElement | null, options?: FocusOptions) {
     root?.querySelector<HTMLElement>(".calendar-time [role='spinbutton']")?.focus(options);
+}
+
+/**
+ * The step of the minutes, which a zoom over the time columns in `rootRef` changes. It is saved on
+ * the device, separately for the desktop and the mobile layout.
+ */
+function useMinuteStep(rootRef: RefObject<HTMLElement | null>) {
+    const optionName = isMobile() ? "mobileTimePickerMinuteStep" : "timePickerMinuteStep";
+    // Kept here, so that the server's report of an earlier save does not bring its step back.
+    const [ step, setStep ] = useState(() => {
+        const saved = Number(options.get(optionName));
+        return MINUTE_STEPS.includes(saved) ? saved : MINUTE_STEPS[0];
+    });
+
+    /** Zooms out to the next larger step (1) or in to the next smaller one (-1), with a tick. */
+    function zoom(direction: 1 | -1) {
+        const next = MINUTE_STEPS[MINUTE_STEPS.indexOf(step) + direction];
+        if (!next) return;
+        vibrateTick();
+        setStep(next);
+        void options.save(optionName, next);
+    }
+
+    useZoomSteps(() => rootRef.current, zoom, () => getPinchDistance(rootRef.current));
+    useCapturedKeys((e) => {
+        const direction = isInside(rootRef.current, e.target) ? getZoomKeyStep(e) : 0;
+        if (direction === 0) return;
+        zoom(direction);
+        e.preventDefault();
+        e.stopPropagation();
+    });
+
+    return step;
 }
 
 /** The values of the columns: `undefined` for a column that shows "--". */

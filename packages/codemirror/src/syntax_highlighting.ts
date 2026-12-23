@@ -239,6 +239,34 @@ export const MIME_ALIASES: Record<string, SupportedMimeTypes> = {
     "image/svg+xml": "text/xml"
 };
 
+/** The MIME types whose language adds a gutter to an editor. */
+export const GUTTER_MIME_TYPES: ReadonlySet<string> = new Set([ "application/json" ]);
+
+/** The extensions that `loadLanguageExtension()` has loaded, by MIME type. */
+const languageExtensions = new Map<string, Promise<Extension | null>>();
+
+/**
+ * Loads the extension that adds the language of `mime` to an editor, or `null` if it has none.
+ * All editors share the extension. A load that failed starts again on the next call.
+ */
+export function loadLanguageExtension(mime: string) {
+    const name = MIME_ALIASES[mime] ?? mime;
+    let extension = languageExtensions.get(name);
+    if (!extension) {
+        extension = buildLanguageExtension(name);
+        extension.catch(() => languageExtensions.delete(name));
+        languageExtensions.set(name, extension);
+    }
+    return extension;
+}
+
+async function buildLanguageExtension(mime: string): Promise<Extension | null> {
+    const syntax = await byMimeType[mime as SupportedMimeTypes]?.();
+    if (!syntax) return null;
+
+    return "token" in syntax ? StreamLanguage.define(syntax) : syntax;
+}
+
 /** Loads the language that highlights `mime` in a code note, or `null` if it has none. */
 export async function loadLanguage(mime: string): Promise<Language | null> {
     const load = byMimeType[(MIME_ALIASES[mime] ?? mime) as SupportedMimeTypes];

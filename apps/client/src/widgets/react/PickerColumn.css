@@ -69,6 +69,12 @@
         );
     }
 
+    .picker-column-layer {
+        position: absolute;
+        inset: 0;
+        transform-origin: 0 0;
+    }
+
     .picker-column-track {
         position: absolute;
         top: 0;
@@ -84,7 +90,7 @@
         white-space: nowrap;
         cursor: pointer;
 
-        .picker-column:not(.picker-column-scrolled) &:hover {
+        .picker-column:not(.picker-column-scrolled) .picker-column-layer &:hover {
             background: var(--picker-column-hover-background);
             color: var(--picker-column-hover-color);
         }
@@ -102,6 +108,5 @@
         background: var(--picker-column-selected-background);
         color: var(--picker-column-selected-color);
         font-weight: var(--picker-column-selected-font-weight);
-        pointer-events: none;
     }
 }

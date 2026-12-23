@@ -1,6 +1,7 @@
 import {
     _getModelData as getModelData,
     _setModelData as setModelData,
+    BlockQuote,
     ButtonView,
     ClassicEditor,
     CodeBlock,
@@ -9,6 +10,7 @@ import {
     List,
     ListItemView,
     type ModelElement,
+    type ModelWriter,
     Paragraph,
     Undo,
     Widget
@@ -30,7 +32,7 @@ import ContentEmbed, {
     TOGGLE_CAPTION_COMMAND_NAME,
     TOGGLE_TITLE_COMMAND_NAME
 } from "./content_embed.js";
-import {
+import ContentEmbedInlineSource, {
     INSERT_INLINE_EMBED_COMMAND, type InlineEmbedSource, isExtendedCodeBlock
 } from "./inline_source.js";
 
@@ -323,6 +325,163 @@ describe("ContentEmbedInlineSource", () => {
         const figure = editor.editing.view.getDomRoot()?.querySelector(".include-note");
         expect(figure && editor.plugins.get(ContentEmbed).getEmbedStateAt(figure))
             .toMatchObject({ isTitleSupported: false, isCaptionSupported: false });
+    });
+
+    describe("moving embeds", () => {
+        let loadNote: ReturnType<typeof vi.fn>;
+
+        beforeEach(async () => {
+            loadNote = vi.fn();
+            const showSource = (source: InlineEmbedSource, wrapper: HTMLElement) => {
+                wrapper.innerHTML = `<div class="include-note-content" tabindex="-1"></div>`;
+                wrapper.firstElementChild?.append(source.getSource());
+            };
+            loadInlineEmbed.mockImplementation(showSource);
+            editor = await createTestEditor([
+                Essentials, Paragraph, BlockQuote, Undo, Widget, ContentEmbed
+            ], {
+                contentEmbed: {
+                    inlineLanguages: [ "mermaid" ], loadInline: loadInlineEmbed, loadNote
+                }
+            });
+            editor.setData([ "a", "b", "c" ]
+                .map((source) => `<pre><code class="language-mermaid">${source}</code></pre>`)
+                .join("") + `<figure class="include-note" data-note-id="n1"></figure>`);
+        });
+
+        function getBlock(index: number) {
+            const block = editor.model.document.getRoot()?.getChild(index);
+            if (!block?.is("element")) {
+                throw new Error(`Expected a block at ${index}.`);
+            }
+            return block;
+        }
+
+        /** Moves the block at `from` before the one at `to`. */
+        function move(from: number, to: number, writer: ModelWriter) {
+            const root = editor.model.document.getRoot();
+            if (root) {
+                writer.move(writer.createRangeOn(getBlock(from)), root, to);
+            }
+        }
+
+        /** The content that each embed shows, in document order. */
+        function getShown() {
+            const wrappers = editor.editing.view.getDomRoot()
+                ?.querySelectorAll("figure > .include-note-wrapper");
+            return [ ...wrappers ?? [] ].map((wrapper) => wrapper.textContent);
+        }
+
+        it("keeps the content of an embed moved down, up or into a container", () => {
+            editor.model.change((writer) => move(0, 3, writer));
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            editor.model.change((writer) => move(2, 1, writer));
+            expect(getShown()).toEqual([ "b", "a", "c", "" ]);
+
+            editor.execute("undo");
+            editor.execute("undo");
+            expect(getShown()).toEqual([ "a", "b", "c", "" ]);
+            editor.execute("redo");
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+
+            editor.model.change((writer) => writer.setSelection(getBlock(1), "on"));
+            editor.execute("blockQuote");
+            expect(getBlock(1).name).toBe("blockQuote");
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(3);
+
+            // The listeners of the content find the embed that it moved with.
+            const contents = editor.editing.view.getDomRoot()
+                ?.querySelectorAll<HTMLElement>(".include-note-content");
+            contents?.[2]?.focus();
+            expect(editor.model.document.selection.getSelectedElement()).toBe(getBlock(2));
+        });
+
+        it("keeps the content of embeds that one change puts in another order", () => {
+            editor.model.change((writer) => {
+                move(1, 0, writer);
+                move(2, 0, writer);
+            });
+
+            expect(getShown()).toEqual([ "c", "b", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(3);
+        });
+
+        it("keeps the content of the embeds beside one that moves in a long note", () => {
+            // Past 200 children, the renderer gives the elements of moved children to others.
+            editor.setData(`${editor.getData()}${"<p>text</p>".repeat(200)}`);
+            loadInlineEmbed.mockClear();
+
+            editor.model.change((writer) => move(0, 2, writer));
+            expect(getShown()).toEqual([ "b", "a", "c", "" ]);
+            editor.model.change((writer) => move(2, 0, writer));
+            expect(getShown()).toEqual([ "c", "b", "a", "" ]);
+            expect(loadInlineEmbed).not.toHaveBeenCalled();
+        });
+
+        it("keeps where the content of the embeds is scrolled to", async () => {
+            const scroller = editor.editing.view.getDomRoot()
+                ?.querySelector<HTMLElement>(".include-note-content");
+            if (!scroller) {
+                throw new Error("Expected the content of an embed.");
+            }
+            scroller.style.cssText = "height: 40px; overflow: auto;";
+            scroller.innerHTML = `<div style="width: 4000px; height: 400px;"></div>`;
+            const scrolled = new Promise((resolve) => {
+                scroller.addEventListener("scroll", resolve, { once: true });
+            });
+            scroller.scrollTo({ top: 120, left: 30, behavior: "instant" });
+            await scrolled;
+
+            for (const [ from, to ] of [ [ 0, 3 ], [ 2, 0 ] ]) {
+                editor.model.change((writer) => move(from, to, writer));
+                expect([ scroller.scrollTop, scroller.scrollLeft ]).toEqual([ 120, 30 ]);
+            }
+
+            // Content that the host removed is not scrolled.
+            const scrollTo = vi.spyOn(scroller, "scrollTo");
+            scroller.remove();
+            editor.model.change((writer) => move(0, 3, writer));
+            expect(scrollTo).not.toHaveBeenCalled();
+        });
+
+        it("loads the content of an embed that changes its box size as it moves", () => {
+            editor.model.change((writer) => {
+                writer.setAttribute("boxSize", "full", getBlock(0));
+                move(0, 3, writer);
+            });
+
+            expect(getShown()).toEqual([ "b", "c", "a", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+            expect(loadInlineEmbed.mock.calls[3][2]).toBe("full");
+        });
+
+        it("loads the content of an embed that comes back, or that shows a note", () => {
+            const removed = getBlock(0);
+            editor.model.change((writer) => writer.remove(removed));
+            // The model keeps removed embeds, which must not hold their content in memory.
+            const inlineSource = editor.plugins.get(ContentEmbedInlineSource);
+            expect(inlineSource.reuseWrapper(removed)).toBeNull();
+            editor.execute("undo");
+            expect(getShown()).toEqual([ "a", "b", "c", "" ]);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+
+            // A frame in the content of a note loads again wherever it moves in the page.
+            expect(loadNote).toHaveBeenCalledOnce();
+            editor.model.change((writer) => move(3, 0, writer));
+            expect(getShown()).toEqual([ "", "a", "b", "c" ]);
+            expect(loadNote).toHaveBeenCalledTimes(2);
+            expect(loadInlineEmbed).toHaveBeenCalledTimes(4);
+        });
+
+        it("lets go of the content of every embed with the editor", async () => {
+            const embed = getBlock(0);
+            const inlineSource = editor.plugins.get(ContentEmbedInlineSource);
+            expect(inlineSource.reuseWrapper(embed)).not.toBeNull();
+
+            await editor.destroy();
+            expect(inlineSource.reuseWrapper(embed)).toBeNull();
+        });
     });
 
     describe("extended code blocks", () => {

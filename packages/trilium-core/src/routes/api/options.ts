@@ -127,6 +127,8 @@ const ALLOWED_OPTIONS = new Set<OptionNames>([
     "firstDayOfWeek",
     "firstWeekOfYear",
     "minDaysInFirstWeek",
+    "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep",
     "languages",
     "textNoteEditorType",
     "textNoteEditorMultilineToolbar",

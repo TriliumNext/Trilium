@@ -1,6 +1,6 @@
 import { closeCompletion, completionStatus, startCompletion } from "@codemirror/autocomplete";
 import { undo } from "@codemirror/commands";
-import { indentUnit } from "@codemirror/language";
+import { indentUnit, language } from "@codemirror/language";
 import { EditorSelection, EditorState, StateEffect } from "@codemirror/state";
 import { EditorView, showTooltip, type ViewUpdate } from "@codemirror/view";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -21,8 +21,9 @@ import { SearchHighlighter } from "./find_replace.js";
 import CodeMirror, {
     type EditorConfig, getThemeById, type HostHistory, SCRIPT_MIME_BACKEND, SharedHistory
 } from "./index.js";
+import byMimeType from "./syntax_highlighting.js";
 import { readRanges, tokenRangeField } from "./token_ranges.js";
-import { buildTypeCompletion } from "./type_completion/index.js";
+import { buildTypeCompletion, type TypeCompletion } from "./type_completion/index.js";
 
 /** The loads of `@replit/codemirror-vim` that importing `index.ts` caused. */
 const vimLoadsOnImport = vimModule.loads;
@@ -49,6 +50,14 @@ describe("CodeMirror", () => {
             // Four spaces is the documented default for code notes.
             expect(editor.state.facet(indentUnit)).toBe("    ");
             expect(editor.state.tabSize).toBe(4);
+        });
+
+        it("starts with the given document, which is no change to it", () => {
+            const onContentChanged = vi.fn();
+            editor = build({ doc: "one\ntwo", onContentChanged });
+            expect(editor.getText()).toBe("one\ntwo");
+            expect(undo(editor)).toBe(false);
+            expect(onContentChanged).not.toHaveBeenCalled();
         });
 
         it("honours the indent configuration, including tabs", () => {
@@ -85,6 +94,20 @@ describe("CodeMirror", () => {
                     instance.destroy();
                 }
             }
+        });
+
+        it("leaves the stylesheet of the page alone while it has the rules of a new editor", () => {
+            editor = build();
+            const style = document.head.querySelector("style");
+            const rules = style?.firstChild;
+            const css = rules?.textContent;
+            expect(css).toContain(".cm-indent-markers");
+
+            const second = build();
+            onTestFinished(() => second.destroy());
+            expect(style?.textContent).toBe(css);
+            // Writing the stylesheet, even with the same rules, replaces its text node.
+            expect(style?.firstChild).toBe(rules);
         });
 
         it("applies a requested tabIndex to the editor element", () => {
@@ -304,6 +327,36 @@ describe("CodeMirror", () => {
             editor = build();
             void editor.setTheme(theme);
             expect(getGutterRules(editor).join("\n")).toContain("background-color: #f6f8fa;");
+        });
+
+        it("does not update the view for a setting that it has", async () => {
+            const [ theme, otherTheme ] = [ getThemeById("abyss"), getThemeById("github-light") ];
+            expect([ theme, otherTheme ]).not.toContain(null);
+            if (!theme || !otherTheme) return;
+            editor = build({ lineWrapping: true, allowKeyboardSuggestions: true, indentSize: 2 });
+            await editor.setTheme(theme);
+            await editor.setMimeType("text/css");
+            const onUpdate = vi.fn();
+            editor.addUpdateListener(onUpdate);
+
+            editor.setLineWrapping(true);
+            editor.setAllowKeyboardSuggestions(true);
+            editor.setIndent(2, false);
+            await editor.setTheme(theme);
+            await editor.setMimeType("text/css");
+            expect(onUpdate).not.toHaveBeenCalled();
+
+            const changes = [
+                (view: CodeMirror) => view.setLineWrapping(false),
+                (view: CodeMirror) => view.setAllowKeyboardSuggestions(false),
+                (view: CodeMirror) => view.setIndent(2, true),
+                (view: CodeMirror) => view.setIndent(4, true),
+                (view: CodeMirror) => view.setTheme(otherTheme)
+            ];
+            for (const [ index, change ] of changes.entries()) {
+                await change(editor);
+                expect(onUpdate).toHaveBeenCalledTimes(index + 1);
+            }
         });
 
         it("switches between read-only and editable in place, with a new history", () => {
@@ -1166,9 +1219,27 @@ describe("CodeMirror", () => {
 
         it("clears the language for plain text and for an unknown MIME type", async () => {
             editor = build();
-            await editor.setMimeType("text/plain");
-            await editor.setMimeType("application/something-nobody-supports");
-            expect(editor.getText()).toBe("");
+            for (const mime of [ "text/plain", "application/something-nobody-supports" ]) {
+                await editor.setMimeType("text/css");
+                expect(editor.state.facet(language)?.name).toBe("css");
+                await editor.setMimeType(mime);
+                expect(editor.state.facet(language)).toBeNull();
+            }
+        });
+
+        it("loads a language once for all editors, and again after a failure", async () => {
+            // No other spec loads this language, as a loaded one stays for the whole file.
+            const mime = "text/x-lua";
+            const load = spyOnLanguageLoad(mime).mockRejectedValueOnce(new Error("offline"));
+            editor = build();
+            const second = build();
+            onTestFinished(() => second.destroy());
+
+            await expect(editor.setMimeType(mime)).rejects.toThrow("offline");
+            await Promise.all([ editor.setMimeType(mime), second.setMimeType(mime) ]);
+            expect(load).toHaveBeenCalledTimes(2);
+            expect(editor.state.facet(language)?.name).toBe("lua");
+            expect(second.state.facet(language)).toBe(editor.state.facet(language));
         });
     });
 
@@ -1202,6 +1273,17 @@ describe("CodeMirror", () => {
             expect(completions).toContainEqual({ label: "getNote", type: "method" });
             expect(completions.map(({ label }) => label)).not.toContain("Array");
         }, 30_000);
+
+        it("builds no language service for an editor created without one", async () => {
+            editor = build({ hasLanguageService: false });
+            editor.setText("api.");
+            await editor.setMimeType(SCRIPT_MIME_BACKEND);
+            await editor.setScriptApiContext({ customRequestHandler: true });
+
+            expect(buildTypeCompletion).not.toHaveBeenCalled();
+            expect(editor.hasTypeCompletions()).toBe(false);
+            expect(editor.state.facet(language)?.name).toBe("javascript");
+        });
     });
 
     describe("script api context", () => {
@@ -1245,12 +1327,30 @@ describe("CodeMirror", () => {
             editor = build();
 
             const older = editor.setMimeType("text/jsx");
+            await vi.waitFor(() => expect(buildMock).toHaveBeenCalledOnce());
             await editor.setMimeType("text/css");
             failOlder(new Error("no language service"));
             await expect(older).rejects.toThrow("no language service");
 
             await editor.setMimeType("text/css");
             expect(buildMock).toHaveBeenCalledTimes(2);
+        });
+
+        it("keeps a newer build when an older one finishes after it", async () => {
+            const buildMock = vi.mocked(buildTypeCompletion);
+            let finishOlder: (build: TypeCompletion) => void = () => {};
+            buildMock.mockReturnValueOnce(new Promise((resolve) => { finishOlder = resolve; }));
+            buildMock.mockResolvedValue({ extensions: [], complete: null });
+            editor = build();
+
+            const older = editor.setMimeType("text/jsx");
+            await vi.waitFor(() => expect(buildMock).toHaveBeenCalledOnce());
+            await editor.setMimeType("text/css");
+            finishOlder({ extensions: [ EditorState.readOnly.of(true) ], complete: async () => [] });
+            await older;
+
+            expect(editor.hasTypeCompletions()).toBe(false);
+            expect(editor.state.readOnly).toBe(false);
         });
 
         it("builds the completion again after a build failed", async () => {
@@ -1267,14 +1367,21 @@ describe("CodeMirror", () => {
 
     describe("concurrent MIME changes", () => {
         it("keeps the language of the last request when an earlier one resolves late", async () => {
-            // Each setMimeType bumps a token; a slow grammar load for a superseded MIME must not
-            // overwrite the newer one's type completion when it finally settles.
+            const { toml } = await import("@codemirror/legacy-modes/mode/toml");
+            let finishLoad: (parser: typeof toml) => void = () => {};
+            spyOnLanguageLoad("text/x-toml").mockReturnValueOnce(new Promise((resolve) => {
+                finishLoad = resolve;
+            }));
             editor = build();
-            const slow = editor.setMimeType("text/x-yaml");
-            const fast = editor.setMimeType("text/css");
-            await Promise.all([ slow, fast ]);
 
-            expect(editor.getText()).toBe("");
+            const slow = editor.setMimeType("text/x-toml");
+            await editor.setMimeType("text/css");
+            finishLoad(toml);
+            await slow;
+            expect(editor.state.facet(language)?.name).toBe("css");
+
+            await editor.setMimeType("text/x-toml");
+            expect(editor.state.facet(language)?.name).toBe("toml");
         });
     });
 
@@ -1321,6 +1428,19 @@ function createSharedHistory(isLatest = false) {
     };
     const write = vi.fn();
     return { host, history: new SharedHistory(host, write), write };
+}
+
+/** Spies on the function that loads the language of `mime` until the test ends. */
+function spyOnLanguageLoad(mime: keyof typeof byMimeType) {
+    const load = byMimeType[mime];
+    if (!load) throw new Error(`${mime} has no language.`);
+
+    const spy = vi.fn(load);
+    byMimeType[mime] = spy;
+    onTestFinished(() => {
+        byMimeType[mime] = load;
+    });
+    return spy;
 }
 
 /** Presses `key` in `view`. Returns whether the editor handled it. */

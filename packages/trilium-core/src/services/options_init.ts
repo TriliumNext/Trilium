@@ -329,6 +329,8 @@ const defaultOptions: DefaultOption[] = [
     { name: "firstDayOfWeek", value: "1", isSynced: true },
     { name: "firstWeekOfYear", value: "0", isSynced: true },
     { name: "minDaysInFirstWeek", value: "4", isSynced: true },
+    { name: "timePickerMinuteStep", value: "5", isSynced: false },
+    { name: "mobileTimePickerMinuteStep", value: "1", isSynced: false },
     { name: "languages", value: "[]", isSynced: true },
 
     // Code block configuration
@@ -494,7 +496,8 @@ const DEVICE_OPTIONS_TAKING_THEIR_DEFAULT = [
     "notificationsSilent", "handwritingFingerDrawing", "handwritingTwoFingerUndo",
     "handwritingPressureSensitivity", "handwritingEraserMode", "handwritingInkSettings",
     "reminderHeldSince", "reminderPullHolds", "reminderServerHolds", "reminderPushHolds",
-    "reminderAnnounced", "systemNotifications"
+    "reminderAnnounced", "systemNotifications", "timePickerMinuteStep",
+    "mobileTimePickerMinuteStep"
 ] as const satisfies readonly OptionNames[];
 
 /**

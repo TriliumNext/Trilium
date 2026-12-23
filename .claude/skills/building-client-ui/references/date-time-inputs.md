@@ -176,6 +176,8 @@ In a menu row (`FormListCustomItem`), a click on a day or a preset closes the me
 | `minTime` / `maxTime` | `string` | `HH:mm`. The times outside are disabled. |
 | `enableScrollWheel` | `boolean` | a notch of the wheel moves a column. Turn it on in a popup. |
 
+The minutes show the multiples of a step of 1, 5 or 10, which a zoom over the columns changes (see the month calendar in [SKILL.md](../SKILL.md)). The arrows of the minutes and typed text still give any minute. Without a saved step, as in a spec that does not set `timePickerMinuteStep`, every minute shows.
+
 In a menu row, a move of a column leaves the menu open, and a button closes it. The time entry of the attribute menu (`TimeMenuPicker` in `collections/attribute_menu.ts`) holds the picked time in state and writes it on _Done_.
 
 ## A new kind of field

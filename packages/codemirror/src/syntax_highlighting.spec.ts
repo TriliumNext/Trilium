@@ -7,7 +7,7 @@ import { classHighlighter } from "@lezer/highlight";
 import { SupportedMimeTypes } from "@triliumnext/commons";
 import { describe, expect, it, vi } from "vitest";
 
-import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import byMimeType, { GUTTER_MIME_TYPES, MIME_ALIASES } from "./syntax_highlighting.js";
 
 const entries = Object.entries(byMimeType) as [SupportedMimeTypes, (typeof byMimeType)[SupportedMimeTypes]][];
 const loadable = entries.filter((entry): entry is [SupportedMimeTypes, NonNullable<typeof entry[1]>] => entry[1] !== null);
@@ -33,7 +33,9 @@ describe("byMimeType", () => {
 
         const syntax = await loader();
         expect(syntax).toBeTruthy();
-        expect(() => stateFor(syntax)).not.toThrow();
+        const view = new EditorView({ state: stateFor(syntax) });
+        expect(!!view.dom.querySelector(".cm-gutter")).toBe(GUTTER_MIME_TYPES.has(mime));
+        view.destroy();
     });
 
     it("maps aliased MIME types onto a language that exists in the map", () => {

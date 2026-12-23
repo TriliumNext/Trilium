@@ -1,6 +1,8 @@
 import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
-import { defaultHighlightStyle, StreamLanguage, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding } from "@codemirror/language";
+import {
+    defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
+} from "@codemirror/language";
 import {
     Compartment, countColumn, EditorSelection, EditorState, Prec, StateEffect, Transaction,
     type Extension
@@ -8,7 +10,7 @@ import {
 import { highlightSelectionMatches } from "@codemirror/search";
 import { autocompletion, completionStatus, type CompletionSource } from "@codemirror/autocomplete";
 import { indentationMarkers } from "@replit/codemirror-indentation-markers";
-import byMimeType, { MIME_ALIASES } from "./syntax_highlighting.js";
+import { loadLanguageExtension } from "./syntax_highlighting.js";
 import { tokenRangeField, tokenRangesEffect, type TokenRange } from "./token_ranges.js";
 import smartIndentWithTab from "./extensions/custom_tab.js";
 import type { ThemeDefinition } from "./color_themes.js";
@@ -77,6 +79,8 @@ type ContentChangedListener = () => void;
 
 export interface EditorConfig {
     parent: HTMLElement;
+    /** The text that the editor starts with, outside the undo history. */
+    doc?: string;
     placeholder?: string;
     lineWrapping?: boolean;
     /** Whether to show the line numbers in the gutter. Defaults to true. */
@@ -96,6 +100,11 @@ export interface EditorConfig {
      * type, sets it to true.
      */
     allowKeyboardSuggestions?: boolean;
+    /**
+     * Whether a script gets the completions, hover docs and diagnostics of a TypeScript language
+     * service, which takes tens of megabytes per editor. Defaults to true.
+     */
+    hasLanguageService?: boolean;
     onContentChanged?: ContentChangedListener;
 }
 
@@ -166,8 +175,8 @@ export default class CodeMirror extends EditorView {
 
         let extensions: Extension[] = [
             vimCompartment.of([]),
-            languageCompartment.of([]),
-            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : []),
+            languageCompartment.of(noExtension),
+            lineWrappingCompartment.of(config.lineWrapping ? EditorView.lineWrapping : noExtension),
             keyboardSuggestionsCompartment.of(config.allowKeyboardSuggestions ? proseKeyboardAttributes : noKeyboardSuggestions),
             searchMatchHighlightTheme,
             lintTooltipTheme,
@@ -200,7 +209,7 @@ export default class CodeMirror extends EditorView {
                 unfocusedBracketsTheme,
                 codeFolding(),
                 foldGutter(),
-                indentationMarkers(),
+                sharedIndentationMarkers
             ];
         }
 
@@ -212,6 +221,7 @@ export default class CodeMirror extends EditorView {
 
         super({
             parent: config.parent,
+            doc: config.doc,
             extensions
         });
 
@@ -279,6 +289,13 @@ export default class CodeMirror extends EditorView {
     private buildHistory(isReadOnly: boolean): Extension {
         if (this.sharedHistory) return sharedHistoryKeys(this);
         return isReadOnly ? [] : history();
+    }
+
+    /** Puts `extension` in `compartment`. Does not update the view if it is there already. */
+    private reconfigure(compartment: Compartment, extension: Extension) {
+        if (extension === compartment.get(this.state)) return;
+
+        this.dispatch({ effects: compartment.reconfigure(extension) });
     }
 
     #updateListeners: Array<(v: ViewUpdate) => void> = [];
@@ -392,14 +409,12 @@ export default class CodeMirror extends EditorView {
     async setTheme(theme: ThemeDefinition) {
         let extension = loadedThemes.get(theme);
         if (!extension) {
-            extension = await theme.load();
+            extension = [
+                await theme.load(), EditorView.editorAttributes.of({ "data-theme-name": theme.id })
+            ];
             loadedThemes.set(theme, extension);
         }
-        this.dispatch({
-            effects: [ this.themeCompartment.reconfigure([
-                extension, EditorView.editorAttributes.of({ "data-theme-name": theme.id })
-            ]) ]
-        });
+        this.reconfigure(this.themeCompartment, extension);
     }
 
     /**
@@ -420,9 +435,9 @@ export default class CodeMirror extends EditorView {
     }
 
     setLineWrapping(wrapping: boolean) {
-        this.dispatch({
-            effects: [ this.lineWrappingCompartment.reconfigure(wrapping ? EditorView.lineWrapping : []) ]
-        });
+        this.reconfigure(
+            this.lineWrappingCompartment, wrapping ? EditorView.lineWrapping : noExtension
+        );
     }
 
     setLineNumbers(isShown: boolean) {
@@ -459,9 +474,10 @@ export default class CodeMirror extends EditorView {
     }
 
     setAllowKeyboardSuggestions(allow: boolean) {
-        this.dispatch({
-            effects: [ this.keyboardSuggestionsCompartment.reconfigure(allow ? proseKeyboardAttributes : noKeyboardSuggestions) ]
-        });
+        this.reconfigure(
+            this.keyboardSuggestionsCompartment,
+            allow ? proseKeyboardAttributes : noKeyboardSuggestions
+        );
     }
 
     setIndent(size: number, useTabs: boolean) {
@@ -469,10 +485,12 @@ export default class CodeMirror extends EditorView {
         if (size > 16) size = 16;
         this.config.indentSize = size;
         this.config.useTabs = useTabs;
+        const unit = buildIndentUnit(size, useTabs);
+        if (size === this.state.tabSize && unit === this.state.facet(indentUnit)) return;
+
         this.dispatch({
             effects: [ this.indentUnitCompartment.reconfigure([
-                indentUnit.of(buildIndentUnit(size, useTabs)),
-                EditorState.tabSize.of(size)
+                indentUnit.of(unit), EditorState.tabSize.of(size)
             ]) ]
         });
     }
@@ -760,26 +778,11 @@ export default class CodeMirror extends EditorView {
 
     async setMimeType(mime: string) {
         this.currentMime = mime;
-        let newExtension: Extension[] = [];
+        const language = await loadLanguageExtension(mime) ?? noExtension;
+        // A call made while the language loads wins over this one.
+        if (mime !== this.currentMime) return;
 
-        const correspondingSyntax = byMimeType[MIME_ALIASES[mime] ?? mime];
-        if (correspondingSyntax) {
-            const resolvedSyntax = await correspondingSyntax();
-
-            if ("token" in resolvedSyntax) {
-                const extension = StreamLanguage.define(resolvedSyntax);
-                newExtension.push(extension);
-            } else if (Array.isArray(resolvedSyntax)) {
-                newExtension = [ ...newExtension, ...resolvedSyntax ];
-            } else {
-                newExtension.push(resolvedSyntax);
-            }
-        }
-
-        this.dispatch({
-            effects: this.languageCompartment.reconfigure(newExtension)
-        });
-
+        this.reconfigure(this.languageCompartment, language);
         await this.#updateTypeCompletion(mime);
     }
 
@@ -802,7 +805,9 @@ export default class CodeMirror extends EditorView {
      * A request for the MIME type and context of the latest build joins that build,
      * since a code note's effects request the same one several times on mount.
      */
-    #updateTypeCompletion(mime: string) {
+    async #updateTypeCompletion(mime: string) {
+        if (this.config.hasLanguageService === false) return;
+
         const key = typeCompletionKey(mime, this.scriptApiContext);
         if (this.typeCompletionBuild?.key === key) {
             return this.typeCompletionBuild.done;
@@ -979,7 +984,13 @@ const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
     }
 }));
 
-/** The extension of each theme that an editor has loaded. */
+/** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
+const sharedIndentationMarkers = indentationMarkers();
+
+/** The content of an empty compartment. One for all, as `reconfigure()` compares by identity. */
+const noExtension: Extension = [];
+
+/** The extension of each theme that an editor has loaded, with the attribute that names it. */
 const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
 
 /**

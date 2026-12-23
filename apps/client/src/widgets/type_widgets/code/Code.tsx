@@ -379,11 +379,18 @@ function usePublishedEditor(
     }, [ noteContext, note.noteId, isVisible, editor ]);
 }
 
-/** Applies a `default:`-prefixed code note theme, the only kind the editor knows how to load. */
 function applyTheme(editor: VanillaCodeMirror, effectiveTheme: string | undefined) {
-    if (!effectiveTheme?.startsWith(DEFAULT_PREFIX)) return;
-    const theme = getThemeById(effectiveTheme.substring(DEFAULT_PREFIX.length));
+    const theme = getCodeTheme(effectiveTheme);
     if (theme) {
         void editor.setTheme(theme);
     }
+}
+
+/**
+ * The code note theme that the `default:`-prefixed `optionValue` names, the only kind the editor
+ * knows how to load, or `null`.
+ */
+export function getCodeTheme(optionValue: string | null | undefined) {
+    if (!optionValue?.startsWith(DEFAULT_PREFIX)) return null;
+    return getThemeById(optionValue.substring(DEFAULT_PREFIX.length));
 }
