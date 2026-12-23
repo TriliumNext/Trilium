@@ -195,6 +195,13 @@ export interface OptionDefinitions extends KeyboardShortcutsOptions<KeyboardActi
     firstDayOfWeek: number;
     firstWeekOfYear: number;
     minDaysInFirstWeek: number;
+    /**
+     * Per device. The step of the minutes that a time picker shows in the desktop layout: 1, 5 or
+     * 10. The mobile layout has {@link mobileTimePickerMinuteStep}.
+     */
+    timePickerMinuteStep: number;
+    /** Per device. The {@link timePickerMinuteStep} of the mobile layout. */
+    mobileTimePickerMinuteStep: number;
     languages: string;
 
     // Appearance

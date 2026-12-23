@@ -28,8 +28,8 @@ import { useViewZoom } from "../react/view_zoom";
 import { getZoomKeyStep, useWheelSteps, useZoomSteps } from "../react/zoom_pan";
 import CalendarTime, { focusTimeColumns } from "./CalendarTime";
 import {
-    clampMonth, type DateLimits, findCell, type GridSize, isModified, isOutsideLimits, MonthsView,
-    scrollYearsPage, useCapturedKeys, YearsView
+    clampMonth, type DateLimits, findCell, getPinchDistance, type GridSize, isInside, isModified,
+    isOutsideLimits, MonthsView, scrollYearsPage, useCapturedKeys, YearsView
 } from "./CalendarViews";
 
 interface DateNotesForMonth {
@@ -85,14 +85,6 @@ export type CalendarPart = "date" | "time";
 const VIEW_LEVELS: Record<CalendarView, number> = { days: 0, months: 1, years: 2 };
 /** The views by their level. */
 const VIEWS: CalendarView[] = [ "days", "months", "years" ];
-
-/**
- * How far two fingers close or spread to switch to the next view, as a share of the height of the
- * views. A pinch over twice that goes through all three.
- */
-const PINCH_STEP_HEIGHT = 0.15;
-/** `PINCH_STEP_HEIGHT` on mobile. */
-const MOBILE_PINCH_STEP_HEIGHT = 1.5 * PINCH_STEP_HEIGHT;
 
 /** The tooltips of the arrows in the header, before and after, in each view. */
 const ARROW_TITLES: Record<CalendarView, [ string, string ]> = {
@@ -295,9 +287,8 @@ export default function Calendar(args: CalendarArgs) {
         if (switchView(direction)) vibrateTick();
     };
     // The parent of the views, as it also contains the header.
-    useZoomSteps(() => areaRef.current?.parentElement ?? null, zoomView, () =>
-        (isMobile() ? MOBILE_PINCH_STEP_HEIGHT : PINCH_STEP_HEIGHT)
-            * (areaRef.current?.getBoundingClientRect().height ?? 0));
+    useZoomSteps(() => areaRef.current?.parentElement ?? null, zoomView,
+        () => getPinchDistance(areaRef.current));
 
     useEffect(() => {
         if (args.autoFocus) findTabStop(viewRefs[view].current)?.focus();
@@ -1249,11 +1240,6 @@ function toValue(day: Dayjs | null | undefined, time: string | undefined) {
     if (!day) return undefined;
     const date = day.format("YYYY-MM-DD");
     return time && isTimeValue(time) ? `${date}T${time}` : date;
-}
-
-/** Whether `target` is a node inside `root`. */
-function isInside(root: HTMLElement | null, target: EventTarget | null) {
-    return target instanceof Node && !!root?.contains(target);
 }
 
 /** `target` if it is a day of the grid in `body`. */

@@ -714,23 +714,8 @@ describe("views", () => {
         stubRects();
         const vibrate = stubVibration();
         renderWithHeader();
-        /** Two fingers on `cells` that move apart or together, through each of the distances. */
-        const pinch = (cells: (HTMLElement | null)[], distances: number[]) => {
-            const send = (type: string, distance: number) => act(() => {
-                const touches = cells.map((target, identifier) => {
-                    if (!target) throw new Error("Nothing to pinch.");
-                    return new Touch({
-                        identifier, target, clientX: identifier * distance, clientY: 0
-                    });
-                });
-                cells[1]?.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
-            });
-            send("touchstart", distances[0]);
-            return distances.slice(1).map((distance) => {
-                send("touchmove", distance);
-                return views().filter((name) => !name.includes("inert")).join();
-            });
-        };
+        const pinch = (cells: (HTMLElement | null)[], distances: number[]) => pinchOver(
+            cells, distances, () => views().filter((name) => !name.includes("inert")).join());
 
         // The views are 240 px tall: a switch each 36 px, 72 px in all.
         expect(pinch([ day("2026-10-14"), day("2026-10-16") ], [ 200, 165, 164, 129, 128, 20 ]))
@@ -2093,6 +2078,132 @@ describe("an optional time", () => {
     });
 });
 
+describe("the step of the minutes", () => {
+    const TIME: Partial<HeaderCalendarProps> = {
+        hasTime: true, is24HourClock: true, isTimeRequired: false, time: "14:07",
+        activeDate: dayjs.utc("2026-10-14")
+    };
+    const FIVES = [ "00", "05", "10", "15", "20", "25", "30", "35", "40", "45", "50", "55" ];
+    /** The difference between the first two minutes shown. */
+    const minuteStep = () => Number(timeLabels("minutes")[1]);
+    const zoomWheel = (column: TimeColumn, deltaY: number, time: number) => wheel(
+        host.querySelector(`.calendar-time-${column}`), deltaY, time, { ctrlKey: true }
+    ).defaultPrevented;
+
+    beforeEach(() => {
+        document.body.classList.add("motion-disabled");
+        options.set("timePickerMinuteStep", "5");
+        options.set("mobileTimePickerMinuteStep", "1");
+    });
+
+    afterEach(() => {
+        document.body.classList.remove("motion-disabled");
+    });
+
+    it("changes on the wheel with Ctrl over any time column, with a tick, and is saved", () => {
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const vibrate = stubVibration();
+        const { onTimeChanged } = renderWithHeader(TIME);
+        expect(timeLabels("minutes")).toEqual(FIVES);
+        expect(timeValues()).toEqual([ "14", "07" ]);
+
+        expect(zoomWheel("minutes", 100, 1000)).toBe(true);
+        expect(timeLabels("minutes")).toEqual([ "00", "10", "20", "30", "40", "50" ]);
+        // Past the largest step, the browser does not zoom the page either.
+        expect(zoomWheel("hours", 100, 1500)).toBe(true);
+        expect(minuteStep()).toBe(10);
+        zoomWheel("hours", -100, 2000);
+        expect(timeLabels("minutes")).toEqual(FIVES);
+        zoomWheel("minutes", -100, 2500);
+        expect(timeLabels("minutes")).toHaveLength(60);
+        expect(zoomWheel("minutes", -100, 3000)).toBe(true);
+
+        expect(put.mock.calls).toEqual([ 10, 5, 1 ].map((step) =>
+            [ "options", { timePickerMinuteStep: step } ]));
+        expect(vibrate).toHaveBeenCalledTimes(3);
+        // The hours and the time picked stay as they are.
+        expect(timeLabels("hours")).toHaveLength(24);
+        expect(timeValues()).toEqual([ "14", "07" ]);
+        expect(onTimeChanged).not.toHaveBeenCalled();
+
+        act(() => render(null, host));
+        renderWithHeader(TIME);
+        expect(timeLabels("minutes")).toHaveLength(60);
+    });
+
+    it("changes on a pinch by the height of the columns, with a step of its own on mobile", () => {
+        stubRects();
+        const put = vi.spyOn(server, "put").mockResolvedValue(undefined);
+        renderWithHeader(TIME);
+        const fingers = () => [ timeRow("hours", 14), timeRow("minutes", 5) ];
+
+        // The columns are 240 px tall: a step each 36 px. The row touched goes away with its step.
+        expect(pinchOver(fingers(), [ 200, 165, 164, 199, 200, 236 ], minuteStep))
+            .toEqual([ 5, 10, 10, 5, 1 ]);
+        expect(zoomWheel("minutes", 100, 1000)).toBe(true);
+
+        const { device } = window.glob;
+        onTestFinished(() => {
+            window.glob.device = device;
+        });
+        window.glob.device = "mobile";
+        act(() => render(null, host));
+        renderWithHeader(TIME);
+        // 54 px for a step.
+        expect(pinchOver(fingers(), [ 200, 147, 146, 92 ], minuteStep)).toEqual([ 1, 5, 10 ]);
+        expect(put.mock.calls.map(([ , saved ]) => saved)).toEqual([
+            { timePickerMinuteStep: 10 }, { timePickerMinuteStep: 5 },
+            { timePickerMinuteStep: 1 }, { timePickerMinuteStep: 5 },
+            { mobileTimePickerMinuteStep: 5 }, { mobileTimePickerMinuteStep: 10 }
+        ]);
+    });
+
+    it("changes on Ctrl+Minus and Ctrl+Plus with the focus in a time column", () => {
+        vi.spyOn(server, "put").mockResolvedValue(undefined);
+        const { onViewChanged } = renderWithHeader(TIME);
+        const zoom = (key: string) => press(key, { ctrlKey: true }).defaultPrevented;
+        host.querySelector<HTMLElement>(".calendar-time-hours")?.focus();
+        expect(zoom("-")).toBe(true);
+        expect(minuteStep()).toBe(10);
+        expect(zoom("-")).toBe(true);
+        zoom("+");
+        expect(minuteStep()).toBe(5);
+        zoom("=");
+        expect(minuteStep()).toBe(1);
+        expect(press("-").defaultPrevented).toBe(false);
+        expect(onViewChanged).not.toHaveBeenCalled();
+
+        // In the days, they switch the view instead.
+        day("2026-10-14")?.focus();
+        expect(zoom("-")).toBe(true);
+        expect(onViewChanged).toHaveBeenCalledExactlyOnceWith("months");
+        expect(minuteStep()).toBe(1);
+    });
+
+    it("is the saved one, or one for a step that is not offered, and zooms to the next", () => {
+        vi.spyOn(server, "put").mockResolvedValue(undefined);
+        // The server saves the number 10 as the text "10.0".
+        const counts = { "10.0": 6, "": 60, "15": 60, "abc": 60 };
+        for (const [ saved, count ] of Object.entries(counts)) {
+            options.set("timePickerMinuteStep", saved);
+            act(() => render(null, host));
+            renderWithHeader(TIME);
+            expect(timeLabels("minutes")).toHaveLength(count);
+        }
+
+        document.body.classList.remove("motion-disabled");
+        const frames = fakeFrames();
+        const layers = () => [ ...host.querySelectorAll(
+            ".calendar-time-minutes .picker-column-layer") ].map((layer) => layer.children[0]
+            .children.length);
+        zoomWheel("minutes", 100, 1000);
+        expect(layers()).toHaveLength(2);
+        expect(settle(frames, () => layers().length).length).toBeGreaterThan(10);
+        expect(layers()).toHaveLength(1);
+        expect(minuteStep()).toBe(5);
+    });
+});
+
 describe("names", () => {
     it("name each day by its full date, and mark the picked day, today and the month", () => {
         renderCalendar({ month: "2026-10", activeDate: "2026-10-14", markDayNotes: false });
@@ -2453,6 +2564,25 @@ function wheel(target: Element | null, deltaY: number, time: number, init: Wheel
     return event;
 }
 
+/**
+ * Pinches with two fingers on `targets`, through each of the distances between them. Returns what
+ * `read` gives after each move.
+ */
+function pinchOver<T>(targets: (HTMLElement | null)[], distances: number[], read: () => T) {
+    const send = (type: string, distance: number) => act(() => {
+        const touches = targets.map((target, identifier) => {
+            if (!target) throw new Error("Nothing to pinch.");
+            return new Touch({ identifier, target, clientX: identifier * distance, clientY: 0 });
+        });
+        targets[1]?.dispatchEvent(new TouchEvent(type, { touches, bubbles: true }));
+    });
+    send("touchstart", distances[0]);
+    return distances.slice(1).map((distance) => {
+        send("touchmove", distance);
+        return read();
+    });
+}
+
 /** Scrolls the years to `top` px, as the wheel or a finger does. */
 function scrollYears(top: number) {
     const element = yearsView();
@@ -2507,12 +2637,14 @@ function stubGetter(name: "clientHeight" | "scrollHeight", get: (element: HTMLEl
 
 /**
  * Lays out the calendar in 300 by 240 px: the months in rows of three cells of 100 by 60 px, and
- * 2026 in the middle column of the years, 100 px from the top.
+ * 2026 in the middle column of the years, 100 px from the top. The time columns are as tall.
  */
 function stubRects() {
     const getRect = vi.spyOn(Element.prototype, "getBoundingClientRect");
     getRect.mockImplementation(function (this: Element) {
-        if (this.matches(".calendar-views, .calendar-pane")) return new DOMRect(0, 0, 300, 240);
+        if (this.matches(".calendar-views, .calendar-pane, .calendar-time")) {
+            return new DOMRect(0, 0, 300, 240);
+        }
         if (this.getAttribute("data-calendar-year") === "2026") {
             return new DOMRect(100, 100, 100, 80);
         }
