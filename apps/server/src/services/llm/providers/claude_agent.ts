@@ -20,7 +20,7 @@
  *     with every built-in Claude Code tool (file access, bash, …) disabled.
  */
 
-import type { CanUseTool, Options as AgentOptions, query as queryFn, SDKAssistantMessage, SDKMessage, SDKResultMessage, SDKUserMessage, SpawnedProcess } from "@anthropic-ai/claude-agent-sdk";
+import type { CanUseTool, HookCallback, Options as AgentOptions, query as queryFn, SDKAssistantMessage, SDKMessage, SDKResultMessage, SDKUserMessage, SpawnedProcess } from "@anthropic-ai/claude-agent-sdk";
 import type { ContentBlockParam } from "@anthropic-ai/sdk/resources";
 import type { LlmMessage, LlmMessagePart, LlmStreamChunk } from "@triliumnext/commons";
 import { cls, getLog } from "@triliumnext/core";
@@ -49,6 +49,7 @@ import {
     rememberSession as rememberWarmSession,
     takeWarmSession
 } from "./claude_session_pool.js";
+import { isPublicHttpUrl } from "./public_url.js";
 import { buildHistoryReplay, buildTitlePrompt, cleanTitle, flattenContent, hashTranscript } from "./transcript.js";
 
 // Re-exported for existing importers (specs, siblings); the implementations
@@ -688,6 +689,10 @@ export class ClaudeAgentProvider implements LlmProvider {
         // search is the one opt-in exception.
         const builtinTools = config.enableWebSearch ? ["WebSearch", "WebFetch"] : [];
         const allowedTools = [...builtinTools];
+        // An allowed tool skips the permission flow, but not the hooks.
+        const hooks: AgentOptions["hooks"] = config.enableWebSearch
+            ? { PreToolUse: [ { matcher: "WebFetch", hooks: [ denyLocalFetch ] } ] }
+            : undefined;
 
         const binaryPath = await resolveClaudeBinaryPath();
         const options: AgentOptions = {
@@ -698,6 +703,7 @@ export class ClaudeAgentProvider implements LlmProvider {
             // Without it the SDK passes the server's whole environment to the agent.
             env: getAgentEnvironment(),
             tools: builtinTools,
+            hooks,
             settingSources: [],
             strictMcpConfig: true,
             permissionMode: "dontAsk",
@@ -751,6 +757,24 @@ export class ClaudeAgentProvider implements LlmProvider {
         return options;
     }
 }
+
+/**
+ * The hook that denies a page fetch whose URL does not lead to the public internet (see
+ * {@link isPublicHttpUrl}), as Claude Code runs on the device that hosts Trilium.
+ */
+const denyLocalFetch: HookCallback = async (input) => {
+    const toolInput = input.hook_event_name === "PreToolUse" ? input.tool_input as { url?: unknown } | null : null;
+    if (typeof toolInput?.url === "string" && await isPublicHttpUrl(toolInput.url)) {
+        return {};
+    }
+    return {
+        hookSpecificOutput: {
+            hookEventName: "PreToolUse",
+            permissionDecision: "deny",
+            permissionDecisionReason: "Trilium only allows pages on the public internet."
+        }
+    };
+};
 
 /**
  * Whether the chat requested note tools. With in-process MCP the tools have no
