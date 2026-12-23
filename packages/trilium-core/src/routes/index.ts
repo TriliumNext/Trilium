@@ -527,11 +527,8 @@ export function convertEntitiesToPojo(result: unknown) {
     if (result instanceof AbstractBeccaEntity) {
         result = result.getPojo();
     } else if (Array.isArray(result)) {
-        for (const idx in result) {
-            if (result[idx] instanceof AbstractBeccaEntity) {
-                result[idx] = result[idx].getPojo();
-            }
-        }
+        // The array can be one that the Becca keeps, such as the cached attributes of a note.
+        result = result.map((item) => (item instanceof AbstractBeccaEntity ? item.getPojo() : item));
     } else if (result && typeof result === "object") {
         if ("note" in result && result.note instanceof AbstractBeccaEntity) {
             result.note = result.note.getPojo();
