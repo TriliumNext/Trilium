@@ -3,6 +3,8 @@ A reminder shows a notification at a date and time that you set on a note, for e
 
 The notification appears in the panel which opens after pressing the <span class="tn-icon bx bx-bell"></span> bell, and a toast with a sound also displays it. It stays in the panel until you answer it. Each of your devices shows the reminders by itself, so they also work offline. For more information about notifications, see <a class="reference-link" href="../Notifications.md">Notifications</a>.
 
+On a server with [multiple users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), a reminder notifies only the owner of the note.
+
 ## Creating a reminder
 
 To set a reminder on a note, choose <span class="tn-icon bx bx-alarm"></span> _Set reminder…_ in the <a class="reference-link" href="../UI%20Elements/Note%20menu.md">Note menu</a>, under _Reminders_ in the <a class="reference-link" href="../UI%20Elements/Note%20Tree/Note%20tree%20contextual%20menu.md">Note tree contextual menu</a>, or in the menu that right-clicking a link to the note opens. The reminders dialog opens on a new reminder when the note has none, and on the list of its reminders otherwise. See [The reminders dialog](#the-reminders-dialog) below.

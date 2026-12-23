@@ -3,6 +3,8 @@ Other programs can raise, read, mark and remove notifications using <a class="r
 
 For what the user sees, see <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a>. The <a class="reference-link" href="API%20Reference.md">API Reference</a> describes every field and every answer.
 
+On a server with [multiple users](../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md), a program works with the notifications of the user who created its token.
+
 The examples below are Bash commands that use `curl` and `jq`. Before running them, set your ETAPI token and the address of your Trilium instance in two variables:
 
 ```sh

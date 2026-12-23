@@ -1,27 +1,39 @@
 import { type EntityChange, isPluginOptionName } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
-import type { NoteView } from "../becca/note_visibility.js";
+import { hasMembers, type NoteView } from "../becca/note_visibility.js";
 import { getUserId } from "./context.js";
 import { getLog } from "./log.js";
-import { isNotificationEntityName } from "./notifications/model.js";
+import { getOwnerNotificationId, isNotificationEntityName } from "./notifications/model.js";
+import { canReadNotification, getReader, type Reader } from "./notifications/recipients.js";
 import { getReadableValue, isReadable } from "./option_access.js";
 import { getSql } from "./sql/index.js";
+import userService from "./user_service.js";
+
+/** Whether some user cannot see all of the changes: a member, or an admin a notification of another. */
+export function needsFiltering(changes: EntityChange[]) {
+    return hasMembers() || (hasNotificationChanges(changes) && userService.hasSeveralUsers());
+}
 
 /**
- * The entity changes as the current scope can see them: `changes` itself for an admin or a system
- * scope. A member gets an entry for each change, since a client waits for the IDs of its own changes,
- * but one of a hidden entity tells nothing about it.
+ * The entity changes as the current scope can see them: `changes` itself for a system scope, and
+ * for an admin unless it tells of a notification for another user. A member gets an entry for each
+ * change, since a client waits for the IDs of its own changes, but one of a hidden entity tells
+ * nothing about it.
  */
 export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
     const view = becca.getView();
-    if (!view) {
+    const reader = hasNotificationChanges(changes) ? getReader() : null;
+    if (!view && !reader) {
         return changes;
     }
 
     return changes.map((change) => {
         try {
-            return filterEntityChange(change, view);
+            if (isNotificationEntityName(change.entityName)) {
+                return filterNotificationChange(change, reader);
+            }
+            return view ? filterEntityChange(change, view) : change;
         } catch (e) {
             getLog().error(`Could not check who can see the entity change ${change.id}: ${e}`);
             return withoutEntity(change);
@@ -31,9 +43,6 @@ export function filterEntityChanges(changes: EntityChange[]): EntityChange[] {
 
 function filterEntityChange(change: EntityChange, view: NoteView): EntityChange {
     const { entityName, entityId, entity, noteId, positions } = change;
-    if (isNotificationEntityName(entityName)) {
-        return change;
-    }
 
     switch (entityName) {
         case "notes": {
@@ -75,6 +84,26 @@ function filterEntityChange(change: EntityChange, view: NoteView): EntityChange 
         default:
             return withoutEntity(change);
     }
+}
+
+function hasNotificationChanges(changes: EntityChange[]) {
+    return changes.some(({ entityName }) => isNotificationEntityName(entityName));
+}
+
+/**
+ * The erasure of a notification goes to everyone, as its recipient is no longer known: it holds only
+ * the key, which a client without the notification ignores. A record of a channel has no content.
+ */
+function filterNotificationChange(change: EntityChange, reader: Reader | null): EntityChange {
+    if (change.entityName === "notification_channel_records") {
+        return change;
+    }
+    if (change.entityName === "notifications" && change.isErased) {
+        return asErased(change);
+    }
+    return canReadNotification(getOwnerNotificationId(change.entityId), reader)
+        ? change
+        : withoutEntity(change);
 }
 
 /**

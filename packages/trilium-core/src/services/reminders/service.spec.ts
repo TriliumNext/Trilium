@@ -1329,6 +1329,7 @@ describe("the edges of the service", () => {
                 raisedAt: formatUtcDateTime(olderMs), tag: card.tag, noteId: card.noteId,
                 category: "reminder", type: "persistent", attentionLevel: "high",
                 isSensitive: false, producer: REMINDER_PRODUCER_NAME, content: card.content,
+                userId: null,
                 utcDateCreated: formatUtcDateTime(olderMs),
                 utcDateModified: formatUtcDateTime(olderMs)
             }).save();

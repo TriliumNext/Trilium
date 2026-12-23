@@ -27,7 +27,9 @@ Through a view, `becca.notes`, `branches`, `attributes` and `childParentToBranch
 
 **Launch bars.** The hidden note also holds the user's own launch bar, bookmarks included: a copy of the default layout, never of the primary admin's. `checkUserLaunchBar()` (`hidden_subtree.ts`) builds it from the `_lbRoot` and `_lbMobileRoot` definitions with every ID mapped by `getPersonalLaunchBarNoteId()` (`_lbBookmarks` → `lbBookmarks_<userId>`, `_zenMode` → `lbZenMode_<userId>`), and `checkHiddenSubtree()` runs it for every hidden note, so new built-in launchers and _Reset_ work as for the system bar. The IDs live in `packages/commons/src/lib/launch_bar.ts`. Two directions, not to be mixed up: to *reach* the acting user's note, map forward with `getLaunchBarNoteId("_lb…")` (core: `user_homes.ts`; client: `services/launch_bar.ts`, from `glob.launchBarUserId`); to *recognize* a note of any launch bar, compare `getSystemLaunchBarNoteId(noteId)` or use `isLaunchBarContainer()`. Never compare with a bare `_lb…` ID. Bookmarks and notes dropped on the bar are clones below notes the user owns, and must not become theirs: `isPersonalShortcutContainer()` stops the descent in `note_visibility.ts`, and a `NOT GLOB` in `ANCESTORS_CTE` of `permission_service.ts` does the same in SQL, so change both together. That is also why `BBranch.init()` lets a member bookmark a note they can only read. Dropping one on the bar itself still needs write access, as that clone counts as a real one for deletion.
 
-## Data model (schema.sql + migrations 249–251)
+**Notifications.** `services/notifications/recipients.ts` decides who a notification is for and who reads it: `getReader()` gives the user of the scope (`null` for the instance, which reads all), and `isReadableBy()` and `canReadNotification()` are the only checks. An admin sees their own and those with a `NULL` recipient, never another user's. A client, script or ETAPI raise is for the acting user; a built-in producer passes `recipientId` to `create()`, or raises for the admins. Reminders pass `getNoteRecipientId()`, the owner of the note. Requests without a user (the desktop window, `noAuthentication`) go through `runAsPrimaryAdmin()`, since a system scope would read everyone's. Two users can use the same ID: `getIdHash()` salts the key with the recipient, except for reserved `trilium:` IDs, which must already be unique. A message for one recipient goes through `sendToRecipient()`, and clients are counted with `countClients(recipientId)`. A channel belongs to the owner of its script note or to the admin in its `channel` record (`getChannelUserId()`), forwards what that user reads (`isForwardedBy()`) and nothing once they are deleted; `collectChannel()` collects a script with the rights of that owner, so the trust check gives the forwarder and the review the same answer. Specs with several connected users: `test/user_connections.ts`.
+
+## Data model (schema.sql + migrations 249–252)
 
 | Table / column | Purpose | Synced? |
 |---|---|---|
@@ -37,6 +39,7 @@ Through a view, `becca.notes`, `branches`, `attributes` and `childParentToBranch
 | `oauth_enrollment` (single row `id = 0`) | Replaces old `user_data`: scrypt verification hash + encrypted data key for OpenID. Server-only, must never sync. | Never |
 | `notes.ownerId` | Stamped in `notes.createNewNote()` from `cls.getUserId() ?? adminUserId`. | Yes (part of note row/hash) |
 | `etapi_tokens.userId` | Whose access the token has, stamped by `createToken()`: the acting user, or the primary admin for a login with the instance password. Not in the entity hash. | Yes |
+| `notifications.userId` | The recipient. `NULL` is for the admins, and for whatever is raised while there is a single user. | Yes |
 | `entity_changes.userId` | Added in 249, backfilled to admin. **Not stamped on new rows** yet. | — |
 | option `adminUserId` (`isSynced = 0`) | The primary (seeded) admin. Cannot be deleted (`PrimaryAdminDeletionError`). | No |
 
@@ -72,7 +75,7 @@ The password login (`apps/server/src/routes/login.ts`) sets `req.session.userId`
 
 ## Migrations
 
-Branch migrations are 249 (identity + ownership columns + `oauth_enrollment`, drops `user_data`), 250 (`note_permissions`) and 251. They were 243–245 until the 2026-12-22 merge of `main`, which uses 248 and never reuses 243–247. **Every time `main` is merged in, check whether it added migrations at or above ours and renumber again** so ours stay on top. Dev databases that ran an older numbering skip the main migrations that took those numbers; recreate them rather than patching. 249 and 250 are `ignoreErrors: true` SQL migrations; data work (admin seed, backfill) intentionally lives in `seedAdminUser()` rather than the migration because the SQL instance/options aren't ready mid-chain.
+Branch migrations are 249 (identity + ownership columns + `oauth_enrollment`, drops `user_data`), 250 (`note_permissions`), 251 and 252 (`notifications.userId`). They were 243–245 until the 2026-12-22 merge of `main`, which uses 248 and never reuses 243–247. **Every time `main` is merged in, check whether it added migrations at or above ours and renumber again** so ours stay on top. Dev databases that ran an older numbering skip the main migrations that took those numbers; recreate them rather than patching. 249 and 250 are `ignoreErrors: true` SQL migrations; data work (admin seed, backfill) intentionally lives in `seedAdminUser()` rather than the migration because the SQL instance/options aren't ready mid-chain.
 
 Older JS migrations call `becca_loader.load()` / save notes before `ownerId` exists, which is why `becca_loader.ts` and `bnote.ts` probe `pragma_table_info('notes')` for `ownerId`. Keep those probes when touching load/save.
 
@@ -89,4 +92,4 @@ Merge, never rebase. Render conflicts with `git checkout --conflict=zdiff3` and 
 
 ## Phases and what is still open
 
-See [roadmap-and-gaps.md](roadmap-and-gaps.md) for the per-phase scope and the list of **known, deliberate-or-deferred gaps** (raw SQL writes that skip the write check, sync turned off, shared notifications, ...). Check it before reporting any of those as a new bug.
+See [roadmap-and-gaps.md](roadmap-and-gaps.md) for the per-phase scope and the list of **known, deliberate-or-deferred gaps** (raw SQL writes that skip the write check, sync turned off, shared notification settings, ...). Check it before reporting any of those as a new bug.

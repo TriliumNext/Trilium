@@ -107,6 +107,10 @@ These were chosen by the maintainer. Do not re-propose them; change them only on
   arrow.
 - **Opening a card marks it read and answers nothing.** Only the buttons answer.
 - **Two snoozes of one card that both came back before a sync**: the later return stays.
+- **A card is for the owner of the note.** With several users, only the owner of the note sees and
+  answers it (`getNoteRecipientId()`), whoever wrote the label, which has no author. The list
+  leaves the card out for others (`withoutCardsOfOthers()`), and each user gets a summary of their
+  own cards.
 - **Holds.** Every card is held unless the running service vouches for it, from before the
   notifications start. A card held without its reminder for an hour is withdrawn, on a client only
   at a converged sync.

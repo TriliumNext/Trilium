@@ -101,16 +101,25 @@ export function initAsUser<T>(userId: string, callback: () => T): T {
  * effect of a user's write that reaches notes the user cannot see.
  */
 export function runAsSystem<T>(callback: () => T): T {
+    return runAs(true, undefined, callback);
+}
+
+/** Runs the synchronous `callback` for the user, on the same terms as {@link runAsSystem}. */
+export function runAsUser<T>(userId: string, callback: () => T): T {
+    return runAs(false, userId, callback);
+}
+
+function runAs<T>(isSystemActor: boolean, userId: string | undefined, callback: () => T): T {
     const context = getContext();
     const wasSystem = context.get("isSystem");
-    const userId = context.get("userId");
-    context.set("isSystem", true);
-    context.set("userId", undefined);
+    const previousUserId = context.get("userId");
+    context.set("isSystem", isSystemActor);
+    context.set("userId", userId);
     try {
         return callback();
     } finally {
         context.set("isSystem", wasSystem);
-        context.set("userId", userId);
+        context.set("userId", previousUserId);
     }
 }
 

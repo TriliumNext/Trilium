@@ -16,6 +16,9 @@ import type {
     BackendNotificationPort
 } from "@triliumnext/core/src/services/notifications/core_channels.js";
 import type { ClockSample } from "@triliumnext/core/src/services/notifications/feed_watcher.js";
+import {
+    canReadNotification, type Reader
+} from "@triliumnext/core/src/services/notifications/recipients.js";
 import type { Response } from "express";
 
 import eu from "./etapi_utils.js";
@@ -24,7 +27,7 @@ import mappers from "./mappers.js";
 /** A notification of a list answer: its JSON in the answer, and the hash of that JSON. */
 export interface ListEntry {
     /** The fields that `matchesNotificationFilter()` reads. */
-    fields: Pick<TriliumNotification, "tag" | "category" | "state">;
+    fields: Pick<TriliumNotification, "notificationId" | "tag" | "category" | "state">;
     json: string;
     hash: string;
 }
@@ -33,6 +36,8 @@ export interface ListEntry {
 export interface WaitRequest {
     res: Response;
     filter: NotificationFilter;
+    /** The user of the token, whose notifications the selection takes. */
+    reader: Reader | null;
     /** The version of the selection that the caller has. */
     version: string;
     waitMs: number;
@@ -92,7 +97,7 @@ export default class NotificationWaits {
      */
     wait(request: WaitRequest, nowMs: number) {
         const view = this.dependencies.getPort().getView({ nowMs });
-        const selection = select(request.filter, () => view, new Map());
+        const selection = select(request, () => view, new Map());
         if (selection.version !== request.version) {
             sendList(request.res, selection.entries, selection.version);
             return;
@@ -129,7 +134,7 @@ export default class NotificationWaits {
             ? () => {
                 throw change.error;
             }
-            : () => change.feed.notifications;
+            : () => this.dependencies.getPort().getView({ nowMs: Date.now() });
         this.answer([ ...this.waiters ], readView, monotonicMs);
         this.arm();
     }
@@ -220,7 +225,7 @@ export default class NotificationWaits {
                     continue;
                 }
 
-                const selection = select(waiter.filter, readView, selections);
+                const selection = select(waiter, readView, selections);
                 if (selection.version !== waiter.version) {
                     this.remove(waiter);
                     sendList(waiter.res, selection.entries, selection.version);
@@ -255,8 +260,8 @@ export function toListEntry(notification: TriliumNotification): ListEntry {
     let entry = listEntries.get(notification);
     if (!entry) {
         const json = JSON.stringify(mappers.mapNotificationToPojo(notification));
-        const { tag, category, state } = notification;
-        entry = { fields: { tag, category, state }, json, hash: utils.hashedBlobId(json) };
+        const { notificationId, tag, category, state } = notification;
+        entry = { fields: { notificationId, tag, category, state }, json, hash: utils.hashedBlobId(json) };
         listEntries.set(notification, entry);
     }
     return entry;
@@ -287,19 +292,20 @@ export function sendUnchanged(res: Response) {
 }
 
 /**
- * The selection of a filter, cut once for each distinct filter of a comparison. The view is read
- * at the first selection that needs it.
+ * The selection of a request, cut once for each distinct user and filter of a comparison. The view
+ * is read at the first selection that needs it.
  */
 function select(
-    filter: NotificationFilter,
+    { filter, reader }: Pick<WaitRequest, "filter" | "reader">,
     readView: () => readonly TriliumNotification[],
     selections: Map<string, Selection>
 ) {
-    const key = JSON.stringify([ filter.tag, filter.category, filter.state ]);
+    const key = JSON.stringify([ reader?.userId, filter.tag, filter.category, filter.state ]);
     let selection = selections.get(key);
     if (!selection) {
         const entries = readView().map(toListEntry)
-            .filter(({ fields }) => matchesNotificationFilter(fields, filter));
+            .filter(({ fields }) => matchesNotificationFilter(fields, filter)
+                && canReadNotification(fields.notificationId, reader));
         selection = { entries, version: getListVersion(entries) };
         selections.set(key, selection);
     }

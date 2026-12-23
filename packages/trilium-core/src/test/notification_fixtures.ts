@@ -56,7 +56,8 @@ export function fillNotificationStore(count: number, nowMs: number) {
                 notificationId: getNotificationId(`filler${index}`, timeMs), id: `filler${index}`,
                 raisedAt, tag: null, noteId: null, category: "general", type: "persistent",
                 attentionLevel: "low", isSensitive: false, producer: "script:filler",
-                content: JSON.stringify({ v: 1, title: "Filler" }), utcDateCreated: raisedAt,
+                content: JSON.stringify({ v: 1, title: "Filler" }), userId: null,
+                utcDateCreated: raisedAt,
                 utcDateModified: raisedAt
             }).save();
         }

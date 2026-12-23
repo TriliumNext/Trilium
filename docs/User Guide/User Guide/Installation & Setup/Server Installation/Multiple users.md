@@ -5,7 +5,7 @@ A Trilium server can be used by several people, each signing in with their own u
 > Support for multiple users is under development. Read [Limitations](#limitations) before adding anyone to a server that holds notes you care about.
 
 > [!WARNING]
-> Some things are still shared by all users, such as the options and the notifications: a reminder on a private note shows the title of the note to everyone. Only add people you trust with that.
+> Some things are still shared by all users, such as the options. Only add people you trust with that.
 
 Multiple users are available on a server installation only. The desktop application and the in-browser version have a single user.
 
@@ -40,6 +40,16 @@ When several users have the same [text](../../Note%20Types/Text.md), [code](../.
 To offer a widget to others, an administrator shares it with _Can view_. Giving someone _Can edit_ on a script, or on a note above it, stops it for everyone else. The same applies to the notes a script includes. What a deleted user wrote doesn't run either: an administrator can copy the code into a note of their own after reading it.
 
 Trilium shows a message that names the note when it refuses to run a script. For a script that starts on its own, only its owner sees one.
+
+## Notifications and reminders
+
+Every user has their own <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications.md">Notifications</a>, which nobody else sees, administrators included:
+
+*   A <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Reminders.md">reminder</a> notifies the owner of the note, even if someone else with access to the note set it. Only the owner can snooze or dismiss it.
+*   What a script or an application raises goes to the user who runs the script or created the token.
+*   Notices about the server, such as a security notice, go to all administrators. So do the notifications from before the server had a second user.
+
+A <a class="reference-link" href="../../Basic%20Concepts%20and%20Features/Notifications/Notification%20channels.md">notification channel</a> forwards only the notifications of the user it belongs to: the owner of the script note, or the administrator who added the webhook or the email channel. Users can set up channels that run in the browser, while webhooks, email channels and channels that run on the server are for administrators.
 
 ## External applications
 

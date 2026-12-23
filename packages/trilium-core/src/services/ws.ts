@@ -1,10 +1,9 @@
 import { type EntityChange, type SyncPullProgress, WebSocketMessage } from "@triliumnext/commons";
 
 import becca from "../becca/becca.js";
-import { hasMembers } from "../becca/note_visibility.js";
 import { type Collaboration, initCollaboration } from "./collaboration.js";
 import * as cls from "./context.js";
-import { filterEntityChanges } from "./frontend_update_filter.js";
+import { filterEntityChanges, needsFiltering } from "./frontend_update_filter.js";
 import { getLog } from "./log.js";
 import { getNotificationService } from "./notifications/index.js";
 import { getNotificationErrorCode, isNotificationEntityName } from "./notifications/model.js";
@@ -65,6 +64,30 @@ function sendMessageToUser(userId: string | null | undefined, message: WebSocket
         }
     } else {
         sendMessageToAllClients(message);
+    }
+}
+
+/**
+ * Sends each open client the message that `getMessage()` builds in a scope of the client's user, or
+ * of the primary admin for a client without one. While there is a single user, every client gets the
+ * message of a system scope.
+ */
+function sendMessageToEachUser(getMessage: () => WebSocketMessage) {
+    if (!messagingProvider) {
+        return;
+    }
+    if (!userService.hasSeveralUsers()) {
+        messagingProvider.sendMessageToAllClients(cls.initAsSystem(getMessage));
+        return;
+    }
+
+    const adminUserId = userService.getAdminUserId();
+    const getMessageFor = (userId: string | undefined) =>
+        cls.initAsUser(userId ?? adminUserId, getMessage);
+    if (messagingProvider.sendMessageByUser) {
+        messagingProvider.sendMessageByUser(getMessageFor);
+    } else {
+        messagingProvider.sendMessageToAllClients(getMessageFor(undefined));
     }
 }
 
@@ -264,16 +287,14 @@ function sendTransactionEntityChangesToAllClients() {
 
 /** Sends the message to every client, with only the changes that its user can see. */
 function sendFrontendUpdate(message: WebSocketMessage) {
-    if (message.type !== "frontend-update" || !messagingProvider.sendMessageByUser || !hasMembers()) {
+    if (message.type !== "frontend-update" || !needsFiltering(message.data.entityChanges)) {
         messagingProvider.sendMessageToAllClients(message);
         return;
     }
 
     const { data } = message;
-    messagingProvider.sendMessageByUser((userId) => {
-        const entityChanges = userId
-            ? cls.initAsUser(userId, () => filterEntityChanges(data.entityChanges))
-            : data.entityChanges;
+    sendMessageToEachUser(() => {
+        const entityChanges = filterEntityChanges(data.entityChanges);
         return entityChanges === data.entityChanges ? message : { ...message, data: { ...data, entityChanges } };
     });
 }
@@ -342,6 +363,7 @@ export default {
     sendMessageToAllClients,
     sendMessageToUser,
     sendMessageToAdmins,
+    sendMessageToEachUser,
     syncPushInProgress,
     syncPullInProgress,
     syncFinished,

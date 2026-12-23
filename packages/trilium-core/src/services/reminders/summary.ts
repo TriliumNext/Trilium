@@ -13,6 +13,7 @@ import type { WebSocketMessage } from "@triliumnext/commons";
 
 import type { AlertSettlement } from "../notifications/core_channels.js";
 import { resolveView } from "../notifications/model.js";
+import { isForPrimaryAdmin, type RecipientId } from "../notifications/recipients.js";
 import type NotificationService from "../notifications/service.js";
 import { withClaims } from "../notifications/service.js";
 import * as store from "../notifications/store.js";
@@ -26,10 +27,10 @@ export interface SummaryDependencies {
     isCategoryOff(): boolean;
     readAnnounced(): Set<string>;
     writeAnnounced(notificationIds: Iterable<string>): void;
-    /** Sends a message to every client of this backend. */
-    sendToClients(message: WebSocketMessage): void;
-    /** The clients connected to this backend. */
-    getClientCount(): number;
+    /** Sends a message to the clients of a recipient. */
+    sendToClients(message: WebSocketMessage, recipientId?: RecipientId): void;
+    /** The connected clients of a recipient. */
+    getClientCount(recipientId?: RecipientId): number;
 }
 
 type SummaryMessage = Extract<WebSocketMessage, { type: "reminder-summary" }>;
@@ -89,44 +90,58 @@ export default class ReminderAnnouncements {
     }
 
     /**
-     * Offers the summary of the generations that wait unannounced to the core channels of the
-     * backend, then sends it to every client. A claim of `isShown` reserves the generations until
-     * the claim ends. Without one, the summary is recorded and sent while a client is connected.
-     * While the category is off, nothing is offered, recorded or sent.
+     * Announces the generations that wait unannounced, in one summary for each recipient. While
+     * the category is off, nothing is offered, recorded or sent.
      *
-     * @returns the number of generations that the summary announced, 0 when it sent nothing.
+     * @returns the number of generations that the summaries announced, 0 when it sent nothing.
      */
     announce(nowMs: number) {
         if (this.deps.isCategoryOff()) {
             return 0;
         }
-        const notificationIds = this.findUnannounced(nowMs);
-        if (notificationIds.length === 0) {
-            return 0;
+        const byRecipient = new Map<RecipientId, string[]>();
+        for (const { notificationId, userId } of this.findUnannounced(nowMs)) {
+            byRecipient.set(userId, [ ...byRecipient.get(userId) ?? [], notificationId ]);
         }
+        let announced = 0;
+        for (const [ recipientId, notificationIds ] of byRecipient) {
+            announced += this.announceTo(recipientId, notificationIds);
+        }
+        return announced;
+    }
 
+    /**
+     * Offers the summary of generations to the core channels of the backend, when they work for
+     * the recipient, then sends it to the clients of the recipient. A claim of `isShown` reserves
+     * the generations until the claim ends. Without one, the summary is recorded and sent while a
+     * client of the recipient is connected.
+     */
+    private announceTo(recipientId: RecipientId, notificationIds: string[]) {
         const message: SummaryMessage = {
             type: "reminder-summary",
             id: randomString(SUMMARY_ID_LENGTH),
             count: notificationIds.length
         };
-        const claimed = this.deps.notifications.offerAlert(message.id,
-            () => ({ kind: "summary", category: "reminder", count: message.count }),
-            (settlement) => this.onSettled(message, notificationIds, settlement));
+        const claimed = isForPrimaryAdmin(recipientId)
+            ? this.deps.notifications.offerAlert(message.id,
+                () => ({ kind: "summary", category: "reminder", count: message.count }),
+                (settlement) => this.onSettled(message, recipientId, notificationIds, settlement))
+            : {};
         if (claimed.isShown) {
             this.reserve(notificationIds);
-        } else if (this.deps.getClientCount() > 0) {
+        } else if (this.deps.getClientCount(recipientId) > 0) {
             this.add(notificationIds);
         } else {
             return 0;
         }
-        this.deps.sendToClients(withClaims(message, claimed));
+        this.deps.sendToClients(withClaims(message, claimed), recipientId);
         return notificationIds.length;
     }
 
     /** Records the generations of a summary once shown, else sends it again and frees them. */
     private onSettled(
         message: SummaryMessage,
+        recipientId: RecipientId,
         notificationIds: string[],
         settlement: AlertSettlement
     ) {
@@ -136,7 +151,8 @@ export default class ReminderAnnouncements {
         }
 
         this.free(notificationIds);
-        this.deps.sendToClients({ ...message, claimed: settlement.claimed, isReoffer: true });
+        this.deps.sendToClients(
+            { ...message, claimed: settlement.claimed, isReoffer: true }, recipientId);
     }
 
     /**
@@ -149,7 +165,7 @@ export default class ReminderAnnouncements {
                 && row.attentionLevel !== "low" && state === "pending"
                 && !this.has(row.notificationId)
                 && !this.deps.notifications.isHeld(row))
-            .map(({ row }) => row.notificationId);
+            .map(({ row }) => row);
     }
 
 }

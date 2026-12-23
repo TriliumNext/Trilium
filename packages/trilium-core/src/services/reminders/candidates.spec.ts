@@ -421,7 +421,8 @@ function generation({ tag, producer = REMINDER_PRODUCER_NAME, noteId = "n1" }:
     return new BNotification({
         notificationId: "row1", id: ID, raisedAt: "2026-12-14 07:00:00.000Z", tag, noteId,
         category: "reminder", type: "persistent", attentionLevel: "high", isSensitive: false,
-        producer, content: "{}", utcDateCreated: "2026-12-14 07:00:00.000Z",
+        producer, content: "{}", userId: null,
+        utcDateCreated: "2026-12-14 07:00:00.000Z",
         utcDateModified: "2026-12-14 07:00:00.000Z"
     });
 }

@@ -14,6 +14,7 @@ import type { Request, Response } from "../../http_interface";
 import { getLog } from "../../services/log.js";
 import { getNotificationService } from "../../services/notifications/index.js";
 import { NotificationError } from "../../services/notifications/model.js";
+import { runAsPrimaryAdmin } from "../../services/notifications/recipients.js";
 import {
     isScriptNoteId, type NotificationProducer
 } from "../../services/notifications/service.js";
@@ -157,8 +158,10 @@ function getClientProducer(req: Request): NotificationProducer {
 }
 
 /**
- * Runs a route on an opened database. Another error than a refusal is logged by its stack frames
- * and thrown again without its message, so that the transaction of the route rolls back.
+ * Runs a route on an opened database, for the primary admin where the request has no user although
+ * there are several, as one of the desktop app's window. Another error than a refusal is logged by
+ * its stack frames and thrown again without its message, so that the transaction of the route
+ * rolls back.
  */
 export function answer<T>(run: () => T): T | [ number, NotificationErrorBody ] {
     if (!sqlInit.isDbInitialized()) {
@@ -166,7 +169,7 @@ export function answer<T>(run: () => T): T | [ number, NotificationErrorBody ] {
     }
 
     try {
-        return run();
+        return runAsPrimaryAdmin(run);
     } catch (e) {
         return toRefusal(e);
     }
@@ -181,7 +184,7 @@ export async function answerAsync<T>(
     }
 
     try {
-        return await run();
+        return await runAsPrimaryAdmin(run);
     } catch (e) {
         return toRefusal(e);
     }

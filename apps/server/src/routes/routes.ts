@@ -130,30 +130,30 @@ function register(app: express.Application) {
 
     // The secrets of a webhook channel, in the keyring. A change needs the signed-in session alone.
     asyncApiRoute(GET, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.getSecret);
+        adminOnly(notificationSecretsRoute.getSecret));
     asyncApiRoute(PUT, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.putSecret);
+        adminOnly(notificationSecretsRoute.putSecret));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/secret",
-        notificationSecretsRoute.deleteSecret);
+        adminOnly(notificationSecretsRoute.deleteSecret));
     // The mail settings of an email channel, in the keyring, and a sign-in that sends nothing.
     asyncApiRoute(GET, "/api/notification-channels/email-host",
-        notificationEmailRoute.getEmailHost);
+        adminOnly(notificationEmailRoute.getEmailHost));
     asyncApiRoute(GET, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.getEmail);
+        adminOnly(notificationEmailRoute.getEmail));
     asyncApiRoute(PUT, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.putEmail);
+        adminOnly(notificationEmailRoute.putEmail));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email",
-        notificationEmailRoute.deleteEmail);
+        adminOnly(notificationEmailRoute.deleteEmail));
     asyncApiRoute(PST, "/api/notification-channels/:channelId/email/check",
-        notificationEmailRoute.checkEmail);
+        adminOnly(notificationEmailRoute.checkEmail));
     asyncApiRoute(GET, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.getEmailOAuth);
+        adminOnly(notificationEmailRoute.getEmailOAuth));
     asyncApiRoute(PST, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.startEmailOAuth);
+        adminOnly(notificationEmailRoute.startEmailOAuth));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth/pending",
-        notificationEmailRoute.cancelEmailOAuth);
+        adminOnly(notificationEmailRoute.cancelEmailOAuth));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId/email/oauth",
-        notificationEmailRoute.signOutEmail);
+        adminOnly(notificationEmailRoute.signOutEmail));
     // A navigation of the browser, which checks its session itself and writes its own answer.
     asyncRoute(GET, "/api/notification-channels/oauth/callback", [],
         notificationEmailRoute.completeEmailOAuth);

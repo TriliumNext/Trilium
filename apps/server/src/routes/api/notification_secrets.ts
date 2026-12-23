@@ -9,9 +9,15 @@
 import type { NotificationErrorBody, NotificationErrorCode } from "@triliumnext/commons";
 import { getLog, sql_init as sqlInit, utils } from "@triliumnext/core";
 import {
+    checkManageable
+} from "@triliumnext/core/src/services/notifications/channels/catalog.js";
+import {
     isForwardingInstance
 } from "@triliumnext/core/src/services/notifications/channels/forwarder.js";
 import { NotificationError } from "@triliumnext/core/src/services/notifications/model.js";
+import {
+    runAsPrimaryAdmin
+} from "@triliumnext/core/src/services/notifications/recipients.js";
 import type { Request } from "express";
 
 import {
@@ -78,6 +84,7 @@ export function answer<T>(
         if (!utils.isValidEntityId(req.params.channelId)) {
             throw new NotificationError("invalid-input");
         }
+        runAsPrimaryAdmin(() => checkManageable(req.params.channelId));
         return run();
     });
 }

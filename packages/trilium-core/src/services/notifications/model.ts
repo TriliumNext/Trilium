@@ -101,7 +101,7 @@ const LINK_PARAMETERS = new Set([
 
 const NOTIFICATION_COLUMNS = [
     "notificationId", "id", "raisedAt", "tag", "noteId", "category", "type", "attentionLevel",
-    "isSensitive", "producer", "content", "utcDateCreated", "utcDateModified"
+    "isSensitive", "producer", "content", "userId", "utcDateCreated", "utcDateModified"
 ];
 const MARK_COLUMNS = [ "markId", "notificationId", "kind", "utcDateCreated" ];
 const PRIVATE_TEXT_COLUMNS = [ "notificationId", "content", "utcDateCreated", "utcDateModified" ];
@@ -124,14 +124,28 @@ export function getNotificationErrorCode(error: unknown): NotificationErrorCode 
     return error instanceof NotificationError ? error.code : "internal";
 }
 
-/** The first 12 characters of a `notificationId`, shared by every generation of the ID. */
-export function getIdHash(id: string) {
-    return hashedBlobId(id).substring(0, ID_HASH_LENGTH);
+/**
+ * The first 12 characters of a `notificationId`, shared by every generation of the ID. Two users
+ * can use the same ID, so the hash covers the recipient too, except for a reserved ID, which names
+ * one notification of the instance whoever it is for.
+ */
+export function getIdHash(id: string, recipientId: string | null = null) {
+    const hashed = recipientId === null || isReservedName(id) ? id : `${recipientId}\n${id}`;
+    return hashedBlobId(hashed).substring(0, ID_HASH_LENGTH);
 }
 
 /** The key of a generation: the hash of its ID, then its time in nine digits of base 36. */
-export function getNotificationId(id: string, raisedAtMs: number) {
-    return getIdHash(id) + formatTimeKey(raisedAtMs);
+export function getNotificationId(
+    id: string, raisedAtMs: number, recipientId: string | null = null
+) {
+    return getIdHash(id, recipientId) + formatTimeKey(raisedAtMs);
+}
+
+/** Whether the generation is one of the ID for the recipient. */
+export function isGenerationOf(
+    notificationId: string, id: string, recipientId: string | null
+) {
+    return notificationId.startsWith(getIdHash(id, recipientId));
 }
 
 export function formatTimeKey(timeMs: number) {
@@ -143,8 +157,10 @@ export function getTimeOfNotificationId(notificationId: string) {
 }
 
 /** The first and the last key that a generation of the ID can have. */
-export function getKeyRange(id: string): [ string, string ] {
-    const idHash = getIdHash(id);
+export function getKeyRange(
+    id: string, recipientId: string | null = null
+): [ string, string ] {
+    const idHash = getIdHash(id, recipientId);
     return [ idHash + "0".repeat(TIME_KEY_LENGTH), idHash + "z".repeat(TIME_KEY_LENGTH) ];
 }
 
@@ -282,7 +298,10 @@ export function resolveView<T extends ViewRow>(rows: T[], context: ViewContext):
     return selectCurrentRows(rows, context).map((row) => describeRow(row, context));
 }
 
-/** Of each ID the newest generation that is neither dated ahead nor covered, newest first. */
+/**
+ * Of each ID the newest generation that is neither dated ahead nor covered, newest first. The same
+ * ID for another recipient counts as another one.
+ */
 export function selectCurrentRows<T extends Pick<ViewRow, "notificationId" | "id">>(
     rows: T[],
     context: Pick<ViewContext, "nowMs" | "isCovered">
@@ -294,9 +313,10 @@ export function selectCurrentRows<T extends Pick<ViewRow, "notificationId" | "id
         }
 
         const timeMs = getTimeOfNotificationId(row.notificationId);
-        const newest = newestById.get(row.id);
+        const idHash = row.notificationId.substring(0, ID_HASH_LENGTH);
+        const newest = newestById.get(idHash);
         if (!newest || timeMs > newest.timeMs) {
-            newestById.set(row.id, { row, timeMs });
+            newestById.set(idHash, { row, timeMs });
         }
     }
 
@@ -674,18 +694,19 @@ export function checkNotificationRow(row: unknown): NotificationErrorCode | null
     }
 
     const { notificationId, id, raisedAt, tag, noteId, category, type, attentionLevel } = row;
-    const { isSensitive, producer, content, utcDateCreated, utcDateModified } = row;
+    const { isSensitive, producer, content, userId, utcDateCreated, utcDateModified } = row;
     const raisedAtMs = parseUtcDateTime(raisedAt);
     if (!isToken(id) || raisedAtMs === null || !isNullOr(tag, isToken)
         || !isNullOr(noteId, isNoteId) || !isOneOf(NOTIFICATION_CATEGORIES, category)
         || !isOneOf(NOTIFICATION_TYPES, type)
         || !isOneOf(NOTIFICATION_ATTENTION_LEVELS, attentionLevel)
         || (isSensitive !== 0 && isSensitive !== 1) || !isToken(producer)
-        || typeof content !== "string" || !isDates(utcDateCreated, utcDateModified)) {
+        || typeof content !== "string" || !isNullOr(userId, isToken)
+        || !isDates(utcDateCreated, utcDateModified)) {
         return "invalid-row";
     }
 
-    if (notificationId !== getNotificationId(id, raisedAtMs)) {
+    if (notificationId !== getNotificationId(id, raisedAtMs, userId)) {
         return "invalid-key";
     }
 
@@ -756,6 +777,8 @@ export interface ChannelDefinition {
     config: NotificationChannelConfig;
     /** The configuration ID of a webhook's address, which the forwarding instance writes. */
     configurationId?: string;
+    /** The admin whose notifications the channel forwards; the primary admin when absent. */
+    userId?: string;
     isDeleted?: boolean;
 }
 
@@ -877,10 +900,11 @@ export function parseChannelRecord<K extends NotificationChannelRecordKind>(
 }
 
 function parseDefinition(value: Record<string, unknown>): ChannelDefinition | null {
-    const { type, title, config, configurationId, isDeleted } = value;
+    const { type, title, config, configurationId, userId, isDeleted } = value;
     if (!isToken(type) || !isLineText(title) || title.length > CHANNEL_TITLE_MAX_LENGTH
         || !isPlainObject(config) || !isOptional(config.template, isString)
-        || !isOptional(configurationId, isToken) || !isOptional(isDeleted, isBoolean)) {
+        || !isOptional(configurationId, isToken) || !isOptional(userId, isToken)
+        || !isOptional(isDeleted, isBoolean)) {
         return null;
     }
 
@@ -890,6 +914,9 @@ function parseDefinition(value: Record<string, unknown>): ChannelDefinition | nu
     }
     if (configurationId !== undefined) {
         definition.configurationId = configurationId;
+    }
+    if (userId !== undefined) {
+        definition.userId = userId;
     }
     if (isDeleted) {
         definition.isDeleted = true;

@@ -59,6 +59,7 @@ import {
     checkPatch,
     checkPlainPrivateTextSize,
     checkRefs,
+    type CheckedRef,
     describeRow,
     formatUtcDateTime,
     getLinkNoteId,
@@ -83,6 +84,15 @@ import {
     PRIVATE_TEXT_FIELDS,
     sealField
 } from "./protected_text.js";
+import {
+    getActingRecipientId,
+    getReader,
+    isForPrimaryAdmin,
+    isReadableBy,
+    type Reader,
+    type RecipientId,
+    toRecipientId
+} from "./recipients.js";
 import type * as storeModule from "./store.js";
 import TransientNotifications from "./transients.js";
 
@@ -100,10 +110,15 @@ export type NotificationProducer =
     | { kind: "etapi"; tokenId?: string };
 
 export interface NotificationTransport {
-    /** Sends a message to every client of this backend. */
-    send(message: WebSocketMessage): void;
-    /** The clients connected to this backend. One when absent. */
-    getClientCount?(): number;
+    /** Sends a message to the clients of a recipient, or to every client without one. */
+    send(message: WebSocketMessage, recipientId?: RecipientId): void;
+    /**
+     * Sends each client the message that `getMessage()` builds in a scope of the client's user. When
+     * absent, every client gets the message of the current scope.
+     */
+    sendToEach?(getMessage: () => WebSocketMessage): void;
+    /** The clients of a recipient that are connected, or all of them. One when absent. */
+    getClientCount?(recipientId?: RecipientId): number;
 }
 
 export interface NotificationSettings {
@@ -133,6 +148,11 @@ export interface ViewOptions {
 }
 
 export interface CreateOptions extends ViewOptions {
+    /**
+     * The user that the notification is for, `null` for the admins. Without it, one of a built-in
+     * producer is for the admins, and any other for the user of the current scope.
+     */
+    recipientId?: RecipientId;
     /**
      * What a raise does when its generation is stored already. `complete`, the default, checks and
      * counts it as a raise and, for the producer of the stored row, fills the private text that the
@@ -239,7 +259,9 @@ export default class NotificationService {
     /** The host of the core channels of the backend. A stop keeps it. */
     private alertHost: AlertHost | null = null;
     /** Raises of built-in producers over their budget, oldest first. */
-    private readonly queuedRaises: { input: unknown; producer: NotificationProducer }[] = [];
+    private readonly queuedRaises: {
+        input: unknown; producer: NotificationProducer; recipientId: RecipientId;
+    }[] = [];
     /** The generations that this backend alerted for, with their times. */
     private readonly alerted = new Map<string, number>();
     private readonly pendingAlerts = new Set<string>();
@@ -304,10 +326,11 @@ export default class NotificationService {
         const nowMs = options.nowMs ?? Date.now();
         const isBuiltIn = producer.kind === "built-in";
         const checked = checkInput(input, isBuiltIn, nowMs);
+        const recipientId = getRecipientId(producer, options);
         if (options.whenStored === "return" && checked.id !== undefined
             && checked.raisedAtMs !== undefined) {
             const stored = this.store.getNotification(
-                getNotificationId(checked.id, checked.raisedAtMs));
+                getNotificationId(checked.id, checked.raisedAtMs, recipientId));
             if (stored) {
                 return { outcome: "stored", notification: this.toView(stored, nowMs, options) };
             }
@@ -316,37 +339,38 @@ export default class NotificationService {
             return { outcome: "categoryOff", notification: null };
         }
 
-        const budgetCode = this.budgets.check(getBudgetKey(producer), isBuiltIn, nowMs);
+        const budget = getBudget(producer, recipientId);
+        const budgetCode = this.budgets.check(budget, nowMs);
         if (budgetCode && isBuiltIn) {
             if (options.whenOverBudget === "refuse") {
                 return { outcome: "overBudget", notification: null };
             }
-            this.queueRaise(input, producer);
+            this.queueRaise(input, producer, recipientId);
             return { outcome: "queued", notification: null };
         }
         if (budgetCode) {
-            this.report(`dropped:${getBudgetName(producer)}`, budgetCode,
-                `Dropped notifications of ${getBudgetName(producer)} over its budget.`,
-                "notifications.budget-toast");
+            this.report(`dropped:${budget.producer}`, budgetCode,
+                `Dropped notifications of ${budget.producer} over its budget.`,
+                "notifications.budget-toast", recipientId);
             throw new NotificationError(budgetCode);
         }
 
         // Refusals come before the transaction: a nested one that throws runs the rollback hook.
         const id = checked.id ?? randomString(GENERATED_ID_LENGTH);
         const raisedAtMs = checked.raisedAtMs
-            ?? toTimeMs(this.store.getDefaultRaisedAt(id, nowMs));
-        const outcome = this.store.classify(id, raisedAtMs, nowMs);
+            ?? toTimeMs(this.store.getDefaultRaisedAt(id, nowMs, recipientId));
+        const outcome = this.store.classify(id, raisedAtMs, nowMs, recipientId);
         if (outcome === "erased" || outcome === "late") {
             return { outcome, notification: null };
         }
         if (outcome === "new") {
-            this.checkAdmission(producer);
+            this.checkAdmission(producer, recipientId);
         }
 
-        const notificationId = getNotificationId(id, raisedAtMs);
+        const notificationId = getNotificationId(id, raisedAtMs, recipientId);
         const stored = outcome === "stored" ? this.store.getNotification(notificationId) : null;
         if (stored && stored.producer !== getProducerName(producer)) {
-            this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
+            this.budgets.draw(budget, nowMs);
             return { outcome, notification: this.toView(stored, nowMs, options) };
         }
 
@@ -366,7 +390,7 @@ export default class NotificationService {
             ? this.buildPrivateText(notificationId, keys,
                 { fill: checked.privateText ?? made.text })
             : null;
-        this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
+        this.budgets.draw(budget, nowMs);
 
         return this.store.transactional(() => {
             const notification = stored ?? this.store.raise({
@@ -379,7 +403,8 @@ export default class NotificationService {
                 attentionLevel: checked.attentionLevel,
                 isSensitive,
                 producer: getProducerName(producer),
-                content: JSON.stringify(made.content)
+                content: JSON.stringify(made.content),
+                userId: recipientId
             }, { nowMs }).notification;
             if (!notification) {
                 throw new NotificationError("internal");
@@ -400,8 +425,12 @@ export default class NotificationService {
     }
 
     /** The budget that a raise of the producer exceeds now, as `create()` checks it, or `null`. */
-    checkBudget(producer: NotificationProducer, { nowMs = Date.now() }: { nowMs?: number } = {}) {
-        return this.budgets.check(getBudgetKey(producer), producer.kind === "built-in", nowMs);
+    checkBudget(
+        producer: NotificationProducer,
+        { nowMs = Date.now(), recipientId = getRecipientId(producer) }:
+            Pick<CreateOptions, "nowMs" | "recipientId"> = {}
+    ) {
+        return this.budgets.check(getBudget(producer, recipientId), nowMs);
     }
 
     /**
@@ -437,7 +466,8 @@ export default class NotificationService {
             throw new NotificationError("stale-revision");
         }
 
-        const budgetCode = this.budgets.check(getBudgetKey(producer), isBuiltIn, nowMs);
+        const budget = getBudget(producer, getRecipientId(producer));
+        const budgetCode = this.budgets.check(budget, nowMs);
         if (budgetCode && !isBuiltIn) {
             throw new NotificationError(budgetCode);
         }
@@ -464,7 +494,7 @@ export default class NotificationService {
         const privateContent = keys
             ? this.buildPrivateText(notification.notificationId, keys, { set, fill: base.text })
             : null;
-        this.budgets.draw(getBudgetKey(producer), getBudgetName(producer), isBuiltIn, nowMs);
+        this.budgets.draw(budget, nowMs);
 
         return this.store.transactional(() => {
             this.store.rewrite(notification,
@@ -488,8 +518,11 @@ export default class NotificationService {
 
         const nowMs = Date.now();
         this.store.transactional(() => {
-            for (const { id, raisedAtMs } of checkedRefs) {
-                this.store.writeMark(getNotificationId(id, raisedAtMs), state, nowMs);
+            for (const ref of checkedRefs) {
+                const notification = this.findReadable(ref);
+                if (notification) {
+                    this.store.writeMark(notification.notificationId, state, nowMs);
+                }
             }
         });
     }
@@ -505,8 +538,8 @@ export default class NotificationService {
         return this.store.transactional(() => {
             const erased: string[] = [];
             let refused = 0;
-            for (const { id, raisedAtMs } of checkedRefs) {
-                const notification = this.store.getNotification(getNotificationId(id, raisedAtMs));
+            for (const ref of checkedRefs) {
+                const notification = this.findReadable(ref);
                 if (!notification) {
                     continue;
                 }
@@ -548,6 +581,7 @@ export default class NotificationService {
         return this.transients.put(id, input, {
             name: getProducerName(producer),
             key: getBudgetKey(producer),
+            recipientId: getRecipientId(producer),
             isBuiltIn: producer.kind === "built-in",
             expires: producer.kind !== "built-in" && producer.kind !== "script"
         }, token);
@@ -589,9 +623,17 @@ export default class NotificationService {
             .map((entry) => this.entryToView(entry, keys, options.isTokenNameOmitted));
     }
 
-    /** The stored generations, which the limits of admission count, whatever the view shows. */
+    /**
+     * The stored generations, which the limits of admission count, whatever the view shows. A reader
+     * with notifications of two recipients, as an admin has, gets the higher count.
+     */
     getStoredCount() {
-        return this.store.getStoredNotifications().length;
+        const reader = getReader();
+        if (!reader) {
+            return this.store.getStoredNotifications().length;
+        }
+        const ofUser = this.store.countStoredFor(reader.userId);
+        return reader.isAdmin ? Math.max(ofUser, this.store.countStoredFor(null)) : ofUser;
     }
 
     /** The transient notifications as the clients get them, oldest first. */
@@ -618,8 +660,9 @@ export default class NotificationService {
      * gets a raise back, `null` for none.
      */
     getDailyBudgets({ nowMs = Date.now() }: { nowMs?: number } = {}) {
+        const reader = getReader();
         return {
-            reached: this.budgets.getDailyBudgetReached(nowMs),
+            reached: this.budgets.getDailyBudgetReached(nowMs, reader),
             nextChangeMs: this.budgets.getDailyBudgetChangeMs(nowMs)
         };
     }
@@ -678,8 +721,7 @@ export default class NotificationService {
         }
 
         const nowMs = Date.now();
-        const view = resolveView(this.store.getStoredNotifications(),
-            this.store.getViewContext(nowMs));
+        const view = resolveView(this.getReadable(), this.store.getViewContext(nowMs));
         const start = after === undefined ? 0 : findPageStart(view, after);
         const page = view.slice(start, start + NOTIFICATION_PAGE_SIZE);
         const keys = getNotificationKeys();
@@ -1098,7 +1140,6 @@ export default class NotificationService {
 
         const notificationIds = [ ...this.pendingAlerts ];
         this.pendingAlerts.clear();
-        const isSeen = (this.transport.getClientCount?.() ?? 1) > 0;
         for (const notificationId of notificationIds) {
             const notification = this.store.getNotification(notificationId);
             if (!notification
@@ -1106,7 +1147,7 @@ export default class NotificationService {
                 continue;
             }
             this.alerted.set(notificationId, getTimeOfNotificationId(notificationId));
-            this.sendAlert(notification, isSeen);
+            this.sendAlert(notification);
         }
     }
 
@@ -1115,12 +1156,16 @@ export default class NotificationService {
      * clients with what the channels claimed. While a claim of `isShown` runs, the gate keeps the
      * alert pending.
      */
-    private sendAlert(notification: BNotification, isSeen: boolean) {
-        const { notificationId } = notification;
-        const claimed = this.runTimed("alert-offer", () => this.offerAlert(notificationId,
-            () => this.readAlert(notification),
-            (settlement) => this.onAlertSettled(notification, settlement))) ?? {};
-        this.transport.send(withClaims({ type: "notification-alert", notificationId }, claimed));
+    private sendAlert(notification: BNotification) {
+        const { notificationId, userId } = notification;
+        const isSeen = this.runTimed("alert",
+            () => (this.transport.getClientCount?.(userId) ?? 1) > 0);
+        const claimed = this.runTimed("alert-offer", () => isForPrimaryAdmin(userId)
+            ? this.offerAlert(notificationId, () => this.readAlert(notification),
+                (settlement) => this.onAlertSettled(notification, settlement))
+            : {}) ?? {};
+        this.runTimed("alert", () => this.transport.send(
+            withClaims({ type: "notification-alert", notificationId }, claimed), userId));
 
         const gate = this.gates.get(notification.producer);
         if (claimed.isShown) {
@@ -1131,11 +1176,13 @@ export default class NotificationService {
     }
 
     /** The alert of a generation in the public view, while it is current and pending. */
-    private readAlert({ id, notificationId }: BNotification): AlertBody | null {
-        const notification = this.getById(id, { isPublicOnly: true });
-        return notification?.notificationId === notificationId && notification.state === "pending"
-            ? { kind: "notification", notification }
-            : null;
+    private readAlert(alerted: BNotification): AlertBody | null {
+        const nowMs = Date.now();
+        if (!this.isCurrent(alerted, this.store.getViewContext(nowMs))) {
+            return null;
+        }
+        const notification = this.toView(alerted, nowMs, { isPublicOnly: true });
+        return notification.state === "pending" ? { kind: "notification", notification } : null;
     }
 
     /**
@@ -1150,10 +1197,10 @@ export default class NotificationService {
         }
 
         this.runTimed("alert", () => gate?.onAlertDropped?.(notification));
-        this.transport.send({
+        this.runTimed("alert", () => this.transport.send({
             type: "notification-alert", notificationId: notification.notificationId,
             claimed: settlement.claimed, isReoffer: true
-        });
+        }, notification.userId));
     }
 
     /**
@@ -1171,12 +1218,14 @@ export default class NotificationService {
         }
 
         const context = this.store.getViewContext(nowMs);
-        return this.getCurrent(notification.id, context)?.notificationId === notificationId
+        return this.isCurrent(notification, context)
             && describeRow(notification, context).state === "pending";
     }
 
-    private queueRaise(input: unknown, producer: NotificationProducer) {
-        this.queuedRaises.push({ input, producer });
+    private queueRaise(
+        input: unknown, producer: NotificationProducer, recipientId: RecipientId
+    ) {
+        this.queuedRaises.push({ input, producer, recipientId });
         this.armQueueTimer();
     }
 
@@ -1186,7 +1235,8 @@ export default class NotificationService {
             return;
         }
 
-        const delayMs = this.budgets.getWait(getBudgetKey(first.producer), Date.now());
+        const { key } = getBudget(first.producer, first.recipientId);
+        const delayMs = this.budgets.getWait(key, Date.now());
         this.queueTimer = setTimeout(() => this.flushQueue(), delayMs);
     }
 
@@ -1194,41 +1244,44 @@ export default class NotificationService {
     private flushQueue() {
         this.queueTimer = null;
         while (this.queuedRaises.length > 0) {
-            const { input, producer } = this.queuedRaises[0];
-            if (this.budgets.check(getBudgetKey(producer), true, Date.now())) {
+            const { input, producer, recipientId } = this.queuedRaises[0];
+            if (this.budgets.check(getBudget(producer, recipientId), Date.now())) {
                 break;
             }
             this.queuedRaises.shift();
-            this.runTimed("queued-raise", () => this.create(input, producer));
+            this.runTimed("queued-raise", () => this.create(input, producer, { recipientId }));
         }
         this.armQueueTimer();
     }
 
-    /** @throws NotificationError `full` while the instance stores the limit of the producer. */
-    private checkAdmission(producer: NotificationProducer) {
+    /** @throws NotificationError `full` while the recipient has the limit of the producer. */
+    private checkAdmission(producer: NotificationProducer, recipientId: RecipientId) {
         const limit = producer.kind === "built-in"
             ? NOTIFICATION_LIVE_LIMIT
             : NOTIFICATION_LIVE_LIMIT_FOR_OTHERS;
-        if (this.store.getStoredNotifications().length < limit) {
+        if (this.store.countStoredFor(recipientId) < limit) {
             return;
         }
 
         this.report("full", "full",
             "Refused a notification: this instance holds its limit of notifications.",
-            "notifications.full-toast");
+            "notifications.full-toast", recipientId);
         throw new NotificationError("full");
     }
 
-    /** Logs a refusal and sends its toast, each at most once a minute per kind. */
-    private report(kind: string, code: string, logLine: string, toastKey: string) {
+    /** Logs a refusal and sends its toast, each at most once a minute per kind and recipient. */
+    private report(
+        kind: string, code: string, logLine: string, toastKey: string, recipientId: RecipientId
+    ) {
         const nowMs = Date.now();
+        const toast = `toast:${code}:${recipientId ?? ""}`;
         if (nowMs - (this.lastReports.get(`log:${kind}`) ?? -Infinity) >= REPORT_INTERVAL_MS) {
             this.lastReports.set(`log:${kind}`, nowMs);
             getLog().error(`${logLine} Code: ${code}.`);
         }
-        if (nowMs - (this.lastReports.get(`toast:${code}`) ?? -Infinity) >= REPORT_INTERVAL_MS) {
-            this.lastReports.set(`toast:${code}`, nowMs);
-            this.transport.send({ type: "toast", message: t(toastKey) });
+        if (nowMs - (this.lastReports.get(toast) ?? -Infinity) >= REPORT_INTERVAL_MS) {
+            this.lastReports.set(toast, nowMs);
+            this.transport.send({ type: "toast", message: t(toastKey) }, recipientId);
         }
     }
 
@@ -1301,22 +1354,38 @@ export default class NotificationService {
         return JSON.stringify(sealed);
     }
 
-    /** The newest generation of an ID that the view shows. */
+    /** The stored generations that the current scope reads. */
+    private getReadable(): BNotification[] {
+        const reader = getReader();
+        const stored = this.store.getStoredNotifications();
+        return reader ? stored.filter(({ userId }) => isReadableBy(reader, userId)) : stored;
+    }
+
+    /** The stored generation of a ref that the current scope reads, its own before one for all. */
+    private findReadable({ id, raisedAtMs }: CheckedRef): BNotification | null {
+        const reader = getReader();
+        const found = this.store.getGenerations(id).filter(({ notificationId, userId }) =>
+            getTimeOfNotificationId(notificationId) === raisedAtMs
+            && isReadableBy(reader, userId));
+        return found.find(({ userId }) => userId !== null) ?? found[0] ?? null;
+    }
+
+    /** The newest generation of an ID that the view of the current scope shows. */
     private getCurrent(id: string, context: ViewContext): BNotification | null {
-        let current: BNotification | null = null;
-        for (const notification of this.store.getGenerations(id)) {
-            // The keys of one ID share their hash, so they compare as their times do.
-            if (isShownRow(notification, context)
-                && (!current || notification.notificationId > current.notificationId)) {
-                current = notification;
-            }
-        }
-        return current;
+        const reader = getReader();
+        return getNewestShown(this.store.getGenerations(id)
+            .filter(({ userId }) => isReadableBy(reader, userId)), context);
+    }
+
+    /** Whether the view of its recipient shows the generation. */
+    private isCurrent({ id, userId, notificationId }: BNotification, context: ViewContext) {
+        return getNewestShown(this.store.getGenerationsFor(id, userId), context)?.notificationId
+            === notificationId;
     }
 
     /** The entries of the view that match the filter and the producer of a reach, newest first. */
     private selectEntries(filter: NotificationFilter, reach: NotificationReach, nowMs: number) {
-        return resolveView(this.store.getStoredNotifications(), this.store.getViewContext(nowMs))
+        return resolveView(this.getReadable(), this.store.getViewContext(nowMs))
             .filter(({ row, state }) =>
                 matchesNotificationFilter(
                     { tag: row.tag ?? undefined, category: row.category, state }, filter)
@@ -1442,8 +1511,8 @@ export default class NotificationService {
             total: view.length,
             pending: view.filter(({ state }) => state === "pending").length,
             unread: view.filter(({ state }) => state !== "read").length,
-            live: this.store.getStoredNotifications().length,
-            dailyBudgetReached: this.budgets.getDailyBudgetReached(nowMs)
+            live: this.getStoredCount(),
+            dailyBudgetReached: this.budgets.getDailyBudgetReached(nowMs, getReader())
         };
     }
 
@@ -1471,25 +1540,37 @@ export default class NotificationService {
 
 }
 
+/** What a raise draws from. */
+export interface Budget {
+    /** Names the budget: a client has one per session, and a producer one per recipient. */
+    key: string;
+    /** The producer as `dailyBudgetReached` and the log give it. */
+    producer: string;
+    recipientId: RecipientId;
+    isBuiltIn: boolean;
+}
+
 /**
  * Counts the raises of each producer in sliding windows: 30 a minute per producer, 120 a minute
- * for all producers that are not built in, and 500 a day for each of those.
+ * for all producers of a recipient that are not built in, and 500 a day for each of those.
  */
 export class RaiseBudgets {
 
     private readonly minuteDraws = new Map<string, number[]>();
-    private readonly dayDraws = new Map<string, { producer: string; times: number[] }>();
-    private sharedDraws: number[] = [];
+    private readonly dayDraws = new Map<string, { budget: Budget; times: number[] }>();
+    private readonly sharedDraws = new Map<RecipientId, number[]>();
 
     /** The code of the budget that a raise exceeds now, or `null`. */
-    check(key: string, isBuiltIn: boolean, nowMs: number): "budget" | "daily-budget" | null {
+    check(
+        { key, isBuiltIn, recipientId }: Budget, nowMs: number
+    ): "budget" | "daily-budget" | null {
         if (this.count(this.minuteDraws.get(key), nowMs - MINUTE) >= PRODUCER_MINUTE_BUDGET) {
             return "budget";
         }
         if (isBuiltIn) {
             return null;
         }
-        if (this.count(this.sharedDraws, nowMs - MINUTE) >= SHARED_MINUTE_BUDGET) {
+        if (this.count(this.sharedDraws.get(recipientId), nowMs - MINUTE) >= SHARED_MINUTE_BUDGET) {
             return "budget";
         }
         return this.count(this.dayDraws.get(key)?.times, nowMs - DAY) >= DAILY_BUDGET
@@ -1497,12 +1578,14 @@ export class RaiseBudgets {
             : null;
     }
 
-    draw(key: string, producer: string, isBuiltIn: boolean, nowMs: number) {
+    draw(budget: Budget, nowMs: number) {
+        const { key, isBuiltIn, recipientId } = budget;
         this.prune(nowMs);
         this.minuteDraws.set(key, [ ...this.minuteDraws.get(key) ?? [], nowMs ]);
         if (!isBuiltIn) {
-            this.sharedDraws.push(nowMs);
-            const day = this.dayDraws.get(key) ?? { producer, times: [] };
+            this.sharedDraws.set(recipientId,
+                [ ...this.sharedDraws.get(recipientId) ?? [], nowMs ]);
+            const day = this.dayDraws.get(key) ?? { budget, times: [] };
             day.times.push(nowMs);
             this.dayDraws.set(key, day);
         }
@@ -1515,12 +1598,16 @@ export class RaiseBudgets {
         return oldest === undefined ? 0 : Math.max(0, oldest + MINUTE - nowMs);
     }
 
-    /** The producers that have raised their daily budget, by their `producer` value. */
-    getDailyBudgetReached(nowMs: number) {
+    /**
+     * The producers that have raised their daily budget for a recipient that the reader reads, by
+     * their `producer` value.
+     */
+    getDailyBudgetReached(nowMs: number, reader: Reader | null = null) {
         const producers = new Set<string>();
-        for (const { producer, times } of this.dayDraws.values()) {
-            if (this.count(times, nowMs - DAY) >= DAILY_BUDGET) {
-                producers.add(producer);
+        for (const { budget, times } of this.dayDraws.values()) {
+            if (isReadableBy(reader, budget.recipientId)
+                && this.count(times, nowMs - DAY) >= DAILY_BUDGET) {
+                producers.add(budget.producer);
             }
         }
         return [ ...producers ];
@@ -1546,7 +1633,7 @@ export class RaiseBudgets {
     clear() {
         this.minuteDraws.clear();
         this.dayDraws.clear();
-        this.sharedDraws = [];
+        this.sharedDraws.clear();
     }
 
     private count(times: number[] | undefined, sinceMs: number) {
@@ -1569,7 +1656,14 @@ export class RaiseBudgets {
                 this.dayDraws.delete(key);
             }
         }
-        this.sharedDraws = this.sharedDraws.filter((timeMs) => timeMs > nowMs - MINUTE);
+        for (const [ recipientId, times ] of this.sharedDraws) {
+            const kept = times.filter((timeMs) => timeMs > nowMs - MINUTE);
+            if (kept.length === 0) {
+                this.sharedDraws.delete(recipientId);
+            } else {
+                this.sharedDraws.set(recipientId, kept);
+            }
+        }
     }
 
 }
@@ -1628,9 +1722,39 @@ function getBudgetKey(producer: NotificationProducer) {
     return producer.sessionId ? `client:${producer.sessionId}` : "client";
 }
 
-/** The name of a producer's budget, which `dailyBudgetReached` and the log give. */
-function getBudgetName(producer: NotificationProducer) {
-    return producer.kind === "client" ? "client" : getProducerName(producer);
+function getBudget(producer: NotificationProducer, recipientId: RecipientId): Budget {
+    const isBuiltIn = producer.kind === "built-in";
+    const key = getBudgetKey(producer);
+    return {
+        key: isBuiltIn || recipientId === null ? key : `${key} ${recipientId}`,
+        producer: producer.kind === "client" ? "client" : getProducerName(producer),
+        recipientId,
+        isBuiltIn
+    };
+}
+
+/** The user that a raise of the producer is for: see `CreateOptions.recipientId`. */
+function getRecipientId(
+    producer: NotificationProducer, { recipientId }: Pick<CreateOptions, "recipientId"> = {}
+): RecipientId {
+    if (recipientId !== undefined) {
+        return toRecipientId(recipientId);
+    }
+    return producer.kind === "built-in" ? null : getActingRecipientId();
+}
+
+/** The newest of the generations that the view shows. */
+function getNewestShown(generations: BNotification[], context: ViewContext) {
+    let newest: BNotification | null = null;
+    let newestMs = -Infinity;
+    for (const notification of generations) {
+        const timeMs = getTimeOfNotificationId(notification.notificationId);
+        if (timeMs > newestMs && isShownRow(notification, context)) {
+            newest = notification;
+            newestMs = timeMs;
+        }
+    }
+    return newest;
 }
 
 /**

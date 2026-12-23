@@ -18,6 +18,7 @@ import {
     getTimeOfNotificationId,
     NotificationError
 } from "../notifications/model.js";
+import { getNoteRecipientId, type RecipientId } from "../notifications/recipients.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import { isProtectedSessionAvailable } from "../protected_session.js";
@@ -298,7 +299,8 @@ class CommitWriter {
         if (!definition || occurrence === null) {
             return;
         }
-        this.create(this.buildCard(definition, card.raisedAtMs, card.tag, occurrence));
+        this.create(this.buildCard(definition, card.raisedAtMs, card.tag, occurrence),
+            this.read.row?.userId);
         this.result.raises++;
     }
 
@@ -343,12 +345,18 @@ class CommitWriter {
         return { id: this.target.id, raisedAt: formatUtcDateTime(raisedAtMs) };
     }
 
-    /** Raises a live card; a refusal that the capacity did not foresee undoes the commit. */
-    private create(input: ReturnType<typeof buildLiveCard>) {
+    /**
+     * Raises a live card for the owner of the note, unless a recipient is given; a refusal that the
+     * capacity did not foresee undoes the commit.
+     */
+    private create(
+        input: ReturnType<typeof buildLiveCard>,
+        recipientId: RecipientId = getNoteRecipientId(this.target.noteId)
+    ) {
         let outcome: string;
         try {
             outcome = this.env.notifications.create(input, REMINDER_PRODUCER,
-                { whenOverBudget: "refuse", nowMs: this.env.nowMs }).outcome;
+                { whenOverBudget: "refuse", nowMs: this.env.nowMs, recipientId }).outcome;
         } catch (e) {
             throw new RefusedRaise(e instanceof NotificationError && e.code === "full"
                 ? "full"
@@ -385,7 +393,8 @@ export function writeEntry(
     try {
         outcome = notifications.create(buildEntry(row,
             { raisedAtMs: raisedAtMs + 1, tag: entry.tag, description: entry.description },
-            entry.note), REMINDER_PRODUCER, { whenOverBudget: "refuse", nowMs }).outcome;
+            entry.note), REMINDER_PRODUCER,
+        { whenOverBudget: "refuse", nowMs, recipientId: row.userId }).outcome;
     } catch (e) {
         if (!(e instanceof NotificationError && e.code === "full")) {
             throw e;

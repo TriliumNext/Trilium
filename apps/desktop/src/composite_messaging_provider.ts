@@ -84,6 +84,11 @@ export default class CompositeMessagingProvider implements MessagingProvider {
         return this.ipc.getClientCount() + this.ws.getClientCount();
     }
 
+    getUserClientCount(userId: string | undefined): number {
+        const ofWindows = userId === undefined ? this.ipc.getClientCount() : 0;
+        return ofWindows + this.ws.getUserClientCount(userId);
+    }
+
     dispose(): void {
         this.ipc.dispose();
         this.ws.dispose();

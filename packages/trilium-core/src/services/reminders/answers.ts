@@ -12,7 +12,6 @@ import {
     compareText,
     isReminderGrantLabel,
     isReminderServiceLabel,
-    NOTIFICATION_LIVE_LIMIT,
     REMINDER_PRODUCER_NAME
 } from "@triliumnext/commons";
 import type {
@@ -61,6 +60,7 @@ import type {
 } from "../notifications/actions.js";
 import { getNotificationService } from "../notifications/index.js";
 import { formatUtcDateTime, parseUtcDateTime } from "../notifications/model.js";
+import { canReadNotification } from "../notifications/recipients.js";
 import type NotificationService from "../notifications/service.js";
 import * as store from "../notifications/store.js";
 import { getSql } from "../sql/index.js";
@@ -221,7 +221,7 @@ export function toCardRef(id: string, raisedAt: string): CardRef {
 export function readCard(
     id: string, { nowMs = Date.now() }: { nowMs?: number } = {}
 ): ReminderCardInfo | null {
-    const card = findShownCard(id, nowMs);
+    const card = findReadableCard(id, nowMs);
     if (!card) {
         return null;
     }
@@ -252,7 +252,7 @@ export function readCard(
 export function readCardPrompt(
     id: string, { nowMs = Date.now() }: { nowMs?: number } = {}
 ): ReminderPromptInfo {
-    const card = findShownCard(id, nowMs);
+    const card = findReadableCard(id, nowMs);
     const found = card ? findReminder(card.noteId, id) : null;
     const end = found ? formatReminderEnd(found.definition.dates) : null;
     return {
@@ -279,7 +279,7 @@ export function snoozeCard(
         return card;
     }
     const length = given ?? readSnooze(findReminder(card.noteId, ref.id));
-    checkProgram(context, nowMs);
+    checkProgram(card, context, nowMs);
 
     const untilMs = getSnoozeEnd(length, card.raisedAtMs, nowMs, readZone());
     const state: ReminderState = {
@@ -328,7 +328,7 @@ export function dismissCard(
         throw new ReminderAnswerError("no-reschedule");
     }
     const planned = found && newStart ? planStart(found, newStart, nowMs) : null;
-    checkProgram(context, nowMs);
+    checkProgram(card, context, nowMs);
 
     const state: ReminderState = {
         key: card.tag.key,
@@ -578,7 +578,7 @@ export function readNoteAnswers(
 function findCard(
     ref: CardRef, source: AnswerContext["source"], nowMs: number
 ): ShownCard | NoAnswer {
-    const card = findShownCard(ref.id, nowMs);
+    const card = findReadableCard(ref.id, nowMs);
     if (!card) {
         return { outcome: "not-found" };
     }
@@ -587,6 +587,12 @@ function findCard(
     }
     const state = source === "program" ? readState(card.noteId, card.tag.key) : null;
     return state && isCardCovered(state, card) ? { outcome: "not-waiting" } : card;
+}
+
+/** The card that the view shows under an ID, unless it is for another user. */
+function findReadableCard(id: string, nowMs: number) {
+    const card = findShownCard(id, nowMs);
+    return card && canReadNotification(card.row.notificationId) ? card : null;
 }
 
 /** How a card's occurrence was answered, as the commit counts it (`getAnswer()`). */
@@ -602,10 +608,12 @@ function describeAnswerOf(state: ReminderState | null, card: ShownCard) {
 
 /** The two checks of a program's answer: the cap of programs, and the budget of the producer. */
 function checkProgram(
-    { source, notifications = getNotificationService() }: AnswerContext, nowMs: number
+    card: ShownCard, { source, notifications = getNotificationService() }: AnswerContext,
+    nowMs: number
 ) {
     if (source === "program" && (!programAnswers.hasRoom(nowMs)
-        || notifications.checkBudget(REMINDER_PRODUCER, { nowMs }) !== null)) {
+        || notifications.checkBudget(REMINDER_PRODUCER,
+            { nowMs, recipientId: card.row.userId }) !== null)) {
         throw new ReminderAnswerError("budget");
     }
 }
@@ -634,7 +642,7 @@ function writeAnswer(
             description: describeAnswer(state, readTextSettings()),
             note: readCardNote(card.noteId)
         }, {
-            isStoreFull: store.getStoredNotifications().length >= NOTIFICATION_LIVE_LIMIT,
+            isStoreFull: store.isStoreFullFor(card.row.userId),
             nowMs
         });
         if (planned) {

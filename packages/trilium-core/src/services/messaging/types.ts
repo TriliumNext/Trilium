@@ -81,6 +81,9 @@ export interface MessagingProvider {
      */
     getClientCount?(): number;
 
+    /** The connected clients of a user, or with `undefined` those without one. */
+    getUserClientCount?(userId: string | undefined): number;
+
     /**
      * Called when the provider should clean up resources.
      */

@@ -339,7 +339,7 @@ describe("the facts that a commit reads", () => {
                     raisedAt, tag, noteId: note.noteId, category: "reminder",
                     type: "persistent", attentionLevel: "high", isSensitive: false,
                     producer: REMINDER_PRODUCER_NAME, content: JSON.stringify({ v: 1 }),
-                    utcDateCreated: raisedAt, utcDateModified: raisedAt
+                    userId: null, utcDateCreated: raisedAt, utcDateModified: raisedAt
                 }).save();
             }
         }));

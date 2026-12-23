@@ -104,6 +104,8 @@ export interface NotificationRow {
     producer: string;
     /** JSON of a `NotificationContent`. */
     content: string;
+    /** The user that the notification is for, `null` for the admins of the instance. */
+    userId: string | null;
     utcDateCreated: string;
     utcDateModified: string;
 }

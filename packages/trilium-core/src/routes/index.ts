@@ -166,17 +166,18 @@ export function buildSharedApiRoutes({
     apiRoute(PST, "/api/reminders/status", remindersApiRoute.getStatuses);
 
     apiRoute(GET, "/api/notification-channels", notificationChannelsApiRoute.listChannels);
-    apiRoute(PST, "/api/notification-channels", notificationChannelsApiRoute.createChannel);
+    apiRoute(PST, "/api/notification-channels",
+        adminOnly(notificationChannelsApiRoute.createChannel));
     asyncApiRoute(PST, "/api/notification-channels/resume",
-        notificationChannelsApiRoute.resumeForwarding);
+        adminOnly(notificationChannelsApiRoute.resumeForwarding));
     asyncApiRoute(PST, "/api/notification-channels/deliveries/claim",
         notificationChannelsApiRoute.claimDelivery);
     apiRoute(PST, "/api/notification-channels/deliveries/result",
         notificationChannelsApiRoute.reportDeliveryResult);
     apiRoute(PATCH, "/api/notification-channels/:channelId",
-        notificationChannelsApiRoute.editChannel);
+        adminOnly(notificationChannelsApiRoute.editChannel));
     asyncApiRoute(DEL, "/api/notification-channels/:channelId",
-        notificationChannelsApiRoute.deleteChannel);
+        adminOnly(notificationChannelsApiRoute.deleteChannel));
     apiRoute(GET, "/api/notification-channels/:channelId/review",
         notificationChannelsApiRoute.getReview);
     asyncApiRoute(PST, "/api/notification-channels/:channelId/enable",

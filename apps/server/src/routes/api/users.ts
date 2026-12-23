@@ -1,5 +1,5 @@
 import type { CreateUserResponse, SetupLinkResponse, UserListItem } from "@triliumnext/commons";
-import { date_utils, getSql, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service } from "@triliumnext/core";
+import { date_utils, getSql, notifications, PrimaryAdminDeletionError, PrimaryAdminDemotionError, user_homes, user_service } from "@triliumnext/core";
 import type { Request } from "express";
 import { t } from "i18next";
 
@@ -136,6 +136,7 @@ function deleteUser(req: Request<{ userId: string }>) {
 
     try {
         user_service.deleteUser(userId);
+        notifications.eraseNotificationsOfUser(userId);
     } catch (e: unknown) {
         if (e instanceof PrimaryAdminDeletionError) {
             return [400, { message: e.message }];

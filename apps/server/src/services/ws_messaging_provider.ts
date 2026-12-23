@@ -269,6 +269,10 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         return this.clientMap.size;
     }
 
+    getUserClientCount(userId: string | undefined): number {
+        return [ ...this.clientMap.values() ].filter((client) => client.userId === userId).length;
+    }
+
     dispose(): void {
         this.webSocketServer?.close();
         this.clientMap.clear();

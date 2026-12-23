@@ -657,7 +657,7 @@ function storeRows(count: number, typeOf: (index: number) => "standard" | "persi
                 id: `spec-row-${index}`, raisedAt, tag: null, noteId: null, category: "general",
                 type: typeOf(index), attentionLevel: "low", isSensitive: false,
                 producer: "script:specRows", content: JSON.stringify({ v: 1, title: "Row" }),
-                utcDateCreated: raisedAt, utcDateModified: raisedAt
+                userId: null, utcDateCreated: raisedAt, utcDateModified: raisedAt
             }).save();
         })));
 }

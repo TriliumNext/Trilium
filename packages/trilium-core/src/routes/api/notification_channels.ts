@@ -28,7 +28,9 @@ import { getKeyring } from "../../services/keyring/keyring.js";
 import { getPlatform } from "../../services/platform.js";
 import { hashTemplate } from "../../services/notifications/channels/body_template.js";
 import {
+    canManageChannel,
     type Channel,
+    checkManageable,
     getChannel,
     getChannels,
     getChannelState,
@@ -64,8 +66,10 @@ import {
     NotificationError,
     parseSettings
 } from "../../services/notifications/model.js";
+import { getActingRecipientId } from "../../services/notifications/recipients.js";
 import { isScriptingEnabled } from "../../services/scripting_guard.js";
 import { getSql } from "../../services/sql/index.js";
+import userService from "../../services/user_service.js";
 import { encodeUtf8 } from "../../services/utils/binary.js";
 import { newEntityId } from "../../services/utils/index.js";
 import { answer, answerAsync, refuse } from "./notifications.js";
@@ -83,20 +87,23 @@ function listChannels() {
         const causes = forwarder.getPauseCauses();
         const sinceMs = forwarder.getPauseSince();
         const isForwarding = isForwardingInstance();
+        // Only admins create built-in channels and deal with the forwarding of the instance.
+        const isAdmin = userService.hasAdminAccess();
         return {
-            channels: getChannels().map(toView),
+            channels: getChannels().filter(canManageChannel).map(toView),
             forwarding: {
                 isForwardingInstance: isForwarding,
                 off: getChannelsOff(),
-                pause: causes.length > 0 && sinceMs !== null
+                pause: isAdmin && causes.length > 0 && sinceMs !== null
                     ? { causes, since: new Date(sinceMs).toISOString() }
                     : null,
-                isRecordReadable: !!forwarder.record.getState(),
+                isRecordReadable: !isAdmin || !!forwarder.record.getState(),
                 recordName: forwarder.record.name,
                 runsBackendScripts: isScriptingEnabled(),
-                isKeyringLocked: isForwarding && getKeyring().getStatus().state === "locked"
+                isKeyringLocked: isAdmin && isForwarding
+                    && getKeyring().getStatus().state === "locked"
             },
-            types: getChannelTypes().map((type) => ({
+            types: (isAdmin ? getChannelTypes() : []).map((type) => ({
                 type: type.type,
                 title: t(`notifications.channel-type-${type.type}`,
                     { defaultValue: type.title }) as string,
@@ -119,8 +126,10 @@ function createChannel(req: Request) {
             return refuse("type-unavailable");
         }
         const channelId = newEntityId();
+        const userId = getActingRecipientId();
         writeDefinition(channelId, {
-            v: 1, type: type.type, title: checkTitle(title), config: type.checkConfig(config ?? {})
+            v: 1, type: type.type, title: checkTitle(title),
+            config: type.checkConfig(config ?? {}), ...(userId !== null && { userId })
         });
         return { channel: toView(getChannelOrThrow(channelId)) };
     });
@@ -129,6 +138,7 @@ function createChannel(req: Request) {
 /** `{ title?, config? }`: edits a built-in channel. */
 function editChannel(req: Request<{ channelId: string }>) {
     return answer(() => {
+        checkManageable(req.params.channelId);
         const definition = getDefinition(req.params.channelId);
         const type = definition ? getChannelType(definition.type) : null;
         if (!definition || definition.isDeleted) {
@@ -148,6 +158,7 @@ function editChannel(req: Request<{ channelId: string }>) {
 function deleteChannel(req: Request<{ channelId: string }>) {
     return answerAsync(async () => {
         const { channelId } = req.params;
+        checkManageable(channelId);
         const definition = getDefinition(channelId);
         if (!definition || definition.isDeleted) {
             return refuse("not-found");
@@ -226,6 +237,7 @@ function disableChannel(req: Request<{ channelId: string }>) {
         if (!isToken(channelId)) {
             throw new NotificationError("invalid-input");
         }
+        checkManageable(channelId);
         const isRecorded = await getNotificationForwarder().switchOff(channelId, (sequence) =>
             writeDisabling(channelId, sequence));
         const channel = getChannel(channelId);
@@ -241,6 +253,7 @@ function changeSettings(req: Request<{ channelId: string }>) {
     return answer(() => {
         const { channelId } = req.params;
         const { graceTime, protectedNotes, expected } = req.body ?? {};
+        checkManageable(channelId);
         const held = getHeldSettings(channelId);
         if (!held || !isExpected(expected, held.activationId, held.currentRecordIds)) {
             return refuse("stale-revision");
@@ -308,6 +321,9 @@ function claimDelivery(req: Request) {
         if (!isDeliveryKey(deliveryKey) || !isToken(profileId)) {
             throw new NotificationError("invalid-input");
         }
+        if (!isOwnDelivery(deliveryKey)) {
+            return { granted: false };
+        }
         return await getNotificationForwarder().claim(deliveryKey, profileId);
     });
 }
@@ -321,6 +337,9 @@ function reportDeliveryResult(req: Request) {
         if (!isDeliveryKey(deliveryKey) || !isToken(profileId) || !Number.isSafeInteger(durationMs)
             || durationMs < 0 || durationMs > NOTIFICATION_DELIVERY_DEADLINE_MS || !isErrorCode) {
             return refuse("invalid-input");
+        }
+        if (!isOwnDelivery(deliveryKey)) {
+            return refuse("not-found");
         }
         getNotificationForwarder().reportResult(deliveryKey, profileId,
             errorCode as NotificationDeliveryErrorCode | undefined);
@@ -534,10 +553,17 @@ function getForwardingRunsBackendScripts() {
 
 function getChannelOrThrow(channelId: string) {
     const channel = isToken(channelId) ? getChannel(channelId) : null;
-    if (!channel) {
+    if (!channel || !canManageChannel(channel)) {
         throw new NotificationError("not-found");
     }
     return channel;
+}
+
+/** Whether a delivery goes to a channel of the user of the current scope. */
+function isOwnDelivery(deliveryKey: string) {
+    const channelId = ledger.getDelivery(deliveryKey)?.channelId;
+    const channel = channelId ? getChannel(channelId) : null;
+    return !!channel && canManageChannel(channel);
 }
 
 function isDeliveryKey(value: unknown): value is string {

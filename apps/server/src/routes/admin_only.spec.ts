@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { refreshAuth } from "../services/auth.js";
 import config from "../services/config.js";
 
-type Method = "get" | "post" | "put" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 type Client = Awaited<ReturnType<typeof signIn>>;
 
 const INSTANCE_PASSWORD = "demo1234";
@@ -76,7 +76,23 @@ describe("Admin-only routes (server)", () => {
             [ "get", "/api/database/check-integrity" ],
             [ "post", "/api/ocr/batch-process" ],
             [ "get", "/api/ocr/batch-progress" ],
-            [ "get", "/api/database/backup/download" ]
+            [ "get", "/api/database/backup/download" ],
+            [ "post", "/api/notification-channels" ],
+            [ "patch", "/api/notification-channels/abc" ],
+            [ "delete", "/api/notification-channels/abc" ],
+            [ "post", "/api/notification-channels/resume" ],
+            [ "get", "/api/notification-channels/abc/secret" ],
+            [ "put", "/api/notification-channels/abc/secret" ],
+            [ "delete", "/api/notification-channels/abc/secret" ],
+            [ "get", "/api/notification-channels/email-host" ],
+            [ "get", "/api/notification-channels/abc/email" ],
+            [ "put", "/api/notification-channels/abc/email" ],
+            [ "delete", "/api/notification-channels/abc/email" ],
+            [ "post", "/api/notification-channels/abc/email/check" ],
+            [ "get", "/api/notification-channels/abc/email/oauth" ],
+            [ "post", "/api/notification-channels/abc/email/oauth" ],
+            [ "delete", "/api/notification-channels/abc/email/oauth/pending" ],
+            [ "delete", "/api/notification-channels/abc/email/oauth" ]
         ];
         for (const [ method, url ] of routes) {
             const { status, body } = await member.ask(method, url);
