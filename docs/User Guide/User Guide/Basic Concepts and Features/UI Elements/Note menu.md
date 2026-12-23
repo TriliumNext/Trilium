@@ -18,7 +18,7 @@ These entries are the row of icons at the top of the menu, each with a short tit
 
 The toggles in this section take effect immediately:
 
-*   <span class="tn-icon bx bx-globe"></span> _Published_ makes the note public through <a class="reference-link" href="../../Advanced%20Usage/Publishing%20notes.md">Publishing notes</a>, by cloning it into the _Published notes_ tree.
+*   <span class="tn-icon bx bx-world"></span> _Published_ makes the note public through <a class="reference-link" href="../../Advanced%20Usage/Publishing%20notes.md">Publishing notes</a>, by cloning it into the _Published notes_ tree.
     *   Turning it off removes the clone from that tree. If the note exists only as a published note, Trilium asks for confirmation, since unpublishing it deletes it.
     *   The toggle is unavailable on the root note, on the _Published notes_ note itself, and on system notes.
 *   <span class="tn-icon bx bx-user-plus"></span> _Access..._, on a server with <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, opens the dialog that gives other users access to the note and the notes below it. Only the owner of the note and administrators see it. See <a class="reference-link" href="../../Installation%20%26%20Setup/Server%20Installation/Multiple%20users/Giving%20access%20to%20notes.md">Giving access to notes</a>.

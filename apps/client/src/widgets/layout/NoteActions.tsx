@@ -350,7 +350,7 @@ function NoteBasicProperties({ note, focus, isInPopup, settingsItems }: {
     </>;
 
     const shared = <FormListToggleableItem
-        icon="bx bx-globe"
+        icon="bx bx-world"
         title={t("shared_switch.shared")}
         currentValue={isShared} onChange={switchShareState}
         helpPage="R9pX4DGra2Vt"

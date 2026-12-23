@@ -202,8 +202,8 @@ describe("NoteContextMenu", () => {
                 </ParentComponent.Provider>
             ), host);
             host.querySelector<HTMLButtonElement>("button")?.click();
-            await vi.waitFor(() => expect(document.querySelector(".tn-popup .bx-globe")).toBeTruthy());
-            const row = document.querySelector(".tn-popup .bx-globe")?.closest(".dropdown-item");
+            await vi.waitFor(() => expect(document.querySelector(".tn-popup .bx-world")).toBeTruthy());
+            const row = document.querySelector(".tn-popup .bx-world")?.closest(".dropdown-item");
             expect(row, userId).toBeTruthy();
             expect(!row?.classList.contains("disabled"), userId).toBe(isAllowed);
             render(null, host);

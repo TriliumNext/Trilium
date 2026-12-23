@@ -9808,7 +9808,7 @@
                                 {
                                     "type": "label",
                                     "name": "iconClass",
-                                    "value": "bx bx-globe",
+                                    "value": "bx bx-world",
                                     "isInheritable": false,
                                     "position": 30
                                 }

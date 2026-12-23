@@ -32,7 +32,7 @@ export default class App {
         const menu = this.page.locator(".tn-dropdown-portal.note-actions .dropdown-menu").first();
         await expect(menu).toBeVisible();
 
-        const sharedItem = menu.locator(".dropdown-item").filter({ has: this.page.locator(".bx-globe") });
+        const sharedItem = menu.locator(".dropdown-item").filter({ has: this.page.locator(".bx-world") });
         const toggle = sharedItem.locator("input");
         await expect(toggle).toBeChecked({ checked: !shared });
 

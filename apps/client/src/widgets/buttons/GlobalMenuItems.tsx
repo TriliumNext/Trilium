@@ -147,7 +147,7 @@ function ThemeMenu() {
 function AdvancedMenu() {
     return (
         <FormDropdownSubmenu icon="bx bx-chip" title={t("global_menu.advanced")}>
-            <MenuItem command="showShareSubtree" icon="bx bx-globe" text={t("global_menu.show_shared_notes_subtree")} />
+            <MenuItem command="showShareSubtree" icon="bx bx-world" text={t("global_menu.show_shared_notes_subtree")} />
             <KeyboardActionMenuItem command="showSpaceUsage" icon="bx bx-pie-chart-alt-2" text={t("global_menu.show_space_usage")} />
             <MenuItem command="showHiddenSubtree" icon="bx bx-hide" text={t("global_menu.show_hidden_subtree")} />
             <MenuItem command="showSearchHistory" icon="bx bx-search-alt" text={t("global_menu.open_search_history")} />
