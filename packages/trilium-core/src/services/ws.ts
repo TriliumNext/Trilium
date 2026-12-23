@@ -51,12 +51,18 @@ function sendMessageToAllClients(message: WebSocketMessage) {
 }
 
 /**
- * Sends a message to the open clients of one user, or of the primary admin without a `userId`. While
- * there is a single user, and on a transport without users, it goes to every client.
+ * Sends a message to the open clients of one user, or of the primary admin without a `userId`. The
+ * clients without a user (the desktop app's window, `noAuthentication`) count as the primary admin's.
+ * While there is a single user, and on a transport without users, it goes to every client.
  */
 function sendMessageToUser(userId: string | null | undefined, message: WebSocketMessage) {
     if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
-        messagingProvider.sendMessageToUserClients(userId ?? userService.getAdminUserId(), message);
+        const adminUserId = userService.getAdminUserId();
+        const recipientId = userId ?? adminUserId;
+        messagingProvider.sendMessageToUserClients(recipientId, message);
+        if (recipientId === adminUserId) {
+            messagingProvider.sendMessageToUserClients(undefined, message);
+        }
     } else {
         sendMessageToAllClients(message);
     }

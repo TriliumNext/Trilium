@@ -159,7 +159,7 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
     });
 
     it("marks a refused deletion as a refusal for the task system too", async () => {
-        const messages = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+        const messages = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
         try {
             const branchId = cls.initAsSystem(() => becca.getNoteOrThrow("_globalNoteMap").getParentBranches()[0].branchId);
             const res = await api.post("/api/delete-notes", {
@@ -169,12 +169,12 @@ describe.skipIf(isBrowserRuntime)("Admin-only tools (core)", () => {
             expect(res.status).toBe(403);
             expect(res.body).toMatchObject({ reason: "read-only-note" });
 
-            const errors = messages.mock.calls.map(([ message ]) => message).filter((message) => message.type === "taskError");
+            const errors = messages.mock.calls.filter(([ , message ]) => message.type === "taskError");
             expect(errors).toEqual([
-                expect.objectContaining({
+                [ member.userId, expect.objectContaining({
                     taskId: "refused-deletion",
                     refusal: expect.objectContaining({ reason: "read-only-note" })
-                })
+                }) ]
             ]);
         } finally {
             messages.mockRestore();

@@ -16,6 +16,7 @@ function makeFakeLeg() {
         setClientMessageHandler: vi.fn((h: ClientMessageHandler) => { handler = h; }),
         sendMessageToAllClients: vi.fn(),
         sendMessageByUser: vi.fn(),
+        sendMessageToUserClients: vi.fn(),
         sendMessageToClient: vi.fn(() => true),
         getClientCount: vi.fn(() => 0),
         dispose: vi.fn(),
@@ -70,6 +71,18 @@ describe("CompositeMessagingProvider", () => {
         expect(getMessage.mock.calls).toEqual([ [ undefined ] ]);
         expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
         expect(ws.sendMessageByUser).toHaveBeenCalledWith(getMessage);
+    });
+
+    it("sends a user's message only to browser clients, and one without a user to the renderer too", () => {
+        const { ipc, ws, composite } = build();
+
+        composite.sendMessageToUserClients("alice", MESSAGE);
+        expect(ws.sendMessageToUserClients.mock.calls).toEqual([ [ "alice", MESSAGE ] ]);
+        expect(ipc.sendMessageToAllClients).not.toHaveBeenCalled();
+
+        composite.sendMessageToUserClients(undefined, MESSAGE);
+        expect(ws.sendMessageToUserClients).toHaveBeenLastCalledWith(undefined, MESSAGE);
+        expect(ipc.sendMessageToAllClients).toHaveBeenCalledWith(MESSAGE);
     });
 
     it("routes a per-client reply back over the transport it arrived on", () => {

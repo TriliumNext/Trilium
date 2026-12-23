@@ -395,11 +395,16 @@ describe("ws service (real DB)", () => {
         onTestFinished(() => cls.initAsSystem(() => userService.deleteUser(memberId)));
         sentAll.length = 0;
         ws.sendMessageToUser(memberId, message);
-        // Without a user, it goes to the primary admin.
+        // Without a user, it goes to the primary admin, and to the connections without a user, which
+        // have the same access.
         ws.sendMessageToUser(undefined, message);
         expect(isBroadcast()).toBe(false);
         expect(sendMessageToUserClients.mock.calls)
-            .toEqual([ [ memberId, message ], [ cls.initAsSystem(() => userService.getAdminUserId()), message ] ]);
+            .toEqual([
+                [ memberId, message ],
+                [ cls.initAsSystem(() => userService.getAdminUserId()), message ],
+                [ undefined, message ]
+            ]);
 
         // A transport without users, such as the desktop app's, has one client.
         Reflect.deleteProperty(provider, "sendMessageToUserClients");

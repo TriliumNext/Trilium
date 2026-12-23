@@ -138,7 +138,7 @@ describe("importSelection (real DB)", () => {
 
     it("reports a throttled phase while Graph rate limits and clears it once work resumes", async () => {
         const sent: { type: string; taskId?: string; phase?: string; progressCount?: number }[] = [];
-        const wsSpy = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation((message) => {
+        const wsSpy = vi.spyOn(ws, "sendMessageToUser").mockImplementation((_userId, message) => {
             sent.push(message as (typeof sent)[number]);
         });
 
@@ -904,7 +904,7 @@ describe("importSelection resources, ink, links and failures (real DB)", () => {
 
     it("reports an unexpected failure as a task error, whatever was thrown", async () => {
         const sent: { type: string; taskId?: string; message?: string }[] = [];
-        const wsSpy = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation((message) => {
+        const wsSpy = vi.spyOn(ws, "sendMessageToUser").mockImplementation((_userId, message) => {
             sent.push(message as (typeof sent)[number]);
         });
         graphMock.listPages.mockRejectedValue(new Error("listing failed"));

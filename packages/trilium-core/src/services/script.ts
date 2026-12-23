@@ -10,7 +10,7 @@ import { getKeyring } from "./keyring/keyring.js";
 import type { ScriptSecretRun } from "./keyring/script_secrets.js";
 import { getLog } from "./log.js";
 import ScriptContext from "./script_context.js";
-import { ensureScriptTrusted } from "./script_trust.js";
+import { ensureScriptTrusted, getScriptUserId } from "./script_trust.js";
 import { assertScriptingEnabled } from "./scripting_guard.js";
 import { getContext } from "./context.js";
 import { encodeBase64, unwrapStringOrBuffer } from "./utils/binary.js";
@@ -47,7 +47,7 @@ function executeNote(note: BNote, apiParams: ApiParams) {
                 actualEnv: "frontend",
                 expectedEnv: "backend"
             });
-            ws.sendMessageToAllClients({ type: "toast", message, timeout: 10000 });
+            ws.sendMessageToUser(getScriptUserId(note), { type: "toast", message, timeout: 10000 });
         }
 
         return;
@@ -192,7 +192,7 @@ function getScriptBundleForFrontend(note: BNote, script?: string, params?: Scrip
             actualEnv: "backend",
             expectedEnv: "frontend"
         });
-        ws.sendMessageToAllClients({ type: "toast", message, timeout: 10000 });
+        ws.sendMessageToUser(getScriptUserId(note), { type: "toast", message, timeout: 10000 });
         return;
     }
 

@@ -196,7 +196,7 @@ export default class WebSocketMessagingProvider implements HttpAttachableMessagi
         }
     }
 
-    sendMessageToUserClients(userId: string, message: WebSocketMessage): void {
+    sendMessageToUserClients(userId: string | undefined, message: WebSocketMessage): void {
         const jsonStr = JSON.stringify(message);
         for (const entry of this.clientMap.values()) {
             if (entry.userId === userId && entry.ws.readyState === WebSocket.OPEN) {

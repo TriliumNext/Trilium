@@ -32,6 +32,15 @@ export function ensureScriptTrusted(note: BNote, scriptEnv: string | null) {
     });
 }
 
+/**
+ * The user to tell about a run of the script: whoever runs it, or its owner when nobody does or when
+ * they cannot see the script, as with an event script that runs for whoever changed a note.
+ */
+export function getScriptUserId(note: BNote) {
+    const userId = cls.getUserId();
+    return userId && permissionService.canUserAccessNote(note.noteId, userId) ? userId : note.ownerId;
+}
+
 /** Whether the current scope can run backend code of its own, which members cannot. */
 export function canRunBackendCode() {
     return !hasNonAdmins() || userService.hasAdminAccess();

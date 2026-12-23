@@ -57,11 +57,11 @@ export interface MessagingProvider {
     onMessage?(handler: MessageHandler): () => void;
 
     /**
-     * Send a message only to connections belonging to a specific user.
-     * Not all transports support per-user routing (e.g. IPC has a single renderer),
-     * so this is optional.
+     * Sends a message only to the connections of a user, or with `undefined` to those without one, as
+     * in {@link sendMessageByUser}. Not all transports support per-user routing (e.g. IPC has a
+     * single renderer), so this is optional.
      */
-    sendMessageToUserClients?(userId: string, message: WebSocketMessage): void;
+    sendMessageToUserClients?(userId: string | undefined, message: WebSocketMessage): void;
 
     /**
      * Sends each connection the message for its user. `getMessage` runs once per user, and once with

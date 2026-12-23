@@ -57,6 +57,13 @@ export default class CompositeMessagingProvider implements MessagingProvider {
         this.ws.sendMessageToAllClients(message);
     }
 
+    sendMessageToUserClients(userId: string | undefined, message: WebSocketMessage): void {
+        if (userId === undefined) {
+            this.ipc.sendMessageToAllClients(message);
+        }
+        this.ws.sendMessageToUserClients(userId, message);
+    }
+
     sendMessageByUser(getMessage: (userId: string | undefined) => WebSocketMessage): void {
         this.ipc.sendMessageToAllClients(getMessage(undefined));
         this.ws.sendMessageByUser(getMessage);

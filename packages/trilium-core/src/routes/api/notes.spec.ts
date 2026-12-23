@@ -1256,7 +1256,7 @@ describe("Notes API (core)", () => {
         });
 
         it("reports the caller's total, and announces the erasing phase", async () => {
-            const progress = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const progress = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
 
             try {
                 const { branchId } = await createTextNote(api, { title: "Progress-reported" });
@@ -1272,7 +1272,7 @@ describe("Notes API (core)", () => {
                 expect(res.status).toBe(204);
 
                 const counts = progress.mock.calls
-                    .map(([ message ]) => message)
+                    .map(([ , message ]) => message)
                     .filter((message) => message.type === "taskProgressCount");
 
                 // The first message leaves the constructor before the total is known; every later
@@ -1287,7 +1287,7 @@ describe("Notes API (core)", () => {
 
         it("tells the task system when it fails, and keeps the selection", async () => {
             const { noteId, branchId } = await createTextNote(api, { title: "Delete that fails" });
-            const messages = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const messages = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
             const erase = vi.spyOn(eraseService, "eraseNotesWithDeleteIds")
                 .mockImplementation(() => {
                     throw new Error("erase blew up");
@@ -1303,7 +1303,7 @@ describe("Notes API (core)", () => {
                 });
                 expect(res.status).toBe(500);
 
-                const sent = messages.mock.calls.map(([ message ]) => message);
+                const sent = messages.mock.calls.map(([ , message ]) => message);
 
                 // Without a terminal message the client's progress toast stays up, and it has no
                 // close button of its own.
@@ -1346,7 +1346,7 @@ describe("Notes API (core)", () => {
 
         it("reports a failure that is not an Error", async () => {
             const { branchId } = await createTextNote(api, { title: "Delete that throws a string" });
-            const messages = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+            const messages = vi.spyOn(ws, "sendMessageToUser").mockImplementation(() => {});
             const erase = vi.spyOn(eraseService, "eraseNotesWithDeleteIds")
                 .mockImplementation(() => {
                     throw "plain failure";
@@ -1357,7 +1357,7 @@ describe("Notes API (core)", () => {
                     body: { branchIdsToDelete: [ branchId ], eraseNotes: true, taskId: "test-batch-string" }
                 });
                 expect(res.status).toBe(500);
-                expect(messages.mock.calls.map(([ message ]) => message)).toContainEqual(expect.objectContaining({
+                expect(messages.mock.calls.map(([ , message ]) => message)).toContainEqual(expect.objectContaining({
                     type: "taskError", message: expect.stringContaining("plain failure")
                 }));
             } finally {

@@ -429,6 +429,10 @@ describe("WebSocketMessagingProvider", () => {
 
             expect(sockets.alice.sent.map((data) => JSON.parse(data))).toEqual([ { type: "ping" } ]);
             expect([ sockets.aliceClosed.sent, sockets.bob.sent, sockets.anonymous.sent ]).toEqual([ [], [], [] ]);
+
+            provider.sendMessageToUserClients(undefined, { type: "ping" } as WebSocketMessage);
+            expect(sockets.anonymous.sent).toHaveLength(1);
+            expect([ sockets.alice.sent.length, sockets.bob.sent.length ]).toEqual([ 1, 0 ]);
         });
 
         it("sendMessageByUser asks once per user for the message of their open connections", () => {

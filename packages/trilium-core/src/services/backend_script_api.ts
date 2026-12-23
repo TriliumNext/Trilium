@@ -52,6 +52,7 @@ import optionsService from "./options.js";
 import {
     createReminder, findReminders, listReminders, removeReminder
 } from "./reminders/api.js";
+import { getScriptUserId } from "./script_trust.js";
 import searchService from "./search/services/search.js";
 import type { SearchParams as CoreSearchParams } from "./search/services/types.js";
 import SpacedUpdate from "./spaced_update.js";
@@ -452,6 +453,7 @@ function BackendScriptApi(
         }
 
         const { noteId } = this.startNote;
+        const recipientId = getScriptUserId(this.startNote);
 
         this.logMessages[noteId] = this.logMessages[noteId] || [];
         this.logSpacedUpdates[noteId] =
@@ -460,7 +462,7 @@ function BackendScriptApi(
                 const messages = this.logMessages[noteId];
                 this.logMessages[noteId] = [];
 
-                ws.sendMessageToAllClients({
+                ws.sendMessageToUser(recipientId, {
                     type: "api-log-messages",
                     noteId,
                     messages
