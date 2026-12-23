@@ -416,6 +416,28 @@ describe("attribute_tools", () => {
                 .toMatchObject({ success: true });
         });
 
+        it("does not apply a template whose child notes have an attribute that runs code", () => {
+            const note = createNote("Template host");
+            const template = createNote("Template with children");
+            cls.init(() => {
+                const child = noteService.createNewNote({
+                    parentNoteId: template.noteId, title: "Child", content: "", type: "text"
+                }).note;
+                noteService.createNewNote({
+                    parentNoteId: child.noteId, title: "Script", content: "", type: "code", mime: "application/javascript;env=backend"
+                }).note.addLabel("run", "hourly");
+            });
+            const relate = (name: string) => cls.init(() => getTool("set_attribute").execute({
+                noteId: note.noteId, type: "relation", name, value: template.noteId
+            }));
+
+            expect(relate("template")).toEqual({ error: expect.stringContaining("run code") });
+            expect(relate("child:template")).toEqual({ error: expect.stringContaining("run code") });
+            expect(note.getChildNotes()).toEqual([]);
+            // Only a template copies its child notes.
+            expect(relate("inherit")).toMatchObject({ success: true });
+        });
+
         it("creates a relation to an existing target note", () => {
             const note = createNote("Relation ok host");
             const result = cls.init(() => getTool("set_attribute").execute({
