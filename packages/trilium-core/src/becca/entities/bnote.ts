@@ -43,6 +43,9 @@ function ownerIdColumnExists(): boolean {
     }
 }
 
+/** How many notes `getAllNotePaths()` visits at most. */
+const MAX_PATH_STEPS = 20_000;
+
 const LABEL = "label";
 const RELATION = "relation";
 
@@ -1149,21 +1152,30 @@ class BNote extends AbstractBeccaEntity<BNote> {
         return this.getAttachments().filter((attachment) => attachment.title === title)[0];
     }
 
+    /** Every path from the root to the note, up to what `MAX_PATH_STEPS` allows to walk. */
     getAllNotePaths(): string[][] {
-        if (this.noteId === "root") {
-            return [["root"]];
-        }
+        const notePaths: string[][] = [];
+        const pathToHere: string[] = [];
+        let steps = 0;
 
-        const parentNotes = this.getParentNotes();
+        const walk = (note: BNote) => {
+            // Clones multiply the paths: n levels of two notes, each below both notes of the level
+            // above, have 2^n.
+            if (++steps > MAX_PATH_STEPS || pathToHere.includes(note.noteId)) {
+                return;
+            }
 
-        const notePaths =
-            parentNotes.length === 1
-                ? parentNotes[0].getAllNotePaths() // optimization for the most common case
-                : parentNotes.flatMap((parentNote) => parentNote.getAllNotePaths());
-
-        for (const notePath of notePaths) {
-            notePath.push(this.noteId);
-        }
+            pathToHere.push(note.noteId);
+            if (note.noteId === "root") {
+                notePaths.push(pathToHere.slice().reverse());
+            } else {
+                for (const parentNote of note.getParentNotes()) {
+                    walk(parentNote);
+                }
+            }
+            pathToHere.pop();
+        };
+        walk(this);
 
         return notePaths;
     }
@@ -1220,9 +1232,7 @@ class BNote extends AbstractBeccaEntity<BNote> {
     }
 
     isDescendantOfNote(ancestorNoteId: string): boolean {
-        const notePaths = this.getAllNotePaths();
-
-        return notePaths.some((path) => path.includes(ancestorNoteId));
+        return this.noteId === ancestorNoteId || this.getAncestorNoteIds().includes(ancestorNoteId);
     }
 
     setAttribute(type: AttributeType, name: string, value?: string) {
