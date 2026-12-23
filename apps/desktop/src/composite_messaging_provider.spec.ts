@@ -19,6 +19,7 @@ function makeFakeLeg() {
         sendMessageToUserClients: vi.fn(),
         sendMessageToClient: vi.fn(() => true),
         getClientCount: vi.fn(() => 0),
+        getUserClientCount: vi.fn((_userId: string | undefined) => 0),
         dispose: vi.fn(),
         attachToHttpServer: vi.fn(),
         disconnectAllClients: vi.fn(),
@@ -114,6 +115,15 @@ describe("CompositeMessagingProvider", () => {
         composite.dispose();
         expect(ipc.dispose).toHaveBeenCalled();
         expect(ws.dispose).toHaveBeenCalled();
+    });
+
+    it("counts the renderer only among the clients without a user", () => {
+        const { ipc, ws, composite } = build();
+        ipc.getClientCount.mockReturnValue(2);
+        ws.getUserClientCount.mockImplementation((userId) => userId === "alice" ? 3 : 4);
+
+        expect(composite.getUserClientCount("alice")).toBe(3);
+        expect(composite.getUserClientCount(undefined)).toBe(6);
     });
 
     it("attaches only the WebSocket leg to the HTTP server", () => {
