@@ -433,7 +433,7 @@ function createSharedWithMeNote(becca: Becca) {
     note.allParents.push(becca.allNotes["root"]);
 
     const icon = new BAttribute().update([
-        `v_${SHARED_WITH_ME_NOTE_ID}_liconClass`, SHARED_WITH_ME_NOTE_ID, "label", "iconClass", "bx bx-share-alt", false, 10, now
+        `v_${SHARED_WITH_ME_NOTE_ID}_liconClass`, SHARED_WITH_ME_NOTE_ID, "label", "iconClass", "bx bx-group", false, 10, now
     ]);
     icon.isVirtual = true;
     note.ownedAttributes.push(icon);

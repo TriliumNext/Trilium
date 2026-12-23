@@ -252,7 +252,7 @@ describe.skipIf(isBrowserRuntime)("note visibility", () => {
             const rootBranch = becca.getBranchFromChildAndParent(SHARED_WITH_ME_NOTE_ID, "root");
             expect(rootBranch?.childNote).toBe(sharedWithMe);
             const icon = sharedWithMe?.getOwnedLabel("iconClass");
-            expect(icon).toBeTruthy();
+            expect(icon?.value).toBe("bx bx-group");
             expect(becca.getAttribute(icon?.attributeId ?? "")).toBe(icon);
         });
         expect(SHARED_WITH_ME_NOTE_ID in becca.allNotes).toBe(false);

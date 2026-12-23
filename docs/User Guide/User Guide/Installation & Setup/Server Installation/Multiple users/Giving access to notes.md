@@ -22,8 +22,8 @@ A note that others have access to shows a <span class="tn-icon bx bx-group"></sp
 
 *   Only the owner of a note and administrators see _Access..._. A note belongs to the user who created it.
 *   Administrators already see every note, so they aren't offered in the list, and neither is the owner.
-*   _My notes_ as a whole, the _Users_ note and the notes of the system can't be shared. To share many notes at once, put them in a note of their own and give access to that note.
-*   [Sharing](../../../Advanced%20Usage/Sharing.md) a note publicly is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't share it, nor place it below a note that is already public.
+*   Access can't be given to _My notes_ as a whole, to the _Users_ note or to the notes of the system. To give access to many notes at once, put them in a note of their own and give access to that note.
+*   [Sharing](../../../Advanced%20Usage/Sharing.md) a note publicly is also up to its owner and administrators, and so is stopping it. Someone who _Can edit_ a note can't share it publicly, nor place it below a note that is already public.
 
 ## Receiving access
 

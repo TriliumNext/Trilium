@@ -125,9 +125,9 @@ export default class FNote {
 
     /**
      * Whether "Access..." is offered for the note. `currentUser` is set only once someone besides the
-     * primary admin can sign in. Only admins and the note's owner manage its access, and `root`,
-     * system notes, homes, users' hidden notes, launch bars and the Users note cannot be shared, as the server
-     * refuses them. The server looks a home up among the users, while this only reads the ID: a note
+     * primary admin can sign in. Only admins and the note's owner manage its access. Nobody can give
+     * access to `root`, system notes, homes, users' hidden notes, launch bars or the Users note, as the
+     * server refuses them. The server looks a home up among the users, while this only reads the ID: a note
      * given a `home_` or `hidden_` ID of its own just loses the menu entry.
      */
     isAccessManageable() {
