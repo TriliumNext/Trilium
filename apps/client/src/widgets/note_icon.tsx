@@ -36,14 +36,12 @@ export default function NoteIcon() {
                         void attributes.setLabel(note.noteId, "iconClass", picked);
                         return;
                     }
-                    void attributes.setLabel(note.noteId, "workspaceIconClass", picked);
-                    // An #iconClass outranks #workspaceIconClass, so the picked icon would not show
-                    // while the note still has one, set before it became a workspace.
-                    for (const label of iconLabels) {
-                        if (label.name === "iconClass") {
-                            void attributes.removeAttributeById(label.noteId, label.attributeId);
-                        }
-                    }
+                    // Both changes go in one request: a partial failure can't leave the note
+                    // with workspaceIconClass absent while iconClass (which outranks it) is gone.
+                    void attributes.setAttributes(note.noteId, [
+                        { type: "label", name: "workspaceIconClass", value: picked },
+                        { type: "label", name: "iconClass", value: null },
+                    ]);
                 }}
                 // Nothing to reset while the note wears the icon its type gives it.
                 onReset={iconLabels.length ? () => {
