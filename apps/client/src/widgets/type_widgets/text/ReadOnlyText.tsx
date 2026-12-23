@@ -1,4 +1,6 @@
 import "./ReadOnlyText.css";
+// Code blocks take the size of their previews before the module of the previews loads.
+import "@triliumnext/codemirror/src/code_preview.css";
 // The editor's own stylesheets rather than the separately built ckeditor-content.css, which
 // conflicts with them when both load (https://github.com/zadam/trilium/issues/1590).
 import "@triliumnext/ckeditor5/src/styles.js";
@@ -34,7 +36,7 @@ import { isContentRightToLeft } from "../../../utils/formatters";
 import { useTriliumEvent } from "../../react/hooks/events";
 import { useSyncedRef } from "../../react/hooks/dom";
 import { useNoteBlob, useNoteLabel } from "../../react/hooks/note";
-import { useTriliumOption, useTriliumOptionBool } from "../../react/hooks/options";
+import { useTriliumOption } from "../../react/hooks/options";
 import { useLinkTargetLanding, useSearchTermsConsumer } from "../../react/hooks/note_context";
 import { RawHtmlBlock } from "../../react/RawHtml";
 import { mountScrollableLabel } from "../../react/ScrollableLabel";
@@ -114,10 +116,7 @@ interface ReadOnlyTextContentProps {
      * keeping the last drawing while the next renders, instead of in an embed box each.
      */
     isChanging?: boolean;
-    /**
-     * Whether the code blocks stay static HTML, which highlight.js colors, instead of each showing
-     * in a code editor.
-     */
+    /** Whether the code blocks show as static HTML instead of in a code editor each. */
     hasStaticCode?: boolean;
     /**
      * Whether the headings can be collapsed, starting from their saved state. A toggle is not
@@ -129,8 +128,7 @@ interface ReadOnlyTextContentProps {
 /**
  * Renders arbitrary CKEditor-style HTML with the same pipeline as {@link ReadOnlyText}:
  * mermaid rewriting, inline mermaid, embed expansion, KaTeX math, reference-link
- * titles, tabs, code-block syntax highlighting, and image click handling. Transforms re-run
- * whenever `html` changes.
+ * titles, tabs, code blocks, and image click handling. Transforms re-run whenever `html` changes.
  */
 export function ReadOnlyTextContent({
     html, blobId, noteId, ntxId, dir, className, contentRef: externalContentRef,
@@ -138,7 +136,6 @@ export function ReadOnlyTextContent({
 }: ReadOnlyTextContentProps) {
     const hasEmbedBoxes = hasSourceEmbedBoxes(isChanging);
     const contentRef = useSyncedRef(externalContentRef);
-    const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
 
     // Apply necessary transforms. Runs in a layout effect so the synchronous
     // DOM mutations (mermaid rewrite + cached-SVG repaint, math, etc.) happen
@@ -152,7 +149,7 @@ export function ReadOnlyTextContent({
             appContext.triggerEvent("contentElRefreshed", { ntxId, contentEl: container });
         }
 
-        // The passes that lazily load their library (mermaid, highlight.js) — plus embedded notes,
+        // The passes that lazily load their library (mermaid, CodeMirror) — plus embedded notes,
         // which render a whole note of their own — finish after this effect returns. On screen they
         // simply paint when ready; a caller that snapshots the DOM instead (printing) has to wait for
         // them, so the work is registered rather than dropped on the floor.
@@ -162,7 +159,7 @@ export function ReadOnlyTextContent({
         trackPendingRender(container, Promise.all([
             applyLinkEmbeds(container),
             applyReferenceLinks(container, noteId),
-            formatCodeBlocks($(container)),
+            formatCodeBlocks(container, isChanging),
             applyMath(container),
             // Last, so that no pass above reaches into the content of the boxes.
             loadEmbedBoxes()
@@ -225,7 +222,10 @@ export function ReadOnlyTextContent({
             // The drawings in place replace the code blocks, which the embed boxes need again.
             key={hasEmbedBoxes ? "embeds" : "drawings"}
             containerRef={contentRef}
-            className={clsx("note-detail-readonly-text-content ck-content use-tn-links selectable-text", codeBlockWordWrap && "word-wrap", className)}
+            className={clsx(
+                "note-detail-readonly-text-content ck-content use-tn-links selectable-text",
+                className
+            )}
             tabindex={100}
             dir={dir}
             html={html}

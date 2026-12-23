@@ -1,564 +1,394 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// Mutable control state shared by the hoisted mock factories below.
-// `vi.hoisted` runs before the hoisted `vi.mock` factories, so they may read it.
-const ctrl = vi.hoisted(() => ({
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
+import mime_types from "./mime_types.js";
+import options from "./options.js";
+import {
+    applyCopyToClipboardButton, applyInlineCodeCopy, detectCodeLanguage,
+    extractLanguageFromClassList, formatCodeBlocks, getEffectiveCodeBlockTheme,
+    getShownCodeLanguage, refreshCodeBlocks, showCodeBlock
+} from "./syntax_highlight.js";
+
+const mocks = vi.hoisted(() => ({
     isShare: false,
-    // highlight.js stubs are reset per test by reassigning these fns.
+    copyText: vi.fn((_text: string) => {}),
+    copyTextWithToast: vi.fn((_text: string) => {}),
+    loadGrammars: vi.fn(async (_mimeTypes: { mime: string }[]) => {}),
+    detectLanguage: vi.fn((_code: string, _mimeTypes: { mime: string }[]) => null as string | null)
+}));
+const preview = vi.hoisted(() => ({
+    /** `renderCodeNotePreview()` itself, unless a test answers in its place. */
+    render: vi.fn()
 }));
 
-// Partial-mock ./utils so we can flip `isShare` (a const in the target, read
-// here through a live getter at call time) while keeping the rest of the real
-// module intact (options.ts also imports `isShare` from here).
-vi.mock("./utils.js", async (orig) => {
-    const actual = (await orig()) as Record<string, unknown>;
-    return {
-        ...actual,
-        get isShare() {
-            return ctrl.isShare;
-        }
-    };
-});
-
-// Stub the heavy highlight.js bundle. The real implementation dynamically
-// imports CSS-as-raw and language modules, which don't resolve under vitest and
-// are not the unit under test. We assert the orchestration logic instead.
-const hl = vi.hoisted(() => ({
-    ensureMimeTypes: vi.fn(async (_types: unknown) => {}),
-    applyThemeCss: vi.fn((_css: string) => {}),
-    highlight: vi.fn((_text: string, _opts: { language: string }) => ({ value: "HL" }) as { value: string } | null),
-    highlightAuto: vi.fn((_text: string, _languages?: string[]) =>
-        ({ value: "AUTO" }) as { value: string; language?: string } | null)
-}));
-
-vi.mock("@triliumnext/highlightjs", () => ({
-    ensureMimeTypes: (t: unknown) => hl.ensureMimeTypes(t),
-    applyThemeCss: (css: string) => hl.applyThemeCss(css),
-    loadPrintThemeCss: async () => "print",
-    highlight: (text: string, opts: { language: string }) => hl.highlight(text, opts),
-    highlightAuto: (...args: [ string, string[]? ]) => hl.highlightAuto(...args)
-}));
-// The stylesheet of a CodeMirror theme, as the ID of the theme.
-vi.mock("@triliumnext/codemirror/src/code_preview.js", () => ({
-    loadPreviewTheme: async (id: string) => ({ id })
-}));
-vi.mock("@triliumnext/codemirror/src/highlightjs_theme.js", () => ({
-    buildHighlightJsCss: ({ id }: { id: string }) => id
-}));
-
-// Capture the color-scheme subscription so tests can fire it directly, keeping the rest of theme.ts real
-// (getEffectiveCodeBlockTheme resolves the light/dark choice through getEffectiveThemeStyle).
-const themeSubscription = vi.hoisted(() => ({ listeners: [] as Array<() => void> }));
-vi.mock("./theme.js", async (orig) => {
-    const actual = (await orig()) as Record<string, unknown>;
-    return {
-        ...actual,
-        onEffectiveThemeStyleChange: (listener: () => void) => {
-            themeSubscription.listeners.push(listener);
-            return () => {};
-        }
-    };
-});
-
-// Spy on the clipboard helpers so we can assert which copy path the click handlers take
-// (copyTextWithToast in-app vs copyText in share mode). Persists across vi.resetModules().
-const clip = vi.hoisted(() => ({
-    copyText: vi.fn(),
-    copyTextWithToast: vi.fn()
+vi.mock("./utils.js", async (importOriginal) => ({
+    ...await importOriginal<typeof import("./utils.js")>(),
+    get isShare() { return mocks.isShare; }
 }));
 vi.mock("./clipboard_ext.js", () => ({
-    copyText: (t: string) => clip.copyText(t),
-    copyTextWithToast: (t: string) => clip.copyTextWithToast(t)
+    copyText: mocks.copyText, copyTextWithToast: mocks.copyTextWithToast
 }));
+vi.mock("@triliumnext/highlightjs", () => ({
+    loadGrammars: mocks.loadGrammars, detectLanguage: mocks.detectLanguage
+}));
+vi.mock("./code_note_preview.js", async (importOriginal) => {
+    const original = await importOriginal<typeof import("./code_note_preview.js")>();
+    preview.render.mockImplementation(original.renderCodeNotePreview);
+    return { ...original, renderCodeNotePreview: preview.render };
+});
 
-// Imports AFTER the vi.mock calls (which are hoisted above imports anyway).
-import type OptionsType from "./options.js";
+const DEVICE = window.glob.device;
+const PYTHON = "def f():\n    return \"<a>\"";
 
-type SyntaxHighlightModule = typeof import("./syntax_highlight.js");
-
-// The fresh module copy binds to a fresh `options` singleton; we must drive THAT
-// instance, so freshModule returns it alongside the syntax-highlight module.
-let currentOptions: typeof OptionsType;
-
-/**
- * Each scenario uses a fresh module copy so the module-level `themeLoaded`, `allMimeTypesLoaded`
- * and `colorSchemeListenerRegistered` flags + the highlight cache start clean.
- */
-async function freshModule(): Promise<SyntaxHighlightModule> {
-    vi.resetModules();
-    currentOptions = (await import("./options.js")).default;
-    return (await import("./syntax_highlight.js")) as SyntaxHighlightModule;
-}
-
-function setOptions(values: Record<string, string>) {
-    currentOptions.load(values);
-}
-
-// formatCodeBlocks fires applySingleBlockSyntaxHighlight without awaiting it, so
-// the (async) highlight completes on later microtasks. Flush a few rounds.
-async function flush() {
-    for (let i = 0; i < 5; i++) {
-        await Promise.resolve();
-    }
-}
-
-function $codeBlock(html: string, lang?: string) {
-    const $pre = $("<pre>");
-    const $code = $("<code>").text(html);
-    if (lang) {
-        $code.addClass(`language-${lang}`);
-    }
-    $pre.append($code);
-    $("<div>").append($pre); // give the <pre> a parent for button append
-    return $code;
-}
-
-describe("syntax_highlight", () => {
-    beforeEach(() => {
-        ctrl.isShare = false;
-        (window as any).glob = { isMainWindow: true }; // device is undefined (not "print")
-        hl.ensureMimeTypes.mockClear().mockImplementation(async () => {});
-        hl.applyThemeCss.mockClear();
-        hl.highlight.mockClear().mockImplementation(() => ({ value: "HL" }));
-        hl.highlightAuto.mockClear().mockImplementation(() => ({ value: "AUTO" }));
-        themeSubscription.listeners.length = 0;
-        // matchMedia backs getEffectiveThemeStyle, which picks the light or dark code-block theme.
-        (window as any).matchMedia = vi.fn(() => ({
-            matches: false,
-            addEventListener: vi.fn(),
-            removeEventListener: vi.fn()
-        }));
+beforeEach(() => {
+    vi.clearAllMocks();
+    options.load({
+        codeBlockThemeMatchesApp: "true",
+        codeBlockThemeLight: "default:vs-code-light",
+        codeBlockThemeDark: "default:vs-code-dark",
+        codeBlockTheme: "default:monokai",
+        codeBlockWordWrap: "false",
+        codeBlockLineNumbers: "true",
+        codeBlockTabWidth: "4",
+        codeNotesMimeTypes: JSON.stringify([
+            "text/x-python", "application/javascript;env=backend"
+        ])
     });
+    mime_types.loadMimeTypes();
+});
 
-    describe("isSyntaxHighlightEnabled / getEffectiveCodeBlockTheme", () => {
-        it("uses the one theme, or the dark or light one that matches the app", async () => {
-            const mod = await freshModule();
-            const themes = {
-                codeBlockTheme: "default:nord",
-                codeBlockThemeDark: "default:one-dark",
-                codeBlockThemeLight: "default:vs-code-light"
-            };
-            setOptions({ codeBlockThemeMatchesApp: "false", ...themes });
-            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:nord");
-            expect(mod.isSyntaxHighlightEnabled()).toBe(true);
+afterEach(() => {
+    mocks.isShare = false;
+    window.glob.device = DEVICE;
+    document.body.replaceChildren();
+});
 
-            setOptions({ codeBlockThemeMatchesApp: "true", ...themes });
-            (window as any).glob = { isMainWindow: true, theme: "auto" };
-            const matchMedia = (matches: boolean) => vi.fn(() =>
-                ({ matches, addEventListener: vi.fn() }));
-            (window as any).matchMedia = matchMedia(true);
-            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:one-dark");
-            (window as any).matchMedia = matchMedia(false);
-            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:vs-code-light");
-        });
-
-        it("is disabled while the options have not loaded yet, under either theme source", async () => {
-            const mod = await freshModule();
-            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
-
-            setOptions({});
-            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
-
-            setOptions({ codeBlockThemeMatchesApp: "true" });
-            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
-        });
-
-        it("is always enabled in share mode (isShare branch)", async () => {
-            const mod = await freshModule();
-            ctrl.isShare = true;
-            expect(mod.isSyntaxHighlightEnabled()).toBe(true);
-        });
-    });
-
-    describe("loadHighlightingTheme", () => {
-        it("colors the code as CodeMirror does in the theme, or as print does", async () => {
-            const mod = await freshModule();
-            await mod.loadHighlightingTheme("default:nord");
-            expect(hl.applyThemeCss).toHaveBeenLastCalledWith("nord");
-
-            (window as any).glob = { device: "print" };
-            await mod.loadHighlightingTheme("default:nord");
-            expect(hl.applyThemeCss).toHaveBeenLastCalledWith("print");
-        });
-
-        it("applies a changed theme only once code was highlighted", async () => {
-            const mod = await freshModule();
-            const options = { codeBlockThemeMatchesApp: "false", codeNotesMimeTypes: "[]" };
-            setOptions({ ...options, codeBlockTheme: "default:nord" });
-            await mod.refreshHighlightingTheme();
-            expect(hl.applyThemeCss).not.toHaveBeenCalled();
-
-            await mod.ensureMimeTypesForHighlighting();
-            setOptions({ ...options, codeBlockTheme: "default:monokai" });
-            await mod.refreshHighlightingTheme();
-            expect(hl.applyThemeCss.mock.calls).toEqual([ [ "nord" ], [ "monokai" ] ]);
-        });
-    });
-
-    describe("ensureMimeTypesForHighlighting", () => {
-        it("loads theme + all mime types on first call, then short-circuits", async () => {
-            const mod = await freshModule();
-            setOptions({
-                codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord",
-                codeNotesMimeTypes: "[]"
+describe("getEffectiveCodeBlockTheme", () => {
+    it("is the one theme, or the light or dark one that matches the app", () => {
+        const theme = window.glob.theme;
+        try {
+            const themes = [ "light", "dark" ].map((name) => {
+                window.glob.theme = name;
+                return getEffectiveCodeBlockTheme();
             });
+            expect(themes).toEqual([ "default:vs-code-light", "default:vs-code-dark" ]);
 
-            await mod.ensureMimeTypesForHighlighting();
-            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
-            // getMimeTypes() returns the full dictionary (an array).
-            expect(Array.isArray(hl.ensureMimeTypes.mock.calls[0][0])).toBe(true);
-
-            // second call with no hint and allMimeTypesLoaded -> early return
-            await mod.ensureMimeTypesForHighlighting();
-            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
-            expect(hl.ensureMimeTypes).toHaveBeenCalledTimes(1);
-        });
-
-        it("passes a single synthesized mime type when given a hint", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-
-            await mod.ensureMimeTypesForHighlighting("text-css");
-            expect(hl.ensureMimeTypes).toHaveBeenCalledWith([
-                { title: "text-css", enabled: true, mime: "text/css" }
-            ]);
-            // a hint always proceeds past the early return even when already loaded
-            await mod.ensureMimeTypesForHighlighting("text-x-csrc");
-            expect(hl.ensureMimeTypes).toHaveBeenLastCalledWith([
-                { title: "text-x-csrc", enabled: true, mime: "text/x-csrc" }
-            ]);
-
-            // Auto-detection needs every language, even after some were loaded one at a time.
-            await mod.ensureMimeTypesForHighlighting();
-            expect(hl.ensureMimeTypes).toHaveBeenCalledTimes(3);
-            expect((hl.ensureMimeTypes.mock.calls[2][0] as unknown[]).length).toBeGreaterThan(1);
-            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    describe("applySingleBlockSyntaxHighlight", () => {
-        it("highlights a specific language and caches the result", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            const $a = $codeBlock("const x = 1;", "text-css");
-            await mod.applySingleBlockSyntaxHighlight($a, "text-css");
-            expect($a.html()).toBe("HL");
-            expect($a.parent().hasClass("hljs")).toBe(true);
-
-            // second block, same (language, text) -> served from cache, no re-highlight
-            hl.highlight.mockClear();
-            const $b = $codeBlock("const x = 1;", "text-css");
-            await mod.applySingleBlockSyntaxHighlight($b, "text-css");
-            expect($b.html()).toBe("HL");
-            expect(hl.highlight).not.toHaveBeenCalled();
-        });
-
-        it("uses highlightAuto for the auto mime type when not in share mode", async () => {
-            const mod = await freshModule();
-            const $a = $codeBlock("auto code", "text-x-trilium-auto");
-            await mod.applySingleBlockSyntaxHighlight($a, "text-x-trilium-auto");
-            expect(hl.highlightAuto).toHaveBeenCalledWith("auto code");
-            expect($a.html()).toBe("AUTO");
-        });
-
-        it("swallows highlight errors and leaves content untouched", async () => {
-            const mod = await freshModule();
-            const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-            hl.highlight.mockImplementation(() => {
-                throw new Error("boom");
-            });
-            const $a = $codeBlock("broken", "text-x-csrc");
-            await mod.applySingleBlockSyntaxHighlight($a, "text-x-csrc");
-            expect(warn).toHaveBeenCalled();
-            expect($a.html()).toBe("broken"); // unchanged, nothing cached/applied
-        });
-
-        it("does nothing extra when highlight returns null", async () => {
-            const mod = await freshModule();
-            hl.highlight.mockImplementation(() => null);
-            const $a = $codeBlock("noresult", "text-x-csrc");
-            await mod.applySingleBlockSyntaxHighlight($a, "text-x-csrc");
-            expect($a.html()).toBe("noresult");
-        });
-
-        it("leaves code beyond the size cutoff plain", async () => {
-            const mod = await freshModule();
-            const longCode = Array(501).fill("x").join("\n");
-            const $a = $codeBlock(longCode, "text-x-csrc");
-            await mod.applySingleBlockSyntaxHighlight($a, "text-x-csrc");
-            const $b = $codeBlock(longCode, "text-x-trilium-auto");
-            await mod.applySingleBlockSyntaxHighlight($b, "text-x-trilium-auto");
-
-            expect(hl.highlight).not.toHaveBeenCalled();
-            expect(hl.highlightAuto).not.toHaveBeenCalled();
-            expect($a.text()).toBe(longCode);
-            expect($b.text()).toBe(longCode);
-        });
-
-        it("does not highlight when the mime type is empty", async () => {
-            const mod = await freshModule();
-            const $a = $codeBlock("nolang");
-            await mod.applySingleBlockSyntaxHighlight($a, "");
-            expect(hl.highlight).not.toHaveBeenCalled();
-            expect(hl.highlightAuto).not.toHaveBeenCalled();
-            expect($a.html()).toBe("nolang");
-        });
-    });
-
-    describe("detectCodeLanguage", () => {
-        it("asks highlight.js for the language, among those that a code block offers", async () => {
-            const mod = await freshModule();
-            setOptions({
-                codeNotesMimeTypes: JSON.stringify([
-                    "text/x-python", "application/javascript;env=backend"
-                ])
-            });
-            hl.highlightAuto.mockImplementation(() => ({ value: "", language: "text-x-python" }));
-
-            expect(await mod.detectCodeLanguage("print(1)")).toBe("text-x-python");
-            const languages = [ "text-plain", "text-x-python" ];
-            expect(hl.highlightAuto).toHaveBeenCalledExactlyOnceWith("print(1)", languages);
-            const loaded = hl.ensureMimeTypes.mock.calls[0][0] as { mime: string }[];
-            expect(loaded.map(({ mime }) => mime)).toEqual([ "text/plain", "text/x-python" ]);
-            // Detection draws nothing, so it loads no theme.
-            expect(hl.applyThemeCss).not.toHaveBeenCalled();
-
-            hl.highlightAuto.mockImplementation(() => ({ value: "" }));
-            expect(await mod.detectCodeLanguage("lorem ipsum")).toBeNull();
-        });
-
-        it("reads blank code as no language, and long code by its first lines", async () => {
-            const mod = await freshModule();
-
-            expect(await mod.detectCodeLanguage(" \n ")).toBeNull();
-            expect(hl.ensureMimeTypes).not.toHaveBeenCalled();
-            expect(hl.highlightAuto).not.toHaveBeenCalled();
-
-            hl.highlightAuto.mockImplementation(() => ({ value: "", language: "text-x-python" }));
-            const lines = (count: number) => Array(count).fill("x").join("\n");
-            expect(await mod.detectCodeLanguage(lines(501))).toBe("text-x-python");
-            expect(hl.highlightAuto).toHaveBeenCalledExactlyOnceWith(
-                lines(500), expect.any(Array));
-        });
-    });
-
-    describe("copy buttons", () => {
-        it("appends a copy button that copies via toast when not in share mode", async () => {
-            clip.copyText.mockClear();
-            clip.copyTextWithToast.mockClear();
-            const mod = await freshModule();
-            const $code = $codeBlock("copy me");
-            mod.applyCopyToClipboardButton($code);
-            const $btn = $code.parent().find("button.copy-button");
-            expect($btn.length).toBe(1);
-
-            // Non-share path: the click copies the code block's text via the toast helper.
-            $btn.trigger("click");
-            expect(clip.copyTextWithToast).toHaveBeenCalledWith("copy me");
-            expect(clip.copyText).not.toHaveBeenCalled();
-        });
-
-        it("copy button uses the plain copy path in share mode", async () => {
-            clip.copyText.mockClear();
-            clip.copyTextWithToast.mockClear();
-            const mod = await freshModule();
-            ctrl.isShare = true;
-            const $code = $codeBlock("share copy");
-            mod.applyCopyToClipboardButton($code);
-            $code.parent().find("button.copy-button").trigger("click");
-
-            // Share path: plain copyText, no toast.
-            expect(clip.copyText).toHaveBeenCalledWith("share copy");
-            expect(clip.copyTextWithToast).not.toHaveBeenCalled();
-        });
-
-        it("inline code copy adds class + handler for both share and non-share", async () => {
-            clip.copyText.mockClear();
-            clip.copyTextWithToast.mockClear();
-            const mod = await freshModule();
-            const $inline = $("<code>").text("inline");
-            mod.applyInlineCodeCopy($inline);
-            expect($inline.hasClass("copyable-inline-code")).toBe(true);
-            $inline.trigger("click"); // non-share path
-            expect(clip.copyTextWithToast).toHaveBeenCalledWith("inline");
-
-            ctrl.isShare = true;
-            const $inline2 = $("<code>").text("inline share");
-            mod.applyInlineCodeCopy($inline2);
-            $inline2.trigger("click"); // share path
-            expect(clip.copyText).toHaveBeenCalledWith("inline share");
-        });
-    });
-
-    describe("formatCodeBlocks", () => {
-        function buildContainer() {
-            const $container = $("<div>");
-            const $pre = $("<pre>");
-            const $code = $("<code>").addClass("language-text-css").text("a{}");
-            $pre.append($code);
-            const $preNoLang = $("<pre>");
-            $preNoLang.append($("<code>").text("no language here"));
-            const $inline = $("<code>").text("inline");
-            $container.append($pre, $preNoLang, $inline);
-            return { $container, $code, $inline };
+            options.set("codeBlockThemeMatchesApp", "false");
+            expect(getEffectiveCodeBlockTheme()).toBe("default:monokai");
+        } finally {
+            window.glob.theme = theme;
         }
-
-        it("highlights code blocks, skips unlabeled blocks, adds copy buttons + inline copy", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            const { $container, $code, $inline } = buildContainer();
-
-            await mod.formatCodeBlocks($container);
-            await flush();
-
-            // labeled block highlighted
-            expect($code.html()).toBe("HL");
-            // copy button added only to the labeled <pre> (the unlabeled one is skipped)
-            expect($container.find("pre button.copy-button").length).toBe(1);
-            // inline code (not inside a <pre>) got the click-to-copy class
-            expect($inline.hasClass("copyable-inline-code")).toBe(true);
-            // at least one inline-copy element was registered
-            expect($container.find("code.copyable-inline-code").length).toBeGreaterThanOrEqual(1);
-        });
-
-        it("skips copy buttons and highlighting affordances entirely in print mode", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            (window as any).glob = { device: "print" };
-            const { $container, $code } = buildContainer();
-
-            await mod.formatCodeBlocks($container);
-            await flush();
-
-            expect($container.find("button.copy-button").length).toBe(0);
-            expect($container.find("code.copyable-inline-code").length).toBe(0);
-            // highlighting still applied to the labeled block
-            expect($code.html()).toBe("HL");
-        });
-
-        it("ignores non-language classes when extracting the language tag", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            const $container = $("<div>");
-            const $pre = $("<pre>");
-            // a non-language class precedes the language one -> exercises the
-            // "doesn't start with language-" branch before the match.
-            const $code = $("<code>").addClass("hljs").addClass("language-text-css").text("a{}");
-            $pre.append($code);
-            $container.append($pre);
-
-            await mod.formatCodeBlocks($container);
-            await flush();
-
-            expect($code.html()).toBe("HL");
-        });
-
-        it("adds copy buttons without highlighting before the options have loaded", async () => {
-            const mod = await freshModule();
-            const { $container, $code } = buildContainer();
-
-            await mod.formatCodeBlocks($container);
-            await flush();
-
-            expect($code.html()).toBe("a{}"); // untouched
-            expect(hl.highlight).not.toHaveBeenCalled();
-            // copy button added only to the labeled <pre> (the unlabeled one is skipped)
-            expect($container.find("pre button.copy-button").length).toBe(1);
-        });
-
-        it("leaves a code block that shows a static code preview as it is", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            const $container = $("<div>");
-            const $code = $("<code>").text("a{}")
-                .addClass("language-text-css code-preview-content");
-            $container.append($("<pre>").addClass("code-preview").append($code));
-
-            await mod.formatCodeBlocks($container);
-            await flush();
-
-            expect($code.html()).toBe("a{}");
-            expect(hl.highlight).not.toHaveBeenCalled();
-            expect($container.find("button.copy-button").length).toBe(0);
-        });
     });
 
-    describe("color scheme listener + cache eviction", () => {
-        it("subscribes to the effective color scheme once and re-applies the theme on change", async () => {
-            const mod = await freshModule();
-            setOptions({
-                codeBlockThemeMatchesApp: "true",
-                codeBlockThemeLight: "default:vs-code-light",
-                codeBlockThemeDark: "default:nord",
-                codeNotesMimeTypes: "[]"
-            });
-
-            (window as any).matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn() }));
-            (window as any).glob = { isMainWindow: true, theme: "auto" };
-
-            // first ensure registers the listener and marks themeLoaded
-            await mod.ensureMimeTypesForHighlighting("text-css");
-            expect(themeSubscription.listeners).toHaveLength(1);
-
-            hl.applyThemeCss.mockClear();
-            // Scheme change with matchesApp=true + themeLoaded -> re-load theme
-            // (the handler resolves highlight.js via a dynamic import, hence the waitFor)
-            themeSubscription.listeners[0]?.();
-            await vi.waitFor(() => expect(hl.applyThemeCss.mock.calls).toEqual([ [ "nord" ] ]));
-
-            // a second ensure must NOT subscribe again
-            await mod.ensureMimeTypesForHighlighting("text-x-csrc");
-            expect(themeSubscription.listeners).toHaveLength(1);
-        });
-
-        it("subscribes at most once (idempotent)", async () => {
-            const mod = await freshModule();
-
-            mod.ensureColorSchemeListener();
-            mod.ensureColorSchemeListener(); // second call hits the early-return
-            expect(themeSubscription.listeners).toHaveLength(1);
-        });
-
-        it("does not re-apply the theme on change when matchesApp is false", async () => {
-            const mod = await freshModule();
-            setOptions({
-                codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord",
-                codeNotesMimeTypes: "[]"
-            });
-
-            await mod.ensureMimeTypesForHighlighting("text-css");
-            hl.applyThemeCss.mockClear();
-
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-            themeSubscription.listeners[0]?.();
-            await flush();
-            expect(hl.applyThemeCss).not.toHaveBeenCalled();
-        });
-
-        it("evicts the oldest cache entry once the cache is full (FIFO)", async () => {
-            const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
-
-            // Fill the cache beyond its max so eviction fires.
-            for (let i = 0; i < 260; i++) {
-                hl.highlight.mockImplementation(() => ({ value: `v${i}` }));
-                const $a = $codeBlock(`code-${i}`, "text-css");
-                await mod.applySingleBlockSyntaxHighlight($a, "text-css");
-            }
-
-            // The very first entry should have been evicted: re-highlighting it
-            // calls highlight() again instead of serving a cache hit.
-            hl.highlight.mockClear().mockImplementation(() => ({ value: "fresh" }));
-            const $first = $codeBlock("code-0", "text-css");
-            await mod.applySingleBlockSyntaxHighlight($first, "text-css");
-            expect(hl.highlight).toHaveBeenCalledTimes(1);
-            expect($first.html()).toBe("fresh");
-
-            // A recent entry is still cached: no re-highlight.
-            hl.highlight.mockClear();
-            const $recent = $codeBlock("code-259", "text-css");
-            await mod.applySingleBlockSyntaxHighlight($recent, "text-css");
-            expect(hl.highlight).not.toHaveBeenCalled();
-        });
+    it("is blank until the options have loaded, whichever theme they name", () => {
+        options.load({});
+        expect(getEffectiveCodeBlockTheme()).toBe("");
+        options.load({ codeBlockThemeMatchesApp: "true" });
+        expect(getEffectiveCodeBlockTheme()).toBe("");
     });
 });
+
+describe("formatCodeBlocks", () => {
+    it("shows the code blocks as previews, with what copies them and the inline code", async () => {
+        const container = build(
+            `<pre data-code-wrap-lines="true" data-code-line-numbers="false"`
+            + ` data-code-tab-width="2" data-source-line="3">`
+            + `<code class="language-text-x-python" data-trilium-block-id="b1">`
+            + `def f():\n    return "&lt;a&gt;"</code></pre>`
+            + `<pre><code class="language-text-x-later">x</code></pre>`
+            + `<p><code>inline</code></p>`);
+        const [ python, later ] = container.querySelectorAll<HTMLElement>("pre");
+        await formatCodeBlocks(container);
+
+        const code = getCode(python);
+        expect(getColoredTokens(code)).toEqual(expect.arrayContaining([ "def", "\"<a>\"" ]));
+        expect(code.textContent).toBe(PYTHON);
+        expect(python.className).toBe("code-preview code-block-preview code-preview-wrap"
+            + " code-preview-no-line-numbers");
+        expect(python.dataset).toMatchObject({
+            sourceLine: "3", codeThemeL: "vs-code-light", codeThemeD: "vs-code-dark"
+        });
+        expect(python.style.getPropertyValue("--code-preview-digits")).toBe("1");
+        expect(code.className).toBe("language-text-x-python code-preview-content");
+        expect(code.dataset.triliumBlockId).toBe("b1");
+        expect(code.style.tabSize).toBe("2");
+
+        // The options decide what the block leaves out, and an unknown language shows plain.
+        expect(later.className).toBe("code-preview code-block-preview");
+        expect(getCode(later).style.tabSize).toBe("4");
+        expect(getColoredTokens(getCode(later))).toEqual([]);
+
+        for (const pre of [ python, later ]) {
+            pre.querySelector<HTMLElement>(":scope > button.copy-button")?.click();
+        }
+        container.querySelector<HTMLElement>("p > code.copyable-inline-code")?.click();
+        expect(mocks.copyTextWithToast.mock.calls).toEqual([ [ PYTHON ], [ "x" ], [ "inline" ] ]);
+    });
+
+    it("gives the plain code the place of its preview at once, so that nothing moves", async () => {
+        const container = build(
+            `<pre data-code-wrap-lines="true"><code class="language-text-x-python">`
+            + `${new Array(12).fill("x = 1").join("\n")}</code></pre>`
+            + `<pre data-code-line-numbers="false" data-code-tab-width="2"><code>y</code></pre>`);
+        const getLayout = () => [ ...container.querySelectorAll<HTMLElement>("pre") ]
+            .map((pre) => {
+                const code = getCode(pre);
+                const digits = pre.style.getPropertyValue("--code-preview-digits");
+                return [ pre.className, code.classList.length, digits, code.style.tabSize ];
+            });
+
+        const formatted = formatCodeBlocks(container);
+        const layout = getLayout();
+        expect(container.querySelector(".code-preview-line")).toBeNull();
+        expect(layout).toEqual([
+            [ "code-preview code-block-preview code-preview-wrap", 2, "2", "4" ],
+            [ "code-preview code-block-preview code-preview-no-line-numbers", 1, "1", "2" ]
+        ]);
+
+        await formatted;
+        expect(container.querySelectorAll(".code-preview-line")).toHaveLength(13);
+        expect(getLayout()).toEqual(layout);
+    });
+
+    it("breaks the lines of code from a web page where it has a <br>", async () => {
+        const container = build(
+            `<pre><code class="language-text-x-python">x = 1<br>y = 2</code></pre>`);
+        await formatCodeBlocks(container);
+
+        expect(container.querySelectorAll(".code-preview-line")).toHaveLength(2);
+        container.querySelector<HTMLElement>("button.copy-button")?.click();
+        expect(mocks.copyTextWithToast.mock.calls).toEqual([ [ "x = 1\ny = 2" ] ]);
+    });
+
+    it("keeps the links and icons in code that no language colors", async () => {
+        const link = `<a href="#root/a">a</a>`;
+        const languages = [
+            "text-x-python", "text-plain", "text-x-trilium-auto", "text-x-later",
+            "text-x-trilium-log"
+        ];
+        const container = build(languages
+            .map((language) => `<pre><code class="language-${language}">x = ${link}</code></pre>`)
+            .join(""));
+        await formatCodeBlocks(container);
+
+        const [ python, ...uncolored ] = container.querySelectorAll<HTMLElement>("pre");
+        expect(uncolored).toHaveLength(4);
+        for (const pre of uncolored) {
+            expect(getCode(pre).innerHTML).toBe(`x = ${link}`);
+            expect(pre.className).toBe(
+                "code-preview code-block-preview code-preview-no-line-numbers");
+            expect(pre.dataset).toMatchObject({ codeThemeL: "vs-code-light" });
+        }
+        expect(python.querySelector("a")).toBeNull();
+        expect(getColoredTokens(getCode(python))).toContain("x");
+        expect(mocks.detectLanguage).not.toHaveBeenCalled();
+    });
+
+    it("leaves diagrams, embedded code notes and preformatted text alone", async () => {
+        const html = `<pre><code class="language-mermaid">graph TD;</code></pre>`
+            + `<pre class="code-preview"><code class="code-preview-content">note</code></pre>`
+            + `<pre>text</pre>`;
+        const container = build(html);
+        await formatCodeBlocks(container);
+
+        expect(container.innerHTML).toBe(html);
+        expect(preview.render).not.toHaveBeenCalled();
+    });
+
+    it("prints the previews in the light theme, with nothing to copy them by", async () => {
+        window.glob.device = "print";
+        const container = build(`<pre><code class="language-text-x-python">x = 1</code></pre>`
+            + `<p><code>inline</code></p>`);
+        await formatCodeBlocks(container);
+
+        expect(container.querySelector<HTMLElement>("pre.code-block-preview")?.dataset)
+            .toMatchObject({ codeThemeT: "vs-code-light" });
+        expect(container.querySelector("button, .copyable-inline-code")).toBeNull();
+    });
+
+    it("shows a block without a language plain, then in the one that it reads as", async () => {
+        mocks.detectLanguage.mockReturnValueOnce("text-x-python").mockReturnValueOnce(null);
+        const container = build(
+            `<pre><code class="language-text-x-trilium-auto">x = 1</code></pre>`
+            + `<pre><code class="language-js">lorem</code></pre>`);
+        const codes = [ ...container.querySelectorAll<HTMLElement>("code") ];
+        const mimesOf = (code: string) => preview.render.mock.calls
+            .filter(([ source ]) => source === code).map(([ , mime ]) => mime);
+        await formatCodeBlocks(container);
+
+        expect(mimesOf("x = 1")).toEqual([ "text/plain", "text/x-python" ]);
+        expect(getColoredTokens(codes[0])).toContain("1");
+        expect(mimesOf("lorem")).toEqual([ "text/plain" ]);
+        expect(codes[1].parentElement?.classList).toContain("code-block-preview");
+    });
+
+    it("detects no language in content that changes as it is typed", async () => {
+        const container = build("<pre><code>x = 1</code></pre>");
+        await formatCodeBlocks(container, true);
+
+        expect(container.querySelector("pre.code-block-preview")).not.toBeNull();
+        expect(mocks.detectLanguage).not.toHaveBeenCalled();
+    });
+});
+
+describe("showCodeBlock", () => {
+    it("shows other code in the same elements, without what the last preview set", async () => {
+        const [ code ] = build("<pre><code>x = 1</code></pre>").querySelectorAll("code");
+        const onShown = vi.fn();
+        await showCodeBlock(code, {
+            mime: "text/x-python", lines: { isWrapped: true, hasLineNumbers: false }, onShown
+        });
+        expect(code.parentElement?.className).toBe("code-preview code-block-preview"
+            + " code-preview-wrap code-preview-no-line-numbers");
+
+        options.set("codeBlockThemeMatchesApp", "false");
+        code.textContent = Array.from({ length: 12 }, () => "y").join("\n");
+        await showCodeBlock(code, { mime: "text/plain", onShown });
+
+        const pre = code.parentElement;
+        expect(pre?.className).toBe("code-preview code-block-preview");
+        expect({ ...pre?.dataset }).toEqual({ codeThemeT: "monokai" });
+        expect(pre?.style.getPropertyValue("--code-preview-digits")).toBe("2");
+        expect(code.querySelectorAll(".code-preview-line")).toHaveLength(12);
+        expect(onShown).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the last code asked for, whichever preview is ready first", async () => {
+        const [ code ] = build("<pre><code>old</code></pre>").querySelectorAll("code");
+        let finishOld = () => {};
+        preview.render.mockImplementationOnce(() => new Promise((resolve) => {
+            finishOld = () => resolve(build(
+                `<pre><code class="code-preview-content">old</code></pre>`).firstElementChild);
+        }));
+        const old = { mime: "text/plain", onShown: vi.fn() };
+        const showsOld = showCodeBlock(code, old);
+        await vi.waitFor(() => expect(preview.render).toHaveBeenCalledOnce());
+
+        code.textContent = "new";
+        await showCodeBlock(code, { mime: "text/plain" });
+        finishOld();
+        await showsOld;
+
+        expect(code.textContent).toBe("new");
+        expect(old.onShown).not.toHaveBeenCalled();
+    });
+
+    it("leaves code without a block as it is, and shows no preview that is empty", async () => {
+        const loose = document.createElement("code");
+        loose.textContent = "x";
+        await showCodeBlock(loose, { mime: "text/plain" });
+        expect(loose.outerHTML).toBe("<code>x</code>");
+
+        const container = build("<pre><code>x</code></pre>");
+        preview.render.mockResolvedValueOnce(document.createElement("pre"));
+        await showCodeBlock(getCode(container), { mime: "text/plain" });
+        expect(getCode(container).innerHTML).toBe("x");
+    });
+});
+
+describe("refreshCodeBlocks", () => {
+    it("shows the code blocks of the page again, as the options now set", async () => {
+        const container = build(
+            `<pre><code class="language-text-x-python">x = 1</code></pre>`
+            + `<pre data-code-line-numbers="true"><code>y</code></pre>`);
+        await formatCodeBlocks(container);
+        const copied = container.cloneNode(true) as HTMLElement;
+        document.body.append(copied);
+        const copiedHtml = copied.innerHTML;
+
+        options.set("codeBlockLineNumbers", "false");
+        options.set("codeBlockTabWidth", "8");
+        await refreshCodeBlocks();
+
+        const [ python, plain ] = container.querySelectorAll<HTMLElement>("pre");
+        expect(python.classList).toContain("code-preview-no-line-numbers");
+        expect(getCode(python).style.tabSize).toBe("8");
+        expect(getColoredTokens(getCode(python))).toContain("1");
+        expect(plain.classList).not.toContain("code-preview-no-line-numbers");
+        // Elements that `showCodeBlock()` did not fill, such as a copy of the page.
+        expect(copied.innerHTML).toBe(copiedHtml);
+    });
+
+    it("ends with the last change, whichever preview is ready first", async () => {
+        const container = build(`<pre><code class="language-text-x-python">x = 1</code></pre>`);
+        await formatCodeBlocks(container);
+        let finishFirst = () => {};
+        preview.render.mockImplementationOnce(() => new Promise((resolve) => {
+            finishFirst = () => resolve(build(
+                `<pre data-code-theme-l="first"><code>x = 1</code></pre>`).firstElementChild);
+        }));
+
+        const first = refreshCodeBlocks();
+        await refreshCodeBlocks();
+        finishFirst();
+        await first;
+        expect(container.querySelector("pre")?.dataset.codeThemeL).toBe("vs-code-light");
+    });
+});
+
+describe("copying", () => {
+    it("copies a code block and inline code without a toast on a share page", () => {
+        mocks.isShare = true;
+        const container = build("<pre><code>block</code></pre><p><code>inline</code></p>");
+        const [ block, inline ] = container.querySelectorAll<HTMLElement>("code");
+        applyCopyToClipboardButton($(block));
+        applyInlineCodeCopy($(inline));
+
+        container.querySelector<HTMLElement>("pre > button.copy-button")?.click();
+        inline.click();
+        expect(mocks.copyText.mock.calls).toEqual([ [ "block" ], [ "inline" ] ]);
+        expect(mocks.copyTextWithToast).not.toHaveBeenCalled();
+    });
+});
+
+describe("the language of a code block", () => {
+    it("is the saved one, else a detected one, else plain text", async () => {
+        mocks.detectLanguage.mockReturnValueOnce("text-x-python").mockReturnValueOnce(null);
+        expect(await getShownCodeLanguage("text-css", "a {}")).toBe("text-css");
+        expect(mocks.detectLanguage).not.toHaveBeenCalled();
+        expect(await getShownCodeLanguage("text-x-trilium-auto", "x = 1")).toBe("text-x-python");
+        expect(await getShownCodeLanguage(null, "lorem")).toBe("text-plain");
+    });
+
+    it("is detected among those that a code block offers", async () => {
+        mocks.detectLanguage.mockReturnValueOnce("text-x-python");
+        expect(await detectCodeLanguage("print(1)")).toBe("text-x-python");
+
+        const [ [ code, mimeTypes ] ] = mocks.detectLanguage.mock.calls;
+        expect(code).toBe("print(1)");
+        expect(mimeTypes.map(({ mime }) => mime)).toEqual([ "text/plain", "text/x-python" ]);
+        expect(mocks.loadGrammars.mock.calls).toEqual([ [ mimeTypes ] ]);
+    });
+
+    it("is none for blank code, for which nothing loads", async () => {
+        expect(await detectCodeLanguage(" \n ")).toBeNull();
+        expect(mocks.loadGrammars).not.toHaveBeenCalled();
+    });
+
+    it("is read from the class of the element that names one", () => {
+        const [ code ] = build(`<code class="a language-text-css b"></code>`).children;
+        expect(extractLanguageFromClassList(code as HTMLElement)).toBe("text-css");
+        expect(extractLanguageFromClassList(document.body)).toBeNull();
+    });
+});
+
+/** Puts `html` on the page. */
+function build(html: string) {
+    const container = document.createElement("div");
+    container.innerHTML = html;
+    document.body.append(container);
+    return container;
+}
+
+/** The `<code>` in `element`. */
+function getCode(element: HTMLElement) {
+    const code = element.querySelector<HTMLElement>("code");
+    if (!code) throw new Error("Expected a <code>.");
+    return code;
+}
+
+/** The texts in `code` that the theme gives a color of their own. */
+function getColoredTokens(code: HTMLElement) {
+    const tokens = code.querySelectorAll(".code-preview-line span");
+    return [ ...tokens ].map((token) => token.textContent);
+}

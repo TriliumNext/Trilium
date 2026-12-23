@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
     hasCustomFontContentChanged: vi.fn(() => false),
     applyFontCss: vi.fn(),
     applyThemeFromOptions: vi.fn(async () => {}),
-    refreshHighlightingTheme: vi.fn(async () => {}),
+    refreshCodeBlocks: vi.fn(async () => {}),
     isIOS: vi.fn(() => false),
     isMobile: vi.fn(() => false)
 }));
@@ -15,9 +15,7 @@ vi.mock("./custom_fonts.js", () => ({
     hasCustomFontContentChanged: mocks.hasCustomFontContentChanged
 }));
 vi.mock("./font.js", () => ({ applyFontCss: mocks.applyFontCss }));
-vi.mock("./syntax_highlight.js", () => ({
-    refreshHighlightingTheme: mocks.refreshHighlightingTheme
-}));
+vi.mock("./syntax_highlight.js", () => ({ refreshCodeBlocks: mocks.refreshCodeBlocks }));
 vi.mock("./theme.js", async (importOriginal) => ({
     ...(await importOriginal<typeof import("./theme.js")>()),
     applyThemeFromOptions: mocks.applyThemeFromOptions
@@ -188,32 +186,35 @@ describe("applyReloadedAppearance", () => {
         applyReloadedAppearance(reloaded("maxContentWidth"));
         expect(body.style.getPropertyValue("--preferred-max-content-width")).toBe("1200px");
 
+        // None of them is a font option, or an option of the code blocks.
+        await vi.dynamicImportSettled();
+        expect(mocks.applyFontCss).not.toHaveBeenCalled();
+        expect(mocks.applyCustomFontsFromOptions).not.toHaveBeenCalled();
+        expect(mocks.refreshCodeBlocks).not.toHaveBeenCalled();
+    });
+
+    it("shows the code blocks of the page again when one of their options changes", async () => {
+        const { body } = document;
         expect(body.style.getPropertyValue("--code-block-tab-width")).toBe("");
         options.set("codeBlockTabWidth", "8");
         applyReloadedAppearance(reloaded("codeBlockTabWidth"));
         expect(body.style.getPropertyValue("--code-block-tab-width")).toBe("8");
-
-        // None of them is a font option, or an option of the theme of the code blocks.
         await vi.dynamicImportSettled();
-        expect(mocks.applyFontCss).not.toHaveBeenCalled();
-        expect(mocks.applyCustomFontsFromOptions).not.toHaveBeenCalled();
-        expect(mocks.refreshHighlightingTheme).not.toHaveBeenCalled();
-    });
+        expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(1);
 
-    it("rebuilds the highlighting stylesheet with the theme of the code blocks", async () => {
         const optionNames = [
             "codeBlockTheme", "codeBlockThemeMatchesApp", "codeBlockThemeLight",
-            "codeBlockThemeDark"
+            "codeBlockThemeDark", "codeBlockWordWrap", "codeBlockLineNumbers"
         ] as const;
         for (const [ index, optionName ] of optionNames.entries()) {
             applyReloadedAppearance(reloaded(optionName));
             await vi.dynamicImportSettled();
-            expect(mocks.refreshHighlightingTheme).toHaveBeenCalledTimes(index + 1);
+            expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(index + 2);
         }
 
-        applyReloadedAppearance(reloaded("codeBlockWordWrap", "codeNoteTheme"));
+        applyReloadedAppearance(reloaded("codeNoteTheme"));
         await vi.dynamicImportSettled();
-        expect(mocks.refreshHighlightingTheme).toHaveBeenCalledTimes(optionNames.length);
+        expect(mocks.refreshCodeBlocks).toHaveBeenCalledTimes(optionNames.length + 1);
     });
 
     it("rebuilds the stylesheet of the font options when one of them changes", async () => {

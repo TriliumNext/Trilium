@@ -34,14 +34,21 @@ function shortenNumber(n: number): string {
     return n.toString();
 }
 
+interface StreamState {
+    /** Whether the text is the end of the reply that is streaming, which shows a cursor. */
+    isStreaming?: boolean;
+    /** Whether the text still changes without a cursor, as the thought being generated does. */
+    isChanging?: boolean;
+}
+
 /** Renders markdown content using the shared read-only text pipeline (math, syntax highlighting, mermaid, etc.). */
-function MarkdownContent({ html, isStreaming }: { html: string; isStreaming?: boolean }) {
+function MarkdownContent({ html, isStreaming, isChanging }: { html: string } & StreamState) {
     return (
         <>
             <ReadOnlyTextContent
                 html={html}
                 className="llm-chat-markdown"
-                isChanging={isStreaming}
+                isChanging={isStreaming || isChanging}
                 hasStaticCode
             />
             {isStreaming && <span className="llm-chat-cursor" />}
@@ -54,9 +61,11 @@ function MarkdownContent({ html, isStreaming }: { html: string; isStreaming?: bo
  * commit re-renders the whole streaming message, but only the smoothed tail block's content
  * actually changes — earlier blocks skip both the re-render and the markdown re-parse.
  */
-const TextBlockContent = memo(function TextBlockContent({ content, isStreaming }: { content: string; isStreaming?: boolean }) {
+const TextBlockContent = memo(function TextBlockContent(
+    { content, ...streamState }: { content: string } & StreamState
+) {
     const html = useMemo(() => renderMarkdown(content), [content]);
-    return <MarkdownContent html={html} isStreaming={isStreaming} />;
+    return <MarkdownContent html={html} {...streamState} />;
 });
 
 interface Props {
@@ -149,7 +158,7 @@ function ThinkingCard({ content, isLive }: { content: string; isLive?: boolean }
                     <span className="llm-chat-thinking-title">{latestThinkingTitle(content) ?? t("llm_chat.thinking")}</span>
                 </div>
                 <div className="expandable-line-body llm-chat-thinking-content">
-                    <TextBlockContent content={content} />
+                    <TextBlockContent content={content} isChanging />
                 </div>
             </div>
         );

@@ -1241,7 +1241,7 @@ html .note-detail-editable-text > :first-child:not(figure, .include-note, hr) {
     opacity: 1;
 }
 
-.ck-content:not(.word-wrap) pre code {
+.ck-content pre code {
     white-space: pre;
 }
 

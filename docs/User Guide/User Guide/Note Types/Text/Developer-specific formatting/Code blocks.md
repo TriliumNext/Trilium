@@ -51,7 +51,7 @@ Some code blocks have no language, for example the ones that were created as _Au
 
 Only the languages in the list are detected (see _Adjusting the list of languages_ below).
 
-When printed or on a [shared page](../../../Advanced%20Usage/Sharing.md), a code block of more than 500 lines or 50,000 characters is shown without syntax highlighting. These limits are not configurable.
+When printed, on a [shared page](../../../Advanced%20Usage/Sharing.md), in a <a class="reference-link" href="../../Markdown.md">Markdown</a> note or in an <a class="reference-link" href="../../../AI.md">AI</a> chat, only the first 500 lines or 50,000 characters of a code block have syntax highlighting. These limits are not configurable.
 
 ## Changing the appearance
 
@@ -62,7 +62,7 @@ The following can be changed for all the code blocks in <a class="reference-lin
 *   _Line numbers_, which are enabled by default.
 *   _Tab width_.
 
-The color scheme also applies to the code in <a class="reference-link" href="../../Markdown.md">Markdown</a> notes and in the <a class="reference-link" href="../../../AI.md">AI</a> chats. It is not synced, so it can be different on each device.
+These settings also apply to the code in <a class="reference-link" href="../../Markdown.md">Markdown</a> notes and in the <a class="reference-link" href="../../../AI.md">AI</a> chats. The color scheme is not synced, so it can be different on each device.
 
 ## Adjusting the list of languages
 

@@ -368,8 +368,6 @@ W razie dodatkowych pytań możesz skorzystać z linków podanych w sekcji
   aplikacji.
 * [nriver](https://github.com/nriver) za prace nad wersjami językowymi.
 * [Thomas Frei](https://github.com/thfrei) za pierwotne prace nad Canvas.
-* [antoniotejada](https://github.com/nriver) za pierwotny widżet podświetlania
-  składni.
 * [Tabler Icons](https://tabler.io/icons) za ikony zasobnika systemowego.
 *   The application icons in the import dialog are from:
     *   [Material Design Icons](https://pictogrammers.com/library/mdi/) for

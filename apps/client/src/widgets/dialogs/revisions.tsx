@@ -926,7 +926,7 @@ function FilePreviewInner({ revisionItem, fullRevision }: { revisionItem: Revisi
     }
 
     if (fullRevision.content) {
-        return <pre className="file-preview-content" style={CODE_STYLE}>{fullRevision.content}</pre>;
+        return <pre style={CODE_STYLE}>{fullRevision.content}</pre>;
     }
 
     return t("revisions.preview_not_available");

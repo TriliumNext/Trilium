@@ -1,16 +1,25 @@
 # Syntax highlighting
-## The two libraries
+## How code is shown
 
-Trilium highlights code with two libraries, so a new language generally needs to be added to both of them:
+CodeMirror (`packages/codemirror`) highlights all the code in Trilium, in one of two forms:
 
-| Library | What it highlights |
+| Form | Where |
 | --- | --- |
-| CodeMirror (`packages/codemirror`) | Code notes, the source of Markdown notes and the code blocks of text notes, including in read-only notes, tooltips and note lists. |
-| Highlight.js (`packages/highlightjs`) | Code blocks in the preview of Markdown notes, in AI chats, in the in-app help, when printing and on shared pages. |
+| A code editor | Code notes, the source of Markdown notes and the code blocks of text notes, including in read-only notes. |
+| A static preview, which is HTML without an editor | Markdown notes, AI chats, tooltips, note lists, presentations, printed notes, shared pages and the code that the interface shows, such as the input of an AI tool. |
 
-Highlight.js also detects the language of the code blocks which do not have one, through `detectCodeLanguage()` in `apps/client/src/services/syntax_highlight.ts`. The text editor calls it for the code blocks saved with the language `text-x-trilium-auto`, and saves the detected language in the note.
+`renderCodePreview()` in `packages/codemirror/src/code_preview.ts` renders the static preview. Only the first 500 lines or 50,000 characters are highlighted (see `getSyntaxHighlightEnd()` in `packages/commons`).
 
-The color schemes are CodeMirror themes, listed in `color_themes.ts` in `packages/codemirror`. For Highlight.js, `buildHighlightJsCss()` generates a stylesheet out of the theme which is set for the code blocks. When printing, the colors come from the `vs` theme of Highlight.js, and shared pages use the VS Code theme.
+*   In the application, `renderCodeNotePreview()` in `code_note_preview.ts` reads the options, renders the preview and caches it. For a code block, `showCodeBlock()` in `syntax_highlight.ts` puts the preview in the elements of the block. `formatCodeBlocks()` does this for all the code blocks of a rendered note, and the `CodeBlock` component for the code that the interface shows.
+*   On shared pages, the preview is rendered by `renderCode()` and `renderCodeBlock()` in `packages/trilium-core/src/share/content_renderer.ts`.
+
+The color schemes are CodeMirror themes, listed in `color_themes.ts` in `packages/codemirror`. When printing, the light theme from the options is used, and shared pages use the VS Code theme.
+
+## Detecting the language
+
+Highlight.js (`packages/highlightjs`) only detects the language of the code blocks which do not have one. It does not highlight code, and it will be removed in the future.
+
+`detectCodeLanguage()` in `apps/client/src/services/syntax_highlight.ts` runs the detection, which reads only the first 2,000 characters of the code. The text editor calls it for the code blocks saved with the language `text-x-trilium-auto`, and saves the detected language in the note.
 
 ## Defining the MIME type
 
@@ -22,64 +31,23 @@ The first step to supporting a new language for either code blocks or code notes
 
 Where `mdLanguageCode` is a Markdown-friendly name of the language.
 
-## Syntax highlighting for Highlight.js
+## Adding the language to the detection
 
-The Highlight.js instance in Trilium identifies the code to highlight by the mime type mappings defined in `syntax_highlighting.ts` in `packages/highlightjs`.
-
-There are three possible cases, all involving modifying the `byMimeType` record:
-
-### Highlight.js built-in languages:
-
-Simply add a corresponding entry:
+The `byMimeType` record of `syntax_highlighting.ts` in `packages/highlightjs` needs an entry for each MIME type. If Highlight.js comes with the language, import it. Otherwise, set `null`: the language is then never detected, but it can be selected.
 
 ```
 "application/dart": () => import("highlight.js/lib/languages/dart"),
+"application/mbox": null,
 ```
 
-### External modules from NPM
-
-1.  Install the module as a dependency in `packages/highlight.js`
-2.  Import:
-    
-    ```
-    "application/x-cypher-query": () => import("highlightjs-cypher")
-    ```
-3.  Do this if the npm module is relatively new and it has TypeScript mappings, if not see the last option.
-
-### Modules integrated directly into Trilium
-
-*   Allows making small modifications if needed (especially if the module is old).
-*   Works well for modules missing type definitions, since types are added directly in code.
-
-Steps:
-
-1.  Copy the syntax highlighting file ([example](https://github.com/highlightjs/highlightjs-sap-abap/blob/main/src/abap.js)) into `packages/highlightjs/src/languages/[code].ts`.
-2.  Add a link in a comment at the top of the file linking to the original source code.
-3.  Replace `module.exports =` by `export default`.
-4.  Add types to the method:
-    
-    ```
-    import { HLJSApi, Language } from "highlight.js";
-    
-    export default function (hljs: HLJSApi): Language {
-        // [...]
-    }
-    ```
-5.  Remove any module loading mechanism or shims outside the main highlight function.
-6.  Modify `syntax_highlighting.js` to support the new language:
-    
-    ```
-    "text/x-abap": () => import("./languages/abap.js"),
-    ```
-
-## Syntax highlighting for CodeMirror
+## Adding the language to CodeMirror
 
 > [!NOTE]
 > Newer versions of Trilium use CodeMirror 6, so the plugin must be compatible with this version.
 
 ### Adding the MIME type mapping
 
-Similar to Highlight.js, the mappings for each MIME type are handled in `syntax_highlighting.ts` in `packages/codemirror`, by modifying the `byMimeType` record.
+The mappings for each MIME type are handled in `syntax_highlighting.ts` in `packages/codemirror`, by modifying the `byMimeType` record.
 
 1.  Official modules:
     

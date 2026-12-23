@@ -27,6 +27,7 @@ import Component from "../../../components/component";
 import NoteContext from "../../../components/note_context";
 import LoadResults from "../../../services/load_results";
 import options from "../../../services/options";
+import { waitForPendingRenders } from "../../../services/pending_renders";
 import { buildNote } from "../../../test/easy-froca";
 import { ParentComponent } from "../../react/react_utils";
 import ReadOnlyText, { ReadOnlyTextContent } from "./ReadOnlyText";
@@ -65,10 +66,18 @@ vi.mock("./utils", async (importOriginal) => ({
     loadMediaEmbed
 }));
 
-const detectCodeLanguage = vi.hoisted(() => vi.fn(async (_code: string) => null as string | null));
-vi.mock("../../../services/syntax_highlight", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../../services/syntax_highlight")>(),
-    detectCodeLanguage
+const detectLanguage = vi.hoisted(() => vi.fn((_code: string) => null as string | null));
+vi.mock("@triliumnext/highlightjs", () => ({
+    loadGrammars: async () => {},
+    detectLanguage: (code: string) => detectLanguage(code)
+}));
+// A preview without CodeMirror, whose modules would load behind those that other tests started.
+vi.mock("../../../services/code_note_preview", () => ({
+    renderCodeNotePreview: async (code: string) => {
+        const preview = document.createElement("pre");
+        preview.innerHTML = `<code><span class="code-preview-line">${code}</span></code>`;
+        return preview;
+    }
 }));
 // DOMPurify does not run on happy-dom, so the sanitizer passes content through here and
 // `sanitize_content.spec.ts` covers what it strips, under jsdom.
@@ -774,6 +783,7 @@ describe("ReadOnlyText code blocks", () => {
         await act(async () => render(
             <ReadOnlyTextContent html={html} hasStaticCode={hasStaticCode} />, container
         ));
+        await waitForPendingRenders(container);
 
         const embeds = loadInlineEmbed.mock.calls.map((call: unknown[]) => {
             const [ source, $el, boxSize ] = call as [
@@ -792,9 +802,9 @@ describe("ReadOnlyText code blocks", () => {
     }
 
     it("shows each code block in the embed box of the editor", async () => {
-        detectCodeLanguage.mockClear();
-        detectCodeLanguage.mockResolvedValueOnce("text-x-python").mockResolvedValueOnce(null)
-            .mockResolvedValueOnce("text-css");
+        detectLanguage.mockClear();
+        detectLanguage.mockReturnValueOnce("text-x-python").mockReturnValueOnce(null)
+            .mockReturnValueOnce("text-css");
         const { embeds, container } = await loadBoxes(
             `<pre><code class="language-text-css" data-trilium-block-id="b1">a {}</code></pre>`
             // As saved by version 0.107, with settings of its own.
@@ -832,7 +842,7 @@ describe("ReadOnlyText code blocks", () => {
             getBox("text-css", "x {}"),
             getBox("text-x-later", "y")
         ]);
-        expect(detectCodeLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ], [ "x {}" ] ]);
+        expect(detectLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ], [ "x {}" ] ]);
         expect(container.querySelector("pre")).toBeNull();
         await act(async () => render(null, container));
         container.remove();
@@ -844,7 +854,9 @@ describe("ReadOnlyText code blocks", () => {
             + `<pre><code class="language-mermaid">graph TD;</code></pre>`, true);
 
         expect(embeds.map(({ language }) => language)).toEqual([ "mermaid" ]);
-        expect(container.querySelector("pre > code.language-text-css")?.textContent).toBe("a {}");
+        const line = container.querySelector(
+            "pre.code-block-preview > code.language-text-css > .code-preview-line");
+        expect(line?.textContent).toBe("a {}");
         expect(container.querySelector("pre > button.copy-button")).not.toBeNull();
         await act(async () => render(null, container));
         container.remove();
@@ -877,7 +889,6 @@ describe("ReadOnlyText math", () => {
 
         const html = "<p>Area: <span class=\"math-tex\">\\(\\pi r^2\\)</span></p>";
         await act(async () => render(<ReadOnlyTextContent html={html} />, container));
-        const { waitForPendingRenders } = await import("../../../services/pending_renders");
         await waitForPendingRenders(container);
 
         expect(math.renderMathInElement).toHaveBeenCalledWith(

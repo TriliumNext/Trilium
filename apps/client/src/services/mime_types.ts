@@ -1,6 +1,6 @@
 import type { MimeType } from "@triliumnext/commons";
 import {
-    MIME_TYPE_AUTO, MIME_TYPE_TRILIUM_LOG, MIME_TYPE_TRILIUM_SEARCH, resolveEnabledMimeTypes
+    MIME_TYPE_TRILIUM_LOG, MIME_TYPE_TRILIUM_SEARCH, resolveEnabledMimeTypes
 } from "@triliumnext/commons/src/lib/mime_type.js";
 
 import { t } from "./i18n.js";
@@ -88,7 +88,6 @@ export function orderEnabledMimeTypes(
 }
 
 export default {
-    MIME_TYPE_AUTO,
     getMimeTypes,
     getEnabledMimeTypes,
     getCodeBlockMimeTypes,

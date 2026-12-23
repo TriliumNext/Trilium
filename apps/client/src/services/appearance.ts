@@ -89,10 +89,9 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
         setCodeBlockTabWidth();
     }
 
-    // The theme options of code blocks: one theme, or a light and a dark one that match the app.
-    if (loadResults.getOptionNames().some((name) => name.startsWith("codeBlockTheme"))) {
+    if (loadResults.getOptionNames().some((name) => name.startsWith("codeBlock"))) {
         void import("./syntax_highlight.js")
-            .then(({ refreshHighlightingTheme }) => refreshHighlightingTheme());
+            .then(({ refreshCodeBlocks }) => refreshCodeBlocks());
     }
 }
 
@@ -157,7 +156,7 @@ function setStickyTableHeaders() {
     document.body.classList.toggle("sticky-table-headers-disabled", !options.is("textNoteStickyTableHeadersEnabled"));
 }
 
-/** Sets the tab width of the code blocks that highlight.js colors. CodeMirror sets its own. */
+/** Sets the tab width of the code blocks of CKEditor, which its small editors have. */
 function setCodeBlockTabWidth() {
     const width = options.get("codeBlockTabWidth") || "4";
     document.body.style.setProperty("--code-block-tab-width", width);

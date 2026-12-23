@@ -10,19 +10,14 @@ import {
     BLOCK_ID_ATTRIBUTE, sliceToBlockReference
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import {
-    CAPTIONED_CONTENT_EMBED_CLASS, CONTENT_EMBED_KIND_ATTRIBUTE,
-    EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE, getAttachmentEmbedHref, getEmbedKey,
-    getNestedEmbedOptions, getNoteEmbedHref, isEmbedShownAsLink, normalizeEmbedBox,
+    CAPTIONED_CONTENT_EMBED_CLASS, CONTENT_EMBED_KIND_ATTRIBUTE, getAttachmentEmbedHref,
+    getEmbedKey, getNestedEmbedOptions, getNoteEmbedHref, isEmbedShownAsLink, normalizeEmbedBox,
     resolveContentEmbed
 } from "@triliumnext/commons/src/lib/content_embeds.js";
 import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
-import {
-    getCodeBlockLanguage, getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
-} from "@triliumnext/commons/src/lib/mime_type.js";
 
 import FAttachment from "../entities/fattachment.js";
 import FNote from "../entities/fnote.js";
-import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
 import { getContentEmbedFlag } from "../widgets/type_widgets/text/content_embed_tools.js";
 import {
     addContentDisposer, default as content_renderer, getContentType, type RenderOptions
@@ -33,12 +28,8 @@ import { applyNoteImageVersions, resolveContentImageUrls } from "./image_urls.js
 import link from "./link.js";
 import { applyLinkEmbeds } from "./link_embed.js";
 import { getMermaidConfig, getMermaidTheme, postprocessMermaidSvg } from "./mermaid.js";
-import { PLAIN_TEXT_MIME } from "./mime_types.js";
 import { sanitizeNoteContentHtml } from "./sanitize_content.js";
-import { getSourceEmbedTypeByLanguage } from "./source_embeds.js";
-import {
-    applyCopyToClipboardButton, detectCodeLanguage, extractLanguageFromClassList, formatCodeBlocks
-} from "./syntax_highlight.js";
+import { formatCodeBlocks } from "./syntax_highlight.js";
 import tree from "./tree.js";
 import { isHtmlEmpty } from "./utils.js";
 
@@ -78,9 +69,6 @@ export async function renderTextContent(
             highlightBlockReference($content[0], options.highlightBlock);
         }
         $renderedContent.append($content);
-        if (hasCodeBlockPreviews(options)) {
-            await renderCodeBlockPreviews($content[0]);
-        }
         await postProcessRichContent(note, $renderedContent, options);
     } else if (note instanceof FNote && !options.noChildrenList) {
         await renderChildrenList($renderedContent, note, options.includeArchivedNotes ?? false);
@@ -91,7 +79,7 @@ export async function renderTextContent(
  * Apply the post-render passes that make CKEditor-compatible HTML fully
  * interactive: mark aligned list items, expand `<figure class="include-note">`,
  * render inline math and Mermaid diagrams, rewrite reference-link titles, and
- * highlight code blocks. Assumes the caller has already appended the HTML inside
+ * color code blocks. Assumes the caller has already appended the HTML inside
  * a `.ck-content` child of `$renderedContent`.
  */
 export async function postProcessRichContent(note: FNote | FAttachment, $renderedContent: JQuery<HTMLElement>, options: RenderOptions = {}) {
@@ -105,21 +93,22 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
             container, { seenNoteIds, hostNoteId, isChanging: options.isChanging }, true)
         : undefined;
 
+    // These run before the embeds render, as each embed draws its own diagrams and code blocks.
     if (!loadEmbedBoxes) {
         emptyUnknownEmbeds(container);
-        // Runs before the embeds render, as each embed draws its own diagrams.
         rewriteMermaidDiagramsInContainer(container);
         await applyInlineMermaid(container, options.mermaidTheme);
+    }
+    await formatCodeBlocks(container, options.isChanging);
 
-        if (options.noContentEmbeds) {
-            $renderedContent.find(".include-note").remove();
-        } else {
-            await renderContentEmbeds(container, {
-                seenNoteIds,
-                embedsAsReferenceLinks: options.embedsAsReferenceLinks,
-                expandNestedEmbeds: options.expandNestedEmbeds
-            }, options.mermaidTheme);
-        }
+    if (options.noContentEmbeds) {
+        $renderedContent.find(".include-note").remove();
+    } else if (!loadEmbedBoxes) {
+        await renderContentEmbeds(container, {
+            seenNoteIds,
+            embedsAsReferenceLinks: options.embedsAsReferenceLinks,
+            expandNestedEmbeds: options.expandNestedEmbeds
+        }, options.mermaidTheme);
     }
 
     if ($renderedContent.find("span.math-tex").length > 0) {
@@ -136,7 +125,6 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
     await Promise.all(referenceLinks.toArray().map((el) => loadReferenceLink(el, hostNoteId)));
 
     applyLinkEmbeds(container);
-    await formatCodeBlocks($renderedContent);
 
     if (options.trim) {
         $renderedContent.find("style").not("svg style").remove();
@@ -149,84 +137,6 @@ export async function postProcessRichContent(note: FNote | FAttachment, $rendere
 /** Whether rendered text shows its embeds in the read-only boxes that the editor shows them in. */
 function hasEmbedBoxes(options: RenderOptions) {
     return !!options.embedBoxes && !options.noContentEmbeds;
-}
-
-/**
- * Whether the code blocks of a text note render as static code previews: on screen, unless the
- * embed boxes show them in CodeMirror, as the note itself does.
- */
-function hasCodeBlockPreviews(options: RenderOptions) {
-    return !hasEmbedBoxes(options) && glob.device !== "print";
-}
-
-/**
- * Shows each code block in `container` as a static code preview, which CodeMirror highlights as
- * the editor of an extended code block does. The `<pre>` and the `<code>` of a block stay, with
- * their attributes. A code block that keeps the source of an embed, such as a diagram, is left as
- * it is.
- */
-export async function renderCodeBlockPreviews(container: HTMLElement) {
-    if (!container.querySelector("pre > code")) return;
-
-    const { renderCodeNotePreview } = await import("./code_note_preview.js");
-    for (const pre of container.querySelectorAll<HTMLElement>("pre")) {
-        const code = pre.querySelector<HTMLElement>(":scope > code");
-        if (!code) continue;
-
-        const savedLanguage = extractLanguageFromClassList(code);
-        if (savedLanguage && getSourceEmbedTypeByLanguage(savedLanguage)) continue;
-
-        const source = code.textContent;
-        const language = await getShownCodeLanguage(savedLanguage, source);
-        const { isCodeWrapped, hasCodeLineNumbers } = getEmbedCodeView(pre);
-        const preview = await renderCodeNotePreview(
-            source,
-            getMimeTypeFromCKEditorLanguage(language) ?? PLAIN_TEXT_MIME,
-            null,
-            { isWrapped: isCodeWrapped, hasLineNumbers: hasCodeLineNumbers },
-            CODE_BLOCK_OPTIONS
-        );
-        showCodePreview(pre, code, preview);
-    }
-}
-
-/**
- * The language that a read-only rendering shows the code block of `source` in: the one that the
- * block is saved with, or one detected in the source, which only the editor can save on the
- * block. Both are CKEditor code block languages.
- */
-export async function getShownCodeLanguage(
-    savedLanguage: string | null | undefined, source: string
-) {
-    const language = getCodeBlockLanguage(savedLanguage);
-    if (language !== MIME_TYPE_AUTO) {
-        return language;
-    }
-    return await detectCodeLanguage(source) ?? EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE;
-}
-
-/** The class of the `<pre>` of a code block that shows a static code preview. */
-const CODE_BLOCK_PREVIEW_CLASS = "code-block-preview";
-
-/** Shows `preview`, a static code preview, in the `pre` and `code` elements of a code block. */
-function showCodePreview(pre: HTMLElement, code: HTMLElement, preview: HTMLElement) {
-    const content = preview.firstElementChild;
-    if (!content) return;
-
-    for (const { name, value } of preview.attributes) {
-        if (name !== "class") {
-            pre.setAttribute(name, value);
-        }
-    }
-    pre.classList.add(...preview.classList, CODE_BLOCK_PREVIEW_CLASS);
-    code.classList.add(...content.classList);
-    code.replaceChildren(...content.childNodes);
-
-    const { codeTabWidth } = pre.dataset;
-    if (codeTabWidth) {
-        code.style.tabSize = codeTabWidth;
-    }
-    applyCopyToClipboardButton($(code));
 }
 
 /** Fills in the title, icon and color of `referenceLink`, a link in the content of `hostNoteId`. */

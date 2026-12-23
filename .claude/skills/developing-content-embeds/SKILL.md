@@ -122,14 +122,20 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
   - _Options._ Code blocks follow `CODE_BLOCK_OPTIONS`, and code notes `CODE_NOTE_OPTIONS`
     (`type_widgets/constants.ts`). `CodeEditor`, `renderCodeEmbedPlaceholder()`,
     `renderCodeNotePreview()` and the settings (`CodeAppearanceCard`) read one of the two sets.
-  - _Static code._ Where a text note renders without embed boxes (tooltips, collection previews,
-    text notes on a canvas or a slide), `renderCodeBlockPreviews()` (`content_renderer_text.ts`)
-    fills the `<pre>` and `<code>` of each block with the static HTML of
-    `renderCodeNotePreview()` and marks the `<pre>` `code-block-preview`; `formatCodeBlocks()`
-    skips `code.code-preview-content`. AI chats (`hasStaticCode`), print, Markdown notes and the
-    in-app help keep highlight.js, whose stylesheet `buildHighlightJsCss()` makes from the
-    CodeMirror theme of the code blocks. `style.css` gives all forms the same font size, line
-    height, padding and background (`--code-block-background-<theme>`): change them together.
+  - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
+    Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
+    (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the
+    static HTML of `renderCodeNotePreview()` and marks the `<pre>` `code-block-preview`. It lays
+    the plain code out as the preview before its first `await`: `applyTableScroll()` measures the
+    page in between, and a block that changes its height then scrolls a Markdown preview on every
+    key. `code.code-preview-content` is skipped, as it shows a preview already. Content that
+    changes as it is typed (`isChanging`) gets no language detected, and code that no language
+    colors keeps the links and icons in it (`keepsContent`). `CodeBlock.tsx` calls
+    `showCodeBlock()` for the code of the interface, and `refreshCodeBlocks()` shows the blocks of
+    the page again as an option changes. Shared pages have `renderCodeBlock()` in core.
+    highlight.js only detects languages. `code_preview.css` lays the static blocks out as
+    `style.css` does the live ones, with the same background
+    (`--code-block-background-<theme>`): change them together.
 - **Media** (`media_embed.ts`, `ContentEmbedMedia`) is the _Embed_ display mode of a link
   preview that plays something (`getLinkPreviewPlayer()` in commons): a YouTube video
   (`embedType` `youtube`), or the video or audio file at its URL (`video`, `audio`). It keeps the

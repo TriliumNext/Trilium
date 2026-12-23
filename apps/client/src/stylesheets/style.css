@@ -785,12 +785,6 @@ body[dir=rtl] .ck.ck-block-toolbar-button {
     transform: translateX(-10px);
 }
 
-pre:not(.hljs) {
-    color: var(--main-text-color) !important;
-    white-space: pre-wrap;
-    font-size: 100%;
-}
-
 :root pre,
 :root .code-embed-content {
     --padding-size: 1em;
@@ -802,6 +796,17 @@ pre:not(.hljs) {
 
 :root pre {
     padding: var(--padding-size);
+    color: var(--main-text-color) !important;
+    white-space: pre-wrap;
+    font-size: 100%;
+}
+
+:root pre.code-preview {
+    color: var(--code-preview-foreground) !important;
+}
+
+pre.code-preview > :is(.copy-button, .code-block-copy) {
+    color: inherit;
 }
 
 pre:has(> .cm-editor) {
@@ -1927,7 +1932,6 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     }
 }
 
-/* `buildHighlightJsCss()` reads these variables by their names. */
 :where(:root) {
     --code-block-background-vs-code-light: #f6f6f6;
     --code-block-background-vs-code-dark: #1c1b1b;
@@ -1972,20 +1976,6 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused),
     }
 }
 
-:root pre.code-preview.code-block-preview {
-    padding: 0;
-
-    > .code-preview-content {
-        padding-block: var(--padding-size);
-        padding-inline-end: calc(var(--copy-button-width) + var(--copy-button-margin-size) * 2);
-        line-height: 1.5;
-    }
-
-    &.code-preview-no-line-numbers > .code-preview-content {
-        padding-inline-start: var(--padding-size);
-    }
-}
-
 pre.code-block-preview[data-code-theme-t="vs-code-light"],
 body:not(.dark-theme) pre.code-block-preview[data-code-theme-l="vs-code-light"] {
     --code-preview-background: var(--code-block-background-vs-code-light);
@@ -1999,8 +1989,7 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
 }
 
 /* As `.cm-lineWrapping` of CodeMirror. */
-:root :is(td, th) .type-extendedCodeBlock .cm-content,
-:root :is(td, th) pre.code-block-preview > .code-preview-content {
+:root :is(td, th) .type-extendedCodeBlock .cm-content {
     flex-shrink: 1;
     white-space: break-spaces;
     overflow-wrap: anywhere;

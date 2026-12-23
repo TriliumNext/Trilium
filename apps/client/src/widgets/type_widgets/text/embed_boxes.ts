@@ -9,11 +9,13 @@ import {
 import clsx from "clsx";
 
 import {
-    applyInlineMermaid, emptyUnknownEmbeds, getShownCodeLanguage, loadReferenceLink,
-    replaceWithEmbedBox, replaceWithReferenceLink, rewriteMermaidDiagramsInContainer
+    applyInlineMermaid, emptyUnknownEmbeds, loadReferenceLink, replaceWithEmbedBox,
+    replaceWithReferenceLink, rewriteMermaidDiagramsInContainer
 } from "../../../services/content_renderer_text";
 import { getSourceEmbedTypeByLanguage } from "../../../services/source_embeds";
-import { extractLanguageFromClassList } from "../../../services/syntax_highlight";
+import {
+    extractLanguageFromClassList, getShownCodeLanguage, normalizeLineBreaks
+} from "../../../services/syntax_highlight";
 import {
     getAttachmentHref, loadEmbeddedAttachment, loadEmbeddedNote, loadInlineEmbed, loadMediaEmbed,
     loadUnknownEmbed
@@ -30,7 +32,7 @@ export interface EmbedBoxContext {
     hostNoteId?: string;
     /** Whether the content changes as it is typed, see {@link hasSourceEmbedBoxes}. */
     isChanging?: boolean;
-    /** Whether the code blocks stay as they are, for `formatCodeBlocks()` to highlight. */
+    /** Whether the code blocks stay as they are, for `formatCodeBlocks()` to color. */
     hasStaticCode?: boolean;
 }
 
@@ -211,6 +213,10 @@ function prepareSourceEmbeds(
             ?? (diagramType ? "resizable" : "full");
         pre.replaceWith(figure);
 
+        // A line break in a label would cut the statement of a diagram in two.
+        if (!diagramType) {
+            normalizeLineBreaks(code);
+        }
         const source = code.textContent;
         loads.push(async () => {
             const language = diagramType?.language

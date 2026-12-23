@@ -267,10 +267,7 @@ body.eink {
 
     :is(.ck-content, .attachment-content-wrapper) pre {
         border: 1px solid black;
-
-        &:not(.hljs) {
-            background: white;
-        }
+        background: white;
     }
 
     .admonition {

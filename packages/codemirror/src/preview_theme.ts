@@ -120,7 +120,7 @@ function readDeclarations(rules: string[], pattern: RegExp) {
 }
 
 /** Returns the CSS declarations of a token style. */
-export function toDeclarations(style: TagStyle) {
+function toDeclarations(style: TagStyle) {
     return Object.entries(style)
         .filter(([ name ]) => name !== "tag" && name !== "class")
         .map(([ name, value ]) => `${toKebabCase(name)}: ${value};`)

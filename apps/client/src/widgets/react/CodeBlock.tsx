@@ -1,20 +1,19 @@
+import "@triliumnext/codemirror/src/code_preview.css";
 import "./CodeBlock.css";
 
-import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import clsx from "clsx";
+import { useLayoutEffect, useRef } from "preact/hooks";
 
 import { copyTextWithToast } from "../../services/clipboard_ext";
 import { t } from "../../services/i18n";
-import { applySingleBlockSyntaxHighlight, isSyntaxHighlightEnabled } from "../../services/syntax_highlight";
+import { PLAIN_TEXT_MIME } from "../../services/mime_types";
+import { showCodeBlock } from "../../services/syntax_highlight";
 import ActionButton from "./ActionButton";
 
 interface CodeBlockProps {
     /** The code to display. Rendered verbatim — never interpreted as HTML. */
     code: string;
-    /**
-     * MIME type to highlight as, e.g. `application/json` or `text/x-sh`. Omit to render the
-     * code unhighlighted.
-     */
+    /** The MIME type that colors the code, such as `application/json`. Plain when left out. */
     mimeType?: string;
     /**
      * A literal in `code` that the user is meant to substitute, e.g. `your-etapi-token`.
@@ -31,52 +30,37 @@ interface CodeBlockProps {
 
 /**
  * A read-only code block for code that the UI renders directly (options screens, dialogs, file
- * notes). It looks like those of Markdown notes and AI chats, which the jQuery helpers in
- * `services/syntax_highlight` format: the same `--code-block-*` variables, copy button and
- * highlighter.
+ * notes). It shows the code as the code blocks of notes do, in the same theme, without line
+ * numbers.
  */
-export default function CodeBlock({ code, mimeType, placeholder, copyable = true, wrap, className }: CodeBlockProps) {
+export default function CodeBlock({
+    code, mimeType = PLAIN_TEXT_MIME, placeholder, copyable = true, wrap = false, className
+}: CodeBlockProps) {
     const codeRef = useRef<HTMLElement>(null);
 
-    // The <code> subtree is deliberately left out of Preact's control: highlighting swaps
-    // its innerHTML, and Preact reconciling children it no longer recognises would either
-    // clobber the highlight or duplicate the text. Writing the plain code in a layout
-    // effect keeps it painted before the first frame, so there is no flash of empty block.
+    // Preact does not manage the content of the `<code>`, which `showCodeBlock()` replaces. The
+    // first frame shows the plain code.
     useLayoutEffect(() => {
-        if (codeRef.current) {
-            codeRef.current.textContent = code;
-            markPlaceholder(codeRef.current, placeholder);
-        }
-    }, [code, placeholder]);
-
-    useEffect(() => {
         const element = codeRef.current;
-        if (!element || !mimeType || !isSyntaxHighlightEnabled()) {
-            return;
-        }
+        if (!element) return;
 
-        let cancelled = false;
-        void (async () => {
-            await applySingleBlockSyntaxHighlight($(element), normalizeMimeTypeForCKEditor(mimeType));
-            if (cancelled) {
-                // A newer render is authoritative; the layout effect above has already
-                // restored the correct plain text, so drop this stale highlight.
-                return;
-            }
-            // The helper *toggles* `hljs` on the parent, so a second pass over the same
-            // element would switch the theme's colours back off. Force it on instead.
-            element.parentElement?.classList.add("hljs");
-            // Highlighting rebuilt the subtree from the raw text, discarding the marks the
-            // layout effect added — so they have to be reapplied over the new tokens.
-            markPlaceholder(element, placeholder);
-        })();
-
-        return () => { cancelled = true; };
-    }, [code, mimeType, placeholder]);
+        const onShown = () => markPlaceholder(element, placeholder);
+        element.textContent = code;
+        onShown();
+        void showCodeBlock(element, {
+            mime: mimeType, lines: { isWrapped: wrap, hasLineNumbers: false }, onShown
+        });
+    }, [ code, mimeType, placeholder, wrap ]);
 
     return (
-        <pre className={`code-block ${wrap ? "wrap" : ""} ${className ?? ""}`}>
-            <code ref={codeRef} />
+        <pre
+            // With the classes of the preview, the plain code takes the same place.
+            className={clsx(
+                "code-block code-preview code-block-preview code-preview-no-line-numbers",
+                wrap && "code-preview-wrap", copyable && "copyable", className
+            )}
+        >
+            <code ref={codeRef} className="code-preview-content" />
             {copyable && (
                 <ActionButton
                     className="code-block-copy"
@@ -96,7 +80,7 @@ export default function CodeBlock({ code, mimeType, placeholder, copyable = true
  * Wraps every verbatim occurrence of `placeholder` in a marker span.
  *
  * Runs over the rendered DOM rather than the source string because it has to work on the
- * highlighted output too, where the text is already split across the highlighter's token
+ * colored code too, where the text is already split across the token
  * spans. An occurrence straddling two of those spans is left unmarked — that only costs
  * the visual hint, so it degrades quietly instead of mangling the snippet.
  */

@@ -1,5 +1,5 @@
 import {
-    MIME_TYPE_AUTO, MIME_TYPES_DICT, resolveEnabledMimeTypes
+    MIME_TYPES_DICT, resolveEnabledMimeTypes
 } from "@triliumnext/commons/src/lib/mime_type.js";
 import { describe, expect, it, vi } from "vitest";
 
@@ -99,11 +99,6 @@ describe("mime_types service", () => {
             .toEqual([ "text/plain", "text/javascript", "text/css" ]);
     });
 
-    it("re-exports MIME_TYPE_AUTO and the public helpers", () => {
-        expect(mimeTypesService.MIME_TYPE_AUTO).toBe(MIME_TYPE_AUTO);
-        expect(typeof mimeTypesService.getMimeTypes).toBe("function");
-        expect(typeof mimeTypesService.loadMimeTypes).toBe("function");
-    });
 });
 
 describe("orderEnabledMimeTypes", () => {
