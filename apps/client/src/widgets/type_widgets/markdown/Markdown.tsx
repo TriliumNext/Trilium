@@ -13,7 +13,6 @@ import { countLineBreaks, walkBlockTokens } from "@triliumnext/commons/src/lib/m
 import {
     createBlockMarkerExtensions, createLiteralTildeExtension, createTabsExtensions
 } from "@triliumnext/commons/src/lib/marked_extensions";
-import DOMPurify from "dompurify";
 import { Marked, type Token } from "marked";
 import { createContext, type RefObject } from "preact";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
@@ -25,6 +24,7 @@ import { consumeBlockReference } from "../../../services/block_reference";
 import { consumeBookmark } from "../../../services/bookmark_jump";
 import keyboard_actions from "../../../services/keyboard_actions";
 import note_create from "../../../services/note_create";
+import { sanitizeNoteContentHtml } from "../../../services/sanitize_content";
 import { removeIndividualBinding } from "../../../services/shortcuts";
 import { isDesktop } from "../../../services/utils";
 import { useTriliumEvent } from "../../react/hooks/events";
@@ -778,7 +778,7 @@ export function renderWithSourceLines(src: string): {
         line += countLineBreaks(token.raw);
         if (token.type === "heading") {
             const rawText = token.text ?? "";
-            const inlineHtml = DOMPurify.sanitize(marked.parseInline(rawText) as string).trim();
+            const inlineHtml = sanitizeNoteContentHtml(marked.parseInline(rawText) as string).trim();
             headings.push({
                 id: `md-heading-${headingIdx++}`,
                 level: (token as { depth: number }).depth,
@@ -789,7 +789,7 @@ export function renderWithSourceLines(src: string): {
     }
 
     const html = renderToHtml(src, "", {
-        sanitize: (h) => DOMPurify.sanitize(h),
+        sanitize: sanitizeNoteContentHtml,
         wikiLink: { formatHref: (id) => `#root/${id}` },
         demoteH1: false
     });
@@ -838,7 +838,7 @@ function getBlockLines(tokens: Token[]): number[] {
 
     // A template parses its content without loading the images of the raw HTML.
     const template = document.createElement("template");
-    template.innerHTML = DOMPurify.sanitize(outline);
+    template.innerHTML = sanitizeNoteContentHtml(outline);
 
     const lines: number[] = [];
     let blockLine = 1;

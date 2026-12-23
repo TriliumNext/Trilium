@@ -798,10 +798,10 @@ export function RevisionContentDiff({ noteContent, itemContent, itemType }: {
  */
 function renderDiff(noteContent: string | undefined, itemContent: string, itemType: string) {
     if (itemType === "text") {
-        return diffHtml(
+        return sanitizeNoteContentHtml(diffHtml(
             seedLinkPreviewTitles(noteContent) ?? "",
             seedLinkPreviewTitles(itemContent) ?? ""
-        );
+        ));
     }
 
     // The cost of `diffWords()` grows with the size of the content times the number of changes.
