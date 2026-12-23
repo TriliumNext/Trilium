@@ -82,7 +82,8 @@
     "move-tab-left": "將活動分頁向左移動一個位置",
     "move-tab-right": "將活動分頁向右移動一個位置",
     "copy-note-link": "複製目前筆記的連結，可供其他應用程式開啟",
-    "show-reminder-list": "開啟「提醒」頁面"
+    "show-reminder-list": "開啟「提醒」頁面",
+    "toggle-notification-panel": "開啟或關閉通知面板"
   },
   "login": {
     "title": "登入",
@@ -258,7 +259,8 @@
     "move-tab-left": "將分頁左移",
     "move-tab-right": "將分頁右移",
     "copy-note-link": "複製筆記連結",
-    "show-reminder-list": "顯示提醒"
+    "show-reminder-list": "顯示提醒",
+    "toggle-notification-panel": "切換通知面板"
   },
   "weekdayNumber": "第 {weekNumber} 週",
   "quarterNumber": "第 {quarterNumber} 季度",
@@ -471,7 +473,14 @@
       "regex-not-allowed": "此處無法使用正則表達式運算子「%=」。",
       "reminder-end-before-start": "範圍「{{- value}}」的結束日期早於開始日期。",
       "reminder-not-available": "無法在此處搜尋提醒。",
-      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)"
+      "not-empty": "「not()」的括弧內需要有條件。範例：#book 且 not(#read)",
+      "function-unknown": "\"{{- name}}\" 並不是搜索功能。搜索功能有：{{- functions}}。",
+      "function-not-called": "「{{- name}}」是搜尋函式，因此其參數值必須放在括號內。範例：{{- example}}",
+      "function-compared": "搜尋函式不能與值進行比較。請移除「{{- name}}(...)」後面的「{{- token}}」。",
+      "function-parentheses": "「{{- name}}」的參數值不能包含括號。",
+      "function-one-date": "「{{- name}}」只接受單一值。若要搜尋日期範圍，請在兩個日期之間加上箭頭。範例：{{- example}}",
+      "function-date-missing": "請在「{{- name}}」的括號內填入日期或日期範圍。範例：{{- example}}",
+      "function-dates": "「{{- value}}」不是有效的日期或日期範圍。範例：{{- example}}"
     }
   },
   "password": {
