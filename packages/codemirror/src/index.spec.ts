@@ -588,6 +588,20 @@ describe("CodeMirror", () => {
             expect(editor.state.facet(indentUnit)).toBe("    ");
         });
 
+        it("indents the selected lines by a level more or less, as one step to undo", () => {
+            editor = build({ indentSize: 2, doc: "a\n  b\nc" });
+            editor.dispatch({ selection: { anchor: 0, head: 4 } });
+
+            editor.changeIndent("more");
+            expect(editor.getText()).toBe("  a\n    b\nc");
+            editor.changeIndent("less");
+            editor.changeIndent("less");
+            expect(editor.getText()).toBe("a\nb\nc");
+
+            undo(editor);
+            expect(editor.getText()).not.toBe("a\nb\nc");
+        });
+
         it("adds a named extension once and reconfigures it afterwards", () => {
             editor = build();
 

@@ -7,10 +7,11 @@ import {
 } from "@triliumnext/commons/src/lib/block_reference.js";
 import { trimIndentation } from "@triliumnext/commons/src/lib/test-utils.js";
 import DOMPurify from "dompurify";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import FAttachment from "../entities/fattachment";
 import { buildNote } from "../test/easy-froca";
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants";
 import { loadEmbeddedNote } from "../widgets/type_widgets/text/utils";
 import content_renderer from "./content_renderer";
 import froca from "./froca";
@@ -66,12 +67,6 @@ const disposeStickyTableHeaders = vi.hoisted(() => vi.fn());
 const applyStickyTableHeaders = vi.hoisted(() => vi.fn(() => disposeStickyTableHeaders));
 vi.mock("@triliumnext/ckeditor5/src/plugins/table_sticky_header_read_only.js", () => ({
     applyStickyTableHeaders
-}));
-
-const experimentalFeatures = vi.hoisted(() => ({ enabled: new Set<string>() }));
-vi.mock("./experimental_features.js", async (importOriginal) => ({
-    ...await importOriginal<typeof import("./experimental_features.js")>(),
-    isExperimentalFeatureEnabled: (id: string) => experimentalFeatures.enabled.has(id)
 }));
 
 const detectCodeLanguage = vi.hoisted(() => vi.fn(async (_code: string) => null as string | null));
@@ -664,13 +659,8 @@ describe("Code blocks as static code previews", () => {
     const codeBlock = `<pre><code class="language-text-css">a {}</code></pre>`;
 
     beforeEach(() => {
-        experimentalFeatures.enabled.add("extendedCodeBlocks");
         renderCodeNotePreview.mockClear();
         detectCodeLanguage.mockReset().mockResolvedValue(null);
-    });
-
-    afterEach(() => {
-        experimentalFeatures.enabled.clear();
     });
 
     it("shows each code block of a text note as CodeMirror highlights it", async () => {
@@ -682,8 +672,9 @@ describe("Code blocks as static code previews", () => {
                 + ` data-trilium-block-id="b1">a {}\nb {}</code></pre>`
                 + `<pre><code class="language-text-x-trilium-auto">print(1)</code></pre>`
                 + `<pre><code class="language-text-x-trilium-auto">lorem</code></pre>`
-                + `<pre><code>plain</code></pre>`
+                + `<pre><code>none</code></pre>`
                 + `<pre><code class="language-python">x = 1</code></pre>`
+                + `<pre><code class="language-text-x-later">later</code></pre>`
                 + `<pre><code class="language-mermaid">graph TD;</code></pre>`
                 + `<pre>no code</pre>`
                 + `<p><code>inline</code></p>`
@@ -697,15 +688,18 @@ describe("Code blocks as static code previews", () => {
             [ "a {}\nb {}", "text/css", null, { isWrapped: true, hasLineNumbers: false } ],
             [ "print(1)", "text/x-python", null, lines ],
             [ "lorem", "text/plain", null, lines ],
-            [ "plain", "text/plain", null, lines ],
-            [ "x = 1", "text/plain", null, lines ]
-        ]);
-        expect(detectCodeLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ] ]);
+            [ "none", "text/plain", null, lines ],
+            [ "x = 1", "text/plain", null, lines ],
+            [ "later", "text/plain", null, lines ]
+        ].map((call) => [ ...call, CODE_BLOCK_OPTIONS ]));
+        // The language of a later version of Trilium is no code to detect one in.
+        expect(detectCodeLanguage.mock.calls)
+            .toEqual([ [ "print(1)" ], [ "lorem" ], [ "none" ], [ "x = 1" ] ]);
 
         const previews = contentEl.querySelectorAll("pre.code-preview.code-block-preview");
-        expect(previews).toHaveLength(5);
+        expect(previews).toHaveLength(6);
         expect(contentEl.querySelectorAll("pre.code-block-preview > button.copy-button"))
-            .toHaveLength(5);
+            .toHaveLength(6);
         expect(contentEl.querySelector(".rendered-mermaid-diagram")).not.toBeNull();
         expect(contentEl.querySelector("pre:not(.code-preview)")?.textContent).toBe("no code");
         expect(contentEl.querySelector("p > code")?.classList).toContain("copyable-inline-code");
@@ -739,34 +733,25 @@ describe("Code blocks as static code previews", () => {
         expect(contentEl.querySelector(".include-note pre.code-block-preview")).not.toBeNull();
     });
 
-    it("keeps highlight.js while the feature is off, in print and in Markdown", async () => {
-        const render = async (prepare: () => void) => {
-            prepare();
-            const note = buildNote({ title: "Code block", content: codeBlock });
-            const contentEl = document.createElement("div");
-            await renderText(note, $(contentEl));
-            return contentEl;
-        };
-
-        const off = await render(() => experimentalFeatures.enabled.clear());
-        expect(off.querySelector("pre.code-preview")).toBeNull();
-        expect(off.querySelector("pre > button.copy-button")).not.toBeNull();
-
+    it("leaves the code blocks to highlight.js in print and in Markdown", async () => {
+        const printed = document.createElement("div");
         const device = glob.device;
         try {
-            const printed = await render(() => {
-                experimentalFeatures.enabled.add("extendedCodeBlocks");
-                glob.device = "print";
-            });
-            expect(printed.querySelector("pre.code-preview")).toBeNull();
+            glob.device = "print";
+            const note = buildNote({ title: "Code block", content: codeBlock });
+            await renderText(note, $(printed));
         } finally {
             glob.device = device;
         }
 
         const $markdown = $("<div>").append($("<div class=\"ck-content\">").html(codeBlock));
         await postProcessRichContent(buildNote({ title: "Markdown" }), $markdown);
-        expect($markdown[0].querySelector("pre.code-preview")).toBeNull();
 
+        for (const rendered of [ printed, $markdown[0] ]) {
+            expect(rendered.querySelector("pre.code-preview")).toBeNull();
+            expect(rendered.querySelector("pre > code.language-text-css")).not.toBeNull();
+        }
+        expect($markdown[0].querySelector("pre > button.copy-button")).not.toBeNull();
         expect(renderCodeNotePreview).not.toHaveBeenCalled();
     });
 

@@ -1443,7 +1443,9 @@ const SHARED_OPTIONS = [
     "locale", "formattingLocale", "firstDayOfWeek",
     "codeNoteTheme", "codeNoteThemeLight", "codeNoteThemeDark", "codeNoteThemeMatchesApp",
     "codeLineWrapEnabled", "codeLineNumbersEnabled", "codeNoteTabWidth",
-    "codeNoteIndentWithTabs", "splitEditorOrientation"
+    "codeNoteIndentWithTabs", "splitEditorOrientation",
+    "codeBlockTheme", "codeBlockThemeLight", "codeBlockThemeDark", "codeBlockThemeMatchesApp",
+    "codeBlockWordWrap", "codeBlockLineNumbers", "codeBlockTabWidth"
 ] as const;
 
 function renderImage(result: Result, note: SNote | BNote) {

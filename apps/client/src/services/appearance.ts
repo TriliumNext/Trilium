@@ -11,9 +11,9 @@ import { isIOS, isMobile } from "./utils.js";
 /**
  * Applies the appearance options to the page: the classes and custom properties on the body that
  * the stylesheets read (motion, shadows, backdrop effects, ligatures, sticky table headers, content
- * width), the color scheme and theme, the locale, the user's fonts, the experimental features and
- * the `theme-color` meta tag. A layout calls it once before its first paint, and
- * {@link applyReloadedAppearance} whenever options are reloaded.
+ * width, tab width of code blocks), the color scheme and theme, the locale, the user's fonts, the
+ * experimental features and the `theme-color` meta tag. A layout calls it once before its first
+ * paint, and {@link applyReloadedAppearance} whenever options are reloaded.
  */
 export function applyAppearance() {
     onEffectiveThemeStyleChange(updateColorSchemeClasses);
@@ -30,6 +30,7 @@ export function applyAppearance() {
     setBackdropEffects();
     setMonospaceLigatures();
     setStickyTableHeaders();
+    setCodeBlockTabWidth();
     updateThemeCapabilities();
     setLocaleAndDirection(options.get("locale"));
     // The fonts stylesheet went out with the page; the files the user's own fonts are stored in
@@ -82,6 +83,16 @@ export function applyReloadedAppearance(loadResults: LoadResults) {
 
     if (loadResults.isOptionReloaded("maxContentWidth") || loadResults.isOptionReloaded("centerContent")) {
         setMaxContentWidth();
+    }
+
+    if (loadResults.isOptionReloaded("codeBlockTabWidth")) {
+        setCodeBlockTabWidth();
+    }
+
+    // The theme options of code blocks: one theme, or a light and a dark one that match the app.
+    if (loadResults.getOptionNames().some((name) => name.startsWith("codeBlockTheme"))) {
+        void import("./syntax_highlight.js")
+            .then(({ refreshHighlightingTheme }) => refreshHighlightingTheme());
     }
 }
 
@@ -144,6 +155,12 @@ function setMonospaceLigatures() {
 
 function setStickyTableHeaders() {
     document.body.classList.toggle("sticky-table-headers-disabled", !options.is("textNoteStickyTableHeadersEnabled"));
+}
+
+/** Sets the tab width of the code blocks that highlight.js colors. CodeMirror sets its own. */
+function setCodeBlockTabWidth() {
+    const width = options.get("codeBlockTabWidth") || "4";
+    document.body.style.setProperty("--code-block-tab-width", width);
 }
 
 function setLocaleAndDirection(locale: string) {

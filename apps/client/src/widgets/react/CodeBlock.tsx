@@ -13,7 +13,7 @@ interface CodeBlockProps {
     code: string;
     /**
      * MIME type to highlight as, e.g. `application/json` or `text/x-sh`. Omit to render the
-     * code unhighlighted. Highlighting is skipped when the user has turned it off for notes.
+     * code unhighlighted.
      */
     mimeType?: string;
     /**
@@ -30,13 +30,10 @@ interface CodeBlockProps {
 }
 
 /**
- * A read-only code block styled to match the ones rendered inside text notes.
- *
- * Text notes get their code blocks from CKEditor, which the jQuery helpers in
- * `services/syntax_highlight` decorate after the fact. That path can't be driven from
- * Preact, so this component reproduces the same treatment — shared `--code-block-*`
- * variables, the same copy affordance, and the same highlighter — for code rendered
- * directly by the UI (options screens, dialogs).
+ * A read-only code block for code that the UI renders directly (options screens, dialogs, file
+ * notes). It looks like those of Markdown notes and AI chats, which the jQuery helpers in
+ * `services/syntax_highlight` format: the same `--code-block-*` variables, copy button and
+ * highlighter.
  */
 export default function CodeBlock({ code, mimeType, placeholder, copyable = true, wrap, className }: CodeBlockProps) {
     const codeRef = useRef<HTMLElement>(null);

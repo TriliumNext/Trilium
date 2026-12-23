@@ -1,10 +1,8 @@
 import type { MimeType } from "@triliumnext/commons";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-import type { Theme } from "./themes.js";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 /**
- * `ensureMimeTypes`, `highlight` and `loadTheme` all read module-level state (the registered /
+ * `ensureMimeTypes`, `highlight` and `applyThemeCss` all read module-level state (the registered /
  * unsupported mime sets and the injected `<style>` element), so every test gets a fresh copy of
  * the module rather than inheriting whatever the previous one registered.
  */
@@ -112,45 +110,26 @@ describe("ensureMimeTypes", () => {
     });
 });
 
-describe("loadTheme", () => {
-    const theme = (css: string): Theme => ({
-        name: "Test (Dark)",
-        load: () => Promise.resolve({ default: css }) as ReturnType<Theme["load"]>
+describe("the theme", () => {
+    it("is one stylesheet, which another theme replaces", async () => {
+        const { applyThemeCss } = await freshModule();
+
+        for (const css of [ ".hljs { color: red; }", ".hljs { color: blue; }" ]) {
+            applyThemeCss(css);
+            const styles = [ ...document.head.querySelectorAll("style") ];
+            expect(styles.map((style) => style.textContent)).toEqual([ css ]);
+        }
     });
 
-    it("injects one style element and reuses it across theme switches", async () => {
-        const { loadTheme } = await freshModule();
+    it("of printed code outranks the colors of a `<pre>` in a note", async () => {
+        // Vitest resolves the stylesheet itself to an empty string.
+        vi.doMock("highlight.js/styles/vs.css?raw", () => ({
+            default: "pre code.hljs {\n}\n.hljs {\n}\n.hljs-tag {\n}"
+        }));
+        onTestFinished(() => void vi.doUnmock("highlight.js/styles/vs.css?raw"));
+        const { loadPrintThemeCss } = await freshModule();
 
-        await loadTheme(theme(".hljs { color: red; }"));
-        const injected = document.head.querySelectorAll("style");
-        expect(injected.length).toBe(1);
-        // The CSS is normalised on the way in, so CKEditor's code blocks pick the theme up.
-        expect(injected[0]?.textContent).toContain(".hljs, .ck-content pre.hljs {");
-
-        await loadTheme(theme(".hljs { color: blue; }"));
-        expect(document.head.querySelectorAll("style").length).toBe(1);
-        expect(document.head.querySelector("style")?.textContent).toContain("blue");
-    });
-
-    it("removes the style element for \"none\", and tolerates a repeat", async () => {
-        const { loadTheme } = await freshModule();
-
-        await loadTheme(theme(".hljs { color: red; }"));
-        expect(document.head.querySelectorAll("style").length).toBe(1);
-
-        await loadTheme("none");
-        expect(document.head.querySelectorAll("style").length).toBe(0);
-
-        // Nothing left to remove — must not throw.
-        await loadTheme("none");
-        expect(document.head.querySelectorAll("style").length).toBe(0);
-    });
-
-    it("does nothing when \"none\" is requested before any theme was loaded", async () => {
-        const { loadTheme } = await freshModule();
-
-        await loadTheme("none");
-
-        expect(document.head.querySelectorAll("style").length).toBe(0);
+        expect(await loadPrintThemeCss())
+            .toBe("pre code.hljs {\n}\n.hljs, .ck-content pre.hljs {\n}\n.hljs-tag {\n}");
     });
 });

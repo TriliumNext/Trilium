@@ -1,4 +1,17 @@
 # Syntax highlighting
+## The two libraries
+
+Trilium highlights code with two libraries, so a new language generally needs to be added to both of them:
+
+| Library | What it highlights |
+| --- | --- |
+| CodeMirror (`packages/codemirror`) | Code notes, the source of Markdown notes and the code blocks of text notes, including in read-only notes, tooltips and note lists. |
+| Highlight.js (`packages/highlightjs`) | Code blocks in the preview of Markdown notes, in AI chats, in the in-app help, when printing and on shared pages. |
+
+Highlight.js also detects the language of the code blocks which do not have one, through `detectCodeLanguage()` in `apps/client/src/services/syntax_highlight.ts`. The text editor calls it for the code blocks saved with the language `text-x-trilium-auto`, and saves the detected language in the note.
+
+The color schemes are CodeMirror themes, listed in `color_themes.ts` in `packages/codemirror`. For Highlight.js, `buildHighlightJsCss()` generates a stylesheet out of the theme which is set for the code blocks. When printing, the colors come from the `vs` theme of Highlight.js, and shared pages use the VS Code theme.
+
 ## Defining the MIME type
 
 The first step to supporting a new language for either code blocks or code notes is to define the MIME type. Go to `mime_type.ts` in `packages/commons` and add a corresponding entry:

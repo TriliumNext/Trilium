@@ -2,15 +2,12 @@ import hljs from "highlight.js/lib/core";
 import type { MimeType } from "@triliumnext/commons";
 import { normalizeMimeTypeForCKEditor } from "@triliumnext/commons/src/lib/mime_type.js";
 import syntaxDefinitions from "./syntax_highlighting.js";
-import { type Theme } from "./themes.js";
 import { type HighlightOptions } from "highlight.js";
 export type { HighlightResult, AutoHighlightResult } from "highlight.js";
 
-export { default as Themes, type Theme, type ThemeVariant, getThemeVariant } from "./themes.js";
-
 const registeredMimeTypes = new Set<string>();
 const unsupportedMimeTypes = new Set<string>();
-let highlightingThemeEl: HTMLStyleElement | null = null;
+let themeStyle: HTMLStyleElement | null = null;
 let lastSync: Promise<void> = Promise.resolve();
 
 export async function ensureMimeTypes(mimeTypes: MimeType[]) {
@@ -73,38 +70,20 @@ export function highlight(code: string, options: HighlightOptions) {
     return hljs.highlight(code, options);
 }
 
-export function normalizeThemeCss(themeCss: string): string {
-    const themeSelectorScopedToCodeTag = /\bcode\s+\.hljs-/.test(themeCss);
-    if (themeSelectorScopedToCodeTag) {
-        themeCss = themeCss.replace(/\bcode\.hljs/g, ".hljs");
-        themeCss = themeCss.replace(/\bcode\s+\.hljs-/g, ".hljs .hljs-");
+/** Colors the highlighted code of the page with `css`, in place of the last stylesheet. */
+export function applyThemeCss(css: string) {
+    if (!themeStyle) {
+        themeStyle = document.createElement("style");
+        document.head.append(themeStyle);
     }
-
-    // Increase the specificity of the HLJS selector to render properly within CKEditor without the need of patching the library.
-    themeCss = themeCss.replace(
-        /^\.hljs\s*\{/m,
-        ".hljs, .ck-content pre.hljs {",
-    );
-
-    return themeCss;
+    themeStyle.textContent = css;
 }
 
-export async function loadTheme(theme: "none" | Theme) {
-    if (theme === "none") {
-        if (highlightingThemeEl) {
-            highlightingThemeEl.remove();
-            highlightingThemeEl = null;
-        }
-        return;
-    }
-
-    if (!highlightingThemeEl) {
-        highlightingThemeEl = document.createElement("style");
-        document.querySelector("head")?.append(highlightingThemeEl);
-    }
-
-    const themeCss = (await theme.load()).default as string;
-    highlightingThemeEl.textContent = normalizeThemeCss(themeCss);
+/** Loads the stylesheet that colors printed code: the theme of Visual Studio, on white. */
+export async function loadPrintThemeCss() {
+    const css = (await import("highlight.js/styles/vs.css?raw")).default as string;
+    // Outranks the colors that the stylesheets of the app give a `<pre>`.
+    return css.replace(/^\.hljs\s*\{/m, ".hljs, .ck-content pre.hljs {");
 }
 
 export const { getLanguage, highlightAuto } = hljs;

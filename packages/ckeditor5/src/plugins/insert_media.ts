@@ -123,7 +123,6 @@ class InsertMediaCommand extends Command {
 
         this.isEnabled = !!this.editor.config.get("insertMedia")
             && !!position
-            && !position.findAncestor("codeBlock")
             && model.schema.findAllowedParent(position, "contentEmbed") !== null;
     }
 

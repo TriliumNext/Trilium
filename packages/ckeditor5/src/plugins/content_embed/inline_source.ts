@@ -1,13 +1,8 @@
-import {
-	type BoxSize, EXTENDED_CODE_BLOCK_CLASS, EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE, INLINE_BOX_SIZES,
-	readBoxSize
-} from '@triliumnext/commons';
+import { type BoxSize, INLINE_BOX_SIZES, readBoxSize } from '@triliumnext/commons';
 import {
 	BLOCK_ID_ATTRIBUTE, isValidBlockId
 } from '@triliumnext/commons/src/lib/block_reference.js';
-import {
-	getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
-} from '@triliumnext/commons/src/lib/mime_type.js';
+import { getCodeBlockLanguage } from '@triliumnext/commons/src/lib/mime_type.js';
 import {
 	Command,
 	type DowncastConversionApi,
@@ -18,6 +13,7 @@ import {
 	Plugin,
 	type UpcastConversionApi,
 	type UpcastElementEvent,
+	type ViewDocumentFragment,
 	type ViewElement
 } from 'ckeditor5';
 
@@ -56,6 +52,13 @@ export interface InsertInlineEmbedOptions {
 	boxSize?: BoxSize;
 }
 
+/** The content of a `<code>` that holds more than text, such as a link to a note. */
+interface RichCode {
+	/** The source that the content reads as. The embed is saved with `html` while it has it. */
+	source: string;
+	html: string;
+}
+
 /** The wrapper that the host rendered an embed into. */
 interface ShownWrapper {
 	wrapper: HTMLElement;
@@ -79,11 +82,11 @@ const SIZE_PROPERTIES = [
 
 /**
  * Embeds whose content lives in the note, as `<pre><code class="language-…">` code blocks: the
- * diagrams of the languages in `contentEmbed.inlineLanguages`, and the extended code blocks. A code
- * block is an extended one when its `<pre>` has the `EXTENDED_CODE_BLOCK_CLASS` class, and every
- * code block is one while `contentEmbed.isCodeBlockExtended`. The embed keeps the language and the
- * source as attributes, and is saved as the code block, with its box size, flags, position and
- * size on the `<pre>`, so that anything reading the note sees a plain code block.
+ * diagrams of the languages in `contentEmbed.inlineLanguages`, and the extended code blocks, which
+ * all other code blocks are. The embed keeps the language and the source as attributes, and is
+ * saved as the code block, with its box size, flags, position and size on the `<pre>`, so that
+ * anything reading the note sees a plain code block. Code that holds more than text, such as a
+ * link to a note, is saved as it was loaded until its source changes.
  *
  * The content renders through the host's `contentEmbed.loadInline()`, which receives an
  * {@link InlineEmbedSource} rather than an ID.
@@ -150,11 +153,10 @@ export default class ContentEmbedInlineSource extends Plugin {
 	afterInit() {
 		const editor = this.editor;
 		const schema = editor.model.schema;
-		schema.extend( 'contentEmbed', { allowAttributes: [ 'language', 'source' ] } );
+		schema.extend( 'contentEmbed', { allowAttributes: [ 'language', 'source', 'richCode' ] } );
 
-		// A code block can be a block of a list item, so the extended code block that replaces it
-		// takes the list attributes. The other embeds take none.
-		if ( isCodeBlockExtended( editor ) && schema.isRegistered( '$listItem' ) ) {
+		// A code block can be a block of a list item. The other embeds take no list attributes.
+		if ( schema.isRegistered( '$listItem' ) ) {
 			schema.extend( 'contentEmbed', { allowAttributesOf: '$listItem' } );
 			schema.addAttributeCheck( ( context, attributeName ) => {
 				const item = context.last;
@@ -249,8 +251,8 @@ export default class ContentEmbedInlineSource extends Plugin {
 	}
 
 	/**
-	 * Turns a `<pre><code>` of an inline language, or of an extended code block, into an embed of
-	 * its source.
+	 * Turns a `<pre><code>` into an embed of its source: a diagram for an inline language, and an
+	 * extended code block for any other.
 	 */
 	private upcast( data: UpcastElementEvent[ 'args' ][ 0 ], api: UpcastConversionApi ) {
 		const code = data.viewItem;
@@ -262,20 +264,16 @@ export default class ContentEmbedInlineSource extends Plugin {
 		const codeLanguage = getCodeLanguage( code );
 		const diagramLanguage = getInlineLanguages( this.editor )
 			.find( language => language === codeLanguage );
-		const isCodeBlock = !diagramLanguage
-			&& ( isCodeBlockExtended( this.editor ) || pre.hasClass( EXTENDED_CODE_BLOCK_CLASS ) );
-		if ( !diagramLanguage && !isCodeBlock ) {
-			return;
-		}
-
 		const source = getViewText( code );
 		const blockId = pre.getAttribute( BLOCK_ID_ATTRIBUTE );
 		const embed = api.writer.createElement( 'contentEmbed', {
-			language: diagramLanguage ?? getCodeBlockLanguage( this.editor, codeLanguage ),
+			language: diagramLanguage ?? getCodeBlockLanguage( codeLanguage ),
 			source,
-			...getBoxOfView( pre, isCodeBlock ? 'full' : 'resizable' ),
+			...getBoxOfView( pre, diagramLanguage ? 'resizable' : 'full' ),
 			hideTitle: true,
-			...( isCodeBlock ? getCodeBlockModeOfView( pre ) : getModeOfSavedView( pre, code ) ),
+			...( diagramLanguage
+				? getModeOfSavedView( pre, code )
+				: getCodeBlockModeOfView( pre ) ),
 			...getFlagsOfView( pre ),
 			...getPositionOfView( pre ),
 			...getSizesOfView( pre ),
@@ -288,6 +286,11 @@ export default class ContentEmbedInlineSource extends Plugin {
 		// one on the `<code>`.
 		if ( isValidBlockId( blockId ) && api.schema.checkAttribute( embed, BLOCK_ID ) ) {
 			api.writer.setAttribute( BLOCK_ID, blockId, embed );
+		}
+		const richHtml = getRichHtml( this.editor, code, api );
+		if ( richHtml !== null ) {
+			const richCode: RichCode = { source, html: richHtml };
+			api.writer.setAttribute( 'richCode', richCode, embed );
 		}
 
 		api.consumable.consume( code, { name: true } );
@@ -347,14 +350,6 @@ export function isExtendedCodeBlock( editor: Editor, embed: Pick<ModelElement, '
 	return typeof language === 'string' && !getInlineLanguages( editor ).includes( language );
 }
 
-/**
- * Whether extended code blocks replace the code blocks of `editor`: every `<pre><code>` loads as
- * one, and one at its defaults is saved as CKEditor saves a code block.
- */
-export function isCodeBlockExtended( editor: Editor ) {
-	return !!editor.config.get( 'contentEmbed.isCodeBlockExtended' );
-}
-
 /** The extended code block that the selection is on, or `null`. */
 export function getSelectedExtendedCodeBlock( editor: Editor ): ModelElement | null {
 	const embed = editor.model.document.selection.getSelectedElement();
@@ -372,12 +367,10 @@ function downcastData( editor: Editor, embed: ModelElement, api: DowncastConvers
 
 	const { writer, mapper } = api;
 	const boxSize = embed.getAttribute( 'boxSize' ) as string;
-	const isCodeBlock = isExtendedCodeBlock( editor, embed );
-	const isReplacement = isCodeBlock && isCodeBlockExtended( editor );
-	// The upcast reads a `<pre>` without a box size as Full and editable.
-	const isBare = isReplacement && boxSize === 'full' && !!embed.getAttribute( 'editable' );
+	// The upcast reads a code block without a box size as Full and editable.
+	const isBare = isExtendedCodeBlock( editor, embed ) && boxSize === 'full'
+		&& !!embed.getAttribute( 'editable' );
 	const preAttributes: Record<string, string> = {
-		...( isCodeBlock && !isReplacement ? { class: EXTENDED_CODE_BLOCK_CLASS } : {} ),
 		...( isBare ? {} : { 'data-box-size': boxSize } ),
 		...getDisplayModeAttributes( embed ),
 		...getPositionAttributes( embed )
@@ -396,12 +389,17 @@ function downcastData( editor: Editor, embed: ModelElement, api: DowncastConvers
 	// it. Consuming it keeps `BlockReferenceEditing` from writing it on the `<pre>`.
 	const blockId = embed.getAttribute( BLOCK_ID ) as string | undefined;
 	api.consumable.consume( embed, `attribute:${ BLOCK_ID }` );
-	const code = writer.createContainerElement( 'code', {
+	const codeAttributes = {
 		class: `language-${ embed.getAttribute( 'language' ) as string }`,
 		...( blockId ? { [ BLOCK_ID_ATTRIBUTE ]: blockId } : {} )
-	} );
-	writer.insert( writer.createPositionAt( code, 0 ),
-		writer.createText( embed.getAttribute( 'source' ) as string | undefined ?? '' ) );
+	};
+	const source = embed.getAttribute( 'source' ) as string | undefined ?? '';
+	const richCode = embed.getAttribute( 'richCode' ) as RichCode | undefined;
+	const code = richCode?.source === source
+		? writer.createRawElement( 'code', codeAttributes, ( element, domConverter ) => {
+			domConverter.setContentOf( element, richCode.html );
+		} )
+		: writer.createContainerElement( 'code', codeAttributes, writer.createText( source ) );
 	writer.insert( writer.createPositionAt( pre, 0 ), code );
 	writer.insert( mapper.toViewPosition( editor.model.createPositionBefore( embed ) ), pre );
 	// `ResizableWidgets` writes the size attributes on the `<pre>` through this mapping.
@@ -409,10 +407,28 @@ function downcastData( editor: Editor, embed: ModelElement, api: DowncastConvers
 }
 
 /**
+ * The sanitized HTML of the content of `code` when it holds inline objects, such as a link to a
+ * note or an icon, of which `getViewText()` returns only the text. Otherwise `null`.
+ */
+function getRichHtml( editor: Editor, code: ViewElement, api: UpcastConversionApi ): string | null {
+	const paragraph = api.writer.createElement( 'paragraph' );
+	api.convertChildren( code, paragraph );
+	const hasInlineObjects = Array.from( paragraph.getChildren() )
+		.some( child => child.is( 'element' ) && !child.is( 'element', 'softBreak' ) );
+	if ( !hasInlineObjects ) {
+		return null;
+	}
+
+	const content = document.createElement( 'div' );
+	content.append( ...editor.data.htmlProcessor.domConverter.viewChildrenToDom( code ) );
+	return editor.config.get( 'contentEmbed' )?.sanitizeHtml?.( content.innerHTML ) ?? null;
+}
+
+/**
  * The text of `element`, with a `<br>` as a line break. A code block pasted from a page can hold
  * its highlighting as `<span>` elements.
  */
-function getViewText( element: ViewElement ): string {
+export function getViewText( element: ViewElement | ViewDocumentFragment ): string {
 	return Array.from( element.getChildren() )
 		.map( child => {
 			if ( child.is( '$text' ) ) {
@@ -436,20 +452,6 @@ function getCodeLanguage( code: ViewElement ) {
 		}
 	}
 	return null;
-}
-
-/**
- * The language of the extended code block that a code block of `codeLanguage` loads as. In place
- * of the code blocks of CKEditor, a block in no language of `MIME_TYPES_DICT`, such as one pasted
- * from a web page, is `MIME_TYPE_AUTO`, as CKEditor loads it, so that the host detects it.
- */
-function getCodeBlockLanguage( editor: Editor, codeLanguage: string | null ) {
-	if ( !isCodeBlockExtended( editor ) ) {
-		return codeLanguage ?? EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE;
-	}
-	return codeLanguage && getMimeTypeFromCKEditorLanguage( codeLanguage )
-		? codeLanguage
-		: MIME_TYPE_AUTO;
 }
 
 /**

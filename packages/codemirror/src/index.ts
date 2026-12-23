@@ -1,4 +1,6 @@
-import { defaultKeymap, history, historyKeymap, isolateHistory } from "@codemirror/commands";
+import {
+    defaultKeymap, history, historyKeymap, indentLess, indentMore, isolateHistory
+} from "@codemirror/commands";
 import { EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, placeholder, tooltips, ViewPlugin, ViewUpdate, type EditorViewConfig, KeyBinding } from "@codemirror/view";
 import {
     defaultHighlightStyle, syntaxHighlighting, indentUnit, bracketMatching, foldGutter, codeFolding
@@ -501,6 +503,12 @@ export default class CodeMirror extends EditorView {
 
     setUseTabs(useTabs: boolean) {
         this.setIndent(this.config.indentSize ?? 4, useTabs);
+    }
+
+    /** Indents the selected lines by one level more, or by one level less. */
+    changeIndent(change: "more" | "less") {
+        const command = change === "more" ? indentMore : indentLess;
+        command(this);
     }
 
     /**

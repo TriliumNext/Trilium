@@ -63,6 +63,7 @@
     --quick-search-background: white;
     --quick-search-focus-background: white;
     --input-background-color: white;
+    --code-block-background-vs-code-light: white;
     --input-focus-background: white;
     --select-focus-background: white;
     --button-group-background-color: white;
@@ -267,8 +268,7 @@ body.eink {
     :is(.ck-content, .attachment-content-wrapper) pre {
         border: 1px solid black;
 
-        &,
-        & > code.hljs {
+        &:not(.hljs) {
             background: white;
         }
     }

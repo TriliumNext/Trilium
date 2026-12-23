@@ -25,26 +25,26 @@ vi.mock("./utils.js", async (orig) => {
 // are not the unit under test. We assert the orchestration logic instead.
 const hl = vi.hoisted(() => ({
     ensureMimeTypes: vi.fn(async (_types: unknown) => {}),
-    loadTheme: vi.fn(async (_theme: unknown) => {}),
+    applyThemeCss: vi.fn((_css: string) => {}),
     highlight: vi.fn((_text: string, _opts: { language: string }) => ({ value: "HL" }) as { value: string } | null),
     highlightAuto: vi.fn((_text: string, _languages?: string[]) =>
         ({ value: "AUTO" }) as { value: string; language?: string } | null)
 }));
 
-vi.mock("@triliumnext/highlightjs", () => {
-    const Themes = {
-        default: { name: "Original (Light)", load: async () => ({ default: "" }) },
-        vs: { name: "Visual Studio (Light)", load: async () => ({ default: "" }) },
-        agate: { name: "Agate (Dark)", load: async () => ({ default: "" }) }
-    };
-    return {
-        Themes,
-        ensureMimeTypes: (t: unknown) => hl.ensureMimeTypes(t),
-        loadTheme: (t: unknown) => hl.loadTheme(t),
-        highlight: (text: string, opts: { language: string }) => hl.highlight(text, opts),
-        highlightAuto: (...args: [ string, string[]? ]) => hl.highlightAuto(...args)
-    };
-});
+vi.mock("@triliumnext/highlightjs", () => ({
+    ensureMimeTypes: (t: unknown) => hl.ensureMimeTypes(t),
+    applyThemeCss: (css: string) => hl.applyThemeCss(css),
+    loadPrintThemeCss: async () => "print",
+    highlight: (text: string, opts: { language: string }) => hl.highlight(text, opts),
+    highlightAuto: (...args: [ string, string[]? ]) => hl.highlightAuto(...args)
+}));
+// The stylesheet of a CodeMirror theme, as the ID of the theme.
+vi.mock("@triliumnext/codemirror/src/code_preview.js", () => ({
+    loadPreviewTheme: async (id: string) => ({ id })
+}));
+vi.mock("@triliumnext/codemirror/src/highlightjs_theme.js", () => ({
+    buildHighlightJsCss: ({ id }: { id: string }) => id
+}));
 
 // Capture the color-scheme subscription so tests can fire it directly, keeping the rest of theme.ts real
 // (getEffectiveCodeBlockTheme resolves the light/dark choice through getEffectiveThemeStyle).
@@ -118,7 +118,7 @@ describe("syntax_highlight", () => {
         ctrl.isShare = false;
         (window as any).glob = { isMainWindow: true }; // device is undefined (not "print")
         hl.ensureMimeTypes.mockClear().mockImplementation(async () => {});
-        hl.loadTheme.mockClear().mockImplementation(async () => {});
+        hl.applyThemeCss.mockClear();
         hl.highlight.mockClear().mockImplementation(() => ({ value: "HL" }));
         hl.highlightAuto.mockClear().mockImplementation(() => ({ value: "AUTO" }));
         themeSubscription.listeners.length = 0;
@@ -131,43 +131,36 @@ describe("syntax_highlight", () => {
     });
 
     describe("isSyntaxHighlightEnabled / getEffectiveCodeBlockTheme", () => {
-        it("uses codeBlockTheme when not matching the app, treating empty/none as disabled", async () => {
+        it("uses the one theme, or the dark or light one that matches the app", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            const themes = {
+                codeBlockTheme: "default:nord",
+                codeBlockThemeDark: "default:one-dark",
+                codeBlockThemeLight: "default:vs-code-light"
+            };
+            setOptions({ codeBlockThemeMatchesApp: "false", ...themes });
+            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:nord");
             expect(mod.isSyntaxHighlightEnabled()).toBe(true);
 
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "none" });
-            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
-
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "" });
-            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
+            setOptions({ codeBlockThemeMatchesApp: "true", ...themes });
+            (window as any).glob = { isMainWindow: true, theme: "auto" };
+            const matchMedia = (matches: boolean) => vi.fn(() =>
+                ({ matches, addEventListener: vi.fn() }));
+            (window as any).matchMedia = matchMedia(true);
+            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:one-dark");
+            (window as any).matchMedia = matchMedia(false);
+            expect(mod.getEffectiveCodeBlockTheme()).toBe("default:vs-code-light");
         });
 
         it("is disabled while the options have not loaded yet, under either theme source", async () => {
             const mod = await freshModule();
+            expect(mod.isSyntaxHighlightEnabled()).toBe(false);
+
             setOptions({});
             expect(mod.isSyntaxHighlightEnabled()).toBe(false);
 
             setOptions({ codeBlockThemeMatchesApp: "true" });
             expect(mod.isSyntaxHighlightEnabled()).toBe(false);
-        });
-
-        it("uses the dark/light theme option when matching the app appearance", async () => {
-            const mod = await freshModule();
-            setOptions({
-                codeBlockThemeMatchesApp: "true",
-                codeBlockThemeDark: "default:agate",
-                codeBlockThemeLight: "default:vs"
-            });
-
-            // dark
-            (window as any).matchMedia = vi.fn(() => ({ matches: true, addEventListener: vi.fn() }));
-            (window as any).glob = { isMainWindow: true, theme: "auto" };
-            expect(mod.isSyntaxHighlightEnabled()).toBe(true);
-
-            // light
-            (window as any).matchMedia = vi.fn(() => ({ matches: false, addEventListener: vi.fn() }));
-            expect(mod.isSyntaxHighlightEnabled()).toBe(true);
         });
 
         it("is always enabled in share mode (isShare branch)", async () => {
@@ -178,45 +171,52 @@ describe("syntax_highlight", () => {
     });
 
     describe("loadHighlightingTheme", () => {
-        it("uses the vs theme when printing", async () => {
+        it("colors the code as CodeMirror does in the theme, or as print does", async () => {
             const mod = await freshModule();
+            await mod.loadHighlightingTheme("default:nord");
+            expect(hl.applyThemeCss).toHaveBeenLastCalledWith("nord");
+
             (window as any).glob = { device: "print" };
-            await mod.loadHighlightingTheme("default:agate");
-            expect(hl.loadTheme).toHaveBeenCalledWith(expect.objectContaining({ name: "Visual Studio (Light)" }));
+            await mod.loadHighlightingTheme("default:nord");
+            expect(hl.applyThemeCss).toHaveBeenLastCalledWith("print");
         });
 
-        it("resolves a default-prefixed theme name", async () => {
+        it("applies a changed theme only once code was highlighted", async () => {
             const mod = await freshModule();
-            await mod.loadHighlightingTheme("default:agate");
-            expect(hl.loadTheme).toHaveBeenCalledWith(expect.objectContaining({ name: "Agate (Dark)" }));
-        });
+            const options = { codeBlockThemeMatchesApp: "false", codeNotesMimeTypes: "[]" };
+            setOptions({ ...options, codeBlockTheme: "default:nord" });
+            await mod.refreshHighlightingTheme();
+            expect(hl.applyThemeCss).not.toHaveBeenCalled();
 
-        it("falls back to the default theme when name is unprefixed", async () => {
-            const mod = await freshModule();
-            await mod.loadHighlightingTheme("unknown-theme");
-            expect(hl.loadTheme).toHaveBeenCalledWith(expect.objectContaining({ name: "Original (Light)" }));
+            await mod.ensureMimeTypesForHighlighting();
+            setOptions({ ...options, codeBlockTheme: "default:monokai" });
+            await mod.refreshHighlightingTheme();
+            expect(hl.applyThemeCss.mock.calls).toEqual([ [ "nord" ], [ "monokai" ] ]);
         });
     });
 
     describe("ensureMimeTypesForHighlighting", () => {
         it("loads theme + all mime types on first call, then short-circuits", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs", codeNotesMimeTypes: "[]" });
+            setOptions({
+                codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord",
+                codeNotesMimeTypes: "[]"
+            });
 
             await mod.ensureMimeTypesForHighlighting();
-            expect(hl.loadTheme).toHaveBeenCalledTimes(1);
+            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
             // getMimeTypes() returns the full dictionary (an array).
             expect(Array.isArray(hl.ensureMimeTypes.mock.calls[0][0])).toBe(true);
 
             // second call with no hint and allMimeTypesLoaded -> early return
             await mod.ensureMimeTypesForHighlighting();
-            expect(hl.loadTheme).toHaveBeenCalledTimes(1);
+            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
             expect(hl.ensureMimeTypes).toHaveBeenCalledTimes(1);
         });
 
         it("passes a single synthesized mime type when given a hint", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
 
             await mod.ensureMimeTypesForHighlighting("text-css");
             expect(hl.ensureMimeTypes).toHaveBeenCalledWith([
@@ -232,14 +232,14 @@ describe("syntax_highlight", () => {
             await mod.ensureMimeTypesForHighlighting();
             expect(hl.ensureMimeTypes).toHaveBeenCalledTimes(3);
             expect((hl.ensureMimeTypes.mock.calls[2][0] as unknown[]).length).toBeGreaterThan(1);
-            expect(hl.loadTheme).toHaveBeenCalledTimes(1);
+            expect(hl.applyThemeCss).toHaveBeenCalledTimes(1);
         });
     });
 
     describe("applySingleBlockSyntaxHighlight", () => {
         it("highlights a specific language and caches the result", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             const $a = $codeBlock("const x = 1;", "text-css");
             await mod.applySingleBlockSyntaxHighlight($a, "text-css");
             expect($a.html()).toBe("HL");
@@ -321,19 +321,24 @@ describe("syntax_highlight", () => {
             const loaded = hl.ensureMimeTypes.mock.calls[0][0] as { mime: string }[];
             expect(loaded.map(({ mime }) => mime)).toEqual([ "text/plain", "text/x-python" ]);
             // Detection draws nothing, so it loads no theme.
-            expect(hl.loadTheme).not.toHaveBeenCalled();
+            expect(hl.applyThemeCss).not.toHaveBeenCalled();
 
             hl.highlightAuto.mockImplementation(() => ({ value: "" }));
             expect(await mod.detectCodeLanguage("lorem ipsum")).toBeNull();
         });
 
-        it("reads blank code, and code beyond the size cutoff, as no language", async () => {
+        it("reads blank code as no language, and long code by its first lines", async () => {
             const mod = await freshModule();
 
             expect(await mod.detectCodeLanguage(" \n ")).toBeNull();
-            expect(await mod.detectCodeLanguage(Array(501).fill("x").join("\n"))).toBeNull();
             expect(hl.ensureMimeTypes).not.toHaveBeenCalled();
             expect(hl.highlightAuto).not.toHaveBeenCalled();
+
+            hl.highlightAuto.mockImplementation(() => ({ value: "", language: "text-x-python" }));
+            const lines = (count: number) => Array(count).fill("x").join("\n");
+            expect(await mod.detectCodeLanguage(lines(501))).toBe("text-x-python");
+            expect(hl.highlightAuto).toHaveBeenCalledExactlyOnceWith(
+                lines(500), expect.any(Array));
         });
     });
 
@@ -400,7 +405,7 @@ describe("syntax_highlight", () => {
 
         it("highlights code blocks, skips unlabeled blocks, adds copy buttons + inline copy", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             const { $container, $code, $inline } = buildContainer();
 
             await mod.formatCodeBlocks($container);
@@ -418,7 +423,7 @@ describe("syntax_highlight", () => {
 
         it("skips copy buttons and highlighting affordances entirely in print mode", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             (window as any).glob = { device: "print" };
             const { $container, $code } = buildContainer();
 
@@ -433,7 +438,7 @@ describe("syntax_highlight", () => {
 
         it("ignores non-language classes when extracting the language tag", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             const $container = $("<div>");
             const $pre = $("<pre>");
             // a non-language class precedes the language one -> exercises the
@@ -448,9 +453,8 @@ describe("syntax_highlight", () => {
             expect($code.html()).toBe("HL");
         });
 
-        it("does not highlight when syntax highlighting is disabled, but still adds copy buttons", async () => {
+        it("adds copy buttons without highlighting before the options have loaded", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "none" });
             const { $container, $code } = buildContainer();
 
             await mod.formatCodeBlocks($container);
@@ -464,7 +468,7 @@ describe("syntax_highlight", () => {
 
         it("leaves a code block that shows a static code preview as it is", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             const $container = $("<div>");
             const $code = $("<code>").text("a{}")
                 .addClass("language-text-css code-preview-content");
@@ -484,8 +488,8 @@ describe("syntax_highlight", () => {
             const mod = await freshModule();
             setOptions({
                 codeBlockThemeMatchesApp: "true",
-                codeBlockThemeLight: "default:vs",
-                codeBlockThemeDark: "default:agate",
+                codeBlockThemeLight: "default:vs-code-light",
+                codeBlockThemeDark: "default:nord",
                 codeNotesMimeTypes: "[]"
             });
 
@@ -496,11 +500,11 @@ describe("syntax_highlight", () => {
             await mod.ensureMimeTypesForHighlighting("text-css");
             expect(themeSubscription.listeners).toHaveLength(1);
 
-            hl.loadTheme.mockClear();
+            hl.applyThemeCss.mockClear();
             // Scheme change with matchesApp=true + themeLoaded -> re-load theme
             // (the handler resolves highlight.js via a dynamic import, hence the waitFor)
             themeSubscription.listeners[0]?.();
-            await vi.waitFor(() => expect(hl.loadTheme).toHaveBeenCalledTimes(1));
+            await vi.waitFor(() => expect(hl.applyThemeCss.mock.calls).toEqual([ [ "nord" ] ]));
 
             // a second ensure must NOT subscribe again
             await mod.ensureMimeTypesForHighlighting("text-x-csrc");
@@ -517,19 +521,23 @@ describe("syntax_highlight", () => {
 
         it("does not re-apply the theme on change when matchesApp is false", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs", codeNotesMimeTypes: "[]" });
+            setOptions({
+                codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord",
+                codeNotesMimeTypes: "[]"
+            });
 
             await mod.ensureMimeTypesForHighlighting("text-css");
-            hl.loadTheme.mockClear();
+            hl.applyThemeCss.mockClear();
 
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
             themeSubscription.listeners[0]?.();
-            expect(hl.loadTheme).not.toHaveBeenCalled();
+            await flush();
+            expect(hl.applyThemeCss).not.toHaveBeenCalled();
         });
 
         it("evicts the oldest cache entry once the cache is full (FIFO)", async () => {
             const mod = await freshModule();
-            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:vs" });
+            setOptions({ codeBlockThemeMatchesApp: "false", codeBlockTheme: "default:nord" });
 
             // Fill the cache beyond its max so eviction fires.
             for (let i = 0; i < 260; i++) {

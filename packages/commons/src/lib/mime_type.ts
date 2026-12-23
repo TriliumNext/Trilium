@@ -51,6 +51,20 @@ export function normalizeMimeTypeForCKEditor(mimeType: string) {
     return mimeType.toLowerCase().replace(/[\W_]+/g, "-");
 }
 
+/** A code block language as Trilium saves it: what {@link normalizeMimeTypeForCKEditor} returns. */
+const CODE_BLOCK_LANGUAGE = /^(?:application|message|text)-/;
+
+/**
+ * The language of a code block that is saved with `savedLanguage`. A language that this version
+ * does not know stays, as a later version can have set it. A block without a language, or with a
+ * name from elsewhere, such as the `js` of a web page, is {@link MIME_TYPE_AUTO}.
+ */
+export function getCodeBlockLanguage(savedLanguage: string | null | undefined) {
+    return savedLanguage && CODE_BLOCK_LANGUAGE.test(savedLanguage)
+        ? savedLanguage
+        : MIME_TYPE_AUTO;
+}
+
 /**
  * For highlight.js-supported languages, see https://github.com/highlightjs/highlight.js/blob/main/SUPPORTED_LANGUAGES.md.
  */

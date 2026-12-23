@@ -149,12 +149,6 @@ declare module "ckeditor5" {
     }
 
     interface EditorConfig {
-        syntaxHighlighting?: {
-            loadHighlightJs: (mimeType: string) => Promise<any>;
-            mapLanguageName(mimeType: string): string;
-            defaultMimeType: string;
-            enabled: boolean;
-        },
         moveBlockUp?: {
             keystroke: string[];
         },

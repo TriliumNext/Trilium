@@ -66,7 +66,8 @@ content box for fullscreen. Content that shows a save status needs the badge slo
 `.include-note-wrapper > .include-note-title-row > .include-note-badges`.
 
 **Setup that specs need:**
-- `options.set("codeNoteTheme", "")` (and `codeLineNumbersEnabled`) before any CodeMirror mounts.
+- `options.set("codeNoteTheme", "")` (and `codeLineNumbersEnabled`) before any CodeMirror mounts;
+  `codeBlockTheme` and `codeBlockLineNumbers` for a code block.
 - `<ParentComponent.Provider value={new Component()}>` around content that uses Trilium events.
 - Find a CodeMirror view with `EditorView.findFromDOM()` inside `vi.waitFor()`.
 - A hook driven by a `MutationObserver` reacts only after

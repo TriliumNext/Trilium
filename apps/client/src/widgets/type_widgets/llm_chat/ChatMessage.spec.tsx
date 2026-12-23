@@ -12,7 +12,9 @@ vi.mock("../../../services/i18n.js", () => ({
 const mocks = vi.hoisted(() => ({ triggerEvent: vi.fn() }));
 vi.mock("../../../components/app_context.js", () => ({ default: { triggerEvent: mocks.triggerEvent } }));
 vi.mock("../text/ReadOnlyText.js", () => ({
-    ReadOnlyTextContent: ({ html }: { html: string }) => <div className="markdown-stub">{html}</div>
+    // The specs find the text only while its code blocks are static.
+    ReadOnlyTextContent: ({ html, hasStaticCode }: { html: string; hasStaticCode?: boolean }) =>
+        <div className={hasStaticCode ? "markdown-stub" : ""}>{html}</div>
 }));
 
 import ChatMessage from "./ChatMessage.js";

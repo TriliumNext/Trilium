@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { normalizeThemeCss } from "./index.js";
-import themeDefinitions, { getThemeVariant } from "./themes.js";
 import { buildVsCodeThemeCss, VS_CODE_DARK, VS_CODE_LIGHT } from "./vs_code_theme.js";
 
 describe("buildVsCodeThemeCss", () => {
@@ -13,8 +11,6 @@ describe("buildVsCodeThemeCss", () => {
             + ".hljs-template-tag, .hljs-selector-tag, .hljs-name { color: #569cd6; }");
         expect(css).toContain(".hljs-title.function_ { color: #dcdcaa; }");
         expect(css).toContain(".hljs-comment, .hljs-quote { color: #6a9955; font-style: italic; }");
-        // The app widens the block selector so it applies inside the editor.
-        expect(normalizeThemeCss(css)).toMatch(/^\.hljs, \.ck-content pre\.hljs \{/);
     });
 
     it("scopes every selector, the block layout included", () => {
@@ -30,12 +26,5 @@ describe("buildVsCodeThemeCss", () => {
                 expect(part.trim()).toMatch(/^:where\(html\.theme-light\) /);
             }
         }
-    });
-});
-
-describe("VS Code themes", () => {
-    it("are registered as a light and a dark theme", () => {
-        expect(getThemeVariant(themeDefinitions["vs-code-light"])).toBe("light");
-        expect(getThemeVariant(themeDefinitions["vs-code-dark"])).toBe("dark");
     });
 });

@@ -38,7 +38,12 @@ function shortenNumber(n: number): string {
 function MarkdownContent({ html, isStreaming }: { html: string; isStreaming?: boolean }) {
     return (
         <>
-            <ReadOnlyTextContent html={html} className="llm-chat-markdown" isChanging={isStreaming} />
+            <ReadOnlyTextContent
+                html={html}
+                className="llm-chat-markdown"
+                isChanging={isStreaming}
+                hasStaticCode
+            />
             {isStreaming && <span className="llm-chat-cursor" />}
         </>
     );

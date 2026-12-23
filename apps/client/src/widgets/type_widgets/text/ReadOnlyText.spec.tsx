@@ -65,11 +65,6 @@ vi.mock("./utils", async (importOriginal) => ({
     loadMediaEmbed
 }));
 
-const experimentalState = vi.hoisted(() => ({ enabled: new Set<string>() }));
-vi.mock("../../../services/experimental_features", async (importOriginal) => ({
-    ...await importOriginal<typeof import("../../../services/experimental_features")>(),
-    isExperimentalFeatureEnabled: (id: string) => experimentalState.enabled.has(id)
-}));
 const detectCodeLanguage = vi.hoisted(() => vi.fn(async (_code: string) => null as string | null));
 vi.mock("../../../services/syntax_highlight", async (importOriginal) => ({
     ...await importOriginal<typeof import("../../../services/syntax_highlight")>(),
@@ -593,8 +588,7 @@ describe("ReadOnlyText Mermaid diagrams", () => {
         + ` style="--include-note-height:12em;">`
         + `<code class="language-mermaid">graph TD;</code></pre>`
         + `<pre><code class="language-mermaid" data-trilium-display-mode="split"`
-        + ` data-trilium-block-id="b2">graph LR;</code></pre>`
-        + `<pre><code class="language-javascript">let a;</code></pre>`;
+        + ` data-trilium-block-id="b2">graph LR;</code></pre>`;
 
     afterEach(() => {
         vi.stubGlobal("glob", { ...glob, device: "desktop" });
@@ -657,7 +651,6 @@ describe("ReadOnlyText Mermaid diagrams", () => {
                 height: ""
             }
         ]);
-        expect(container.querySelector("code.language-javascript")).not.toBeNull();
         expect(container.querySelector(".rendered-mermaid-diagram")).toBeNull();
         await unmount();
     });
@@ -772,15 +765,15 @@ describe("ReadOnlyText videos", () => {
     });
 });
 
-describe("ReadOnlyText extended code blocks", () => {
-    afterEach(() => experimentalState.enabled.clear());
-
+describe("ReadOnlyText code blocks", () => {
     /** What each box of `html` was loaded with, and the container, which the caller removes. */
-    async function loadBoxes(html: string) {
+    async function loadBoxes(html: string, hasStaticCode?: boolean) {
         loadInlineEmbed.mockClear();
         const container = document.createElement("div");
         document.body.append(container);
-        await act(async () => render(<ReadOnlyTextContent html={html} />, container));
+        await act(async () => render(
+            <ReadOnlyTextContent html={html} hasStaticCode={hasStaticCode} />, container
+        ));
 
         const embeds = loadInlineEmbed.mock.calls.map((call: unknown[]) => {
             const [ source, $el, boxSize ] = call as [
@@ -798,17 +791,31 @@ describe("ReadOnlyText extended code blocks", () => {
         return { embeds, container };
     }
 
-    it("shows each extended code block in the embed box of the editor, and no other", async () => {
+    it("shows each code block in the embed box of the editor", async () => {
+        detectCodeLanguage.mockClear();
+        detectCodeLanguage.mockResolvedValueOnce("text-x-python").mockResolvedValueOnce(null)
+            .mockResolvedValueOnce("text-css");
         const { embeds, container } = await loadBoxes(
-            `<pre class="extended-code-block" data-box-size="medium"`
+            `<pre><code class="language-text-css" data-trilium-block-id="b1">a {}</code></pre>`
+            // As saved by version 0.107, with settings of its own.
+            + `<pre class="extended-code-block" data-box-size="medium"`
             + ` data-hide-title="true" data-code-tab-width="2" data-code-indent-with-tabs="false">`
-            + `<code class="language-text-x-python">pass</code></pre>`
-            + `<pre class="extended-code-block"><code data-trilium-block-id="b1">x</code></pre>`
-            + `<pre><code class="language-text-x-python">plain</code></pre>`);
+            + `<code class="language-text-x-python">b</code></pre>`
+            + `<pre><code class="language-text-x-trilium-auto">print(1)</code></pre>`
+            + `<pre><code>lorem</code></pre>`
+            + `<pre><code class="language-css">x {}</code></pre>`
+            + `<pre><code class="language-text-x-later">y</code></pre>`
+            + `<pre><code class="language-mermaid">graph TD;</code></pre>`);
 
-        expect(embeds).toEqual([
+        const getBox = (language: string, source: string, data = {}) => ({
+            language, source, boxSize: "full", className: "include-note extended-code-block",
+            data: { boxSize: "full", hideTitle: "true", language, ...data }
+        });
+        // A box whose language is detected loads after the others.
+        expect(embeds.toSorted((a, b) => a.source.localeCompare(b.source))).toEqual([
+            getBox("text-css", "a {}", { triliumBlockId: "b1" }),
             {
-                language: "text-x-python", source: "pass", boxSize: "resizable",
+                language: "text-x-python", source: "b", boxSize: "resizable",
                 className: "include-note extended-code-block",
                 data: {
                     boxSize: "resizable", hideTitle: "true", language: "text-x-python",
@@ -816,53 +823,29 @@ describe("ReadOnlyText extended code blocks", () => {
                 }
             },
             {
-                language: "text-plain", source: "x", boxSize: "full",
-                className: "include-note extended-code-block",
-                data: {
-                    boxSize: "full", hideTitle: "true", language: "text-plain",
-                    triliumBlockId: "b1"
-                }
-            }
-        ]);
-        expect(container.querySelector("pre > code.language-text-x-python")?.textContent)
-            .toBe("plain");
-        await act(async () => render(null, container));
-        container.remove();
-    });
-
-    it("shows every code block in a box while the feature is on", async () => {
-        experimentalState.enabled.add("extendedCodeBlocks");
-        detectCodeLanguage.mockClear();
-        detectCodeLanguage.mockResolvedValueOnce("text-x-python").mockResolvedValueOnce(null);
-        const { embeds, container } = await loadBoxes(
-            `<pre><code class="language-text-css">a {}</code></pre>`
-            + `<pre><code class="language-text-x-trilium-auto">print(1)</code></pre>`
-            + `<pre><code class="language-text-x-trilium-auto">lorem</code></pre>`
-            + `<pre><code class="language-mermaid">graph TD;</code></pre>`);
-
-        const box = { boxSize: "full", className: "include-note extended-code-block" };
-        // A box whose language is detected loads after the others.
-        expect(embeds.toSorted((a, b) => a.source.localeCompare(b.source))).toEqual([
-            {
-                ...box, language: "text-css", source: "a {}",
-                data: { boxSize: "full", hideTitle: "true", language: "text-css" }
-            },
-            {
                 language: "mermaid", source: "graph TD;", boxSize: "resizable",
                 className: "include-note",
                 data: { boxSize: "resizable", hideTitle: "true", language: "mermaid" }
             },
-            {
-                ...box, language: "text-plain", source: "lorem",
-                data: { boxSize: "full", hideTitle: "true", language: "text-plain" }
-            },
-            {
-                ...box, language: "text-x-python", source: "print(1)",
-                data: { boxSize: "full", hideTitle: "true", language: "text-x-python" }
-            }
+            getBox("text-plain", "lorem"),
+            getBox("text-x-python", "print(1)"),
+            getBox("text-css", "x {}"),
+            getBox("text-x-later", "y")
         ]);
-        expect(detectCodeLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ] ]);
+        expect(detectCodeLanguage.mock.calls).toEqual([ [ "print(1)" ], [ "lorem" ], [ "x {}" ] ]);
         expect(container.querySelector("pre")).toBeNull();
+        await act(async () => render(null, container));
+        container.remove();
+    });
+
+    it("keeps static code out of the boxes, and only the code", async () => {
+        const { embeds, container } = await loadBoxes(
+            `<pre><code class="language-text-css">a {}</code></pre>`
+            + `<pre><code class="language-mermaid">graph TD;</code></pre>`, true);
+
+        expect(embeds.map(({ language }) => language)).toEqual([ "mermaid" ]);
+        expect(container.querySelector("pre > code.language-text-css")?.textContent).toBe("a {}");
+        expect(container.querySelector("pre > button.copy-button")).not.toBeNull();
         await act(async () => render(null, container));
         container.remove();
     });

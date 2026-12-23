@@ -17,16 +17,16 @@ import {
 } from "@triliumnext/commons/src/lib/content_embeds.js";
 import type { MermaidTheme } from "@triliumnext/commons/src/lib/mermaid_config.js";
 import {
-    getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
+    getCodeBlockLanguage, getMimeTypeFromCKEditorLanguage, MIME_TYPE_AUTO
 } from "@triliumnext/commons/src/lib/mime_type.js";
 
 import FAttachment from "../entities/fattachment.js";
 import FNote from "../entities/fnote.js";
+import { CODE_BLOCK_OPTIONS } from "../widgets/type_widgets/constants.js";
 import { getContentEmbedFlag } from "../widgets/type_widgets/text/content_embed_tools.js";
 import {
     addContentDisposer, default as content_renderer, getContentType, type RenderOptions
 } from "./content_renderer.js";
-import { isExperimentalFeatureEnabled } from "./experimental_features.js";
 import froca from "./froca.js";
 import { t } from "./i18n.js";
 import { applyNoteImageVersions, resolveContentImageUrls } from "./image_urls.js";
@@ -152,20 +152,18 @@ function hasEmbedBoxes(options: RenderOptions) {
 }
 
 /**
- * Whether the code blocks of a text note render as static code previews: on screen, while the
- * experimental feature `extendedCodeBlocks` is on, unless the embed boxes show them in
- * CodeMirror, as the note itself does.
+ * Whether the code blocks of a text note render as static code previews: on screen, unless the
+ * embed boxes show them in CodeMirror, as the note itself does.
  */
 function hasCodeBlockPreviews(options: RenderOptions) {
-    return !hasEmbedBoxes(options) && glob.device !== "print"
-        && isExperimentalFeatureEnabled("extendedCodeBlocks");
+    return !hasEmbedBoxes(options) && glob.device !== "print";
 }
 
 /**
- * Shows each code block in `container` as a static code preview, which CodeMirror highlights in
- * the colors of the code note theme, as the editor of an extended code block does. The `<pre>`
- * and the `<code>` of a block stay, with their attributes. A code block that keeps the source of
- * an embed, such as a diagram, is left as it is.
+ * Shows each code block in `container` as a static code preview, which CodeMirror highlights as
+ * the editor of an extended code block does. The `<pre>` and the `<code>` of a block stay, with
+ * their attributes. A code block that keeps the source of an embed, such as a diagram, is left as
+ * it is.
  */
 export async function renderCodeBlockPreviews(container: HTMLElement) {
     if (!container.querySelector("pre > code")) return;
@@ -175,9 +173,8 @@ export async function renderCodeBlockPreviews(container: HTMLElement) {
         const code = pre.querySelector<HTMLElement>(":scope > code");
         if (!code) continue;
 
-        const savedLanguage = extractLanguageFromClassList(code)
-            ?? EXTENDED_CODE_BLOCK_DEFAULT_LANGUAGE;
-        if (getSourceEmbedTypeByLanguage(savedLanguage)) continue;
+        const savedLanguage = extractLanguageFromClassList(code);
+        if (savedLanguage && getSourceEmbedTypeByLanguage(savedLanguage)) continue;
 
         const source = code.textContent;
         const language = await getShownCodeLanguage(savedLanguage, source);
@@ -186,18 +183,22 @@ export async function renderCodeBlockPreviews(container: HTMLElement) {
             source,
             getMimeTypeFromCKEditorLanguage(language) ?? PLAIN_TEXT_MIME,
             null,
-            { isWrapped: isCodeWrapped, hasLineNumbers: hasCodeLineNumbers }
+            { isWrapped: isCodeWrapped, hasLineNumbers: hasCodeLineNumbers },
+            CODE_BLOCK_OPTIONS
         );
         showCodePreview(pre, code, preview);
     }
 }
 
 /**
- * The language that a read-only rendering shows `source` in: `language`, or the one detected in
- * the source for a code block saved as `MIME_TYPE_AUTO`, which the editor sets on the block
- * instead. Both are CKEditor code block languages.
+ * The language that a read-only rendering shows the code block of `source` in: the one that the
+ * block is saved with, or one detected in the source, which only the editor can save on the
+ * block. Both are CKEditor code block languages.
  */
-export async function getShownCodeLanguage(language: string, source: string) {
+export async function getShownCodeLanguage(
+    savedLanguage: string | null | undefined, source: string
+) {
+    const language = getCodeBlockLanguage(savedLanguage);
     if (language !== MIME_TYPE_AUTO) {
         return language;
     }

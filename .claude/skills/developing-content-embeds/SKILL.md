@@ -95,35 +95,41 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
   remount its editor. The plugin hands out one `InlineEmbedSource` per embed element, which keys
   its history. An embed that moves keeps its wrapper, with the live editor and its scroll
   positions (`reuseWrapper()`); the other kinds load again, as a frame does anyway when it moves
-  in the page. An inline source is converted only for languages in
-  `contentEmbed.inlineLanguages`, which `buildConfig()` in `text/config.ts` derives from
-  `SOURCE_EMBED_TYPES` (`services/source_embeds.ts`); a code block of another language stays a
-  code block, unless it is an extended code block (below). The block ID is saved on the `<code>`,
-  where a code block of CKEditor keeps it and where `BlockReferenceEditing` reads it; one that an
+  in the page. A code block in a language of `contentEmbed.inlineLanguages`, which
+  `buildConfig()` in `text/config.ts` derives from `SOURCE_EMBED_TYPES`
+  (`services/source_embeds.ts`), is a diagram, and any other is an extended code block (below).
+  The block ID is saved on the `<code>`, where `BlockReferenceEditing` reads it; one that an
   earlier version saved on the `<pre>` is read too.
-- **Extended code blocks** (`extended_code_block.ts`, `isExtendedCodeBlock()`) are inline sources
-  of a language that is no diagram, shown in the code editor (`InlineCodeEmbed`). A `<pre>` with
-  the `extended-code-block` class is one. While the experimental feature `extendedCodeBlocks` is
-  on, the host sets `contentEmbed.isCodeBlockExtended`, and they replace the code blocks of
-  CKEditor: every `<pre><code>` loads as one, also in read-only content
-  (`prepareSourceEmbeds()`), and one at its defaults (Full, editable) is saved as the bare
-  `<pre><code class="language-…">` that CKEditor saves, without the class, so the note reads
-  the same with the feature off. The plugin stops the `execute` event of the `codeBlock` command
-  and turns the selected text blocks into blocks instead, so the button, the Markdown fence
-  autoformat, the slash command and Vim all make one; the command of CKEditor still runs for a
-  `codeBlock` element, which loads where the schema allows no embed. A block takes the list
-  attributes (`$listItem`), so it stays in its list item, and no other embed does. In the
-  editor, a block saved as `MIME_TYPE_AUTO`, or in no language of `MIME_TYPES_DICT`, takes the
-  language of `contentEmbed.detectLanguage()` (highlight.js, `detectCodeLanguage()`), written
-  outside the undo stack; a read-only box detects the language of a `MIME_TYPE_AUTO` block each
-  time. Only an editor whose host has content embed handlers gets the replacement: the chat
-  input and the mind map memo keep their code blocks. Where a text note renders without embed
-  boxes (tooltips, collection previews, text notes on a canvas or a slide),
-  `renderCodeBlockPreviews()` (`content_renderer_text.ts`) fills the `<pre>` and `<code>` of each
-  block with the static HTML of `renderCodeNotePreview()`, CodeMirror's highlighter in the code
-  note theme, and marks the `<pre>` `code-block-preview`; `formatCodeBlocks()` skips
-  `code.code-preview-content`. Print, Markdown notes and content that changes as it is typed
-  keep highlight.js.
+- **Extended code blocks** (`extended_code_block.ts`, `isExtendedCodeBlock()`) are the code blocks
+  of a text note: inline sources of a language that is no diagram, shown in the code editor
+  (`InlineCodeEmbed`). The interface and the User Guide call them code blocks. Every `<pre><code>`
+  loads as one, also in read-only content (`prepareSourceEmbeds()`), and one at its defaults
+  (Full, editable) is saved as the bare `<pre><code class="language-…">` that older versions read.
+  Trilium 0.107 added the `extended-code-block` class to the `<pre>`. The plugin takes the place
+  of `CodeBlock` of CKEditor: its `codeBlock` command turns the selected text blocks into code
+  blocks, so the button (`CodeBlockUI`), the Markdown fence autoformat, the slash command and Vim
+  all make one. The small editors (chat input, mind map memo, text box of a handwriting note) keep
+  `CodeBlock`, so code that they share with the text editor handles both. A block takes the list
+  attributes (`$listItem`), so it stays in its list item, and no other embed does.
+  - _Language._ `getCodeBlockLanguage()` (commons) reads the saved language. One that this version
+    does not know stays, as a later version can have set it, and shows as plain text. No language,
+    or a name such as `js`, is `MIME_TYPE_AUTO`: the editor sets the language of
+    `contentEmbed.detectLanguage()` (highlight.js, `detectCodeLanguage()`) outside the undo stack,
+    and the note saves it, so each block is detected once. A read-only view cannot save it, and
+    detects it each time (`getShownCodeLanguage()`).
+  - _Rich code._ Code that holds more than text, such as a link to a note or an icon, keeps its
+    HTML in the `richCode` attribute and is saved with it until its source changes.
+  - _Options._ Code blocks follow `CODE_BLOCK_OPTIONS`, and code notes `CODE_NOTE_OPTIONS`
+    (`type_widgets/constants.ts`). `CodeEditor`, `renderCodeEmbedPlaceholder()`,
+    `renderCodeNotePreview()` and the settings (`CodeAppearanceCard`) read one of the two sets.
+  - _Static code._ Where a text note renders without embed boxes (tooltips, collection previews,
+    text notes on a canvas or a slide), `renderCodeBlockPreviews()` (`content_renderer_text.ts`)
+    fills the `<pre>` and `<code>` of each block with the static HTML of
+    `renderCodeNotePreview()` and marks the `<pre>` `code-block-preview`; `formatCodeBlocks()`
+    skips `code.code-preview-content`. AI chats (`hasStaticCode`), print, Markdown notes and the
+    in-app help keep highlight.js, whose stylesheet `buildHighlightJsCss()` makes from the
+    CodeMirror theme of the code blocks. `style.css` gives all forms the same font size, line
+    height, padding and background (`--code-block-background-<theme>`): change them together.
 - **Media** (`media_embed.ts`, `ContentEmbedMedia`) is the _Embed_ display mode of a link
   preview that plays something (`getLinkPreviewPlayer()` in commons): a YouTube video
   (`embedType` `youtube`), or the video or audio file at its URL (`video`, `audio`). It keeps the
@@ -286,7 +292,7 @@ A change to a storage form reaches every reader, most of them outside the client
    `contentEmbedDisplayMode`, `contentEmbedPosition`, `setContentEmbedCodeView`,
    `convertLinkToEmbed`, `convertEmbedToLink`, `deleteContentEmbed`), the box-size rules and
    observables such as `isSelectedEmbedInline` and `selectedEmbedTools`. `inline_source.ts` adds
-   `insertInlineEmbed`; `extended_code_block.ts` adds no command and redirects `codeBlock`.
+   `insertInlineEmbed`; `extended_code_block.ts` adds `codeBlock`, in place of CKEditor's.
    `deleteContentEmbed` serves any kind: `getDeleteAndConvertGroup()` in
    `apps/client/src/menus/link_context_menu.ts` ends the ⋮ menu of a note, an attachment, a video
    and an extended code block with it as _Delete block_, with a neutral icon, so it reads apart
@@ -307,9 +313,8 @@ A change to a storage form reaches every reader, most of them outside the client
    `getAttachmentHref()`, `openMenu()`, `getTools()` and `enter()`. `CKEditor.tsx` hands them to
    `buildConfig()` through a getter, and `bindContentEmbedHandlers()` in `text/config.ts` forwards
    each one **by name**: a member missing there is never called, and nothing fails.
-   `buildConfig()` sets the rest itself: `pickNote()`, `inlineLanguages`,
-   `isCodeBlockExtended`, `detectLanguage()`, `renderInlinePreview()`, `sanitizeHtml()` and
-   `captureVideoThumbnail()`. The plugin never
+   `buildConfig()` sets the rest itself: `pickNote()`, `inlineLanguages`, `detectLanguage()`,
+   `renderInlinePreview()`, `sanitizeHtml()` and `captureVideoThumbnail()`. The plugin never
    imports client code.
 3. **Box** (`text/utils.ts`). `loadEmbeddedNote()` and `loadEmbeddedAttachment()` render the
    content with `content_renderer`; `loadInlineEmbed()` loads the source type's component and
@@ -388,11 +393,12 @@ embeds receive `SourceEmbedProps` (`content`, `editor`) whichever storage the so
     (`hasEditableFlag: false`), so every one of them shows the icon; code embeds through
     `useContentEmbedMenus()`.
   - `getMenuItems()` — items of the ⋮ menu after Editable, in a group of their own
-    (`useContentEmbedMenus(rootRef, menus, menuItems)` passes them through).
+    (`useContentEmbedMenus(rootRef, menus, menuItems)` passes them through, and its `commands`
+    option adds buttons that run a command, such as the indentation of a code block on mobile).
   - `toolbarTitle` — the name that the mobile formatting toolbar gives the embed's tools, on its
     `Name ›` button and at the start of their row (`ContextToolbar`, which reads it from
     `selectedEmbedTools` on every `ui#update`). _Embed_ when left out; `CanvasTools` sets
-    _Canvas_.
+    _Canvas_, and `InlineCodeEmbed` _Code block_.
 - **A CodeMirror pane in an embed** (code, Markdown, Mermaid) takes its line wrapping and line
   numbers from `useEmbedLines(rootRef, note)` (`code/CodeEmbed.tsx`): pass `wrapLines` /
   `hasLineNumbers` to `EmbedSourcePane` or `CodeEmbedEditor`, and `menuItems` (the _Word wrap_
@@ -666,7 +672,7 @@ An included text note is edited in place by a real `EditableText` (`TextEmbed.ts
 
 | Where | Path | What an embed gets |
 |---|---|---|
-| Read-only note, AI chat replies, tool results | `ReadOnlyTextContent` (`text/ReadOnlyText.tsx`) → `prepareEmbedBoxes()` (`text/embed_boxes.ts`) | `loadEmbedded*()`, and `loadInlineEmbed()` (`text/utils.ts`) with a fixed read-only source. Same box and component as the editor. |
+| Read-only note, AI chat replies, tool results | `ReadOnlyTextContent` (`text/ReadOnlyText.tsx`) → `prepareEmbedBoxes()` (`text/embed_boxes.ts`) | `loadEmbedded*()`, and `loadInlineEmbed()` (`text/utils.ts`) with a fixed read-only source. Same box and component as the editor. The code blocks of a chat stay static (`hasStaticCode`). |
 | The content of an embed box (an included text or Markdown note, a Markdown file) | `loadEmbedded*()` renders it with `embedBoxes` → `postProcessRichContent()` → `prepareEmbedBoxes(…, isNested)` | Compact boxes: `prepareContentEmbeds()` sets every nested embed of a note or attachment to Compact, so content that holds no compact form shows its title row only. An embed of a note or attachment in `seenNoteIds` (the notes shown around it, and the host note) becomes a reference link, which ends a cycle. A Markdown preview passes `isChanging` and draws its diagrams in place. |
 | Markdown note preview, a chat reply while streaming | `ReadOnlyTextContent` with `isChanging` | Diagrams drawn in place (`rewriteMermaidDiagramsInContainer()` + `applyInlineMermaid()`), which keep the last drawing while the next renders; a box would remount on every update. |
 | Print (`glob.device === "print"`), included notes, previews | `postProcessRichContent()` in `services/content_renderer_text.ts` | Drawn in place; printing snapshots before a box would draw. |
@@ -812,7 +818,7 @@ A user-facing change is documented in the same change. Where each part lives, un
 - `Note Types/Text/Insert buttons.md`: _Drawing canvas_, _Mermaid diagram_, _Audio/video embed_.
 - `Note Types/Text/Link Previews.md`: _Audio and video_.
 - `Basic Concepts and Features/Notes/Attachments.md`: _Embedding an attachment_, drawing pictures.
-- `Note Types/Text/Developer-specific formatting/Code blocks.md`: extended code blocks.
+- `Note Types/Text/Developer-specific formatting/Code blocks.md`: code blocks.
 - `Basic Concepts and Features/Navigation/Search in note.md`: _Included notes_.
 - Also `Mermaid Diagrams.md`, `Canvas.md`, `Block references.md`, `Advanced Usage/Sharing.md` and
   `Note Types/Markdown.md` (includes in Markdown notes).

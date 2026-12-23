@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
-    getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage, getMimeTypeFromFileName,
-    getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO, MIME_TYPES_DICT,
-    normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes, shouldSyntaxHighlight
+    getCodeBlockLanguage, getMarkdownNameFromCKEditorLanguage, getMimeTypeFromCKEditorLanguage,
+    getMimeTypeFromFileName, getMimeTypeFromMarkdownName, getSyntaxHighlightEnd, MIME_TYPE_AUTO,
+    MIME_TYPES_DICT, normalizeMimeTypeForCKEditor, resolveEnabledMimeTypes, shouldSyntaxHighlight
 } from "./mime_type.js";
 
 describe("normalizeMimeTypeForCKEditor", () => {
@@ -16,6 +16,23 @@ describe("normalizeMimeTypeForCKEditor", () => {
     it("lowercases the MIME type", () => {
         expect(normalizeMimeTypeForCKEditor("TEXT/HTML")).toBe("text-html");
         expect(normalizeMimeTypeForCKEditor("Text/X-CSrc")).toBe("text-x-csrc");
+    });
+});
+
+describe("getCodeBlockLanguage", () => {
+    it("keeps every language that Trilium saves, and one of a later version", () => {
+        for (const { mime } of MIME_TYPES_DICT) {
+            const language = normalizeMimeTypeForCKEditor(mime);
+            expect(getCodeBlockLanguage(language)).toBe(language);
+        }
+        expect(getCodeBlockLanguage("text-x-not-yet-known")).toBe("text-x-not-yet-known");
+    });
+
+    it("leaves a block without a language, or with the name of a web page, to be detected", () => {
+        const names = [ null, undefined, "", "js", "text", "shell-session", MIME_TYPE_AUTO ];
+        for (const saved of names) {
+            expect(getCodeBlockLanguage(saved)).toBe(MIME_TYPE_AUTO);
+        }
     });
 });
 

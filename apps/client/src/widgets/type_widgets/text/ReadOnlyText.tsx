@@ -115,6 +115,11 @@ interface ReadOnlyTextContentProps {
      */
     isChanging?: boolean;
     /**
+     * Whether the code blocks stay static HTML, which highlight.js colors, instead of each showing
+     * in a code editor.
+     */
+    hasStaticCode?: boolean;
+    /**
      * Whether the headings can be collapsed, starting from their saved state. A toggle is not
      * saved and lasts until `html` renders again.
      */
@@ -129,16 +134,11 @@ interface ReadOnlyTextContentProps {
  */
 export function ReadOnlyTextContent({
     html, blobId, noteId, ntxId, dir, className, contentRef: externalContentRef,
-    isChanging = false, canCollapseHeadings = false
+    isChanging = false, hasStaticCode = false, canCollapseHeadings = false
 }: ReadOnlyTextContentProps) {
     const hasEmbedBoxes = hasSourceEmbedBoxes(isChanging);
     const contentRef = useSyncedRef(externalContentRef);
     const [ codeBlockWordWrap ] = useTriliumOptionBool("codeBlockWordWrap");
-    const [ codeBlockTabWidth ] = useTriliumOption("codeBlockTabWidth");
-
-    useEffect(() => {
-        document.body.style.setProperty("--code-block-tab-width", codeBlockTabWidth || "4");
-    }, [codeBlockTabWidth]);
 
     // Apply necessary transforms. Runs in a layout effect so the synchronous
     // DOM mutations (mermaid rewrite + cached-SVG repaint, math, etc.) happen
@@ -157,7 +157,7 @@ export function ReadOnlyTextContent({
         // simply paint when ready; a caller that snapshots the DOM instead (printing) has to wait for
         // them, so the work is registered rather than dropped on the floor.
         const loadEmbedBoxes = prepareEmbedBoxes(container, {
-            seenNoteIds: new Set(), hostNoteId: noteId, isChanging
+            seenNoteIds: new Set(), hostNoteId: noteId, isChanging, hasStaticCode
         });
         trackPendingRender(container, Promise.all([
             applyLinkEmbeds(container),

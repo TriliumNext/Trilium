@@ -143,7 +143,7 @@ describe("collectEditorStylesheet", () => {
         const sheet = new CSSStyleSheet();
         sheet.replaceSync(`
             .ck.ck-toolbar { color: red; }
-            .ck-editor__editable .ck-code-block__type-around__button svg { width: 10px; }
+            .ck-editor__editable .ck-widget__type-around__button svg { width: 10px; }
             .ck-content h2 { font-size: 3em; }
             .note-detail-editable-text h3 { font-size: 2em; }
             :root, :host { --ck-color-text: black; }
@@ -160,7 +160,7 @@ describe("collectEditorStylesheet", () => {
         const css = collectEditorStylesheet([ sheet ]);
 
         expect(css).toContain(".ck.ck-toolbar");
-        expect(css).toContain(".ck-code-block__type-around__button svg");
+        expect(css).toContain(".ck-widget__type-around__button svg");
         expect(css).toContain("@media (max-width: 600px)");
         expect(css).toContain(".ck-balloon-panel");
         expect(css).toContain("@keyframes ck-highlight");

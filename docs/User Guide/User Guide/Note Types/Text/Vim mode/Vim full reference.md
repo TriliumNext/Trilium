@@ -48,7 +48,7 @@ The sections below say so again where it applies. Code notes have no such distin
 | `I` / `A` | Insert before the first non-blank character / at the end of the line. |
 | `gI` | Insert at the very start of the line. |
 | `gi` | Insert where the last change ended. |
-| `o` / `O` | Open a new line below / above and insert. In text notes, the new line is what <kbd>Enter</kbd> would add there: a paragraph, a list item or a code line. |
+| `o` / `O` | Open a new line below / above and insert. In text notes, the new line is what <kbd>Enter</kbd> would add there: a paragraph or a list item. |
 | `s` | Delete the character under the cursor and insert. |
 | `S` | Clear the line and insert. |
 | `R` | Enter Replace mode, where typed characters overwrite the existing ones. <kbd>Backspace</kbd> restores them. |

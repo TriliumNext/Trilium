@@ -291,21 +291,7 @@ const defaultOptions: DefaultOption[] = [
 
     // Appearance
     { name: "splitEditorOrientation", value: "horizontal", isSynced: true },
-    {
-        name: "codeNoteTheme",
-        value: (optionsMap) => {
-            switch (optionsMap.theme) {
-                case "light":
-                case "next-light":
-                    return "default:vs-code-light";
-                case "dark":
-                case "next-dark":
-                default:
-                    return "default:vs-code-dark";
-            }
-        },
-        isSynced: false
-    },
+    { name: "codeNoteTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeNoteThemeMatchesApp", value: "true", isSynced: false },
     { name: "codeNoteThemeLight", value: "default:vs-code-light", isSynced: false },
     { name: "codeNoteThemeDark", value: "default:vs-code-dark", isSynced: false },
@@ -334,21 +320,12 @@ const defaultOptions: DefaultOption[] = [
     { name: "languages", value: "[]", isSynced: true },
 
     // Code block configuration
-    {
-        name: "codeBlockTheme",
-        value: (optionsMap) => {
-            if (optionsMap.theme === "light") {
-                return "default:stackoverflow-light";
-            }
-            return "default:stackoverflow-dark";
-
-        },
-        isSynced: false
-    },
+    { name: "codeBlockTheme", value: getDefaultCodeTheme, isSynced: false },
     { name: "codeBlockThemeMatchesApp", value: "true", isSynced: false },
-    { name: "codeBlockThemeLight", value: "default:stackoverflow-light", isSynced: false },
-    { name: "codeBlockThemeDark", value: "default:stackoverflow-dark", isSynced: false },
+    { name: "codeBlockThemeLight", value: "default:vs-code-light", isSynced: false },
+    { name: "codeBlockThemeDark", value: "default:vs-code-dark", isSynced: false },
     { name: "codeBlockWordWrap", value: "false", isSynced: true },
+    { name: "codeBlockLineNumbers", value: "true", isSynced: true },
     { name: "codeBlockTabWidth", value: "4", isSynced: true },
 
     // Text note configuration
@@ -743,6 +720,13 @@ function queueUnsyncedEntityChanges(repaired: string[]) {
         getLog().info(`Queued ${entityChanges.length} entity changes for sync: `
             + "a peer had stored them as not synced.");
     }
+}
+
+/** The code theme of a new database, by its light or dark app theme. */
+function getDefaultCodeTheme({ theme }: OptionMap) {
+    return theme === "light" || theme === "next-light"
+        ? "default:vs-code-light"
+        : "default:vs-code-dark";
 }
 
 function getKeyboardDefaultOptions() {

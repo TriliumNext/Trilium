@@ -1,4 +1,4 @@
-import { language as languageFacet } from "@codemirror/language";
+import { indentUnit, language as languageFacet } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { AttributeEditor, EmbedHistory, type InlineEmbedSource } from "@triliumnext/ckeditor5";
 import VanillaCodeMirror from "@triliumnext/codemirror";
@@ -52,8 +52,12 @@ vi.mock("@triliumnext/codemirror/src/type_completion/index.js", async (importOri
 }));
 
 // `CodeEditor` reads the theme as a string, and the line numbers set to Auto from the option.
-options.set("codeNoteTheme", "");
-options.set("codeLineNumbersEnabled", "true");
+for (const name of [ "codeNoteTheme", "codeBlockTheme" ] as const) {
+    options.set(name, "");
+}
+for (const name of [ "codeLineNumbersEnabled", "codeBlockLineNumbers" ] as const) {
+    options.set(name, "true");
+}
 
 const parent = new Component();
 const figures: HTMLElement[] = [];
@@ -842,22 +846,90 @@ describe("InlineCodeEmbed", () => {
         // The menu of the embed offers the box size, the position and the Editable toggle.
         expect([
             tools?.hasEditableFlag, tools?.boxSizeIcon, tools?.hasPositions,
-            tools?.hiddenToolbarItems
+            tools?.hiddenToolbarItems, tools?.toolbarTitle
         ]).toEqual([
             true, moveVerticalIcon, true, [
                 "contentEmbedBoxSizeDropdown", "contentEmbedPositionDropdown",
                 "toggleContentEmbedEditable"
-            ]
+            ],
+            "block_handle_menu.types.code_block"
         ]);
 
-        // Without an editor, as in a read-only text note, in a language that names no MIME type.
-        const { figure: shown } = await mountInline("x", undefined, {
-            language: "text-x-trilium-auto"
-        });
+        // Without an editor, as in a read-only text note.
+        const { figure: shown } = await mountInline("x", undefined, { language: "text-x-sh" });
         await findView(shown, true);
-        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/plain"));
+        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/x-sh"));
         expect(getLabel(shown)).toBeNull();
         expectBoxSizeIconAlone(shown);
+
+        // The language of a later version of Trilium.
+        const { figure: later } = await mountInline("x", buildEditor(), {
+            language: "text-x-later", isEditable: true, container: editable
+        });
+        await findView(later);
+        await vi.waitFor(() => expect(setMimeType).toHaveBeenLastCalledWith("text/plain"));
+        expect(getLabel(later)).toBe("Plain text");
+        expect(getContentEmbedTools(later)?.getTools().map(({ text }) => text))
+            .toEqual([ "Plain text" ]);
+    });
+
+    it("follows the options of code blocks, unlike an included note", async () => {
+        setDifferentCodeOptions();
+        const describeView = (view: Awaited<ReturnType<typeof findView>>) => [
+            view.dom.dataset.themeName, view.lineWrapping,
+            !!view.dom.querySelector(".cm-lineNumbers"), view.state.tabSize
+        ];
+
+        const { figure } = await mountInline("pass", buildEditor(), { language: "text-x-python" });
+        const view = await findView(figure, true);
+        const { figure: included } = await mount(buildCodeNote("pass"), buildEditor());
+        const includedView = await findView(included, true);
+        await vi.waitFor(() => {
+            expect(describeView(view)).toEqual([ "github-light", true, false, 2 ]);
+            expect(describeView(includedView)).toEqual([ "nord", false, true, 8 ]);
+        });
+    });
+
+    it("indents with the character that its code uses, unless its embed sets one", async () => {
+        const getIndent = async (code: string, embedAttributes?: Record<string, string>) => {
+            const { figure } = await mountInline(code, buildEditor(), {
+                language: "text-x-python", isEditable: true, embedAttributes
+            });
+            return (await findView(figure)).state.facet(indentUnit);
+        };
+
+        expect(await getIndent("if a:\n\tpass")).toBe("\t");
+        expect(await getIndent("if a:\n  pass")).toBe("    ");
+        expect(await getIndent("if a:\n\tpass", { "data-code-indent-with-tabs": "false" }))
+            .toBe("    ");
+    });
+
+    it("has buttons for the indentation while it is edited on a phone", async () => {
+        const getToolIds = (figure: HTMLElement) =>
+            getContentEmbedTools(figure)?.getTools().map(({ id }) => id);
+        const device = glob.device;
+        onTestFinished(() => {
+            glob.device = device;
+        });
+        glob.device = "mobile";
+        const { figure } = await mountInline("a", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        const view = await findView(figure);
+        expect(getToolIds(figure)).toEqual([ "outdent", "indent", "codeLanguage" ]);
+
+        const tools = getContentEmbedTools(figure);
+        act(() => tools?.execute("indent"));
+        expect(view.state.doc.toString()).toBe("    a");
+        act(() => tools?.execute("outdent"));
+        expect(view.state.doc.toString()).toBe("a");
+
+        await act(async () => {
+            delete figure.dataset.editable;
+            await Promise.resolve();
+        });
+        await findView(figure, true);
+        expect(getToolIds(figure)).toEqual([ "codeLanguage" ]);
     });
 
     it("runs no TypeScript language service, unlike an included script note", async () => {
@@ -1070,16 +1142,15 @@ describe("InlineCodeEmbed", () => {
     });
 
     it("has a placeholder of the same layout until it mounts", async () => {
-        options.set("codeNoteTheme", "default:github-light");
-        onTestFinished(() => options.set("codeNoteTheme", ""));
+        setDifferentCodeOptions();
         const embeds: InlineMountOptions[] = [
             { language: "text-x-python" },
             {
                 language: "text-x-python",
                 isEditable: true,
                 embedAttributes: {
-                    "data-code-wrap-lines": "true", "data-code-line-numbers": "false",
-                    "data-code-tab-width": "8"
+                    "data-code-wrap-lines": "false", "data-code-line-numbers": "true",
+                    "data-code-tab-width": "6"
                 }
             },
             // Adds a gutter for its errors.
@@ -1153,6 +1224,26 @@ describe("InlineCodeEmbed", () => {
         options.set("vimKeymapEnabled", "false");
     });
 });
+
+/** Sets each option of code blocks and its twin of code notes apart until the test ends. */
+function setDifferentCodeOptions() {
+    const values = {
+        codeBlockTheme: "default:github-light", codeNoteTheme: "default:nord",
+        codeBlockWordWrap: "true", codeLineWrapEnabled: "false",
+        codeBlockLineNumbers: "false", codeLineNumbersEnabled: "true",
+        codeBlockTabWidth: "2", codeNoteTabWidth: "8"
+    } as const;
+    const names = Object.keys(values) as (keyof typeof values)[];
+    const initial = names.map((name) => options.get(name));
+    for (const name of names) {
+        options.set(name, values[name]);
+    }
+    onTestFinished(() => {
+        for (const [ index, name ] of names.entries()) {
+            options.set(name, initial[index]);
+        }
+    });
+}
 
 /** The classes and the inline styles that lay out the code in `root`. */
 function describeLayout(root: HTMLElement) {

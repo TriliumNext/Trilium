@@ -138,6 +138,26 @@ describe("useTabWidthMenu", () => {
             [ { tabWidth: 2, useTabs: true } ]
         ]);
     });
+
+    it("shows the default indentation of the code settings over the options", () => {
+        const settings: CodeSettings = {
+            mime: "text/x-python",
+            setMime: vi.fn(),
+            tabWidth: undefined,
+            useTabs: undefined,
+            setIndentation: vi.fn(),
+            defaultIndentation: { tabWidth: 8, useTabs: true }
+        };
+        expect(renderTabWidthMenu(settings)().text).toBe("status_bar.tab_width_tabs 8");
+
+        const menu = renderTabWidthMenu({ ...settings, tabWidth: 2, useTabs: false });
+        expect(menu().text).toBe("status_bar.tab_width_spaces_short 2");
+        expect(describeItems(menu().items).filter((item) => item.includes("use_default")))
+            .toEqual([
+                "status_bar.tab_width_use_default_style status_bar.tab_width_style_tabs",
+                "status_bar.tab_width_use_default 8"
+            ]);
+    });
 });
 
 describe("useCodeLanguageMenu", () => {

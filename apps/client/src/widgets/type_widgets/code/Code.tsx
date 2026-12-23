@@ -23,7 +23,9 @@ import { useKeyboardShortcuts } from "../../react/hooks/shortcuts";
 import { useLegacyImperativeHandlers } from "../../react/hooks/legacy";
 import { useSearchTermsConsumer } from "../../react/hooks/note_context";
 import { refToJQuerySelector } from "../../react/react_utils";
-import { CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX } from "../constants";
+import {
+    CODE_NOTE_OPTIONS, CODE_THEME_DEFAULT_PREFIX as DEFAULT_PREFIX, type CodeOptions
+} from "../constants";
 import { TypeWidgetProps } from "../type_widget";
 import ApiLog from "./ApiLog";
 import CodeMirror, { CodeMirrorProps } from "./CodeMirror";
@@ -264,30 +266,33 @@ export interface CodeEditorProps
     extends Omit<CodeMirrorProps, "getSnippets">, Pick<TypeWidgetProps, "ntxId"> {
     /** The content that the `/` list completes, or `undefined` for no list. */
     completions?: CompletionTarget;
+    /** The options that set what the other props leave out. Defaults to those of code notes. */
+    codeOptions?: CodeOptions;
 }
 
 export function CodeEditor({
     ntxId, containerRef: externalContainerRef, editorRef: externalEditorRef, mime, onInitialized,
-    lineWrapping, lineNumbers, allowKeyboardSuggestions, completions, ...editorProps
+    lineWrapping, lineNumbers, allowKeyboardSuggestions, completions,
+    codeOptions = CODE_NOTE_OPTIONS, ...editorProps
 }: CodeEditorProps) {
     const codeEditorRef = useRef<VanillaCodeMirror>(null);
     const [ view, setView ] = useState<VanillaCodeMirror | null>(null);
     const containerRef = useSyncedRef(externalContainerRef);
     const initialized = useRef($.Deferred());
     const getSnippets = useEditorCompletions(view, mime, completions);
-    const [ codeLineWrapEnabled ] = useTriliumOptionBool("codeLineWrapEnabled");
-    const [ codeLineNumbersEnabled ] = useTriliumOptionBool("codeLineNumbersEnabled");
-    const [ codeNoteTheme ] = useTriliumOption("codeNoteTheme");
-    const [ codeNoteTabWidth ] = useTriliumOption("codeNoteTabWidth");
+    const [ defaultLineWrapping ] = useTriliumOptionBool(codeOptions.wrapLines);
+    const [ defaultLineNumbers ] = useTriliumOptionBool(codeOptions.lineNumbers);
+    const [ defaultTabWidth ] = useTriliumOption(codeOptions.tabWidth);
     const [ codeNoteIndentWithTabs ] = useTriliumOptionBool("codeNoteIndentWithTabs");
-    const [ matchesApp ] = useTriliumOptionBool("codeNoteThemeMatchesApp");
-    const [ lightTheme ] = useTriliumOption("codeNoteThemeLight");
-    const [ darkTheme ] = useTriliumOption("codeNoteThemeDark");
+    const [ matchesApp ] = useTriliumOptionBool(codeOptions.themeMatchesApp);
+    const [ singleTheme ] = useTriliumOption(codeOptions.theme);
+    const [ lightTheme ] = useTriliumOption(codeOptions.lightTheme);
+    const [ darkTheme ] = useTriliumOption(codeOptions.darkTheme);
     const colorScheme = useColorScheme();
 
     const effectiveTheme = matchesApp
         ? (colorScheme === "dark" ? darkTheme : lightTheme)
-        : codeNoteTheme;
+        : singleTheme;
 
     // React to theme changes. `onInitialized` applies it too, for an editor `CodeMirror` creates
     // after this effect has run.
@@ -335,10 +340,10 @@ export function CodeEditor({
         getSnippets={getSnippets}
         editorRef={codeEditorRef}
         containerRef={containerRef}
-        lineWrapping={lineWrapping ?? codeLineWrapEnabled}
-        lineNumbers={lineNumbers ?? codeLineNumbersEnabled}
+        lineWrapping={lineWrapping ?? defaultLineWrapping}
+        lineNumbers={lineNumbers ?? defaultLineNumbers}
         allowKeyboardSuggestions={allowKeyboardSuggestions ?? mime === "text/plain"}
-        indentSize={editorProps.indentSize ?? (parseInt(codeNoteTabWidth) || 4)}
+        indentSize={editorProps.indentSize ?? (parseInt(defaultTabWidth) || 4)}
         useTabs={editorProps.useTabs ?? codeNoteIndentWithTabs}
         onInitialized={() => {
             if (containerRef.current) {
@@ -387,8 +392,8 @@ function applyTheme(editor: VanillaCodeMirror, effectiveTheme: string | undefine
 }
 
 /**
- * The code note theme that the `default:`-prefixed `optionValue` names, the only kind the editor
- * knows how to load, or `null`.
+ * The code theme that the `default:`-prefixed `optionValue` names, the only kind the editor knows
+ * how to load, or `null`.
  */
 export function getCodeTheme(optionValue: string | null | undefined) {
     if (!optionValue?.startsWith(DEFAULT_PREFIX)) return null;

@@ -1,11 +1,14 @@
 import type { MimeType } from "@triliumnext/commons";
 import {
-    normalizeMimeTypeForCKEditor, shouldSyntaxHighlight
+    getSyntaxHighlightEnd, normalizeMimeTypeForCKEditor, shouldSyntaxHighlight
 } from "@triliumnext/commons/src/lib/mime_type.js";
 // highlight.js is heavy and this module is reachable from the startup graph (note tooltips →
 // content renderer), so the library itself is only imported dynamically when highlighting runs.
-import type { AutoHighlightResult, HighlightResult, Theme } from "@triliumnext/highlightjs";
+import type { AutoHighlightResult, HighlightResult } from "@triliumnext/highlightjs";
 
+import {
+    CODE_BLOCK_OPTIONS, CODE_THEME_DEFAULT_PREFIX
+} from "../widgets/type_widgets/constants.js";
 import { copyText, copyTextWithToast } from "./clipboard_ext.js";
 import { t } from "./i18n.js";
 import mime_types from "./mime_types.js";
@@ -16,13 +19,11 @@ import { isShare } from "./utils.js";
 let themeLoaded = false;
 let allMimeTypesLoaded = false;
 
-function getEffectiveCodeBlockTheme(): string {
-    const theme = options.get("codeBlockThemeMatchesApp") === "true"
-        ? options.get(getEffectiveThemeStyle() === "dark" ? "codeBlockThemeDark" : "codeBlockThemeLight")
-        : options.get("codeBlockTheme");
-    // `options.get()` answers undefined until the options have loaded. String() would turn that
-    // into the truthy "undefined", which `isSyntaxHighlightEnabled()` reads as a theme.
-    return String(theme ?? "");
+/** The option value that names the theme of code blocks, or `""` until the options have loaded. */
+export function getEffectiveCodeBlockTheme(): string {
+    const { theme, themeMatchesApp, lightTheme, darkTheme } = CODE_BLOCK_OPTIONS;
+    if (options.get(themeMatchesApp) !== "true") return options.get(theme) ?? "";
+    return options.get(getEffectiveThemeStyle() === "dark" ? darkTheme : lightTheme) ?? "";
 }
 
 // Re-apply the highlight.js theme when the effective color scheme changes, so that
@@ -33,10 +34,17 @@ export function ensureColorSchemeListener() {
     colorSchemeListenerRegistered = true;
 
     onEffectiveThemeStyleChange(() => {
-        if (themeLoaded && options.get("codeBlockThemeMatchesApp") === "true") {
-            loadHighlightingTheme(getEffectiveCodeBlockTheme());
+        if (options.is(CODE_BLOCK_OPTIONS.themeMatchesApp)) {
+            void refreshHighlightingTheme();
         }
     });
+}
+
+/** Applies a new theme of code blocks to the code that highlight.js has highlighted, if any. */
+export async function refreshHighlightingTheme() {
+    if (themeLoaded) {
+        await loadHighlightingTheme(getEffectiveCodeBlockTheme());
+    }
 }
 
 // Highlight.js can spend tens of milliseconds per block (php/c# are especially slow).
@@ -204,10 +212,10 @@ export async function ensureMimeTypesForHighlighting(mimeTypeHint?: string) {
 /**
  * The language that highlight.js reads `code` as, among those that a code block of a text note
  * offers, as a CKEditor code block language such as `text-x-python`. `null` for code that reads
- * as no language, and for code too long to highlight.
+ * as no language. Of long code, only the head that `getSyntaxHighlightEnd()` allows is read.
  */
 export async function detectCodeLanguage(code: string): Promise<string | null> {
-    if (!code.trim() || !shouldSyntaxHighlight(code)) {
+    if (!code.trim()) {
         return null;
     }
 
@@ -216,33 +224,31 @@ export async function detectCodeLanguage(code: string): Promise<string | null> {
     await ensureMimeTypes(mimeTypes);
     // Languages that share a grammar tie, and the first of them in the list wins.
     const languages = mimeTypes.map((mimeType) => normalizeMimeTypeForCKEditor(mimeType.mime));
-    return highlightAuto(code, languages).language ?? null;
-}
-
-export async function loadHighlightingTheme(themeName: string) {
-    const { loadTheme, Themes } = await import("@triliumnext/highlightjs");
-    const themePrefix = "default:";
-    let theme: Theme | null = null;
-    if (glob.device === "print") {
-        theme = Themes.vs;
-    } else if (themeName.includes(themePrefix)) {
-        theme = Themes[themeName.substring(themePrefix.length)];
-    }
-
-    await loadTheme(theme ?? Themes.default);
+    return highlightAuto(code.slice(0, getSyntaxHighlightEnd(code)), languages).language ?? null;
 }
 
 /**
- * Indicates whether syntax highlighting should be enabled for code blocks, by querying the value of the `codeblockTheme` option.
- * @returns whether syntax highlighting should be enabled for code blocks.
+ * Colors the code that highlight.js highlights as CodeMirror colors it in the theme that
+ * `themeName`, an option value, names. Print has a theme of its own, on white.
  */
-export function isSyntaxHighlightEnabled() {
-    if (!isShare) {
-        const theme = getEffectiveCodeBlockTheme();
-        return !!theme && theme !== "none";
+export async function loadHighlightingTheme(themeName: string) {
+    const { applyThemeCss, loadPrintThemeCss } = await import("@triliumnext/highlightjs");
+    if (glob.device === "print") {
+        applyThemeCss(await loadPrintThemeCss());
+        return;
     }
-    return true;
 
+    const [ { loadPreviewTheme }, { buildHighlightJsCss } ] = await Promise.all([
+        import("@triliumnext/codemirror/src/code_preview.js"),
+        import("@triliumnext/codemirror/src/highlightjs_theme.js")
+    ]);
+    const theme = await loadPreviewTheme(themeName.slice(CODE_THEME_DEFAULT_PREFIX.length));
+    applyThemeCss(buildHighlightJsCss(theme));
+}
+
+/** Whether code can be highlighted: its theme is not known until the options have loaded. */
+export function isSyntaxHighlightEnabled() {
+    return isShare || !!getEffectiveCodeBlockTheme();
 }
 
 /**
