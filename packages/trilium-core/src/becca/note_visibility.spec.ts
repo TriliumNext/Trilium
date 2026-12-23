@@ -599,6 +599,35 @@ describe.skipIf(isBrowserRuntime)("note write access", () => {
         expect(asUser(bobId, () => becca.getNote(aliceNote.noteId))).toBeTruthy();
     });
 
+    it("places a note into a collapsed folder whose own branch the member cannot save", () => {
+        const { aliceId, bobId, aliceHome, writeProject, readProject } = w;
+        const { writable, folder } = cls.initAsSystem(() => {
+            const writable = createNote(readProject.noteId, bobId, "write folder in read project");
+            permissionService.setUserAccess(writable.noteId, aliceId, true);
+            return { writable, folder: createNote(writeProject.noteId, bobId, "write collapsed folder") };
+        });
+
+        // The branches of the first two exist only in Alice's view.
+        for (const [ target, isExpandedAfter ] of [ [ writeProject, false ], [ aliceHome, false ], [ writable, false ], [ folder, true ] ] as const) {
+            for (const action of [ "move", "clone" ] as const) {
+                const name = `${action} into ${target.title}`;
+                const note = cls.initAsSystem(() => createNote(w.aliceNote.noteId, aliceId, name));
+                asUser(aliceId, () => {
+                    const targetBranch = target.getParentBranches()[0];
+                    targetBranch.isExpanded = false;
+                    const place = () => action === "move"
+                        ? branchService.moveBranchToBranch(note.getParentBranches()[0], targetBranch, "")
+                        : cloningService.cloneNoteToBranch(note.noteId, targetBranch.branchId ?? "");
+                    let result: unknown;
+                    expect.soft(() => { result = getSql().transactional(place); }, name).not.toThrow();
+                    expect.soft(result, name).toMatchObject({ success: true });
+                    expect.soft(becca.getBranchFromChildAndParent(note.noteId, target.noteId), name).toBeTruthy();
+                    expect.soft(targetBranch.isExpanded, name).toBe(isExpandedAfter);
+                });
+            }
+        }
+    });
+
     it("takes a note away from an editor for good once their access is revoked", () => {
         const { aliceId, bobId, aliceHome } = w;
         const shared = cls.initAsSystem(() => {

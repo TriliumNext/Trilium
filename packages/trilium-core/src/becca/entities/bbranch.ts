@@ -240,6 +240,20 @@ class BBranch extends AbstractBeccaEntity<BBranch> {
         return isOpenContainer(this.parentNoteId) ? this.noteId : this.parentNoteId;
     }
 
+    /**
+     * Expands the branch so that a note just placed below it shows up. Leaves alone a branch that the
+     * user cannot save, such as one that exists only in their view, so that the placement still succeeds.
+     */
+    expandIfWritable() {
+        const noteId = this.getWriteAccessNoteId("save");
+        if (this.isExpanded || this.isVirtual || (noteId && !this.becca.canWriteNote(noteId))) {
+            return;
+        }
+
+        this.isExpanded = true;
+        this.save();
+    }
+
     override beforeSaving() {
         if (!this.noteId || !this.parentNoteId) {
             throw new Error(`noteId and parentNoteId are mandatory properties for Branch`);

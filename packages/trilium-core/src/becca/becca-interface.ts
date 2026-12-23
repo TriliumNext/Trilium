@@ -474,9 +474,14 @@ export default class Becca {
         }
     }
 
+    /** Whether the current scope can write the note, which an admin or a system scope always can. */
+    canWriteNote(noteId: string) {
+        return getNoteView(this)?.canWriteNote(noteId) ?? true;
+    }
+
     /** Throws a `ForbiddenError` unless the current scope can write the note, which an admin or a system scope always can. */
     ensureCanWriteNote(noteId: string) {
-        if (getNoteView(this)?.canWriteNote(noteId) === false) {
+        if (!this.canWriteNote(noteId)) {
             // The caller has usually changed the cached entity already, and a refused write records no
             // entity change for the rollback hooks to act on, so `becca_loader` reloads the Becca.
             eventService.emit(eventService.WRITE_REFUSED);

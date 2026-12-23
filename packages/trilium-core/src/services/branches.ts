@@ -35,11 +35,7 @@ function moveBranchToBranch(branchToMove: BBranch, targetParentBranch: BBranch, 
         return res;
     }
 
-    // expanding so that the new placement of the branch is immediately visible
-    if (!targetParentBranch.isExpanded) {
-        targetParentBranch.isExpanded = true;
-        targetParentBranch.save();
-    }
+    targetParentBranch.expandIfWritable();
 
     return res;
 }
