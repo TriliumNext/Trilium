@@ -123,17 +123,14 @@ function CodeSample({
             return;
         }
 
-        // Clean up previous instance.
-        editorRef.current?.destroy();
-        containerRef.current.innerHTML = "";
-
-        // Set up a new instance.
         const editor = new CodeMirror({
             parent: containerRef.current
         });
         editor.setText(codeSample);
         editor.setMimeType(SAMPLE_MIME);
         editorRef.current = editor;
+
+        return () => editor.destroy();
     }, []);
 
     useEffect(() => {

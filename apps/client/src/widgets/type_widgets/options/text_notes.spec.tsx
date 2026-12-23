@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
     colorScheme: "light" as "light" | "dark",
     /** What the sample of code blocks was last set to, by setting. */
     sample: {} as Record<string, unknown>,
+    /** The editors of samples that are not destroyed. */
+    openSamples: new Set<object>(),
     showVimModeNotice: vi.fn()
 }));
 
@@ -16,9 +18,10 @@ vi.mock("../../../services/i18n", () => ({ t: (key: string) => key }));
 // Happy-dom has no layout for the real editor, which the sample of code blocks creates.
 vi.mock("@triliumnext/codemirror", () => ({
     default: class {
+        constructor() { mocks.openSamples.add(this); }
+        destroy() { mocks.openSamples.delete(this); }
         setText() {}
         setMimeType() {}
-        destroy() {}
         setLineWrapping(isWrapped: boolean) { mocks.sample.isWrapped = isWrapped; }
         setLineNumbers(isShown: boolean) { mocks.sample.hasLineNumbers = isShown; }
         setIndentSize(size: number) { mocks.sample.tabWidth = size; }
@@ -57,6 +60,7 @@ beforeEach(() => {
     mocks.saved = [];
     mocks.colorScheme = "light";
     mocks.sample = {};
+    mocks.openSamples = new Set();
     host = document.body.appendChild(document.createElement("div"));
 });
 
@@ -267,6 +271,14 @@ describe("the code blocks", () => {
         open();
         expect(mocks.sample)
             .toEqual({ theme: "one-dark", isWrapped: false, hasLineNumbers: false, tabWidth: 2 });
+    });
+
+    it("destroy the editor of their sample when the page closes", () => {
+        open();
+        expect(mocks.openSamples.size).toBe(1);
+
+        act(() => render(null, host));
+        expect(mocks.openSamples.size).toBe(0);
     });
 });
 
