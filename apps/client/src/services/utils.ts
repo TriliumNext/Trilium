@@ -1017,6 +1017,22 @@ export function reuseAcrossHotReloads<T>(hot: ViteHotContext | undefined, create
     return data.instance;
 }
 
+/**
+ * Returns a function that calls `load` once and keeps the promise, unless the load fails. Use it
+ * for an `import()` that repeats: even one of a loaded module takes a task in Chromium, so the
+ * page can paint before it resolves, while the kept promise resolves in a microtask.
+ */
+export function loadOnce<T>(load: () => Promise<T>) {
+    let loading: Promise<T> | undefined;
+    return () => {
+        loading ??= load().catch((error: unknown) => {
+            loading = undefined;
+            throw error;
+        });
+        return loading;
+    };
+}
+
 export function replaceHtmlEscapedSlashes(str: string) {
     return str.replace(/&#x2F;/g, "/");
 }

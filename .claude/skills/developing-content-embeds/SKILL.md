@@ -93,7 +93,9 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
   undo in the note undoes source edits through the shared undo history (see _Undo history_ below).
   `setSource()` writes outside the undo stack and does **not** redraw the embed, which would
   remount its editor. The plugin hands out one `InlineEmbedSource` per embed element, which keys
-  its history. It is converted only for languages in
+  its history. An embed that moves keeps its wrapper, with the live editor and its scroll
+  positions (`reuseWrapper()`); the other kinds load again, as a frame does anyway when it moves
+  in the page. An inline source is converted only for languages in
   `contentEmbed.inlineLanguages`, which `buildConfig()` in `text/config.ts` derives from
   `SOURCE_EMBED_TYPES` (`services/source_embeds.ts`); a code block of another language stays a
   code block, unless it is an extended code block (below). The block ID is saved on the `<code>`,
@@ -311,7 +313,8 @@ A change to a storage form reaches every reader, most of them outside the client
    imports client code.
 3. **Box** (`text/utils.ts`). `loadEmbeddedNote()` and `loadEmbeddedAttachment()` render the
    content with `content_renderer`; `loadInlineEmbed()` loads the source type's component and
-   mounts it with `mountInteractiveWidget()` itself. Each wraps the content in `ContentEmbed`
+   mounts it with `mountInteractiveWidget()` itself, in its turn for a type with a placeholder
+   (_Many embeds in one note_ below). Each wraps the content in `ContentEmbed`
    (`text/ContentEmbed.tsx`: title row, fullscreen, exit-fullscreen overlay) and `mountEmbedBox()`,
    which disposes content that left the page while it loaded. `loadUnknownEmbed()` and
    `loadMediaEmbed()` mount without it, as the editor calls them before the box is in the page.
@@ -321,6 +324,33 @@ A change to a storage form reaches every reader, most of them outside the client
    `getContentEditor()` as its `ContentEditor`; otherwise a static rendering (the drawing's picture).
    Lazy modules are listed in `CONTENT_RENDERERS.file` so read-only pages and the share theme never
    load the editors.
+
+### Many embeds in one note
+
+A note can hold a hundred code blocks, and mounting them at once blocks the page for most of a
+second. An `InlineEmbedType` with `renderPlaceholder()` therefore shows static elements first, and
+its component mounts later through `mountInTurn()` (`text/mount_turns.ts`). Extended code blocks
+are the only type with one, in editable and in read-only notes.
+
+- **A turn** runs in a task after each frame, for about 2 ms, and mounts at least one embed: the
+  nearest to the window, so the order follows the scrolling. The content mounts outside the page
+  and joins it with the others of its turn, for one layout. Text taller than CodeMirror draws at
+  once is the exception: it mounts in the page, as `EditorView` looks for its scrolling ancestors
+  when it is created.
+- **An embed mounts at once**, without a placeholder, when it takes the focus (a new block), when
+  its box shows content already (a change of the box size) and inside another box.
+- **Code that needs the content calls `mountWaitingEmbeds(embeds)`**, whose promise resolves once
+  its effects have run, so its targets and tools are registered. The search does
+  (`MergedFind.find()`), and so does the caret that enters an embed (`enterEmbed()`).
+- **The placeholder has the exact size of the component**, or the text around it moves.
+  `renderCodeEmbedPlaceholder()` clones an editor that CodeMirror built with the same options
+  (`renderStaticEditor()` in `packages/codemirror`). A gutter that comes with a language has to be
+  in `GUTTER_MIME_TYPES`; a spec checks every language.
+- **Content that mounts in its box has the state of the embed in its first render**, through
+  `MountedEmbedContext`, and creates its editor in a layout effect (`isCreatedOnMount` of
+  `CodeMirror`), so the first frame after the placeholder shows the finished block.
+- **A script or test that waits for the blocks** looks for `.cm-content[contenteditable]`. The
+  placeholder has the other classes of an editor, `.cm-line` included.
 
 ## The content component contract
 
@@ -460,6 +490,9 @@ without one is skipped, and nothing reports it.
   current and scrolls to it; `getFirstMatchBelow(top)`; `canReplace(index)`; `replace()` and
   `replaceAll()` return the number of matches left; `close(index)` selects that match and returns
   whether it took the focus; `watchContent?(callback)` serves content that changes.
+- **Content that waits for its turn** mounts as a search starts, so its target takes part. A host
+  watches its embeds with `MergedFind.watchEmbeds()`, which leaves out the targets that a search
+  waits for; `watchEmbedFindTargets()` would report them as a change and start the search again.
 - **Register** it with `registerEmbedFindTarget(element, target)` (`text/content_embed_tools.ts`)
   in an effect, and call the returned function on cleanup. Of the targets inside one embed, the
   innermost wins, so an editor that replaces the preview searches instead of it. Unregister while
@@ -503,7 +536,8 @@ any other block. An editor takes part by opting in; without it, the caret steps 
 - **Wire it** with `useEmbedCaretNavigation(() => editor)` inside the content and
   `hasCaretNavigation` on its `EditableEmbedContent`. The hook handles the arrow keys in the
   capture phase and registers the content with `registerEmbedCaretTarget()`; the host's `enter()`
-  reaches it through `enterContentEmbed()`.
+  is `enterEmbed()` (`text/utils.ts`), which reaches it through `enterContentEmbed()`, and mounts
+  content that still waits for its turn to try again.
 - **The host** is the `ContentEmbedCaret` plugin (`content_embed_caret.ts`): `getEmbedAhead()`
   finds the embed beside or below the caret, and `leaveEmbed()` puts the caret back after it (in
   the next text, in the caption going forward, else on the widget's fake caret). The caret lands
@@ -663,17 +697,20 @@ in-place drawings replaced the code blocks the boxes need.
   `data-trilium-block-id` onto it (on the `<code>`, or the `<pre>` of blocks saved before), or
   links to the block stop resolving.
 
-- **Content renders detached.** `loadInlineEmbed()` renders into a detached `div` before the box
-  mounts it, so a hook that looks up `.closest(".include-note")` once finds nothing. Use the
-  helpers (`useEmbedState()` / `whenInPage()` inside `content_embed_tools.ts`) that wait for the
-  element to join the page. `registerContentEmbedTools()` likewise notifies the toolbar only once
+- **Content renders detached, and moves.** `loadInlineEmbed()` renders into a detached `div`, so a
+  hook that looks up `.closest(".include-note")` once finds nothing. Use the helpers
+  (`useEmbedState()` / `whenInPage()` inside `content_embed_tools.ts`) that wait for the element to
+  join the page. The figure is not the identity of an inline embed either: when it moves, the
+  text editor puts its live content into a new figure, and can use the old one for another embed.
+  `useEmbedState()` follows the content. `registerContentEmbedTools()` notifies the toolbar only once
   the content is in the page — otherwise an embed auto-selected on load shows the toolbar of an
   included note.
 - **Switch editability in place, never by remounting.** `CodeMirror.tsx` follows its `readOnly`
   prop through `setReadOnly()`, which keeps the view, its scroll and selection, and starts a new
   undo history unless the view has a shared one. A `key` that remounted `CodeEmbedEditor` on the toggle painted an empty `<pre>` (a
-  Full box collapsed) and then CodeMirror's light default until `setTheme()` loaded the theme. An
-  embed renders read-only before it finds its figure, so this runs on every editable load too.
+  Full box collapsed) and then CodeMirror's light default until `setTheme()` loaded the theme.
+  Content that renders detached is read-only until it finds its figure, so this runs on its
+  editable loads too.
   `CodeMirror` keeps the `onContentChanged` it was created with, so `CodeEmbedEditor` reads the
   current `editor` through a ref, and releases it in a layout cleanup as `editor` goes away. Test
   with `EditorView.state.readOnly`, not `contenteditable`, which CodeMirror leaves `true`, and
@@ -682,8 +719,8 @@ in-place drawings replaced the code blocks the boxes need.
 - **A parent render can run effects ahead of CodeMirror's.** Preact runs a component's pending
   effects when it renders again before they flush, which once ran `CodeEmbedEditor`'s effects
   before `CodeMirror` created the view: no find target, no `onReady`. Its effects wait for the
-  `view` state that `onInitialized` sets; the content loads in a layout effect, so it paints with
-  the editor.
+  `view` state that `onInitialized` sets. The editor starts with its text (`doc`), and a later
+  `content` loads in a layout effect, before the page paints.
 - **Box sizes need a title row.** Compact and Expandable show only the title, so an untitled
   inline embed would be invisible at either. `INLINE_BOX_SIZES` (Resizable, Full) limits the
   dropdown, the command and the ⋮ menu (`getEmbedBoxSizes()`), and other sizes load as
@@ -737,6 +774,12 @@ in-place drawings replaced the code blocks the boxes need.
   reconverts the whole embed on every child change, so each caption toggle reloaded the content
   twice. Attribute changes redraw the wrapper through `attribute:<name>:contentEmbed` listeners,
   and `shownContents` skips a redraw when nothing it shows changed.
+- **A removed embed stays in the model.** The `$graveyard` keeps it for undo, so a `WeakMap` keyed
+  by an embed element never lets go of its value. `shownWrappers` in `inline_source.ts` drops each
+  wrapper that has left the page after a render, or every deleted block would keep its editor.
+- **CKEditor can draw an embed again that did not move.** In a root of more than 200 children, the
+  renderer pairs the figure of a moved embed with that of a neighbor and draws both. The render
+  callback has to return the content on show (`reuseWrapper()`) rather than load it.
 - **Replacing a figure with a figure renders it twice.** CKEditor diffs a removed and an inserted
   element of the same tag as an update and renders the new one once just to compare, which runs
   the host's load (and mounts a component) for nothing. Insert the new figure in one

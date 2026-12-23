@@ -56,6 +56,14 @@ export interface InsertInlineEmbedOptions {
 	boxSize?: BoxSize;
 }
 
+/** The wrapper that the host rendered an embed into. */
+interface ShownWrapper {
+	wrapper: HTMLElement;
+	/** The box size that the content was rendered for. */
+	boxSize: string | undefined;
+	/** Where the elements in the wrapper are scrolled to. */
+	scrollPositions: Map<Element, ScrollToOptions>;
+}
 
 /** The flags of an embed and the `data-*` attributes they are saved as on the `<pre>`. */
 const FLAG_ATTRIBUTES = [
@@ -87,6 +95,10 @@ export default class ContentEmbedInlineSource extends Plugin {
 	private readonly sources = new WeakMap<ModelElement, InlineEmbedSource>();
 	/** The embeds inserted by {@link INSERT_INLINE_EMBED_COMMAND}, whose content takes the focus. */
 	private readonly focusedEmbeds = new WeakSet<ModelElement>();
+	/** The wrapper that shows each embed in the page, which the embed keeps as it moves. */
+	private readonly shownWrappers = new Map<ModelElement, ShownWrapper>();
+	/** The wrappers that the current render takes over, which moves them in the page. */
+	private readonly reusedWrappers = new Set<ShownWrapper>();
 
 	static get pluginName() {
 		return 'ContentEmbedInlineSource' as const;
@@ -107,6 +119,22 @@ export default class ContentEmbedInlineSource extends Plugin {
 				listener();
 			}
 		} );
+
+		this.listenTo( editor.editing.view, 'render', () => {
+			// The model keeps removed embeds, whose content the host disposes of.
+			for ( const [ embed, { wrapper } ] of this.shownWrappers ) {
+				if ( !wrapper.isConnected ) {
+					this.shownWrappers.delete( embed );
+				}
+			}
+			// Moving in the page resets the scroll positions in a wrapper.
+			for ( const { scrollPositions } of this.reusedWrappers ) {
+				for ( const [ element, position ] of scrollPositions ) {
+					element.scrollTo( position );
+				}
+			}
+			this.reusedWrappers.clear();
+		}, { priority: 'low' } );
 
 		// The host writes edited sources after a delay: write them before the clipboard reads them.
 		for ( const event of [ 'copy', 'cut', 'dragstart' ] as const ) {
@@ -137,11 +165,37 @@ export default class ContentEmbedInlineSource extends Plugin {
 		}
 	}
 
+	override destroy() {
+		this.shownWrappers.clear();
+		super.destroy();
+	}
+
 	/** Has the host render the source of `embed` into `wrapper`. */
 	load( embed: ModelElement, wrapper: HTMLElement, boxSize: string | undefined ) {
 		const editor = this.editor;
 		const isFocused = this.focusedEmbeds.delete( embed );
+		const shown = this.shownWrappers.get( embed );
+		const scrollPositions = shown?.wrapper === wrapper
+			? shown.scrollPositions
+			: watchScrollPositions( wrapper );
+		scrollPositions.clear();
+		this.shownWrappers.set( embed, { wrapper, boxSize, scrollPositions } );
 		editor.config.get( 'contentEmbed' )?.loadInline?.( this.getSource( embed ), wrapper, boxSize, { isFocused } );
+	}
+
+	/**
+	 * Returns the wrapper that shows `embed` already, for its view to draw, or `null` when the
+	 * content has to load. The renderer draws the wrapper again when the embed moves, and can when
+	 * an embed beside it does. Only inline sources keep their wrapper: a frame, as other embeds can
+	 * show, reloads as it moves in the page.
+	 */
+	reuseWrapper( embed: ModelElement ): HTMLElement | null {
+		const shown = this.shownWrappers.get( embed );
+		if ( !shown || shown.boxSize !== embed.getAttribute( 'boxSize' ) ) {
+			return null;
+		}
+		this.reusedWrappers.add( shown );
+		return shown.wrapper;
 	}
 
 	/** Marks `embed` for its content to take the focus once it renders. */
@@ -266,6 +320,18 @@ class InsertInlineEmbedCommand extends Command {
 			writer.setSelection( embed, 'on' );
 		} );
 	}
+}
+
+/** The scroll positions of the elements in `wrapper` that scroll from now on, kept up to date. */
+function watchScrollPositions( wrapper: HTMLElement ) {
+	const positions = new Map<Element, ScrollToOptions>();
+	wrapper.addEventListener( 'scroll', event => {
+		const element = event.target as Element;
+		positions.set( element, {
+			top: element.scrollTop, left: element.scrollLeft, behavior: 'instant'
+		} );
+	}, { capture: true, passive: true } );
+	return positions;
 }
 
 /** Whether `embed` keeps its content in the note rather than showing a note or attachment. */

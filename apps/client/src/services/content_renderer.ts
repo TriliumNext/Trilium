@@ -48,7 +48,7 @@ import protectedSessionService from "./protected_session.js";
 import protectedSessionHolder from "./protected_session_holder.js";
 import server from "./server.js";
 import { getSourceEmbedTypeByContentType } from "./source_embeds.js";
-import { getErrorMessage } from "./utils.js";
+import { getErrorMessage, loadOnce } from "./utils.js";
 
 let idCounter = 1;
 
@@ -1275,11 +1275,9 @@ const INTERACTIVE_MOUNT_ATTR = "data-interactive-mount";
  * written onto its parent component, and `AppContext.triggerCommand` never looks there.
  */
 export async function mountInteractiveWidget(vnode: JSX.Element, container: HTMLElement) {
-    const [ { renderReactWidgetAtElement }, { default: appContext }, { default: Component } ] = await Promise.all([
-        import("../widgets/react/react_utils"),
-        import("../components/app_context"),
-        import("../components/component")
-    ]);
+    const [
+        { renderReactWidgetAtElement }, { default: appContext }, { default: Component }
+    ] = await loadWidgetModules();
     const component = new Component();
     appContext.child(component);
     addContentDisposer(container, () => appContext.removeChild(component));
@@ -1300,6 +1298,12 @@ export async function mountInteractiveWidget(vnode: JSX.Element, container: HTML
         }
     }
 }
+
+const loadWidgetModules = loadOnce(() => Promise.all([
+    import("../widgets/react/react_utils"),
+    import("../components/app_context"),
+    import("../components/component")
+]));
 
 /**
  * Unmounts any interactive widgets (web views, collections) that {@link getRenderedContent} mounted

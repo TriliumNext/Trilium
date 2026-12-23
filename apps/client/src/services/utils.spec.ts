@@ -28,6 +28,7 @@ import utils, {
     isPWA,
     isTreeStacked,
     isWindows,
+    loadOnce,
     mapToKeyValueArray,
     menuName,
     NARROW_LAYOUT,
@@ -1175,6 +1176,21 @@ describe("isPreAuthScreen", () => {
     it("does NOT flag an unset glob (unit-test / unknown state) — strict === false keeps eager loads working", () => {
         setGlob({});
         expect(isPreAuthScreen()).toBe(false);
+    });
+});
+
+describe("loadOnce", () => {
+    it("keeps what it loads, and loads again only after a failure", async () => {
+        const load = vi.fn(async () => ({}));
+        load.mockRejectedValueOnce(new Error("offline"));
+        const loadModule = loadOnce(load);
+        expect(load).not.toHaveBeenCalled();
+
+        await expect(Promise.all([ loadModule(), loadModule() ])).rejects.toThrow("offline");
+        expect(load).toHaveBeenCalledTimes(1);
+        const module = await loadModule();
+        expect(await loadModule()).toBe(module);
+        expect(load).toHaveBeenCalledTimes(2);
     });
 });
 

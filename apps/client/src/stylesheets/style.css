@@ -1951,7 +1951,7 @@ pre.code-embed-editor > .cm-editor:not(.cm-focused) {
         inset-inline-end: var(--_copy-button-inset);
     }
 
-    &:has(> button.copy-button) .cm-content {
+    &.has-copy-button .cm-content {
         padding-inline-end: calc(var(--_copy-button-size) + var(--_copy-button-inset) * 2);
     }
 }
