@@ -26,5 +26,5 @@ To use the keyboard there, press <kbd>Tab</kbd> to move to a heading that has co
 
 ## Limitations
 
-*   Shared notes and printouts always show all the content.
+*   Published notes and printouts always show all the content.
 *   The collapsed state is kept in HTML exports, but not in Markdown exports.

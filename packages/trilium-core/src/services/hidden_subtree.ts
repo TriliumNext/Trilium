@@ -28,6 +28,9 @@ export const LBTPL_SCRIPT = "_lbTplLauncherScript";
 export const LBTPL_SPACER = "_lbTplSpacer";
 export const LBTPL_CUSTOM_WIDGET = "_lbTplCustomWidget";
 
+/** The English title that `_share` had before sharing was renamed to publishing. */
+const OLD_SHARE_ROOT_TITLE = "Shared Notes";
+
 /*
  * Hidden subtree is generated as a "predictable structure" which means that it avoids generating random IDs to always
  * produce the same structure. This is needed because it is run on multiple instances in the sync cluster which might produce
@@ -604,7 +607,8 @@ function checkHiddenSubtreeRecursively(
     }
 
     const shouldRestoreNames = extraOpts.restoreNames || item.id.startsWith("_lb") || isPersonalLaunchBarNoteId(item.id) || item.id.startsWith("_template");
-    if (shouldRestoreNames && note.title !== item.title) {
+    const hasOldTitle = item.id === "_share" && note.title === OLD_SHARE_ROOT_TITLE;
+    if ((shouldRestoreNames || hasOldTitle) && note.title !== item.title) {
         note.title = item.title;
         note.save();
     }

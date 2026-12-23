@@ -1,9 +1,11 @@
-# Sharing
-Trilium allows you to share selected notes as **publicly accessible** read-only documents. This feature is particularly useful for publishing content directly from your Trilium notes, making it accessible to others online.
+# Publishing notes
+Trilium allows you to publish selected notes as **publicly accessible** read-only documents. This feature is particularly useful for publishing content directly from your Trilium notes, making it accessible to others online.
 
-On a server with <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, only the user who created a note and administrators can share it or stop sharing it. To let other users of the server read or edit a note, see <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users/Giving%20access%20to%20notes.md">Giving access to notes</a>.
+This feature was previously called _Sharing_. The addresses of published notes still start with `/share/`, and the attributes that configure them still start with `share`.
 
-<figure class="image"><img style="aspect-ratio:1144/660;" src="Sharing_image.png" width="1144" height="660"></figure>
+On a server with <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users.md">Multiple users</a>, only the user who created a note and administrators can publish or unpublish it. To let other users of the server read or edit a note, see <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation/Multiple%20users/Giving%20access%20to%20notes.md">Giving access to notes</a>.
+
+<figure class="image"><img style="aspect-ratio:1144/660;" src="Publishing notes_image.png" width="1144" height="660"></figure>
 
 ## Features, interaction and limitations
 
@@ -36,7 +38,7 @@ On a server with <a class="reference-link" href="../Installation%20%26%20Setup/S
     <tbody>
         <tr>
             <th><a class="reference-link" href="../Note%20Types/Text.md">Text</a></th>
-            <td><ul><li>Table of contents, keeping the inline formatting of the headings, such as code or bold text.</li><li>A link next to each heading, shown while the pointer is over the heading. Clicking it shows the address of the section in the address bar of the browser and copies it, to share a link to the section.</li><li>Syntax highlight of code blocks, in the language selected for each block and in the colors of the VS Code light or dark theme, following the page's mode. For “Auto-detected” blocks, the language is guessed among the ones enabled in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → <em>Code Notes</em>; a language not enabled there is not highlighted.</li><li>A button in the top right corner of each code block, shown while the pointer is over the block, that copies its code. Pages opened over plain HTTP do not have it, since browsers allow copying to the clipboard only on secure (HTTPS) pages.</li><li>Rendering for math equations.</li><li><a href="../Note%20Types/Text/Include%20Note.md">Including notes</a> (only if the included notes are also shared).</li><li>Drawing canvases, shown as pictures.</li><li>Mermaid diagrams in code blocks, drawn in the page's light or dark mode and redrawn when the visitor switches it.</li></ul></td>
+            <td><ul><li>Table of contents, keeping the inline formatting of the headings, such as code or bold text.</li><li>A link next to each heading, shown while the pointer is over the heading. Clicking it shows the address of the section in the address bar of the browser and copies it, to share a link to the section.</li><li>Syntax highlight of code blocks, in the language selected for each block and in the colors of the VS Code light or dark theme, following the page's mode. For “Auto-detected” blocks, the language is guessed among the ones enabled in <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Options.md">Options</a> → <em>Code Notes</em>; a language not enabled there is not highlighted.</li><li>A button in the top right corner of each code block, shown while the pointer is over the block, that copies its code. Pages opened over plain HTTP do not have it, since browsers allow copying to the clipboard only on secure (HTTPS) pages.</li><li>Rendering for math equations.</li><li><a href="../Note%20Types/Text/Include%20Note.md">Including notes</a> (only if the included notes are also published).</li><li>Drawing canvases, shown as pictures.</li><li>Mermaid diagrams in code blocks, drawn in the page's light or dark mode and redrawn when the visitor switches it.</li></ul></td>
             <td>&nbsp;</td>
         </tr>
         <tr>
@@ -102,63 +104,63 @@ On a server with <a class="reference-link" href="../Installation%20%26%20Setup/S
     </tbody>
 </table>
 
-While the sharing feature is powerful, it has some limitations:
+While the publishing feature is powerful, it has some limitations:
 
 *   **Static Note Tree**
-*   **Protected Notes**: Cannot be shared.
+*   **Protected Notes**: Cannot be published.
 *   **Include Notes**: Not supported.
 
 Some of these limitations may be addressed in future updates.
 
 ## Prerequisites
 
-To use the sharing feature, you must have a <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation.md">Server Installation</a> of Trilium. This is necessary because the notes will be hosted from the server.
+To use the publishing feature, you must have a <a class="reference-link" href="../Installation%20%26%20Setup/Server%20Installation.md">Server Installation</a> of Trilium. This is necessary because the notes will be hosted from the server.
 
-## Sharing a note
+## Publishing a note
 
-1.  **Enable Sharing**: To share a note, toggle the `Shared` switch within the note's interface. Once sharing is enabled, an URL will appear, which you can click to access the shared note.
+1.  **Enable Publishing**: To publish a note, toggle the `Published` switch within the note's interface. Once publishing is enabled, an URL will appear, which you can click to access the published note.
     
-    ![Share Note](Sharing_share-single-note.png)
-2.  **Access the Shared Note**: The link provided will open the note in your browser. If your server is not configured with a public IP, the URL will refer to `localhost (127.0.0.1)`.
+    ![Publish Note](Publishing%20notes_share-single-note.png)
+2.  **Access the Published Note**: The link provided will open the note in your browser. If your server is not configured with a public IP, the URL will refer to `localhost (127.0.0.1)`.
 
-## Sharing a note subtree
+## Publishing a note subtree
 
-When you share a note, you actually share the entire subtree of notes beneath it. If the note has child notes, they will also be included in the shared content. For example, sharing the "Formatting" subtree will display a page with basic navigation for exploring all the notes within that subtree.
+When you publish a note, you actually publish the entire subtree of notes beneath it. If the note has child notes, they will also be included in the published content. For example, publishing the "Formatting" subtree will display a page with basic navigation for exploring all the notes within that subtree.
 
-## Viewing and managing shared notes
+## Viewing and managing published notes
 
-You can view a list of all shared notes by clicking on _Advanced_ → _Shared notes_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>. This allows you to manage and navigate through all the notes you have made public.
+You can view a list of all published notes by clicking on _Advanced_ → _Published notes_ in the <a class="reference-link" href="../Basic%20Concepts%20and%20Features/UI%20Elements/Global%20menu.md">Global menu</a>. This allows you to manage and navigate through all the notes you have made public.
 
 ## Security considerations
 
-*   Shared notes are published on the open internet and can be accessed by anyone with the URL unless the notes are password-protected.
-*   The URL's randomness does not provide security, so it is crucial not to share sensitive information through this feature.
-*   Trilium takes precautions to protect your publicly shared instance from leaking information for non-shared notes, including opening a separate read-only connection to the <a class="reference-link" href="Database.md">Database</a>. Depending on your threat model, it might make more sense to use <a class="reference-link" href="Sharing/Exporting%20static%20HTML%20for%20web%20publishing.md">Exporting static HTML for web publishing</a> and use battle-tested web servers such as Nginx or Apache to serve static content.
+*   Published notes are available on the open internet and can be accessed by anyone with the URL unless the notes are password-protected.
+*   The URL's randomness does not provide security, so it is crucial not to publish sensitive information through this feature.
+*   Trilium takes precautions to protect your published instance from leaking information for unpublished notes, including opening a separate read-only connection to the <a class="reference-link" href="Database.md">Database</a>. Depending on your threat model, it might make more sense to use <a class="reference-link" href="Publishing%20notes/Exporting%20static%20HTML%20for%20web%20publishing.md">Exporting static HTML for web publishing</a> and use battle-tested web servers such as Nginx or Apache to serve static content.
 
 ### Password protection
 
-To protect shared notes with a username and password, you can use the `#shareCredentials` attribute. Add this label to the note with the format `#shareCredentials="username:password"`. To protect an entire subtree, make sure the label is [inheritable](Attributes/Attribute%20Inheritance.md).
+To protect published notes with a username and password, you can use the `#shareCredentials` attribute. Add this label to the note with the format `#shareCredentials="username:password"`. To protect an entire subtree, make sure the label is [inheritable](Attributes/Attribute%20Inheritance.md).
 
 A note behind credentials stays hidden from the pages that use it as a `~shareHtml` snippet or a `~shareTemplate`: a visitor who has not entered its credentials gets the page without the snippet, or with the default template.
 
-After ten wrong credentials from one address within 15 minutes, the server refuses credentials from that address until the 15 minutes are over, even correct ones. Shared notes without a password stay available to it. Credentials of another shared note do not count as wrong. Since the limit applies per address, choose a password that is hard to guess.
+After ten wrong credentials from one address within 15 minutes, the server refuses credentials from that address until the 15 minutes are over, even correct ones. Published notes without a password stay available to it. Credentials of another published note do not count as wrong. Since the limit applies per address, choose a password that is hard to guess.
 
-## Advanced sharing options
+## Advanced publishing options
 
-### Customizing the appearance of shared notes
+### Customizing the appearance of published notes
 
 The default design should be a good starting point, but you can customize it using your own CSS:
 
-*   **Custom CSS**: Link a CSS <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note to the shared page by adding a `~shareCss` relation to the note. If you want this style to apply to the entire subtree, make the label inheritable. You can hide the CSS code note from the tree navigation by adding the `#shareHiddenFromTree` label.
+*   **Custom CSS**: Link a CSS <a class="reference-link" href="../Note%20Types/Code.md">Code</a> note to the published page by adding a `~shareCss` relation to the note. If you want this style to apply to the entire subtree, make the label inheritable. You can hide the CSS code note from the tree navigation by adding the `#shareHiddenFromTree` label.
 *   **Omitting Default CSS**: For extensive styling changes, use the `#shareOmitDefaultCss` label to avoid conflicts with Trilium's [default stylesheet](../Basic%20Concepts%20and%20Features/Themes.md).
 
 ### Adding JavaScript
 
-You can inject custom JavaScript into the shared note using the `~shareJs` relation. This allows you to access note attributes or traverse the note tree using the `fetchNote()` API, which retrieves note data based on its ID.
+You can inject custom JavaScript into the published note using the `~shareJs` relation. This allows you to access note attributes or traverse the note tree using the `fetchNote()` API, which retrieves note data based on its ID.
 
 ### Adding custom HTML
 
-You can inject custom HTML snippets into specific locations of the shared page using the `~shareHtml` relation. The HTML note should contain the raw HTML content you want to inject, and you can control where it appears by adding the `#shareHtmlLocation` label to the HTML snippet note itself.
+You can inject custom HTML snippets into specific locations of the published page using the `~shareHtml` relation. The HTML note should contain the raw HTML content you want to inject, and you can control where it appears by adding the `#shareHtmlLocation` label to the HTML snippet note itself.
 
 The `#shareHtmlLocation` label accepts values in the format `location:position`:
 
@@ -186,13 +188,13 @@ for (const attr of parentNote.attributes) {
 }
 ```
 
-### Custom share templates
+### Custom templates for published notes
 
-To completely redesign the share, it is possible to create or use an existing [custom share template](Sharing/Custom%20share%20template.md).
+To completely redesign the published pages, it is possible to create or use an existing [custom template](Publishing%20notes/Custom%20template%20for%20published%20notes.md).
 
 ### Creating human-readable URL aliases
 
-Shared notes typically have URLs like `http://domain.tld/share/knvU8aJy4dJ7`, where the last part is the note's ID. You can make these URLs more user-friendly by adding the `#shareAlias` label to individual notes (e.g., `#shareAlias=highlighting`). This will change the URL to `http://domain.tld/share/highlighting`. The URL with the note's ID keeps working and redirects to the alias.
+Published notes typically have URLs like `http://domain.tld/share/knvU8aJy4dJ7`, where the last part is the note's ID. You can make these URLs more user-friendly by adding the `#shareAlias` label to individual notes (e.g., `#shareAlias=highlighting`). This will change the URL to `http://domain.tld/share/highlighting`. The URL with the note's ID keeps working and redirects to the alias.
 
 **Important**:
 
@@ -200,41 +202,41 @@ Shared notes typically have URLs like `http://domain.tld/share/knvU8aJy4dJ7`, wh
 2.  Using slashes (`/`) within aliases to create subpaths is not supported.
 
 > [!TIP]
-> *   To easily identify pages that don't have a share alias, run a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a> with `#!shareAlias`.
-> *   To be able to enter the share alias faster, consider using <a class="reference-link" href="Attributes/Promoted%20Attributes.md">Promoted Attributes</a> (for example `#label:shareAlias(inheritable)="promoted,alias=Slug,single,text"`).
+> *   To easily identify pages that don't have a alias, run a <a class="reference-link" href="../Basic%20Concepts%20and%20Features/Navigation/Search.md">Search</a> with `#!shareAlias`.
+> *   To be able to enter the alias faster, consider using <a class="reference-link" href="Attributes/Promoted%20Attributes.md">Promoted Attributes</a> (for example `#label:shareAlias(inheritable)="promoted,alias=Slug,single,text"`).
 
 ### Setting a custom favicon
 
-To customize the favicon for your shared pages, create a relation `~shareFavicon` pointing to a file note containing the favicon (e.g., in `.ico` format).
+To customize the favicon for your published pages, create a relation `~shareFavicon` pointing to a file note containing the favicon (e.g., in `.ico` format).
 
-### Sharing a note as the root
+### Publishing a note as the root
 
-You can designate a specific note or folder as the root of your shared content by adding the `#shareRoot` label. This note will be linked when visiting `[http://domain.tld/share](http://domain/share)`, making it easier to use Trilium as a fully-fledged website.
+You can designate a specific note or folder as the root of your published content by adding the `#shareRoot` label. This note will be linked when visiting `[http://domain.tld/share](http://domain/share)`, making it easier to use Trilium as a fully-fledged website.
 
 > [!TIP]
-> Consider combining this with the `#shareIndex` label, which will display a list of all shared notes.
+> Consider combining this with the `#shareIndex` label, which will display a list of all published notes.
 
-### Displaying an index of shared notes
+### Displaying an index of published notes
 
-When accessing a share, the sub-notes will be displayed in a tree on the left. But since multiple note trees can be shared, it might be useful to display a list of all the different share trees.
+When accessing a published note, the sub-notes will be displayed in a tree on the left. But since multiple note trees can be published, it might be useful to display a list of all the different published trees.
 
-To do so, create a shared text note and apply the `shareIndex` label. When viewed, the list of shared roots will be displayed at the bottom of the note.
+To do so, create a published text note and apply the `shareIndex` label. When viewed, the list of published roots will be displayed at the bottom of the note.
 
 ### Linking to an external website
 
-Sometimes it's useful to include a link to an external website alongside your shared notes — for example in the shared navigation or in an index. To do so, add the `#shareExternalLink` label to a note, with the target URL as its value (e.g. `#shareExternalLink="https://example.com"`).
+Sometimes it's useful to include a link to an external website alongside your published notes — for example in the published navigation or in an index. To do so, add the `#shareExternalLink` label to a note, with the target URL as its value (e.g. `#shareExternalLink="https://example.com"`).
 
-Any link pointing to this note will then redirect to the external website and open in a new browser tab, instead of opening the note's own shared page. Opening the note's shared URL by its ID also redirects to the external website. This applies to:
+Any link pointing to this note will then redirect to the external website and open in a new browser tab, instead of opening the note's own published page. Opening the note's published URL by its ID also redirects to the external website. This applies to:
 
 *   the listing produced by the `#shareIndex` label;
-*   the navigation tree of the shared site;
+*   the navigation tree of the published site;
 *   the "Subpages" list shown under a parent note;
-*   inline links to this note from within other shared notes.
+*   inline links to this note from within other published notes.
 
 The URL must be absolute and include the scheme (e.g. `https://`).
 
 > [!NOTE]
-> The note still exists in the share tree and its own page remains reachable by its direct URL — the label only changes how links to it behave.
+> The note still exists in the published tree and its own page remains reachable by its direct URL — the label only changes how links to it behave.
 
 ## Attribute reference
 
@@ -252,11 +254,11 @@ The URL must be absolute and include the scheme (e.g. `https://`).
     <tbody>
         <tr>
             <td><code>#shareHiddenFromTree</code></td>
-            <td>this note is hidden from the left navigation tree, from its parent's list of subpages, from shared note maps and from the share's search, but still accessible with its URL</td>
+            <td>this note is hidden from the left navigation tree, from its parent's list of subpages, from published note maps and from the search of the published pages, but still accessible with its URL</td>
         </tr>
         <tr>
             <td><code>#shareExternalLink</code></td>
-            <td>when a link points to this note (from the share index, a subpage list, or an inline link in another shared note), it redirects to the given external URL in a new tab instead of the note's shared page. Value is the absolute URL, e.g. <code>https://example.com</code>.</td>
+            <td>when a link points to this note (from the index of published notes, a subpage list, or an inline link in another published note), it redirects to the given external URL in a new tab instead of the note's published page. Value is the absolute URL, e.g. <code>https://example.com</code>.</td>
         </tr>
         <tr>
             <td><code>#shareAlias</code></td>
@@ -264,7 +266,7 @@ The URL must be absolute and include the scheme (e.g. `https://`).
         </tr>
         <tr>
             <td><code>#shareOmitDefaultCss</code></td>
-            <td>default share page CSS will be omitted. Use when you make extensive styling changes.</td>
+            <td>the default CSS of the published page will be omitted. Use when you make extensive styling changes.</td>
         </tr>
         <tr>
             <td><code>#shareRoot</code></td>
@@ -276,7 +278,7 @@ The URL must be absolute and include the scheme (e.g. `https://`).
         </tr>
         <tr>
             <td><code>#shareRaw</code></td>
-            <td>Note will be served in its raw format, without HTML wrapper. See also&nbsp;<a class="reference-link" href="Sharing/Serving%20directly%20the%20content%20of%20a%20note.md">Serving directly the content of a note</a>&nbsp;for an alternative method without setting an attribute.</td>
+            <td>Note will be served in its raw format, without HTML wrapper. See also&nbsp;<a class="reference-link" href="Publishing%20notes/Serving%20directly%20the%20content%20of%20a%20note.md">Serving directly the content of a note</a>&nbsp;for an alternative method without setting an attribute.</td>
         </tr>
         <tr>
             <td><code>#shareDisallowRobotIndexing</code></td>
@@ -284,11 +286,11 @@ The URL must be absolute and include the scheme (e.g. `https://`).
         </tr>
         <tr>
             <td><code>#shareCredentials</code></td>
-            <td>require credentials to access this shared note. Value is expected to be in format <code>username:password</code>. Don't forget to make this inheritable to apply to child-notes/images.</td>
+            <td>require credentials to access this published note. Value is expected to be in format <code>username:password</code>. Don't forget to make this inheritable to apply to child-notes/images.</td>
         </tr>
         <tr>
             <td><code>#shareIndex</code></td>
-            <td>Note with this label will list all roots of shared notes.</td>
+            <td>Note with this label will list all roots of published notes.</td>
         </tr>
         <tr>
             <td><code>#shareHtmlLocation</code></td>
@@ -303,7 +305,7 @@ It's possible to adjust the logo which is displayed above the navigation tree (i
 
 | Attribute | Description |
 | --- | --- |
-| `~shareLogo` | Relation set to an image to use as logo. The image must be part of the share tree (it can be hidden if needed). Without it, the logo is the icon of the shared root note. |
+| `~shareLogo` | Relation set to an image to use as logo. The image must be part of the published tree (it can be hidden if needed). Without it, the logo is the icon of the published root note. |
 | `#shareLogoWidth` | The width of the logo, as a number without unit. With `#shareLogoHeight`, it sets the proportions of the logo, which is shown 32 pixels wide. Default is `53`. |
 | `#shareLogoHeight` | The height of the logo, as a number without unit. With `#shareLogoWidth`, it sets the proportions of the logo. Default is `40`. |
 | `#shareRootLink` | URL to navigate to when the logo is pressed. |
@@ -315,10 +317,10 @@ A meta-property is left out of the page when its attribute is not set. Without a
 | Attribute | Description |
 | --- | --- |
 | `#shareOpenGraphColor` | This adjusts the `theme-color` meta-property. |
-| `#shareOpenGraphURL` | This adjusts the `og:url` and `twitter:url` meta-properties. It is also the address a relative `og:image` is completed with, so it should be the public address of the shared site, such as `https://example.com/share/`. |
+| `#shareOpenGraphURL` | This adjusts the `og:url` and `twitter:url` meta-properties. It is also the address a relative `og:image` is completed with, so it should be the public address of the published site, such as `https://example.com/share/`. |
 | `#shareOpenGraphDomain` | Adjusts the `twitter:domain` meta-property. |
 | `#shareOpenGraphImage`   <br>`~shareOpenGraphImage` | Can be either a label with the address of an image, or a relation to an image <a class="reference-link" href="../Note%20Types/File.md">File</a>. This controls the `og:image` meta-property. Sites that show a preview of the link load the image from their own servers, so a relative address, which the relation always gives, is completed with `#shareOpenGraphURL`; without it, the image does not show in such previews. |
 
 ## Credits
 
-Since v0.95.0, a new theme was introduced (and enabled by default) which greatly improves the visual aspect of the Share feature, as well as its functionality (such as mobile support, dark/light mode, collapsible tree, etc.). This theme is an adaptation of the [Trilium Rocks!](https://github.com/zerebos/trilium.rocks) by [zerebos](https://github.com/zerebos).
+Since v0.95.0, a new theme was introduced (and enabled by default) which greatly improves the visual aspect of the publishing feature, as well as its functionality (such as mobile support, dark/light mode, collapsible tree, etc.). This theme is an adaptation of the [Trilium Rocks!](https://github.com/zerebos/trilium.rocks) by [zerebos](https://github.com/zerebos).

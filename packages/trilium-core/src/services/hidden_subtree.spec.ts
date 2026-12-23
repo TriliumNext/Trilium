@@ -327,6 +327,20 @@ describe("hidden_subtree (real DB)", () => {
     });
 
     describe("type and idempotency", () => {
+        it("renames the root of the published notes from its old title, but keeps a title of the user", () => {
+            const root = becca.getNoteOrThrow("_share");
+            for (const [ title, expected ] of [
+                [ "Shared Notes", "Published notes" ], [ "My site", "My site" ]
+            ]) {
+                getContext().init(() => {
+                    root.title = title;
+                    root.save();
+                });
+                checkHiddenSubtree();
+                expect(root.title).toBe(expected);
+            }
+        });
+
         it("restores a note type that was changed away from the definition", () => {
             const options = becca.notes["_options"];
             expect(options).toBeDefined();

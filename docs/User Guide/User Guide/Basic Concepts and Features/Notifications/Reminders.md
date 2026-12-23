@@ -22,7 +22,7 @@ At 09:00 on 16 March 2027, Trilium shows a notification with the title of the no
 A note can have several reminders. Add a `#reminder` label for each of them.
 
 > [!WARNING]
-> A reminder is stored in labels, which are not encrypted, even on a [protected note](../Notes/Protected%20Notes.md). For a protected note, a notification channel set to _Send the public text_ also sends the date of the reminder and its `#notificationGroup`. The labels of a [shared note](../../Advanced%20Usage/Sharing.md) can be read by its visitors too. For these reasons, it is recommended not to write private information in a reminder.
+> A reminder is stored in labels, which are not encrypted, even on a [protected note](../Notes/Protected%20Notes.md). For a protected note, a notification channel set to _Send the public text_ also sends the date of the reminder and its `#notificationGroup`. The labels of a [published note](../../Advanced%20Usage/Publishing%20notes.md) can be read by its visitors too. For these reasons, it is recommended not to write private information in a reminder.
 
 ## The reminders dialog
 

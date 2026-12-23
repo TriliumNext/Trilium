@@ -136,9 +136,9 @@ describe("getNoteIcon", () => {
         expect(icon).toBe("bx bx-home-alt-2");
     });
 
-    it("returns the share icon for the _share note", () => {
+    it("returns the publishing icon for the _share note", () => {
         const icon = getNoteIcon(buildArgs({ noteId: "_share", type: "doc" }));
-        expect(icon).toBe("bx bx-share-alt");
+        expect(icon).toBe("bx bx-globe");
     });
 
     it("returns the folder icon for a text note that is a folder", () => {

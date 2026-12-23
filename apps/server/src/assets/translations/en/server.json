@@ -279,7 +279,7 @@
     "note-map-title": "Global Note Map",
     "sql-console-history-title": "SQL Console History",
     "llm-chat-history-title": "AI Chat History",
-    "shared-notes-title": "Shared Notes",
+    "shared-notes-title": "Published notes",
     "bulk-action-title": "Bulk Action",
     "task-states-title": "Task States",
     "task-state-none": "None",
@@ -619,7 +619,7 @@
     "sql-console": "SQL console",
     "sql-console-warning": "The SQL console allows executing arbitrary SQL queries against the database.",
     "lan-access": "network access",
-    "lan-access-warning": "The app and your shared notes will be served over the network — reachable from a browser on this computer and from other devices on your local network."
+    "lan-access-warning": "The app and your published notes will be served over the network — reachable from a browser on this computer and from other devices on your local network."
   },
   "setup-window": {
     "getting-started": "Getting Started - Trilium Notes",

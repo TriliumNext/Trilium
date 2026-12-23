@@ -172,7 +172,7 @@ export function ShareBadge() {
 
 const SHARE_BADGES: Record<ShareScope, { icon: string; text: string; tooltip?: string }> = {
     public: { icon: "bx bx-world", text: "breadcrumb_badges.shared_publicly" },
-    local: { icon: "bx bx-share-alt", text: "breadcrumb_badges.shared_locally" },
+    local: { icon: "bx bx-globe", text: "breadcrumb_badges.shared_locally" },
     preview: {
         icon: "bx bx-show",
         text: "breadcrumb_badges.shared_preview",

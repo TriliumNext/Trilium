@@ -9791,7 +9791,7 @@
                                 "tC7s2alapj8V",
                                 "R9pX4DGra2Vt"
                             ],
-                            "title": "Sharing",
+                            "title": "Publishing notes",
                             "notePosition": 70,
                             "prefix": null,
                             "isExpanded": false,
@@ -9808,13 +9808,13 @@
                                 {
                                     "type": "label",
                                     "name": "iconClass",
-                                    "value": "bx bx-share-alt",
+                                    "value": "bx bx-globe",
                                     "isInheritable": false,
                                     "position": 30
                                 }
                             ],
                             "format": "markdown",
-                            "dataFileName": "Sharing.md",
+                            "dataFileName": "Publishing notes.md",
                             "attachments": [
                                 {
                                     "attachmentId": "ibqWQUOCMhIE",
@@ -9822,7 +9822,7 @@
                                     "role": "image",
                                     "mime": "image/png",
                                     "position": 10,
-                                    "dataFileName": "Sharing_image.png"
+                                    "dataFileName": "Publishing notes_image.png"
                                 },
                                 {
                                     "attachmentId": "ShhsPSZVMQKx",
@@ -9830,10 +9830,10 @@
                                     "role": "image",
                                     "mime": "image/png",
                                     "position": 10,
-                                    "dataFileName": "Sharing_share-single-note.png"
+                                    "dataFileName": "Publishing notes_share-single-note.png"
                                 }
                             ],
-                            "dirFileName": "Sharing",
+                            "dirFileName": "Publishing notes",
                             "children": [
                                 {
                                     "isClone": false,
@@ -9966,7 +9966,7 @@
                                         "R9pX4DGra2Vt",
                                         "Ad7Ku5gOHrDU"
                                     ],
-                                    "title": "Custom share template",
+                                    "title": "Custom template for published notes",
                                     "notePosition": 40,
                                     "prefix": null,
                                     "isExpanded": false,
@@ -9989,7 +9989,7 @@
                                         }
                                     ],
                                     "format": "markdown",
-                                    "dataFileName": "Custom share template.md",
+                                    "dataFileName": "Custom template for published notes.md",
                                     "attachments": []
                                 }
                             ]
