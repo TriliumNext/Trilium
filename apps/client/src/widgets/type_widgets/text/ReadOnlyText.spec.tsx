@@ -33,10 +33,16 @@ import { ParentComponent } from "../../react/react_utils";
 import ReadOnlyText, { ReadOnlyTextContent } from "./ReadOnlyText";
 
 // KaTeX, which the math service loads; `loaded` says whether anything has imported it.
-const math = vi.hoisted(() => ({ loaded: false, renderMathInElement: vi.fn() }));
+const math = vi.hoisted(() => ({
+    loaded: false, isTrustedCommand: vi.fn(), renderMathInElement: vi.fn()
+}));
 vi.mock("../../../services/math", () => {
     math.loaded = true;
-    return { default: {}, renderMathInElement: math.renderMathInElement };
+    return {
+        default: {},
+        isTrustedCommand: math.isTrustedCommand,
+        renderMathInElement: math.renderMathInElement
+    };
 });
 vi.mock("../../../services/i18n", async (importOriginal) => ({
     ...(await importOriginal<object>()),
@@ -892,7 +898,7 @@ describe("ReadOnlyText math", () => {
         await waitForPendingRenders(container);
 
         expect(math.renderMathInElement).toHaveBeenCalledWith(
-            container.querySelector("span.math-tex"), { trust: true, throwOnError: false });
+            container.querySelector("span.math-tex"), { trust: math.isTrustedCommand, throwOnError: false });
         await act(async () => render(null, container));
         container.remove();
     });
