@@ -141,9 +141,27 @@ export function renderNoteForExport(
         faviconUrl: `${basePath}favicon.ico`,
         ancestors,
         isStatic: true,
+        canAccessEmbed: buildExportAccess(becca.getNote(ancestors[0]) ?? note, getLink),
         exportHosting: getLink && { basePath, getLink },
         ...getIconPackArgs(iconPacks, (p) => `${basePath}assets/icon-pack-${p.prefix.toLowerCase()}.${iconPackService.MIME_TO_EXTENSION_MAPPINGS[p.fontMime]}`)
     });
+}
+
+/**
+ * Which notes an exported page takes content from. Anyone can read the page wherever it is put, so
+ * a note behind `#shareCredentials` is left out unless `root`, the root of the export, has the same
+ * credentials or the export holds the note itself.
+ */
+function buildExportAccess(root: BNote, getLink: ExportHosting["getLink"] | undefined) {
+    const getCredentials = (note: SNote | BNote) =>
+        (note instanceof BNote ? note.getLabels("shareCredentials") : note.getCredentials())
+            .map(({ value }) => value);
+    const known = new Set(getCredentials(root));
+    return (note: SNote | BNote) => {
+        const credentials = getCredentials(note);
+        return credentials.length === 0 || credentials.some((value) => known.has(value))
+            || !!getLink?.(note.noteId);
+    };
 }
 
 export function renderNoteContent(note: SNote, canAccessEmbed?: CanAccessEmbed) {
@@ -286,7 +304,7 @@ function renderNoteContentInternal(note: SNote | BNote, renderArgs: RenderArgs) 
         sanitizeUrl: sanitize.sanitizeUrl,
         iconPackPrefixes: renderArgs.iconPackSupportedPrefixes,
         getText: (child) => getExcerptSource(child as SNote | BNote),
-        // `canAccessEmbed` is only given with a shaca note, whose children are shaca notes too.
+        // On a shared page the children are shaca's; the export's check takes becca's notes too.
         canAccess: (child) => renderArgs.canAccessEmbed?.(child as SNote) !== false
     });
     const titleIcon = isFullHeight ? note.getIcon(renderArgs.iconPackSupportedPrefixes) : null;
@@ -509,8 +527,8 @@ const EXCERPT_SOURCE_LENGTH = 10_000;
 /**
  * Decides whether the caller is allowed to read a note that an embed pulls in. The share routes
  * pass their `shareCredentials` check here so that an embed cannot hand out a note the same
- * caller would be refused on a direct request. Omitted by the static export, whose caller is the
- * already-authenticated instance owner.
+ * caller would be refused on a direct request. The static export passes `buildExportAccess()`, as
+ * its pages are read without credentials.
  */
 export type CanAccessEmbed = (note: SNote) => boolean;
 
@@ -1109,7 +1127,7 @@ function readLinkedContent(
         return cached;
     }
 
-    // `canAccessEmbed` is only given with a shaca note, whose links lead to shaca notes too.
+    // On a shared page the links lead to shaca's notes; the export's check takes becca's notes too.
     const content = canAccessEmbed?.(note as SNote) === false ? null : readNoteContent(note);
     let document: HTMLElement | null = null;
     if (typeof content === "string" && note.type === "text") {
