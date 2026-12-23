@@ -68,7 +68,8 @@ A label definition can give new notes a value for the label, so a field that is 
 #label:status(inheritable)="promoted,single,text,default=todo"
 ```
 
-*   The default is applied once, when a note that sees the definition (its own, inherited from a parent, or from a template) is created. Existing notes are not changed.
+*   The default is applied once, when a note that sees the definition (inherited from a parent, or from a template) is created. Existing notes are not changed, and neither is the note that holds the definition.
+*   A new note that is itself a template (`#template` or `#workspaceTemplate`) doesn't get the default, so it can't lend a fixed value to the notes made from it.
 *   It never replaces a value: a value set while creating the note, or one lent by a template, wins over it.
 *   Notes created by an import are left as they were exported.
 *   The value is evaluated like the <a class="reference-link" href="../Default%20Note%20Title.md">Default Note Title</a>, so it can use `now` (the current date and time in the client's time zone) and `parentNote`, e.g. `${now.format('YYYY-MM-DD HH:mm')}` for a _Date & Time_ field or `${parentNote.title}`. A default that fails to evaluate sets nothing.

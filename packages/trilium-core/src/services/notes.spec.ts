@@ -450,6 +450,29 @@ describe("notes service (real DB)", () => {
             expect(note.getLabelValues("day")).toEqual([ "2020-01-01" ]);
         });
 
+        it("still applies the other defaults when some labels are passed on creation", () => {
+            const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}", [
+                { type: "label", name: "label:pain", value: "single,number,default=0", isInheritable: true }
+            ]);
+
+            const { note } = createNote(parent.note.noteId, {
+                attributes: [{ type: "label", name: "day", value: "2020-01-01" }]
+            });
+
+            expect(note.getOwnedLabelValue("day")).toBe("2020-01-01");
+            expect(note.getOwnedLabelValue("pain")).toBe("0");
+        });
+
+        it("gives neither the note owning the definition nor a new template the default", () => {
+            const parent = definitionParent("single,date,default=${now.format('YYYY-MM-DD')}");
+            const template = createNote(parent.note.noteId, {
+                attributes: [{ type: "label", name: "template" }]
+            });
+
+            expect(parent.note.getOwnedLabelValue("day")).toBeNull();
+            expect(template.note.getOwnedLabelValue("day")).toBeNull();
+        });
+
         it("keeps a value lent by a template instead of the default", () => {
             const template = createNote("root", {
                 attributes: [

@@ -250,14 +250,20 @@ function evaluateTitleTemplate(titleTemplate: string | null, parentNote: BNote, 
  * sets nothing.
  */
 function applyLabelDefaults(note: BNote, parentNote: BNote) {
-    if (note.isInHiddenSubtree()) {
+    // A template would otherwise keep the value it was created with and lend it to every note made from it.
+    if (note.isInHiddenSubtree() || note.hasOwnedLabel("template") || note.hasOwnedLabel("workspaceTemplate")) {
         return;
     }
+
+    // Entity events are held back during creation, so the branch hasn't invalidated the cache yet: a
+    // cache filled while saving the passed attributes would lack the inherited definitions.
+    note.invalidateThisCache();
 
     const handledNames = new Set<string>();
 
     for (const definition of note.getLabels()) {
-        if (!definition.name.startsWith("label:")) {
+        // A definition describes the notes below or made from its note, not the note itself.
+        if (!definition.name.startsWith("label:") || definition.noteId === note.noteId) {
             continue;
         }
 
