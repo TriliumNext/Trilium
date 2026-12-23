@@ -554,8 +554,8 @@ describe("ResourceManager", () => {
         expect(foreign?.find(({ name }) => name === "elsewhere")).toMatchObject({ size: 500 });
     });
 
-    it("broadcasts the progress of the shared manager to every client", async () => {
-        const send = vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+    it("sends the progress of the shared manager to the admins", async () => {
+        const send = vi.spyOn(ws, "sendMessageToAdmins").mockImplementation(() => {});
         resourceManager.setFetch(() => Promise.reject(new Error("offline")));
         resourceManager.register(defineModel({ id: "test.shared" }));
 

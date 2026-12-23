@@ -5706,6 +5706,7 @@
   },
   "resource_download": {
     "title": "Download required",
+    "admin_only": "This feature needs files that are not on the server yet. An admin can download them.",
     "intro": "Trilium needs to download the following files before it can continue. They are saved on this device and are not synced, so each of your devices downloads them separately.",
     "partially_downloaded": "Already downloaded",
     "total": "Download size",

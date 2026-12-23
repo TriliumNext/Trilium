@@ -10,6 +10,8 @@ Currently, only <a class="reference-link" href="../Meeting%20transcription.md">
 | Silero VAD | 0.6 MB | MIT | Detecting when someone speaks. |
 | TitaNet | 40 MB | Apache-2.0 | Telling speakers apart, while _Identify speakers_ is on. |
 
+On a server with <a class="reference-link" href="Server%20Installation/Multiple%20users.md">Multiple users</a>, the resources are shared by everyone, and only administrators can download or delete them. When a feature needs a resource that is missing, the other users are told to ask an administrator.
+
 ## Downloading resources
 
 When a feature needs resources that are not on the device yet, Trilium asks before downloading them. The dialog lists each resource with what it is used for, where it is downloaded from, its license and its size, followed by the total download size and the free space on the disk.

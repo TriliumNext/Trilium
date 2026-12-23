@@ -72,6 +72,7 @@ describe("isOptionPageVisibleOnPlatform", () => {
         window.glob = { ...window.glob, currentUser: { userId: "alice", username: "alice", isAdmin: false, avatarHue: 0 } };
         expect(isOptionPageVisibleOnPlatform(fakePage("adminOnly"))).toBe(false);
         expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsSync"))).toBe(false);
+        expect(isOptionPageVisibleOnPlatform(fakePage(undefined, "_optionsResources"))).toBe(false);
         expect(isOptionPageVisibleOnPlatform(fakePage())).toBe(true);
 
         // Desktop, standalone and a single-user server send no user; their only user is the admin.
