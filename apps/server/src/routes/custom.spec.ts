@@ -1,4 +1,4 @@
-import { becca, cls, getConfig, note_service as noteService, user_service as userService } from "@triliumnext/core";
+import { becca, cls, getConfig, getLog, note_service as noteService, user_service as userService } from "@triliumnext/core";
 import type { Application } from "express";
 import type { AddressInfo } from "net";
 import supertest from "supertest";
@@ -187,6 +187,19 @@ api.res.write("streaming");`
             }
         }
         expect(answers).toEqual({ "theme.css": "admin file", hook: "admin script", "mine.css": "member file" });
+    });
+
+    it("logs the path of a request on one line", async () => {
+        const info = vi.spyOn(getLog(), "info").mockImplementation(() => {});
+        onTestFinished(() => info.mockRestore());
+
+        await supertest(app).get("/custom/no%0Asuch%1B%5B31mpath").expect(404);
+        await supertest(app).get("/custom/greet/x%0Ay").expect(404);
+        const lines = info.mock.calls.map(([ line ]) => String(line)).filter((line) => line.includes("custom '"));
+        expect(lines).toEqual([
+            "No handler matched for custom 'no[U+000A]such[U+001B][31mpath' request.",
+            "No handler matched for custom 'greet/x[U+000A]y' request."
+        ]);
     });
 
     // A resource provider executes no code — it only serves a note's static content. It should

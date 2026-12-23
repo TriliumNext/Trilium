@@ -397,6 +397,22 @@ export function escapeRegExp(str: string) {
     return str.replace(/([.*+?^=!:${}()|\[\]\/\\])/g, "\\$1");
 }
 
+/** The longest text that `toLogText()` keeps. */
+export const LOG_TEXT_MAX_LENGTH = 10_000;
+
+/**
+ * Text from outside the instance as one line of a log: each control character but the tab is
+ * written as its code point, `[U+000A]`, and what goes past `maxLength` is cut. A line feed would
+ * start a line that looks like one of the instance's own.
+ */
+export function toLogText(text: string, maxLength = LOG_TEXT_MAX_LENGTH) {
+    const cut = text.length > maxLength ? `${text.slice(0, maxLength)}…` : text;
+    return cut.replace(CONTROL_CHARACTERS, (character) =>
+        `[U+${character.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}]`);
+}
+
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000A-\u001F\u007F-\u009F\u2028\u2029]/g;
+
 export function removeFileExtension(filePath: string, mime?: string) {
     const extension = extname(filePath).toLowerCase();
 
