@@ -150,6 +150,15 @@ describe('OCRService', () => {
             expect(ocrService.resolveOcrLanguage('note123', 'fra')).toBe('fra');
         });
 
+        it('accepts only Tesseract language codes, which become file names and download addresses', () => {
+            for (const language of [ 'eng+fra', 'chi_sim_vert', 'aze_cyrl+eng' ]) {
+                expect(ocrService.resolveOcrLanguage('note123', language)).toBe(language);
+            }
+            for (const language of [ '../x', '../../gh/user/repo/eng', 'eng/..', 'eng+', 'en', 'eng\n', 'eng+'.repeat(50) + 'eng', { code: 'eng', data: 'x' }, [ 'eng' ], 7 ]) {
+                expect(() => ocrService.resolveOcrLanguage('note123', language as string), String(language)).toThrow(/language/);
+            }
+        });
+
         it('uses the note language label when no explicit language', () => {
             mockBecca.getNote.mockReturnValue({
                 getLabelValue: vi.fn().mockReturnValue('de')
