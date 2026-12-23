@@ -33,9 +33,7 @@ export function useVimStatus(noteContext: NoteContext | null | undefined): VimSt
     useEffect(() => {
         setStatus(vim?.status ?? null);
         if (!vim) return;
-        const onChange = () => setStatus(vim.status);
-        vim.on("change:status", onChange);
-        return () => vim.off("change:status", onChange);
+        return vim.watchStatus(() => setStatus(vim.status));
     }, [ vim ]);
 
     return status?.mode ? status : null;

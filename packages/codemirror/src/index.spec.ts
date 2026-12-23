@@ -87,6 +87,20 @@ describe("CodeMirror", () => {
             }
         });
 
+        it("leaves the stylesheet of the page alone while it has the rules of a new editor", () => {
+            editor = build();
+            const style = document.head.querySelector("style");
+            const rules = style?.firstChild;
+            const css = rules?.textContent;
+            expect(css).toContain(".cm-indent-markers");
+
+            const second = build();
+            onTestFinished(() => second.destroy());
+            expect(style?.textContent).toBe(css);
+            // Writing the stylesheet, even with the same rules, replaces its text node.
+            expect(style?.firstChild).toBe(rules);
+        });
+
         it("applies a requested tabIndex to the editor element", () => {
             editor = build({ tabIndex: 7 });
             expect(editor.dom.tabIndex).toBe(7);

@@ -458,8 +458,10 @@ function createVim(initial: VimStatus) {
     const vim = {
         status: initial,
         listeners,
-        on: (_event: string, callback: () => void) => listeners.add(callback),
-        off: (_event: string, callback: () => void) => listeners.delete(callback),
+        watchStatus(callback: () => void) {
+            listeners.add(callback);
+            return () => listeners.delete(callback);
+        },
         setStatus(status: VimStatus) {
             vim.status = status;
             for (const listener of listeners) {

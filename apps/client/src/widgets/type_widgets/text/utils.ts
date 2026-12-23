@@ -460,11 +460,19 @@ export function watchContentEmbeds(container: HTMLElement, editor?: CKTextEditor
     const observer = new MutationObserver(disposeRemoved);
     observer.observe(container, { childList: true, subtree: true });
     // The toolbar of an embed reads the buttons of its content when the editor updates, so
-    // content that adds them after its embed was selected has the editor update again.
-    const stopWatchingTools = watchContentEmbedTools(container, () => editor?.ui.update());
+    // content that adds them after its embed was selected has the editor update again. Each
+    // update lays out the page, so the embeds that load in one frame share one.
+    let frame: number | null = null;
+    const stopWatchingTools = watchContentEmbedTools(container, () => {
+        frame ??= requestAnimationFrame(() => {
+            frame = null;
+            editor?.ui.update();
+        });
+    });
 
     return () => {
         stopWatchingTools();
+        if (frame !== null) cancelAnimationFrame(frame);
         disposeRemoved(observer.takeRecords());
         observer.disconnect();
         content_renderer.disposeInteractiveContent($(container));

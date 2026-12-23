@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type FAttachment from "../../../entities/fattachment";
 import type FNote from "../../../entities/fnote";
+import { fakeFrames } from "../../../test/dom_events";
 
 const MediaPreviewStub = vi.hoisted(() => () => null);
 
@@ -714,6 +715,7 @@ describe("watchContentEmbeds", () => {
 
     afterEach(() => {
         container.remove();
+        vi.restoreAllMocks();
     });
 
     function disposed() {
@@ -752,25 +754,32 @@ describe("watchContentEmbeds", () => {
         expect(disposed()).toHaveLength(2);
     });
 
-    it("updates the editor when content in an embed adds or removes toolbar buttons", () => {
+    it("updates the editor once in a frame in which embeds add or remove toolbar buttons", () => {
         const provider = { getTools: () => [], execute: vi.fn(), subscribe: () => () => {} };
-        const [ inside, outside ] = [ container, document.body ].map((parent) => {
+        const [ first, second, outside ] = [ container, container, document.body ].map((parent) => {
             const element = document.createElement("div");
             parent.append(element);
             return element;
         });
+        const frames = fakeFrames();
         update.mockClear();
         const stop = watchContentEmbeds(container, editor);
 
-        const unregisterInside = registerContentEmbedTools(inside, provider);
+        const unregisterFirst = registerContentEmbedTools(first, provider);
+        const unregisterSecond = registerContentEmbedTools(second, provider);
+        expect(update).not.toHaveBeenCalled();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(1);
         registerContentEmbedTools(outside, provider)();
-        expect(update).toHaveBeenCalledTimes(1);
-        unregisterInside();
+        expect(frames.isPending).toBe(false);
+        unregisterFirst();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(2);
 
+        unregisterSecond();
         stop();
-        registerContentEmbedTools(inside, provider)();
+        registerContentEmbedTools(first, provider)();
+        frames.step();
         expect(update).toHaveBeenCalledTimes(2);
         outside.remove();
     });

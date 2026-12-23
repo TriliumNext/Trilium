@@ -729,8 +729,8 @@ in-place drawings replaced the code blocks the boxes need.
   standalone Preact root hosted by `appContext`, so leave the hints button out.
 - **Content tools reach the editor only through `editor.ui#update`.** Tools change no model, so
   the plugin reads them on `ui#update` at `high` priority, before the toolbar is measured, and the
-  client calls `editor.ui.update()` when a provider changes. An observable a toolbar item binds to
-  is `set()` in the plugin's constructor.
+  client calls `editor.ui.update()` in the next animation frame when a provider changes, once for
+  all that changed. An observable a toolbar item binds to is `set()` in the plugin's constructor.
 - **After any `await` on the host, check again** that the editor is alive and the element is not
   in the `$graveyard` before writing to the model.
 - **Never list `attributes` on the embed's `elementToElement` editing converter.** CKEditor then

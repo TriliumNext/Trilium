@@ -269,8 +269,10 @@ describe("StatusBar panels", () => {
                 mode: "normal", isOneCommand: false, pendingKeys: "", recording: null,
                 message: null, commandLine: null
             } as Record<string, unknown>,
-            on: (_event: string, callback: () => void) => listeners.add(callback),
-            off: (_event: string, callback: () => void) => listeners.delete(callback)
+            watchStatus(callback: () => void) {
+                listeners.add(callback);
+                return () => listeners.delete(callback);
+            }
         };
         const setStatus = (status: Record<string, unknown>) => act(() => {
             vim.status = { ...vim.status, ...status };
@@ -310,8 +312,7 @@ describe("StatusBar panels", () => {
     it("shows the Vim mode badge before the mode while the Vim mode option is on", () => {
         const vim = {
             status: { mode: "normal" } as Record<string, unknown>,
-            on: () => {},
-            off: () => {}
+            watchStatus: () => () => {}
         };
         contextData.set("vimMode", vim);
         renderBar();

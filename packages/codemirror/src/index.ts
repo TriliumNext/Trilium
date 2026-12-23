@@ -205,7 +205,7 @@ export default class CodeMirror extends EditorView {
                 unfocusedBracketsTheme,
                 codeFolding(),
                 foldGutter(),
-                indentationMarkers(),
+                sharedIndentationMarkers
             ];
         }
 
@@ -985,6 +985,9 @@ const unfocusedBracketsTheme = Prec.highest(EditorView.theme({
         boxShadow: "none"
     }
 }));
+
+/** One for all editors, as every call of `indentationMarkers()` adds rules to the page. */
+const sharedIndentationMarkers = indentationMarkers();
 
 /** The extension of each theme that an editor has loaded. */
 const loadedThemes = new WeakMap<ThemeDefinition, Extension>();
