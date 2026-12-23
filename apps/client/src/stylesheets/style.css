@@ -2025,6 +2025,19 @@ body.dark-theme pre.code-block-preview[data-code-theme-d="vs-code-dark"] {
              var(--_include-note-active-outline-color, var(--input-focus-outline-color));
 }
 
+/* A code block of a read-only text note. */
+:root .include-note.extended-code-block:not(.ck-widget) {
+    outline: none;
+
+    > .include-note-wrapper > .include-note-body.keyboard-focus {
+        outline: var(--ck-widget-outline-thickness, 3px) solid var(--input-focus-outline-color);
+        border-radius: var(--_include-note-content-top-radius)
+                       var(--_include-note-content-top-radius)
+                       var(--_include-note-content-bottom-radius)
+                       var(--_include-note-content-bottom-radius);
+    }
+}
+
 /* Hides what a larger box size drew, until the Compact row replaces it. */
 .include-note[data-box-size="compact"] > .include-note-wrapper
     > .include-note-body:not(.compact-content) {

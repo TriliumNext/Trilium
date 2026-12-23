@@ -58,7 +58,7 @@ export interface CodeEmbedEditorProps {
     /**
      * Whether Enter and Backspace act as in a code block: Enter past blank lines at the start or
      * the end of the content starts a paragraph beside the embed, and Backspace in empty content
-     * turns the embed into a paragraph.
+     * turns the embed into a paragraph. Without an `editor`, the arrow keys scroll the code.
      */
     hasCodeBlockKeys?: boolean;
     /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */
@@ -166,6 +166,7 @@ export default function CodeEmbedEditor({
             completions={editor && { note, ownerNote }}
             vimKeybindings={textNoteVimMode ?? vimKeymapEnabled}
             readOnly={!editor}
+            hasArrowKeyScrolling={hasCodeBlockKeys}
             lineNumbers={hasLineNumbers}
             languageLabel={languageLabel}
             hasLanguageService={hasLanguageService}

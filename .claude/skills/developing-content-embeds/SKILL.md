@@ -122,6 +122,11 @@ adds `ck-widget_selected` after `Widget` marks the selection and takes it away o
   - _Options._ Code blocks follow `CODE_BLOCK_OPTIONS`, and code notes `CODE_NOTE_OPTIONS`
     (`type_widgets/constants.ts`). `CodeEditor`, `renderCodeEmbedPlaceholder()`,
     `renderCodeNotePreview()` and the settings (`CodeAppearanceCard`) read one of the two sets.
+  - _Focus._ In a read-only text note, only the focus from the keyboard shows an outline:
+    `useKeyboardFocus()` puts `keyboard-focus` on the body of the box, as `:focus-visible` matches
+    the `contenteditable` of CodeMirror after a press too. A block with Editable off in the text
+    editor keeps the outline of the selected widget. While a block is not edited, the arrow keys
+    scroll it, then the page (`hasArrowKeyScrolling` of the editor), and Shift with them selects.
   - _Static code._ Code blocks without embed boxes (tooltips, collection previews, slides, print,
     Markdown notes, AI chats through `hasStaticCode`) go through `formatCodeBlocks()`
     (`services/syntax_highlight.ts`). `showCodeBlock()` fills the `<pre>` and `<code>` with the

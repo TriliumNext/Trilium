@@ -181,6 +181,7 @@ interface CodeEmbedContentProps {
     /**
      * Whether Enter and Backspace act as in a code block: Enter past blank lines at an edge of
      * the code starts a paragraph beside it, and Backspace in an empty block turns it into one.
+     * While the content is not edited, the arrow keys scroll it.
      */
     hasCodeBlockKeys?: boolean;
     /** Whether a script gets the completions and diagnostics of TypeScript. Defaults to true. */

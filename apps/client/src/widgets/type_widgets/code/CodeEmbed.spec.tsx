@@ -1104,6 +1104,33 @@ describe("InlineCodeEmbed", () => {
         expect(copyButton(shown)).not.toBeNull();
     });
 
+    it("scrolls with the arrow keys while read-only, unlike a code note", async () => {
+        const pressDown = (view: EditorView) => {
+            const scrollBy = vi.spyOn(view.scrollDOM, "scrollBy");
+            view.scrollDOM.style.overflowY = "auto";
+            view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", {
+                key: "ArrowDown", bubbles: true, cancelable: true
+            }));
+            return {
+                isScrolled: scrollBy.mock.calls.length > 0,
+                isCursorMoved: view.state.selection.main.head > 0
+            };
+        };
+        const { figure } = await mountInline("a\nb", buildEditor(), { language: "text-x-python" });
+        expect(pressDown(await findView(figure, true)))
+            .toEqual({ isScrolled: true, isCursorMoved: false });
+
+        const { figure: edited } = await mountInline("a\nb", buildEditor(), {
+            language: "text-x-python", isEditable: true
+        });
+        expect(pressDown(await findView(edited)))
+            .toEqual({ isScrolled: false, isCursorMoved: true });
+
+        const { figure: codeNote } = await mount(buildCodeNote("a\nb"), buildEditor());
+        expect(pressDown(await findView(codeNote, true)))
+            .toEqual({ isScrolled: false, isCursorMoved: true });
+    });
+
     it("shows the code as its embed sets it before the first paint", async () => {
         const language = "text-x-python";
         // The first block loads the editor and the language.
