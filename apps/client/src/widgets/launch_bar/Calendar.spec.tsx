@@ -2046,6 +2046,41 @@ describe("an optional time", () => {
         expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ "09:45" ], [ "10:45" ] ]);
     });
 
+    it.each([ "on", "off" ])("keeps the minutes on -- after a pinch, motion %s", (motion) => {
+        document.body.classList.toggle("motion-disabled", motion === "off");
+        const frames = fakeFrames();
+        const pressDown = (init: PointerEventInit) => {
+            const arrow = host.querySelector(
+                ".calendar-time-hours .picker-column-arrow:last-child");
+            if (!arrow) throw new Error("The hours have no arrow.");
+            act(() => {
+                arrow.dispatchEvent(new PointerEvent("pointerdown", {
+                    bubbles: true, cancelable: true, pointerType: "touch", button: 0, ...init
+                }));
+            });
+        };
+        const pinchOnArrow = () => {
+            pressDown({ pointerId: 1, isPrimary: true });
+            pressDown({ pointerId: 2, isPrimary: false });
+            settle(frames, timeValues);
+        };
+
+        const { onTimeChanged } = renderWithHeader(OPTIONAL);
+        pinchOnArrow();
+        expect(timeValues()).toEqual([ NOT_SET, NOT_SET ]);
+        expect(onTimeChanged).not.toHaveBeenCalled();
+
+        // The same goes for an hour whose minutes are back on "--".
+        act(() => timeRow("hours", 9)?.click());
+        settle(frames, timeValues);
+        act(() => emptyTimeRow("minutes")?.click());
+        settle(frames, timeValues);
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        pinchOnArrow();
+        expect(timeValues()).toEqual([ "09", NOT_SET ]);
+        expect(onTimeChanged.mock.calls).toEqual([ [ "09:00" ], [ undefined ] ]);
+    });
+
     it("slides the columns from the time of one end of a range to that of the other", () => {
         document.body.classList.remove("motion-disabled");
         const frames = fakeFrames();

@@ -443,7 +443,8 @@ describe("PickerColumn", () => {
 
         it("give way to a second finger, as in a pinch", () => {
             const second = { pointerType: "touch", pointerId: 3, isPrimary: false };
-            const onChange = renderColumn({ value: 4 });
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({ value: 4, onRest });
             pressArrow("up", { pointerType: "touch", pointerId: 1 });
             pressArrow("down", second);
             for (let time = 0; time <= 640; time += 16) frames.step();
@@ -452,6 +453,7 @@ describe("PickerColumn", () => {
             settle();
             expect(onChange.mock.calls).toEqual([ [ 3 ], [ 4 ] ]);
             expect(position()).toBe(4);
+            expect(onRest).not.toHaveBeenCalled();
 
             // Values that run already stop on the next one.
             pressArrow("down", { pointerType: "touch", pointerId: 1 });
@@ -460,6 +462,30 @@ describe("PickerColumn", () => {
             settle();
             expect(onChange.mock.calls.slice(2)).toEqual([ [ 5 ], [ 6 ] ]);
             expect(position()).toBe(6);
+            expect(onRest).toHaveBeenCalledExactlyOnceWith(6);
+
+            // A move from before the press still comes to rest.
+            click(row(8));
+            frames.step();
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            pressArrow("down", second);
+            settle();
+            expect(onChange.mock.calls.slice(4)).toEqual([ [ 8 ], [ 9 ], [ 8 ] ]);
+            expect(onRest.mock.calls).toEqual([ [ 6 ], [ 8 ] ]);
+        });
+
+        it("give way to a second finger with motion turned off", () => {
+            document.body.classList.add("motion-disabled");
+            const onRest = vi.fn<(value: number | undefined) => void>();
+            const onChange = renderColumn({ value: 4, onRest });
+            pressArrow("down", { pointerType: "touch", pointerId: 1 });
+            expect(position()).toBe(5);
+            pressArrow("down", { pointerType: "touch", pointerId: 3, isPrimary: false });
+            expect(position()).toBe(4);
+            settle();
+            expect(frames.isPending).toBe(false);
+            expect(onChange.mock.calls).toEqual([ [ 5 ], [ 4 ] ]);
+            expect(onRest).not.toHaveBeenCalled();
         });
 
         it("run on while another pointer lifts, and stop when their own pointer lifts", () => {

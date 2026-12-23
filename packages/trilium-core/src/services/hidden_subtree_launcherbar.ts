@@ -51,7 +51,7 @@ export default function buildLaunchBarConfig() {
             title: t("hidden-subtree.reminder-list-title"),
             type: "launcher",
             command: "showReminderList",
-            icon: "bx bx-alarm-exclamation"
+            icon: "bx-alarm-exclamation"
         },
         searchNotes: {
             title: t("hidden-subtree.search-notes-title"),

@@ -26,7 +26,8 @@ export interface PickerColumnProps {
     onChange(value: number | undefined): void;
     /**
      * Receives the index of the value in the center once a move of the user comes to rest there,
-     * or `undefined` for the entry of `emptyLabel`. A new `value` reports nothing.
+     * or `undefined` for the entry of `emptyLabel`. A new `value` reports nothing, and neither does
+     * a press on an arrow that turns into a pinch.
      */
     onRest?(value: number | undefined): void;
     /**
@@ -254,13 +255,13 @@ export default function PickerColumn({
     /**
      * Moves the values to the entry `target`, or the nearest entry that can be picked, on the
      * spring, and reports its value. With `isFine`, each entry on the way passes the band, unless
-     * the move goes on from one without it.
+     * the move goes on from one without it. `isRestPending` is whether `onRest` reports its end.
      */
-    function moveTo(target: number, isFine = false) {
+    function moveTo(target: number, isFine = false, isRestPending = true) {
         const motion = motionRef.current;
         const isAtRest = frameRef.current === undefined;
         motion.isUserMove = true;
-        motion.isRestPending = true;
+        motion.isRestPending = isRestPending;
         aimMotion(motion, bounds, {
             target: constrain(target, bounds), isFine: isFine && (isAtRest || motion.isFine)
         });
@@ -387,10 +388,13 @@ export default function PickerColumn({
      * go back to the shown one, and a press on an arrow is taken back unless the values run.
      */
     function onSecondFinger() {
-        const { hold } = motionRef.current;
-        if (hold) {
+        const motion = motionRef.current;
+        const { hold } = motion;
+        if (hold && hold.elapsed <= HOLD_DELAY) {
+            motion.hold = undefined;
+            moveTo(getHeading() - hold.direction, true, hold.wasRestPending);
+        } else {
             endHold();
-            if (hold.elapsed <= HOLD_DELAY) moveTo(getHeading() - hold.direction, true);
         }
         if (dragRef.current) {
             dragRef.current = undefined;
@@ -456,8 +460,11 @@ export default function PickerColumn({
         // A touch on an arrow does not drag the values.
         e.stopPropagation();
         isClickDroppedRef.current = false;
+        const motion = motionRef.current;
         // Set before `moveTo()`, so that `run()` does not report the first step to `onRest`.
-        motionRef.current.hold = { direction, elapsed: 0, pointerId: e.pointerId };
+        motion.hold = {
+            direction, elapsed: 0, pointerId: e.pointerId, wasRestPending: !!motion.isRestPending
+        };
         moveTo(getHeading() + direction, true);
     }
 
@@ -650,6 +657,8 @@ interface Hold {
     elapsed: number;
     /** The pointer that holds the arrow. */
     pointerId: number;
+    /** Whether a move from before the press has yet to come to rest. */
+    wasRestPending: boolean;
 }
 
 /** A finger on the values. */
