@@ -68,6 +68,20 @@ function sendMessageToUser(userId: string | null | undefined, message: WebSocket
     }
 }
 
+/** Sends a message to the clients of every admin, on the same terms as {@link sendMessageToUser}. */
+function sendMessageToAdmins(message: WebSocketMessage) {
+    if (messagingProvider?.sendMessageToUserClients && userService.hasSeveralUsers()) {
+        for (const user of userService.listUsers()) {
+            if (user.isAdmin) {
+                messagingProvider.sendMessageToUserClients(user.userId, message);
+            }
+        }
+        messagingProvider.sendMessageToUserClients(undefined, message);
+    } else {
+        sendMessageToAllClients(message);
+    }
+}
+
 function fillInAdditionalProperties(entityChange: EntityChange) {
     if (entityChange.isErased) {
         return;
@@ -327,6 +341,7 @@ export default {
     init,
     sendMessageToAllClients,
     sendMessageToUser,
+    sendMessageToAdmins,
     syncPushInProgress,
     syncPullInProgress,
     syncFinished,

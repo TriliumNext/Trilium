@@ -84,7 +84,7 @@ async function unwrapContainer(filePath: string, passphrase?: string) {
 
 beforeEach(() => {
     copyDatabase = vi.spyOn(getSql(), "copyDatabase").mockImplementation(writeStubDatabase);
-    vi.spyOn(ws, "sendMessageToAllClients").mockImplementation(() => {});
+    vi.spyOn(ws, "sendMessageToAdmins").mockImplementation(() => {});
 
     fs.rmSync(tempRoot, { recursive: true, force: true });
     fs.mkdirSync(tempRoot, { recursive: true });
@@ -368,7 +368,7 @@ describe("ServerBackupService: a backup that nobody is asked about", () => {
 
         expect(await service.backupNow("daily")).toBe(path.join(DEFAULT_DIR, "backup-daily.db"));
         expect(backupNamesIn(CUSTOM_DIR)).toEqual([]);
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(expect.objectContaining({
+        expect(ws.sendMessageToAdmins).toHaveBeenCalledWith(expect.objectContaining({
             type: "toast",
             message: expect.stringContaining("not encrypted")
         }));
@@ -384,7 +384,7 @@ describe("ServerBackupService: a backup that nobody is asked about", () => {
 
         expect(await service.backupNow("daily")).toBe(path.join(CUSTOM_DIR, "backup-daily.db"));
         expect(getPassphrase).not.toHaveBeenCalled();
-        expect(ws.sendMessageToAllClients).not.toHaveBeenCalled();
+        expect(ws.sendMessageToAdmins).not.toHaveBeenCalled();
     });
 });
 
@@ -480,7 +480,7 @@ describe("ServerBackupService.backupAs: the backup the setup screen asked for", 
         // which is the very thing encryption was turned on to keep a readable database out of.
         expect(written.fileName).toBe("Before the import.db");
         expect(written.directoryPath).toBe(DEFAULT_DIR);
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+        expect(ws.sendMessageToAdmins).toHaveBeenCalledWith(
             expect.objectContaining({ type: "toast", message: expect.stringContaining("not encrypted") })
         );
     });
@@ -520,7 +520,7 @@ describe("ServerBackupService: when the backup passphrase cannot be read", () =>
         // container.
         expect(backupFile).toBe(path.join(DEFAULT_DIR, "backup-daily.db"));
         expect(backupNamesIn(CUSTOM_DIR)).toEqual([]);
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+        expect(ws.sendMessageToAdmins).toHaveBeenCalledWith(
             expect.objectContaining(
                 { type: "toast",
                     message: expect.stringContaining("not encrypted") }
@@ -542,7 +542,7 @@ describe("ServerBackupService: when the backup passphrase cannot be read", () =>
         await desktopService(CUSTOM_DIR, {}, none).backupNow("daily");
 
         expect(backupNamesIn(CUSTOM_DIR)).toEqual([ "backup-daily.db" ]);
-        expect(ws.sendMessageToAllClients).not.toHaveBeenCalled();
+        expect(ws.sendMessageToAdmins).not.toHaveBeenCalled();
     });
 
     it("writes plain backups where asked on a service with no passphrase provider", async () => {
@@ -550,7 +550,7 @@ describe("ServerBackupService: when the backup passphrase cannot be read", () =>
         const service = desktopService(CUSTOM_DIR, { backupEnableEncryption: "true" });
 
         expect(await service.backupNow("daily")).toBe(path.join(CUSTOM_DIR, "backup-daily.db"));
-        expect(ws.sendMessageToAllClients).not.toHaveBeenCalled();
+        expect(ws.sendMessageToAdmins).not.toHaveBeenCalled();
     });
 });
 
@@ -561,7 +561,7 @@ describe("ServerBackupService: fallback when the custom directory cannot be writ
         expect(await desktopService(CUSTOM_DIR).backupNow("daily")).toBe(path.join(DEFAULT_DIR, "backup-daily.db"));
         expect(backupNamesIn(DEFAULT_DIR)).toEqual([ "backup-daily.db" ]);
 
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledWith(
+        expect(ws.sendMessageToAdmins).toHaveBeenCalledWith(
             expect.objectContaining({
                 type: "toast",
                 message: `Database backup failed: unable to write to ${CUSTOM_DIR}. Backing up to the default location instead.`
@@ -577,7 +577,7 @@ describe("ServerBackupService: fallback when the custom directory cannot be writ
         const service = desktopService(path.join(blocked, "backups"));
 
         expect(await service.backupNow("now")).toBe(path.join(DEFAULT_DIR, "backup-now.db"));
-        expect(ws.sendMessageToAllClients).toHaveBeenCalledOnce();
+        expect(ws.sendMessageToAdmins).toHaveBeenCalledOnce();
     });
 
     it("leaves no half-written file behind in the custom directory", async () => {
@@ -602,7 +602,7 @@ describe("ServerBackupService: fallback when the custom directory cannot be writ
         copyDatabase.mockRejectedValue(new Error("EACCES: permission denied"));
 
         await expect(desktopService("").backupNow("now")).rejects.toThrow("EACCES");
-        expect(ws.sendMessageToAllClients).not.toHaveBeenCalled();
+        expect(ws.sendMessageToAdmins).not.toHaveBeenCalled();
     });
 });
 

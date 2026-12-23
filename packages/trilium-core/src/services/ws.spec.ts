@@ -380,6 +380,38 @@ describe("ws service (real DB)", () => {
         expect(sentAll.length).toBe(before);
     });
 
+    it("sends a message meant for admins to each of them, but to no other user", () => {
+        const sendMessageToUserClients = vi.fn();
+        const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
+        onTestFinished(() => { Reflect.deleteProperty(provider, "sendMessageToUserClients"); });
+        const message: WebSocketMessage = { type: "toast", message: "for admins" };
+
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+        expect(sendMessageToUserClients).not.toHaveBeenCalled();
+
+        const [ primaryAdminId, adminId, memberId ] = cls.initAsSystem(() => [
+            userService.getAdminUserId(),
+            userService.createUser("ws-second-admin-spec", null, true),
+            userService.createUser("ws-not-admin-spec", null, false)
+        ]);
+        onTestFinished(() => cls.initAsSystem(() => {
+            userService.deleteUser(adminId);
+            userService.deleteUser(memberId);
+        }));
+        sentAll.length = 0;
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).not.toContain(message);
+        // The connections without a user have the access of the primary admin.
+        expect(new Set(sendMessageToUserClients.mock.calls.map(([ userId ]) => userId)))
+            .toEqual(new Set([ primaryAdminId, adminId, undefined ]));
+
+        // A transport without users, such as the desktop app's, has one client.
+        Reflect.deleteProperty(provider, "sendMessageToUserClients");
+        ws.sendMessageToAdmins(message);
+        expect(sentAll).toContain(message);
+    });
+
     it("sends a message meant for one user to everyone only while there is a single user", () => {
         const sendMessageToUserClients = vi.fn();
         const provider = Object.assign(fakeProvider, { sendMessageToUserClients });
