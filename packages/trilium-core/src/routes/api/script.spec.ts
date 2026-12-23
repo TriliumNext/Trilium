@@ -471,4 +471,40 @@ describe.skipIf(isBrowserRuntime)("Script API (core) with several users", () => 
         expect(await isEnabledFor(adminId)).toBe("true");
         expect.soft(await isEnabledFor(memberId)).toBe("false");
     });
+
+    it("runs a script action that a search note inherits only from a note that admins alone edit", async () => {
+        const createSource = (parentNoteId: string, ownerId: string, label: string) => {
+            return initAsSystem(() => {
+                const source = noteService.createNewNote({
+                    parentNoteId, ownerId, title: `source of ${label}`, content: "", type: "search"
+                }).note;
+                source.setLabel("action", JSON.stringify({
+                    name: "executeScript", script: `note.setLabel('${label}')`
+                }));
+                return source;
+            });
+        };
+        const target = createScript("root", adminId, "backend", "inherited action target");
+        const run = (relation: string, source: BNote) => {
+            const search = initAsSystem(() => {
+                const note = noteService.createNewNote({
+                    parentNoteId: "root", ownerId: adminId, title: "admin search", content: "", type: "search"
+                }).note;
+                note.setLabel("searchString", `note.noteId = ${target.noteId}`);
+                note.setRelation(relation, source.noteId);
+                return note;
+            });
+            return api.post(`/api/search-and-execute-note/${search.noteId}`, as(adminId));
+        };
+
+        for (const relation of [ "template", "inherit" ]) {
+            const byAdmin = createSource("root", adminId, `${relation}ByAdmin`);
+            await run(relation, byAdmin);
+            expect(target.hasOwnedLabel(`${relation}ByAdmin`), relation).toBe(true);
+
+            const byMember = createSource(memberHome.noteId, memberId, `${relation}ByMember`);
+            await expect.soft(run(relation, byMember), relation).resolves.toEqual(refusal(byMember.noteId));
+            expect.soft(target.hasOwnedLabel(`${relation}ByMember`), relation).toBe(false);
+        }
+    });
 });

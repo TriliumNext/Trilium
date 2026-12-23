@@ -156,6 +156,7 @@ const ACTION_HANDLERS: ActionHandlerMap = {
     }
 } as const;
 
+/** The actions of the note, inherited ones included, each with the note that holds its label. */
 function getActions(note: BNote) {
     return note
         .getLabels("action")
@@ -174,7 +175,7 @@ function getActions(note: BNote) {
                 return null;
             }
 
-            return action as BulkAction;
+            return { action: action as BulkAction, sourceNoteId: actionLabel.noteId };
         })
         .filter((a) => !!a);
 }
@@ -186,10 +187,13 @@ function getActions(note: BNote) {
  */
 function executeActionsFromNote(note: BNote, noteIds: string[] | Set<string>) {
     const actions = getActions(note);
-    if (actions.some((action) => action.name === "executeScript")) {
-        ensureScriptTrusted(note, "backend");
+    for (const { action, sourceNoteId } of actions) {
+        if (action.name === "executeScript") {
+            ensureScriptTrusted(note, "backend");
+            ensureScriptTrusted({ noteId: sourceNoteId }, "backend");
+        }
     }
-    return executeActions(actions, noteIds);
+    return executeActions(actions.map(({ action }) => action), noteIds);
 }
 
 function executeActions(actions: BulkAction[], noteIds: string[] | Set<string>) {
