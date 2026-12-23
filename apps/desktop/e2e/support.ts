@@ -36,7 +36,8 @@ export default class App {
         const toggle = sharedItem.locator("input");
         await expect(toggle).toBeChecked({ checked: !shared });
 
-        await sharedItem.click();
+        // The center of the row can be its help icon, which opens the help page instead.
+        await sharedItem.locator(".bx-world").click();
         await expect(toggle).toBeChecked({ checked: shared });
 
         await this.page.keyboard.press("Escape");
