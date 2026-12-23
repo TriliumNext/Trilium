@@ -32,8 +32,18 @@ export default function NoteIcon() {
                 disabled={isDisabled}
                 onSelect={(picked) => {
                     if (!note) return;
-                    const attributeToSet = note.hasOwnedLabel("workspace") ? "workspaceIconClass" : "iconClass";
-                    attributes.setLabel(note.noteId, attributeToSet, picked);
+                    if (!note.hasOwnedLabel("workspace")) {
+                        void attributes.setLabel(note.noteId, "iconClass", picked);
+                        return;
+                    }
+                    void attributes.setLabel(note.noteId, "workspaceIconClass", picked);
+                    // An #iconClass outranks #workspaceIconClass, so the picked icon would not show
+                    // while the note still has one, set before it became a workspace.
+                    for (const label of iconLabels) {
+                        if (label.name === "iconClass") {
+                            void attributes.removeAttributeById(label.noteId, label.attributeId);
+                        }
+                    }
                 }}
                 // Nothing to reset while the note wears the icon its type gives it.
                 onReset={iconLabels.length ? () => {

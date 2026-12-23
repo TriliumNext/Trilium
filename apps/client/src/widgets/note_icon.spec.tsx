@@ -125,6 +125,22 @@ describe("NoteIcon", () => {
         expect(attributes.setLabel).toHaveBeenLastCalledWith("note-b", "workspaceIconClass", "bx-moon");
     });
 
+    it("drops the #iconClass that would hide the icon picked for a workspace", () => {
+        vi.mocked(attributes.setLabel).mockClear();
+        vi.mocked(attributes.removeAttributeById).mockClear();
+
+        const iconLabel = { noteId: "note-c", attributeId: "icon-c", name: "iconClass" };
+        const workspaceIconLabel = { noteId: "note-c", attributeId: "workspace-icon-c", name: "workspaceIconClass" };
+        noteContext.initialNote = buildNote("note-c", "bx-note-c", [ iconLabel, workspaceIconLabel ], true);
+        renderInto(<NoteIcon />);
+        iconPickerProps.current?.onSelect("bx-sun");
+
+        expect(attributes.setLabel).toHaveBeenCalledOnce();
+        expect(attributes.setLabel).toHaveBeenCalledWith("note-c", "workspaceIconClass", "bx-sun");
+        expect(attributes.removeAttributeById).toHaveBeenCalledOnce();
+        expect(attributes.removeAttributeById).toHaveBeenCalledWith("note-c", "icon-c");
+    });
+
     it("offers no tooltip to change the icon of a note whose icon cannot be changed", () => {
         noteContext.initialNote = buildNote("note-a");
         renderInto(<NoteIcon />);
